@@ -28,6 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 
 use atomos_catalogue::Entry;
+use atomos_ingress_definition::attachment::Protection;
 
 use super::Layer;
 use crate::expectations::{Breaker, Expectation};
@@ -811,6 +812,29 @@ fn served(config: &Config, network: &Network, openings: &[Opening], out: &mut Fl
 
 /// The network a flow starts on, as the configuration has it; `None` for a
 /// link.
+/// Whether `vlan` arrives tagged on a socket that `to`, a network Kea
+/// serves, arrives untagged on -- whose server's packet socket on the port
+/// hears the VLAN's frames (measurement 0487). Known of a bound machine
+/// alone: unbound, no network has a socket.
+fn on_a_served_port(config: &Config, vlan: &str, to: &str) -> bool {
+    let attachments = crate::ingress::attachments(config);
+    let of = |name: &str| {
+        attachments
+            .iter()
+            .find(|attachment| attachment.interface == name)
+    };
+    let (Some(from), Some(port)) = (of(vlan), of(to)) else {
+        return false;
+    };
+    from.vlan.is_some()
+        && port.vlan.is_none()
+        && port.protections.contains(&Protection::Dhcp)
+        && from
+            .sockets
+            .iter()
+            .any(|socket| port.sockets.contains(socket))
+}
+
 fn network_of<'a>(config: &'a Config, flow: &Flow) -> Option<&'a Network> {
     config
         .networks
@@ -954,6 +978,24 @@ fn resolved(config: &Config, claims: &Claims<'_>, flow: &Flow, at: &At, layer: L
                             format!("ingress:attached/{name}"),
                         )
                     })
+            } else if let At::Peer(to) = at
+                && on_a_served_port(config, name, to)
+            {
+                // A VLAN on the port another network Kea serves arrives
+                // untagged on: the kernel hands the port's packet sockets
+                // every frame of the VLAN's before its own interface, the
+                // other network's DHCP server's among them, which no route
+                // nor drop of the stack's stands before (measurement 0487).
+                // A VLAN Kea does not serve is as exposed, and unclaimed:
+                // nothing on it answers to show that what was sent there
+                // reached the machine -- not built, never the program's.
+                claims
+                    .exact(
+                        "the port's untagged network's DHCP server, hearing none of the VLAN's \
+                         messages",
+                        format!("ingress:dhcp_alone/{to}/{name}"),
+                    )
+                    .or(|| Found::Cell(Cell::NotBuilt("M5.270")))
             } else {
                 claims.exact(
                     "the ingress program, dropping before the stack",

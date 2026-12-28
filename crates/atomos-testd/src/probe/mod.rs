@@ -23,6 +23,7 @@
 //! network's own range, on one the internet is behind and does not reach into
 //! (Q-330) — and a neighbour with an address of its own beside a static one.
 
+pub(crate) mod alone;
 pub(crate) mod announcing;
 mod arrival;
 mod audits;
@@ -31,6 +32,7 @@ pub(crate) mod clock;
 pub(crate) mod crossing;
 mod dhcp;
 pub(crate) mod forged;
+mod hardware;
 mod layout;
 pub(crate) mod lookup;
 mod pages;
@@ -847,6 +849,7 @@ impl Prober {
             }
             ("apart", [network]) => self.apart(network),
             ("dhcp-flood-withstood", [network, manner]) => self.flooded(network, manner),
+            ("dhcp-alone", [from, served]) => self.heard_alone((from, served), &run),
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the probe's pause, handed in so that its tests run without one: the \
@@ -1060,10 +1063,10 @@ fn asker(claim: &Claim) -> Option<Asker<'_>> {
 /// asked for waits the service that names the leases its time, fifteen
 /// seconds, and the names of a network one after the other were the next
 /// (stage 3 at 4ddb22d9 and at c4329a0a: three of them, forty-five seconds
-/// of every round). Beside the names, the client that holds a lease is
-/// made known on every network a flood is sent on ([`flooded_on`]), which
-/// the floods, one after another, then wait for no more (at c4329a0a: five
-/// of them, twelve seconds each). Each asked `afresh` where so asked, as
+/// of every round). Beside the names, each flood's own client that holds a
+/// lease is made known on the network the flood is sent on
+/// ([`flooded_on`]), which the floods, one after another, then wait for no
+/// more (at c4329a0a: five of them, twelve seconds each). Each asked `afresh` where so asked, as
 /// [`Prober::answered`] asks it.
 fn answered_beside_each_other(
     prober: &Prober,
@@ -1081,7 +1084,7 @@ fn answered_beside_each_other(
                           lease let become known to the ingress program, which the machine does \
                           not say to the prober"
             )]
-            scope.spawn(move || prober.made_known_on(network, (&run, &std::thread::sleep)));
+            scope.spawn(move || prober.made_known_on(*network, (&run, &std::thread::sleep)));
         }
         asked_in_lanes(prober, claims, afresh, &planned.names, &mut answers);
     });
@@ -1094,14 +1097,14 @@ fn answered_beside_each_other(
 /// How a round's claims are asked, by their indices: in the lanes of each
 /// [`Asker`]; then the names asked for ([`named`]), each a lane of its own
 /// -- each waits for the service that names the leases, and asks from a
-/// client of its own -- beside which the client that holds a lease is made
-/// known on every network a flood is sent on ([`flooded_on`]); and then the
-/// rest, one by one.
+/// client of its own -- beside which each flood's own client that holds a
+/// lease is made known on the network the flood is sent on
+/// ([`flooded_on`]); and then the rest, one by one.
 #[derive(Debug, PartialEq, Eq)]
 struct Lanes<'a> {
     askers: Vec<Vec<usize>>,
     names: Vec<Vec<usize>>,
-    flooded: BTreeSet<&'a str>,
+    flooded: BTreeSet<(&'a str, starvation::Flood)>,
     rest: Vec<usize>,
 }
 
@@ -1174,10 +1177,14 @@ fn named(claim: &Claim) -> bool {
     )
 }
 
-/// The network a claim floods with discoveries, where it is one that does.
-fn flooded_on(claim: &Claim) -> Option<&str> {
+/// The network a claim floods with discoveries, and the manner it sends the
+/// flood in, where it is one that does: what names the client that holds a
+/// lease before it ([`hardware::Card::Known`]).
+fn flooded_on(claim: &Claim) -> Option<(&str, starvation::Flood)> {
     match (claim.kind.as_str(), claim.fields.as_slice()) {
-        ("dhcp-flood-withstood", [network, _]) => Some(network.as_str()),
+        ("dhcp-flood-withstood", [network, manner]) => {
+            Some((network.as_str(), starvation::Flood::read(manner)?))
+        }
         _ => None,
     }
 }
@@ -1457,10 +1464,11 @@ pub(crate) fn heard_within(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::net::Ipv4Addr;
 
     use super::layout::{networks, plan};
+    use super::starvation::Flood;
     use super::{Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed};
     use crate::answer::Answer;
     use crate::settling::tests::Moved;
@@ -1803,7 +1811,7 @@ mod tests {
             super::Lanes {
                 askers: vec![vec![4], vec![1, 3], vec![0], vec![9, 10]],
                 names: vec![vec![18], vec![19], vec![20]],
-                flooded: std::collections::BTreeSet::from(["office"]),
+                flooded: BTreeSet::from([("office", Flood::MadeUp)]),
                 rest: vec![2, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 21],
             }
         );

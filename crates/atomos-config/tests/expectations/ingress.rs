@@ -744,3 +744,192 @@ fn kea_is_claimed_held_back_once_on_the_network_made_last() {
     assert_eq!(held(&["lan"]), ["ingress:dhcp_held_back/lan"]);
     assert_eq!(held(&[]), ["ingress:dhcp_held_back/office"]);
 }
+
+/// A project of networks on three ports: `office` untagged on one with
+/// `phones`, which Kea serves, and `servers`, which it does not -- a host
+/// there reaches `office`'s Kea all the same, and nothing there answers to
+/// show its message arrived; `dmz` untagged on another with `cameras`;
+/// `lab` tagged on a third, beside nothing untagged.
+const TRUNKS: &str = indoc! {"
+    domain: home.arpa
+    networks:
+      - name: office
+        vlan: 10
+        range: 192.168.10.0/24
+        dhcp: 192.168.10.100-192.168.10.200
+      - name: phones
+        vlan: 30
+        range: 10.30.0.0/24
+        dhcp: 10.30.0.100-10.30.0.150
+      - name: servers
+        vlan: 20
+        range: 192.168.20.0/24
+      - name: dmz
+        vlan: 60
+        range: 192.168.30.0/24
+        dhcp: 192.168.30.100-192.168.30.200
+      - name: cameras
+        vlan: 40
+        range: 10.40.0.0/24
+        dhcp: 10.40.0.100-10.40.0.150
+      - name: lab
+        vlan: 50
+        range: 10.50.0.0/24
+        dhcp: 10.50.0.100-10.50.0.150
+      - name: uplink
+        internet: exposed
+"};
+
+/// A router of [`TRUNKS`], providing each but the uplink.
+const TRUNKS_ROUTER: &str = indoc! {"
+    networks:
+      - network: office
+        role: provider
+      - network: phones
+        role: provider
+      - network: servers
+        role: provider
+      - network: dmz
+        role: provider
+      - network: cameras
+        role: provider
+      - network: lab
+        role: provider
+      - network: uplink
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
+    vault:
+      unlock: passphrase
+"};
+
+/// The sockets [`TRUNKS_ROUTER`]'s networks are bound to.
+const PORTS: [(&str, &str); 7] = [
+    ("office", "pci-0000:00:11.0"),
+    ("phones", "pci-0000:00:11.0"),
+    ("servers", "pci-0000:00:11.0"),
+    ("dmz", "pci-0000:00:12.0"),
+    ("cameras", "pci-0000:00:12.0"),
+    ("lab", "pci-0000:00:13.0"),
+    ("uplink", "pci-0000:00:10.0"),
+];
+
+/// [`TRUNKS_ROUTER`], bound to [`PORTS`] where `bound` says so: `office`,
+/// `dmz` and the uplink each untagged on a socket of its own, the others
+/// tagged beside them.
+fn trunks_router(bound: bool) -> atomos_config::schema::Config {
+    let mut config = on(TRUNKS, TRUNKS_ROUTER).expect("the router");
+    if bound {
+        config.machine = Some(atomos_config::machine::Machine {
+            hostname: "gw".to_owned(),
+            profiles: Vec::new(),
+            bound: PORTS.iter().map(|(name, _)| (*name).to_owned()).collect(),
+            tagged: ["phones", "servers", "cameras", "lab"]
+                .map(str::to_owned)
+                .into(),
+            bonds: Vec::new(),
+            sockets: PORTS
+                .iter()
+                .map(|(name, socket)| ((*name).to_owned(), (*socket).to_owned()))
+                .collect(),
+        });
+    }
+    config
+}
+
+#[test]
+fn a_network_untagged_on_a_port_is_claimed_to_hear_nothing_of_each_vlan_served_there() {
+    let alone = |bound: bool| -> Vec<Expectation> {
+        atomos_config::expectations::derive(&trunks_router(bound))
+            .into_iter()
+            .filter(|claim| claim.id.starts_with("ingress:dhcp_alone/"))
+            .collect()
+    };
+    assert!(
+        alone(false).is_empty(),
+        "unbound, no port is known to carry two networks"
+    );
+    let claimed = alone(true);
+    let ids: Vec<&str> = claimed.iter().map(|claim| claim.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "ingress:dhcp_alone/office/phones",
+            "ingress:dhcp_alone/dmz/cameras"
+        ]
+    );
+    let phones = &claimed[0];
+    assert_eq!(
+        phones.check,
+        Check::DhcpAlone {
+            from: "phones".to_owned(),
+            served: "office".to_owned(),
+        }
+    );
+    assert_eq!(phones.level, Level::Four);
+    assert_eq!(phones.origin.field, "networks.dhcp");
+    // Broken by the VLAN's DHCP messages heard on its port untagged as
+    // well, at the port's `tc` ingress -- past the port's packet sockets,
+    // before the VLAN's interface -- the port found below the VLAN's.
+    assert_eq!(
+        phones.breaker,
+        Breaker::Commands {
+            breaks: "port=$(basename /sys/class/net/'phones'/lower_* | cut -c7-) && tc qdisc add \
+                     dev \"$port\" handle ffff: ingress && tc filter add dev \"$port\" parent \
+                     ffff: protocol 802.1Q flower vlan_id 30 vlan_ethtype ipv4 ip_proto udp \
+                     dst_port 67 action vlan pop pipe action mirred ingress mirror dev \"$port\" \
+                     pipe action vlan push id 30"
+                .to_owned(),
+            mends: "port=$(basename /sys/class/net/'phones'/lower_* | cut -c7-) && tc qdisc del \
+                    dev \"$port\" handle ffff: ingress"
+                .to_owned(),
+        }
+    );
+}
+
+#[test]
+fn a_vlan_kea_does_not_serve_on_a_served_network_s_port_is_said_not_built_in_the_matrix() {
+    // Verifies: REQ-FIREWALL-72
+    // Class: T.
+    // M5.270: `servers`, a VLAN without DHCP on `office`'s port, reaches
+    // `office`'s DHCP server as `phones` does (measurement 0487), but no
+    // claim of its own shows it: its ingress cell toward `office` is not
+    // built, never the program's; `phones`' is its claim; `lab`, on a port
+    // of its own, and the machine unbound, the program's. Technique:
+    // example of the trunks' router, bound and unbound.
+    use atomos_config::protection::Layer;
+    use atomos_config::protection::matrix::{self, Cell};
+    let ingress = |config: &atomos_config::schema::Config, flow: &str| -> Cell {
+        let held = matrix::of(config, &atomos_config::expectations::derive(config))
+            .unwrap_or_else(|contradiction| panic!("{}", atomos_error::said(&contradiction)));
+        let row = held
+            .rows
+            .into_iter()
+            .find(|row| row.flow.to_string() == flow)
+            .unwrap_or_else(|| panic!("no row {flow}"));
+        row.cells
+            .into_iter()
+            .find_map(|(layer, cell)| matches!(layer, Layer::Ingress).then_some(cell))
+            .unwrap_or_else(|| panic!("no ingress cell in {flow}"))
+    };
+    let claim_of = |cell: Cell| match cell {
+        Cell::Present { claim, .. } => claim,
+        other => panic!("{other:?} is held by no claim"),
+    };
+    let bound = trunks_router(true);
+    assert_eq!(
+        ingress(&bound, "C5 servers: office"),
+        Cell::NotBuilt("M5.270")
+    );
+    assert_eq!(
+        claim_of(ingress(&bound, "C5 phones: office")),
+        "ingress:dhcp_alone/office/phones"
+    );
+    assert_eq!(
+        claim_of(ingress(&bound, "C5 lab: office")),
+        "ingress:attached/lab"
+    );
+    assert_eq!(
+        claim_of(ingress(&trunks_router(false), "C5 servers: office")),
+        "ingress:attached/servers"
+    );
+}

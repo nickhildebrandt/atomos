@@ -79,14 +79,34 @@
 //!   sent from the hardware address of the client that holds a lease --
 //!   its source borrowed, the address asked for made up -- is held to one
 //!   newcomer's budget, and the client, asking for itself, keeps its own.
+//!   Each of the three floods has a client of its own that holds a lease,
+//!   so that the one whose source a flood borrows is no other's.
 //!   Broken as `dhcp_flood` is.
 //! - `ingress:dhcp_flood_double_tagged/<network>`, on a network that
 //!   arrives tagged: the same starvation with a priority tag within the
 //!   VLAN's tag -- which the VLAN's interface strips once more and hands
 //!   Kea's packet socket as its own -- is held to the VLAN's newcomers'
 //!   budget. Broken as `dhcp_flood` is.
+//! - `ingress:dhcp_alone/<network>/<vlan>`, for each network Kea serves
+//!   that arrives untagged on a port and each VLAN Kea serves on the same
+//!   port: a discovery and a request naming the network's server, sent
+//!   tagged with the VLAN's id as a host on the VLAN sends them, are never
+//!   answered by the network's server, which answers a discovery sent
+//!   untagged from the same card, and are answered by the VLAN's own -- a
+//!   host on a VLAN otherwise takes the network's addresses, its whole
+//!   pool, and releases or declines its clients' leases (measurement 0487).
+//!   A VLAN Kea does not serve is as exposed, and unclaimed: nothing on it
+//!   answers to show that what was sent there reached the machine.
+//!   Open while the network's Kea has a packet socket on the port itself,
+//!   which the kernel hands every VLAN's frames first (roadmap M5.270).
+//!   Broken by the VLAN's DHCP messages heard on the port untagged as
+//!   well: at the port's `tc` ingress, which the kernel runs after the
+//!   port's packet sockets and before the VLAN's interface and any link
+//!   above the port, a copy of each without its tag handed to the port
+//!   again, the message itself passed on tagged.
 //!
-//! What the two last show from the wire, `ingress:verdicts` shows of the
+//! What the spoofed and the double-tagged flood show from the wire,
+//! `ingress:verdicts` shows of the
 //! program itself, frame by frame: a third tag dropped, every way a tag
 //! within a tag reads judged as the kernel strips it, and a known client's
 //! source that names another hardware address a newcomer.
@@ -192,7 +212,78 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(late(config, &served, (&names, &every)));
     out.extend(remade(config, &served, &every));
     out.extend(floods(config, &served, &attachments));
+    out.extend(alone(&served, &attachments));
     out
+}
+
+/// Each network of `served` that arrives untagged on a port claimed to
+/// hear nothing of each VLAN of `served` on the same port -- one of
+/// `attachments` with a VLAN sharing a socket with it -- placed at its
+/// range: a VLAN Kea serves, whose own server's answer shows that what was
+/// sent on it reached the machine. Broken by the VLAN's DHCP messages heard
+/// on the port untagged as well, and as tagged as before
+/// ([`heard_untagged`]).
+fn alone(served: &[(&Network, &Dhcp)], attachments: &[Attachment]) -> Vec<Expectation> {
+    let attachment = |name: &str| {
+        attachments
+            .iter()
+            .find(|attachment| attachment.interface == name)
+    };
+    let mut out = Vec::new();
+    for (network, dhcp) in served {
+        let name = &network.name.value;
+        let Some(port) = attachment(name).filter(|port| port.vlan.is_none()) else {
+            continue;
+        };
+        for (from, vlan) in served.iter().filter_map(|(other, _)| {
+            let from = attachment(&other.name.value)?;
+            let vlan = from.vlan?;
+            from.sockets
+                .iter()
+                .any(|socket| port.sockets.contains(socket))
+                .then_some((&from.interface, vlan))
+        }) {
+            out.push(Expectation {
+                id: format!("ingress:dhcp_alone/{name}/{from}"),
+                level: Level::Four,
+                origin: Origin::placed("networks.dhcp", &dhcp.range),
+                check: Check::DhcpAlone {
+                    from: from.clone(),
+                    served: name.clone(),
+                },
+                breaker: heard_untagged(from, vlan),
+            });
+        }
+    }
+    out
+}
+
+/// The DHCP messages of `from`, the VLAN `vlan`, heard on its port untagged
+/// as well: at the port's `tc` ingress -- which the kernel runs after the
+/// port's packet sockets and before the VLAN's interface and any link above
+/// the port -- each has its tag taken off, a copy of it handed to the port
+/// again as a frame that arrived untagged, which every server of the
+/// network the port carries untagged hears, and the tag put back, so that
+/// the VLAN's own server still answers the message. The port is found as
+/// the VLAN's interface's lower one. Mended by the ingress queueing
+/// discipline taken away. Measured in namespaces with the port's network
+/// on a `passthru` link (measurement 0487): broken, the
+/// network's Kea offered its address to a discovery sent on the VLAN, and
+/// the VLAN's Kea answered it too; mended, the VLAN's alone.
+fn heard_untagged(from: &str, vlan: u16) -> Breaker {
+    let port = format!(
+        "port=$(basename /sys/class/net/{}/lower_* | cut -c7-)",
+        quoted(from)
+    );
+    Breaker::Commands {
+        breaks: format!(
+            "{port} && tc qdisc add dev \"$port\" handle ffff: ingress && tc filter add dev \
+             \"$port\" parent ffff: protocol 802.1Q flower vlan_id {vlan} vlan_ethtype ipv4 \
+             ip_proto udp dst_port 67 action vlan pop pipe action mirred ingress mirror dev \
+             \"$port\" pipe action vlan push id {vlan}"
+        ),
+        mends: format!("{port} && tc qdisc del dev \"$port\" handle ffff: ingress"),
+    }
 }
 
 /// The claims of every network the program is attached for, placed at its

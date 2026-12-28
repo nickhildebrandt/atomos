@@ -31,8 +31,8 @@ use super::heard_within;
 /// The number of the session the steps connect.
 const SESSION: u16 = 0x1234;
 
-/// The access concentrator's Ethernet address, a locally administered one.
-const CONCENTRATOR: [u8; 6] = [0x02, 0, 0, 0, 0, 0x0a];
+/// The access concentrator's Ethernet address, the prober's own.
+const CONCENTRATOR: [u8; 6] = super::hardware::Card::Concentrator.address();
 
 /// An LCP Echo-Request (RFC 1661 5.8), its protocol field first, as a
 /// channel's packet is written and read: identifier 1, length 8, magic

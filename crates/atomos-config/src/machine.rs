@@ -76,6 +76,37 @@ pub struct TwoNames {
 }
 
 impl Machine {
+    /// The machine `config`'s own fields describe: each network on the
+    /// socket its `socket:` names, tagged where its `tagged:` says so, every
+    /// network bound and the host named as `config` names it -- what its
+    /// build binds where no settings file is handed and no network is
+    /// bonded, its profiles left to the build, which writes them of the
+    /// settings. The one reading of a fixture's wiring for a test that asks
+    /// what its image carries.
+    #[must_use]
+    pub fn declared(config: &Config) -> Self {
+        let named = |network: &crate::schema::networks::Network| network.name.value.clone();
+        Self {
+            hostname: config.host_name().to_owned(),
+            profiles: Vec::new(),
+            bound: config.networks.iter().map(named).collect(),
+            tagged: config
+                .networks
+                .iter()
+                .filter(|network| network.tagged.as_ref().is_some_and(|tagged| tagged.value))
+                .map(named)
+                .collect(),
+            bonds: Vec::new(),
+            sockets: config
+                .networks
+                .iter()
+                .filter_map(|network| {
+                    Some((named(network), network.socket.as_ref()?.value.clone()))
+                })
+                .collect(),
+        }
+    }
+
     /// Whether this network is bound to its socket in this image.
     #[must_use]
     pub fn binds(&self, network: &str) -> bool {

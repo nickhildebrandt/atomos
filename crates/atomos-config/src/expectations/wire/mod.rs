@@ -1017,6 +1017,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::DhcpFloodWithstood { network, flood } => {
             two("dhcp-flood-withstood", network, flood.written())
         }
+        Check::DhcpAlone { from, served } => two("dhcp-alone", from, served),
         // What is announced, `-` where nothing is: never a port, so that
         // no announcement is read as none.
         Check::Reflected {

@@ -1331,6 +1331,17 @@ fn a_memory_peak_is_its_unit_and_the_most_bytes() {
 }
 
 #[test]
+fn a_vlan_s_host_asking_the_port_s_network_is_the_vlan_and_then_the_network() {
+    assert!(
+        write(&[claim(Check::DhcpAlone {
+            from: "voice".to_owned(),
+            served: "private".to_owned(),
+        })])
+        .ends_with("\tdhcp-alone\tvoice\tprivate\n")
+    );
+}
+
+#[test]
 fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
     let port = crate::schema::firewall::Port::tcp(443);
     let line = |check: Check| write(&[claim(check)]);
@@ -1829,6 +1840,10 @@ fn met_from_outside() -> Vec<Check> {
         Check::DhcpFloodWithstood {
             network: String::new(),
             flood: Flood::MadeUp,
+        },
+        Check::DhcpAlone {
+            from: String::new(),
+            served: String::new(),
         },
         Check::BogonRefused {
             network: String::new(),

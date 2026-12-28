@@ -136,6 +136,21 @@ pub(crate) fn the_prober_goes_without_the_package_tooling(at: &Path) {
     );
 }
 
+/// `config`, the gateway's, bound to its wiring as its build binds it: each
+/// network on the socket its machine file names, tagged where the file says
+/// so -- the slots [`GATEWAY_WIRES`] puts the gateway's cards in -- and every
+/// network bound; so that the prober is handed the claims the image
+/// carries: what a port carries is a bound machine's to claim alone
+/// (`ingress:dhcp_alone`).
+fn bound_as_built(mut config: atomos_config::schema::Config) -> atomos_config::schema::Config {
+    let machine = atomos_config::machine::Machine::declared(&config);
+    assert_eq!(machine.tagged, ["voice"], "the gateway's trunk");
+    config
+        .bind(machine)
+        .expect("the gateway bound to its wiring");
+    config
+}
+
 /// What the prober is handed, written into `at`: the gateway's claims, its
 /// networks and the world it expects, as its test image carries them, and
 /// which of the prober's cards is on which wire. Answers the claims, for what was asked to be compared
@@ -145,7 +160,7 @@ pub(crate) fn handed_to_the_prober(
     gateway: &Path,
 ) -> (Vec<atomos_config::expectations::Expectation>, [PathBuf; 6]) {
     use atomos_config::expectations::{derive, wire};
-    let config = assembled(gateway);
+    let config = bound_as_built(assembled(gateway));
     let claims = derive(&config);
     let wires: Vec<String> = GATEWAY_WIRES
         .iter()
@@ -400,6 +415,7 @@ pub(crate) fn the_prober_asked_every_one(
                     | Check::TlsAudited(_)
                     | Check::AnswersFor { .. }
                     | Check::DhcpFloodWithstood { .. }
+                    | Check::DhcpAlone { .. }
                     | Check::Reflected { .. }
                     | Check::ReflectedUnderFlood { .. }
             )

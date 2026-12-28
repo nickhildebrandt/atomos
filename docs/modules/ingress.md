@@ -245,11 +245,12 @@ where dm-verity holds the object as it holds the loader.
 | `atomos-ingress-definition` `attachment` (unit, property) and `read_xdp_attachment` (fuzz) | L1 | An attachment read back as written, its number, VLAN, sockets, protections and subnet; every other word refused |
 | `atomos-ingress` `xdp::runs` (unit) | L1 | Against a stand-in kernel: a run cut short (`EINTR`) made again and how often said, for every number of times up to three times the limit; cut short at every one of the five attempts, said so and never as refused; a run the kernel refuses (`EINVAL`, `EPERM`, `ENOTSUPP`) not made again, its error said as the cause; a program not loaded no refusal of a run; a frame's context, the frame whole on its interface |
 | `atomos-testd` `tests/starvation.rs` (oracle) | L2 | The prober's starvation in two namespaces, in each of its three manners -- from the made-up addresses, from a borrowed source, with a priority tag within -- each made-up address asking twice and taking its offer, against a server nothing stands in front of, takes far more leases than the newcomers' budgets let |
-| `atomos-config` `tests/expectations/ingress.rs` | L1 | Where the program is attached and what it does there; a claim of the program on every interface a network is judged on, asked again while the machine settles (level three), broken on a bond on each card; a tagged network judged as its own; a claim that each network's Kea serves it; a Kea held back once a machine, on the network Kea serves that arrives tagged, or else the first; a late port claimed once a machine, on the first served network whose port is a card, never a bond, naming every served network on the card; a VLAN made again; no `CAP_BPF` held; each breaker's exact commands |
+| `atomos-testd` `probe::alone` (unit) | L1 | `dhcp-alone` asked from the card that carries the network untagged and the VLAN tagged, in the network's namespace, for the last address of its range at the server its lease named, or the machine's address there; not asked where no card carries both, a side is not stood on or the server is not known; on the loopback, each round a discovery untagged and a discovery and a request tagged with the VLAN's id, from the prober's own host, each round's transactions its own, a round in which the network's server answered its own discovery the last, three rounds while it answers not; held where the network's server answered its own discovery and nothing tagged and the VLAN's server the tagged ones, failed by any answer of the network's server to a tagged message, by its silence to its own and by the VLAN's silence; the subcommand's arguments refused but a VLAN id, a server and an address |
+| `atomos-config` `tests/expectations/ingress.rs` | L1 | Where the program is attached and what it does there; a claim of the program on every interface a network is judged on, asked again while the machine settles (level three), broken on a bond on each card; a tagged network judged as its own; a claim that each network's Kea serves it; a Kea held back once a machine, on the network Kea serves that arrives tagged, or else the first; a late port claimed once a machine, on the first served network whose port is a card, never a bond, naming every served network on the card; a VLAN made again; no `CAP_BPF` held; a network untagged on a port claimed to hear nothing of each VLAN Kea serves on the same port, and no other pair; each breaker's exact commands |
 | `atomos-testd` `ingress::stopped` (unit) | L1 | Against stand-in runs and a stand-in process: what the stopped runs' process says read back as written and every other line refused; its frame told in hexadecimal; each command answered by its runs -- one run of 1,000,000, runs of one for their round -- a refused run said as failed and the process going on, a pipe it cannot read or write ending it; the daemon stopping runs of many until a stop falls into one, then rounds of runs of one until ten stops fell into them, counting only a stop `/proc/<pid>/syscall` shows in `bpf(BPF_PROG_TEST_RUN)` -- not one stopped reading, from its own code, or in another `bpf` command; a process waited for while running or traced; one that ends -- with what it complained of -- is unreadable, is not sent a signal, is not stopped in time, cannot be told and said why before, fails or says a line out of turn, said so; every deadline that ends a wait said by which; a process's state read past a name with parentheses; held where the kernel did what the retry relies on, and failed naming each thing it did not |
 | `atomos-testd` `ingress` (unit) | L1 | The verdicts the claim asks for -- a tag within a VLAN's tag in every reading, a third tag, a tag cut short, a VLAN's frame on its port, a known client's source borrowed, messages to the server's port from any port and of any claimed length, IPv4 headers the stack refuses -- every frame run as arriving on the loopback, entered there as the port and for the VLAN, since the kernel refuses a run on an index no interface has; the measured answer saying how often the kernel cut a run short and it was made again; the tag and digest it compares on a network's port |
 | `atomos-testd` `ingress::served`, `held`, `late`, `remade`, `judged`, `unheld` (unit) | L1 | Against a stand-in machine: `xdp-served` held where the network's Kea holds a packet socket on the interface, or the interface is missing, its Kea does not run and the assessment said so at critical; `dhcp-held-back` held where the network's Kea stops and holds no socket while its unit is held, every other network's runs on, and it holds one again once released; `xdp-late-port` held where the card is found again and each network's Kea on it started after its unit and serves the port, every other's undisturbed; `xdp-vlan-remade` the same for a VLAN made again; `xdp-judged` held where a tagged frame run on each card leaves a record under the network's number; `bpf-unheld` failed by any process holding `CAP_BPF` or `CAP_SYS_ADMIN` or left in the program's units; each failure said and each hold released |
-| `a_prober_asks_a_gateway_what_only_its_networks_can_answer` (QEMU) | L4 | On the gateway the kernel's verdicts on frames the daemon makes, with what a frame costs; the kernel's own behaviour that the retry of `xdp::runs` relies on, in a process of the daemon's that it stops and continues -- a run of many cut short with `EINTR` and made again to its verdict, runs of one never cut short; the attached program's tag on every network's port, VLANs' and bonds' among them; Kea serving each network; a card taken off its bus and found again; no `CAP_BPF` held; from the prober's wire floods of discoveries -- from made-up addresses, from the known client's borrowed source, and double-tagged on a tagged network -- held to the newcomers' budgets while a client gets its lease |
+| `a_prober_asks_a_gateway_what_only_its_networks_can_answer` (QEMU) | L4 | On the gateway the kernel's verdicts on frames the daemon makes, with what a frame costs; the kernel's own behaviour that the retry of `xdp::runs` relies on, in a process of the daemon's that it stops and continues -- a run of many cut short with `EINTR` and made again to its verdict, runs of one never cut short; the attached program's tag on every network's port, VLANs' and bonds' among them; Kea serving each network; a card taken off its bus and found again; no `CAP_BPF` held; from the prober's wire floods of discoveries -- from made-up addresses, from the known client's borrowed source, and double-tagged on a tagged network -- held to the newcomers' budgets while a client gets its lease; a discovery and a request naming the private network's server sent tagged from the voice VLAN on the same port, never answered by the private network's server, which answers a discovery sent untagged from the same card, and answered by the voice network's (failing until M5.270's mechanism lands) |
 
 Breakers: the object hidden (`ingress:verdicts`); for
 `ingress:attached/<n>`, the links' pins taken away -- each card's, on a
@@ -278,7 +279,18 @@ the machine's started holding `CAP_BPF`, mended by its stop; for
 its unit started again by a runtime drop-in with an attachment limiting no
 DHCP, so that the program still protects it and its Kea serves it --
 mended by that Kea's leases forgotten, which the unlimited flood took, and
-both started again. What tells the two last floods apart from the first --
+both started again. For `ingress:dhcp_alone/<n>/<vlan>`, the
+VLAN's DHCP messages heard on the port untagged as well: at the port's
+`tc` ingress, which the kernel runs after the port's packet taps and
+before the VLAN's interface or a link above the port, each has its tag
+taken off, a copy handed to the port again as an untagged frame, and the
+tag put back (flower; `vlan pop`, `mirred ingress mirror` to the port,
+`vlan push`), so that the VLAN's own server still answers -- the port
+found as the VLAN's interface's lower one; mended by the ingress queueing
+discipline taken away. Measured in namespaces with the port's network on
+a `passthru` link: broken, that network's Kea offered its address to a
+discovery sent on the VLAN beside the VLAN's own; mended, the VLAN's
+alone. What tells the two last floods apart from the first --
 the borrowed source a newcomer, the tag within judged -- the program shows
 frame by frame in `ingress:verdicts`.
 
@@ -310,6 +322,24 @@ frame by frame in `ingress:verdicts`.
   ending it takes port security or IEEE 802.1X on the switch
   ([decision 0085](../decisions/0085-atomos-as-a-switch.md)). Clients that
   hold a lease are never limited by it.
+- **The Kea of a network served untagged on a port serves every VLAN of
+  that port too -- open, roadmap M5.270.** The kernel takes a VLAN's tag
+  into the socket buffer's metadata and hands the frame to the port's
+  packet taps before the VLAN's interface, and Kea's filter reads it as
+  untagged: a host on a VLAN of the port is offered the port network's
+  addresses, takes them by a request that names its server, takes its
+  whole pool, and releases or declines a client's lease of it where it
+  knows that client's hardware address
+  ([measurement 0487](../measurements/0487-what-a-vlan-gets-of-the-port-network-s-dhcp-server.md)).
+  The program judges such a frame as the VLAN's, by the VLAN's budgets; it
+  cannot keep it from the port's taps, as the VLAN's own Kea needs the
+  frame. Nothing crosses from the port network to a VLAN, nor between two
+  VLANs. A port that carries VLANs and no served network untagged, or a
+  served network on a card of its own, is not affected. The claim
+  `ingress:dhcp_alone/<network>/<vlan>` asks it from the wire of every such
+  pair whose VLAN Kea serves, and fails until the mechanism lands; a VLAN
+  without a server of its own is as exposed, and unclaimed: nothing on it
+  answers to show that what was sent there reached the machine.
 
 ## Example
 

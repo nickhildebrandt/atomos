@@ -716,6 +716,18 @@ pub enum Check {
         /// How its frames are sent.
         flood: Flood,
     },
+    /// The DHCP server of `served`, a network that arrives untagged on a
+    /// port, hears nothing of `from`, a VLAN on the same port: a discovery
+    /// and a request naming `served`'s server, sent tagged with `from`'s
+    /// VLAN as a host there sends them, are never answered by `served`'s
+    /// server, which answers a discovery sent untagged from the same card,
+    /// and are answered by `from`'s own (roadmap M5.270, measurement 0487).
+    DhcpAlone {
+        /// The VLAN the messages are sent on, which Kea serves.
+        from: String,
+        /// The network arriving untagged on the same port, which Kea serves.
+        served: String,
+    },
     /// What a device on `announcer` announces of itself by `protocol`
     /// reaches the clients of `listener` through the machine's reflector
     /// (roadmap M5.68) only where they may reach what it announces: `seen`,

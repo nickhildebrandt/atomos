@@ -377,6 +377,12 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
                 probe::clock::counting(std::path::Path::new(probe::clock::PORT)),
             ),
         ),
+        // A DHCP discovery and request sent tagged with a VLAN's id, as a
+        // host on the VLAN sends them, from the card that carries the
+        // port's untagged network, and what answers them (roadmap M5.270).
+        Some("ask-from-vlan") => {
+            probe::alone::ask_from_vlan(rest, probe::alone::on_the_wire, &probe::alone::ASKING)
+        }
         // A device's announcements by multicast DNS or SSDP, what the
         // machine's reflector sends a client on another network, and a
         // flood of one device's announcements (roadmap M5.68).
@@ -1055,6 +1061,7 @@ mod tests {
             "watch-segments",
             "flood-syns",
             "flood-discoveries",
+            "ask-from-vlan",
             "attach-ppp",
             "xdp-stopped",
             "horizon",
