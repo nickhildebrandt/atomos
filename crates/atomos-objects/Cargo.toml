@@ -18,6 +18,9 @@ kind = "own"
 # Debian Policy's package name, read once (decision 0273): a pure leaf,
 # which this crate may link (decision 0275 as amended 2026-12-28).
 atomos-debian = { workspace = true }
+# A sysctl glob's components matched as sysctl.d(5)'s glob(3) does: the one
+# matcher of shell patterns.
+atomos-fnmatch = { workspace = true }
 # The D-Bus specification's grammar of a bus name, held once, which the
 # D-Bus client reads a name off the wire by too (§5d rule 28): a pure
 # leaf, which this crate may link (decision 0275 as amended 2026-12-28).

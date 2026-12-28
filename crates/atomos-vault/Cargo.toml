@@ -43,6 +43,9 @@ thiserror = { workspace = true }
 # A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
 # dev-dependency's alone).
 atomos-cryptography = { features = ["probe"], workspace = true }
+# The reference an OpenSSH host pattern is matched by in the overlap's
+# property test.
+atomos-fnmatch = { workspace = true }
 # The pinned ssh-keygen the oracles ask (decision 0077), and the property
 # tests' one configuration.
 atomos-testkit = { workspace = true }

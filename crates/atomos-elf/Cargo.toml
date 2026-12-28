@@ -26,6 +26,8 @@ thiserror = { workspace = true }
 atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# An ld.so.conf include's pattern matched as ldconfig's glob(3) does.
+atomos-fnmatch = { workspace = true }
 # The digest SOURCE names, its bytes made hexadecimal the one way (§5d rule
 # 28).
 atomos-hexadecimal = { workspace = true }

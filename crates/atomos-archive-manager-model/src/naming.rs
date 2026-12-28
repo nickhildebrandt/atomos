@@ -81,7 +81,11 @@ pub fn matches(name: &str, query: &str) -> bool {
 /// `*` into `.*` and matched without anchors, caselessly. Upstream left
 /// every other character to the regular expression, so that `a+b` matched
 /// `aab` and a pattern that was no expression ended the list; here every
-/// other character is itself. An empty pattern matches nothing.
+/// other character is itself. An empty pattern matches nothing. Case is
+/// set aside as upstream's caseless expression did, by lowercasing both,
+/// not by the desktop's folding (decision 0205), which would set accents
+/// aside too; the pattern is matched by the one matcher of shell patterns
+/// (`atomos_fnmatch`), each run between the stars taken as itself.
 #[must_use]
 pub fn matches_patterns(name: &str, patterns: &str) -> bool {
     let name = name.to_lowercase();
@@ -90,13 +94,13 @@ pub fn matches_patterns(name: &str, patterns: &str) -> bool {
         .map(str::trim)
         .filter(|pattern| !pattern.is_empty())
         .any(|pattern| {
-            let pattern = pattern.to_lowercase();
-            let mut rest = name.as_str();
-            pattern.split('*').all(|part| {
-                rest.find(part)
-                    .map(|at| rest = &rest[at + part.len()..])
-                    .is_some()
-            })
+            let runs: Vec<String> = pattern
+                .to_lowercase()
+                .split('*')
+                .map(atomos_fnmatch::literal)
+                .collect();
+            let unanchored = format!("*{}*", runs.join("*"));
+            atomos_fnmatch::matches(&unanchored, &name, atomos_fnmatch::Flags::NONE)
         })
 }
 

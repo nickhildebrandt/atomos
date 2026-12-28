@@ -175,76 +175,14 @@ fn loosely_normalised(name: &str) -> String {
     normalised(name).unwrap_or_else(|| name.replace('-', "_"))
 }
 
-/// Whether `text` matches `pattern`, a shell glob as `fnmatch(3)` reads one
-/// without flags: `*` any run of characters, `?` any one, `[...]` one of a
-/// set or range, `[!...]` (or `[^...]`) one not in it, and everything else
-/// itself. A set that never closes matches nothing.
+/// Whether `text` matches `pattern`, a shell glob as kmod matches one:
+/// `fnmatch(3)` with no flags, the one matcher's (`atomos_fnmatch`) -- `*`
+/// any run of characters, `?` any one, `[...]` one of a set or range,
+/// `[!...]` (or `[^...]`) one not in it, a `[` that no `]` closes the
+/// character itself, and everything else itself.
 #[must_use]
 pub fn matches(pattern: &str, text: &str) -> bool {
-    let (pattern, text): (Vec<char>, Vec<char>) =
-        (pattern.chars().collect(), text.chars().collect());
-    // The classic two-pointer match, with the last star to go back to: no
-    // recursion, so a pattern of many stars costs nothing extra.
-    let (mut p, mut t) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-    while t < text.len() {
-        let advanced = match pattern.get(p) {
-            Some('*') => {
-                star = Some((p, t));
-                p += 1;
-                continue;
-            }
-            Some('?') => Some(1),
-            Some('[') => match set(&pattern[p..], text[t]) {
-                Some((true, length)) => Some(length),
-                _ => None,
-            },
-            Some(&literal) if literal == text[t] => Some(1),
-            _ => None,
-        };
-        match (advanced, star) {
-            (Some(length), _) => {
-                p += length;
-                t += 1;
-            }
-            (None, Some((at, from))) => {
-                p = at + 1;
-                t = from + 1;
-                star = Some((at, from + 1));
-            }
-            (None, None) => return false,
-        }
-    }
-    pattern[p..].iter().all(|character| *character == '*')
-}
-
-/// A bracketed set at the start of `pattern`: whether `character` is in it,
-/// and how long the set is; nothing for a set that never closes.
-fn set(pattern: &[char], character: char) -> Option<(bool, usize)> {
-    let mut index = 1;
-    let negated = matches!(pattern.get(index), Some('!' | '^'));
-    if negated {
-        index += 1;
-    }
-    let mut found = false;
-    let mut first = true;
-    loop {
-        let current = *pattern.get(index)?;
-        if current == ']' && !first {
-            return Some((found != negated, index + 1));
-        }
-        first = false;
-        if pattern.get(index + 1) == Some(&'-')
-            && pattern.get(index + 2).is_some_and(|end| *end != ']')
-        {
-            let end = *pattern.get(index + 2)?;
-            found |= (current..=end).contains(&character);
-            index += 3;
-        } else {
-            found |= current == character;
-            index += 1;
-        }
-    }
+    atomos_fnmatch::matches(pattern, text, atomos_fnmatch::Flags::NONE)
 }
 
 #[cfg(test)]
@@ -374,8 +312,8 @@ mod tests {
         assert!(!matches("a?c", "ac"));
         assert!(matches("*", ""));
         assert!(
-            !matches("a[", "a["),
-            "a set that never closes matches nothing"
+            matches("a[", "a["),
+            "a set that never closes is its `[`, as kmod's fnmatch(3) reads it"
         );
         assert!(matches("***x", "aaax"));
         assert!(!matches("x", "xy"));

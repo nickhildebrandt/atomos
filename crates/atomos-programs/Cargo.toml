@@ -34,6 +34,8 @@ atomos-cargo-workspace = { workspace = true }
 atomos-desktop-entry = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The shell's units' pattern read as the hardening claims' case reads it.
+atomos-fnmatch = { workspace = true }
 # A setting's summary in the fixture's declarations.
 atomos-gettext = { workspace = true }
 # Whether the run compares with its golden files or blesses them: the one
