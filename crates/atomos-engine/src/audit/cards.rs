@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_config::protection::RULESET;
+use atomos_config::schema::firewall::RULESET_UNIT as RULESET;
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::Carries;
