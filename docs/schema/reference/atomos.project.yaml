@@ -283,8 +283,9 @@ retention:
 # its precise position while it asks, and of the public address -- never the
 # sites' positions. A choice, written where a machine of the project has a
 # desktop session: `beacondb`, free and keyless, is recommended; `google`
-# asks with the project's `key` and warns location-on-google-maps-only;
-# `none` asks nobody, and the desktop sessions then know no position.
+# asks with the project's `key` and warns location-on-google-maps-only.
+# No project chooses that nobody is asked: the person in front alone
+# allows an application the position (decision 0274, D-20261222-2231).
 location:
   lookup: google
   # The vault entry of the project's Google API key. Required beside

@@ -382,7 +382,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`location-lookup-failed`](#location-lookup-failed) | `atomos-location` | A lookup of where the machine is failed |
 | [`location-caller-refused`](#location-caller-refused) | `atomos-location` | A caller of the location service was refused |
 | [`location-session-started`](#location-session-started) | `atomos-location` | An application asks where the machine is |
-| [`location-session-unmeasured`](#location-session-unmeasured) | `atomos-location` | An application was told that nothing measures the position |
 | [`login-serving`](#login-serving) | `atomos-login` | The login daemon serves its socket |
 | [`login-ending`](#login-ending) | `atomos-login` | The login daemon ends on a signal |
 | [`login-not-serving`](#login-not-serving) | `atomos-login` | The login daemon could not serve |
@@ -5277,7 +5276,7 @@ Where a person started it by hand, nothing: it is started by its socket. Where t
 
 ### What it says
 
-atomos-location read its settings and serves its socket. The entry says what the settings told it: the lookup service it asks, and at which address, or that it looks nothing up; and which units of a person's session may call it, and what.
+atomos-location read its settings and serves its socket. The entry says what the settings told it: the lookup service it asks, and at which address; and which units of a person's session may call it, and what.
 
 ### What to do
 
@@ -5354,18 +5353,6 @@ The location portal opened a session of the location service for the application
 ### What to do
 
 Nothing.
-
-## location-session-unmeasured
-
-**An application was told that nothing measures the position.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1b2c44a936744b1aac8dc76afa13b69f`
-
-### What it says
-
-An application the entry names asked where the machine is, and the project chose no lookup service, so that nothing can measure it: the session was refused, and the application was told that no source is available. The entry says how many were refused so far, and is said at the first refusal, the second, the fourth and on.
-
-### What to do
-
-Nothing, where the project means its machines to give no position. Otherwise choose a lookup service in the project's location.lookup.
 
 ## login-serving
 

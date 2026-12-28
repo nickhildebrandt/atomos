@@ -15,7 +15,9 @@ R22.22, R22.35, R22.37, R22.51, R22.58 · **Builds on:**
 [0244](0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md) ·
 **Amended by:** [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
 [0298](0298-development-environments.md) (2026-12-24: the subject kind
-`environment:<name>`), [0316](0316-a-person-s-credentials.md)
+`environment:<name>`), [0316](0316-a-person-s-credentials.md); the block privacykeys (2026-12-28, roadmap M22.237:
+the kinds `session:` and `terminal:` for `program:` and `unlinked:`, the
+account's identifier, containment, the verdict of `atomos-access`)
 
 > **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md),
 > point 2 (accepted; the coordinator's ruling of 2026-12-24 04:10 on C1,
@@ -57,7 +59,56 @@ R22.22, R22.35, R22.37, R22.51, R22.58 · **Builds on:**
 > `atomos-peer` from the unit in the block envrunner (roadmap M3.202, the
 > base, on any image); the mediators judge by it in the block envidentity
 > (roadmap M22.248, the desktop part).
-
+>
+> **Amended 2026-12-28** (the block privacykeys, roadmap M22.237; the
+> owner, voice 2026-12-22 ~22:29 and ~22:31, D-20261222-2229 and
+> D-20261222-2231; the owner, 2026-12-28 ~03:20, D-20261228-0320-3;
+> permissionseverywhere section 16 as the brief carries it):
+> - **Section 2:** on a machine with persons the project's table cannot
+>   hold a grant of a camera, a microphone, the location or the screen,
+>   nor anything of an app's: its one way in, `Table::set`, which its
+>   reader takes too, refuses one (`Refused::Privacy`), so no table of such
+>   a machine that holds one can be made; a machine without a person keeps
+>   the service's declared device as the project's declaration. The
+>   schema refuses at its line the one key that presupposed a person's
+>   privacy, `location.lookup: none` (decision 0201's amendment of the same
+>   day).
+> - **Section 3:** a command in a terminal is told by its tab
+>   (`terminal:<tab>`, the 128 bits the tab's shell's unit is named by)
+>   and an SSH or a console login, a greeter, by its logind session
+>   (`session:<id>`); `program:<path>` and `unlinked:<path>` go, as no
+>   identity: any process of the person's may run any path. Neither new
+>   kind is remembered, as nothing names a tab or a session again. The
+>   development environment's kind (0298) is asked before `terminal:`, as
+>   it was before `program:`.
+> - **Section 4:** a person's table and history are named by the account's
+>   immutable random identifier (`<account>`, `<account>.history`), never
+>   by the uid a later account may be given.
+> - **Section 5:** a containment on the machine (decision 0161) is the
+>   decision's first step: a set of a subject's resources withdrawn, each a
+>   forced refusal, never a removed grant, so it narrows and never widens.
+>   The decision's outcome is ordered as every asker's verdict is --
+>   refused, asked, only this time, allowed -- and is made the verdict, with
+>   the person's presence, of `atomos-access` (decision 0297): no question
+>   without the person present, refused at once otherwise.
+> - **Remembered answers:** every permission question offers "allow once"
+>   and "allow always" (D-20261228-0320-3). The person's table keeps
+>   "always" for every subject whose name names it again -- an app as the
+>   image installed it, a unit of the person's, an environment (a kind the
+>   crate gains with the environment's runner, roadmap M3.202) --, so the
+>   remembered "allow" of permissionseverywhere's narrower form, for apps
+>   and services alone, is not taken; only such a subject's key
+>   (`table::Lasting`) reaches a table. A transient unit, a session, a
+>   terminal's tab and an app told by a unit the image did not install are
+>   named by nothing again: the table keeps no answer of theirs, and their
+>   second answer lasts while they do -- held per subject
+>   (`Once::hold`, granted as `Granter::Held`, the record's source
+>   Temporary) and ended with the subject (`Once::ended`) --, its button
+>   saying so in plain words, "Allow while this tab is open", never
+>   "always" (the coordinator's ruling of 2026-12-28 on the block's
+>   review; the permission service ends it at the subject's end,
+>   12-consentservice). "Don't allow" of such a subject is kept nowhere,
+>   and it is asked again.
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
@@ -148,7 +199,10 @@ device to the machine is no app's grant: Q-594 and 0226 stand, and
   prompt (6): *Allow always*, *Only this time*, *Don't allow*, and for the
   location a precise/approximate choice (iOS's "Precise" switch). Always
   and never are kept in the person's table; only this time is held while
-  the app's instance runs, never written. Each is changed on the privacy
+  the app's instance runs, never written. *(Amended 2026-12-28: of a
+  subject nothing names again, the second answer is held while the
+  subject lasts and said so, "Allow while this tab is open", and never is
+  kept nowhere -- the amendment's remembered answers.)* Each is changed on the privacy
   pages of Settings, per resource and per app or service.
 - **The project's grant**, built into the signed image as
   `/etc/atomos/permissions` (the whole root is the verity image, decision
@@ -196,25 +250,26 @@ unit; the QEMU claim of M22.175 proves it on a running machine.
 
 | Kind | Told by | Granted by |
 |---|---|---|
-| `app:<id>` | its sandbox: the unit it runs in below `app.slice`, as `atomos_peer::unit` -- the one reader of an app's unit's name, never spelt a second time -- reads it (0227, as 0239 amends it), never its word, never `.flatpak-info` or a Registry call; remembered only where that unit is as the image installed it -- not transient, its file and every drop-in under `/usr` (`atomos_systemd_client::unit::Unit::installed`, R22.35) --, and told by any other unit of its name -- a transient scope a person made, `app-org.example.Maps-1.scope` -- held "only this time" alone, given neither the person's grant of the app nor the project's (`Subject::app`; **amended 2026-12-23**, decision 0227's amendment) | the person; on a machine without a person, the project |
+| `app:<id>` | its sandbox: the unit it runs in below `app.slice`, as `atomos_peer::unit` -- the one reader of an app's unit's name, never spelt a second time -- reads it (0227, as 0239 amends it), never its word, never `.flatpak-info` or a Registry call; remembered only where that unit is as the image installed it -- not transient, its file and every drop-in under `/usr` (`atomos_systemd_client::unit::Unit::installed`, R22.35) --, and told by any other unit of its name -- a transient scope a person made, `app-org.example.Maps-1.scope` -- held "only this time" alone *(amended 2026-12-28: or while the scope lasts, the amendment's remembered answers)*, given neither the person's grant of the app nor the project's (`Subject::app`; **amended 2026-12-23**, decision 0227's amendment) | the person; on a machine without a person, the project |
 | `service:<unit>` | its system unit: under `/usr`, not transient, the pidfd alive (R22.35 whole, M22.2) | the project alone, never a sensor on a machine with persons; never asked |
 | `unit:<unit>` | a unit of the person's own manager that is no app's -- an image's user unit, or one the person started with `systemd-run --user` (the manager reads units from the image alone, R22.51) -- by its name, never a name `atomos_peer::unit` reads as an app's or a terminal's | the person's consent alone |
-| `transient:<unit>` | a unit the person's manager made at a call (`systemd-run --user`, `StartTransientUnit`), as the unit's `Transient` property says and never as its name looks: any later call may make one of that name doing anything else, so it is held "only this time" alone, never remembered | the person's consent alone, for the instance |
-| `environment:<name>` | *(amended 2026-12-24, decision 0298)* a development environment of the person's: any process beneath its unit `atomos-environment-<uid>-<name>.service` in `user-<uid>-app.slice`, as `atomos-peer` reads it from the unit -- the subtree, so that a sandboxed child of a program inside, and a container inside, are the environment too --, asked before `program:<path>`, which cannot tell an environment's `/usr/bin/x` from the host's | the person's consent alone; forgotten at the environment's `remove` |
-| `program:<path>` | a program the person runs outside a unit of their own -- a terminal's -- by its executable as the kernel names it, any bytes, written in systemd's escaped form (`\xNN` for every byte that is not printable ASCII, and for the space and the backslash, which the format's fields and the escape take): `T\xc3\xa9l\xc3\xa9chargements/rec` is asked and remembered like any other path | the person's consent alone |
-| `unlinked:<path>` | a program whose executable is no file's any more -- deleted since it started, or a `memfd` --, which the kernel names `<path> (deleted)`: nothing names it again, so it is held "only this time" alone and asked every time, never remembered | the person's consent alone, for the instance |
+| `transient:<unit>` | a unit the person's manager made at a call (`systemd-run --user`, `StartTransientUnit`), as the unit's `Transient` property says and never as its name looks: any later call may make one of that name doing anything else, so it is held "only this time" alone *(amended 2026-12-28: or while it lasts)*, never remembered | the person's consent alone, for the instance |
+| `environment:<name>` | *(amended 2026-12-24, decision 0298)* a development environment of the person's: any process beneath its unit `atomos-environment-<uid>-<name>.service` in `user-<uid>-app.slice`, as `atomos-peer` reads it from the unit -- the subtree, so that a sandboxed child of a program inside, and a container inside, are the environment too --, asked before `terminal:<tab>` *(amended 2026-12-28: before `program:<path>`, which is gone)* | the person's consent alone; forgotten at the environment's `remove` |
+| `session:<id>` | *(amended 2026-12-28)* a process in a logind session's scope -- an SSH or a console login, a greeter --, `session-<id>.scope` as `atomos_peer::unit::Group::session` reads it, by logind's ID (letters and digits); never remembered, as logind gives the ID again after a boot | the person's consent alone, for the session |
+| `terminal:<tab>` | *(amended 2026-12-28)* a command in a Console tab, by the tab: the 128 bits its shell's unit `app-atomos-console-shell-<tab>.service` is named by, read by `atomos_peer::unit`; which process of the tab asks is the kernel's word (its session and the tab's foreground process group, the presence's third clause), never the executable's path, which any process of the person's may run; never remembered | the person's consent alone, for the tab |
 
-A person's unit, transient or not, and program, linked or not, are told
-by what the person's processes may change -- a group the person may join,
-a name the person may give --, so the project's table cannot hold them
+A person's unit, transient or not, session and terminal are told by what
+the person's processes may change -- a group the person may join, a name
+the person may give --, so the project's table cannot hold them
 (`Origin::Project` refuses), and the decision never gives them a project's
 grant.
 
 **The service tells the subject itself.** A mediator never names who asks:
 it hands the permission service the asking process's pidfd (a descriptor
 over the Varlink socket), and the service reads the subject from it with
-`atomos-peer` -- an app's unit, a system unit, a person's unit, a program's
-executable -- and whether a person's unit is transient from the person's
+`atomos-peer` -- an app's unit, a system unit, a person's unit, a logind
+session, a terminal's tab *(amended 2026-12-28: no longer a program's
+executable)* -- and whether a person's unit is transient from the person's
 manager, which says it in the unit's `Transient` property. A mediator
 names only the resource, the object and what is asked.
 
@@ -231,12 +286,13 @@ names only the resource, the object and what is asked.
   which is checked at reading, not by trust in the writer.
 - **The place**: the project's in the image (`/etc/atomos/permissions`);
   each person's in the permission service's own state directory,
-  `/var/lib/atomos-permissions/<uid>`, mode 0700, owned by the service's
+  `/var/lib/atomos-permissions/<account>` (*amended 2026-12-28*: the
+  account's immutable random identifier, never the uid), mode 0700, owned by the service's
   user -- written whole (a new file, synced, renamed over) by that service
   alone. The project's lies in `/etc`, which the verity image carries and
   a tmpfs overlays (decision 0061): only root changes it on a running
   machine, and a boot reads it again from the signed image.
-- **The history** beside it, `<uid>.history`: who had what, how much and
+- **The history** beside it, `<account>.history`: who had what, how much and
   when, never what the resource gave; seven days, the uses of one key in
   one minute one record with a count. A key keeps its newest 128 records
   and the history the 128 keys used last, so a program that starts and
@@ -248,6 +304,13 @@ names only the resource, the object and what is asked.
   atomos, whose portal front end is its own (0227).
 
 ### 5. One decision (`atomos_permissions::decision`)
+
+*(Amended 2026-12-28, the amendment above: a containment's withdrawal is
+the first step; after the person's answer comes the person's answer held
+while its subject lasts, then only this time; and the person is asked only
+where present, refused at once otherwise. The order as built: containment,
+the project's grant, a service's refusal, the person's answer, held while
+it lasts, only this time, a question.)*
 
 In order, the first that answers deciding: the project's grant -- a
 service's that is no sensor on a machine with persons, an app's or a
@@ -339,9 +402,10 @@ The adversary is a malicious process running as the person.
   can, stated so: while the apps' control groups are delegated to the
   person's manager it may move into a running app's unit and use that app's
   grants (the owner's open question N2, which recommends apps in groups the
-  person cannot write); a grant to `unit:x` or `program:/p` reaches every
-  process the person runs under that name, so for those subjects consent is
-  a hurdle, not a boundary; and it reaches the microphone through the
+  person cannot write); a grant to `unit:x` reaches every process the
+  person runs in a unit of that name, so for that subject consent is a
+  hurdle, not a boundary (a terminal's command and a session keep no
+  grant beyond their own, amended 2026-12-28); and it reaches the microphone through the
   person's unrestricted PipeWire socket until that socket is restricted
   (question 2 below).
 - **A compromised mediator** gets what the subjects whose pidfds it holds
