@@ -1343,6 +1343,7 @@ dependencies = [
  "atomos-journal",
  "atomos-namespace",
  "atomos-peer",
+ "atomos-pppoe",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",

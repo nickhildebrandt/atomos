@@ -2701,7 +2701,12 @@ inherited from the workspace, each by the crate it is:
   from the other (decision 0145). Its negotiation automaton serves both
   roles; the concentrator's end of LCP and IPCP -- what it asks for, hands
   out and refuses -- is its options (`negotiation::concentrator`), and the
-  client's are the client's own.
+  client's are the client's own. The waits before a line is dialled again
+  are in it too (`redial`), the one rule after a refusal (quirk Q-11)
+  among them: the client waits by it, the keyring paces NetworkManager's
+  dials by it until the client replaces NetworkManager (decision 0032,
+  amended 2026-12-27) -- a machine's program, which reaches no network
+  crate -- and a provider's tests count a machine's tries by it.
 - `atomos-network-pppoe` depends on `atomos-pppoe`, on
   `atomos-network-plan`'s methods a session admits, and on
   `atomos-cryptography`'s secret box and CHAP's MD5. It is a pure

@@ -16,6 +16,9 @@
 //!   IPCP and IPv6CP each run, its timers events and its packets actions;
 //!   and the access concentrator's end of LCP and IPCP on it,
 //!   [`negotiation::concentrator`], which the provider simulator runs.
+//! - **The waits before a line is dialled again**, [`redial`]: doubling
+//!   after each failure, and the one rule after a refusal (quirk Q-11),
+//!   which a provider's tests count a machine's tries by.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -34,4 +37,5 @@ pub mod ethernet;
 pub mod header;
 pub mod negotiation;
 pub mod ppp;
+pub mod redial;
 pub mod session;

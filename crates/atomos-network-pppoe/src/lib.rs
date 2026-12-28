@@ -58,6 +58,7 @@ use atomos_pppoe::ethernet::Address;
 use atomos_pppoe::negotiation;
 use atomos_pppoe::ppp::Method;
 use atomos_pppoe::ppp::lcp::PPPOE_MRU;
+use atomos_pppoe::redial::{REFUSED, SPREAD, Waits};
 
 use crate::authentication::{Credentials, Policy};
 use crate::discovery::{Discovery, Outcome, Wanted};
@@ -71,14 +72,11 @@ pub use link::Watch;
 /// ordinary hang-up, dialled again at once (quirk Q-10).
 pub const STABLE: Duration = Duration::from_secs(60);
 
-/// The waits before dialling again after a failure, doubling from the first
-/// to the last.
-const RETRY: (Duration, Duration) = (Duration::from_secs(1), Duration::from_secs(60));
-
-/// The waits after the concentrator refused the method or the password,
-/// doubling from the first to the last: some lock an account or a card out
-/// that keeps trying (quirk Q-11).
-const RETRY_REFUSED: (Duration, Duration) = (Duration::from_secs(30), Duration::from_mins(5));
+/// The waits before dialling again after a failure.
+const RETRY: Waits = Waits {
+    first: Duration::from_secs(1),
+    last: Duration::from_secs(60),
+};
 
 /// The wait after a line refused IPv4 and offered IPv6: a DS-Lite line
 /// does not change by dialling again.
@@ -572,21 +570,21 @@ impl Backoff {
             return Duration::ZERO;
         }
         if *failure == Failure::Ipv6Only {
-            return drawn::spread(random, RETRY_IPV6_ONLY, 20);
+            return drawn::spread(random, RETRY_IPV6_ONLY, SPREAD);
         }
-        let ((first, last), count) = if matches!(
+        let (waits, count) = if matches!(
             failure,
             Failure::SessionRefused { .. }
                 | Failure::MethodRefused { .. }
                 | Failure::AuthenticationRefused { .. }
         ) {
-            (RETRY_REFUSED, &mut self.refusals)
+            (REFUSED, &mut self.refusals)
         } else {
             (RETRY, &mut self.failures)
         };
-        let wait = first.saturating_mul(1 << (*count).min(16)).min(last);
+        let wait = waits.after(*count, drawn::number(random));
         *count = count.saturating_add(1);
-        drawn::spread(random, wait, 20)
+        wait
     }
 }
 

@@ -129,6 +129,11 @@ crates/atomos-https/src/tcp.rs	Duration::from_secs(2)	the least the last of four
 crates/atomos-https/src/tcp.rs	Duration::from_secs(3)	the time to connect the shares are made of, which no connection waits
 crates/atomos-keyring/tests/device_vault.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-keyring/tests/device_vault.rs	Duration::from_hours(365 * 24)	how much earlier one authority was made than the other, so that it ends first
+crates/atomos-keyring/src/dials.rs	Duration::from_millis(1)	a moment before a wait is over, at which the test expects the session not yet let dial
+crates/atomos-keyring/src/dials.rs	Duration::from_mins(5)	quirk Q-11's last wait, which the test expects of the seventh refusal in a row as of the fifth and sixth
+crates/atomos-keyring/src/dials.rs	Duration::from_secs(30)	quirk Q-11's first wait after a refusal, which the test expects again once a session came up
+crates/atomos-keyring/tests/networkmanager.rs	Duration::from_millis(400)	the first wait the test's keyring waits a refused session out by, the rule's shape in a test's time; the verdict is that it was not let dial before it, which load cannot break
+crates/atomos-keyring/tests/networkmanager.rs	Duration::from_millis(800)	the last wait the test's keyring waits a refused session out by, the rule's shape in a test's time
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(500)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, which a module sleeping three seconds outlasts
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(100)	until: 2027-01-31	row: M0.162	the bound under test: how long a connection may say nothing, an answer's time and a step's, which the test outwaits by reading until the daemon closes it
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(50)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, short so that the most transactions are left running behind a module sleeping three seconds
@@ -518,6 +523,13 @@ crates/atomos-network-pppoe/tests/interoperability.rs	Duration::from_millis(500)
 crates/atomos-network-pppoe/tests/interoperability.rs	Duration::from_secs(10)	the watch's interval in the settings the measurement dials with
 crates/atomos-pppoe/src/negotiation/mod.rs	Duration::from_millis(200)	the Restart timer's first period the test sets, and the time one lost request is expected to cost with it
 crates/atomos-pppoe/src/negotiation/mod.rs	Duration::from_millis(400)	the Restart timer's period after one expiry from 200 ms, which the test expects armed
+crates/atomos-pppoe/src/redial.rs	Duration::from_mins(5)	quirk Q-11's last wait after refusals in a row, which the test expects far past the last doubling
+crates/atomos-pppoe/src/redial.rs	Duration::from_nanos(1_000_000_001)	a period a nanosecond past a second, which the test spreads to the nanosecond
+crates/atomos-pppoe/src/redial.rs	Duration::from_nanos(1_190_000_001)	119 % of a second and a nanosecond, cut to the nanosecond: the value the test expects
+crates/atomos-pppoe/src/redial.rs	Duration::from_secs(10)	the period a spread is drawn around, which the test checks the spread of
+crates/atomos-pppoe/src/redial.rs	Duration::from_secs(12)	the most of a 20 % spread around 10 s: the value the test expects
+crates/atomos-pppoe/src/redial.rs	Duration::from_secs(20)	the most of a spread of a hundred percent around 10 s: the value the test expects of a spread asked past it
+crates/atomos-pppoe/src/redial.rs	Duration::from_secs(8)	the least of a 20 % spread around 10 s: the value the test expects
 crates/atomos-network-pppoe/tests/breakers.rs	Duration::from_mins(36)	the longest redial after a DS-Lite line, its half hour and 20 % spread, which the property test bounds that wait by
 crates/atomos-network-pppoe/tests/client.rs	Duration::from_mins(30)	the redial after a DS-Lite line (Failure::Ipv6Only), which the test expects within its spread
 crates/atomos-network-pppoe/tests/breakers.rs	Duration::from_hours(24)	a day of a session on the test's clock, after which the concentrator's ending is named

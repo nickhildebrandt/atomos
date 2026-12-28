@@ -47,6 +47,7 @@ pub(crate) const SAID_BY: &str = "atomos-keyring: ";
 pub mod configuration;
 pub mod credentials;
 pub mod device_vault;
+mod dials;
 pub mod early;
 pub mod give;
 pub mod issue;
