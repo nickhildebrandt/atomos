@@ -836,7 +836,9 @@ fn commands(part: &mut Part, service: &Service) {
 }
 
 /// The slice `service` runs in ([`Slice`]): its layer's, the account's
-/// own beside the person's session, or the account's session slice.
+/// own beside the person's session, or the account's session slice; in its
+/// layer's, with the weight the kernel kills its layer's processes by where
+/// its program says none of its own ([`Layer::oom_score_adjust`]).
 fn its_slice(part: &mut Part, service: &Service) {
     let slice = match service.program.slice {
         Slice::Layer => service.layer.slice().to_owned(),
@@ -844,6 +846,12 @@ fn its_slice(part: &mut Part, service: &Service) {
         Slice::Session(uid) => atomos_peer::unit::session_slice(uid),
     };
     part.directive("Slice", slice);
+    if matches!(service.program.slice, Slice::Layer) && service.program.oom_score_adjust.is_none() {
+        part.directive(
+            "OOMScoreAdjust",
+            service.layer.oom_score_adjust().to_string(),
+        );
+    }
 }
 
 /// When `service` is started again, and how long it waits each time.
