@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use super::audits::Asker;
 use super::{PATIENCE, Prober, RUN};
 use crate::answer::{Answer, Running, value};
-use crate::claim::unescape;
+use crate::claim::field;
 
 /// What starts a login: the program and its arguments, given its standard
 /// input, output and error ([`crate::answer::talk_to`]).
@@ -91,7 +91,7 @@ pub(super) fn keys(handed: &str) -> Result<BTreeMap<String, PathBuf>, String> {
             return Err(format!("logins: {line:?} is no account and key"));
         };
         let file = directory.join(account);
-        crate::restricted::file(&file, unescape(key).as_bytes())?;
+        crate::restricted::file(&file, field(key)?.as_bytes())?;
         out.insert(account.to_owned(), file);
     }
     Ok(out)

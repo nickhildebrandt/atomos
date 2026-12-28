@@ -153,7 +153,8 @@ fn way_out(networks: &str, network: &str) -> Result<Option<String>, Error> {
             } if *name == network && address.parse() != Ok(Addressing::Pppoe)
         )
     });
-    Ok(found.map(|it| NETWORKS.write(it.columns())).transpose()?)
+    let written = found.map(|it| NETWORKS.form().write(it.columns()));
+    Ok(written.transpose()?)
 }
 
 /// What a booted image's test is handed beside the machines: the providers
