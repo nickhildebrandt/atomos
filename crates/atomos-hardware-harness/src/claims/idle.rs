@@ -57,7 +57,6 @@ use super::power::Start;
 use crate::accounting::{self, Partition, Snapshot, Spent};
 use crate::command::Settings;
 use crate::injection::{self, Device, Hardware, Pointing};
-use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::{Pace, Wall};
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -195,7 +194,7 @@ fn brighten(machine: &Machine, name: &str) -> Result<i64, crate::machine::Error>
 /// The claim asked of the machine: its touch through uinput.
 #[must_use]
 pub fn run(panel: Panel, machine: &Machine, settings: &Settings) -> Record {
-    let mut touch = || touched(&mut Hardware::new(machine, Uinput::of(machine), Wall));
+    let mut touch = || touched(&mut Hardware::new(machine, machine.uinput(), Wall));
     measured(panel, machine, settings, &mut Wall, &mut touch)
 }
 
