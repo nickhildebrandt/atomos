@@ -1069,25 +1069,3 @@ msgstr "Visa sidopanelen"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Om true (sant) visas sidopanelen i nya fönster."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Fönsterbredd"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Huvudfönstrets bredd, som sparas när det stängs."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Fönsterhöjd"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Huvudfönstrets höjd, som sparas när det stängs."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Huruvida navigeringsfönstret ska maximeras"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Om navigeringsfönstret ska maximeras som standard."

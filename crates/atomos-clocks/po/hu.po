@@ -1020,25 +1020,3 @@ msgstr "Panel állapota"
 
 msgid "Current clock panel."
 msgstr "Jelenlegi órapanel."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Ablakszélesség"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Az ablak szélessége a legutóbbi bezáráskor, nem teljes méretű állapotban; -1 esetén az ablak a saját méretét használja."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Ablakmagasság"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Az ablak magassága a legutóbbi bezáráskor, nem teljes méretű állapotban; -1 esetén az ablak a saját méretét használja."
-
-msgid "Window maximized"
-msgstr "Teljes méretű ablak"
-
-msgid "Whether the window is maximized."
-msgstr "Az ablak teljes méretű-e."

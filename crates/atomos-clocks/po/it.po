@@ -1021,25 +1021,3 @@ msgstr "Stato del pannello"
 
 msgid "Current clock panel."
 msgstr "Pannello attuale dell'orologio."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Larghezza della finestra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "La larghezza della finestra, non massimizzata, all'ultima chiusura; -1 per quella predefinita della finestra."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Altezza della finestra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "L'altezza della finestra, non massimizzata, all'ultima chiusura; -1 per quella predefinita della finestra."
-
-msgid "Window maximized"
-msgstr "Finestra massimizzata"
-
-msgid "Whether the window is maximized."
-msgstr "Indica se la finestra è massimizzata."

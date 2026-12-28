@@ -1068,25 +1068,3 @@ msgstr "Yan paneli göstər"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Əgər true seçilibsə, yan panel yeni pəncərələrdə göstərilir."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Pəncərənin eni"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Əsas pəncərənin bağlanarkən yadda saxlanılan eni."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Pəncərənin hündürlüyü"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Əsas pəncərənin bağlanarkən yadda saxlanılan hündürlüyü."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Naviqasiya pəncərəsinin tam ekran açılıb-açılmaması"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Naviqasiya pəncərəsinin varsayılan olaraq tam ekran açılıb-açılmaması."

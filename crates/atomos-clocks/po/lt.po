@@ -1034,25 +1034,3 @@ msgstr "Skydelio būsena"
 
 msgid "Current clock panel."
 msgstr "Dabartinis laikrodžio skydelis."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Lango plotis"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Lango plotis, kai jis paskutinį kartą buvo užvertas neišdidintas; -1 – langas naudoja savąjį plotį."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Lango aukštis"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Lango aukštis, kai jis paskutinį kartą buvo užvertas neišdidintas; -1 – langas naudoja savąjį aukštį."
-
-msgid "Window maximized"
-msgstr "Langas išdidintas"
-
-msgid "Whether the window is maximized."
-msgstr "Ar langas išdidintas."

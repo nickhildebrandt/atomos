@@ -1036,25 +1036,3 @@ msgstr "Бүйір панелін көрсету"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "true болса, бүйір панелі жаңа терезелерде көрсетіледі."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Терезе ені"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Басты терезенің ені, ол жабылған кезде сақталады."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Терезе биіктігі"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Басты терезенің биіктігі, ол жабылған кезде сақталады."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Навигация терезесі жазық болуы тиіс пе, соны көрсетеді"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Навигация терезесі үнсіз келісім бойынша жазық болуы тиіс пе, соны көрсетеді."

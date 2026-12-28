@@ -558,27 +558,3 @@ msgstr "Controlo de fluxo por software"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
 msgstr "Se Ctrl+S e Ctrl+Q param e retomam a saída de um terminal (XON/XOFF), em vez de chegarem aos programas que nele correm."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Largura da janela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "A largura da última janela quando foi fechada, não maximizada; -1 se nenhuma foi fechada."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Altura da janela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "A altura da última janela quando foi fechada, não maximizada; -1 se nenhuma foi fechada."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Janela maximizada"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the last window was maximised when it was closed."
-msgstr "Se a última janela estava maximizada quando foi fechada."

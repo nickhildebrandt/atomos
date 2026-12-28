@@ -1017,25 +1017,3 @@ msgstr "პანელის მდგომარეობა"
 
 msgid "Current clock panel."
 msgstr "მიმდინარე საათის პანელი."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "ფანჯრის სიგანე"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "ფანჯრის სიგანე, გადიდების გარეშე, როცა ის ბოლოს დაიხურა; -1 ფანჯრის საკუთარი ზომისთვის."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "ფანჯრის სიმაღლე"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "ფანჯრის სიმაღლე, გადიდების გარეშე, როცა ის ბოლოს დაიხურა; -1 ფანჯრის საკუთარი ზომისთვის."
-
-msgid "Window maximized"
-msgstr "გადიდებული ფანჯარა"
-
-msgid "Whether the window is maximized."
-msgstr "როცა ფანჯარა მთელ ეკრანზეა გაშლილი."

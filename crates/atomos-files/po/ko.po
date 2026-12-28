@@ -1035,25 +1035,3 @@ msgstr "가장자리 창 표시"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "참이면 새 창에 가장자리 창을 표시합니다."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "창 너비"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "창을 닫을 때 보관하는 주 창의 너비."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "창 높이"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "창을 닫을 때 보관하는 주 창의 높이."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "찾아보기 창을 최대화할지 여부"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "찾아보기 창을 기본으로 최대화할지 여부."

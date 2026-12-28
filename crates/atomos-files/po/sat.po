@@ -1085,25 +1085,3 @@ msgstr "ᱥᱟᱭᱤᱰᱵᱟᱨ ᱩᱫᱩᱜ ᱢᱮ"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "ᱡᱩᱫᱤ ᱥᱟᱹᱨᱤ ᱥᱮᱴ ᱟᱠᱟᱱᱟ, ᱱᱟᱶᱟ ᱡᱟᱨᱞᱟ ᱠᱚ ᱨᱮ ᱥᱟᱭᱤᱰᱵᱟᱨ ᱩᱫᱩᱜᱚᱜᱼᱟ ᱾"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "ᱡᱷᱚᱨᱠᱟ ᱚᱥᱟᱨ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "ᱢᱩᱬ ᱡᱟᱨᱞᱟ ᱨᱮᱭᱟᱜ ᱚᱥᱟᱨ, ᱵᱚᱱᱫᱚ ᱚᱠᱛᱚ ᱫᱚᱦᱚᱜᱼᱟ ᱾"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "ᱡᱷᱚᱨᱠᱟ ᱩᱥᱩᱞ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "ᱢᱩᱬ ᱡᱟᱨᱞᱟ ᱨᱮᱭᱟᱜ ᱩᱥᱩᱞ, ᱵᱚᱱᱫᱚ ᱚᱠᱛᱚ ᱫᱚᱦᱚᱜᱼᱟ ᱾"
-
-msgid "Whether the navigation window should be maximized"
-msgstr "ᱪᱮᱫ ᱱᱮᱵᱷᱤᱜᱮᱥᱚᱱ ᱣᱤᱱᱰᱚ ᱰᱷᱮᱨᱚᱜ ᱞᱟᱹᱠᱛᱤ ᱠᱟᱱᱟ"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "ᱪᱮᱫ ᱱᱮᱵᱷᱤᱜᱮᱥᱚᱱ ᱣᱤᱱᱰᱚ ᱫᱚ ᱢᱩᱞ ᱯᱷᱮᱰᱟᱛ ᱞᱮᱠᱟᱛᱮ ᱰᱷᱮᱨᱚᱜ ᱞᱟᱹᱠᱛᱤ ᱠᱟᱱᱟ ᱥᱮ ᱵᱟᱝᱟ ᱾"

@@ -1025,25 +1025,3 @@ msgstr "Paneltilstand"
 
 msgid "Current clock panel."
 msgstr "Nuværende urpanel."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Vinduesbredde"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Vinduets bredde, uden at være maksimeret, da det sidst blev lukket; -1 for vinduets egen."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Vindueshøjde"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Vinduets højde, uden at være maksimeret, da det sidst blev lukket; -1 for vinduets egen."
-
-msgid "Window maximized"
-msgstr "Vindue maksimeret"
-
-msgid "Whether the window is maximized."
-msgstr "Om vinduet er maksimeret."

@@ -927,30 +927,6 @@ msgstr "Largor de la colomna dels noms"
 msgid "The default width of the name column in the file list."
 msgstr "La largor per defaut de la colomna del nom dins la lista dels fichièrs."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Largor de la fenèstra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "La largor de la fenèstra principala a sa darrièra tampadura, quand èra pas maximizada ; -1 daissa a la fenèstra sa pròpria largor."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Nautor de la fenèstra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "La nautor de la fenèstra principala a sa darrièra tampadura, quand èra pas maximizada ; -1 daissa a la fenèstra sa pròpria nautor."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Fenèstra maximizada"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximized when it was last closed."
-msgstr "Se la fenèstra principala èra maximizada a sa darrièra tampadura."
-
 msgid "View the sidebar"
 msgstr "Aficha lo panèl lateral"
 

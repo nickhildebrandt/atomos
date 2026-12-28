@@ -970,30 +970,6 @@ msgstr "Default graph disk write color"
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
 msgstr "צבע הקו של מה שנכתב לכוננים, בכתיב הצבעים של CSS."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "רוחב החלון"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "רוחב החלון הראשי בפעם האחרונה שנסגר, כשלא היה מוגדל; ‎-1 אם מעולם לא נסגר."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "גובה החלון"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "גובה החלון הראשי בפעם האחרונה שנסגר, כשלא היה מוגדל; ‎-1 אם מעולם לא נסגר."
-
-# Taken from GNOME's gnome-calendar catalogue (main, 05da7a0c7baf).
-msgid "Window maximized"
-msgstr "Window maximized"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "האם החלון הראשי היה מוגדל בפעם האחרונה שנסגר."
-
 msgid "Process view columns order"
 msgstr "Process view columns order"
 

@@ -558,27 +558,3 @@ msgstr "Cartella delle registrazioni"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
 msgstr "L'URI della cartella in cui vengono conservate le registrazioni; vuoto per la cartella Recordings nella directory della musica."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Larghezza della finestra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "La larghezza della finestra principale all'ultima chiusura, non massimizzata; -1 se non è mai stata chiusa."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Altezza della finestra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "L'altezza della finestra principale all'ultima chiusura, non massimizzata; -1 se non è mai stata chiusa."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Finestra massimizzata"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Se la finestra principale era massimizzata all'ultima chiusura."

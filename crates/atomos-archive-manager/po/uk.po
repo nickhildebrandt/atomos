@@ -928,30 +928,6 @@ msgstr "Ширина назви стовпця"
 msgid "The default width of the name column in the file list."
 msgstr "Типова ширина назви стовпця у списку файлів."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Ширина вікна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "Ширина, яку мало головне вікно, коли його востаннє закрили не розгорнутим; -1 — вікно матиме власну ширину."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Висота вікна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "Висота, яку мало головне вікно, коли його востаннє закрили не розгорнутим; -1 — вікно матиме власну висоту."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Вікно розгорнуто"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximized when it was last closed."
-msgstr "Чи було головне вікно розгорнуто, коли його востаннє закрили."
-
 msgid "View the sidebar"
 msgstr "Показувати бічну панель"
 

@@ -559,27 +559,3 @@ msgstr "Programvarebasert flytkontroll"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
 msgstr "Om Ctrl+S og Ctrl+Q stopper og gjenopptar utdata fra en terminal (XON/XOFF), i stedet for å sendes videre til programmene i den."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Vindusbredde"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Bredden på siste vindu da det ble lukket, uten maksimering; -1 hvis ingen er lukket."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Vindushøyde"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Høyden på siste vindu da det ble lukket, uten maksimering; -1 hvis ingen er lukket."
-
-# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
-msgid "Window maximized"
-msgstr "Vindu maksimert"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the last window was maximised when it was closed."
-msgstr "Om siste vindu var maksimert da det ble lukket."

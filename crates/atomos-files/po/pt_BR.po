@@ -1085,25 +1085,3 @@ msgstr "Mostrar a barra lateral"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Se verdadeiro, a barra lateral é mostrada em novas janelas."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Largura da janela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "A largura da janela principal, guardada quando ela é fechada."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Altura da janela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "A altura da janela principal, guardada quando ela é fechada."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Se a janela de navegação deve ser maximizada"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Se a janela de navegação deve ser maximizada por padrão."

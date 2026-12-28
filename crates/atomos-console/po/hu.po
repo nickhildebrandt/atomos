@@ -555,27 +555,3 @@ msgstr "Szoftveres folyamatvezérlés"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
 msgstr "A Ctrl+S és a Ctrl+Q leállítja és folytatja-e a terminál kimenetét (XON/XOFF), ahelyett hogy a benne futó programokhoz jutna."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Ablakszélesség"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Az utolsó ablak szélessége a bezárásakor, nem teljes méretű állapotban; -1, ha még egyik sem volt bezárva."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Ablakmagasság"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Az utolsó ablak magassága a bezárásakor, nem teljes méretű állapotban; -1, ha még egyik sem volt bezárva."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Ablak teljes méretű"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the last window was maximised when it was closed."
-msgstr "Az utolsó ablak teljes méretű volt-e a bezárásakor."

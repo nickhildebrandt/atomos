@@ -27,6 +27,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`bus-name-not-started`](#bus-name-not-started) | `atomos-bus-launch` | A name of the bus could not be started |
 | [`bus-names-left-out`](#bus-names-left-out) | `atomos-bus-launch` | A name the bus may start was left out |
 | [`bus-policy-compiled-again`](#bus-policy-compiled-again) | `atomos-bus-launch` | The bus's policy was compiled again |
+| [`bus-policy-set-aside`](#bus-policy-set-aside) | `atomos-bus-launch` | A rule of the bus's configuration was set aside |
+| [`bus-policy-not-taken`](#bus-policy-not-taken) | `atomos-bus-launch` | The bus's policy, compiled again, was not taken |
 | [`calculator-session-not-read`](#calculator-session-not-read) | `atomos-calculator` | The Calculator's last session could not be read |
 | [`calculator-session-not-set-aside`](#calculator-session-not-set-aside) | `atomos-calculator` | The Calculator's unreadable session could not be set aside |
 | [`calculator-session-not-written`](#calculator-session-not-written) | `atomos-calculator` | The Calculator's windows could not be kept |
@@ -110,7 +112,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-keyboard-layout`](#compositor-keyboard-layout) | `atomos-compositor` | The keyboard's layout |
 | [`compositor-keyboard-layout-not-used`](#compositor-keyboard-layout-not-used) | `atomos-compositor` | The machine's keyboard layout is not used |
 | [`compositor-compose-key-defaulted`](#compositor-compose-key-defaulted) | `atomos-compositor` | The compose key is Menu, as the keyboards could not be read |
-| [`compositor-input-device-added`](#compositor-input-device-added) | `atomos-compositor` | An input device is the session's |
+| [`input-device-taken`](#input-device-taken) | `atomos-compositor` | An input device taken by the session |
 | [`compositor-input-device-refused`](#compositor-input-device-refused) | `atomos-compositor` | An input device could not be opened for the session |
 | [`compositor-input-device-not-given-back`](#compositor-input-device-not-given-back) | `atomos-compositor` | An input device could not be given back to logind |
 | [`compositor-input-not-let-go`](#compositor-input-not-let-go) | `atomos-compositor` | The input devices could not be let go |
@@ -377,6 +379,19 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`login-session-not-started`](#login-session-not-started) | `atomos-login` | A person's session could not be started |
 | [`isolation-leak`](#isolation-leak) | `atomos-node` | A device reaches this machine directly on a network kept apart |
 | [`isolation-leak-cleared`](#isolation-leak-cleared) | `atomos-node` | No device reaches this machine directly on a network kept apart |
+| [`memory-error-counts-read-again`](#memory-error-counts-read-again) | `atomos-node-health` | A memory controller's error counts can be read again |
+| [`memory-error-counts-reset`](#memory-error-counts-reset) | `atomos-node-health` | A memory controller's error counts were reset |
+| [`memory-error-counts-unread`](#memory-error-counts-unread) | `atomos-node-health` | A memory controller's error counts cannot be read |
+| [`memory-errors-corrected`](#memory-errors-corrected) | `atomos-node-health` | A memory controller corrected errors |
+| [`memory-errors-uncorrected`](#memory-errors-uncorrected) | `atomos-node-health` | A memory controller met errors it could not correct |
+| [`sensor-past-critical-limit`](#sensor-past-critical-limit) | `atomos-node-health` | A sensor passed a critical limit |
+| [`sensor-past-limit`](#sensor-past-limit) | `atomos-node-health` | A sensor passed a limit |
+| [`sensor-within-limit`](#sensor-within-limit) | `atomos-node-health` | A sensor is within its limit again |
+| [`sensors-within-limits`](#sensors-within-limits) | `atomos-node-health` | Every sensor is within its limits again |
+| [`node-health-words-refused`](#node-health-words-refused) | `atomos-node-health` | The health watch was started with words it does not take |
+| [`node-health-stopped`](#node-health-stopped) | `atomos-node-health` | The health watch stopped |
+| [`node-health-moment-unread`](#node-health-moment-unread) | `atomos-node-health` | What the health watch kept could not be read |
+| [`node-health-moment-not-kept`](#node-health-moment-not-kept) | `atomos-node-health` | What the health watch saw could not be kept |
 | [`notifications-serving`](#notifications-serving) | `atomos-notifications` | The notification daemon serves |
 | [`notifications-stopping`](#notifications-stopping) | `atomos-notifications` | The notification daemon stops |
 | [`notifications-not-served`](#notifications-not-served) | `atomos-notifications` | The notification daemon ended failed |
@@ -599,6 +614,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`time-request-failed`](#time-request-failed) | `atomos-time` | No request could be made of a time server |
 | [`time-sockets-unpolled`](#time-sockets-unpolled) | `atomos-time` | The time servers' sockets could not be waited on |
 | [`hypervisor-clock-unread`](#hypervisor-clock-unread) | `atomos-time` | The hypervisor's clock could not be read |
+| [`hypervisor-clock-awaited`](#hypervisor-clock-awaited) | `atomos-time` | The hypervisor's clock is awaited |
+| [`time-server-silent`](#time-server-silent) | `atomos-time` | A time server's last request had no answer |
 | [`time-status-unwritten`](#time-status-unwritten) | `atomos-time` | The time service's status could not be written |
 | [`time-status-unreadable`](#time-status-unreadable) | `atomos-time` | The time service's status could not be read |
 | [`saved-time-failed`](#saved-time-failed) | `atomos-time` | The time saved for the next boot could not be read or saved |
@@ -670,6 +687,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`update-older`](#update-older) | `atomos-update` | An update is refused as older than the version that runs |
 | [`update-unsuited`](#update-unsuited) | `atomos-update` | An update is refused as it does not suit the machine |
 | [`update-not-taken`](#update-not-taken) | `atomos-update` | A push is not taken |
+| [`update-taken-up`](#update-taken-up) | `atomos-update` | A push took its system up where one cut short left it |
+| [`update-not-taken-up`](#update-not-taken-up) | `atomos-update` | What a push cut short left could not be taken up |
 | [`update-not-written`](#update-not-written) | `atomos-update` | An update could not be written |
 | [`receiver-failed`](#receiver-failed) | `atomos-update` | The update's receiver could not serve a connection |
 | [`receiver-refused-connection`](#receiver-refused-connection) | `atomos-update` | The update's receiver refused a connection |
@@ -977,6 +996,30 @@ A caller asked the bus to read its configuration again (ReloadConfig, or SIGHUP 
 ### What to do
 
 Nothing: the entry marks a reload.
+
+## bus-policy-set-aside
+
+**A rule of the bus's configuration was set aside.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=487ec30714f740d882444aeb15343cce`
+
+### What it says
+
+The launcher compiles the bus's policy from its configuration files as it starts and as it is asked to read them again. A rule it read does not hold on this machine and was set aside: a `<limit>`, as a connection's budget is its bus's kind's (decision 0240), or the `<policy>` of a user or a group the machine does not have. The entry names the file, the line and the rule; the rest of the policy holds.
+
+### What to do
+
+Nothing, where the rule is a package's and its user or group is not installed. Remove a rule of your own that the entry names.
+
+## bus-policy-not-taken
+
+**The bus's policy, compiled again, was not taken.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=58a3880043ed4b8a8c9722e76e93a43d`
+
+### What it says
+
+A caller asked the bus to read its configuration again, and the policy did not compile, for the reason the entry says. The bus keeps the policy it had, and the caller is told so.
+
+### What to do
+
+Mend the configuration file the entry names, and ask again.
 
 ## calculator-session-not-read
 
@@ -1974,17 +2017,17 @@ The compositor chooses the compose key by the keys the machine's keyboards have,
 
 Report the entry as a defect of atomos.
 
-## compositor-input-device-added
+## input-device-taken
 
-**An input device is the session's.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0ac357051a6143858aa8e3cc7d8c647a`
+**An input device taken by the session.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1918cb869546f1472cfb23c0b4d873c7`
 
 ### What it says
 
-logind opened an input device of the seat for the session -- the entry names it and its kernel name -- and the compositor reads it.
+The session's compositor took an input device -- a keyboard, a mouse, a touchpad -- from the seat, through logind and libinput, and reads it from now on. ATOMOS_INPUT_NAME is the device's name and ATOMOS_INPUT_NODE its event node, as the kernel names them. A device is taken each time it is added: plugged in, and again whenever the session comes back to the front of its seat.
 
 ### What to do
 
-Nothing, where the device works. Where a keyboard, a pointer or a touchpad does nothing, look for its entry: one missing means the seat never handed the device over, and an entry of compositor-input-device-refused says why.
+Nothing: it says what the session reads. Where a device does nothing in the session, this entry says whether the session was given it: with one, look at the device's settings; without, read logind's and the compositor's entries around the time it was plugged in, an entry of compositor-input-device-refused among them.
 
 ## compositor-input-device-refused
 
@@ -4200,7 +4243,7 @@ Nothing.
 
 ### What it says
 
-A network's unit could not attach the ingress program for it: its interface was not there or on no port, the pins could not be locked, the kernel refused an entry or a link, or the statement that it is protected could not be written -- the entry names the network's interface and the cause. The unit fails, the network's Kea, bound to it, does not serve the network, and the firewall still holds every rule. systemd starts the unit again as the interface appears.
+A network's unit could not attach the ingress program for it: its interface was not there or on no port, the pins could not be locked, the kernel refused an entry or a link, or the statement that it is protected could not be written -- the entry names the network's interface and the cause. The unit fails, the network's Kea, bound to it, does not serve the network, and the firewall still holds every rule. systemd starts the unit again as the interface appears. Where a card of a network that runs came back and the network could not be attached anew, the entry says so: its Kea serves on, the firewall still holds every rule, and a frame on a card the program is not linked to goes unjudged.
 
 ### What to do
 
@@ -5177,6 +5220,162 @@ The isolation leak said earlier for the network ATOMOS_NETWORK names has ended: 
 ### What to do
 
 Nothing, where the switch or access point was set to keep its ports apart. Where nothing was changed, the kernel forgot the device that reached this machine, and the leak is said again when it reaches it directly once more.
+
+## memory-error-counts-read-again
+
+**A memory controller's error counts can be read again.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f16c96e426681fa8ce908d0d3759bcd8`
+
+### What it says
+
+The counts of corrected and uncorrected errors the kernel's EDAC keeps for a memory controller could not be read, and now can: ATOMOS_CONTROLLER names the controller, ATOMOS_CORRECTED and ATOMOS_UNCORRECTED its counts now. A rise since they were last read is said beside this entry.
+
+### What to do
+
+Nothing.
+
+## memory-error-counts-reset
+
+**A memory controller's error counts were reset.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=82b02d40304f5204d5f3a9f6c4516fb5`
+
+### What it says
+
+The counts of corrected and uncorrected errors the kernel's EDAC keeps for a memory controller fell, which only a reset of them does: ATOMOS_CONTROLLER names the controller, ATOMOS_CORRECTED and ATOMOS_UNCORRECTED its counts now. The health watch counts from them on.
+
+### What to do
+
+Nothing, where an administrator reset them. Otherwise read the kernel's lines of the controller around this entry.
+
+## memory-error-counts-unread
+
+**A memory controller's error counts cannot be read.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=70f8a52feebc804c7adf7a4bf902259a`
+
+### What it says
+
+The kernel's EDAC lists a memory controller whose counts of corrected and uncorrected errors cannot be read, or say what the kernel never writes: ATOMOS_CONTROLLER names the controller. Until they can be read, the health watch counts no error of it as none: its verdict names the controller unread, and the claim on the memory's errors fails.
+
+### What to do
+
+Read the kernel's lines of the controller and its EDAC driver around this entry; a driver that fails to read its hardware's counters says why there.
+
+## memory-errors-corrected
+
+**A memory controller corrected errors.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=12aabfc6ec7d4f5e6ae6b6a8c9e3df13`
+
+### What it says
+
+The kernel's EDAC counted more errors that a memory controller's error correction corrected: no data was lost, but memory that keeps needing correction is failing. ATOMOS_CONTROLLER names the controller, ATOMOS_CORRECTED its count now and ATOMOS_ADDED the rise; each ATOMOS_MODULE names a module with errors, by its label and its place, and its counts. The kernel takes a page that keeps failing out of use itself.
+
+### What to do
+
+Watch the count. Where it keeps rising, or one module holds most of it, replace that module at the next opportunity.
+
+## memory-errors-uncorrected
+
+**A memory controller met errors it could not correct.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=061ae4848683d2641a8ea5976d170079`
+
+### What it says
+
+The kernel's EDAC counted more errors that a memory controller could not correct: data in memory was wrong, and what held it may have failed or stopped the machine. ATOMOS_CONTROLLER names the controller, ATOMOS_UNCORRECTED its count now and ATOMOS_ADDED the rise; each ATOMOS_MODULE names a module with errors, by its label and its place, and its counts.
+
+### What to do
+
+Replace the module the counts name as soon as possible, and read the kernel's machine-check lines around this entry for what was affected.
+
+## sensor-past-critical-limit
+
+**A sensor passed a critical limit.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ffd4634b80a03531cceee4767e1f59d1`
+
+### What it says
+
+A hardware monitor's driver raised a critical alarm -- a critical, lower critical or emergency mark, a fan's, a temperature's own -- or a temperature reached its critical mark: past it the hardware is in danger, and the machine may throttle or turn itself off. ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip and ATOMOS_ATTRIBUTE the alarm or the input; a temperature's entry has ATOMOS_READING and ATOMOS_LIMIT, in millidegrees Celsius. The limits are the driver's own.
+
+### What to do
+
+Look at the machine: its cooling, its fans, the air around it, its load. A fan that stopped or a heat sink that came loose is mended before the machine runs on.
+
+## sensor-past-limit
+
+**A sensor passed a limit.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=558d859eeb29ec855c23db633899fc14`
+
+### What it says
+
+A hardware monitor's driver raised an alarm that is not critical: a high or a low mark, a voltage's or a current's own alarm, a power cap, a chassis opened. ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip and ATOMOS_ATTRIBUTE the alarm. The limits are the driver's own.
+
+### What to do
+
+Look at what the alarm names; a voltage out of its range points at the power supply, a chassis opened at the machine's case.
+
+## sensor-within-limit
+
+**A sensor is within its limit again.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2c524adf569462f4cd016a5451122db7`
+
+### What it says
+
+A sensor the health watch said past a limit is within it again: its driver's alarm is down, or its temperature below the mark. ATOMOS_DEVICE, ATOMOS_CHIP and ATOMOS_ATTRIBUTE name it as its entry did.
+
+### What to do
+
+Nothing; where it keeps passing its limit and coming back, look at its cause as for the first entry.
+
+## sensors-within-limits
+
+**Every sensor is within its limits again.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=372e6b2e1c06ad25f4f8c1c6ac8cb5c4`
+
+### What it says
+
+No hardware monitor's driver has an alarm raised and no temperature is at a critical mark any more: every sensor the health watch said past a limit is back within it.
+
+### What to do
+
+Nothing.
+
+## node-health-words-refused
+
+**The health watch was started with words it does not take.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e7f6dc9d4a1a479da40b25936aa0b018`
+
+### What it says
+
+atomos-node-health is run as it is, without words, by its unit; it was started with some, and watched nothing.
+
+### What to do
+
+Start it as its unit does. Where a unit of atomos's started it so, the image and the program are of different builds: install the machine's image again.
+
+## node-health-stopped
+
+**The health watch stopped.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b17f2e7b27594982a31315b949e62d32`
+
+### What it says
+
+atomos-node-health could not go on watching the hardware monitors and the memory controllers, for the reason the entry says, and ended; its unit starts it again.
+
+### What to do
+
+Mend what the entry names. Until then nothing says a temperature past its mark or a memory error.
+
+## node-health-moment-unread
+
+**What the health watch kept could not be read.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=30e5b603411a461f9e860962a70f54e9`
+
+### What it says
+
+The health watch keeps what stood when it last looked, so that a restart says only what changed. What it kept could not be read, for the reason the entry says, and it says everything that stands anew.
+
+### What to do
+
+Nothing: the next entries say what stands.
+
+## node-health-moment-not-kept
+
+**What the health watch saw could not be kept.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b3de53ba91174be28d57c87b45451b12`
+
+### What it says
+
+The health watch could not keep what stands, for the reason the entry says; a restart says it all anew.
+
+### What to do
+
+Where the machine's storage is full or read-only, mend that.
 
 ## notifications-serving
 
@@ -7844,6 +8043,30 @@ The configuration says this machine reads its hypervisor's clock (the PTP device
 
 Where the hypervisor offers no such clock, build the image without it; where it does, load its driver (ptp_kvm). Where nothing else keeps the clock, it is not set.
 
+## hypervisor-clock-awaited
+
+**The hypervisor's clock is awaited.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5c4dcf059cb649c6a06d35ef70c640d1`
+
+### What it says
+
+On a virtual machine the time service reads the hypervisor's clock (KVM's PTP clock) once the kernel and udev name it. It is not named yet, for the reason the entry says, and the service waits for it, said once as the wait begins; meanwhile the configured servers set the clock, where there are any.
+
+### What to do
+
+Nothing, where the clock is named soon after the boot. A wait that never ends is a fault of the image's kernel or udev rules.
+
+## time-server-silent
+
+**A time server's last request had no answer.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b488eaedf9b5438b952ee958f5a659ac`
+
+### What it says
+
+The time service asked the server the entry names and took no answer of its to the last request by the time the next was due: lost on its way either way, too late, or not the server's. Said once as the server's silence begins, so that a clock set a poll later says why; the server is asked again.
+
+### What to do
+
+Nothing, where the server answers again. A server silent for long is unreachable or refuses this machine: see the network between them.
+
 ## time-status-unwritten
 
 **The time service's status could not be written.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0ae5199792b6436db29db063c43495bc`
@@ -8694,11 +8917,35 @@ Push the version it is taken from first, and mark it good; or give the machine w
 
 ### What it says
 
-The writer took nothing of a push, and nothing is wrong with the machine: the version that runs is on trial, there is nothing newer, the version pushed is another system than the one that runs under the same version -- two images of one moment of their inputs, which nothing a machine orders by tells apart -- the boot loader is told to start a pinned entry, the slot asked for is the one the machine runs from, the clock is not set by a source that proved who it is, or the connection was cut and what was written cleared. The entry says which.
+The writer took nothing of a push, and nothing is wrong with the machine: the version that runs is on trial, there is nothing newer, the version pushed is another system than the one that runs under the same version -- two images of one moment of their inputs, which nothing a machine orders by tells apart -- the boot loader is told to start a pinned entry, the slot asked for is the one the machine runs from, the clock is not set by a source that proved who it is, or the connection was cut and what was written cleared, or kept for the next push to take up. The entry says which.
 
 ### What to do
 
 Mend what the entry names and push again; a version on trial is marked good once its boot completes. Two images of one moment are told apart once the configuration is a locked input (M9.78).
+
+## update-taken-up
+
+**A push took its system up where one cut short left it.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=95b6eb3d5896476c87c3794496aef703`
+
+### What it says
+
+An earlier push to this machine was cut while its system was written, and what was written of it was kept in the free slot. This push read it back as it was written and wrote only the rest. The entry names the version and the byte it was taken up at.
+
+### What to do
+
+Nothing.
+
+## update-not-taken-up
+
+**What a push cut short left could not be taken up.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ece1578f98804121aafe225bb0545c25`
+
+### What it says
+
+An earlier push to this machine was cut while its system was written, and this push could not take up what it left: the note of it did not read, or the bytes did not read back as they were written. The system is written from its start; nothing is lost but the time. The entry says why.
+
+### What to do
+
+Where the bytes did not read back, see whether the disk is failing; otherwise nothing.
 
 ## update-not-written
 

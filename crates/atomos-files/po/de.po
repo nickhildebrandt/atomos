@@ -1069,25 +1069,3 @@ msgstr "Die Seitenleiste anzeigen"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Legt fest, ob die Seitenleiste in neuen Fenstern angezeigt wird."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Fensterbreite"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Die Breite des Hauptfensters, die beim Schließen gespeichert wird."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Fensterhöhe"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Die Höhe des Hauptfensters, die beim Schließen gespeichert wird."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Legt fest, ob das Navigationsfenster maximiert werden soll"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Legt fest, ob das Navigationsfenster standardmäßig maximiert werden soll."

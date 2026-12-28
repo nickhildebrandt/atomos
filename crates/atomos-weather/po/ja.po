@@ -739,23 +739,3 @@ msgstr "予報の表示"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "最後に表示した予報 (1 時間ごとまたは毎日) です。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "ウィンドウの幅"
-
-msgid "The width of the main window."
-msgstr "メインウィンドウの幅です。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "ウィンドウの高さ"
-
-msgid "The height of the main window."
-msgstr "メインウィンドウの高さです。"
-
-msgid "Window maximized"
-msgstr "ウィンドウ最大化"
-
-msgid "Whether or not the window is maximized."
-msgstr "ウィンドウが最大化されているかどうかです。"

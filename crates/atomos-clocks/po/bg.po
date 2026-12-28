@@ -1024,25 +1024,3 @@ msgstr "Състояние на панела"
 
 msgid "Current clock panel."
 msgstr "Панел на текущия часовник."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Широчина на прозореца"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Широчината на прозореца, когато не е максимизиран, при последното му затваряне; -1 за собствената широчина на прозореца."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Височина на прозореца"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Височината на прозореца, когато не е максимизиран, при последното му затваряне; -1 за собствената височина на прозореца."
-
-msgid "Window maximized"
-msgstr "Максимизиран прозорец"
-
-msgid "Whether the window is maximized."
-msgstr "Дали прозорецът е максимизиран."

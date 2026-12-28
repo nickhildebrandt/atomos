@@ -556,27 +556,3 @@ msgstr "Бағдарламалық ағынды басқару"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
 msgstr "Ctrl+S және Ctrl+Q терминал шығысын тоқтатып, қайта жалғастыра ма (XON/XOFF), әлде ондағы бағдарламаларға жібериле ме."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Терезе ені"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Соңғы терезенің жабылған кездегі ені (максималды етілмеген); ешбір терезе жабылмаған болса, -1."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Терезе биіктігі"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Соңғы терезенің жабылған кездегі биіктігі (максималды етілмеген); ешбір терезе жабылмаған болса, -1."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Терезе максималды етілген"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the last window was maximised when it was closed."
-msgstr "Соңғы терезе жабылған кезде максималды етілген бе."

@@ -687,27 +687,3 @@ msgstr "L'identificador de l'últim quadre de configuració a obrir"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
 msgstr "L'identificador de l'últim quadre de configuració que s'ha obert. Els valors no reconeguts s'ignoraran i se seleccionarà el quadre Xarxa."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Amplada de la finestra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "L'amplada de la finestra principal quan es va tancar per última vegada, sense maximitzar; -1 si no s'ha tancat mai."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Alçada de la finestra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "L'alçada de la finestra principal quan es va tancar per última vegada, sense maximitzar; -1 si no s'ha tancat mai."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Finestra maximitzada"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Si la finestra principal estava maximitzada quan es va tancar per última vegada."

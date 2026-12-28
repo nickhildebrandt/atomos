@@ -557,27 +557,3 @@ msgstr "Upptökumappa"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
 msgstr "URI-slóð möppunnar sem upptökur eru geymdar í; autt fyrir möppuna Recordings í tónlistarmöppunni."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Breidd glugga"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Breidd aðalgluggans, ekki hámarkaðs, þegar honum var síðast lokað; -1 ef honum hefur aldrei verið lokað."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Hæð glugga"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Hæð aðalgluggans, ekki hámarkaðs, þegar honum var síðast lokað; -1 ef honum hefur aldrei verið lokað."
-
-# Taken from GNOME's gnome-calendar catalogue (main, 05da7a0c7baf).
-msgid "Window maximized"
-msgstr "Gluggi hámarkaður"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Hvort aðalglugginn var hámarkaður þegar honum var síðast lokað."

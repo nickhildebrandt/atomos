@@ -550,27 +550,3 @@ msgstr "소프트웨어 흐름 제어"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
 msgstr "Ctrl+S와 Ctrl+Q가 터미널 안의 프로그램에 전달되는 대신 터미널 출력을 멈추고 다시 시작할지 여부(XON/XOFF)."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "창 너비"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "마지막 창을 닫았을 때 최대화하지 않은 창의 너비. 닫은 창이 없으면 -1."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "창 높이"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "마지막 창을 닫았을 때 최대화하지 않은 창의 높이. 닫은 창이 없으면 -1."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "창 최대화"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the last window was maximised when it was closed."
-msgstr "마지막 창을 닫았을 때 최대화되어 있었는지 여부."

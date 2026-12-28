@@ -1097,25 +1097,3 @@ msgstr "Zobrazovat postranní panel"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Je-li zapnuto, zobrazuje se postranní panel v nových oknech."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Šířka okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Šířka hlavního okna, uložená při jeho zavření."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Výška okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Výška hlavního okna, uložená při jeho zavření."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Zda by mělo být navigační okno maximalizováno"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Zda by navigační okno mělo být ve výchozím maximalizované."

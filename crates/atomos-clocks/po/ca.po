@@ -1021,25 +1021,3 @@ msgstr "Estat del quadre"
 
 msgid "Current clock panel."
 msgstr "Quadre de rellotge actual."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Amplada de la finestra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "L'amplada de la finestra, sense maximitzar, quan es va tancar per última vegada; -1 per a la mida pròpia de la finestra."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Alçada de la finestra"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "L'alçada de la finestra, sense maximitzar, quan es va tancar per última vegada; -1 per a la mida pròpia de la finestra."
-
-msgid "Window maximized"
-msgstr "Finestra maximitzada"
-
-msgid "Whether the window is maximized."
-msgstr "Si la finestra està maximitzada."

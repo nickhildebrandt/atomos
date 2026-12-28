@@ -1065,25 +1065,3 @@ msgstr "Mostrar a barra lateral"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Se é verdadeiro, a barra lateral móstrase nas novas xanelas."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Ancho da xanela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "O ancho da xanela principal, conservado cando se pecha."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Alto da xanela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "O alto da xanela principal, conservado cando se pecha."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Indica se a xanela de navegación debería estar maximizada"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Indica se a xanela de navegación debería maximizarse de forma predeterminada."

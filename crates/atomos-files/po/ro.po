@@ -1087,25 +1087,3 @@ msgstr "Arată panoul lateral"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Dacă este adevărat, panoul lateral este afișat în ferestrele noi."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Lățimea ferestrei"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Lățimea ferestrei principale, păstrată la închidere."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Înălțimea ferestrei"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Înălțimea ferestrei principale, păstrată la închidere."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Dacă fereastra de navigare să fie maximizată"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Dacă fereastra de navigare să fie maximizată de la început."

@@ -1032,25 +1032,3 @@ msgstr "Стан панэлі"
 
 msgid "Current clock panel."
 msgstr "Бягучая панэль гадзінніка."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Шырыня акна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Шырыня акна ў неразгорнутым стане пры апошнім закрыцці; -1 — уласная шырыня акна."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Вышыня акна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Вышыня акна ў неразгорнутым стане пры апошнім закрыцці; -1 — уласная вышыня акна."
-
-msgid "Window maximized"
-msgstr "Разгортванне акна"
-
-msgid "Whether the window is maximized."
-msgstr "Ці разгорнута акно."
