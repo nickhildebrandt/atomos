@@ -33,7 +33,7 @@ use super::at;
 use crate::error::Error;
 
 /// One filesystem, and where it is mounted.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mount {
     /// The absolute path it is mounted at.

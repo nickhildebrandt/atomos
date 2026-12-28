@@ -15,7 +15,7 @@
 use crate::schema::Config;
 
 /// What a configuration knows once it is built for one machine.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Machine {
     /// The machine's name, as its settings give it.
     pub hostname: String,
@@ -39,7 +39,7 @@ pub struct Machine {
 
 /// A network whose socket is a bond of sockets: the bond's device has the
 /// network's name.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Bonded {
     /// The network.
     pub network: String,
@@ -52,7 +52,7 @@ pub struct Bonded {
 }
 
 /// One file of a machine's profiles, and where in the image it goes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Profile {
     /// Where it goes, without a leading slash.
     pub path: String,

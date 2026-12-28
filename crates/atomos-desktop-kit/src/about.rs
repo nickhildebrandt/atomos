@@ -138,7 +138,7 @@ pub fn copyright_file(library: &Library) -> String {
 }
 
 /// What a bug report needs of `program`: the exact atomos it is -- its
-/// version, the commit it was built from and that commit's day, as every
+/// version, the commit it was built from and that commit's time, as every
 /// atomos program says them -- the toolkit's versions and the app's
 /// identifier; no path, no name, nothing of the person's.
 #[must_use]

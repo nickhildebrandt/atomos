@@ -65,7 +65,7 @@ use crate::error::Error;
 pub const WIDEST_RADIUS: u64 = 1_000_000;
 
 /// The project's `location` block.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Location {
     /// Whom positions are looked up with. A choice: unwritten, refused
@@ -79,7 +79,7 @@ pub struct Location {
 }
 
 /// Whom positions are looked up with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Lookup {
     /// beaconDB: free, with no key; one operator's service. Recommended.

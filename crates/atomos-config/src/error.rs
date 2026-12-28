@@ -38,6 +38,16 @@ impl fmt::Display for Location {
     }
 }
 
+/// A position is written as nothing in a configuration's canonical form
+/// ([`crate::schema::Config::canonical_form`]): where a value was written
+/// is no part of what it says, so a line added above it moves no image --
+/// as [`atomos_yaml::Spanned`] writes its value alone.
+impl serde::Serialize for Location {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_unit()
+    }
+}
+
 /// Everything that can go wrong turning a file into a validated configuration.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

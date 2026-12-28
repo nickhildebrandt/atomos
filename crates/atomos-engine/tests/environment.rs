@@ -679,6 +679,7 @@ fn a_lock_list_held(work: &Path) {
         lock: essential.lock.expect("a lock list kept"),
         image: IMAGE.to_owned(),
         mode: Mode::Held,
+        current: None,
     };
     let refused = laid_as(Variant::Required, &held);
     // Taken from the store, not laid again, and held to the lock list all
@@ -703,6 +704,7 @@ fn a_lock_list_held_without_a_state(work: &Path) {
         lock: Lock::default(),
         image: IMAGE.to_owned(),
         mode: Mode::Held,
+        current: None,
     };
     let refused = environment_in(
         &work.join("store"),

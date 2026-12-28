@@ -36,7 +36,7 @@ const PREFIX: &str = "vault:";
 
 /// The name of a vault entry, as `vault:<entry>` names it: never anything
 /// else, since nothing else reads as one.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, serde::Serialize)]
 pub struct VaultRef {
     entry: String,
 }

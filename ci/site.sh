@@ -13,11 +13,11 @@
 #              [--impressum <file>] [--draft]
 #
 # Every argument goes to `cargo xtask site build` as it is: the address the
-# site is published at (a placeholder without one), the release the
-# download page offers, the Impressum's text file kept outside the
-# repository, and --draft to look at a figure not measured yet as its gap.
-# The build is dated by the revision's day, as ci/revision.py states it
-# (decision 0068): security.txt expires 364 days after it, and the same
+# site is published at (a placeholder without one), the release the download
+# page offers, the Impressum's text file kept outside the repository, and
+# --draft to look at a figure not measured yet as its gap. The build is dated
+# by the revision's day, the date part of the commit's time ci/revision.py
+# states (decision 0068): security.txt expires 364 days after it, and the same
 # commit gives the same bytes. The build checks its own output and fails on
 # what it finds. It uploads nothing: publishing is the owner's. One command
 # from a fresh checkout: the diagrams the manual draws into its pages are
@@ -28,7 +28,8 @@ set -euo pipefail
 checkout="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$checkout"
 stated="$(python3 -I ci/revision.py "$checkout")"
-day="${stated#*ATOMOS_COMMIT_DATE=}"
+committed="${stated#*ATOMOS_COMMIT_DATE=}"
+day="${committed%%T*}"
 
 ci/manual-diagrams.sh
 cargo xtask manual build

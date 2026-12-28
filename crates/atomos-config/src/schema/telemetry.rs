@@ -129,7 +129,7 @@ pub const SECURITY_UNIT: &str = "atomos-node-security.service";
 pub const SECURITY_AUTHORITY: &str = "/etc/atomos/telemetry-security-authority.pem";
 
 /// The block itself.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Telemetry {
     /// The receiver's address: `https://`, its host -- a name, never an
@@ -150,7 +150,7 @@ pub struct Telemetry {
 
 /// A receiver of the project's other than the journal's, in the words the
 /// journal's is named in.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Receiver {
     /// Its address, as [`Telemetry::to`].

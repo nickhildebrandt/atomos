@@ -1021,6 +1021,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-brake",
  "atomos-catalogue",
+ "atomos-cbor",
  "atomos-config",
  "atomos-cryptography",
  "atomos-debian",

@@ -111,6 +111,7 @@ fn laid(at: &Path, names: &[&str]) -> (Environment, Duration, Vec<Duration>) {
         lock: Lock::default(),
         image: "environment".to_owned(),
         mode: Mode::Kept,
+        current: None,
     };
     let timed = Timed::default();
     let started = Instant::now();

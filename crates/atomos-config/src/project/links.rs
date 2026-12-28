@@ -80,7 +80,7 @@ impl Link {
 
 /// One end's half of a link, as the machine carries it: never written in a
 /// file, derived as the project is assembled.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct LinkEnd {
     /// The link's name: the tunnel's interface.
     pub name: String,
@@ -106,7 +106,7 @@ pub struct LinkEnd {
 }
 
 /// The other end of a link, as this end knows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct LinkPeer {
     /// Its machine's name.
     pub name: String,

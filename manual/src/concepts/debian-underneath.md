@@ -60,6 +60,10 @@ Every project keeps one lock list for all of its machines,
 project's repository, so that a build is reproducible from the repository
 alone. It holds:
 
+- Each machine's configuration, the public halves of its signing keys and
+  its vault, each by its SHA-256, and the atomos that builds them, by its
+  commit, each with the moment it was first locked as it is. A machine's
+  version is the newest of its inputs' moments.
 - The state of Debian's archive: each release file and each index, by its
   hash and its size.
 - Every package any machine of the project installs, with its version,
@@ -82,15 +86,18 @@ Every release file, index and package is verified as it always is.
 A build takes the lock list in one of two ways:
 
 - **By default**, the build adds to the lock list what the machine
-  installs beyond it, and takes off what it no longer installs. It does so
-  in a step of the route, `Update lock list`, before the image is put in
+  installs beyond it, and takes off what it no longer installs. It locks
+  the machine's configuration, signing keys and vault, and this atomos, as
+  it took them, each with its moment. It does so in a step of the route, `Update lock list`, before the image is put in
   place, and where anything changed, it says what in a summary of its own.
   A project with no lock list gets one from its first build.
 - **With `--locked`**, the build takes the lock list and nothing else, and
   changes nothing in it. A package step that asks for a package the lock
   list does not pin for the machine is refused, `not as locked`, before
-  anything is fetched, and so is a finished image that holds more or less
-  than the lock list pins. A project with no lock list is refused before
+  anything is fetched. So is a configuration, signing keys or vault of the
+  machine, or an atomos, other than the one the lock list holds: the
+  refusal names both and `atomos lock update`. So is a finished image that
+  holds more or less than the lock list pins. A project with no lock list is refused before
   anything is read. A CI pipeline, and every build of what is published,
   builds with `--locked`.
 
@@ -128,10 +135,14 @@ so that the lock list names one state of the archive for all of them. The
 images go into the build cache, in a directory of the project's own named
 by the SHA-256 of its path, `lock/<digest>/<machine file>/`: nobody boots
 them, and the next raise builds over them. Nothing is placed beside the
-project but the lock list. Every pinned download is fetched afresh.
+project but the lock list, which also locks each machine's configuration,
+signing keys and vault, and this atomos, as they are now, each with its
+moment. Every pinned download is fetched afresh.
 
-Its summary says what changed: the archive's suites that moved, each
-package upgraded, added, removed or now installed by other images, and
+Its summary says what changed: each machine whose configuration, keys or
+vault changed, an atomos of another commit or none held now, the archive's
+suites that moved -- a suite signed again naming the same indexes keeps the
+moment it had -- each package upgraded, added, removed or now installed by other images, and
 whether any change came from the security archive; and, where any download
 changed, each one pinned to another file, added, removed or now downloaded
 by other images.

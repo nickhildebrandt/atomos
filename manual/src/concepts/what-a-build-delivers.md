@@ -111,8 +111,9 @@ signs with.
 
 ## The version
 
-A build's version is the moment of its locked inputs, to the minute,
-written as `20261214T0517Z`. The environment variable
+A build's version is the newest moment of its locked inputs -- its
+configuration, signing keys and vault, this atomos, the archive's suites
+and its downloads -- to the minute, written as `20261214T0517Z`. The environment variable
 `ATOMOS_BUILD_VERSION` names another version, written the same way;
 anything else in it is refused before the build starts. It is for two
 builds of the same inputs that must be two versions, such as an update and

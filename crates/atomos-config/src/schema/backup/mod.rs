@@ -427,7 +427,7 @@ fn is_pool(text: &str) -> bool {
 /// A dataset of the backup's as the machine names it, in either scope of
 /// the endpoint: `<pool>/<dataset>`, a dataset right below the pool's root,
 /// each part a name by the one grammar ([`is_name`]).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub struct Dataset {
     /// The pool.
     pool: String,
@@ -1416,7 +1416,7 @@ impl List {
 /// <order>`, the order named by the moment it was given ([`Moment`]), the
 /// pool's name and each moment by the rules the backup's other lines
 /// follow.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Order {
     /// Put the pool's backups as of `moment` -- or the newest -- in the
     /// place of its datasets.
@@ -1424,8 +1424,10 @@ pub enum Order {
         /// The pool.
         pool: String,
         /// The order's name.
+        #[serde(serialize_with = "crate::canonical::said")]
         order: Moment,
         /// The moment, or `None` for the newest the hub holds.
+        #[serde(serialize_with = "crate::canonical::said_if")]
         moment: Option<Moment>,
     },
     /// Destroy what the restore `order` replaced.
@@ -1433,6 +1435,7 @@ pub enum Order {
         /// The pool.
         pool: String,
         /// The restore order confirmed.
+        #[serde(serialize_with = "crate::canonical::said")]
         order: Moment,
     },
 }
@@ -1613,7 +1616,7 @@ pub fn validate_settings(path: &str, settings: &Settings) -> Result<(), Error> {
 
 /// What a machine of a project is told of the backup: derived as the project
 /// is assembled ([`crate::project::assemble_every`]), never written.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Backup {
     /// How many days apart it is backed up.
     pub every: u64,
@@ -1684,7 +1687,7 @@ impl Backup {
 }
 
 /// The hub a machine is backed up to, as the machine knows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Hub {
     /// The hub's name.
     pub name: String,
@@ -1703,7 +1706,7 @@ pub struct Hub {
 }
 
 /// What a hub holds: its pool, and the machines it pulls.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Holding {
     /// The pool that holds the backups.
     pub pool: String,
@@ -1714,7 +1717,7 @@ pub struct Holding {
 }
 
 /// A machine a hub pulls, as the hub knows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Source {
     /// Its name.
     pub name: String,

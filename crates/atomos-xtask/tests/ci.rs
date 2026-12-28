@@ -900,7 +900,7 @@ fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
     let fixture = Fixture::new(TOOLS);
     fixture.write(
         "ci/revision.py",
-        "print('ATOMOS_COMMIT=0123abc-dirty')\nprint('ATOMOS_COMMIT_DATE=2026-12-24')\n",
+        "print('ATOMOS_COMMIT=0123abc-dirty')\nprint('ATOMOS_COMMIT_DATE=2026-12-24T08:15:42Z')\n",
     );
     // The build directory ignored, as the repository's own: the run's lock
     // is made there before the run reads its tree.
@@ -991,7 +991,7 @@ fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
     // A run whose revision is not stated has nothing to name its tree by.
     fixture.write(
         "ci/revision.py",
-        "print('ATOMOS_COMMIT_DATE=2026-12-24')\nprint('X=1')\n",
+        "print('ATOMOS_COMMIT_DATE=2026-12-24T08:15:42Z')\nprint('X=1')\n",
     );
     let said = fixture.xtask(&["ci", "--part", "1/3", "effect"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");

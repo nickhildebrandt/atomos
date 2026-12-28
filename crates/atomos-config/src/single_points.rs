@@ -70,7 +70,7 @@ pub const FROM: Severity = Severity::High;
 const FIELD: &str = "single_points";
 
 /// What is single.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Cause {
     /// The power feed the machines draw from.
     PowerFeed,
@@ -90,7 +90,7 @@ impl Cause {
 }
 
 /// A failure domain (decision 0201): what the machines placed there share.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum Domain {
     /// A site, for its machines that name no room.
     Site {
@@ -117,7 +117,7 @@ impl fmt::Display for Domain {
 }
 
 /// A machine that depends on a single point.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Dependent {
     /// Its name.
     pub machine: String,
@@ -132,7 +132,7 @@ pub struct Dependent {
 
 /// One single point of failure of a place, as the risk analysis finds it in
 /// proportion: the one finding of its root cause.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SinglePoint {
     /// What is single.
     pub cause: Cause,
@@ -147,6 +147,7 @@ pub struct SinglePoint {
     pub dependents: Vec<Dependent>,
     /// How severe it is: its entry's own impact, raised by the most exposed
     /// of its dependents, against the project's scale.
+    #[serde(serialize_with = "crate::canonical::said")]
     pub severity: Severity,
 }
 

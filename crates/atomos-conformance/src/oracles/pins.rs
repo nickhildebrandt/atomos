@@ -58,9 +58,9 @@ const PLACES: &[&str] = &[PACKAGES, LOCK];
 /// A lock list's lines as `cargo xtask oracles pin` writes them, shortened:
 /// its header, the archive's state, and a package line each for unbound
 /// and its libraries.
-const LOCKED: &str = "# atomos.project.lock: every package the images of this project install.\n\
+const LOCKED: &str = "# atomos.project.lock: every input the images of this project are built from.\n\
                       archive 4853d49b\n\
-                      release debian/dists/trixie/InRelease 1795252544\n\
+                      release debian/dists/trixie/InRelease 1795252544 1795252544\n\
                       index main/binary-amd64/Packages 2efd6103 56634892\n\
                       package libunbound8 1.22.0-2 amd64 ab12 512 debian/pool/l.deb oracles\n\
                       package unbound 1.22.0-2 amd64 cd34 1024 debian/pool/u.deb oracles\n";

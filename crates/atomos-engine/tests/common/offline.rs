@@ -262,5 +262,6 @@ pub(crate) fn kept(lock: atomos_engine::lock::Lock, image: &str) -> atomos_engin
         lock,
         image: image.to_owned(),
         mode: atomos_engine::lock::Mode::Kept,
+        current: None,
     }
 }
