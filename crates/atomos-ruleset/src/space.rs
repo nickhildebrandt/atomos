@@ -77,7 +77,7 @@ pub enum Dimension {
 }
 
 /// Every dimension, in the order a class holds them.
-pub const DIMENSIONS: [Dimension; 22] = [
+pub const DIMENSIONS: [Dimension; 23] = [
     Dimension::InputInterface,
     Dimension::OutputInterface,
     Dimension::Family,

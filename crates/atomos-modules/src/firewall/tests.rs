@@ -497,6 +497,7 @@ mod walled {
                 ),
                 (atomos_feeds::floor::SETS, Included::Elements(Vec::new())),
             ],
+            &[],
             &Boundaries {
                 names: vec!["uplink".to_owned(), "private".to_owned()],
                 intervals: [0x0909_0909, 0x9570_7070]

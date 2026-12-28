@@ -582,7 +582,6 @@ fn atoms_of(space: &Space, packet: &Packet) -> Vec<(Dimension, usize)> {
             Dimension::SocketUser,
             packet.owner.map_or(NO_SOCKET, |owner| space.account(owner)),
         ),
-    ]
     ];
     if packet.family == families::IPV6 {
         atoms.push(at(Dimension::HopLimit, packet.hops));
@@ -1001,13 +1000,13 @@ fn sent_packets() -> Vec<Packet> {
 fn differing_sent(evaluated: &str, interpreted: &str) -> Option<String> {
     let ruleset = rules::read(evaluated).expect("the family reads");
     let interpreted = rules::read(interpreted).expect("the family reads");
-    let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &domain())
+    let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &domain())
         .expect("the family is modelled");
     let space = evaluation.space();
     for load in [Load::Any, Load::Within] {
         let outcomes = evaluation.sending(&space.everything(), load);
         for packet in &sent_packets() {
-            let concrete = every_fate(&interpreted, packet, load);
+            let concrete = every_fate(&interpreted, packet, load, &Bound::Unbounded.start());
             let found = symbolic(space, &outcomes, &atoms_of(space, packet));
             if found != concrete {
                 return Some(format!(
