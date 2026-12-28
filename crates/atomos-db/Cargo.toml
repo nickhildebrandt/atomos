@@ -1,0 +1,54 @@
+[package]
+name = "atomos-db"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What every atomos service shares of its PostgreSQL database (roadmap M5.29): its migrations as data, each marked expand or contract and held to their order, the statements that prepare a database and its roles, every SQLSTATE's answer and retry as one table, the checked jsonb document, and the ledger's tables"
+
+[package.metadata.atomos]
+domain = "machine"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A workload's role names, a migration's phase and the one rule of a
+# contract's order (DAS-100, DAS-900): the derivation and the vocabulary
+# the configuration and the module kit share.
+atomos-database-terms = { workspace = true }
+# A document's JSON, written and read (decision 0007, roadmap M3.104):
+# atomos's one JSON, whose numbers read back as the very numbers written,
+# which a document is held to, and whose faults are said by their category.
+atomos-json = { workspace = true }
+# SQL lexed as the server reads it, so that a migration's statements are
+# counted by the pooler's own lexer (decision 0158).
+atomos-pgwire = { workspace = true }
+# The pooler's event trigger, which each database is made with (decision
+# 0158, Q-606).
+atomos-pooler = { workspace = true }
+# A document bound to and read from a jsonb column (D-20261223-0140).
+diesel = { workspace = true }
+# A document's type described to its JSON.
+serde = { workspace = true }
+# A refused migration's, name's and document's errors (§5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said with every cause in the tests (§5d rule 39).
+atomos-error = { workspace = true }
+# The oracles' PostgreSQL and its connection, and the properties'
+# configuration (§5d rules 30 and 33).
+atomos-testkit = { workspace = true }
+# A document's binary form bound and read as a backend does, which only
+# the feature for a third party's backend opens.
+diesel = { features = ["i-implement-a-third-party-backend-and-opt-into-breaking-changes"], workspace = true }
+# The table and the document held to their laws over any input (§7).
+proptest = { workspace = true }
+# A document's type described to its JSON in the tests.
+serde = { features = ["derive"], workspace = true }
+
+[lints]
+workspace = true

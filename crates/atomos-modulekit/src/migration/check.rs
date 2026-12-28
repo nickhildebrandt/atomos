@@ -51,6 +51,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::panic::Location;
 
+use atomos_database_terms::{Incomplete, Ordered, incomplete};
 use atomos_graph::{Builder, Direction, Relation};
 
 use crate::migration::application::{AutoMigrate, Start};
@@ -410,58 +411,58 @@ fn contracts(module: &'static str, component: &Component, members: &[&Migration]
     // Every edge is between two migrations given as nodes, so the graph
     // builds.
     builder.build().ok().map_or_else(Vec::new, |graph| {
-        let mut findings = Vec::new();
-        for contract in members {
-            let Phase::Contract {
-                completes: Some(expand),
-            } = contract.declaration().phase
-            else {
-                continue;
-            };
-            let expands: Vec<MigrationId> = members
-                .iter()
-                .filter(|migration| {
-                    migration.declaration().name == expand
-                        && migration.declaration().phase == Phase::Expand
+        let before = |contract: &Migration| -> Vec<MigrationId> {
+            graph
+                .node(&contract.id(module))
+                .map_or_else(Vec::new, |node| {
+                    graph
+                        .closure(&[node], Direction::Dependencies, Relation::orders)
+                        .into_iter()
+                        .map(|node| graph[node])
+                        .collect()
                 })
-                .map(|migration| migration.id(module))
-                .collect();
-            let before: Vec<MigrationId> =
-                graph
-                    .node(&contract.id(module))
-                    .map_or_else(Vec::new, |node| {
-                        graph
-                            .closure(&[node], Direction::Dependencies, Relation::orders)
-                            .into_iter()
-                            .map(|node| graph[node])
-                            .collect()
-                    });
-            let id = contract.id(module);
-            if let Some(first) = expands
-                .first()
-                .filter(|_| !expands.iter().any(|one| before.contains(one)))
-            {
-                findings.push(Finding {
-                    rule: Rule::ContractBeforeItsExpand,
-                    at: contract.at(),
-                    text: format!(
-                        "{id} completes {first}, which runs after it: a contract runs after the \
-                             expand it completes, at its edge or a later one"
-                    ),
-                });
-            } else if expands.is_empty() {
-                findings.push(Finding {
-                    rule: Rule::ContractWithoutItsExpand,
-                    at: contract.at(),
-                    text: format!(
-                        "{id} completes the expand {expand}, which {} has none of",
-                        component.name()
-                    ),
-                });
-            }
-        }
-        findings
+        };
+        incomplete(members, |contract, expand| {
+            before(contract).contains(&expand.id(module))
+        })
+        .into_iter()
+        .map(|found| match found {
+            Incomplete::AfterIt { contract, first } => Finding {
+                rule: Rule::ContractBeforeItsExpand,
+                at: contract.at(),
+                text: format!(
+                    "{} completes {}, which runs after it: a contract runs after the expand it \
+                     completes, at its edge or a later one",
+                    contract.id(module),
+                    first.id(module)
+                ),
+            },
+            Incomplete::Without { contract, expand } => Finding {
+                rule: Rule::ContractWithoutItsExpand,
+                at: contract.at(),
+                text: format!(
+                    "{} completes the expand {expand}, which {} has none of",
+                    contract.id(module),
+                    component.name()
+                ),
+            },
+        })
+        .collect()
     })
+}
+
+/// A migration as the one order of contracts and their expands reads it
+/// (`atomos_database_terms::incomplete`): its declared name and phase.
+impl Ordered for Migration {
+    type Name = Name;
+
+    fn name(&self) -> &Name {
+        &self.declaration().name
+    }
+
+    fn phase(&self) -> &Phase {
+        &self.declaration().phase
+    }
 }
 
 #[cfg(test)]
@@ -724,6 +725,26 @@ mod tests {
             ],
         );
         assert_eq!(said(&example(twice)), []);
+    }
+
+    /// Verifies: REQ-MIGRATIONS-9. Technique: state transition: a subject
+    /// contracted, expanded again a release later, and contracted once
+    /// more. Oracle: the database standard's parallel change, held by the
+    /// one rule `atomos-db`'s Diesel migrations are held to
+    /// (`atomos_database_terms::incomplete`): a subject may be used again
+    /// after years, as `my-shop`'s `email` is.
+    #[test]
+    fn my_shop_s_subject_used_again_after_its_contract_raises_nothing() {
+        let email = store(
+            ONE_STEP,
+            vec![
+                migration(1, 2, "drop-email", Phase::Contract { completes: None }),
+                expand(2, 3, "add-email"),
+                contract(3, 4, "drop-old-email", "add-email"),
+            ],
+        );
+        let declared = BTreeMap::from([("my-shop", Migrations::new().component(email))]);
+        assert_eq!(said(&declared), []);
     }
 
     /// Verifies: REQ-MIGRATIONS-9. Technique: partition. Oracle: specification.

@@ -114,6 +114,9 @@
 //! system call no library of atomos's makes and end with its answer, or
 //! make it through another architecture's ABI: [`machine_code`], what a
 //! seccomp filter's breakers run.
+//! And PostgreSQL as Debian packages it, the one server the pooler's and
+//! `atomos-db`'s tests hold their SQL to, and a connection to it that
+//! reads its protocol message by message: [`postgres`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -160,6 +163,7 @@ pub mod own_time;
 pub mod pairwise;
 pub mod peers;
 mod polled;
+pub mod postgres;
 pub mod prefaced;
 pub mod processes;
 pub mod programs;
