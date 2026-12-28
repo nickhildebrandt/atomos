@@ -15,9 +15,11 @@ use atomos_journal::message::time::{
     CLOCK_CHANGE_REFUSED, CLOCK_STATUS_SET, CLOCK_STEPPED, STEERING_PEER_REFUSED,
     STEERING_REQUEST_FAILED, TIME_CONFIGURATION_CHECKED, TIME_SERVICE_ENDED,
 };
+use atomos_journal::notify::{Systemd, Told};
 use atomos_journal::{Priority, Recorded, Recording};
 use atomos_syscall::net::{RecvFlags, recv, send};
 use atomos_syscall_process::Errno;
+use atomos_testkit::timeout::Timeout;
 use atomos_time::configuration::{Configuration, Server};
 use atomos_time::program::{self, Context};
 use atomos_time::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request, Steerer};
@@ -492,7 +494,14 @@ fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
     );
     let mut journal = Recording::default();
     let answered = std::thread::scope(|scope| {
-        let steering = scope.spawn(|| program::steer(&listener, owner, &mut steerer, &mut journal));
+        let steering = scope.spawn(|| {
+            program::steer(
+                &listener,
+                owner,
+                &mut steerer,
+                (&mut journal, &mut Systemd::default()),
+            )
+        });
         let client = connected(&opened);
         let answers = [
             asked(&client, &Request::Frequency(1e-6).written()),
@@ -570,8 +579,14 @@ fn the_steerer_closes_a_stranger_s_connection_unanswered() {
     let mut steerer = Steerer::new(Model::default(), Bounds::of_the_image(0));
     let mut journal = Recording::default();
     let answer = std::thread::scope(|scope| {
-        let steering = scope
-            .spawn(|| program::steer(&listener, owner.wrapping_add(1), &mut steerer, &mut journal));
+        let steering = scope.spawn(|| {
+            program::steer(
+                &listener,
+                owner.wrapping_add(1),
+                &mut steerer,
+                (&mut journal, &mut Systemd::default()),
+            )
+        });
         // The steerer may close the connection before the request is sent,
         // or after it came: either way nothing is answered.
         let client = connected(&opened);
@@ -672,12 +687,21 @@ fn the_steerer_answers_the_owner_of_the_socket_at_its_path_alone() {
             .expect("shut");
         let mut journal = Vec::new();
         let ended = if caller_is_owner {
-            program::steer_handed(&context, Ok(listener), model(), &mut journal)
+            program::steer_handed(
+                &context,
+                Ok(listener),
+                model(),
+                (&mut journal, &mut Systemd::default()),
+            )
         } else {
             let owner = program::owner(&context.socket).expect("the owner");
             let mut steerer = Steerer::new(model(), Bounds::of_the_image(configuration.epoch));
-            let ended =
-                program::steer(&listener, owner.wrapping_add(1), &mut steerer, &mut journal);
+            let ended = program::steer(
+                &listener,
+                owner.wrapping_add(1),
+                &mut steerer,
+                (&mut journal, &mut Systemd::default()),
+            );
             assert_eq!(steerer.kernel().changes, [], "row {row}");
             ended
         };
@@ -770,7 +794,12 @@ fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
         changes: Vec::new(),
     };
     let ended = |listened, journal: &mut Recording| {
-        program::steer_handed(&context, listened, model(), journal)
+        program::steer_handed(
+            &context,
+            listened,
+            model(),
+            (journal, &mut Systemd::default()),
+        )
     };
     // No configuration: nothing taken.
     let mut journal = Recording::default();
@@ -826,4 +855,72 @@ fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
     });
     assert_eq!(answer, Some(Reply::Refused(Refusal::BeforeTheEpoch)));
     assert_eq!(ended, ExitCode::FAILURE);
+}
+
+/// Requirement: D-20261224-1434-20 item 1 -- the steerer tells systemd it
+/// is alive every half of its watchdog while it waits for a connection,
+/// and while the synchroniser's connection waits for its next request: no
+/// wait of its loop outlasts a beat. Technique: the steerer watched for 40
+/// ms, three beats waited for without a connection and three more with one
+/// that asks nothing; the breaker, the same unwatched, told nothing until
+/// the steerer ended. Oracle: the words told.
+#[test]
+fn the_steerer_tells_systemd_it_is_alive_while_it_waits_where_it_is_watched() {
+    for watchdog in [Some(Duration::from_millis(40)), None] {
+        let directory = workspace();
+        let (listener, opened) = listening(directory.path());
+        let owner = program::owner(&directory.path().join("steer")).expect("the owner");
+        let mut steerer = Steerer::new(
+            Model {
+                wall: 1_800_000_000 * NANOSECONDS,
+                changes: Vec::new(),
+            },
+            Bounds::of_the_image(1_700_000_000),
+        );
+        let told = watchdog.map_or_else(Told::default, Told::watched);
+        let mut systemd = told.clone();
+        let mut journal = Vec::new();
+        std::thread::scope(|scope| {
+            let steering = scope.spawn(|| {
+                program::steer(&listener, owner, &mut steerer, (&mut journal, &mut systemd))
+            });
+            beaten(&told, watchdog);
+            // Words told after the three and before the connection count
+            // for neither wait.
+            let client = connected(&opened);
+            beaten(&told, watchdog);
+            drop(client);
+            atomos_syscall::net::shutdown(&listener, atomos_syscall::net::Shutdown::Both)
+                .expect("shut");
+            assert_eq!(
+                steering.join().expect("the steerer ends"),
+                ExitCode::FAILURE
+            );
+        });
+        // Watched, the six waited for at least; unwatched, every word told
+        // until the steerer ended, which is none.
+        let beats = told.states();
+        assert!(
+            beats.iter().all(|beat| beat == "WATCHDOG=1"),
+            "{watchdog:?}: {beats:?}"
+        );
+        assert_eq!(
+            beats.len() >= 6,
+            watchdog.is_some(),
+            "{watchdog:?}: {beats:?}"
+        );
+    }
+}
+
+/// Waits for three more words told `told`, within the time an answer has,
+/// where it watches; unwatched, nothing is waited for -- what it was
+/// told is read whole once the steerer ended.
+fn beaten(told: &Told, watchdog: Option<Duration>) {
+    if watchdog.is_some() {
+        let before = told.states().len();
+        told.awaited_where("three beats more", Timeout::Answer.duration(), |states| {
+            states.len() >= before + 3
+        })
+        .expect("three beats");
+    }
 }

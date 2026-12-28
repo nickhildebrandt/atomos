@@ -14,6 +14,7 @@ StandardOutput=journal
 StandardError=journal
 ExecStart=/usr/lib/atomos/atomos-power
 Restart=on-failure
+RestartMode=debug
 WatchdogSec=120s
 WatchdogSignal=SIGKILL
 X-AtomosStopAnswered=atomos-power blocks SIGTERM and reads it from a signal descriptor of its own (signalfd(2)), which the kernel lets reach the first process of a PID namespace, and ends at it with status 0

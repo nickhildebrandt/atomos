@@ -313,6 +313,7 @@ ExecStart=/usr/bin/k3s server
 ExecStartPost=/usr/lib/atomos/atomos-node cluster-pods 10.42.0.0/16 120
 ExecStartPost=/usr/sbin/nft -f /run/atomos-k3s-pods/own.nft
 Restart=on-failure
+RestartMode=debug
 RestartSec=5s
 RestartSteps=4
 RestartMaxDelaySec=1min

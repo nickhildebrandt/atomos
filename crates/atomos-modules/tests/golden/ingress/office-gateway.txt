@@ -144,6 +144,7 @@ Type=notify
 Slice=base-network.slice
 ExecStart=/usr/lib/atomos/atomos-ingress clients 1:private/10=early,dhcp,storm@192.168.10.0
 Restart=on-failure
+RestartMode=debug
 RestartSec=1s
 RestartSteps=6
 RestartMaxDelaySec=1min

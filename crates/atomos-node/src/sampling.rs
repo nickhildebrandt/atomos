@@ -45,7 +45,7 @@ use atomos_varlink::connection::Error as Connection;
 
 use crate::buffer::{self, Buffer};
 use crate::otlp::metrics::Request;
-use crate::program::{BEAT, Context, Https, Receiver, Started, say, started};
+use crate::program::{Context, Https, Receiver, Started, beat_of, say, started};
 use crate::shipping::{self, Backoff, Outcome};
 use crate::sources;
 
@@ -494,7 +494,7 @@ pub fn serve<R: Receiver>(
     (out, interval): (&mut dyn atomos_journal::Journal, Duration),
     readings: Option<u64>,
 ) {
-    let beat = supervisor.watchdog().map_or(BEAT, |watchdog| watchdog / 2);
+    let beat = beat_of(supervisor);
     let mut next = Instant::now();
     let mut again: Option<Instant> = None;
     let mut taken = 0;

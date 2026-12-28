@@ -18,6 +18,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_journal::notify::Told;
 use atomos_peer::{Roots, judged_process};
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::time::{
@@ -162,7 +163,7 @@ fn answer(client: &mut UnixStream) -> Option<Answer> {
 /// Sends `record`, has the broker serve it, and reads the answer.
 fn asked(client: &mut UnixStream, broker: &mut Broker, record: &[u8]) -> Option<Answer> {
     client.write_all(record).expect("sent");
-    broker.serve_once(&mut Vec::new()).expect("served");
+    broker.serve_once(&mut Vec::new(), None).expect("served");
     answer(client)
 }
 
@@ -186,7 +187,7 @@ fn held_where(uid: u32, group: &str, state: Option<&str>) -> bool {
     let mut broker = Broker::new(place.listening(), roots, TimerfdClockId::Boottime);
     let mut client = connected(&place.socket());
     let mut journal = Vec::new();
-    broker.serve_once(&mut journal).expect("judged");
+    broker.serve_once(&mut journal, None).expect("judged");
     if text(&journal).contains("a connection is refused") {
         return false;
     }
@@ -211,7 +212,7 @@ fn the_alarm_service_of_a_logged_in_person_is_held_to_its_wake_until_it_rings() 
     let mut broker = place.broker(TimerfdClockId::Boottime);
     let mut client = connected(&place.socket());
     let mut journal = Vec::new();
-    broker.serve_once(&mut journal).expect("accepted");
+    broker.serve_once(&mut journal, None).expect("accepted");
     assert_eq!(
         text(&journal),
         format!("<6>atomos-wake: user {uid}'s alarm service connected\n")
@@ -222,7 +223,7 @@ fn the_alarm_service_of_a_logged_in_person_is_held_to_its_wake_until_it_rings() 
         .write_all(&Request::Wake(at).encoded())
         .expect("sent");
     let mut journal = Vec::new();
-    broker.serve_once(&mut journal).expect("served");
+    broker.serve_once(&mut journal, None).expect("served");
     let said = text(&journal);
     assert!(
         said.starts_with(&format!(
@@ -250,7 +251,7 @@ fn the_alarm_service_of_a_logged_in_person_is_held_to_its_wake_until_it_rings() 
         Some(Answer::Held)
     );
     let mut journal = Vec::new();
-    broker.serve_once(&mut journal).expect("the timer");
+    broker.serve_once(&mut journal, None).expect("the timer");
     assert_eq!(
         text(&journal),
         format!("<6>atomos-wake: user {uid}'s wake is due\n")
@@ -265,7 +266,7 @@ fn a_refused_request_changes_nothing_and_a_malformed_one_ends_the_connection_and
     let uid = own_uid();
     let mut broker = place.broker(TimerfdClockId::Boottime);
     let mut client = connected(&place.socket());
-    broker.serve_once(&mut Vec::new()).expect("accepted");
+    broker.serve_once(&mut Vec::new(), None).expect("accepted");
     let at = boot_in(Duration::from_mins(1));
     assert_eq!(
         asked(&mut client, &mut broker, &Request::Wake(at).encoded()),
@@ -276,7 +277,7 @@ fn a_refused_request_changes_nothing_and_a_malformed_one_ends_the_connection_and
         .write_all(&Request::Wake(Duration::from_secs(1)).encoded())
         .expect("sent");
     let mut journal = Vec::new();
-    broker.serve_once(&mut journal).expect("served");
+    broker.serve_once(&mut journal, None).expect("served");
     assert_eq!(
         text(&journal),
         "<5>atomos-wake: a request is refused, as the moment has passed\n"
@@ -313,7 +314,7 @@ fn a_service_that_asks_too_often_is_ended_with_its_wake() {
     let uid = own_uid();
     let mut broker = place.broker(TimerfdClockId::Boottime);
     let mut client = connected(&place.socket());
-    broker.serve_once(&mut Vec::new()).expect("accepted");
+    broker.serve_once(&mut Vec::new(), None).expect("accepted");
     let at = boot_in(Duration::from_mins(1));
     let mut answers = Vec::new();
     for _ in 0..=REQUESTS_A_MINUTE {
@@ -341,7 +342,7 @@ fn a_service_that_goes_away_takes_its_wake_with_it() {
     let uid = own_uid();
     let mut broker = place.broker(TimerfdClockId::Boottime);
     let mut client = connected(&place.socket());
-    broker.serve_once(&mut Vec::new()).expect("accepted");
+    broker.serve_once(&mut Vec::new(), None).expect("accepted");
     assert_eq!(
         asked(
             &mut client,
@@ -351,7 +352,7 @@ fn a_service_that_goes_away_takes_its_wake_with_it() {
         Some(Answer::Held)
     );
     left(client);
-    broker.serve_once(&mut Vec::new()).expect("its end");
+    broker.serve_once(&mut Vec::new(), None).expect("its end");
     assert_eq!(broker.held(uid), None);
     assert!(!broker.armed(uid));
 }
@@ -362,7 +363,7 @@ fn a_second_connection_of_the_person_ends_the_first_and_its_wake() {
     let uid = own_uid();
     let mut broker = place.broker(TimerfdClockId::Boottime);
     let mut first = connected(&place.socket());
-    broker.serve_once(&mut Vec::new()).expect("accepted");
+    broker.serve_once(&mut Vec::new(), None).expect("accepted");
     assert_eq!(
         asked(
             &mut first,
@@ -372,7 +373,7 @@ fn a_second_connection_of_the_person_ends_the_first_and_its_wake() {
         Some(Answer::Held)
     );
     let mut second = connected(&place.socket());
-    broker.serve_once(&mut Vec::new()).expect("accepted");
+    broker.serve_once(&mut Vec::new(), None).expect("accepted");
     assert!(ended(&mut first));
     assert_eq!(broker.held(uid), None);
     assert!(!broker.armed(uid));
@@ -392,13 +393,13 @@ fn a_wake_the_kernel_will_not_set_is_answered_unset_and_none_is_held() {
     let uid = own_uid();
     let mut broker = place.broker(TimerfdClockId::BoottimeAlarm);
     let mut client = connected(&place.socket());
-    broker.serve_once(&mut Vec::new()).expect("accepted");
+    broker.serve_once(&mut Vec::new(), None).expect("accepted");
     let at = boot_in(Duration::from_hours(1));
     client
         .write_all(&Request::Wake(at).encoded())
         .expect("sent");
     let mut journal = Vec::new();
-    broker.serve_once(&mut journal).expect("served");
+    broker.serve_once(&mut journal, None).expect("served");
     let said = text(&journal);
     if broker.armed(uid) {
         // A test run with the capability: the timer is the machine's.
@@ -476,7 +477,7 @@ fn another_unit_another_person_s_service_or_a_person_not_logged_in_is_refused() 
         let mut broker = Broker::new(place.listening(), roots, TimerfdClockId::Boottime);
         let mut client = connected(&place.socket());
         let mut journal = Vec::new();
-        broker.serve_once(&mut journal).expect("judged");
+        broker.serve_once(&mut journal, None).expect("judged");
         assert_eq!(
             text(&journal),
             format!("<4>atomos-wake: a connection is refused: {why}\n")
@@ -513,7 +514,7 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
     assert!(judged_process(uid, pid, &roots, &RULES).is_ok());
     let mut broker = Broker::new(listener, roots, TimerfdClockId::Boottime);
     let mut journal = Vec::new();
-    broker.serve_once(&mut journal).expect("judged");
+    broker.serve_once(&mut journal, None).expect("judged");
     assert_eq!(
         text(&journal),
         "<4>atomos-wake: a connection is refused: the process that connected ended while it was judged\n"
@@ -530,11 +531,11 @@ fn a_person_who_connects_too_often_is_refused_until_the_minute_is_over() {
     let mut taken = Vec::new();
     for _ in 0..CONNECTIONS_A_MINUTE {
         taken.push(connected(&place.socket()));
-        broker.serve_once(&mut Vec::new()).expect("accepted");
+        broker.serve_once(&mut Vec::new(), None).expect("accepted");
     }
     let mut last = connected(&place.socket());
     let mut journal = Vec::new();
-    broker.serve_once(&mut journal).expect("refused");
+    broker.serve_once(&mut journal, None).expect("refused");
     assert_eq!(
         text(&journal),
         format!(
@@ -556,12 +557,12 @@ fn a_record_on_a_connection_replaced_in_the_same_wait_is_never_answered() {
     let uid = own_uid();
     let mut broker = place.broker(TimerfdClockId::Boottime);
     let mut first = connected(&place.socket());
-    broker.serve_once(&mut Vec::new()).expect("accepted");
+    broker.serve_once(&mut Vec::new(), None).expect("accepted");
     let at = boot_in(Duration::from_mins(1));
     first.write_all(&Request::Wake(at).encoded()).expect("sent");
     let _second = connected(&place.socket());
     let mut journal = Vec::new();
-    broker.serve_once(&mut journal).expect("both");
+    broker.serve_once(&mut journal, None).expect("both");
     assert_eq!(
         text(&journal),
         format!("<6>atomos-wake: user {uid}'s alarm service connected\n")
@@ -577,7 +578,7 @@ fn an_answer_to_a_service_that_left_is_said_and_its_wake_ends_with_it() {
     let uid = own_uid();
     let mut broker = place.broker(TimerfdClockId::Boottime);
     let mut client = connected(&place.socket());
-    broker.serve_once(&mut Vec::new()).expect("accepted");
+    broker.serve_once(&mut Vec::new(), None).expect("accepted");
     client
         .write_all(&Request::Wake(boot_in(Duration::from_mins(1))).encoded())
         .expect("sent");
@@ -586,7 +587,7 @@ fn an_answer_to_a_service_that_left_is_said_and_its_wake_ends_with_it() {
     let copy = client.try_clone().expect("a copy");
     left(client);
     let mut journal = Vec::new();
-    broker.serve_once(&mut journal).expect("the record");
+    broker.serve_once(&mut journal, None).expect("the record");
     let said = text(&journal);
     assert!(
         said.ends_with(
@@ -606,7 +607,7 @@ fn a_service_that_never_reads_its_answers_is_ended_and_the_others_are_served() {
     let uid = own_uid();
     let mut broker = place.broker(TimerfdClockId::Boottime);
     let mut silent = connected(&place.socket());
-    broker.serve_once(&mut Vec::new()).expect("accepted");
+    broker.serve_once(&mut Vec::new(), None).expect("accepted");
     let at = boot_in(Duration::from_mins(1));
     let mut journal = Vec::new();
     // Within the rate limit, its answers left unread: the broker never
@@ -616,7 +617,7 @@ fn a_service_that_never_reads_its_answers_is_ended_and_the_others_are_served() {
             silent
                 .write_all(&Request::Wake(at).encoded())
                 .expect("sent");
-            broker.serve_once(&mut journal).expect("served");
+            broker.serve_once(&mut journal, None).expect("served");
             broker.held(uid).is_none()
         })
         .expect("ended within the rate limit");
@@ -638,7 +639,7 @@ fn a_service_that_never_reads_its_answers_is_ended_and_the_others_are_served() {
     // The control: a service that reads each answer, asking as often and
     // more, is answered every time and keeps its wake.
     let mut reading = connected(&place.socket());
-    broker.serve_once(&mut Vec::new()).expect("accepted");
+    broker.serve_once(&mut Vec::new(), None).expect("accepted");
     for _ in 0..=ended_after {
         assert_eq!(
             asked(&mut reading, &mut broker, &Request::Wake(at).encoded()),
@@ -654,7 +655,7 @@ fn a_request_read_as_the_old_wake_expires_is_held_and_its_timer_kept() {
     let uid = own_uid();
     let mut broker = place.broker(TimerfdClockId::Boottime);
     let mut client = connected(&place.socket());
-    broker.serve_once(&mut Vec::new()).expect("accepted");
+    broker.serve_once(&mut Vec::new(), None).expect("accepted");
     let due = boot_in(Duration::from_millis(20));
     assert_eq!(
         asked(&mut client, &mut broker, &Request::Wake(due).encoded()),
@@ -668,7 +669,7 @@ fn a_request_read_as_the_old_wake_expires_is_held_and_its_timer_kept() {
         .write_all(&Request::Wake(later).encoded())
         .expect("sent");
     let mut journal = Vec::new();
-    broker.serve_once(&mut journal).expect("both");
+    broker.serve_once(&mut journal, None).expect("both");
     let said = text(&journal);
     assert!(
         said.starts_with(&format!("<6>atomos-wake: user {uid}'s wake is due\n")),
@@ -686,7 +687,7 @@ fn a_wake_that_expired_before_its_service_left_is_due_and_nothing_after() {
     let uid = own_uid();
     let mut broker = place.broker(TimerfdClockId::Boottime);
     let mut client = connected(&place.socket());
-    broker.serve_once(&mut Vec::new()).expect("accepted");
+    broker.serve_once(&mut Vec::new(), None).expect("accepted");
     let due = boot_in(Duration::from_millis(20));
     assert_eq!(
         asked(&mut client, &mut broker, &Request::Wake(due).encoded()),
@@ -698,7 +699,7 @@ fn a_wake_that_expired_before_its_service_left_is_due_and_nothing_after() {
     passed(due);
     left(client);
     let mut journal = Vec::new();
-    broker.serve_once(&mut journal).expect("both");
+    broker.serve_once(&mut journal, None).expect("both");
     assert_eq!(
         text(&journal),
         format!("<6>atomos-wake: user {uid}'s wake is due\n")
@@ -737,7 +738,37 @@ fn a_socket_shut_down_ends_the_broker_s_service() {
     UnixStream::from(kept)
         .shutdown(Shutdown::Both)
         .expect("shut down");
-    let ended = broker.serve_once(&mut Vec::new()).expect_err("ended");
+    let ended = broker.serve_once(&mut Vec::new(), None).expect_err("ended");
     assert_eq!(ended.kind(), std::io::ErrorKind::BrokenPipe);
     assert_eq!(ended.to_string(), "it was shut down");
+}
+
+/// Requirement: D-20261224-1434-20 item 1 -- an idle broker tells systemd
+/// it is alive every half of its watchdog, from the loop that serves, and
+/// its wait ends for nothing else. Technique: a broker with nothing to
+/// serve, watched for 40 ms, its rounds counted; the breaker, the same
+/// broker unwatched, told nothing -- its wait ended by a connection.
+/// Oracle: what the supervisor was told, and how long the rounds took.
+#[test]
+fn an_idle_broker_tells_systemd_it_is_alive_at_every_beat_and_only_when_watched() {
+    let place = Place::new();
+    let uid = own_uid();
+    let roots = place.roots(uid, std::process::id(), &service_group(uid), Some("active"));
+    let mut broker = Broker::new(place.listening(), roots, TimerfdClockId::Boottime);
+    let mut watched = Told::watched(Duration::from_millis(40));
+    let started = std::time::Instant::now();
+    broker
+        .serve(&mut watched, &mut Vec::new(), Some(3))
+        .expect("served");
+    assert_eq!(watched.states(), ["WATCHDOG=1"; 3]);
+    // Three beats of 20 ms, each waited out in full.
+    assert!(started.elapsed() >= Duration::from_millis(60));
+    // Unwatched: the wait is the socket's alone, and nothing is told.
+    let mut unwatched = Told::default();
+    let client = connected(&place.socket());
+    broker
+        .serve(&mut unwatched, &mut Vec::new(), Some(1))
+        .expect("served");
+    assert_eq!(unwatched.states(), Vec::<String>::new());
+    left(client);
 }

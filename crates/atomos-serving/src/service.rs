@@ -6,10 +6,10 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_event_loop::{EventLoop, LoopHandle, Signals, Stop, TimeoutAction, Timer};
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_syscall_process::process::Signal;
 
 /// Why a service's loop could not be made, or ended in a failure.
@@ -116,8 +116,8 @@ impl<Data: 'static> Service<Data> {
         let watching = supervisor
             .watchdog()
             .filter(|watchdog| !watchdog.is_zero())
-            .map(|watchdog| {
-                let every = watchdog_every(watchdog);
+            .and_then(|_| watchdog_every(&*supervisor))
+            .map(|every| {
                 let due = Rc::clone(&alive);
                 handle.insert_source(Timer::from_duration(every), move |_, _: &mut Data| {
                     due.set(true);
@@ -145,16 +145,20 @@ impl<Data: 'static> Service<Data> {
     }
 }
 
-/// How often a service tells the manager it is alive, of the `watchdog`
-/// time it was given: half of it, as `sd_watchdog_enabled(3)` recommends --
-/// one late turn is then no missed watchdog.
-fn watchdog_every(watchdog: Duration) -> Duration {
-    watchdog / 2
+/// How often a service tells the manager it is alive, of the watchdog
+/// `supervisor` was given: half of it, as `sd_watchdog_enabled(3)`
+/// recommends -- one late turn is then no missed watchdog --, the tree's
+/// one beat ([`Heartbeat`], D-20261224-1434-20), a millisecond at the
+/// least; none where it does not watch.
+fn watchdog_every(supervisor: &dyn Supervisor) -> Option<Duration> {
+    Heartbeat::of(supervisor, Instant::now()).every()
 }
 
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
+
+    use atomos_journal::notify::{SHORTEST_BEAT, Told};
 
     use super::watchdog_every;
 
@@ -165,12 +169,15 @@ mod tests {
     #[test]
     fn the_manager_is_told_alive_at_half_its_watchdog_time() {
         assert_eq!(
-            watchdog_every(Duration::from_secs(20)),
-            Duration::from_secs(10)
+            watchdog_every(&Told::watched(Duration::from_secs(20))),
+            Some(Duration::from_secs(10))
         );
+        // A watchdog shorter than the tree's shortest beat is told at it:
+        // no loop that never waits.
         assert_eq!(
-            watchdog_every(Duration::from_micros(1)),
-            Duration::from_nanos(500)
+            watchdog_every(&Told::watched(Duration::from_micros(1))),
+            Some(SHORTEST_BEAT)
         );
+        assert_eq!(watchdog_every(&Told::default()), None);
     }
 }

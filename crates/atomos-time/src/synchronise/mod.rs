@@ -48,6 +48,7 @@ use atomos_journal::message::time::{
     TIME_SERVERS_ASKED_AGAIN, TIME_SERVICE_NOT_STARTED, TIME_SOCKETS_UNPOLLED,
     TIME_SYNCHRONISATION_STARTED,
 };
+use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority};
 use atomos_ntp::algorithm::ClockAction;
 use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
@@ -1158,7 +1159,8 @@ pub fn frequency() -> f64 {
 /// ([`NtsClient::machine`]), the servers asked again as `routes` announces
 /// a route made -- on the machine the kernel's announcements
 /// ([`routes::announcements`]) --, the hypervisor's clock read through
-/// `hypervisor` where the configuration says there is one.
+/// `hypervisor` where the configuration says there is one; `supervisor`
+/// told at every round that it is alive.
 pub fn synchronise(
     context: &Context,
     (client, stop, routes): (
@@ -1167,7 +1169,7 @@ pub fn synchronise(
         Result<OwnedFd, Errno>,
     ),
     hypervisor: &mut dyn Reads,
-    journal: &mut dyn Journal,
+    (journal, supervisor): (&mut dyn Journal, &mut dyn Supervisor),
 ) -> ExitCode {
     let configuration = match crate::program::configuration(&context.configuration) {
         Ok(configuration) => configuration,
@@ -1269,7 +1271,7 @@ pub fn synchronise(
         hypervisor,
         &mut saver,
         &mut atomos_time_record::waiting::synchronisation,
-        journal,
+        (journal, supervisor),
     );
     ExitCode::SUCCESS
 }
@@ -1312,6 +1314,7 @@ mod tests {
         TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN,
         TIME_SERVICE_NOT_STARTED, TIME_SYNCHRONISATION_STARTED,
     };
+    use atomos_journal::notify::Systemd;
     use atomos_journal::{Priority, Recording};
     use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
     use atomos_ntp::identifiers::ReferenceId;
@@ -1509,8 +1512,14 @@ mod tests {
         );
         let mut journal = Recording::default();
         let done = std::thread::scope(|scope| {
-            let answering =
-                scope.spawn(|| program::steer(&listener, owner, &mut steerer, &mut journal));
+            let answering = scope.spawn(|| {
+                program::steer(
+                    &listener,
+                    owner,
+                    &mut steerer,
+                    (&mut journal, &mut Systemd::default()),
+                )
+            });
             // The steerer ended whatever `work` came to, so that a failing
             // test fails rather than waits on it for ever.
             let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
@@ -2494,7 +2503,7 @@ mod tests {
                 &context,
                 (NtsClient::machine(), stopped(), Err(Errno::PERM)),
                 &mut Prepared(VecDeque::new()),
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             ),
             ExitCode::FAILURE
         );
@@ -2551,7 +2560,7 @@ mod tests {
                     unrouted()
                 ),
                 &mut Prepared(VecDeque::new()),
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             ),
             ExitCode::FAILURE
         );
@@ -2572,7 +2581,7 @@ mod tests {
                 &context,
                 (NtsClient::machine(), stopped(), unrouted()),
                 &mut hypervisor,
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             ),
             ExitCode::FAILURE
         );
@@ -2588,7 +2597,7 @@ mod tests {
                 &listless,
                 (NtsClient::machine(), stopped(), unrouted()),
                 &mut hypervisor,
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             ),
             ExitCode::FAILURE
         );
@@ -2606,7 +2615,7 @@ mod tests {
                 &context,
                 (NtsClient::machine(), stopped(), unrouted()),
                 &mut hypervisor,
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             ),
             ExitCode::SUCCESS
         );
@@ -2642,7 +2651,7 @@ mod tests {
                 &context,
                 (NtsClient::machine(), Ok(stop.into()), unrouted()),
                 &mut hypervisor,
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             ),
             ExitCode::SUCCESS
         );
@@ -2674,7 +2683,7 @@ mod tests {
                 &context,
                 (NtsClient::machine(), stopped(), unrouted()),
                 &mut Prepared(VecDeque::new()),
-                &mut journal,
+                (&mut journal, &mut Systemd::default()),
             ),
             ExitCode::SUCCESS
         );

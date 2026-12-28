@@ -45,6 +45,7 @@ use atomos_journal::message::keyring::{
     KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_EARLY_REFUSED,
     KEYRING_PASSPHRASE_REFUSED,
 };
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_journal::{Journal, Priority};
 use atomos_secret::SecretBox;
 use atomos_vault::{EarlyKey, UnlockKey, Vault};
@@ -182,6 +183,9 @@ impl Giving {
 /// `journal` as an audit record, and a connection given nothing as a
 /// warning; a connection that could not be accepted is waited out, until
 /// `until` at the latest, and said as [`atomos_serving::accepting`] has it.
+/// `supervisor` is told the unit is alive at every beat of its watchdog
+/// ([`Heartbeat`]), by the loop that waits for the connections -- which
+/// waits no longer (D-20261224-1434-20).
 ///
 /// # Errors
 ///
@@ -195,6 +199,7 @@ pub fn serve(
     giving: Giving,
     until: Instant,
     journal: &mut dyn Journal,
+    supervisor: &mut dyn Supervisor,
 ) -> Result<(), std::io::Error> {
     serve_from(
         |left| {
@@ -211,6 +216,7 @@ pub fn serve(
         until,
         std::thread::sleep,
         journal,
+        supervisor,
     )
 }
 
@@ -224,16 +230,19 @@ fn held_until(until: Instant, giving: &Giving, now: Instant) -> Instant {
     }
 }
 
-/// [`serve`], each connection from `accept`, given how long is left, and a
-/// failure to accept waited out by `pause`; what it says, in `journal`.
+/// [`serve`], each connection from `accept`, given how long it may wait,
+/// and a failure to accept waited out by `pause`; what it says, in
+/// `journal`.
 fn serve_from(
     mut accept: impl FnMut(Duration) -> Result<UnixStream, std::io::Error>,
     mut giving: Giving,
     mut until: Instant,
     mut pause: impl FnMut(Duration),
     journal: &mut dyn Journal,
+    supervisor: &mut dyn Supervisor,
 ) -> Result<(), std::io::Error> {
     let mut backoff = atomos_serving::accepting::Failures::default();
+    let mut heartbeat = Heartbeat::of(supervisor, Instant::now());
     while !giving.is_done() {
         let Some(left) = until
             .checked_duration_since(Instant::now())
@@ -255,7 +264,8 @@ fn serve_from(
             );
             return Ok(());
         };
-        match accept(left) {
+        heartbeat.beat(supervisor, Instant::now());
+        match accept(heartbeat.within(left, Instant::now())) {
             Ok(mut stream) => {
                 if let Some((priority, message, line)) = backoff.accepted(SOCKET) {
                     journal.say(priority, message, line);
@@ -549,6 +559,7 @@ mod tests {
             std::time::Instant::now() + Timeout::Answer.duration(),
             |pause| paused.borrow_mut().push(pause.as_millis()),
             &mut said,
+            &mut atomos_journal::notify::Systemd::default(),
         );
         assert_eq!(
             ended.map_err(|error| error.kind()),
@@ -576,6 +587,44 @@ mod tests {
             None,
             "every one asked"
         );
+    }
+
+    /// Requirement: D-20261224-1434-20 item 1, the coordinator's ruling 3
+    /// on servicehangs' review -- the early key's unit, watched as every
+    /// service of atomos's own, tells systemd it is alive while it waits for
+    /// the units it gives to, its wait for a connection cut at each beat.
+    /// Technique: a watchdog of two shortest beats and nobody connecting
+    /// for a hundred, on a listener of the kernel's. Oracle:
+    /// `sd_watchdog_enabled(3)` -- told every half of the watchdog's time;
+    /// a wait not cut would wait the hundred out at once, and tell nothing.
+    #[test]
+    fn the_unit_is_alive_at_every_beat_while_nobody_asks() {
+        use atomos_journal::notify::SHORTEST_BEAT;
+        let at = tempfile::tempdir().expect("a directory");
+        let listener =
+            std::os::unix::net::UnixListener::bind(at.path().join("give")).expect("bound");
+        let told = atomos_journal::notify::Told::watched(SHORTEST_BEAT * 2);
+        let early = atomos_vault::Vault::open(&vault("p"), &phrase("p"))
+            .and_then(|vault| vault.early_key())
+            .expect("a key");
+        let giving = Giving {
+            key: Some(early),
+            unlock: None,
+            user: u32::MAX,
+            processes: std::path::PathBuf::from("/nonexistent"),
+        };
+        let until = std::time::Instant::now() + SHORTEST_BEAT * 100;
+        super::serve(
+            &listener,
+            giving,
+            until,
+            &mut Recording::default(),
+            &mut told.clone(),
+        )
+        .expect("waited");
+        let said = told.states();
+        assert_ne!(said, Vec::<String>::new());
+        assert!(said.iter().all(|said| said == "WATCHDOG=1"), "{said:?}");
     }
 
     #[test]
@@ -610,6 +659,7 @@ mod tests {
                 std::time::Instant::now(),
                 |_| panic!("nothing is waited out once the time is past"),
                 &mut journal,
+                &mut atomos_journal::notify::Systemd::default(),
             );
             assert!(ended.is_ok(), "{named}");
             assert_eq!(

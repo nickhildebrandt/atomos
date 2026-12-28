@@ -28,6 +28,7 @@ use atomos_journal::message::settingsd::{
     SETTINGSD_POWER_STATE_PASSED_OVER, SETTINGSD_POWER_SUBSCRIBED_AGAIN, SETTINGSD_SERVING,
     SETTINGSD_SESSION_LOCKING, SETTINGSD_VIRTUALISATION_UNKNOWN,
 };
+use atomos_journal::notify::SHORTEST_BEAT;
 use atomos_settingsd::interface::{INTERFACE, PATH};
 use atomos_settingsd::program::{Error, Places};
 use atomos_syscall::io::Inheritance;
@@ -1354,4 +1355,31 @@ fn the_watchdog_hears_the_daemon_alive_at_half_its_time_and_no_more_often() {
     // Unwatched, nothing is told and nothing wakes it.
     let unwatched = laptop_serving();
     assert_eq!(unwatched.told.states(), Vec::<String>::new());
+}
+
+/// Requirement: D-20261224-1434-20 item 1, the coordinator's ruling 5 on
+/// servicehangs' review -- the daemon beats at the tree's one period
+/// (`atomos_journal::notify::Heartbeat`), never sooner than its shortest
+/// beat, whatever the watchdog. Technique: boundary value, a watchdog of a
+/// microsecond, whose half is nought. Oracle: [`SHORTEST_BEAT`], no more
+/// beats than its count in the time gone by.
+#[test]
+fn a_watchdog_shorter_than_the_shortest_beat_is_told_at_the_shortest_beat() {
+    let started = Instant::now();
+    let watched = Machine::serving(Setup {
+        watchdog: Some(SHORTEST_BEAT / 1000),
+        ..Setup::laptop()
+    });
+    watched
+        .told
+        .awaited_where("two hundred beats", Timeout::Answer.duration(), |states| {
+            states.len() >= 200
+        })
+        .expect("two hundred beats");
+    let elapsed = started.elapsed();
+    let beats = watched.told.states().len();
+    // A daemon that waited nought would have told hundreds at once.
+    let most =
+        usize::try_from(elapsed.as_nanos() / SHORTEST_BEAT.as_nanos()).unwrap_or(usize::MAX) + 1;
+    assert!(beats <= most, "{beats} beats in {elapsed:?}");
 }

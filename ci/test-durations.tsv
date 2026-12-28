@@ -533,7 +533,9 @@ crates/atomos-node/src/program.rs	Duration::from_millis(2)	a pace and a watchdog
 crates/atomos-node/src/program.rs	Duration::from_millis(1)	a pace, a beat and a receiver's wait handed to the code under test, so that its waits are short
 crates/atomos-node/src/program.rs	Duration::from_millis(3)	a poll handed to the code under test, whose beats are counted
 crates/atomos-node/src/program.rs	Duration::from_millis(5)	a linger handed to the code under test, whose beats are counted
-crates/atomos-node/src/program.rs	Duration::from_nanos(2)	a watchdog handed to the code under test so short that every entry read is a beat, which are counted
+crates/atomos-node/src/program.rs	Duration::from_nanos(2)	a watchdog handed to the code under test shorter than the shortest beat, on a clock that goes on by a beat at every look, so that every entry read is a beat, which are counted
+crates/atomos-node/src/program.rs	Duration::from_secs(10)	a watchdog's time handed to the code under test, whose half it must beat at
+crates/atomos-node/src/program.rs	Duration::from_secs(5)	the half of the watchdog's time, which the code must beat at
 crates/atomos-node/src/shipping.rs	Duration::from_secs(7)	a Retry-After of seven seconds read as the wait it says
 crates/atomos-node/src/shipping.rs	Duration::from_secs(6)	an HTTP date six seconds after now read as the wait it says
 crates/atomos-node/src/shipping.rs	Duration::from_secs(4)	the backoff's third wait, doubled twice from its first
@@ -1118,3 +1120,19 @@ crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_secs(2)	the 
 crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_micros(900)	a time below a millisecond a test makes up, which the claim scales from its nanoseconds
 crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_micros(3_900)	a time a test makes up, which whole milliseconds would say 23 % short
 crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_secs(60)	the writing's limit of a test, which its bound of two mebibytes ends first
+crates/atomos-dyndns/src/main.rs	Duration::from_millis(40)	a watchdog handed to the code under test, whose beats are counted
+crates/atomos-dyndns/src/main.rs	Duration::from_millis(70)	a wait handed to the code under test, and the least it is to take: a lower bound load only lengthens
+crates/atomos-journal/src/notify.rs	Duration::from_secs(10)	a watchdog handed to the heartbeat, whose beat of half of it is computed
+crates/atomos-journal/src/notify.rs	Duration::from_secs(5)	the beat half the watchdog makes, computed with on the test's own instants
+crates/atomos-journal/src/notify.rs	Duration::from_secs(2)	a wait of the loop's own shorter than the beat, which the heartbeat leaves as it is
+crates/atomos-journal/src/notify.rs	Duration::from_millis(4_999)	a moment just before the beat is due, on the test's own instants
+crates/atomos-journal/src/notify.rs	Duration::from_secs(9)	a beat told late, on the test's own instants
+crates/atomos-journal/src/notify.rs	Duration::from_micros(1)	a watchdog shorter than the shortest beat, which the heartbeat raises to it
+crates/atomos-journal/src/notify.rs	Duration::from_hours(1)	a wait of the loop's own, which an unwatched heartbeat leaves as it is
+crates/atomos-journal/src/notify.rs	Duration::from_hours(9)	a moment long after the start, at which an unwatched heartbeat still tells nothing
+crates/atomos-realtime/tests/service.rs	Duration::from_millis(40)	a watchdog handed to the service under test, whose beats are counted
+crates/atomos-time/src/synchronise/clock.rs	Duration::from_millis(40)	a watchdog handed to the code under test, whose beats are counted
+crates/atomos-time/tests/program.rs	Duration::from_millis(40)	a watchdog handed to the steerer under test, whose beats are counted
+crates/atomos-time/tests/serve.rs	Duration::from_millis(40)	a watchdog handed to the server under test, whose beats are counted
+crates/atomos-wake/tests/serving.rs	Duration::from_millis(40)	a watchdog handed to the broker under test, whose beats are counted
+crates/atomos-wake/tests/serving.rs	Duration::from_millis(60)	the least three beats of 20 ms take, waited out in full: a lower bound load only lengthens

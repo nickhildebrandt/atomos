@@ -66,6 +66,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWING_DIFFERS, COMPOSITOR_GPU_WITHOUT_DRIVER, COMPOSITOR_RENDER_NODE_FAILED,
     COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
 };
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
@@ -535,15 +536,32 @@ pub fn watched(nodes: &Path) -> Result<OwnedFd, Errno> {
 /// opened more often than it was closed, so that a short open closed again
 /// -- anybody's, before the compositor's -- is no reason to let go. A close
 /// of an open from before the watch counts for nothing. No bound: the step
-/// ends here, or by systemd's stop once nothing needs it.
+/// ends here, or by systemd's stop once nothing needs it; `supervisor` told
+/// it is alive at every beat of its watchdog ([`Heartbeat`],
+/// D-20261224-1434-20) as it waits, which waits no longer: a wait a
+/// signal's handler interrupts goes on with the time left to the beat
+/// (`atomos_syscall::event::poll`), never the whole of it, so that no run
+/// of signals puts the beat off past the watchdog (coretech-r23).
 ///
 /// # Errors
 ///
-/// Where `watch` cannot be read.
-pub fn until_opened(watch: impl AsFd, card: &str) -> Result<(), Errno> {
+/// Where `watch` cannot be waited on or read.
+pub fn until_opened(
+    watch: impl AsFd,
+    card: &str,
+    supervisor: &mut dyn Supervisor,
+) -> Result<(), Errno> {
     let mut open: u64 = 0;
     let mut events = [0_u8; 4096];
+    let mut heartbeat = Heartbeat::of(supervisor, Instant::now());
     loop {
+        heartbeat.beat(supervisor, Instant::now());
+        if let Some(due) = heartbeat.due_in(Instant::now()) {
+            let mut polled = [PollFd::new(&watch, PollFlags::IN)];
+            if atomos_syscall::event::poll(&mut polled, Some(&Timespec::from(due)))? == 0 {
+                continue;
+            }
+        }
         let read =
             atomos_syscall::io::retry_on_intr(|| atomos_syscall::io::read(&watch, &mut events))?;
         for (mask, name) in told(events.get(..read).unwrap_or_default()) {
@@ -569,7 +587,12 @@ pub fn until_opened(watch: impl AsFd, card: &str) -> Result<(), Errno> {
 /// it; and what it says of that -- a warning where the opens could not be
 /// watched, and it let go at once.
 #[must_use]
-pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> Said {
+pub fn let_go(
+    found: Found,
+    watch: Result<OwnedFd, Errno>,
+    card: &Path,
+    supervisor: &mut dyn Supervisor,
+) -> Said {
     let Found { held, .. } = found;
     let Some(held) = held else {
         return (
@@ -582,7 +605,7 @@ pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> Said 
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or_default();
-    let watched = watch.and_then(|watch| until_opened(&watch, name));
+    let watched = watch.and_then(|watch| until_opened(&watch, name, supervisor));
     drop(held);
     match watched {
         Ok(()) => (
@@ -664,6 +687,7 @@ mod tests {
         COMPOSITOR_DRAWING_DIFFERS, COMPOSITOR_GPU_WITHOUT_DRIVER, COMPOSITOR_RENDER_NODE_FAILED,
         COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
     };
+    use atomos_journal::notify::{SHORTEST_BEAT, Systemd, Told};
 
     use super::{
         AWAITED, BOOT_SETTLED, Drawing, FIRMWARE_FRAMEBUFFERS, SOFTWARE, Seen, Software, found,
@@ -1092,6 +1116,45 @@ mod tests {
         }
     }
 
+    /// Requirement: D-20261224-1434-20 item 1 -- the drawing step, watched
+    /// as every service of atomos's own that runs until it is stopped,
+    /// tells systemd it is alive while it holds the render node for the
+    /// compositor, its wait cut at each beat. Technique: a watchdog of two
+    /// shortest beats; the card opened once three beats were heard. Oracle:
+    /// `sd_watchdog_enabled(3)` -- told every half of the watchdog's time; a
+    /// wait not cut hears no beat, and the card is opened only at the
+    /// answer's timeout.
+    #[test]
+    fn the_step_is_alive_at_every_beat_while_it_holds() {
+        use atomos_testkit::timeout::Timeout;
+        let nodes = tempfile::tempdir().expect("a directory");
+        let card = nodes.path().join("card0");
+        File::create(&card).expect("a card");
+        let watch = watched(nodes.path()).expect("watched");
+        let told = Told::watched(SHORTEST_BEAT * 2);
+        let opener = {
+            let card = card.clone();
+            let told = told.clone();
+            std::thread::spawn(move || {
+                let beats = told
+                    .awaited_where("three beats", Timeout::Answer.duration(), |states| {
+                        states.len() >= 3
+                    })
+                    .map(|states| states.len());
+                (beats, File::open(&card).expect("the compositor's"))
+            })
+        };
+        assert_eq!(until_opened(&watch, "card0", &mut told.clone()), Ok(()));
+        let (beats, kept) = opener.join().expect("opened");
+        assert!(matches!(beats, Ok(heard) if heard >= 3), "{beats:?}");
+        assert!(
+            told.states().iter().all(|said| said == "WATCHDOG=1"),
+            "{:?}",
+            told.states()
+        );
+        drop(kept);
+    }
+
     /// Requirement: the step lets go once the card is open, and only while
     /// it is -- not at a short open closed again, nor at another node's
     /// open, nor at the close of an open from before the watch; and the
@@ -1126,20 +1189,29 @@ mod tests {
                 .open(&card)
                 .expect("a short open for writing"),
         );
-        assert_eq!(until_opened(&watch, "card0"), Err(Errno::AGAIN));
+        assert_eq!(
+            until_opened(&watch, "card0", &mut Systemd::default()),
+            Err(Errno::AGAIN)
+        );
         // The compositor's open, kept: let go.
         let kept = File::options()
             .read(true)
             .write(true)
             .open(&card)
             .expect("the compositor's");
-        assert_eq!(until_opened(&watch, "card0"), Ok(()));
+        assert_eq!(
+            until_opened(&watch, "card0", &mut Systemd::default()),
+            Ok(())
+        );
         drop(kept);
         // The watch as the step sets it, which reads and waits; and a
         // directory that is not there, or a descriptor no watch is.
         let watch = watched(nodes.path()).expect("watched");
         let kept = File::open(&card).expect("opened");
-        assert_eq!(until_opened(&watch, "card0"), Ok(()));
+        assert_eq!(
+            until_opened(&watch, "card0", &mut Systemd::default()),
+            Ok(())
+        );
         drop(kept);
         assert!(watched(&nodes.path().join("none")).is_err());
         // As the step lets go: at once where it holds nothing, once the
@@ -1149,7 +1221,8 @@ mod tests {
             drawing: Drawing::Software(Software::NoRenderNode),
             held: None,
         };
-        let (priority, message, _) = super::let_go(unheld, Err(Errno::NOENT), &card);
+        let (priority, message, _) =
+            super::let_go(unheld, Err(Errno::NOENT), &card, &mut Systemd::default());
         assert_eq!(
             (priority, message.name),
             (Priority::Info, COMPOSITOR_RENDER_NODE_RELEASED.name)
@@ -1160,7 +1233,8 @@ mod tests {
         };
         let watch = watched(nodes.path()).expect("watched");
         let kept = File::open(&card).expect("the compositor's");
-        let (priority, message, line) = super::let_go(holding(), Ok(watch), &card);
+        let (priority, message, line) =
+            super::let_go(holding(), Ok(watch), &card, &mut Systemd::default());
         assert_eq!(
             (priority, message.name),
             (Priority::Info, COMPOSITOR_RENDER_NODE_RELEASED.name)
@@ -1168,7 +1242,8 @@ mod tests {
         // The card it waited for.
         assert!(line.contains("card0 is open"), "{line}");
         drop(kept);
-        let (priority, message, warned) = super::let_go(holding(), Err(Errno::NOENT), &card);
+        let (priority, message, warned) =
+            super::let_go(holding(), Err(Errno::NOENT), &card, &mut Systemd::default());
         assert_eq!(
             (priority, message.name),
             (
@@ -1182,7 +1257,10 @@ mod tests {
             "{warned}"
         );
         let directory = File::open(nodes.path()).expect("a directory");
-        assert_eq!(until_opened(&directory, "card0"), Err(Errno::ISDIR));
+        assert_eq!(
+            until_opened(&directory, "card0", &mut Systemd::default()),
+            Err(Errno::ISDIR)
+        );
     }
 
     /// Requirement: inotify's events are read each by its mask and its

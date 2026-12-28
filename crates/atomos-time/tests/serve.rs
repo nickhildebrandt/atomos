@@ -32,6 +32,7 @@ use atomos_journal::message::time::{
     NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_SERVICE_ENDED,
     TIME_SERVICE_NOT_STARTED, TIME_SERVING_STARTED, TIME_STATUS_UNREADABLE,
 };
+use atomos_journal::notify::{Systemd, Told};
 use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_ntp::algorithm::kalman::AlgorithmConfiguration;
 use atomos_ntp::configuration::{SourceConfiguration, SourceId, Synchronisation};
@@ -199,7 +200,15 @@ impl World {
         let (shared, journal) = Heard::journal();
         let serving = {
             let path = path.clone();
-            std::thread::spawn(move || serve::serve(sockets, Some(server), keys, &path, &shared))
+            std::thread::spawn(move || {
+                serve::serve(
+                    sockets,
+                    Some(server),
+                    keys,
+                    &path,
+                    (&shared, &mut Systemd::default()),
+                )
+            })
         };
         Self {
             directory,
@@ -757,7 +766,12 @@ fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
     let record = directory.path().join("status");
     let (shared, journal) = Heard::journal();
     assert_eq!(
-        serve::run(Ok(Vec::new()), Some(directory.path()), &record, &shared),
+        serve::run(
+            Ok(Vec::new()),
+            Some(directory.path()),
+            &record,
+            (&shared, &mut Systemd::default())
+        ),
         ExitCode::FAILURE
     );
     assert_eq!(
@@ -765,7 +779,7 @@ fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
             Err(Error::Unhanded),
             Some(directory.path()),
             &record,
-            &shared
+            (&shared, &mut Systemd::default())
         ),
         ExitCode::FAILURE
     );
@@ -798,7 +812,12 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
     let copy = socket.try_clone().expect("a copy");
     let (shared, journal) = Heard::journal();
     let serving = std::thread::spawn(move || {
-        serve::run(Ok(vec![OwnedFd::from(socket)]), None, &record, &shared)
+        serve::run(
+            Ok(vec![OwnedFd::from(socket)]),
+            None,
+            &record,
+            (&shared, &mut Systemd::default()),
+        )
     });
     // Plain, as the record says the clock is (Q-263's fallback).
     let mut plain = vec![0_u8; 48];
@@ -850,7 +869,7 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
             Ok(vec![OwnedFd::from(socket), OwnedFd::from(listener)]),
             Some(&credentials),
             &record,
-            &shared,
+            (&shared, &mut Systemd::default()),
         )
     });
     let mut plain = vec![0_u8; 48];
@@ -889,7 +908,7 @@ fn a_server_handed_a_stream_socket_and_no_credentials_ends_at_once() {
         Ok(vec![OwnedFd::from(listener)]),
         None,
         Path::new("/nonexistent"),
-        &shared,
+        (&shared, &mut Systemd::default()),
     );
     assert_eq!(code, ExitCode::FAILURE);
     let said = journal.said();
@@ -941,6 +960,56 @@ fn the_program_serves_only_what_systemd_hands_it() {
                 "<3>[time-service-not-started] {}\n",
                 atomos_error::said(&Error::Unhanded)
             )
+        );
+    }
+}
+
+/// Requirement: D-20261224-1434-20 item 1 -- the server tells systemd it is
+/// alive every half of its watchdog from the loop that watches its sockets'
+/// threads, though nobody asks the time and no key is due; and nothing
+/// where nothing watches. Technique: a server of one socket, watched for
+/// 40 ms, then the same unwatched; each ended by its socket shut down.
+/// Oracle: the words told, watched as they come and unwatched all of them
+/// once the server ended.
+#[test]
+fn a_server_tells_systemd_it_is_alive_at_every_beat_where_it_is_watched() {
+    for watchdog in [Some(Duration::from_millis(40)), None] {
+        let directory =
+            tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+        let record = directory.path().join("status");
+        atomos_time_record::write(&record, &keeping(0)).expect("a record");
+        let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+        let copy = socket.try_clone().expect("a copy");
+        let (shared, _journal) = Heard::journal();
+        let told = watchdog.map_or_else(Told::default, Told::watched);
+        let mut systemd = told.clone();
+        let serving = std::thread::spawn(move || {
+            serve::run(
+                Ok(vec![OwnedFd::from(socket)]),
+                None,
+                &record,
+                (&shared, &mut systemd),
+            )
+        });
+        // Watched, two beats, each within the time an answer has;
+        // unwatched, every word told until the server ended, which is none.
+        if watchdog.is_some() {
+            told.awaited_where("two beats", Timeout::Answer.duration(), |states| {
+                states.len() >= 2
+            })
+            .expect("two beats");
+        }
+        let _ = shutdown(&copy, Shutdown::Read);
+        assert_eq!(serving.join().expect("it ended"), ExitCode::FAILURE);
+        let beats = told.states();
+        assert!(
+            beats.iter().all(|beat| beat == "WATCHDOG=1"),
+            "{watchdog:?}: {beats:?}"
+        );
+        assert_eq!(
+            beats.len() >= 2,
+            watchdog.is_some(),
+            "{watchdog:?}: {beats:?}"
         );
     }
 }

@@ -39,6 +39,16 @@ pub enum Kind {
     /// before it forks, so that what is ordered after it finds the socket
     /// there.
     Forking,
+    /// As `Exec`, and its program is one blocking wait until it is stopped,
+    /// for the reason the decision it names gives: no loop of its own that
+    /// could stand still, and nothing a hang would leave undone -- one stuck
+    /// in the kernel still does its whole work. Watched for no sign of life
+    /// (`WatchdogSec=`) therefore, the one service of atomos's own that runs
+    /// until it is stopped without it; and the unit module writes it only for
+    /// what that decision covers, so that a second such unit states a
+    /// decision of its own (D-20261224-1434-20 item 1; the coordinator,
+    /// 2026-12-28).
+    Waiting(&'static str),
 }
 
 /// How a service is told to stop.
@@ -241,7 +251,7 @@ impl Kind {
     pub fn directive(self) -> &'static str {
         match self {
             Self::Simple => "simple",
-            Self::Exec | Self::Batch => "exec",
+            Self::Exec | Self::Batch | Self::Waiting(_) => "exec",
             Self::Oneshot | Self::Standing | Self::Held => "oneshot",
             Self::Notify | Self::Holding => "notify",
             Self::Forking => "forking",
@@ -254,8 +264,22 @@ impl Kind {
     pub const fn ends(self) -> bool {
         match self {
             Self::Batch | Self::Oneshot | Self::Standing | Self::Held => true,
-            Self::Simple | Self::Exec | Self::Notify | Self::Holding | Self::Forking => false,
+            Self::Simple
+            | Self::Exec
+            | Self::Notify
+            | Self::Holding
+            | Self::Forking
+            | Self::Waiting(_) => false,
         }
+    }
+
+    /// Whether its process keeps running once it is up, rather than run to
+    /// its end as its start -- every kind that does not end by itself
+    /// ([`Kind::ends`]): what systemd can watch for a sign of life, from
+    /// its start's end on (`WatchdogSec=`).
+    #[must_use]
+    pub const fn keeps_running(self) -> bool {
+        !self.ends()
     }
 }
 
@@ -269,6 +293,23 @@ impl Restart {
             Self::Never | Self::OnceABoot | Self::Backing(_) => "no",
             Self::Always | Self::Persisting(_) => "always",
             Self::OnFailure | Self::OnFailureAfter(_) | Self::Recovering(_) => "on-failure",
+        }
+    }
+
+    /// Whether systemd starts it again after it failed -- crashed, ended
+    /// with a status of failure, or was killed as hung: what the run after
+    /// a crash is, which `RestartMode=debug` starts with the detail of a
+    /// debug run. Not a backoff's, whose start again follows its own
+    /// "again, later" alone, never a failure.
+    #[must_use]
+    pub fn after_a_failure(self) -> bool {
+        match self {
+            Self::Always
+            | Self::OnFailure
+            | Self::OnFailureAfter(_)
+            | Self::Recovering(_)
+            | Self::Persisting(_) => true,
+            Self::Never | Self::OnceABoot | Self::Backing(_) => false,
         }
     }
 }

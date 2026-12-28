@@ -63,6 +63,6 @@ fn main() -> ExitCode {
     let _following = serving::followed(&service, Announcements::open());
     let mut systemd = Systemd::of_the_process();
     systemd.tell("READY=1");
-    let ended = serving::serve(&listener, &service, IDLE);
+    let ended = serving::serve(&listener, &service, IDLE, &mut systemd);
     ExitCode::from(serving::ended(&ended, journal, &mut systemd))
 }
