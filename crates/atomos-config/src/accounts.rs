@@ -32,6 +32,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Range, RangeInclusive};
+use std::sync::OnceLock;
 
 use atomos_accounts::{Database, Identity};
 use atomos_yaml::near;
@@ -447,14 +448,37 @@ pub enum Maker {
 }
 
 /// What makes this user or group, if anything in Debian does.
+///
+/// Asked of the two tables as one index of each kind, made once: a
+/// configuration's check asks it of every account and group of every
+/// machine it assembles, and both tables read line by line for each name
+/// were the largest part of that check (roadmap M15.144).
 #[must_use]
 pub fn maker(kind: Kind, name: &str) -> Option<Maker> {
-    if let Some((_, id)) = fixed(kind).find(|(fixed, _)| *fixed == name) {
-        return Some(Maker::Fixed(id));
+    makers(kind).get(name).cloned()
+}
+
+/// Every name of `kind` something in Debian makes, by name, with what makes
+/// it: both tables, base-passwd's above the packages' -- a name both make is
+/// base-passwd's, with its fixed id; each table names a name of a kind once.
+/// An index of constants, not a cache: built from the tables compiled into
+/// this crate once per process, the first time it is asked, and never stale,
+/// as the tables cannot change while the process runs.
+fn makers(kind: Kind) -> &'static BTreeMap<&'static str, Maker> {
+    static MAKERS: OnceLock<[BTreeMap<&'static str, Maker>; 2]> = OnceLock::new();
+    let [users, groups] = MAKERS.get_or_init(|| {
+        [Kind::User, Kind::Group].map(|kind| {
+            let mut makers: BTreeMap<&'static str, Maker> = packaged(kind)
+                .map(|(name, packages)| (name, Maker::Packages(packages.split(',').collect())))
+                .collect();
+            makers.extend(fixed(kind).map(|(name, id)| (name, Maker::Fixed(id))));
+            makers
+        })
+    });
+    match kind {
+        Kind::User => users,
+        Kind::Group => groups,
     }
-    packaged(kind)
-        .find(|(listed, _)| *listed == name)
-        .map(|(_, packages)| Maker::Packages(packages.split(',').collect()))
 }
 
 /// The names Debian has of this kind nearest one it does not: what was
@@ -1026,6 +1050,40 @@ mod tests {
         assert!(packaged(Kind::User).any(|(name, _)| name == "sshd"));
         assert!(!packaged(Kind::Group).any(|(name, _)| name == "sshd"));
         assert!(!packaged(Kind::User).any(|(name, _)| name.starts_with('#')));
+    }
+
+    /// Verifies: REQ-PERM-3. Technique: differential. Oracle:
+    /// the two tables read whole, line by line -- base-passwd's first, then
+    /// the packages' -- as the check step read them for each name before the
+    /// index: every name either makes, of either kind, and names neither
+    /// makes, are answered alike.
+    #[test]
+    fn the_index_answers_every_name_as_the_tables_read_whole_do() {
+        let scanned = |kind: Kind, name: &str| {
+            fixed(kind)
+                .find(|(fixed, _)| *fixed == name)
+                .map(|(_, id)| Maker::Fixed(id))
+                .or_else(|| {
+                    packaged(kind)
+                        .find(|(listed, _)| *listed == name)
+                        .map(|(_, packages)| Maker::Packages(packages.split(',').collect()))
+                })
+        };
+        let mut names: Vec<&str> = [Kind::User, Kind::Group]
+            .into_iter()
+            .flat_map(|kind| {
+                fixed(kind)
+                    .map(|(name, _)| name)
+                    .chain(packaged(kind).map(|(name, _)| name))
+            })
+            .collect();
+        names.extend(["", "postgress", "Root", "www-data ", "nobody2"]);
+        assert!(names.len() > 500, "{}", names.len());
+        for kind in [Kind::User, Kind::Group] {
+            for name in &names {
+                assert_eq!(maker(kind, name), scanned(kind, name), "{kind:?} {name:?}");
+            }
+        }
     }
 
     #[test]

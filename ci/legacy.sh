@@ -4466,7 +4466,9 @@ feature_gated_steps() {
 # removed when the bench is done. The runs, their logs, timelines and the
 # verdicts go to target/bench/run. A scenario slower in processor time
 # beyond its least change and its accepted factor, measured again and
-# slower again, or a run of the candidate's that failed, fails the stage.
+# slower again, the candidate's `atomos validate` executing more
+# instructions than its row allows (validate-instructions-reference), or a
+# run of the candidate's that failed, fails the stage.
 # What was not compared --
 # the release before that cannot be built, a scenario it could not run,
 # one blocked or measured and not judged -- is a skip, by a cause of a fixed
@@ -4527,7 +4529,7 @@ stage_bench() {
     fi
     case "$status" in
         0|2) ;;
-        *) fail "bench: the candidate is slower than main in processor time, measured twice, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
+        *) fail "bench: the candidate is slower than main in processor time, measured twice, executes more instructions in atomos validate than ci/budgets.tsv's validate-instructions-reference allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
     esac
 }
 
