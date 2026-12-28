@@ -263,11 +263,11 @@ impl Project {
                     "name the machine of the project's `machines` that asks the test",
                 ));
             }
+            // What the machine that asks it may ask, its `target` says, which
+            // its own file holds: held to it as every machine is assembled
+            // ([`asked_as_their_machines_ask`]).
             let asked_from_a_machine = self.asked_from_a_machine(test).is_some();
             self.no_pair_named(path, test)?;
-            if asked_from_a_machine {
-                crate::schema::operator_tests::validate_asked(path, test)?;
-            }
             let Some(on) = &test.on else {
                 if asked_from_a_machine {
                     continue;
@@ -331,13 +331,19 @@ impl Project {
                 "names a place machines are at",
             )?;
             // The machine's checks, said of the field as this file writes it.
-            let site_s = |error: Error| error.refielded(|field| format!("sites.{field}"));
+            let site_s = |mut invalid: Box<crate::error::Invalid>| {
+                invalid.field = format!("sites.{}", invalid.field);
+                Error::Invalid(invalid)
+            };
             crate::schema::system::validate_timezone(path, &site.timezone).map_err(site_s)?;
             if let Some(country) = &site.country {
                 crate::schema::system::validate_country(path, country).map_err(site_s)?;
             }
             if let Some(position) = &site.position {
                 crate::schema::location::validate_position(path, "sites.position", position)?;
+            }
+            if let Some(feeds) = &site.power_feeds {
+                crate::schema::location::validate_power_feeds(path, "sites.power_feeds", feeds)?;
             }
             crate::schema::location::validate_rooms(path, &site.rooms)?;
         }
@@ -514,6 +520,9 @@ impl Project {
             }
             let site = self.site_of(path, machine)?;
             check_room(path, site, machine)?;
+            if let Some(supplies) = &machine.power_supplies {
+                crate::schema::location::validate_power_supplies(path, supplies)?;
+            }
         }
         Ok(())
     }

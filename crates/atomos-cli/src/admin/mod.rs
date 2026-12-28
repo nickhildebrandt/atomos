@@ -275,12 +275,12 @@ fn init_asks(key: &Path) -> Vec<&'static str> {
 pub(crate) fn mail_of(mail: Option<&str>) -> Result<&str, Error> {
     let mail = mail.context(
         "an administrator is listed with their mail address: --mail <address>, as \
-         `nick@example.org` (decision 0096)",
+        `nick@example.org` (decision 0096)",
     )?;
     anyhow::ensure!(
         atomos_config::schema::units::is_mail(mail),
         "--mail {mail:?} is no mail address: the address alone, as `nick@example.org`, with no \
-         name around it"
+        name around it"
     );
     Ok(mail)
 }
@@ -289,7 +289,10 @@ pub(crate) fn mail_of(mail: Option<&str>) -> Result<&str, Error> {
 /// and their entry in the project's file, with their `mail` -- admitted by
 /// themselves to `full` where the project has no administrator yet, which
 /// makes its vault theirs, and otherwise asking to be admitted. With `sign_commits`, the
-/// project's Git repository is told to sign every commit with the key.
+/// project's Git repository is told to sign every commit with the key. The
+/// vault is made under the guard `held` where the caller holds one --
+/// `atomos init`, which takes it back where its founding cannot finish --
+/// and under one taken here otherwise.
 ///
 /// # Errors
 ///
@@ -300,6 +303,7 @@ pub(crate) fn init(
     project: &Path,
     (name, mail): (&str, Option<&str>),
     sign_commits: bool,
+    held: Option<&mut vault::Guard>,
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
@@ -320,21 +324,29 @@ pub(crate) fn init(
     if founding && vault_path.exists() {
         anyhow::bail!(
             "{} is there and {display} admits no administrator to open it: put back the list \
-             the vault was encrypted with, as the repository's history has it -- or, where it is \
-             no vault this atomos wrote, which is not read (decision 0082), move it away and run \
-             this again",
+            the vault was encrypted with, as the repository's history has it -- or, where it is \
+            no vault this atomos wrote, which is not read (decision 0082), move it away and run \
+            this again",
             vault_path.display()
         );
     }
-    // The repository found before anything is made: one that is not there
-    // is said with nothing changed.
+    // The repository found and its configuration read before anything is
+    // made: one that is not there, or that could not be told, is said with
+    // nothing changed.
     let repository = if sign_commits {
-        Some(crate::git_signing::config_of_project(project)?)
+        let config = crate::git_signing::config_of_project(project)?;
+        crate::git_signing::ready(&config, &vault::key_file()?)?;
+        Some(config)
     } else {
         None
     };
     asking.ready(&init_asks(&vault::key_file()?))?;
     let (key, file, made) = own_key(asking)?;
+    // Told before the project lists anybody: a write Git's lock refuses
+    // leaves the project as it was, and `init` runs again as it did.
+    if let Some(config) = &repository {
+        crate::git_signing::configure(config, &file)?;
+    }
     let created = Day::today();
     let entry = Administrator {
         name: name.to_owned(),
@@ -362,10 +374,7 @@ pub(crate) fn init(
         }],
     )?;
     let founder = founding.then_some((&entry.key, &key));
-    listing_written(project, (source, changed), founder)?;
-    if let Some(config) = &repository {
-        crate::git_signing::configure(config, &file)?;
-    }
+    listing_written(project, (source, changed), founder, held)?;
 
     let mut summary = Summary::new(if founding {
         "Administrator"
@@ -518,11 +527,21 @@ fn listing_written(
     project: &Path,
     (source, changed): (String, String),
     founder: Option<(&PublicKey, &PrivateKey)>,
+    held: Option<&mut vault::Guard>,
 ) -> Result<(), Error> {
     readable(project, &changed)?;
     let mut files = Vec::new();
-    if let Some(founder) = founder {
-        files.push(founded_vault(project, &changed, founder)?);
+    // The guard held until the files are written, the vault made under it:
+    // the one `held` -- `atomos init`'s, held through its founding -- or one
+    // taken here.
+    let mut taken = None;
+    let mut founding = match (founder, held) {
+        (Some(founder), Some(held)) => Some((held, founder)),
+        (Some(founder), None) => Some((taken.insert(vault::Guard::taken(project)?), founder)),
+        (None, _) => None,
+    };
+    if let Some((guard, founder)) = &founding {
+        files.push(founded_vault(guard, &changed, *founder)?);
     }
     files.push(Replacement {
         path: project.to_owned(),
@@ -530,26 +549,34 @@ fn listing_written(
         after: Some(changed),
         mode: READABLE,
     });
-    applied(&files, LISTING)
+    applied(&files, LISTING)?;
+    if let Some((guard, _)) = &mut founding {
+        guard.wrote(&files[0]);
+    }
+    Ok(())
 }
 
 /// The vault of a project's first administrator, whose public key is
-/// `public` and private `key`, to be written beside the project's file at
-/// `project` as it is `changed` to list them: made, anchored to the file as
-/// it will be, and opened with the key before it is written.
+/// `public` and private `key`, to be written under `guard` where there is
+/// none, beside the project's file as it is `changed` to list them: made,
+/// anchored to the file as it will be, and opened with the key before it is
+/// written.
+///
+/// # Errors
+///
+/// One that cannot be made, or one the key does not open.
 fn founded_vault(
-    project: &Path,
+    guard: &vault::Guard,
     changed: &str,
     (public, key): (&PublicKey, &PrivateKey),
 ) -> Result<Replacement, Error> {
-    let path = vault::beside(project);
-    let anchor = vault::anchor_for(project, changed)?;
+    let anchor = vault::anchor_for(guard.project(), changed)?;
     let mut made =
         project::Vault::create(std::slice::from_ref(public)).context("making the vault")?;
     made.anchored(&anchor)?;
-    let sealed = made.written().context("sealing the vault")?;
-    project::Vault::open(&sealed, key).context("opening the vault just made")?;
-    Ok(Replacement::of(&path, Some(sealed), PRIVATE)?)
+    let sealed = guard.prepared_anew(&made)?;
+    project::Vault::open(sealed.text(), key).context("opening the vault just made")?;
+    Ok(sealed.replacement())
 }
 
 /// What `atomos admin add` and `atomos admin add --recovery` grant: the
@@ -648,14 +675,14 @@ pub(crate) fn add(
             },
         }],
     )?;
-    let path = vault::beside(project);
+    let guard = vault::Guard::taken(project)?;
+    let path = guard.path();
     let mut summary = Summary::new("Administrator admitted");
     summary.row(["Name", name]);
     summary.row(["Fingerprint", &entry.key.fingerprint()]);
     summary.row(["Rights", &appointment::said(&appointment)]);
     summary.row(["Admitted by", &admitter.name]);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
-    let mut opened = vault::opened(project, asking)?;
+    let mut opened = guard.opened_with(&own)?;
     same_recipients(project, &opened, &recipients(project)?)?;
     let anchor = vault::anchor_for(project, &changed)?;
     if owner {
@@ -669,13 +696,13 @@ pub(crate) fn add(
             "Vault",
             &format!(
                 "{}, not theirs: it is encrypted to the owners alone, and no right but `full` \
-                 reads a secret (decision 0096); it keeps their admission",
+                reads a secret (decision 0096); it keeps their admission",
                 path.display()
             ),
         ]);
     }
     opened.anchored(&anchor)?;
-    together(project, (&original, changed), (&path, &opened), ADMITTING)?;
+    together(project, (&original, changed), (&guard, &opened), ADMITTING)?;
     output.summary(&summary);
     Ok(())
 }
@@ -748,7 +775,7 @@ pub(crate) fn admittee(
         }
         (None, None) => anyhow::bail!(
             "{display} lists nobody called {name:?}: they run `atomos admin init {name}` on \
-             their copy of the project, or their public key is given here with --key"
+            their copy of the project, or their public key is given here with --key"
         ),
     }
 }
@@ -780,7 +807,7 @@ pub(crate) fn vouched(
     if fingerprints.is_empty() {
         let unattended = format!(
             "{act} {said}: give each fingerprint with --fingerprint, as its holder read it to \
-             you from `atomos admin init`, where nobody is asked on a terminal"
+            you from `atomos admin init`, where nobody is asked on a terminal"
         );
         anyhow::ensure!(!asking.yes(), unattended.clone());
         let question = format!("{act} {said}. Is each fingerprint the one its holder has?");
@@ -791,7 +818,7 @@ pub(crate) fn vouched(
         let fingerprint = each.key.fingerprint();
         let missing = format!(
             "{act} {}, whose fingerprint {fingerprint} is none of those given: nothing was \
-             changed -- a key that is not the one its holder has may have been put in the file",
+            changed -- a key that is not the one its holder has may have been put in the file",
             each.name
         );
         anyhow::ensure!(fingerprints.contains(&fingerprint), missing);
@@ -799,7 +826,7 @@ pub(crate) fn vouched(
     for given in fingerprints {
         let stray = format!(
             "{given} was given, and is nobody's of {said}: nothing was changed -- a key that is \
-             not the one its holder has may have been put in the file"
+            not the one its holder has may have been put in the file"
         );
         anyhow::ensure!(
             listed.iter().any(|each| each.key.fingerprint() == *given),
@@ -849,9 +876,9 @@ fn same_recipients(
         .collect();
     let differ = format!(
         "{} and the administrators {} admits differ -- the file lists, and the vault is not \
-         encrypted to: {}; the vault is encrypted to, and the file does not list: {}. Whom the \
-         vault is encrypted to changes with `atomos admin add` and `remove` alone: put back the \
-         list as the repository's history has it, and look at who changed it",
+        encrypted to: {}; the vault is encrypted to, and the file does not list: {}. Whom the \
+        vault is encrypted to changes with `atomos admin add` and `remove` alone: put back the \
+        list as the repository's history has it, and look at who changed it",
         vault::beside(project).display(),
         project.display(),
         if unencrypted.is_empty() {
@@ -1029,16 +1056,20 @@ pub(crate) fn remove(
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
     // The register's removal judged before anything is written: one it
-    // refuses removes nobody.
+    // refuses removes nobody. The vault's lock is held while it is judged,
+    // as the register's checkpoint seed may be written into the vault, and
+    // let go at once: the recovery key's ceremony and the removal's own
+    // write each take it again.
     let removal = crate::register::Change::Removal(&leaving.key);
-    let mut logging = crate::register::listing(project, &own, &removal, output)?;
+    let mut logging =
+        crate::register::listing(&mut vault::Guard::taken(project)?, &own, &removal, output)?;
     if own.public()? == leaving.key {
         themselves_alone(&entries, name, read_before.recovery.as_ref())?;
         removed_by_themselves(
             project,
             (name, leaving),
-            (held_the_vault, &rotations, logging.as_ref()),
-            asking,
+            (held_the_vault, &own),
+            (&rotations, logging.as_ref()),
             output,
         )?;
         return crate::register::listed(project, logging, output);
@@ -1055,13 +1086,14 @@ pub(crate) fn remove(
     anyhow::ensure!(
         founder || admitter_of_remover != Some(name),
         "{name} admitted you, and an administrator admitted otherwise removes them: your \
-         admission would be nobody's"
+        admission would be nobody's"
     );
     if rotate_recovery {
         recovery::rotated_with(project, (&own, &rotations), writing, (asking, output))?;
         // The recovery key named anew is an act of the register's: the
         // removal judged again, after it.
-        logging = crate::register::listing(project, &own, &removal, output)?;
+        logging =
+            crate::register::listing(&mut vault::Guard::taken(project)?, &own, &removal, output)?;
     }
     let before = read(project)?;
     let original = crate::reading::hand_written(project)?;
@@ -1069,9 +1101,9 @@ pub(crate) fn remove(
     // What the one leaving signed of the recovery key, signed again by the
     // remover; their confirmations withdrawn with them.
     let source = recovery::vouched_again(source, (project, &before), name, (&remover.name, &own))?;
-    let path = vault::beside(project);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
-    let mut opened = vault::opened(project, asking)?;
+    let guard = vault::Guard::taken(project)?;
+    let path = guard.path();
+    let mut opened = guard.opened_with(&own)?;
     let listed = recipients_of(project, &before)?;
     same_recipients(project, &opened, &listed)?;
     if !held_the_vault {
@@ -1079,7 +1111,7 @@ pub(crate) fn remove(
         // that their admission put back differs from it.
         opened.anchored(&vault::anchor_for(project, &source)?)?;
         crate::register::pended(logging.as_ref())?;
-        together(project, (&original, source), (&path, &opened), REMOVING)?;
+        together(project, (&original, source), (&guard, &opened), REMOVING)?;
         crate::register::listed(project, logging, output)?;
         removal_said(
             (name, leaving),
@@ -1100,11 +1132,11 @@ pub(crate) fn remove(
     let mut rekeyed = opened.rekeyed(&staying)?;
     rekeyed.anchored(&vault::anchor_for(project, &source)?)?;
     crate::register::pended(logging.as_ref())?;
-    together(project, (&original, source), (&path, &rekeyed), REMOVING)?;
+    together(project, (&original, source), (&guard, &rekeyed), REMOVING)?;
     crate::register::listed(project, logging, output)?;
     removal_said(
         (name, leaving),
-        (Some((&path, &rekeyed, staying.len())), &rotations),
+        (Some((path, &rekeyed, staying.len())), &rotations),
         (before.recovery.is_some(), rotate_recovery),
         output,
     );
@@ -1193,7 +1225,7 @@ fn themselves_alone(
     anyhow::ensure!(
         !admitted && !signed_of_the_recovery_key(recovery, name),
         "you admitted others or signed of the recovery key, and one who removes themselves \
-         would leave that signed by nobody: another owner removes you, and signs it again"
+        would leave that signed by nobody: another owner removes you, and signs it again"
     );
     Ok(())
 }
@@ -1206,15 +1238,15 @@ fn entry_held_the_vault(entry: &atomos_config::schema::administrators::Administr
 /// `atomos admin remove` of one's own entry, `leaving`, by its key -- one
 /// who admitted nobody: what takes effect at once, whatever else the
 /// project has (decision 0096). Where they held the vault, it is encrypted
-/// anew without them; their key opens it for that, once more. Where they did
-/// not, its anchor keeps them until an owner next writes it, which a list
-/// without them is no difference from. The register's removal, `logging`,
-/// is kept pending right before the file is written.
+/// anew without them; their key, `own`, opens it for that, once more. Where
+/// they did not, its anchor keeps them until an owner next writes it, which
+/// a list without them is no difference from. The register's removal,
+/// `logging`, is kept pending right before the file is written.
 fn removed_by_themselves(
     project: &Path,
     (name, leaving): (&str, &Administrator),
-    (held_the_vault, rotations, logging): (bool, &Rotations, Option<&crate::register::Pending>),
-    asking: &Asking,
+    (held_the_vault, own): (bool, &PrivateKey),
+    (rotations, logging): (&Rotations, Option<&crate::register::Pending>),
     output: &Output,
 ) -> Result<(), Error> {
     let before = read(project)?;
@@ -1226,9 +1258,9 @@ fn removed_by_themselves(
         removal_said((name, leaving), (None, rotations), (false, false), output);
         return Ok(());
     }
-    let path = vault::beside(project);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
-    let opened = vault::opened(project, asking)?;
+    let guard = vault::Guard::taken(project)?;
+    let path = guard.path();
+    let opened = guard.opened_with(own)?;
     let listed = recipients_of(project, &before)?;
     same_recipients(project, &opened, &listed)?;
     let staying: Vec<PublicKey> = listed
@@ -1239,10 +1271,10 @@ fn removed_by_themselves(
     let mut rekeyed = opened.rekeyed(&staying)?;
     rekeyed.anchored(&vault::anchor_for(project, &source)?)?;
     crate::register::pended(logging)?;
-    together(project, (&original, source), (&path, &rekeyed), REMOVING)?;
+    together(project, (&original, source), (&guard, &rekeyed), REMOVING)?;
     removal_said(
         (name, leaving),
-        (Some((&path, &rekeyed, staying.len())), rotations),
+        (Some((path, &rekeyed, staying.len())), rotations),
         (before.recovery.is_some(), false),
         output,
     );
@@ -1308,43 +1340,71 @@ fn to_rotate(
         "Why",
         &format!(
             "{name} could read every entry of {}, and a copy of the vault they kept opens with \
-             their key still",
+            their key still",
             path.display()
         ),
     ]);
     if let Some(recovery) = recovery {
         summary.row(["Recovery key".to_owned(), recovery]);
     }
-    entries_to_rotate(
-        summary,
-        rekeyed.names().map(str::to_owned).collect(),
-        rotations,
-    );
+    each_to_rotate(summary, rekeyed, rotations);
 }
 
-/// What `summary` says of each entry of a vault, `held`: how it is made
-/// anew, as `rotations` says the project derives it -- or that the vault
-/// holds none.
-fn entries_to_rotate(summary: &mut Summary, held: Vec<String>, rotations: &Rotations) {
-    if held.is_empty() {
-        summary.row(["", "nothing: the vault holds no entry"]);
+/// A row of `summary` for each secret `vault` keeps -- each entry, as
+/// `rotations` says the project derives it, and each compartment (Q-489) --
+/// saying how it is made anew; one saying so where it keeps none.
+pub(super) fn each_to_rotate(
+    summary: &mut Summary,
+    vault: &atomos_vault::project::Vault,
+    rotations: &Rotations,
+) {
+    for row in rotated(vault, rotations) {
+        summary.row(row);
     }
-    for entry in held {
-        let rotation = rotation(&entry, rotations);
-        summary.row([entry, rotation]);
+}
+
+/// [`each_to_rotate`]'s rows.
+fn rotated(vault: &atomos_vault::project::Vault, rotations: &Rotations) -> Vec<[String; 2]> {
+    let entries = vault
+        .names()
+        .map(|entry| [entry.to_owned(), rotation(entry, rotations)]);
+    let compartments = vault
+        .compartments()
+        .map(|compartment| [compartment.name(), kept_anew(compartment)]);
+    let rows: Vec<[String; 2]> = entries.chain(compartments).collect();
+    if rows.is_empty() {
+        return vec![[
+            String::new(),
+            "nothing: the vault holds no entry".to_owned(),
+        ]];
     }
+    rows
+}
+
+/// How what the compartment `compartment` keeps is made anew where somebody
+/// who could read it may hold a copy (Q-489): a machine's own vault and its
+/// passphrase, by taking the compartment out, the next build, and the
+/// machine installed anew from it.
+fn kept_anew(compartment: &atomos_vault::compartment::Compartment) -> String {
+    let machine = compartment.machine_name();
+    format!(
+        "{machine}'s own vault and the passphrase it opens with, from which its device \
+        vault's and its pools' keys are derived: made anew by `atomos vault delete <project> \
+        {compartment}` and the next build, with {machine} installed anew from it -- its \
+        backups made before open with the old one alone"
+    )
 }
 
 /// How the entry `entry` of a project's vault is made anew where somebody
 /// who could read it may hold a copy: the SSH host authority at once -- the
 /// transition a routine rotation keeps (decision 0268) would leave the key
-/// they could read trusted by every machine and client until it ends -- a
-/// machine's own passphrase with the machine installed anew, what a person
-/// put in -- by hand or drawn by `atomos vault set --generate` -- by them;
-/// and what the project derives as `rotations` says it: by `atomos key
-/// rotate`, a cluster's authorities never, and a key atomos kept that no
+/// they could read trusted by every machine and client until it ends -- what
+/// a person put in -- by hand or drawn by `atomos vault set --generate` -- by
+/// them; and what the project derives as `rotations` says it: by `atomos
+/// key rotate`, a cluster's authorities never, and a key atomos kept that no
 /// machine derives now not at all -- or, where the machines do not read,
-/// why that cannot be said.
+/// why that cannot be said. A machine's own vault and passphrase are a
+/// compartment's ([`kept_anew`]).
 fn rotation(entry: &str, rotations: &Rotations) -> String {
     if entry == atomos_vault::ssh::ENTRY {
         return "made by atomos, at once -- whoever holds it certifies a host every machine and \
@@ -1352,12 +1412,6 @@ fn rotation(entry: &str, rotations: &Rotations) -> String {
                 --at-once`, then `atomos build` of every machine, then `atomos ssh trust` on each \
                 remaining administrator's computer"
             .to_owned();
-    }
-    if let Some(machine) = entry.strip_prefix("passphrase_") {
-        return format!(
-            "{machine}'s own passphrase, which the machine opens its vault with: kept, and made \
-             anew when {machine} is installed anew"
-        );
     }
     if atomos_brake::kept::is_name(entry, atomos_brake::kept::NAME) {
         return format!(
@@ -1399,9 +1453,6 @@ fn file_name(path: &Path) -> String {
 
 /// The mode of a file anyone may read: the project's file, a public key.
 const READABLE: u32 = 0o644;
-
-/// The mode of a file its owner alone reads: a private key, the vault.
-const PRIVATE: u32 = 0o600;
 
 /// What a run whose files could not all be written says: what it did not
 /// do, where every file was put back, and how to go on, where not all were.
@@ -1458,9 +1509,9 @@ fn undone(error: edit::Error, undoing: Undoing) -> anyhow::Error {
 }
 
 /// The project's file at `project` changed from `original` to `changed`,
-/// and its vault at `path` sealed as `vault` is, together: the vault first,
-/// so that whom it is encrypted to changes before the list that says it --
-/// and only where `changed` reads as a project.
+/// and its vault, which `guard` holds, sealed as `vault` is, together: the
+/// vault first, so that whom it is encrypted to changes before the list
+/// that says it -- and only where `changed` reads as a project.
 ///
 /// # Errors
 ///
@@ -1469,14 +1520,13 @@ fn undone(error: edit::Error, undoing: Undoing) -> anyhow::Error {
 pub(crate) fn together(
     project: &Path,
     (original, changed): (&str, String),
-    (path, vault): (&Path, &project::Vault),
+    (guard, vault): (&vault::Guard, &project::Vault),
     undoing: Undoing,
 ) -> Result<(), Error> {
     readable(project, &changed)?;
-    let sealed = vault.written().context("sealing the vault")?;
     applied(
         &[
-            Replacement::of(path, Some(sealed), PRIVATE)?,
+            guard.prepared(vault)?.replacement(),
             Replacement {
                 path: project.to_owned(),
                 before: Some(original.to_owned()),
@@ -1681,6 +1731,8 @@ mod tests {
 
     #[test]
     fn every_kind_of_entry_is_said_with_how_it_is_made_anew() {
+        use atomos_vault::compartment::Compartment;
+
         // As the project's machines derive them, whatever their entries are
         // called.
         let derived = |command: Option<&str>| ("a key".to_owned(), command.map(str::to_owned));
@@ -1708,8 +1760,42 @@ mod tests {
             .map(|(entry, how)| (entry.to_owned(), how))
             .collect(),
         );
+        // A machine's own vault and passphrase, kept in its compartment.
+        assert!(
+            super::kept_anew(&Compartment::machine("gw").expect("a machine's"))
+                .contains("gw's own vault and the passphrase it opens with")
+        );
+        assert!(
+            super::kept_anew(&Compartment::machine("gw").expect("a machine's"))
+                .contains("`atomos vault delete <project> machines/gw`")
+        );
+        // Each entry, then each compartment; and a vault of neither said.
+        let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
+        let mut vault = atomos_vault::project::Vault::create(&[key.public().expect("public")])
+            .expect("a vault");
+        assert_eq!(
+            super::rotated(&vault, &rotations),
+            [[
+                String::new(),
+                "nothing: the vault holds no entry".to_owned()
+            ]]
+        );
+        let mut body = atomos_vault::compartment::Body::default();
+        body.put("passphrase", b"p").expect("put");
+        vault
+            .keep(&Compartment::machine("gw").expect("a machine's"), &body)
+            .expect("kept");
+        vault
+            .put("isp", &atomos_secret::Buffer::from(&b"line"[..]))
+            .expect("put");
+        let rows = super::rotated(&vault, &rotations);
+        assert_eq!(
+            rows.iter()
+                .map(|[what, _]| what.as_str())
+                .collect::<Vec<_>>(),
+            ["isp", "machines/gw"]
+        );
         let rotation = |entry| rotation(entry, &rotations);
-        assert!(rotation("passphrase_gw").contains("gw's own passphrase"));
         assert!(rotation("ca_root").contains("`atomos key rotate ca-root`"));
         assert!(rotation("wireguard_vpn").contains("`atomos key rotate wireguard --of vpn`"));
         // A form whose entry no prefix names is told by what derives it.

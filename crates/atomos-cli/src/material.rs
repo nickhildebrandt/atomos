@@ -23,13 +23,11 @@
 //! and used again, and a file that is not a key stops the build instead of
 //! being replaced ([`atomos_engine::material::Error::NotAKey`]).
 
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error, bail};
 use atomos_engine::material::{Given, Material, Want};
 use atomos_secret::SecretString;
-use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// Where a configuration's material is kept when nobody says otherwise.
 #[must_use]
@@ -56,7 +54,7 @@ pub(crate) fn beside(configuration: &Path) -> PathBuf {
 /// not an error.
 pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given, Error> {
     let mut found = Given::new();
-    let owner = atomos_syscall::process::geteuid();
+    let owner = atomos_syscall::process::geteuid().as_raw();
     // Followed: `--keys` may name a link to the directory the operator keeps.
     // Writable by its group only where that group is the builder's own, which
     // is how a umask of 002 with a group per user leaves every directory --
@@ -68,32 +66,52 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given, Error> {
     }
     for want in wanted {
         let path = directory.join(&want.name);
-        let Some(mut file) = unlinked(&path)? else {
+        let Some(key) = private(&path, owner)? else {
             let public = directory.join(format!("{}.pub", want.name));
             if std::fs::symlink_metadata(&public).is_ok() {
                 bail!(
                     "{} is there and {} is not: the public half of a key whose private half \
-                     is gone. A new pair would be made, and its public half could not be \
-                     written beside it. Put the private half back, or remove the public one",
+                   is gone. A new pair would be made, and its public half could not be \
+                   written beside it. Put the private half back, or remove the public one",
                     public.display(),
                     path.display()
                 );
             }
             continue;
         };
-        let metadata = file
-            .metadata()
-            .with_context(|| format!("reading the key at {}", path.display()))?;
-        if !metadata.is_file() {
-            bail!(
-                "{} is not a file: a private key is kept as a file of its own",
-                path.display()
-            );
-        }
-        trusted(&path, &metadata, owner, 0o077, "read")?;
-        found.insert(want.name.clone(), read_whole(&mut file, &metadata, &path)?);
+        found.insert(want.name.clone(), key);
     }
     Ok(found)
+}
+
+/// What a machine's own vault was kept as in its keys directory, before its
+/// project's vault kept it, in the machine's compartment (Q-489).
+const FORMER_MACHINE_VAULT: &str = "vault";
+
+/// Refused where `directory`, a keys directory a build reads, holds a
+/// machine's own vault as an atomos before kept it there: its project's
+/// vault keeps it now, in the compartment `machines/<machine>` (Q-489), and
+/// one left here is a second vault nothing reads -- which an operator would
+/// go on keeping and copying as though it were the one the machine opens.
+/// No keys directory of an atomos before is read (decision 0082): it is
+/// neither taken into the project's vault nor passed over.
+///
+/// # Errors
+///
+/// A vault there, named with what to do.
+pub(crate) fn no_machine_vault(directory: &Path) -> Result<(), Error> {
+    let path = directory.join(FORMER_MACHINE_VAULT);
+    if std::fs::symlink_metadata(&path).is_ok() {
+        bail!(
+            "{} is the machine's own vault as an atomos before kept it, beside its keys; its \
+           project's vault keeps it now, in the machine's compartment, and is the only one \
+           (Q-489). No keys directory of an atomos before is read, nor its vault taken in \
+           (decision 0082): move it away -- the next build makes the machine's vault anew, \
+           and a machine installed with the old one is installed anew",
+            path.display()
+        );
+    }
+    Ok(())
 }
 
 /// What the Secure Boot db key is kept as, in a machine's keys directory.
@@ -119,7 +137,7 @@ pub(crate) fn secure_boot(
         directory.join(SECURE_BOOT_KEY),
         directory.join(SECURE_BOOT_CERTIFICATE),
     );
-    let Some(contents) = private(&key)? else {
+    let Some(contents) = private(&key, atomos_syscall::process::geteuid().as_raw())? else {
         bail!(
             "no Secure Boot db key in {}: every machine starts under Secure Boot, and nothing \
              is built unsigned (Q-405, decision 0063), so `{SECURE_BOOT_KEY}` and \
@@ -169,7 +187,7 @@ pub(crate) fn secure_boot_made(directory: &Path, project: &str) -> Result<bool, 
     if let Some(there) = there {
         bail!(
             "{} is there and {} is not: half of a Secure Boot db key pair, which no build \
-             signs with. Put the other half back, or remove this one and a new pair is made",
+           signs with. Put the other half back, or remove this one and a new pair is made",
             there.display(),
             missing.display()
         );
@@ -249,7 +267,7 @@ pub(crate) fn pcr_policy_key(
 ) -> Result<atomos_engine::pcr_policy::PolicyKey, Error> {
     given(directory, &[])?;
     let path = directory.join(PCR_POLICY_KEY);
-    let Some(contents) = private(&path)? else {
+    let Some(contents) = private(&path, atomos_syscall::process::geteuid().as_raw())? else {
         bail!(
             "no PCR policy key in {}: every image of the machine signs its PCR policy with \
              `{PCR_POLICY_KEY}`, and an installed machine opens what it sealed only under the key \
@@ -319,26 +337,26 @@ pub(crate) fn new_pcr_policy_key(directory: &Path) -> Result<(), Error> {
 }
 
 /// The private key at `path`, read as every one here is: a file of its own,
-/// not a link, the builder's and readable by nobody else -- or `None` where
-/// nothing is there.
+/// not a link, belonging to `owner`, the one building, and readable by
+/// nobody else -- or `None` where nothing is there.
 ///
 /// # Errors
 ///
 /// If it is there and cannot be trusted or read.
-fn private(path: &Path) -> Result<Option<SecretString>, Error> {
+fn private(path: &Path, owner: u32) -> Result<Option<SecretString>, Error> {
     let Some(mut file) = unlinked(path)? else {
         return Ok(None);
     };
     let metadata = file
         .metadata()
         .with_context(|| format!("reading the key at {}", path.display()))?;
-    trusted(
-        path,
-        &metadata,
-        atomos_syscall::process::geteuid(),
-        0o077,
-        "read",
-    )?;
+    if !metadata.is_file() {
+        bail!(
+            "{} is not a file: a private key is kept as a file of its own",
+            path.display()
+        );
+    }
+    trusted(path, &metadata, owner, 0o077, "read")?;
     Ok(Some(read_whole(&mut file, &metadata, path)?))
 }
 
@@ -376,7 +394,7 @@ fn unlinked(path: &Path) -> Result<Option<std::fs::File>, Error> {
         Err(atomos_syscall_process::Errno::NOENT) => Ok(None),
         Err(atomos_syscall_process::Errno::LOOP) => bail!(
             "{} is a link: a private key is kept as a file of its own, and a link would make \
-             this build trust whatever it points at",
+           this build trust whatever it points at",
             path.display()
         ),
         Err(error) => Err(std::io::Error::from(error))
@@ -384,32 +402,32 @@ fn unlinked(path: &Path) -> Result<Option<std::fs::File>, Error> {
     }
 }
 
-/// Refuse a key or its directory that somebody other than the builder owns,
-/// or that the mode in `forbidden` lets others `may` -- read a key, write to
-/// the directory.
+/// Refuse a key or its directory that somebody other than `owner`, the
+/// builder's user ID, owns, or that the mode in `forbidden` lets others
+/// `may` -- read a key, write to the directory.
 fn trusted(
     path: &Path,
     metadata: &std::fs::Metadata,
-    owner: atomos_syscall::process::Uid,
+    owner: u32,
     forbidden: u32,
     may: &str,
 ) -> Result<(), Error> {
     use std::os::unix::fs::MetadataExt as _;
 
-    if metadata.uid() != owner.as_raw() {
+    if metadata.uid() != owner {
         bail!(
             "{} belongs to user {}, not to the one building ({}): a key somebody else could \
-             have put there is a key the image would let in",
+           have put there is a key the image would let in",
             path.display(),
             metadata.uid(),
-            owner.as_raw()
+            owner
         );
     }
     let mode = metadata.mode() & 0o777;
     if mode & forbidden != 0 {
         bail!(
             "{} can be {may} by others (mode {mode:o}), so the key material in it cannot be \
-             trusted. `chmod {:o} {}` makes it the builder's alone",
+           trusted. `chmod {:o} {}` makes it the builder's alone",
             path.display(),
             mode & !forbidden,
             path.display()
@@ -457,9 +475,9 @@ pub(crate) fn keep(directory: &Path, material: &Material) -> Result<Vec<PathBuf>
             } else if made_now {
                 bail!(
                     "{} appeared while this build was making the key it names. The image \
-                     trusts the key this build made, and nobody would have it, so the image \
-                     is not put in place; another build at the same time is the likely \
-                     cause",
+                   trusts the key this build made, and nobody would have it, so the image \
+                   is not put in place; another build at the same time is the likely \
+                   cause",
                     path.display()
                 );
             }
@@ -520,8 +538,12 @@ pub(crate) fn ready(directory: &Path, wanted: &[Want]) -> Result<(), Error> {
         return Ok(());
     }
     make(directory)?;
-    let probe = directory.join(format!(".atomos-probe-{}", std::process::id()));
-    std::fs::write(&probe, b"")
+    // Made by the one way every key is made, so that what that needs -- the
+    // directory written to, the user's key that seals the names beside a
+    // file -- is proved now, not after the image is built.
+    let name = format!(".atomos-probe-{}", std::process::id());
+    let probe = directory.join(&name);
+    write(directory, &name, b"", 0o600)
         .with_context(|| format!("{} cannot be written to", directory.display()))?;
     std::fs::remove_file(&probe).with_context(|| format!("removing {}", probe.display()))
 }
@@ -583,27 +605,18 @@ pub(crate) fn make(directory: &Path) -> Result<(), Error> {
 
 /// One file `file` in `directory`, at the mode it must have, and only if it
 /// is not there -- whole or not at all, and on the disk once it is said
-/// written ([`replace`], [`Existing::Refused`]).
-///
-/// What is there is never replaced, so two builds at once cannot both keep
-/// a key -- the second answers that it was not written, and reads the
+/// written, by the one way atomos makes a file
+/// (`atomos_yaml_edit::created`): written beside it, synced, and renamed
+/// into place without replacing anything, so two builds at once cannot both
+/// keep a key -- the second answers that it was not written, and reads the
 /// first's -- and nobody reads a key half written, nor does a crash leave
-/// an empty one. The directory is synced before this returns: the image
-/// that trusts the key is put in place right after, and a crash between
-/// the two must not keep the image and lose the key's name. Answers whether
-/// it was written.
+/// an empty one. Then the directory is synced: the image that trusts the
+/// key is put in place right after, and a crash between the two must not
+/// keep the image and lose the key's name. Answers whether it was written.
 fn write(directory: &Path, file: &str, contents: &[u8], mode: u32) -> Result<bool, Error> {
     let path = directory.join(file);
-    match replace(
-        &path,
-        Attributes::mode(mode),
-        Existing::Refused,
-        |mut written| written.write_all(contents),
-    ) {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-        Err(error) => Err(error).with_context(|| format!("writing {}", path.display())),
-    }
+    atomos_yaml_edit::created(&path, contents, mode)
+        .with_context(|| format!("writing {}", path.display()))
 }
 
 /// `directory` synced: the names in it on the disk, as the files are.
@@ -617,19 +630,15 @@ pub(crate) fn synced(directory: &Path) -> Result<(), Error> {
         .with_context(|| format!("syncing {}", directory.display()))
 }
 
-/// How often a lock another command holds is tried again while it is
-/// waited for ([`locked`]).
-pub(crate) const LOCK_POLL: std::time::Duration = std::time::Duration::from_millis(100);
-
 /// The lock file at `lock`, made where it is not there, taken: `flock(2)`,
 /// exclusive, on the open file -- held while what it guards is read and
 /// written, `doing` it, so that two commands at once never write over
 /// what the other kept. Let go the moment it is dropped
 /// ([`atomos_syscall_process::locked::Locked`]), whatever process carries a copy of its
-/// descriptor, or when its command ends however it ends. Waited for,
-/// tried again every [`LOCK_POLL`] on `clock` -- the machine's own,
-/// [`atomos_monotonic::Monotonic`], in a command -- for `wait` at most: a
-/// lock held past it is said rather than waited on for ever.
+/// descriptor, or when its command ends however it ends. Waited for by the
+/// kernel, taken the moment its holder lets it go, for `wait` at most
+/// ([`atomos_syscall_process::locked::Locked::exclusive_by`]): a lock held
+/// past it is said rather than waited on for ever.
 ///
 /// # Errors
 ///
@@ -639,33 +648,27 @@ pub(crate) fn locked(
     lock: &Path,
     doing: &str,
     wait: std::time::Duration,
-    clock: &dyn atomos_monotonic::Clock,
 ) -> Result<atomos_syscall_process::locked::Locked, Error> {
-    let mut file = std::fs::OpenOptions::new()
+    let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(lock)
         .with_context(|| format!("opening {}", lock.display()))?;
-    let began = clock.now();
-    loop {
-        match atomos_syscall_process::locked::Locked::try_exclusive(file) {
-            Ok(held) => return Ok(held),
-            Err(atomos_syscall_process::locked::Untaken::Held(again)) => {
-                anyhow::ensure!(
-                    clock.now().duration_since(began) < wait,
-                    "{} is held by another command {doing}, and was not let go within {} \
-                     seconds: a lock is let go when its command ends, so one is still running \
-                     -- let it finish, or stop it, and run this again",
-                    lock.display(),
-                    wait.as_secs()
-                );
-                file = again;
-                clock.pause(LOCK_POLL);
-            }
-            Err(atomos_syscall_process::locked::Untaken::Failed(error)) => {
-                return Err(error).with_context(|| format!("locking {}", lock.display()));
-            }
+    match atomos_syscall_process::locked::Locked::exclusive_by(
+        file,
+        std::time::Instant::now() + wait,
+    ) {
+        Ok(held) => Ok(held),
+        Err(atomos_syscall_process::locked::Untaken::Held(_)) => anyhow::bail!(
+            "{} is held by another command {doing}, and was not let go within {} seconds: a \
+           lock is let go when its command ends, so one is still running -- let it finish, \
+           or stop it, and run this again",
+            lock.display(),
+            wait.as_secs()
+        ),
+        Err(atomos_syscall_process::locked::Untaken::Failed(error)) => {
+            Err(error).with_context(|| format!("locking {}", lock.display()))
         }
     }
 }
@@ -679,90 +682,15 @@ fn forbidden_writers(group: u32, own: u32) -> u32 {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     //! The directory, and the one thing that must never happen to it.
 
-    use std::cell::{Cell, RefCell};
-    use std::time::{Duration, Instant};
-
     use atomos_engine::material::{Material, Want};
-    use atomos_monotonic::{Clock, Moved};
 
     use super::{
-        SECURE_BOOT_KEY, beside, forbidden_writers, given, keep, ready, secure_boot,
-        secure_boot_made,
+        SECURE_BOOT_KEY, beside, forbidden_writers, given, keep, private, ready, secure_boot,
+        secure_boot_made, trusted,
     };
-
-    /// A clock of a lock's test that lets go what holds the lock -- the lock
-    /// itself, or what keeps it -- at the first pause of the wait it counts: the moment the second locker, having
-    /// found the lock held, pauses before it tries again. So the wait is
-    /// seen to happen by its own event -- not assumed of a head start, which
-    /// a loaded machine may spend before the second locker asks -- and how
-    /// often it paused is counted.
-    pub(crate) struct LettingGo<Holding> {
-        /// What holds the lock, until the first pause.
-        held: RefCell<Option<Holding>>,
-        /// The time, moved by the pauses alone.
-        clock: Moved,
-        /// How often the wait paused.
-        paused: Cell<u32>,
-    }
-
-    impl<Holding> LettingGo<Holding> {
-        /// A clock that lets `held` go at the first pause.
-        pub(crate) fn of(held: Holding) -> Self {
-            Self {
-                held: RefCell::new(Some(held)),
-                clock: Moved::new(),
-                paused: Cell::new(0),
-            }
-        }
-
-        /// How often the wait paused, and how long it took on this clock.
-        pub(crate) fn waited(&self) -> (u32, Duration) {
-            (self.paused.get(), self.clock.passed())
-        }
-    }
-
-    impl<Holding> Clock for LettingGo<Holding> {
-        fn now(&self) -> Instant {
-            self.clock.now()
-        }
-
-        fn pause(&self, pause: Duration) {
-            self.paused.set(self.paused.get() + 1);
-            drop(self.held.borrow_mut().take());
-            self.clock.pause(pause);
-        }
-    }
-
-    #[test]
-    fn a_lock_held_past_its_wait_is_tried_again_every_poll_and_said_at_the_wait_s_end() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let lock = temporary.path().join("lock");
-        let clock = Moved::new();
-        let held = super::locked(&lock, "doing it", Duration::ZERO, &clock).expect("taken");
-        // Held for ever: tried again every poll, said once the wait is over,
-        // to the poll -- the wait on a clock only its pauses move.
-        let wait = 20 * super::LOCK_POLL;
-        let said = atomos_error::said(
-            super::locked(&lock, "doing it", wait, &clock)
-                .expect_err("held")
-                .as_ref(),
-        );
-        assert!(
-            said.starts_with(&format!(
-                "{} is held by another command doing it, and was not let go within 2 seconds",
-                lock.display()
-            )),
-            "{said}"
-        );
-        assert_eq!(clock.passed(), wait);
-        // Let go at the first pause: taken on the next try, one poll later.
-        let letting_go = LettingGo::of(held);
-        super::locked(&lock, "doing it", wait, &letting_go).expect("taken once let go");
-        assert_eq!(letting_go.waited(), (1, super::LOCK_POLL));
-    }
 
     /// A directory of its own per test, not made yet: `keys` in a temporary
     /// directory, which is gone again afterwards.
@@ -803,13 +731,11 @@ pub(crate) mod tests {
 
     #[test]
     fn a_directory_that_cannot_keep_a_key_stops_the_build_before_it_starts() {
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("unwritable");
         std::fs::create_dir_all(&directory.path).expect("made");
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(&directory.path, 0o500).expect("read-only");
         let refused = ready(&directory.path, &wanted());
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
+        atomos_testkit::mode::set(&directory.path, 0o700)
             .expect("writable again, so it can be removed");
         let said = format!("{:#}", refused.expect_err("refused"));
         assert!(said.contains("cannot be written to"), "{said}");
@@ -832,13 +758,34 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_machine_s_vault_left_beside_its_keys_is_refused_and_not_read() {
+        // Q-489 with decision 0082: the project's vault is the only one; a
+        // machine's vault an atomos before kept in the keys directory is
+        // named, with what to do, and the directory otherwise taken as it is.
+        let directory = Directory::new("left");
+        private_dir(&directory);
+        super::no_machine_vault(&directory.path).expect("none there");
+        std::fs::write(directory.path.join("vault"), "atomos vault\n").expect("left");
+        let said = format!(
+            "{:#}",
+            super::no_machine_vault(&directory.path).expect_err("refused")
+        );
+        assert!(
+            said.contains("the machine's own vault as an atomos before kept it")
+                && said.contains("(Q-489)")
+                && said.contains("(decision 0082)")
+                && said.contains("move it away"),
+            "{said}"
+        );
+    }
+
+    #[test]
     fn the_pcr_policy_key_is_made_only_where_asked_and_never_over_one() {
         // Decision 0065: a machine's own RSA-2048 key, the builder's alone,
         // and the same key at every build after. A build never makes one
         // where it is missing -- an update signed with another key strands
         // every installed machine at its next start -- but says how one is
         // made; asked for one where one is, it is refused.
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("pcr-policy");
         let said = format!(
             "{:#}",
@@ -885,7 +832,7 @@ pub(crate) mod tests {
             print(&made)
         );
         // One others may read is not trusted; one that is no key is said.
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+        atomos_testkit::mode::set(&path, 0o644).expect("chmod");
         let said = format!(
             "{:#}",
             super::pcr_policy_key(&directory.path).expect_err("read by others")
@@ -912,9 +859,10 @@ pub(crate) mod tests {
 
     #[test]
     fn a_file_is_kept_whole_beside_nothing_of_its_making_or_not_at_all() {
-        // Written beside its place and linked into it: what is there is the
-        // whole file, nothing of the writing is left beside it, and a name
-        // that cannot be had leaves nothing either.
+        // Written beside its place and renamed into it, never over what is
+        // there: what is there is the whole file, nothing of the writing is
+        // left beside it, and a name that cannot be had leaves nothing
+        // either.
         let directory = Directory::new("whole");
         assert!(super::keep_file(&directory.path, "kept", "all of it\n", 0o600).expect("kept"));
         assert!(!super::keep_file(&directory.path, "kept", "another\n", 0o600).expect("kept"));
@@ -942,7 +890,7 @@ pub(crate) mod tests {
         );
         assert_eq!(mode(&directory.path.join("replaced")), 0o644);
         // A name longer than a directory holds: refused naming it, nothing
-        // left -- the file beside it has a short name of its own.
+        // left.
         let long = "k".repeat(256);
         let said = format!(
             "{:#}",
@@ -1057,13 +1005,12 @@ pub(crate) mod tests {
 
     #[test]
     fn a_key_or_directory_others_can_touch_is_not_trusted() {
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("open");
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
         keep(&directory.path, &material).expect("it is written");
 
         let key = directory.path.join("ssh-nick");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("opened");
+        atomos_testkit::mode::set(&key, 0o644).expect("opened");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("refused")
@@ -1071,15 +1018,13 @@ pub(crate) mod tests {
         assert!(said.contains("can be read by others"), "{said}");
         assert!(said.contains("chmod 600"), "and says how: {said}");
 
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("closed");
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o777))
-            .expect("opened");
+        atomos_testkit::mode::set(&key, 0o600).expect("closed");
+        atomos_testkit::mode::set(&directory.path, 0o777).expect("opened");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("refused")
         );
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
-            .expect("closed again");
+        atomos_testkit::mode::set(&directory.path, 0o700).expect("closed again");
         assert!(said.contains("can be written to by others"), "{said}");
     }
 
@@ -1088,13 +1033,11 @@ pub(crate) mod tests {
         // A umask of 002 with a group per user leaves every directory
         // writable by that group, which is the builder alone; any other group
         // is other people.
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("group");
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
         keep(&directory.path, &material).expect("it is written");
         let mode = |bits| {
-            std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(bits))
-                .expect("chmod");
+            atomos_testkit::mode::set(&directory.path, bits).expect("chmod");
         };
 
         mode(0o770);
@@ -1122,6 +1065,49 @@ pub(crate) mod tests {
             forbidden_writers(27, 1000) & !forbidden_writers(1000, 1000),
             0o020
         );
+    }
+
+    /// A key or a directory of keys somebody other than the
+    /// builder owns is not trusted (the module's words, as `ssh` holds its
+    /// own keys). Technique: partition by owner -- the builder, and any other
+    /// user -- decided apart from the file's real owner, as
+    /// `forbidden_writers` is, since a machine that tests cannot give a file
+    /// to another user. Oracle: the refusal names the file, its owner and
+    /// the builder.
+    #[test]
+    fn a_key_another_user_owns_is_not_trusted_and_says_whose_it_is() {
+        use std::os::unix::fs::MetadataExt as _;
+
+        let directory = Directory::new("owner");
+        private_dir(&directory);
+        let key = directory.path.join("ssh-nick");
+        std::fs::write(&key, "a key").expect("written");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
+        let metadata = std::fs::metadata(&key).expect("there");
+        let builder = metadata.uid();
+        let another = builder.wrapping_add(1);
+        trusted(&key, &metadata, builder, 0o077, "read").expect("the builder's own");
+        let said = trusted(&key, &metadata, another, 0o077, "read")
+            .expect_err("another's")
+            .to_string();
+        assert_eq!(
+            said,
+            format!(
+                "{} belongs to user {builder}, not to the one building ({another}): a key \
+               somebody else could have put there is a key the image would let in",
+                key.display()
+            )
+        );
+        // Read as every key is: the builder's is read, another's refused.
+        assert_eq!(
+            private(&key, builder)
+                .expect("read")
+                .expect("there")
+                .expose_secret(),
+            "a key"
+        );
+        let said = format!("{:#}", private(&key, another).expect_err("another's"));
+        assert!(said.contains(" belongs to user "), "{said}");
     }
 
     #[test]
@@ -1154,16 +1140,12 @@ pub(crate) mod tests {
     }
 
     fn private_dir(directory: &Directory) {
-        use std::os::unix::fs::PermissionsExt as _;
         std::fs::create_dir_all(&directory.path).expect("made");
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
-            .expect("the builder's alone");
+        atomos_testkit::mode::set(&directory.path, 0o700).expect("the builder's alone");
     }
 
     #[test]
     fn the_secure_boot_key_is_both_halves_always_and_the_builder_s_alone() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = Directory::new("secure-boot");
         private_dir(&directory);
         let (key, certificate) = (
@@ -1196,14 +1178,14 @@ pub(crate) mod tests {
         );
         assert!(said.starts_with("no Secure Boot db key in "), "{said}");
         std::fs::write(&key, "the key").expect("written");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
         let (held, said_with) = secure_boot(&directory.path, unasked).expect("both");
         assert_eq!(
             (held.expose_secret(), said_with.as_str()),
             ("the key", "the certificate")
         );
         // Readable by others: not trusted.
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o644).expect("a mode");
         let said = format!(
             "{:#}",
             secure_boot(&directory.path, unasked).expect_err("readable")
@@ -1216,7 +1198,7 @@ pub(crate) mod tests {
             "{said}"
         );
         // The key without its certificate.
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
         std::fs::remove_file(&certificate).expect("removed");
         let said = format!(
             "{:#}",
@@ -1237,12 +1219,10 @@ pub(crate) mod tests {
         // directory of keys is before the private key goes in, not after:
         // into one anybody may write to, somebody else could have put a
         // link where the key goes, or take it away again.
-        use std::os::unix::fs::PermissionsExt as _;
 
         let directory = Directory::new("open");
         std::fs::create_dir_all(&directory.path).expect("made");
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o777))
-            .expect("open to all");
+        atomos_testkit::mode::set(&directory.path, 0o777).expect("open to all");
         let said = format!(
             "{:#}",
             secure_boot_made(&directory.path, "test").expect_err("open to all")
@@ -1272,8 +1252,6 @@ pub(crate) mod tests {
 
     #[test]
     fn a_key_that_is_no_file_or_cannot_be_opened_is_refused_saying_which() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = Directory::new("unopened");
         private_dir(&directory);
         let key = directory.path.join("ssh-nick");
@@ -1288,12 +1266,12 @@ pub(crate) mod tests {
         );
         std::fs::remove_dir(&key).expect("removed");
         std::fs::write(&key, "a key").expect("written");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o000)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o000).expect("a mode");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("unopened")
         );
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
         assert!(
             said.starts_with(&format!("reading the key at {}", key.display())),
             "{said}"
@@ -1304,13 +1282,11 @@ pub(crate) mod tests {
     /// no UTF-8 are refused, naming the file and nothing of what it holds.
     #[test]
     fn a_key_that_is_no_text_is_refused_without_its_bytes() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = Directory::new("binary");
         private_dir(&directory);
         let key = directory.path.join("ssh-nick");
         std::fs::write(&key, [b's', b'e', 0xff, 0xfe]).expect("written");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("no text")
@@ -1343,13 +1319,7 @@ pub(crate) mod tests {
         );
         let lock = missing.join("lock");
         let unopened = said(
-            super::locked(
-                &lock,
-                "doing it",
-                std::time::Duration::ZERO,
-                &atomos_monotonic::Monotonic,
-            )
-            .expect_err("not there"),
+            super::locked(&lock, "doing it", std::time::Duration::ZERO).expect_err("not there"),
         );
         assert!(
             unopened.starts_with(&format!("opening {}: ", lock.display())),

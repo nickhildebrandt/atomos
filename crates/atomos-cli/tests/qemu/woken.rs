@@ -15,7 +15,7 @@ use std::time::Duration;
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{it_handed_over, tail};
+use crate::acceptance::booted::{it_handed_over, reported_at, tail};
 use crate::acceptance::building::{enrolled_firmware, wire};
 use crate::acceptance::kept::vault_secret;
 use crate::acceptance::router::{router_building, the_router, the_router_s_project};
@@ -40,14 +40,21 @@ fn an_idle_router_s_health_watch_is_woken_as_its_hardware_asks() {
         // router, and nothing it asks of the world is answered.
         &the_router(&at, &own, wire(&at, 2, true), &[]),
     );
-    let said = plain(&router.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answered = reported_at(&router, 0, Timeout::Boot);
     assert!(
-        said.contains("TESTD summary"),
+        answered.contains("TESTD summary"),
         "the router did not answer for itself:\n{}",
-        tail(&said)
+        tail(&answered)
     );
-    it_handed_over(&said);
-    let woken = router.woken(WATCH, SPAN, Timeout::Answer.duration());
+    it_handed_over(&plain(&router.said()));
+    // Its daemon asked on its line (docs/boot/testd.md, "Asked on its
+    // line"), and its answer awaited over the span and a little after: the
+    // one category longer than half an hour of the machine's time.
+    let woken = router.told(
+        &format!("woken {WATCH} {}", SPAN.as_secs()),
+        woken_in,
+        Timeout::Acceptance,
+    );
     println!("{}", woken.trim_end());
     let counts: Vec<u64> = woken
         .trim_end()
@@ -74,4 +81,29 @@ fn an_idle_router_s_health_watch_is_woken_as_its_hardware_asks() {
         span >= SPAN.as_secs() * 100,
         "the span counted is shorter than asked: {woken}"
     );
+}
+
+/// The daemon's answer to `woken` in what it `said` on its line, once it
+/// has ended: its line, `TESTD woken <unit> <span> <voluntary>
+/// <involuntary> <processor> <processes>`, or `TESTD woken failed` and why
+/// after a tab.
+fn woken_in(said: &str) -> Option<&str> {
+    let from = said.find("TESTD woken ")?;
+    let to = from + said[from..].find('\n')? + 1;
+    Some(&said[from..to])
+}
+
+#[test]
+fn what_the_daemon_said_woke_a_unit_is_read_to_its_line_s_end() {
+    let said = "[ 9.0] boot\n[ 9.4] atomos-testd[1]: TESTD woken a.service 60005 6 2 900 3";
+    assert_eq!(woken_in(said), None, "its line has not ended");
+    assert_eq!(
+        woken_in(&format!("{said}\n[ 9.5] after\n")),
+        Some("TESTD woken a.service 60005 6 2 900 3\n")
+    );
+    assert_eq!(
+        woken_in("TESTD woken failed\tno group\n"),
+        Some("TESTD woken failed\tno group\n")
+    );
+    assert_eq!(woken_in("TESTD round 1\n"), None, "nothing woken");
 }

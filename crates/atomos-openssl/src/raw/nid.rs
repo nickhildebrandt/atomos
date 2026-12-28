@@ -15,7 +15,7 @@ use std::str;
 use libc::c_int;
 
 use crate::cvt_p;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::sys as ffi;
 
 /// The algorithms a signature algorithm is made of, as OpenSSL's table of
@@ -44,7 +44,7 @@ impl Nid {
 
     /// The number OpenSSL knows this identifier by.
     #[must_use]
-    pub const fn as_raw(self) -> c_int {
+    pub(crate) const fn as_raw(self) -> c_int {
         self.0
     }
 
@@ -98,29 +98,17 @@ impl Nid {
     /// A name's attribute `commonName` (CN).
     pub const COMMONNAME: Nid = Nid(ffi::NID_commonName);
     /// The certificate extension subjectKeyIdentifier.
-    pub const SUBJECT_KEY_IDENTIFIER: Nid = Nid(ffi::NID_subject_key_identifier);
+    pub(crate) const SUBJECT_KEY_IDENTIFIER: Nid = Nid(ffi::NID_subject_key_identifier);
     /// The certificate extension keyUsage.
-    pub const KEY_USAGE: Nid = Nid(ffi::NID_key_usage);
+    pub(crate) const KEY_USAGE: Nid = Nid(ffi::NID_key_usage);
     /// The certificate extension subjectAltName.
-    pub const SUBJECT_ALT_NAME: Nid = Nid(ffi::NID_subject_alt_name);
+    pub(crate) const SUBJECT_ALT_NAME: Nid = Nid(ffi::NID_subject_alt_name);
     /// The certificate extension basicConstraints.
-    pub const BASIC_CONSTRAINTS: Nid = Nid(ffi::NID_basic_constraints);
+    pub(crate) const BASIC_CONSTRAINTS: Nid = Nid(ffi::NID_basic_constraints);
     /// The certificate extension authorityKeyIdentifier.
-    pub const AUTHORITY_KEY_IDENTIFIER: Nid = Nid(ffi::NID_authority_key_identifier);
+    pub(crate) const AUTHORITY_KEY_IDENTIFIER: Nid = Nid(ffi::NID_authority_key_identifier);
     /// The certificate extension extendedKeyUsage.
-    pub const EXT_KEY_USAGE: Nid = Nid(ffi::NID_ext_key_usage);
-    /// The cipher AES-128 in CCM mode.
-    pub const AES_128_CCM: Nid = Nid(ffi::NID_aes_128_ccm);
-    /// The cipher AES-192 in CCM mode.
-    pub const AES_192_CCM: Nid = Nid(ffi::NID_aes_192_ccm);
-    /// The cipher AES-256 in CCM mode.
-    pub const AES_256_CCM: Nid = Nid(ffi::NID_aes_256_ccm);
-    /// The cipher AES-128 in OCB mode.
-    pub const AES_128_OCB: Nid = Nid(ffi::NID_aes_128_ocb);
-    /// The cipher AES-192 in OCB mode.
-    pub const AES_192_OCB: Nid = Nid(ffi::NID_aes_192_ocb);
-    /// The cipher AES-256 in OCB mode.
-    pub const AES_256_OCB: Nid = Nid(ffi::NID_aes_256_ocb);
+    pub(crate) const EXT_KEY_USAGE: Nid = Nid(ffi::NID_ext_key_usage);
 }
 
 /// The error of a name in OpenSSL's table that is no UTF-8: the table's
@@ -138,7 +126,7 @@ fn name(answer: *const libc::c_char) -> Result<&'static str, ErrorStack> {
     // by its NUL, that lives as long as the program.
     let name = unsafe { CStr::from_ptr(name) };
     name.to_str()
-        .map_err(|_| ErrorStack::internal_error(NOT_UTF8))
+        .map_err(|_| ErrorStack::refused(Refusal::NotUtf8(NOT_UTF8)))
 }
 
 impl fmt::Debug for Nid {
@@ -155,6 +143,7 @@ impl fmt::Debug for Nid {
 #[cfg(test)]
 mod tests {
     use super::{Nid, SignatureAlgorithms};
+    use crate::error::Refusal;
 
     /// A name that is no UTF-8 is refused, never read as text: the
     /// string is a constant of the test's own, ended by its NUL, that
@@ -163,7 +152,7 @@ mod tests {
     fn a_name_that_is_no_utf_8_is_refused() {
         let refused = super::name(c"\xff\xfe".as_ptr()).expect_err("no UTF-8");
         assert!(
-            refused.to_string().contains(super::NOT_UTF8),
+            matches!(refused.refusal(), Some(Refusal::NotUtf8(_))),
             "{}",
             atomos_error::said(&refused)
         );

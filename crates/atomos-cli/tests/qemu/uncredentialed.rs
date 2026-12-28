@@ -14,10 +14,9 @@
 use atomos_testkit::timeout::Timeout;
 use atomos_update::report::Rejoin;
 
-use crate::acceptance::booted::tail;
-use crate::acceptance::slots::{
-    Braking, Laying, Started, held_with_the_updater, until_said, updated_braked,
-};
+use crate::acceptance::booted::{reported_at, tail};
+use crate::acceptance::braked::{Braking, updated_braked};
+use crate::acceptance::slots::{Laying, Started, held_with_the_updater};
 use crate::acceptance::slotted::MEMBER;
 
 /// The claim (`atomos_config::expectations`, the updates module's).
@@ -52,10 +51,13 @@ fn a_member_s_etcd_units_read_k3s_s_files_whatever_it_was_handed_and_a_default_i
     let at = atomos_testkit::qemu::workspace();
     let update = updated_braked(&at, (&MEMBER, Laying::ByTheInstaller), &Braking::default());
     let Started { mut machine, port } = update.started_on_its_line(&at, &[OUTSIDE]);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     // Held at the boot: every credential read from its file -- k3s running
     // and ready beside it, its files made.
-    held_with_the_updater(&said, &[CLAIM, "k3s:running", "k3s:ready", "k3s:voters"]);
+    held_with_the_updater(
+        &answered,
+        &[CLAIM, "k3s:running", "k3s:ready", "k3s:voters"],
+    );
     // What systemd said it received at the start, where its line reached
     // the console: for the record, beside the claim that held all the same.
     let console = atomos_testkit::qemu::plain(&machine.said());
@@ -66,7 +68,7 @@ fn a_member_s_etcd_units_read_k3s_s_files_whatever_it_was_handed_and_a_default_i
             .find(|line| line.contains("Received") && line.contains(OUTSIDE.0))
             .unwrap_or("no line of systemd's on the console names it")
     );
-    let patience = Timeout::Scenario.duration();
+    let patience = Timeout::Scenario;
     // One credential's path one that does not exist: systemd starts the
     // copy with its default in its place, and its program names it -- the
     // daemon's line cut short after that, past its command.

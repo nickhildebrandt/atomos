@@ -21,10 +21,10 @@ use std::time::Instant;
 
 use atomos_qemu::machine;
 use atomos_qemu::variables::{SECURE_BOOT_ENABLE_DISABLE, SETTING};
-use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Firmware, Machine, asked, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::tail;
+use crate::acceptance::booted::{reported_at, tail};
 use crate::acceptance::building::{around_with, enrolled_firmware, output, signed_test_image};
 use crate::acceptance::slots::after_the_last;
 
@@ -52,16 +52,15 @@ const NEXT: &str = "the machine starts again in a minute and, once this version'
 
 /// What marks the lines of the serial console the test judges by: each
 /// boot's start, Secure Boot's state, the kernel's command line, what
-/// atomos-init said of it, the restart, and the summary of the boot that
-/// came up.
-const JUDGED_BY: [&str; 7] = [
+/// atomos-init said of it, and the restart. The summary of the boot that
+/// came up is its daemon's, on its own line.
+const JUDGED_BY: [&str; 6] = [
     "Linux version",
     "Secure boot",
     "Command line:",
     ON_TRIAL,
     "Restarting system",
     "atomos-init: the version is",
-    "TESTD summary",
 ];
 
 #[test]
@@ -80,39 +79,47 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
         &machine::Machine {
             memory: machine::mebibytes(2048),
             disks: vec![booted_from(&disk)],
+            // Its daemon's line, which what it answers comes back on.
+            ports: vec![asked(&at)],
             ..described(&at)
         },
     );
 
     // The first boot is the trial: the kernel started with the entry's
     // line, refused for the parameter it adds, and on trial -- counted,
-    // `LoaderBootCountPath` set -- so started again, no shell.
+    // `LoaderBootCountPath` set -- so started again, no shell, and its
+    // daemon never started: it answered nothing.
     let said = plain(&machine.waiting_for(
         &format!("{ON_TRIAL:?}, then a restart"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| {
             let said = plain(said);
             said.contains(ON_TRIAL) && after_the_last(&said, ON_TRIAL).contains("Restarting system")
         },
     ));
     refused_on_trial(&said);
+    assert_eq!(
+        machine.answered(),
+        "",
+        "the trial went on past atomos-init, to its daemon:\n{}",
+        tail(&said)
+    );
     let refused = started.elapsed();
 
     // Then the image's own UKI, the entry out of tries: it comes up, with
-    // its own command line, and the machine is not on trial again.
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after the last {ON_TRIAL:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), ON_TRIAL).contains("TESTD summary"),
-    ));
+    // its own command line, and the machine is not on trial again -- its
+    // daemon's first start, as the trial's never began.
+    let answered = reported_at(&machine, 0, Timeout::Scenario);
     let came_up = started.elapsed();
+    let said = plain(&machine.said());
     // What came after the trial's sentence, which names the parameter
     // itself.
     let after = after_the_last(&said, NEXT);
     assert!(
-        after.contains("TESTD summary") && said.matches(ON_TRIAL).count() == 1,
-        "the image's own UKI did not come up after the trial:\n{}",
-        tail(&said)
+        said.matches(ON_TRIAL).count() == 1,
+        "the image's own UKI did not come up after the trial:\n{}\n{}",
+        tail(&said),
+        tail(&answered)
     );
     assert!(
         after.matches("Linux version").count() == 1 && !after.contains(ADDED),
@@ -126,15 +133,21 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
     {
         println!("serial: {}", line.trim_end());
     }
+    for line in answered
+        .lines()
+        .filter(|line| line.starts_with("TESTD summary"))
+    {
+        println!("answered: {line}");
+    }
     println!(
         "the trial refused after {refused:?}; the image's own UKI said TESTD summary after \
-         {came_up:?} from the start"
+       {came_up:?} from the start"
     );
 
     // QEMU told to quit rather than killed, and ended with its status 0:
     // what it wrote of the disk is flushed before the ESP is read.
     machine
-        .quit(Timeout::Start.duration())
+        .quit(Timeout::Start)
         .unwrap_or_else(|why| panic!("QEMU told to quit: {why}"));
     drop(machine);
     counted_off_on(&disk, &entry);
@@ -245,7 +258,7 @@ fn refused_on_trial(said: &str) {
         tail(said)
     );
     assert!(
-        !trial.contains("TESTD summary"),
+        !trial.contains("TESTD summary") && !trial.contains("TESTD summary"),
         "the trial went on past atomos-init:\n{}",
         tail(said)
     );

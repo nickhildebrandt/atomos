@@ -532,11 +532,9 @@ mod tests {
             assert!(atomos_error::said(&refused).contains(why), "{refused:?}");
         }
         let closed = root.path().join("closed");
-        std::fs::set_permissions(&closed, std::os::unix::fs::PermissionsExt::from_mode(0o000))
-            .expect("closed");
+        atomos_testkit::mode::set(&closed, 0o000).expect("closed");
         let refused = members(root.path(), &["closed/*"], &[]);
-        std::fs::set_permissions(&closed, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-            .expect("opened");
+        atomos_testkit::mode::set(&closed, 0o755).expect("opened");
         let refused = refused.expect_err("refused");
         assert!(
             matches!(&refused, Error::Unread(unread) if unread.path == closed),

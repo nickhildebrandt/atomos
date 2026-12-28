@@ -131,6 +131,8 @@ fn close(connection: &gio::DBusConnection, handle: &str) {
 /// earlier one is still closing are never confused with it.
 fn token(prefix: &str) -> String {
     static WATCHES: AtomicU64 = AtomicU64::new(0);
+    // Ordering: Relaxed -- a sequence that only makes the tokens unique; nothing else is
+    // published through it.
     format!("{prefix}_{}", WATCHES.fetch_add(1, Ordering::Relaxed))
 }
 

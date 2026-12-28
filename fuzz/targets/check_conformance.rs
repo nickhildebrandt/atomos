@@ -12,8 +12,8 @@
 //! crates' direction, the data's places and the text formats' readers),
 //! the configuration's rulebook as
 //! a book that numbers its rules (C-RULES-1), Cargo's configuration,
-//! `ci/pauses.tsv` (C-TEST-44), `ci/polls.tsv` (C-CODE-44) and
-//! `ci/test-durations.tsv` (C-TEST-35), read row by row, and the registry
+//! `ci/pauses.tsv` (C-TEST-44) and `ci/polls.tsv` (C-CODE-44), read row
+//! by row, and the registry
 //! of generated files, held to the files it names (C-GENERATED-1), the
 //! owner table and the two files it generates (§7a rule 17) with its three
 //! ledgers of writers of standard error, senders of datagrams and senders
@@ -54,7 +54,7 @@ use std::collections::BTreeSet;
 use atomos_conformance::{Day, RULES, Scope, Tree, check, technology_register};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 52] = [
+const PATHS: [&str; 51] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -97,7 +97,6 @@ const PATHS: [&str; 52] = [
     "ci/data-places.tsv",
     "ci/pauses.tsv",
     "ci/polls.tsv",
-    "ci/test-durations.tsv",
     "ci/generated.tsv",
     "docs/README.md",
     "docs/fuzzed.md",

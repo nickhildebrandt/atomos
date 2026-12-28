@@ -241,6 +241,8 @@ impl Module for &'static TestArchive {
         atomos_modulekit::module::ModuleId::new("archive")
     }
     fn upstream(&self) -> Option<Upstream> {
+        // Ordering: Relaxed -- a count whose own value is all that is read; no other data is
+        // published through it.
         self.asked.fetch_add(1, Ordering::Relaxed);
         Some(Upstream {
             source: "the test archive".to_owned(),
@@ -393,6 +395,8 @@ fn a_build_that_installs_nothing_asks_nothing() {
     )
     .asked;
     assert_eq!(asked, Asked::Nothing);
+    // Ordering: Relaxed -- the count is read once `ask` has returned; no other data is
+    // published through it.
     assert_eq!(
         answering.asked.load(Ordering::Relaxed),
         0,
@@ -463,6 +467,7 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
     assert!(warning.contains("security updates"), "{warning}");
 }
 
+/// Verifies: REQ-SIGN-1, REQ-SIGN-6. Technique: fault-injection. Oracle: specification.
 #[test]
 fn an_answer_that_does_not_verify_is_no_answer() {
     // A byte of what was signed changed: a forgery, whatever else it says.
@@ -484,6 +489,7 @@ fn an_answer_that_does_not_verify_is_no_answer() {
     assert!(warning.contains("never been answered"), "{warning}");
 }
 
+/// Verifies: REQ-SIGN-3. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_release_file_past_its_valid_until_is_no_answer() {
     // Signed, and served by a mirror after the archive said it no longer
@@ -503,6 +509,7 @@ fn a_release_file_past_its_valid_until_is_no_answer() {
     assert!(warning.contains("served still"), "{warning}");
 }
 
+/// Verifies: REQ-SIGN-4. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_release_file_signed_well_and_dated_wrong_is_no_answer() {
     // Signed by the crafted test key at its making, read a minute after:
@@ -542,6 +549,7 @@ fn a_release_file_signed_well_and_dated_wrong_is_no_answer() {
     }
 }
 
+/// Verifies: REQ-SIGN-5. Technique: boundary. Oracle: specification.
 #[test]
 fn a_release_file_past_what_one_is_is_no_answer_and_not_read() {
     let large = vec![b'x'; usize::try_from(upstream::LARGEST_RELEASE).expect("small") + 1];
@@ -577,6 +585,7 @@ fn an_archive_that_cannot_say_what_to_ask_is_unknown_and_says_what_that_costs() 
     assert!(warning.contains("never been answered"), "{warning}");
 }
 
+/// Verifies: REQ-SIGN-1. Technique: fault-injection. Oracle: specification.
 #[test]
 fn keys_that_do_not_read_are_no_answer_and_are_said() {
     let unreadable = Box::leak(Box::new(TestArchive {
@@ -1023,6 +1032,29 @@ fn a_plan_knows_whether_any_of_its_steps_installs() {
     );
 }
 
+/// What a build says it began and ended, in order: a stage's place, and
+/// whether it began.
+struct Stages(std::sync::Mutex<Vec<(usize, bool)>>);
+
+impl atomos_engine::progress::Progress for Stages {
+    fn began(&self, stage: usize) {
+        self.0.lock().unwrap().push((stage, true));
+    }
+
+    fn ended(&self, stage: usize, _: atomos_engine::progress::Ended) {
+        self.0.lock().unwrap().push((stage, false));
+    }
+}
+
+/// State transition of a build: the archive's indexes read before the
+/// sandbox is asked for, and refused there. Oracle: §13, both paths, and
+/// decision 0055 -- a build whose package step cannot run says so before
+/// anything is downloaded. Counted in the stages the build says it began
+/// (§5d rule 45), never on the clock: the archive's release file and its
+/// indexes, the sandbox's question, the steps and everything after are
+/// stages of their own, so a refusal in the second stage begun -- the
+/// indexes, never ended, the release file's ended before it -- is one said
+/// before the sandbox was asked or anything fetched.
 #[test]
 fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
     // §13, both paths: a build whose sandbox cannot be made is not refused
@@ -1032,19 +1064,15 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
     // at the indexes -- so this test needs no network: it never gets as far
     // as asking a registry, or the sandbox.
     let config = common::config("");
-    // Counted in the thread's own time, which a registry's answer waited
-    // for would fill and a loaded machine's run queue does not (§5d rule
-    // 45).
-    let (refused, took) = atomos_testkit::own_time::own_time(|| {
-        atomos_engine::build::assemble(
-            (&config, &three(), &Sources::new("/nonexistent")),
-            (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
-            &Cache::none(),
-            &atomos_engine::material::Given::new(),
-            &atomos_engine::progress::Silent,
-        )
-        .err()
-    });
+    let stages = Stages(std::sync::Mutex::new(Vec::new()));
+    let refused = atomos_engine::build::assemble(
+        (&config, &three(), &Sources::new("/nonexistent")),
+        (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
+        &Cache::none(),
+        &atomos_engine::material::Given::new(),
+        &stages,
+    )
+    .err();
     let Some(error) = refused else {
         panic!("a build that installs packages with no archive cannot succeed");
     };
@@ -1052,9 +1080,14 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
     assert!(said.contains("no module names an archive"), "{said}");
     assert!(said.contains("a step installs packages"), "{said}");
     assert!(!said.contains("sandbox"), "{said}");
+    let heard = stages.0.into_inner().unwrap();
     assert!(
-        took < std::time::Duration::from_secs(5),
-        "and it took no registry's time to say so: {took:?}"
+        matches!(
+            heard.as_slice(),
+            [(release, true), (ended, false), (_, true)] if release == ended
+        ),
+        "the release file's stage ended and the indexes' began, and the build failed in it -- \
+         no sandbox asked, no step run: {heard:?}"
     );
 }
 
@@ -1062,18 +1095,15 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
 fn an_answer_the_cache_cannot_keep_is_said() {
     // A later build that cannot ask would have nothing to fall back on, and
     // that has a reason somebody should see (§6a).
-    use std::os::unix::fs::PermissionsExt as _;
 
     let workspace = common::directory("unkept-answer");
     let cache = common::cache(workspace.path());
     let steps = workspace.path().join("steps");
-    std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o500))
-        .expect("a directory the cache cannot write into");
+    atomos_testkit::mode::set(&steps, 0o500).expect("a directory the cache cannot write into");
     let registry = registry_of(archive());
 
     let (asked, unkept) = ask(&registry, &cache, &MORNING_FILE);
-    std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o700))
-        .expect("and back, so the workspace can go");
+    atomos_testkit::mode::set(&steps, 0o700).expect("and back, so the workspace can go");
     assert!(matches!(asked, Asked::Answered { .. }), "{asked:?}");
     let unkept = unkept.expect("said");
     assert!(

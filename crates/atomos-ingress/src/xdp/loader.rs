@@ -283,6 +283,10 @@ impl Loaded {
                 .map_err(|error| Error::Pin(format!("the map `{}`", map.name), error))?;
         }
         let clients = directory.join(CLIENTS.name);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the clients' map is pinned writable by the program's group at 0660"
+        )]
         std::fs::set_permissions(&clients, std::fs::Permissions::from_mode(0o660)).map_err(
             |error| {
                 Error::Pins(
@@ -378,6 +382,22 @@ impl Loaded {
     pub fn tag(&mut self) -> Result<u64, Error> {
         self.program.tag().map_err(Error::Program)
     }
+}
+
+/// The program the kernel has loaded under the id `id`, by its name and its
+/// tag -- what `ip -details link show` says after `prog/xdp`: none where
+/// the kernel has none of that id, one unloaded since its id was read among
+/// them.
+///
+/// # Errors
+///
+/// [`Error::Program`] where the kernel would not open or describe it.
+pub fn running(id: u32) -> Result<Option<(String, u64)>, Error> {
+    let Some(program) = Program::by_id(id).map_err(Error::Program)? else {
+        return Ok(None);
+    };
+    let described = program.information().map_err(Error::Program)?;
+    Ok(Some((described.name, described.tag)))
 }
 
 /// The last [`SAID`] lines of the verifier's log `log`, up to its NUL,

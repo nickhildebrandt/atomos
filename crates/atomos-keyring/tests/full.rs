@@ -75,7 +75,7 @@ fn mounted(pool: &Path) -> Result<(), String> {
         atomos_syscall::process::getegid().as_raw(),
     );
     atomos_syscall_process::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNS)
-        .map_err(failed("a user and a mount namespace"))?;
+        .map_err(kernel_refused("a user and a mount namespace"))?;
     for (file, written) in [
         ("/proc/self/setgroups", "deny".to_owned()),
         ("/proc/self/uid_map", format!("{user} {user} 1")),
@@ -90,18 +90,18 @@ fn mounted(pool: &Path) -> Result<(), String> {
         MountFlags::NOSUID | MountFlags::NODEV | MountFlags::NOEXEC,
         POOL,
     )
-    .map_err(failed("the pool mounted"))?;
+    .map_err(kernel_refused("the pool mounted"))?;
     let none = CapabilitySet::empty();
     atomos_syscall::thread::set_capabilities(CapabilitySets {
         effective: none,
         permitted: none,
         inheritable: none,
     })
-    .map_err(failed("its capabilities given up"))
+    .map_err(kernel_refused("its capabilities given up"))
 }
 
 /// What the kernel answered `what`, as the test's failure says it.
-fn failed(what: &'static str) -> impl Fn(Errno) -> String {
+fn kernel_refused(what: &'static str) -> impl Fn(Errno) -> String {
     move |why| format!("{what}: {why}")
 }
 

@@ -301,6 +301,7 @@ mod tests {
         assert_eq!(dialog.on(Event::Dismissed), []);
     }
 
+    /// Verifies: REQ-LOGIN-85. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_failure_says_sorry_and_tries_again() {
         let mut dialog = Conversation::default();
@@ -342,6 +343,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-75, REQ-LOGIN-85. Technique: state-transition.
+    /// Oracle: specification.
     #[test]
     fn a_helper_that_cannot_be_reached_leaves_only_the_cancel() {
         let mut dialog = Conversation::new();
@@ -361,6 +364,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-85. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_failure_before_the_helper_spoke_is_the_service_unavailable() {
         let mut dialog = Conversation::new();
@@ -374,6 +378,7 @@ mod tests {
         assert_eq!(dialog.on(Event::Said(Said::Failure)), []);
     }
 
+    /// Verifies: REQ-LOGIN-85. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_failure_with_no_answer_given_stops() {
         // A fingerprint reader that gives up: a failure, not tried again.
@@ -398,6 +403,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-85. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_connection_lost_after_the_helper_spoke_is_a_failure() {
         let mut dialog = Conversation::new();
@@ -415,6 +421,7 @@ mod tests {
         assert_eq!(dialog.on(Event::Lost).last(), Some(&Effect::Restart));
     }
 
+    /// Verifies: REQ-LOGIN-85. Technique: state-transition. Oracle: specification.
     #[test]
     fn an_answer_nobody_asked_for_does_nothing() {
         let mut dialog = Conversation::new();
@@ -501,6 +508,7 @@ mod tests {
             prop_assert!(ends <= 1);
         }
 
+        /// Verifies: REQ-LOGIN-85. Technique: property. Oracle: invariant.
         #[test]
         fn the_helper_is_started_again_only_for_an_answer(
             events in proptest::collection::vec(event(), 0..40),

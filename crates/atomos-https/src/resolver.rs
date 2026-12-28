@@ -218,6 +218,10 @@ where
     /// thread where there is no deadline; else on a thread of its own,
     /// waited for until the deadline -- `within` from when the lookup began
     /// -- and [`Overdue`] where nothing came by then.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the lookup thread's answer waited for until the request's own deadline: the C library's call cannot be cancelled, and without the bound a lookup that never answers would hold the request past its deadline"
+    )]
     fn answer(
         &self,
         host: &str,

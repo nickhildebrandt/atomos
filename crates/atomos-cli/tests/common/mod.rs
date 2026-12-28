@@ -80,7 +80,7 @@ impl std::ops::Deref for Workspace {
 /// already: every build signs with them, and none builds without them. The
 /// directory and the keys the builder's alone.
 pub(crate) fn signing_keys(keys: &Path) {
-    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+    use std::os::unix::fs::DirBuilderExt as _;
 
     let policy = keys.join("pcr-policy.key");
     let key = keys.join("secure-boot-db.key");
@@ -100,7 +100,7 @@ pub(crate) fn signing_keys(keys: &Path) {
                 .as_bytes(),
         )
         .expect("the policy key");
-        std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
+        atomos_testkit::mode::set(&policy, 0o600).expect("its own");
     }
     if key.exists() {
         return;
@@ -112,9 +112,9 @@ pub(crate) fn signing_keys(keys: &Path) {
         .mode(0o700)
         .create(keys)
         .expect("a keys directory");
-    std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
+    atomos_testkit::mode::set(keys, 0o700).expect("its own");
     std::fs::write(&key, private.expose_secret().as_bytes()).expect("the key");
-    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
+    atomos_testkit::mode::set(&key, 0o600).expect("its own");
     std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
 }
 
@@ -197,9 +197,6 @@ pub(crate) fn run_as(
 
 /// What a run at a terminal did ([`at_a_terminal`]).
 pub(crate) struct AtATerminal {
-    /// Whether it ended by itself within [`Timeout::Start`]: a run that
-    /// asked on the terminal waits there, and is ended at the bound.
-    pub(crate) ended: bool,
     /// Whether it succeeded.
     pub(crate) ok: bool,
     /// What it said on standard output.
@@ -212,6 +209,11 @@ pub(crate) struct AtATerminal {
 /// administrator key at `key` -- but with its standard input and its
 /// standard error the terminal side of a pseudo-terminal, plain lines on it
 /// (`NO_COLOR`, `TERM=dumb`), and nothing typed there.
+///
+/// # Panics
+///
+/// Where it does not end by itself within [`Timeout::Start`]: a run that
+/// asked on the terminal waits there, and is ended at the bound.
 pub(crate) fn at_a_terminal(
     at: &Path,
     key: &Path,
@@ -243,8 +245,7 @@ pub(crate) fn at_a_terminal(
         .stderr(Stdio::from(side()))
         .spawn()
         .expect("started");
-    let ended = atomos_testkit::run::ended(&child, Timeout::Start).expect("waited");
-    let out = child.wait_with_output().expect("its end");
+    let out = atomos_testkit::run::finished(child, Timeout::Start).expect("ended within its bound");
     // The terminal side closed with the run: the controller reads what is
     // left, then fails.
     let mut shown = Vec::new();
@@ -254,7 +255,6 @@ pub(crate) fn at_a_terminal(
         shown.extend_from_slice(&buffer[..read]);
     }
     AtATerminal {
-        ended,
         ok: out.status.success(),
         said: String::from_utf8_lossy(&out.stdout).into_owned(),
         shown: String::from_utf8_lossy(&shown).into_owned(),
@@ -506,7 +506,7 @@ pub(crate) fn copied(from: &Path, to: &Path) {
         if entry.file_type().expect("its type").is_dir() {
             copied(&path, &into);
         } else {
-            std::fs::copy(&path, &into).expect("the file");
+            atomos_testkit::mode::copied(&path, &into).expect("the file");
         }
     }
 }
@@ -534,4 +534,19 @@ pub(crate) fn every_file(at: &Path) -> Vec<(std::path::PathBuf, u32, Vec<u8>)> {
     }
     found.sort();
     found
+}
+
+/// Where a booted machine's journal stands now: its last entry's cursor,
+/// as `as_root` has root run `journalctl` there -- what a test reads the
+/// journal after.
+///
+/// # Panics
+///
+/// Where `journalctl` says no cursor.
+pub(crate) fn journal_cursor(as_root: impl Fn(&str) -> String) -> String {
+    let said = as_root("journalctl -b -n 1 --no-pager --show-cursor -o cat");
+    said.lines()
+        .find_map(|line| line.strip_prefix("-- cursor: "))
+        .unwrap_or_else(|| panic!("no cursor in:\n{said}"))
+        .to_owned()
 }

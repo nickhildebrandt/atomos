@@ -76,13 +76,19 @@ impl MonitorBus {
     }
 
     /// Waits until QEMU, the process `qemu`, has joined the bus and owns
-    /// its name, within `patience`; where it has not, its process says
-    /// whether it ended first.
+    /// its name, within `patience`, a liveness bound; where it has not, its
+    /// process says whether it ended first.
     ///
     /// # Panics
     ///
     /// Where QEMU ended first, or did not join in time.
-    pub(super) fn joined(&mut self, qemu: u32, patience: Duration) {
+    pub(super) fn joined(&mut self, qemu: u32, patience: Timeout) {
+        self.joined_by(qemu, patience.duration());
+    }
+
+    /// [`Self::joined`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    fn joined_by(&mut self, qemu: u32, patience: Duration) {
         let deadline = Instant::now() + patience;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
@@ -129,7 +135,7 @@ impl super::Machine {
         let Some(bus) = self.monitors.as_mut() else {
             return;
         };
-        bus.joined(self.guest.id(), Timeout::Start.duration());
+        bus.joined(self.guest.pid(), Timeout::Start);
         // Its bus is its monitors': where it has one, it has them.
         let plugged = described
             .monitors
@@ -201,6 +207,7 @@ pub(super) mod tests {
     use crate::qemu::described;
     use crate::qemu::tests::{ended_at_once, ended_before_its_line};
     use crate::timeout::Timeout;
+    use crate::waited::received;
 
     /// A directory of the test's own for the monitors' bus and QMP: a
     /// shallow one (§5d rule 31), as the bus, the stand-in of QEMU and the
@@ -319,23 +326,23 @@ pub(super) mod tests {
         machine.monitors = Some(bus);
         machine.given_its_monitors(&described);
         assert_eq!(
-            told.recv_timeout(Timeout::Answer.duration()).ok(),
+            received(&told, Timeout::Answer).ok(),
             Some((console(0), said(DENSE)))
         );
         assert_eq!(
-            told.recv_timeout(Timeout::Answer.duration()).ok(),
+            received(&told, Timeout::Answer).ok(),
             Some((console(1), said(PLAIN)))
         );
         for command in [r#"{"execute":"qmp_capabilities"}"#, r#"{"execute":"cont"}"#] {
             assert_eq!(
-                commands.recv_timeout(Timeout::Answer.duration()).ok(),
+                received(&commands, Timeout::Answer).ok(),
                 Some(command.to_owned())
             );
         }
         // A monitor plugged in while it runs.
         machine.plug(0, &PLAIN);
         assert_eq!(
-            told.recv_timeout(Timeout::Answer.duration()).ok(),
+            received(&told, Timeout::Answer).ok(),
             Some((console(0), said(PLAIN)))
         );
         drop(machine);
@@ -366,7 +373,7 @@ pub(super) mod tests {
         machine.monitors = Some(bus);
         machine.given_its_monitors(&described);
         assert_eq!(
-            told.recv_timeout(Timeout::Answer.duration()).ok(),
+            received(&told, Timeout::Answer).ok(),
             Some((console(0), said(DENSE)))
         );
         drop(machine);
@@ -404,7 +411,7 @@ pub(super) mod tests {
         let sent = stranger.send(&signal, Timeout::Answer.duration());
         sent.expect("the stranger's signal, sent");
         let (_told, standing_in) = qemu(&address);
-        bus.joined(std::process::id(), Timeout::Answer.duration());
+        bus.joined(std::process::id(), Timeout::Answer);
         assert!(!bus.connection.pending());
         drop(bus);
         standing_in.join().expect("the stand-in of QEMU's display");
@@ -419,8 +426,9 @@ pub(super) mod tests {
         let directory = shallow();
         let mut bus = MonitorBus::serving(&directory.path().join("display.bus"));
         let mut qemu = ended_at_once();
-        let _ = qemu.wait();
-        bus.joined(qemu.id(), Duration::ZERO);
+        // Ended already: reaped at once.
+        let _ = crate::run::reaped(&mut qemu, Timeout::Answer);
+        bus.joined_by(qemu.id(), Duration::ZERO);
     }
 
     #[test]
@@ -431,7 +439,7 @@ pub(super) mod tests {
         // own process). Oracle: the panic's message names the patience.
         let directory = shallow();
         let mut bus = MonitorBus::serving(&directory.path().join("display.bus"));
-        bus.joined(std::process::id(), Duration::ZERO);
+        bus.joined_by(std::process::id(), Duration::ZERO);
     }
 
     #[test]

@@ -23,7 +23,7 @@
 //! The master keys ([`KeySet`]) are 64 bytes of the private randomness each,
 //! in memory alone: a restart costs every client one key exchange, which
 //! RFC 8915 allows, and no key ever lies on a disk. A new one is made every
-//! [`ROTATED_EVERY`] on a server, and the [`KEPT`] newest are kept -- a
+//! [`ROTATED_EVERY`] on a server, and the eight newest are kept -- a
 //! cookie opens for a week after the key it was sealed under was replaced;
 //! one older is
 //! answered with NTS's negative acknowledgement, and its client agrees keys
@@ -47,7 +47,7 @@ pub const ROTATED_EVERY: Duration = Duration::from_hours(24);
 
 /// How many master keys are kept: the newest, and the seven before it -- a
 /// cookie opens for a week after its key was replaced.
-pub const KEPT: usize = 8;
+pub(crate) const KEPT: usize = 8;
 
 /// The algorithm the master keys seal under: AES-SIV-CMAC-512, RFC 8915
 /// section 6's.
@@ -194,8 +194,16 @@ impl SessionKeys {
         plaintext
     }
 
-    /// The session a cookie's `plaintext` holds.
-    fn of(plaintext: &[u8]) -> Result<Self, Unopened> {
+    /// The session a cookie's `plaintext` holds, as [`KeySet::open`] reads
+    /// it once the seal opened: the reader of what lies behind a cookie's
+    /// seal, public so that it is fuzzed as the bytes come (fuzz target
+    /// `read_ntp_request`), as every parser is (CONTRIBUTING §7).
+    ///
+    /// # Errors
+    ///
+    /// [`Unopened::Sessionless`]: no algorithm of NTS's and two keys of its
+    /// length.
+    pub fn read(plaintext: &[u8]) -> Result<Self, Unopened> {
         let ([high, low, 0, 0], keys) = plaintext
             .split_first_chunk::<ALGORITHM>()
             .ok_or(Unopened::Sessionless)?
@@ -284,7 +292,7 @@ impl KeySet {
     }
 
     /// A new master key where one is due at `now` -- its period after the
-    /// newest was made --, the oldest forgotten where [`KEPT`] are held;
+    /// newest was made --, the oldest forgotten where eight are held;
     /// none where none is due.
     ///
     /// # Errors
@@ -350,7 +358,7 @@ impl KeySet {
             .open(nonce, id, sealed)
             .map_err(|_| Unopened::Tampered)?;
         let plaintext = atomos_secret::Bytes::from(plaintext.into_boxed_slice());
-        SessionKeys::of(plaintext.expose_secret())
+        SessionKeys::read(plaintext.expose_secret())
     }
 }
 

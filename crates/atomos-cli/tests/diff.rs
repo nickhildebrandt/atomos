@@ -298,7 +298,7 @@ fn a_machine_the_baseline_cannot_be_read_as_is_said_and_the_others_are_compared(
     let baseline = served_copied(&at, "baseline");
     let project = served_copied(&at, "project");
     for side in [&baseline, &project] {
-        std::fs::copy(
+        atomos_testkit::mode::copied(
             side.join("served.atomos.yaml"),
             side.join("second.atomos.yaml"),
         )
@@ -390,7 +390,7 @@ fn a_machine_only_one_side_has_is_new_or_gone_and_everything_of_it_is_said() {
     let at = Workspace::new("diff-machines");
     let baseline = served_copied(&at, "baseline");
     let project = served_copied(&at, "project");
-    std::fs::copy(
+    atomos_testkit::mode::copied(
         project.join("served.atomos.yaml"),
         project.join("second.atomos.yaml"),
     )

@@ -639,6 +639,11 @@ pub struct Changed<'a> {
     /// the package's own: a reload of nftables' ruleset, which empties the
     /// firewall's sets, has them filled again.
     pub reloaded: &'a [&'a [&'a str]],
+    /// Whether the package's reload is cleared (an empty `ExecReload=`)
+    /// before what `reloaded` adds: a daemon whose configuration the image
+    /// fixes and nothing reloads, whose package reloads it with a program
+    /// the image does not carry -- smartmontools' `/bin/kill`.
+    pub reload_cleared: bool,
 }
 
 /// Whether `unit` is a unit's name as systemd spells one.
@@ -713,6 +718,7 @@ pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error>
             environment: &[],
             groups: &[],
             reloaded: &[],
+            reload_cleared: false,
         },
     )
 }
@@ -1141,6 +1147,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.environment.is_empty()
         || !changed.groups.is_empty()
         || !changed.reloaded.is_empty()
+        || changed.reload_cleared
     {
         out.push_str("[Service]\n");
         if let Some(layer) = changed.slice {
@@ -1165,6 +1172,9 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         if !changed.groups.is_empty() {
             let _ = writeln!(out, "SupplementaryGroups={}", changed.groups.join(" "));
+        }
+        if changed.reload_cleared {
+            out.push_str("ExecReload=\n");
         }
         for reloaded in changed.reloaded {
             let _ = writeln!(out, "ExecReload={}", command(reloaded));
@@ -1542,12 +1552,14 @@ mod tests {
         Step::new(crate::ssh::ID, "make a check", Limit::minutes(1))
     }
 
-    /// Requirement: decision 0078 -- a check that fails for good on a
+    /// Verifies: REQ-UPDATE-58, REQ-UPDATE-60. Technique: partition. Oracle: specification
+    /// (decision 0078's two cases; `OnFailure=` as systemd.unit(5) reads it).
+    ///
+    /// Decision 0078 -- a check that fails for good on a
     /// machine an administrator signs versions for falls back at once; on
-    /// any other it is said and nothing more. Technique: equivalence
-    /// partitioning over the two machines, each word carried and read back
-    /// (a round trip). Oracle: the decision's two cases, and systemd.unit(5)
-    /// -- `OnFailure=` starts its units as the unit enters the failed state.
+    /// any other it is said and nothing more. The two machines, each word
+    /// carried and read back (a round trip); `OnFailure=` starts its units
+    /// as the unit enters the failed state.
     #[test]
     fn a_failed_check_falls_back_only_where_versions_are_signed_and_the_step_says_which() {
         for (published, failed, word) in [
@@ -1605,17 +1617,19 @@ mod tests {
         rootfs.entry(path).map(|entry| entry.content.clone())
     }
 
-    /// Requirement: Q-383 and the owner's rule of 2026-12-23 (no
-    /// makeshift) -- a check is ordered on what it reads and judged on its
-    /// first start: a check that reads the TPM waits for the TPM's target
-    /// and device; no check is restarted, whatever its unit says; a unit of
-    /// this project's own is required by a relative link, a package's by
-    /// its absolute path, and [`super::made_a_boot_check`] names both
-    /// places and the preset's line that enables it. Technique: equivalence partitioning over the prerequisites
-    /// (none, the TPM) and the places a unit is (own, packaged), the whole
-    /// drop-in compared. Oracle: systemd.unit(5) (`.requires/`, `Wants=`,
-    /// `After=`, `OnFailure=`) and systemd.service(5) (`RestartMode=`,
-    /// whose default `normal` passes a failure through the failed state).
+    /// Verifies: REQ-UPDATE-58, REQ-UPDATE-59. Technique: partition. Oracle: specification
+    /// (`Before=boot-complete.target`; systemd.unit(5)'s `.requires/`, `Wants=`, `After=` and
+    /// `OnFailure=`; systemd.service(5)'s `RestartMode=`, whose default `normal` passes a
+    /// failure through the failed state).
+    ///
+    /// Q-383 and the owner's rule of 2026-12-23 (no makeshift) -- a check
+    /// is ordered on what it reads and judged on its first start: a check
+    /// that reads the TPM waits for the TPM's target and device; no check
+    /// is restarted, whatever its unit says; a unit of this project's own
+    /// is required by a relative link, a package's by its absolute path,
+    /// and [`super::made_a_boot_check`] names both places and the preset's
+    /// line that enables it. The prerequisites (none, the TPM) and the
+    /// places a unit is (own, packaged), the whole drop-in compared.
     #[test]
     fn a_check_is_ordered_on_what_it_reads_and_judged_on_its_first_start() {
         let mut rootfs = Rootfs::new();
@@ -1663,19 +1677,20 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: Q-383 and the owner's rule of 2026-12-23 -- every
-        /// check's drop-in is exactly its order before the target, its
-        /// fallback where it falls back, and its declared prerequisites,
-        /// whatever its unit says of restarting: the drop-in adds no
-        /// `Restart=`, `RestartMode=` or start limit, and leaves the unit's
-        /// own lines as they are -- whether a unit's own mode lets its first
-        /// failure stand is the claim `updates:checks_fall_back`'s to judge
-        /// on the image. Technique:
-        /// property-based, over generated units -- names, the place each is
-        /// in, the `Restart=` and `RestartMode=` lines its own file holds or
-        /// none -- prerequisites and both failures. Oracle: the drop-in
-        /// written out independently from systemd.unit(5), and the text of
-        /// the unit file left as it was.
+        /// Verifies: REQ-UPDATE-58, REQ-UPDATE-59. Technique: property. Oracle: specification
+        /// (the drop-in written out independently from systemd.unit(5), and the text of the
+        /// unit file left as it was).
+        ///
+        /// Q-383 and the owner's rule of 2026-12-23 -- every check's drop-in
+        /// is exactly its order before the target, its fallback where it
+        /// falls back, and its declared prerequisites, whatever its unit says
+        /// of restarting: the drop-in adds no `Restart=`, `RestartMode=` or
+        /// start limit, and leaves the unit's own lines as they are -- whether
+        /// a unit's own mode lets its first failure stand is the claim
+        /// `updates:checks_fall_back`'s to judge on the image. Over generated
+        /// units -- names, the place each is in, the `Restart=` and
+        /// `RestartMode=` lines its own file holds or none -- prerequisites
+        /// and both failures.
         #[test]
         fn every_check_s_drop_in_is_its_order_its_fallback_and_its_prerequisites(
             name in "[a-z][a-z0-9-]{0,24}",
@@ -1734,7 +1749,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a step kept from an earlier build is kept with what it
+    /// A step kept from an earlier build is kept with what it
     /// did, and one that says nothing the planner wrote is no check at all.
     /// Technique: error guessing -- no word, and a word of another
     /// vocabulary. Oracle: the two words the planner writes.
@@ -1752,7 +1767,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0067 -- what the units `atomos-trial-generator`
+    /// Decision 0067 -- what the units `atomos-trial-generator`
     /// lays it over do to the machine as they succeed or fail, and how long the one
     /// that runs may. Technique: equivalence partitioning over each flag,
     /// both set and none, the whole text compared. Oracle: systemd.unit(5)'s
@@ -1832,7 +1847,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0067 -- the drop-in is carried, never laid
+    /// Decision 0067 -- the drop-in is carried, never laid
     /// over a unit by the build, and each line is one line. Technique:
     /// equivalence partitioning of the path -- relative, under the units'
     /// directories of the system's and of a person's manager, under `/run`,

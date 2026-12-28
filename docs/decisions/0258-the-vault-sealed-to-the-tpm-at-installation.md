@@ -18,7 +18,10 @@ is spent on the boot path ([below](#amendment-of-2026-12-23-the-unlock-key-seale
 **amended 2026-12-24 (D-20261224-0120, devicekey)**: K is the device's own,
 made at random as it is installed; every key a device's data is encrypted
 with is derived from it, the vault's master key wrapped under it beside the
-seal and K escrowed to the project's recovery key ([below](#amended-2026-12-24-d-20261224-0120-a-key-of-the-devices-own))
+seal and K escrowed to the project's recovery key ([below](#amended-2026-12-24-d-20261224-0120-a-key-of-the-devices-own));
+**amended 2026-12-24** (secondvault; Q-489, roadmap M4.58): the machine
+vault's passphrase is kept in the project vault's compartment of the
+machine, `machines/<machine>`, with the vault itself, and nowhere else
 · **Paragraphs:** §4, §12, §13 · **Builds on:** decisions
 [0065](0065-the-signed-pcr-policy.md) (the signed PCR policy),
 [0098](0098-versions-pushed-without-a-management-server.md) (versions pushed
@@ -185,7 +188,8 @@ before `sysinit.target`.
 ### One secret is sealed: the vault's passphrase
 
 The TPM keeps one secret per machine: the machine vault's passphrase, the
-value of the project vault's entry `passphrase_<machine>` (64 lowercase hex
+value the project vault keeps in the machine's compartment as `passphrase`
+(`machines/<machine>/passphrase`, Q-489; 64 lowercase hex
 characters, a random secret nobody types). Everything else follows from it
 as it follows from a passphrase on the other ways: the vault the image
 carries opens with it; the early key (Q-399) is made at the first start and
@@ -241,7 +245,8 @@ work on atomos Setup (M8.24) on 2026-12-22; a change on either side changes
 this section.
 
 - **Secret:** the machine vault's passphrase, the value of
-  `passphrase_<machine>`, UTF-8, no trailing newline.
+  `machines/<machine>/passphrase` in the project's vault, UTF-8, no trailing
+  newline.
 - **Place:** `EFI/atomos/vault/vault.tpm` on every ESP Setup lays out. Setup
   writes `EFI/atomos/vault/vault.new`, syncs it, and renames it to
   `vault.tpm`.

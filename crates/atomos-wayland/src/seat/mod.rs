@@ -31,7 +31,10 @@
 //!   [`quota::SEAT_OBJECTS`] seats, keyboards and pointers, each of which
 //!   every event is sent to.
 //! - **No touch.** The seat never had the capability, so `get_touch` is the
-//!   protocol's `missing_capability` error.
+//!   protocol's `missing_capability` error, and the instance it names is
+//!   never made: the request is refused on the seat
+//!   (`DataInit::refuse_on`), which ends the client at once. No `wl_touch`
+//!   handler exists, as none could ever be asked.
 //! - **A touchpad's gestures are the pointer's**
 //!   ([`PointerGesturesState`]): a swipe, a pinch or a hold goes to the
 //!   client the pointer's focus is on, and ends for it, cancelled, when the
@@ -52,7 +55,6 @@ mod gestures;
 mod keyboard;
 mod pointer;
 mod resolved;
-mod touch;
 
 use std::sync::{Arc, Mutex};
 
@@ -62,7 +64,6 @@ use atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard;
 use atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer;
 use atomos_wayland_protocols::wayland::server::wl_seat::{self, WlSeat};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use atomos_wayland_protocols::wayland::server::wl_touch::WlTouch;
 use atomos_wayland_server::ClientId;
 use atomos_wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
@@ -349,10 +350,7 @@ where
 
 impl<D> Make<WlSeat, SeatData, D> for SeatState
 where
-    D: Dispatch<WlKeyboard, KeyboardData>
-        + Dispatch<WlPointer, PointerData>
-        + Dispatch<WlTouch, ()>
-        + 'static,
+    D: Dispatch<WlKeyboard, KeyboardData> + Dispatch<WlPointer, PointerData> + 'static,
 {
     fn make(
         _state: &mut D,
@@ -396,21 +394,22 @@ where
                 inner.pointers.push(pointer);
                 taken
             }
-            wl_seat::Making::GetTouch { id } => {
-                let (_touch, taken) = data_init.init(id, ());
-                seat.post_error(
-                    wl_seat::Error::MissingCapability,
-                    "the seat has never had a touch screen",
-                );
-                taken
-            }
+            // The instance is never made: the error ends the client in
+            // its place, and no `wl_touch` handler exists, as none could
+            // ever be asked.
+            wl_seat::Making::GetTouch { id } => data_init.refuse_on(
+                id,
+                &seat.id(),
+                wl_seat::Error::MissingCapability,
+                "the seat has never had a touch screen",
+            ),
         }
     }
 }
 
-/// Delegates `wl_seat`, `wl_keyboard`, `wl_pointer`, `wl_touch`,
-/// `atomos_keys_v1` and `atomos_keyboard_v1` to [`SeatState`] for the
-/// compositor's state type `$state`.
+/// Delegates `wl_seat`, `wl_keyboard`, `wl_pointer`, `atomos_keys_v1` and
+/// `atomos_keyboard_v1` to [`SeatState`] for the compositor's state type
+/// `$state`.
 #[macro_export]
 macro_rules! delegate_seat {
     ($state:ty) => {
@@ -423,6 +422,5 @@ macro_rules! delegate_seat {
         atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
         atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard: $crate::seat::KeyboardData] => $crate::seat::SeatState);
         atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer: $crate::seat::PointerData] => $crate::seat::SeatState);
-        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_touch::WlTouch: ()] => $crate::seat::SeatState);
     };
 }

@@ -99,6 +99,11 @@ fn a_test_is_one_kind_and_what_that_kind_takes() {
             "not a name",
         ),
         (
+            "  - name: x\n    sysctl: net.ipv4.conf.wg@0.rp_filter\n    value: \"1\"\n",
+            "tests.sysctl",
+            "not a name",
+        ),
+        (
             "  - name: x\n    kernel: wireguard.ko\n",
             "tests.kernel",
             "not a name",

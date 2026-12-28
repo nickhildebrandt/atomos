@@ -48,6 +48,8 @@
 //! - [`Catalogue`]: a machine's declarations with their [`Provenance`] in
 //!   one canonical text and its SHA-256; [`Effect`]: what publication does
 //!   outside the image.
+//! - [`atomos_objects::SocketKey::overlaps`]: whether two sockets can both
+//!   be bound, by the kernel's own rule and held to it (roadmap M3.163).
 //! - [`Composition::met`]: the interfaces a composition's components meet,
 //!   the query an artefact is held to what the graph derives by.
 //! - [`module@realise`]: the realisers' interface -- each kind's

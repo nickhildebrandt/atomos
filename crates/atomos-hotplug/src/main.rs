@@ -20,7 +20,6 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use atomos_hotplug::kernel::Kernel;
 use atomos_hotplug::program;
 
 #[expect(
@@ -38,7 +37,7 @@ fn main() -> ExitCode {
     ExitCode::from(program::started(
         &words,
         Path::new("/"),
-        Kernel::open,
+        program::waited_on,
         notify.as_deref(),
         &mut std::io::stderr().lock(),
     ))

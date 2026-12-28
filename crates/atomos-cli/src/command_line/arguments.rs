@@ -36,10 +36,11 @@ pub struct Cli {
     /// Nobody is there to ask: every confirmation counts as given, and every
     /// answer comes from an argument, a file or standard input. What a run
     /// without a person would lack is said before the first step. Writing
-    /// over a device a person would confirm by typing its name takes that
-    /// name as the value, `--yes=sdc`: given for another disk, or not given,
-    /// nothing is written. Locking an infrastructure machine is confirmed
-    /// by its name the same way, `--yes=gw`.
+    /// over a device, or deleting a machine's vault, which a person would
+    /// confirm by typing its name, takes that name as the value,
+    /// `--yes=sdc`: given for another, or not given, nothing is changed.
+    /// Locking an infrastructure machine is confirmed by its name the same
+    /// way, `--yes=gw`.
     #[arg(
         short,
         long,
@@ -60,7 +61,7 @@ impl Cli {
     }
 
     /// The name `--yes` was given, which confirms writing over the device of
-    /// that name.
+    /// that name, or removing the vault of the machine of that name.
     #[must_use]
     pub fn yes_to(&self) -> Option<&str> {
         self.yes.as_ref().and_then(Option::as_deref)
@@ -409,7 +410,8 @@ pub enum Command {
 
     /// Approve what the velocity brake holds (decision 0097): a publication
     /// a machine blocked, or one `atomos publish` held back -- every one
-    /// that wants four eyes, or with `--planned`.
+    /// that wants four eyes, or with `--planned` -- or acknowledge one an
+    /// owner made past a limit, whose alert stays open until it is.
     ///
     /// The approval names each act it covers -- its class, how many, and
     /// what -- as each machine counts the publication against the version
@@ -1169,7 +1171,9 @@ pub enum Secrets {
         #[arg(num_args = 2..=3, required = true, value_names = ["CONFIG", "FROM", "TO"], hide = true)]
         words: Vec<String>,
     },
-    /// Open the vault and every entry in it, and say whether each opens.
+    /// Open the vault, every entry and every compartment in it -- a
+    /// machine's keeping its passphrase and its vault together, the vault
+    /// opening with the passphrase -- and say whether each opens.
     Verify {
         /// The project whose secrets these are -- by its file, its directory or
         /// one of its machines' -- the one in the working directory where none
@@ -1185,14 +1189,21 @@ pub enum Secrets {
     Show {
         /// The project whose secrets these are, or one of its machines' --
         /// left out where the working directory is a project's -- and the entry's
-        /// name, as `vault:<entry>` writes it.
+        /// name, as `vault:<entry>` writes it, or an entry of a compartment
+        /// after the compartment's name: `machines/<machine>/passphrase`.
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
         /// Print it.
         #[arg(long)]
         reveal: bool,
     },
-    /// Destroy an entry and the secret it holds.
+    /// Destroy an entry and the secret it holds, or a machine's compartment.
+    ///
+    /// `machines/<machine>` destroys the machine's own vault and its
+    /// passphrase, and its witness beside the project: the next build makes
+    /// them anew, for the machine to be installed anew, whose pools and
+    /// backups made before open with the old vault alone. Confirmed by typing
+    /// the machine's name, or with `--yes=<machine>`.
     ///
     /// The project may be left out where the working directory is one's: a
     /// configuration is always a machine of a project (Q-271).
@@ -1200,11 +1211,14 @@ pub enum Secrets {
     Delete {
         /// The project whose secrets these are, or one of its machines' --
         /// left out where the working directory is a project's -- and the entry's
-        /// name, as `vault:<entry>` writes it.
+        /// name, as `vault:<entry>` writes it, or a compartment's,
+        /// `machines/<machine>`.
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
     },
-    /// Show what is in a vault. No passphrase: the names are in the clear.
+    /// Show what is in a vault: each entry's name, and each compartment's
+    /// that keeps atomos's own keys, `machines/<machine>`. No passphrase:
+    /// the names are in the clear.
     List {
         /// The project whose secrets these are -- by its file, its directory or
         /// one of its machines' -- the one in the working directory where none
@@ -1534,8 +1548,9 @@ pub struct PublishArguments {
 #[derive(Debug, Subcommand)]
 pub enum Brakes {
     /// Every machine's count, as the project's record of what was
-    /// published from here forecasts it: what is blocked and what alerts
-    /// first, then each class's counts against its limits.
+    /// published from here forecasts it: what is blocked, what passed a
+    /// limit and is not yet acknowledged, and what alerts first, then each
+    /// class's counts against its limits.
     ///
     /// The record is kept beside the project's file, in
     /// `atomos.project.brake/`, a ledger a machine, by `atomos publish` and
@@ -1554,7 +1569,7 @@ pub enum Brakes {
 #[derive(Debug, clap::Args)]
 pub struct ApproveArguments {
     /// A statement to approve: the SHA-256 of a manifest, as a machine that
-    /// blocked it says it. Given again for each.
+    /// blocked it or took it past a limit says it. Given again for each.
     #[arg(value_name = "STATEMENT")]
     pub statements: Vec<String>,
 

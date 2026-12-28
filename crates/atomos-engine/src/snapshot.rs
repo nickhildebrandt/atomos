@@ -750,6 +750,16 @@ mod tests {
         }
     }
 
+    /// Boundary of a patience of 40 ms, which is the subject: the import is
+    /// asked for again after each pause, doubling from 1 ms, and the build
+    /// gives up once the patience is spent. Oracle: [`Patience`]'s contract,
+    /// measurement 0101. Nothing load can decide (§5d rule 45): the questions
+    /// are counted, at least two -- the first pause is always taken -- and at
+    /// most the seven the pauses' sum allows, since a pause never ends
+    /// sooner than asked and load only makes them fewer; the refusal's time
+    /// is a lower bound, that it came no sooner than the patience, which
+    /// load only lengthens. A build signed too long ago is refused without
+    /// a pause, held by the one question asked.
     #[test]
     fn no_import_since_the_file_was_signed_is_waited_for_then_refused() {
         let trixie = [release("debian/dists/trixie/InRelease", TRIXIE)];
@@ -762,6 +772,8 @@ mod tests {
                     url,
                     format!("{SNAPSHOT}/mr/timestamp/?archive=debian&after=20261121T091544Z")
                 );
+                // Ordering: Relaxed -- a count whose own value is all that is read; no other
+                // data is published through it.
                 asked.fetch_add(1, Ordering::Relaxed);
                 Ok(listed("debian", &["20261121T023257Z"]))
             },
@@ -771,6 +783,8 @@ mod tests {
         // Asked again after each pause, 1, 2, 4, 8, 16 ms and the 9 left of
         // the 40: seven times at most -- a busy machine sleeps longer than
         // asked, and asks fewer -- and given up on no sooner.
+        // Ordering: Relaxed -- the count is read once the calls that made it have returned; no
+        // other data is published through it.
         assert!(
             (2..=7).contains(&asked.load(Ordering::Relaxed)),
             "{asked:?}"
@@ -803,12 +817,16 @@ mod tests {
         let late = Snapshot::locate(
             &trixie,
             &|_| {
+                // Ordering: Relaxed -- a count whose own value is all that is read; no other
+                // data is published through it.
                 asked.fetch_add(1, Ordering::Relaxed);
                 Ok(listed("debian", &["20261121T023257Z"]))
             },
             &behind,
         )
         .expect_err("none since");
+        // Ordering: Relaxed -- the count is read once the calls that made it have returned; no
+        // other data is published through it.
         assert_eq!(asked.load(Ordering::Relaxed), 1, "asked once");
         assert!(matches!(late, Error::NoImport { .. }), "{late:?}");
         assert!(begun.elapsed() < Timeout::Start.duration(), "never waited");
@@ -832,6 +850,8 @@ mod tests {
         let located = Snapshot::locate(
             &trixie,
             &|_| {
+                // Ordering: Relaxed -- a count whose own value is all that is read; no other
+                // data is published through it.
                 if asked.fetch_add(1, Ordering::Relaxed) < 2 {
                     Ok(listed("debian", &[]))
                 } else {
@@ -841,6 +861,8 @@ mod tests {
             &patience(Timeout::Start.duration()),
         )
         .expect("imported meanwhile");
+        // Ordering: Relaxed -- the count is read once the calls that made it have returned; no
+        // other data is published through it.
         assert_eq!(asked.load(Ordering::Relaxed), 3);
         assert_eq!(
             located.release("debian/dists/trixie/InRelease"),
@@ -910,6 +932,8 @@ mod tests {
             if address.contains("/mr/timestamp/") {
                 return Ok(listing(address));
             }
+            // Ordering: Relaxed -- a count whose own value is all that is read; no other data
+            // is published through it.
             if asked.fetch_add(1, Ordering::Relaxed) < unserved {
                 Err(answered(address, 404))
             } else {
@@ -939,6 +963,8 @@ mod tests {
             snapshot.fetch(url, &fetch).ok(),
             Some(address.clone().into_bytes())
         );
+        // Ordering: Relaxed -- the count is read once the calls that made it have returned; no
+        // other data is published through it.
         assert_eq!(asked.load(Ordering::Relaxed), 4);
         let waits: Vec<String> = log
             .heard()
@@ -968,6 +994,8 @@ mod tests {
             if address.contains("/mr/timestamp/") {
                 return Ok(listing(address));
             }
+            // Ordering: Relaxed -- two counts whose own values are all that is read; no other
+            // data is published through them.
             asked.fetch_add(1, Ordering::Relaxed);
             if address == format!("{import}/dists/trixie-security/InRelease")
                 && release_asked.fetch_add(1, Ordering::Relaxed) > 0
@@ -980,6 +1008,8 @@ mod tests {
             .fetch(index, &fetch)
             .expect_err("not in the import");
         assert!(matches!(lacking, Error::Unserved { .. }), "{lacking:?}");
+        // Ordering: Relaxed -- the count is read once the calls that made it have returned; no
+        // other data is published through it.
         assert_eq!(
             asked.load(Ordering::Relaxed),
             4,
@@ -993,6 +1023,8 @@ mod tests {
             .fetch("debian-security/pool/updates/a.deb", &fetch)
             .expect_err("not waited for");
         assert!(matches!(package, Error::Unserved { .. }), "{package:?}");
+        // Ordering: Relaxed -- the count is read once the calls that made it have returned; no
+        // other data is published through it.
         assert_eq!(asked.load(Ordering::Relaxed), 1);
     }
 
@@ -1010,6 +1042,8 @@ mod tests {
         let begun = Instant::now();
         let lacking = snapshot.fetch(url, &fetch).expect_err("not in the import");
         assert!(begun.elapsed() < Timeout::Start.duration(), "never waited");
+        // Ordering: Relaxed -- the count is read once the calls that made it have returned; no
+        // other data is published through it.
         assert_eq!(asked.load(Ordering::Relaxed), 1, "asked once");
         let said = atomos_error::said(&lacking);
         assert_eq!(
@@ -1061,6 +1095,15 @@ mod tests {
         assert!(begun.elapsed() < Timeout::Start.duration(), "never waited");
     }
 
+    /// Boundary of a patience of 20 ms, which is the subject: a file never
+    /// served is asked for, with its release file, after each pause, until
+    /// the patience is spent, and the refusal carries each answer. Oracle:
+    /// [`Patience`]'s contract, measurement 0101. Nothing load can decide
+    /// (§5d rule 45): the rounds are counted, at least two -- the first
+    /// pause is always taken -- and at most the six the pauses' sum allows,
+    /// since a pause never ends sooner than asked and load only makes them
+    /// fewer; the refusal's time is a lower bound, which load only
+    /// lengthens.
     #[test]
     fn a_file_of_an_import_never_served_is_refused_after_the_wait_with_each_answer() {
         let releases = [release(
@@ -1079,6 +1122,8 @@ mod tests {
         // 1, 2, 4, 8 and the 5 left of the 20 ms: six rounds at most, each
         // the index and its release file -- a busy machine sleeps longer
         // than asked, and asks fewer.
+        // Ordering: Relaxed -- the count is read once the calls that made it have returned; no
+        // other data is published through it.
         assert!(
             (4..=12).contains(&asked.load(Ordering::Relaxed)),
             "{asked:?}"
@@ -1101,6 +1146,8 @@ mod tests {
         let fetch = serving_after(u32::MAX, &asked);
         let spent = snapshot.fetch(index, &fetch).expect_err("no wait left");
         assert!(matches!(spent, Error::Unimported { .. }), "{spent:?}");
+        // Ordering: Relaxed -- the count is read once the calls that made it have returned; no
+        // other data is published through it.
         assert_eq!(
             asked.load(Ordering::Relaxed),
             2,

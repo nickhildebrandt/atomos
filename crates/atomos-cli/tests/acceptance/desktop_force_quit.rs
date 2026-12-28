@@ -61,7 +61,7 @@ pub(crate) fn force_quit_ends_a_frozen_app_s_whole_unit(
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let said = machine.waiting_for(
         "the frozen app said not to respond",
-        Timeout::Answer.duration(),
+        Timeout::Answer,
         |said| counted_saying(said, NOT_RESPONDING) > said_before,
     );
     assert!(

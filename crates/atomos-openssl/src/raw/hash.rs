@@ -22,7 +22,7 @@ use std::ffi::{c_int, c_uint, c_ulong};
 use std::ops::Deref;
 use std::{fmt, ptr};
 
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::sys as ffi;
 use crate::{cvt, cvt_p};
 
@@ -111,7 +111,7 @@ impl MessageDigest {
 
     /// The object, for a call that takes the algorithm.
     #[must_use]
-    pub fn as_ptr(self) -> *const ffi::EVP_MD {
+    pub(crate) fn as_ptr(self) -> *const ffi::EVP_MD {
         self.0
     }
 
@@ -317,14 +317,14 @@ impl Hasher {
     /// or OpenSSL cannot finish the digest.
     pub fn finish_into(self, out: &mut [u8]) -> Result<(), ErrorStack> {
         if self.algorithm.extendable() {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::Unsupported(
                 "a fixed digest of an extendable-output function",
-            ));
+            )));
         }
         if out.len() != self.algorithm.size() {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::WrongLength(
                 "a buffer of another length than the digest's",
-            ));
+            )));
         }
         let mut length: c_uint = 0;
         // SAFETY: OS-3: the context is live, owned by `self`. OS-6: OpenSSL
@@ -347,9 +347,9 @@ impl Hasher {
         // OpenSSL 3.5 hands a digest of fixed length its own length of the
         // buffer, and leaves the rest as it was: refused here instead.
         if !self.algorithm.extendable() {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::Unsupported(
                 "an extendable output of a digest that has a length of its own",
-            ));
+            )));
         }
         // SAFETY: OS-3: the context is live, owned by `self`. OS-6: OpenSSL
         // writes `out.len()` bytes, the buffer's own length.
@@ -363,7 +363,7 @@ mod tests {
     use std::ffi::c_uint;
 
     use super::{DigestBytes, Hasher, MAXIMUM, MessageDigest, hash};
-    use crate::error::ErrorStack;
+    use crate::error::{ErrorStack, Refusal};
 
     /// The digest of `data`, a hexadecimal text, under `algorithm`, in
     /// hexadecimal.
@@ -468,8 +468,9 @@ mod tests {
         })
         .expect("written");
         assert_eq!(digest.len(), MAXIMUM);
-        let refused = DigestBytes::written(|_, _| Err(ErrorStack::internal_error("refused")))
-            .expect_err("refused");
+        let refused =
+            DigestBytes::written(|_, _| Err(ErrorStack::refused(Refusal::Unsupported("refused"))))
+                .expect_err("refused");
         assert!(
             refused.to_string().ends_with(":refused"),
             "{}",

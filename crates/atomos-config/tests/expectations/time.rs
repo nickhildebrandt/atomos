@@ -154,8 +154,9 @@ fn the_server_is_issued_its_certificate_where_it_serves_nts() {
         ("gw.home.arpa", 4460)
     );
     // And the clock served over NTS to a client there, broken by the
-    // synchronising process stopped and its record gone: the server keeps
-    // no time, and answers with the alarm.
+    // synchronising process stopped with the socket of its interface --
+    // stopped alone, the server's next question would start it again: the
+    // server keeps no time, and answers with the alarm.
     let served = router
         .iter()
         .find(|claim| claim.id == "time:nts_served/lan")
@@ -171,9 +172,10 @@ fn the_server_is_issued_its_certificate_where_it_serves_nts() {
     );
     assert_eq!(
         served.breaker,
-        Breaker::Stopped(
-            Stopped::units(["atomos-time.service"]).then("rm -f /run/atomos-time/status")
-        )
+        Breaker::Stopped(Stopped::units([
+            "atomos-time.socket",
+            "atomos-time.service"
+        ]))
     );
     // A router whose vault the TPM opens serves NTS all the same: every
     // vault opens at boot (decision 0258), so the keyring issues the
@@ -273,13 +275,11 @@ fn a_pushed_machine_whose_clock_nothing_sets_is_told_its_brake_s_evidence_is_kep
 /// what `systemctl` and `systemd-detect-virt` say each stood in for:
 /// `atomos-time status` printing `status`, or failing where it is `None`;
 /// `systemctl show -P <property> <unit>` printing what `shown` has for
-/// the pair, `1` for a main PID; `/proc/<pid>/status` holding `process`.
-/// Whether it succeeded, and what it printed.
+/// the pair, `1` for a main PID. Whether it succeeded, and what it printed.
 fn with_the_time_service(
     argv: &[String],
     status: Option<&str>,
     shown: &[(&str, &str, &str)],
-    process: &str,
     virtualisation: &str,
 ) -> (bool, String) {
     let temporary = tempfile::Builder::new()
@@ -313,14 +313,9 @@ fn with_the_time_service(
         format!("#!/bin/sh\necho {virtualisation}\n"),
         0o755,
     );
-    let kept = at.join("process");
-    std::fs::write(&kept, process).expect("written");
     let argv: Vec<String> = argv
         .iter()
-        .map(|word| {
-            word.replace(PROGRAM, &program.display().to_string())
-                .replace("/proc/$pid/status", &kept.display().to_string())
-        })
+        .map(|word| word.replace(PROGRAM, &program.display().to_string()))
         .collect();
     let ran = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
@@ -336,23 +331,13 @@ fn with_the_time_service(
 /// What the time service says of a clock it set, from two operators.
 const SYNCHRONISED: &str = "\
 # atomos-time status (decision 0207)
-synchronised yes
+clock synchronised
 offset -1200
 uncertainty 300000
 quorum 2
 source ptbtime1.ptb.de ptb.de agreeing 12000 300000
 source sth1.nts.netnod.se netnod.se agreeing 15000 310000
 ";
-
-/// A process's capability sets, each `set`, as `/proc/<pid>/status` writes them.
-fn capability_sets(set: &str) -> String {
-    let mut out = String::new();
-    for name in ["CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"] {
-        let _ = writeln!(out, "{name}:\t{set}");
-    }
-    out.push_str("NoNewPrivs:\t1\n");
-    out
-}
 
 #[test]
 fn every_machine_claims_the_time_service_s_own() {
@@ -368,11 +353,54 @@ fn every_machine_claims_the_time_service_s_own() {
         for id in [
             "time:kept",
             "time:steerer_alone",
+            "time:steerer_numbered",
             "time:synchroniser_unprivileged",
         ] {
             assert!(ids.contains(&id), "{id}: {ids:?}");
         }
     }
+}
+
+/// Verifies: decision 0295 (amended 2026-12-26), the steerer's account at
+/// the number its name leads to, which no other account has; decision 0317.
+/// Technique: specification. Oracle: specification.
+#[test]
+fn the_steerer_s_account_is_claimed_at_its_number_and_no_other_s() {
+    // The number the journal's retention takes the clock's records by,
+    // asked of the running machine's user database by the test daemon,
+    // which fails where another name is listed at it beside the steerer.
+    let machine = claims("");
+    let numbered = machine
+        .iter()
+        .find(|claim| claim.id == "time:steerer_numbered")
+        .expect("claimed");
+    assert_eq!(numbered.level, Level::Three);
+    assert_eq!(
+        numbered.check,
+        Check::CommandOutputContains {
+            argv: vec![
+                "/usr/lib/atomos/atomos-testd".to_owned(),
+                "account".to_owned(),
+                "469".to_owned(),
+            ],
+            needle: "atomos-time-steer system listed\n".to_owned(),
+        }
+    );
+    // Broken by the account's line moved to the number beside it, every
+    // account file kept first and put back after.
+    let Breaker::Commands { breaks, mends } = &numbered.breaker else {
+        panic!("commands");
+    };
+    assert!(
+        breaks.ends_with(
+            "sed -i 's/^atomos-time-steer:x:469:/atomos-time-steer:x:470:/' /etc/passwd"
+        ),
+        "{breaks}"
+    );
+    assert!(
+        mends.contains("mv /run/atomos-broken-$file /etc/$file"),
+        "{mends}"
+    );
 }
 
 #[test]
@@ -386,20 +414,21 @@ fn the_time_service_is_kept_where_it_says_what_it_knows() {
     let Check::CommandSucceeds { argv } = &kept.check else {
         panic!("a script");
     };
-    let (passed, said) = with_the_time_service(argv, Some(SYNCHRONISED), &[], "", "none");
+    let (passed, said) = with_the_time_service(argv, Some(SYNCHRONISED), &[], "none");
     assert!(passed);
-    assert_eq!(said, SYNCHRONISED, "the record, printed for the reader");
-    // No record: why, printed, and the claim failed.
-    let (passed, said) = with_the_time_service(argv, None, &[], "", "none");
+    assert_eq!(said, SYNCHRONISED, "the status, printed for the reader");
+    // No answer of the time service: why, printed, and the claim failed.
+    let (passed, said) = with_the_time_service(argv, None, &[], "none");
     assert!(!passed);
     assert_eq!(said, "no status of the time service\n");
-    // Broken by the service stopped and its record taken away -- the
-    // directory outlives the process, as the steerer's socket is in it.
+    // Broken by the service stopped with its socket, which would start it
+    // again at the claim's own question: nothing answers at its interface.
     assert_eq!(
         kept.breaker,
-        Breaker::Stopped(
-            Stopped::units(["atomos-time.service"]).then("rm -f /run/atomos-time/status")
-        )
+        Breaker::Stopped(Stopped::units([
+            "atomos-time.socket",
+            "atomos-time.service"
+        ]))
     );
 }
 
@@ -410,37 +439,24 @@ fn the_steerer_holds_the_clock_alone_and_the_synchronising_process_nothing() {
     // process's -- as the kernel keeps them for the running process.
     let machine = claims("");
     for (id, held, unit) in [
-        (
-            "time:steerer_alone",
-            "0000000002000000",
-            "atomos-time-steer.service",
-        ),
-        (
-            "time:synchroniser_unprivileged",
-            "0000000000000000",
-            "atomos-time.service",
-        ),
+        ("time:steerer_alone", 1 << 25, "atomos-time-steer.service"),
+        ("time:synchroniser_unprivileged", 0, "atomos-time.service"),
     ] {
         let claim = machine
             .iter()
             .find(|claim| claim.id == id)
             .expect("claimed");
         assert_eq!(claim.level, Level::Three, "{id}");
-        let Check::CommandSucceeds { argv } = &claim.check else {
-            panic!("a script");
-        };
-        assert!(
-            argv[2].contains(&format!("systemctl show -P MainPID {unit}")),
+        // Read by the daemon from the kernel's account of the unit's main
+        // process; how it judges the sets is its own tests'.
+        assert_eq!(
+            claim.check,
+            Check::UnitCapabilities {
+                unit: unit.to_owned(),
+                held,
+            },
             "{id}"
         );
-        let run = |process: &str| with_the_time_service(argv, None, &[], process, "none");
-        assert!(run(&capability_sets(held)).0, "{id}");
-        // A capability more in one set: that line, printed.
-        let wider =
-            capability_sets(held).replace(&format!("CapBnd:\t{held}"), "CapBnd:\t0000000002002000");
-        let (passed, said) = run(&wider);
-        assert!(!passed, "{id}");
-        assert_eq!(said, "CapBnd:\t0000000002002000\n", "{id}");
         // Broken by a drop-in that gives the unit CAP_NET_RAW besides, the
         // unit started again over it.
         let Breaker::Commands { breaks, mends } = &claim.breaker else {
@@ -472,27 +488,6 @@ fn the_steerer_holds_the_clock_alone_and_the_synchronising_process_nothing() {
 }
 
 #[test]
-fn a_process_that_is_not_running_holds_no_claim_of_its_privileges() {
-    let machine = claims("");
-    let Check::CommandSucceeds { argv } = check_of(&machine, "time:steerer_alone") else {
-        panic!("a script");
-    };
-    let stopped: Vec<String> = argv
-        .iter()
-        .map(|word| word.replace("MainPID", "Stopped"))
-        .collect();
-    let (passed, said) = with_the_time_service(
-        &stopped,
-        None,
-        &[("Stopped", "atomos-time-steer.service", "0")],
-        "",
-        "none",
-    );
-    assert!(!passed);
-    assert_eq!(said, "atomos-time-steer.service runs no process\n");
-}
-
-#[test]
 fn the_time_service_synchronises_the_clock_where_anything_can_set_it() {
     // Nothing can set the clock of a machine with no way to a server and
     // no hypervisor: nothing claimed of it.
@@ -513,13 +508,16 @@ fn the_time_service_synchronises_the_clock_where_anything_can_set_it() {
     let Check::CommandSucceeds { argv } = &synchronised.check else {
         panic!("a script");
     };
-    assert!(with_the_time_service(argv, Some(SYNCHRONISED), &[], "", "none").0);
-    // Not synchronised: the record printed, which says why.
-    let unset = SYNCHRONISED.replace("synchronised yes", "synchronised no");
-    let (passed, said) = with_the_time_service(argv, Some(&unset), &[], "", "none");
-    assert!(!passed);
-    assert_eq!(said, unset);
-    assert!(!with_the_time_service(argv, None, &[], "", "none").0);
+    assert!(with_the_time_service(argv, Some(SYNCHRONISED), &[], "none").0);
+    // Not synchronised -- unset, in holdover, or unsettable -- the status
+    // printed, which says why.
+    for standing in ["unset", "holdover", "unsettable no server to ask"] {
+        let not_yet = SYNCHRONISED.replace("clock synchronised", &format!("clock {standing}"));
+        let (passed, said) = with_the_time_service(argv, Some(&not_yet), &[], "none");
+        assert!(!passed, "{standing}");
+        assert_eq!(said, not_yet);
+    }
+    assert!(!with_the_time_service(argv, None, &[], "none").0);
     // Broken by every source out of its reach: no network -- and on a
     // virtual machine no device, its hypervisor's clock among them.
     let Breaker::Commands { breaks, .. } = &synchronised.breaker else {
@@ -563,7 +561,7 @@ fn time_sync_target_is_reached_by_the_waiter_once_the_clock_is_set() {
             "time-sync.target shutdown.target",
         ),
     ];
-    let run = |shown: &[(&str, &str, &str)]| with_the_time_service(argv, None, shown, "", "none");
+    let run = |shown: &[(&str, &str, &str)]| with_the_time_service(argv, None, shown, "none");
     assert!(run(&reached).0);
     // The waiter failed -- the breaker's state, its command /bin/false.
     let mut failed = reached;
@@ -603,18 +601,20 @@ fn time_sync_target_is_reached_by_the_waiter_once_the_clock_is_set() {
 }
 
 #[test]
-fn the_target_of_the_clock_synchronised_is_reached_by_its_path_unit_where_anything_can_set_it() {
+fn the_target_of_the_clock_synchronised_is_reached_by_its_waiter_where_anything_can_set_it() {
     // Requirement: the brief raiseunsaid -- what is to happen once the
     // clock is set, whenever it is set, is started by a target the time
-    // service's mark of the clock synchronised reaches; claimed where
-    // anything can set the clock, and nowhere else. Technique: equivalence
-    // classes of the machine, and of each property the script reads.
-    // Oracle: systemd.path(5) -- a path unit that started what it watches
-    // for is `running` -- and systemd.target(5). And the review of
-    // 2026-12-26 (4): its mend waits, bounded, until what the target starts
-    // again has settled, so that no TPM-touching breaker after it races the
-    // raise it starts; boundary values of the target's, the job's and the
-    // run's ends, and the bound.
+    // service's word that the clock is synchronised reaches, through its
+    // waiter's success (the coordinator's ruling of 2026-12-26: no mark
+    // file); claimed where anything can set the clock, and nowhere else.
+    // Technique: equivalence classes of the machine, and of each property
+    // the script reads. Oracle: systemd.unit(5) -- `OnSuccess=` starts its
+    // units as this one enters the inactive state, its result a success --
+    // and systemd.target(5). And the review of 2026-12-26 (4): its mend
+    // waits, bounded, until what the target starts again has settled, so
+    // that no TPM-touching breaker after it races the raise it starts;
+    // boundary values of the target's, the job's and the run's ends, and
+    // the bound.
     assert!(
         !claims("")
             .iter()
@@ -631,15 +631,21 @@ fn the_target_of_the_clock_synchronised_is_reached_by_its_path_unit_where_anythi
     };
     let reached = [
         ("ActiveState", "atomos-time-synchronised.target", "active"),
-        ("SubState", "atomos-time-synchronised.path", "running"),
+        (
+            "ActiveState",
+            "atomos-time-synchronised.service",
+            "inactive",
+        ),
+        ("Result", "atomos-time-synchronised.service", "success"),
     ];
-    let run = |shown: &[(&str, &str, &str)]| with_the_time_service(argv, None, shown, "", "none");
+    let run = |shown: &[(&str, &str, &str)]| with_the_time_service(argv, None, shown, "none");
     assert!(run(&reached).0);
-    // The breaker's state: the target stopped, the path unit watching a
-    // file nobody makes.
+    // The breaker's state: the waiter killed while it waited, the target
+    // stopped.
     let mut unreached = reached;
     unreached[0].2 = "inactive";
-    unreached[1].2 = "waiting";
+    unreached[1].2 = "failed";
+    unreached[2].2 = "signal";
     assert_eq!(
         run(&unreached),
         (
@@ -647,32 +653,38 @@ fn the_target_of_the_clock_synchronised_is_reached_by_its_path_unit_where_anythi
             "ActiveState of atomos-time-synchronised.target is inactive\n".to_owned()
         )
     );
-    let mut watching = reached;
-    watching[1].2 = "waiting";
+    // Still waiting -- a clock not synchronised yet.
+    let mut waiting = reached;
+    waiting[0].2 = "inactive";
+    waiting[1].2 = "active";
     assert_eq!(
-        run(&watching),
+        run(&waiting),
         (
             false,
-            "SubState of atomos-time-synchronised.path is waiting\n".to_owned()
+            "ActiveState of atomos-time-synchronised.target is inactive\n".to_owned()
+        )
+    );
+    // The target reached by anything but its waiter's good end.
+    let mut stopped = reached;
+    stopped[2].2 = "signal";
+    assert_eq!(
+        run(&stopped),
+        (
+            false,
+            "Result of atomos-time-synchronised.service is signal\n".to_owned()
         )
     );
     let Breaker::Commands { breaks, mends } = &target.breaker else {
         panic!("commands");
     };
-    assert!(
-        breaks.contains("[Path]\nPathExists=\nPathExists=/run/atomos-time/never-made\n"),
-        "{breaks}"
-    );
-    assert!(
-        breaks.ends_with(
-            "systemctl stop atomos-time-synchronised.target && systemctl restart \
-             atomos-time-synchronised.path"
-        ),
-        "{breaks}"
+    assert_eq!(
+        breaks,
+        "systemctl stop atomos-time-synchronised.service && systemctl stop \
+         atomos-time-synchronised.target"
     );
     let (_, waited) = mends
-        .split_once("systemctl restart atomos-time-synchronised.path && ")
-        .expect("the path unit started again, then the wait");
+        .split_once("systemctl start atomos-time-synchronised.service && ")
+        .expect("the waiter started again, then the wait");
     // Mended and waited for: what the target wants started again, settled.
     let settled = mended_after(waited, (0, 3, 3));
     assert_eq!(settled, (true, String::new(), 3), "{waited}");
@@ -764,15 +776,15 @@ fn the_time_service_of_a_virtual_machine_reads_its_hypervisor_s_clock_on_kvm() {
         panic!("a script");
     };
     let read = format!("{SYNCHRONISED}source hypervisor kvm agreeing 1000 2000\n");
-    assert!(with_the_time_service(argv, Some(&read), &[], "", "kvm").0);
+    assert!(with_the_time_service(argv, Some(&read), &[], "kvm").0);
     let unread = read.replace("kvm agreeing 1000 2000", "kvm unreached - - no device");
-    let (passed, said) = with_the_time_service(argv, Some(&unread), &[], "", "kvm");
+    let (passed, said) = with_the_time_service(argv, Some(&unread), &[], "kvm");
     assert!(!passed);
     assert_eq!(said, format!("reads no clock of the hypervisor:\n{unread}"));
     // On another hypervisor there is no clock of it to read, and it says
     // so, not that one is read.
     assert_eq!(
-        with_the_time_service(argv, Some(SYNCHRONISED), &[], "", "vmware"),
+        with_the_time_service(argv, Some(SYNCHRONISED), &[], "vmware"),
         (
             true,
             "no hypervisor clock here: the machine runs on no KVM\n".to_owned()
@@ -822,22 +834,14 @@ fn the_time_service_asks_its_router_first_and_is_answered_by_it() {
         Some(7),
         "the project's entry of the router"
     );
-    let Check::CommandSucceeds { argv } = &reached.check else {
-        panic!("a script");
-    };
-    assert_eq!(argv[3], "gw.home.arpa", "the router's name, $0");
-    let answering = format!("{SYNCHRONISED}source gw.home.arpa gw.home.arpa unsynchronised - -\n");
-    assert!(with_the_time_service(argv, Some(&answering), &[], "", "none").0);
-    let silent = answering.replace("unsynchronised - -", "unreached - - no answer");
-    let (passed, said) = with_the_time_service(argv, Some(&silent), &[], "", "none");
-    assert!(!passed);
-    assert_eq!(said, silent);
-    // Another router's line is not its, nor one whose name differs where
-    // a pattern's dot would match anything.
-    for other in ["source gw2.home.arpa", "source gwXhome.arpa"] {
-        let other = answering.replace("source gw.home.arpa", other);
-        assert!(!with_the_time_service(argv, Some(&other), &[], "", "none").0);
-    }
+    // The router by its name, compared whole by the daemon in the
+    // record's own reading: its tests say which states answer.
+    assert_eq!(
+        reached.check,
+        Check::TimeSourceAnswers {
+            name: "gw.home.arpa".to_owned(),
+        }
+    );
     let Breaker::Commands { breaks, mends } = &reached.breaker else {
         panic!("commands");
     };
@@ -870,20 +874,13 @@ fn the_server_holds_no_capability_at_all() {
         .find(|claim| claim.id == "time:server_unprivileged")
         .expect("claimed");
     assert_eq!(claim.level, Level::Three);
-    let Check::CommandSucceeds { argv } = &claim.check else {
-        panic!("a script");
-    };
-    assert!(
-        argv[2].contains("systemctl show -P MainPID atomos-time-serve.service"),
-        "{}",
-        argv[2]
+    assert_eq!(
+        claim.check,
+        Check::UnitCapabilities {
+            unit: "atomos-time-serve.service".to_owned(),
+            held: 0,
+        }
     );
-    let run = |process: &str| with_the_time_service(argv, None, &[], process, "none");
-    assert!(run(&capability_sets("0000000000000000")).0);
-    let (passed, said) = run(&capability_sets("0000000000000000")
-        .replace("CapPrm:\t0000000000000000", "CapPrm:\t0000000000000400"));
-    assert!(!passed);
-    assert_eq!(said, "CapPrm:\t0000000000000400\n");
     // Broken by a drop-in that gives it CAP_NET_RAW in its bounding set,
     // its sockets and itself started again over it.
     let Breaker::Commands { breaks, mends } = &claim.breaker else {
@@ -935,10 +932,12 @@ fn a_router_that_serves_time_asks_the_router_of_its_own_way_out_first() {
         Some(9),
         "the project's entry of the router"
     );
-    let Check::CommandSucceeds { argv } = &reached.check else {
-        panic!("a script");
-    };
-    assert_eq!(argv[3], "up.home.arpa", "the router's name, $0");
+    assert_eq!(
+        reached.check,
+        Check::TimeSourceAnswers {
+            name: "up.home.arpa".to_owned(),
+        }
+    );
     // A network the router is on that no machine of the project runs, or
     // whose runner names no clock, asks nothing first.
     config.networks[0].named_by.as_mut().expect("named").clock = None;

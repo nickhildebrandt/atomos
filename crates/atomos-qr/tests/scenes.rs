@@ -604,10 +604,11 @@ proptest! {
 }
 
 proptest! {
-    // Each case draws and reads a frame of up to 1.4 million pixels, four
-    // times where a symbol does not read: 256 cases take three minutes
-    // unoptimised, 64 about 45 seconds.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "each case draws and reads a frame of up to 1.4 million pixels, four times where a \
+         symbol does not read: 256 cases take three minutes unoptimised, 64 about 45 seconds"
+    ))]
 
     /// Verifies: REQ-QR-4. Technique: property. Oracle: specification (a
     /// symbol's modules are its own). Turned by any angle a symbol is not

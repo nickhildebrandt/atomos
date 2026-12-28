@@ -165,13 +165,23 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
     Some(match kind {
         // A logged line is what such a test claims, so a failure points at
         // the unit that never logged it.
-        Kind::Command(argv) => (
-            "tests.command",
-            at(argv),
-            Level::Three,
-            command(&argv.value, test.timeout_seconds(), not),
-            Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
-        ),
+        // A suite's claim is its report's: what failed is a case of it.
+        Kind::Command(argv) => match &test.report {
+            Some(report) => (
+                "tests.report",
+                at(report),
+                Level::Three,
+                reported(&argv.value, &report.value, test.timeout_seconds()),
+                Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
+            ),
+            None => (
+                "tests.command",
+                at(argv),
+                Level::Three,
+                command(&argv.value, test.timeout_seconds(), not),
+                Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
+            ),
+        },
         Kind::File(file, contains) => {
             let contains = contains.map(|needle| needle.value.as_str());
             (
@@ -894,23 +904,13 @@ fn running(name: &str, not: bool) -> Check {
     succeeds(&["sh", "-c", &script, name])
 }
 
-/// A kernel setting holding `value`, or not.
+/// A kernel setting holding `value`, or not: the setting as the operator
+/// names it, as `sysctl.d(5)` spells a name, read by the test daemon itself.
 fn set_to(key: &str, value: Option<&str>, not: bool) -> Check {
-    let path = format!("/proc/sys/{}", key.replace('.', "/"));
-    let value = value.unwrap_or_default().to_owned();
-    if not {
-        succeeds(&[
-            "sh",
-            "-c",
-            "test \"$(cat \"$0\")\" != \"$1\"",
-            &path,
-            &value,
-        ])
-    } else {
-        Check::FileEquals {
-            path,
-            content: value,
-        }
+    Check::KernelSetting {
+        name: key.to_owned(),
+        value: value.unwrap_or_default().to_owned(),
+        held: !not,
     }
 }
 
@@ -932,6 +932,19 @@ fn command(argv: &[String], seconds: u32, not: bool) -> Check {
     ]);
     turned.extend(run);
     Check::CommandSucceeds { argv: turned }
+}
+
+/// A command that runs a person's suite and the report it writes, `report`
+/// (decision 0277 §5): run under `timeout` as every command is, and its
+/// report read by the test daemon once it has ended -- each case a result of
+/// its own, `tests:<name>/<case>`.
+fn reported(argv: &[String], report: &str, seconds: u32) -> Check {
+    let mut run = vec!["timeout".to_owned(), seconds.to_string()];
+    run.extend(argv.iter().cloned());
+    Check::CommandReports {
+        argv: run,
+        report: report.to_owned(),
+    }
 }
 
 /// A script of `sh`'s, its arguments `$0` on, holding where it ends with 0

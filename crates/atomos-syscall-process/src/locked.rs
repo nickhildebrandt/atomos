@@ -17,10 +17,22 @@
 //! among them, which takes the advisory snapshot's lock and links no
 //! atomos-syscall (decision 0200) -- beside the process calls, though these
 //! are the standard library's.
+//!
+//! A lock another holds is waited for by the kernel, never looked for again
+//! after a pause (CONTRIBUTING.md §5d rule 44): [`Locked::exclusive`] for as
+//! long as it takes, [`Locked::exclusive_by`] until a deadline -- a blocking
+//! `flock(2)`, made here, that a timer of the waiting thread's own ends with
+//! `EINTR` at the deadline, as `flock --timeout` of util-linux ends its own;
+//! the standard library's `File::lock` promises no such end.
 
 use std::fs::{File, OpenOptions, TryLockError};
+use std::os::fd::AsFd as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
+use std::time::{Duration, Instant};
+
+use crate::Errno;
+use crate::raw::process::{thread_mask, timer_delete};
 
 /// The file at `path` opened to read and write, to be locked, never through
 /// a symbolic link: `O_NOFOLLOW`, so that a link put at `path` -- before
@@ -95,6 +107,35 @@ impl Locked {
         file.lock_shared().map(|()| Self(file))
     }
 
+    /// `file` locked for this holder alone, waited for until `deadline`:
+    /// the kernel's own wait, a blocking `flock(2)`, which takes a free
+    /// lock at once and a held one the moment its holder lets it go --
+    /// never a look again after a pause -- and which a timer of this
+    /// thread's ends at the deadline, as the module says. A signal of another kind
+    /// ends no wait early; a free lock is taken whatever the deadline.
+    ///
+    /// # Errors
+    ///
+    /// [`Untaken::Held`] with the file where another held it past
+    /// `deadline`, [`Untaken::Failed`] where the kernel refused the lock or
+    /// the timer.
+    pub fn exclusive_by(file: File, deadline: Instant) -> Result<Self, Untaken> {
+        let alarm = Alarm::at(deadline).map_err(|errno| Untaken::Failed(errno.into()))?;
+        // Asked again where a signal of another kind ended the wait early.
+        let taken = loop {
+            match crate::raw::file::flock(file.as_fd(), libc::LOCK_EX) {
+                Err(Errno::INTR) if Instant::now() < deadline => {}
+                answered => break answered,
+            }
+        };
+        drop(alarm);
+        match taken {
+            Ok(()) => Ok(Self(file)),
+            Err(Errno::INTR) => Err(Untaken::Held(file)),
+            Err(errno) => Err(Untaken::Failed(errno.into())),
+        }
+    }
+
     /// `file` locked for this holder alone, where nobody holds it now.
     ///
     /// # Errors
@@ -135,6 +176,73 @@ impl Locked {
     }
 }
 
+/// The signal that ends a wait for a lock at its deadline: `SIGALRM`, the
+/// timer's signal by convention (util-linux's `flock --timeout` ends its
+/// wait by it too). Caught, once the first bounded wait of the process
+/// began, by a handler that does nothing and asks no call made again; sent
+/// only by the timers below, each to its own thread.
+const ALARM: i32 = libc::SIGALRM;
+
+/// How often the timer of an [`Alarm`] expires again once its deadline has
+/// passed: a wait the first expiry came just before -- between the look
+/// at the clock and the kernel's wait -- is ended by the next, so that no
+/// wait outlives its deadline by more than this.
+const AGAIN: Duration = Duration::from_millis(1);
+
+/// A timer of the calling thread's own, armed to send it [`ALARM`] at a
+/// deadline and every [`AGAIN`] after, with that signal unblocked in this
+/// thread for as long as it lives: whatever call of this thread's waits
+/// then ends with `EINTR` at the deadline. Dropped, the timer is deleted
+/// and the thread's mask set back as it was.
+struct Alarm {
+    /// The timer's ID.
+    timer: libc::timer_t,
+    /// The thread's mask before.
+    mask: libc::sigset_t,
+}
+
+/// The handler of [`ALARM`], installed once for the process: one already
+/// there is replaced, so that no process notes or ends by its own
+/// `SIGALRM` -- none of atomos's does.
+static INTERRUPTING: std::sync::OnceLock<Result<(), Errno>> = std::sync::OnceLock::new();
+
+impl Alarm {
+    /// The alarm of this thread for `deadline`.
+    fn at(deadline: Instant) -> Result<Self, Errno> {
+        (*INTERRUPTING.get_or_init(|| crate::raw::process::interrupt_on(ALARM)))?;
+        let timer = crate::raw::process::thread_timer(libc::CLOCK_MONOTONIC, ALARM)?;
+        // A mask that cannot be changed takes the timer with it.
+        let mask =
+            thread_mask(libc::SIG_UNBLOCK, ALARM).inspect_err(|_| _ = timer_delete(timer))?;
+        let alarm = Self { timer, mask };
+        // A deadline already past is armed a moment from now: a timer
+        // armed with nought is disarmed.
+        let after = deadline
+            .saturating_duration_since(Instant::now())
+            .max(Duration::from_nanos(1));
+        crate::raw::process::timer_settime(alarm.timer, timespec(after), timespec(AGAIN))?;
+        Ok(alarm)
+    }
+}
+
+impl Drop for Alarm {
+    fn drop(&mut self) {
+        // The timer goes first, so that it sends nothing more; a signal it
+        // sent before is delivered when the mask is set back, or stays
+        // pending where it blocked it, and its handler does nothing.
+        let _ = crate::raw::process::timer_delete(self.timer);
+        let _ = crate::raw::process::set_thread_mask(&self.mask);
+    }
+}
+
+/// `duration` as the C library's `timespec`.
+fn timespec(duration: Duration) -> libc::timespec {
+    libc::timespec {
+        tv_sec: libc::time_t::try_from(duration.as_secs()).unwrap_or(libc::time_t::MAX),
+        tv_nsec: libc::c_long::from(duration.subsec_nanos().cast_signed()),
+    }
+}
+
 impl From<Untaken> for std::io::Error {
     /// The error a caller that cannot wait says: [`Untaken::Held`] as
     /// `EWOULDBLOCK`, as `flock(2)` with `LOCK_NB` says it, and what the
@@ -162,8 +270,42 @@ impl Drop for Locked {
 #[cfg(test)]
 mod tests {
     use std::fs::{File, TryLockError};
+    use std::time::{Duration, Instant};
 
     use super::{Locked, Untaken, opened};
+
+    /// Fault injection, oracle `flock(2)`: a file opened as a path alone
+    /// (`O_PATH`), which no lock is taken on, is refused `EBADF` at once,
+    /// long before its deadline.
+    #[test]
+    fn a_file_no_lock_is_taken_on_is_refused_at_once() {
+        use std::os::unix::fs::OpenOptionsExt as _;
+
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("lock");
+        File::create(&path).expect("made");
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_PATH)
+            .open(&path)
+            .expect("opened as a path");
+        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        let Err(Untaken::Failed(error)) = Locked::exclusive_by(file, Instant::now() + bound) else {
+            panic!("refused");
+        };
+        assert_eq!(error.raw_os_error(), Some(libc::EBADF));
+    }
+
+    /// Fault injection, oracle `pthread_sigmask(3)`: a way of changing a
+    /// thread's mask that is none is refused `EINVAL`, as the C library
+    /// answers it.
+    #[test]
+    fn a_mask_changed_no_known_way_is_refused() {
+        assert_eq!(
+            crate::raw::process::thread_mask(-1, libc::SIGALRM).err(),
+            Some(crate::Errno::INVAL)
+        );
+    }
 
     /// A link at the path is refused by the open, whether it points at a
     /// file or at nothing, and nothing is made where it points; a file that
@@ -224,7 +366,9 @@ mod tests {
         drop(held);
         let next = Locked::try_exclusive(next).expect("let go, a copy carried or not");
         drop(carrying.stdin.take());
-        let ended = carrying.wait().expect("cat ends");
+        let ended =
+            atomos_testkit::run::reaped(&mut carrying, atomos_testkit::timeout::Timeout::Answer)
+                .expect("cat ends");
         assert!(ended.success(), "{ended}");
         assert!(
             matches!(Locked::try_shared(opened()), Err(Untaken::Held(_))),
@@ -232,6 +376,150 @@ mod tests {
         );
         drop(next);
         Locked::try_exclusive(opened()).expect("let go again");
+    }
+
+    /// Whether `SIGALRM` is blocked in the calling thread, as the kernel
+    /// says it: `/proc/thread-self/status`'s `SigBlk`, the mask in
+    /// hexadecimal, signal `n` its bit `n - 1`.
+    fn alarm_blocked() -> bool {
+        let status = std::fs::read_to_string("/proc/thread-self/status").expect("the status");
+        let mask = status
+            .lines()
+            .find_map(|line| line.strip_prefix("SigBlk:"))
+            .map(|mask| u64::from_str_radix(mask.trim(), 16).expect("a mask"))
+            .expect("SigBlk said");
+        mask & (1 << (libc::SIGALRM - 1)) != 0
+    }
+
+    /// Boundary values of the deadline, oracle `flock(2)`: a lock held past
+    /// the deadline is said held at it, not before, the file handed back;
+    /// a deadline already past is said at once; and the thread's mask is
+    /// left as it was.
+    #[test]
+    fn a_lock_held_past_the_deadline_is_said_held_at_it() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("lock");
+        let opened = || File::create(&path).expect("the lock's file");
+        let held = Locked::exclusive(opened()).expect("free");
+        let blocked = alarm_blocked();
+        let short = Duration::from_millis(50);
+        let began = Instant::now();
+        let Err(Untaken::Held(again)) = Locked::exclusive_by(opened(), began + short) else {
+            panic!("held past the deadline");
+        };
+        assert!(began.elapsed() >= short, "{:?}", began.elapsed());
+        assert_eq!(alarm_blocked(), blocked, "the mask as it was");
+        let Err(Untaken::Held(again)) = Locked::exclusive_by(again, Instant::now()) else {
+            panic!("a deadline past, said at once");
+        };
+        drop(held);
+        Locked::exclusive_by(again, Instant::now()).expect("free, taken at once");
+    }
+
+    /// The lock at `path` held by another process -- `flock(1)` running
+    /// `cat`, which holds it until its input ends -- waited for by a thread
+    /// of this one with `SIGALRM` blocked, until `bound`, and let go only
+    /// once the kernel says that thread waits in `flock(2)`: what the
+    /// waiter answered, the time from the letting go to the lock taken, and
+    /// whether `SIGALRM` stayed blocked in the waiter.
+    fn taken_from_another_process(
+        path: &std::path::Path,
+        bound: Duration,
+    ) -> (Result<(), String>, Duration, bool) {
+        use std::io::{BufRead as _, Write as _};
+
+        use atomos_testkit::blocked::{Call, blocked_in, this_thread};
+
+        let mut holder = atomos_testkit::run::command("/usr/bin/flock")
+            .arg("--exclusive")
+            .arg(path)
+            .arg("/usr/bin/cat")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("flock(1) runs");
+        let mut input = holder.stdin.take().expect("its input");
+        input.write_all(b"held\n").expect("written");
+        let mut said = String::new();
+        std::io::BufReader::new(holder.stdout.take().expect("its output"))
+            .read_line(&mut said)
+            .expect("read");
+        assert_eq!(said, "held\n", "cat runs, so flock(1) holds the lock");
+        let waiting_for = File::open(path).expect("the lock's file");
+        let (named, name) = std::sync::mpsc::channel();
+        let waiter = std::thread::spawn(move || {
+            crate::raw::process::thread_mask(libc::SIG_BLOCK, libc::SIGALRM)
+                .expect("SIGALRM blocked");
+            named.send(this_thread()).expect("the test listens");
+            let taken = Locked::exclusive_by(waiting_for, Instant::now() + bound);
+            (
+                taken.map(drop).map_err(|refused| format!("{refused:?}")),
+                Instant::now(),
+                alarm_blocked(),
+            )
+        });
+        let thread = name.recv().expect("named");
+        assert!(
+            blocked_in(&thread, Call::Flock, bound),
+            "the waiter waits in flock(2), not in a pause of its own"
+        );
+        let let_go = Instant::now();
+        drop(input);
+        let (taken, at, still_blocked) = waiter.join().expect("the waiter ended");
+        assert!(
+            atomos_testkit::run::reaped(&mut holder, atomos_testkit::timeout::Timeout::Answer)
+                .expect("its status")
+                .success()
+        );
+        (taken, at.saturating_duration_since(let_go), still_blocked)
+    }
+
+    /// State transition, oracle `flock(2)` and `proc_pid_syscall(5)`: a
+    /// lock another process holds is taken by a waiter blocked in
+    /// `flock(2)` the moment its holder lets it go -- woken by the kernel,
+    /// long before its bound -- in a thread that had `SIGALRM` blocked,
+    /// and that keeps it blocked after.
+    #[test]
+    fn a_lock_is_taken_the_moment_its_holder_lets_it_go() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("lock");
+        File::create(&path).expect("the lock's file");
+        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        let (taken, took, still_blocked) = taken_from_another_process(&path, bound);
+        assert_eq!(taken, Ok(()));
+        assert!(took < bound, "woken by the letting go, not the bound");
+        assert!(still_blocked, "the mask set back as it was");
+        Locked::try_exclusive(File::open(&path).expect("the lock's file"))
+            .expect("let go by the waiter, which ended");
+    }
+
+    /// The time from a lock's letting go by another process to its taking
+    /// by a waiter blocked in `flock(2)`, over 300 rounds, said as its
+    /// quantiles.
+    #[test]
+    #[ignore = "a measurement: run it with --ignored when the latency of a lock waited for until a deadline is in question, 300 rounds; --nocapture shows its quantiles"]
+    fn the_time_from_a_lock_let_go_to_its_taking_over_300_rounds() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("lock");
+        File::create(&path).expect("the lock's file");
+        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        let mut took: Vec<Duration> = (0..300)
+            .map(|_| {
+                let (taken, took, _) = taken_from_another_process(&path, bound);
+                assert_eq!(taken, Ok(()));
+                took
+            })
+            .collect();
+        took.sort_unstable();
+        let at = |share: usize| took[(took.len() - 1) * share / 100];
+        eprintln!(
+            "the lock taken after its letting go, 300 rounds: median {:?}, 90 % {:?}, 99 % {:?}, most {:?}",
+            at(50),
+            at(90),
+            at(99),
+            at(100)
+        );
+        assert!(at(100) < bound);
     }
 
     #[test]

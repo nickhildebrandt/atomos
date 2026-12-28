@@ -22,30 +22,36 @@ use atomos_wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, Make, New, Resource, Taken,
 };
 
-use crate::compositor::{IMPLEMENTATION, Role, give_role, with_inner};
+use crate::compositor::{Role, give_role, with_inner};
 use crate::geometry::{Point, Rectangle, Size};
 use crate::locking::locked;
 use crate::serial::Serial;
 use crate::xdg::wm_base::forget;
 use crate::xdg::{
     Kind, PopupConfigure, PopupData, PopupState, PopupSurface, Positioner, PositionerData,
-    RoleState, ToplevelData, ToplevelState, ToplevelSurface, XdgShellHandler, XdgShellState,
-    offered,
+    RoleInner, RoleState, ToplevelData, ToplevelState, ToplevelSurface, XdgShellHandler,
+    XdgShellState, offered,
 };
 
-/// What an `xdg_surface` carries: its surface, and its role state once the
-/// global made it.
+/// What an `xdg_surface` carries: its surface, and the state of its role,
+/// made with it.
 #[derive(Debug)]
 pub struct XdgSurfaceData {
-    pub(crate) role: Arc<Mutex<Option<Arc<RoleState>>>>,
+    /// The role's state, shared with the surface's [`RoleState`]: made
+    /// before the object, which the role state then names.
+    pub(crate) state: Arc<Mutex<RoleInner>>,
     pub(crate) surface: WlSurface,
     /// The shell object it was made by, which forgets it when it goes.
     pub(crate) wm_base: XdgWmBase,
 }
 
 impl XdgSurfaceData {
-    fn role(&self) -> Option<Arc<RoleState>> {
-        locked(&self.role).clone()
+    /// The role state of `xdg_surface`, the object this data is of.
+    fn role(&self, xdg_surface: &XdgSurface) -> Arc<RoleState> {
+        Arc::new(RoleState {
+            xdg_surface: xdg_surface.clone(),
+            inner: self.state.clone(),
+        })
     }
 }
 
@@ -62,11 +68,8 @@ where
         _handle: &DisplayHandle,
         _data_init: &mut DataInit<'_, D>,
     ) {
-        // The slot is filled as the object is made, before a request of it
-        // is read: there is no case without it to handle.
-        let _role = data
-            .role()
-            .inspect(|role| requested(xdg_surface, &request, data, role));
+        let role = data.role(xdg_surface);
+        requested(xdg_surface, &request, data, &role);
     }
 
     fn destroyed(
@@ -79,13 +82,6 @@ where
         // The surface keeps its role; its xdg-shell state goes with this
         // object, and a new xdg_surface may begin it again.
         with_inner(&data.surface, |inner| inner.xdg = None);
-        // The role state names this object, whose slot holds the role
-        // state: emptied, the two no longer hold each other, and go -- with
-        // the surface, the shell object and the window's state they hold --
-        // once the compositor's handles of the window are gone. Left full,
-        // every window a client ever made stayed in memory after it
-        // (atomos_testkit::retained found it, 2026-12-24).
-        locked(&data.role).take();
     }
 }
 
@@ -105,19 +101,7 @@ where
         _handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
     ) -> Taken {
-        // The slot is filled as the object is made, before a request of it
-        // is read, and emptied only as it goes: a request read with it empty
-        // is the compositor's fault.
-        let Some(role) = data.role() else {
-            return match making {
-                xdg_surface::Making::GetToplevel { id } => {
-                    data_init.refuse_on_display(id, IMPLEMENTATION, NO_ROLE_STATE)
-                }
-                xdg_surface::Making::GetPopup { id, .. } => {
-                    data_init.refuse_on_display(id, IMPLEMENTATION, NO_ROLE_STATE)
-                }
-            };
-        };
+        let role = data.role(xdg_surface);
         match making {
             xdg_surface::Making::GetToplevel { id } => {
                 get_toplevel(state, xdg_surface, data, role, id, data_init)
@@ -137,10 +121,6 @@ where
         }
     }
 }
-
-/// Why a role object is refused where the `xdg_surface`'s role state is
-/// gone, which no client can bring about.
-const NO_ROLE_STATE: &str = "the xdg_surface has no role state";
 
 /// Why a second role object of one `xdg_surface` is refused.
 const ALREADY_CONSTRUCTED: &str = "the xdg_surface already has a role object";
@@ -314,11 +294,7 @@ where
         }
         // A parent is a window or a popup: an xdg_surface with no role
         // object yet is neither (xdg_wm_base.invalid_popup_parent).
-        Some(parent)
-            if parent
-                .role()
-                .is_none_or(|role| matches!(locked(&role.inner).kind, Kind::Undecided)) =>
-        {
+        Some(parent) if matches!(locked(&parent.state).kind, Kind::Undecided) => {
             return data_init.refuse_on(
                 id,
                 &wm_base.id(),

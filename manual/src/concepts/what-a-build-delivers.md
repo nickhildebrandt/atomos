@@ -163,7 +163,9 @@ hold them before its builds start, as a CI pipeline builds them once before
 its tests build their images in parallel.
 
 It runs the plan's steps from the first to the last one that builds from
-source, as a build runs them. For each recipe it says whether it was **in
+source, as a build runs them -- each a step on its route, run or taken from
+the cache, and so in [its timeline](how-atomos-speaks.md#the-timeline). For
+each recipe it says whether it was **in
 the cache** or **built, and kept in the cache**, with the beginning of its
 key. A configuration none of whose steps builds from source -- a virtual
 machine's with no pool and no ingress program, whose kernel lays no

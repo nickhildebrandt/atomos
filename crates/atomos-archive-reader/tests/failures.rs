@@ -11,7 +11,6 @@ mod common;
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use atomos_archive::{tar, zip};
@@ -46,8 +45,7 @@ const TAR: Format = Format {
 
 /// Sets the permission bits of `path`.
 fn chmod(path: &Path, mode: u32) {
-    fs::set_permissions(path, fs::Permissions::from_mode(mode))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(path, mode).unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// An archive of `format` at `root/<name>` holding `nodes`, laid out under

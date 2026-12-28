@@ -303,8 +303,10 @@ fn tests_run_at_once_on_the_threads_asked() {
                 let mut count = count.lock().unwrap_or_else(PoisonError::into_inner);
                 *count += 1;
                 arrived.notify_all();
-                let (count, waited) = arrived
-                    .wait_timeout_while(count, Timeout::Answer.duration(), |count| *count < 2)
+                let (count, waited) =
+                    atomos_testkit::waited::notified(arrived, count, Timeout::Answer, |count| {
+                        *count < 2
+                    })
                     .unwrap_or_else(PoisonError::into_inner);
                 if waited.timed_out() {
                     Err(Failed::from(format!("{} of 2 tests met", *count)))
