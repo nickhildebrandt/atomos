@@ -64,31 +64,44 @@ pub(crate) struct Before {
 pub(crate) type Runner = fn(&[&str], Duration) -> Result<(bool, String), String>;
 
 /// The groups of an attack's units under `root` that still hold a process,
-/// by name, in order: each a slice's child or its child's -- the depths the
-/// prelude's `killed` kills at -- whose `cgroup.events` says it is
-/// `populated 1` (the kernel's cgroup-v2.rst). A group gone -- before its
-/// events were opened or while they were read -- or one its processes have
-/// all left, is none of them; one whose events could not be
+/// by name, in order ([`attack_groups`]) -- each one whose `cgroup.events`
+/// says it is `populated 1` (the kernel's cgroup-v2.rst). A group gone --
+/// before its events were opened or while they were read -- or one its
+/// processes have all left, is none of them; one whose events could not be
 /// read is said as it is, never taken to be empty.
 pub(crate) fn outlived_in(root: &std::path::Path) -> Result<Vec<String>, String> {
-    outlived_listed(root, &|at| {
-        let mut found = Vec::new();
-        for entry in std::fs::read_dir(at)? {
-            let entry = entry?;
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                found.push(entry.path());
-            }
-        }
-        Ok(found)
-    })
+    outlived_listed(root, &on_disk)
 }
 
-/// [`outlived_in`], each group's child groups listed by `list`: the file
-/// system's, or a test's that finds a slice gone while it is read.
-fn outlived_listed(
+/// The groups of an attack's units under `root`, by path, in order: each a
+/// slice's child or its child's -- the depths the prelude's `killed` kills
+/// at -- named as the prelude's `attack` names its units, wherever they
+/// are: in the workload's slice, or in a slice a breaker placed them in.
+pub(crate) fn attack_groups(root: &std::path::Path) -> Result<Vec<std::path::PathBuf>, String> {
+    attack_groups_listed(root, &on_disk)
+}
+
+/// The child groups of a group, as the file system lists them.
+fn on_disk(at: &std::path::Path) -> Result<Vec<std::path::PathBuf>, std::io::Error> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(at)? {
+        let entry = entry?;
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            found.push(entry.path());
+        }
+    }
+    Ok(found)
+}
+
+/// A group's child groups, by `list`: the file system's, or a test's that
+/// finds a slice gone while it is read.
+type Lister<'a> = dyn Fn(&std::path::Path) -> Result<Vec<std::path::PathBuf>, std::io::Error> + 'a;
+
+/// [`attack_groups`], each group's child groups listed by `list`.
+fn attack_groups_listed(
     root: &std::path::Path,
-    list: &dyn Fn(&std::path::Path) -> Result<Vec<std::path::PathBuf>, std::io::Error>,
-) -> Result<Vec<String>, String> {
+    list: &Lister<'_>,
+) -> Result<Vec<std::path::PathBuf>, String> {
     // A group gone while it is read -- a slice systemd removed meanwhile --
     // has no child.
     let children = |at: &std::path::Path| -> Result<Vec<std::path::PathBuf>, String> {
@@ -101,30 +114,39 @@ fn outlived_listed(
             Err(why) => Err(format!("{}: {why}", at.display())),
         }
     };
-    let mut outlived = Vec::new();
+    let mut found = Vec::new();
     for slice in children(root)? {
         let mut groups = children(&slice)?;
         for group in groups.clone() {
             groups.extend(children(&group)?);
         }
-        for group in groups {
-            let name = group
+        let (begins, ends) = ATTACK_UNIT;
+        found.extend(groups.into_iter().filter(|group| {
+            group
                 .file_name()
                 .and_then(|name| name.to_str())
-                .unwrap_or_default();
-            let (begins, ends) = ATTACK_UNIT;
-            if !(name.starts_with(begins) && name.ends_with(ends)) {
-                continue;
+                .is_some_and(|name| name.starts_with(begins) && name.ends_with(ends))
+        }));
+    }
+    Ok(found)
+}
+
+/// [`outlived_in`], each group's child groups listed by `list`.
+fn outlived_listed(root: &std::path::Path, list: &Lister<'_>) -> Result<Vec<String>, String> {
+    let mut outlived = Vec::new();
+    for group in attack_groups_listed(root, list)? {
+        let name = group
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default();
+        let events = group.join("cgroup.events");
+        match std::fs::read_to_string(&events) {
+            Ok(said) if said.lines().any(|line| line == "populated 1") => {
+                outlived.push(name.to_owned());
             }
-            let events = group.join("cgroup.events");
-            match std::fs::read_to_string(&events) {
-                Ok(said) if said.lines().any(|line| line == "populated 1") => {
-                    outlived.push(name.to_owned());
-                }
-                Ok(_) => {}
-                Err(why) if gone(&why) => {}
-                Err(why) => return Err(format!("{}: {why}", events.display())),
-            }
+            Ok(_) => {}
+            Err(why) if gone(&why) => {}
+            Err(why) => return Err(format!("{}: {why}", events.display())),
         }
     }
     Ok(outlived)
@@ -141,7 +163,7 @@ fn gone(why: &std::io::Error) -> bool {
 
 /// The machine's own: the program run once ([`answer::ran_once`]).
 fn on_the_machine(argv: &[&str], patience: Duration) -> Result<(bool, String), String> {
-    answer::ran_once(argv, patience).map(|ran| {
+    answer::ran_once(argv, patience, &mut crate::answer::unwatched).map(|ran| {
         if ran.worked {
             (true, ran.printed)
         } else {

@@ -71,6 +71,33 @@ pub(crate) const THE_FLAGSHIP_BREAKS: &str = "layers:";
 /// well, the catalogue took it past its quarter of an hour (2026-12-21).
 pub(crate) const THE_FLAGSHIP_ATTACKS: &str = "exhaustion:";
 
+/// That each attack the test daemon watches failed while broken by the
+/// proof its watch saw, and not by its judge's window (REQ-BOOT-222): the
+/// attacker placed outside the workload's slice, or the workload holding
+/// more tasks than its configuration bounds it to -- as the consoles of the
+/// run in the workspace `at` say each claim broken.
+pub(crate) fn the_attackers_past_their_bounds_ended_their_claims(at: &Path) {
+    let lines = atomos_testkit::evidence::console_lines(at);
+    let outside = "the attacker ran outside the workload's slice";
+    for (claim, proof) in [
+        ("fork_bomb", outside),
+        ("memory_bomb", outside),
+        ("memory_files", outside),
+        ("thread_bomb", "the workload held "),
+    ] {
+        let told = format!("TESTD broken failed exhaustion:{claim} [");
+        let why: Vec<&str> = lines
+            .iter()
+            .filter_map(|line| line.split_once(&told)?.1.split_once('\t'))
+            .map(|(_, why)| why)
+            .collect();
+        assert!(
+            !why.is_empty() && why.iter().all(|why| why.starts_with(proof)),
+            "exhaustion:{claim} was not ended by its proof ({proof}): {why:?}"
+        );
+    }
+}
+
 /// How many machines told `claim` as held when it was first answered --
 /// the line that says how many of all it was, after the note that says
 /// they are said as they are answered -- and not as it was asked again
