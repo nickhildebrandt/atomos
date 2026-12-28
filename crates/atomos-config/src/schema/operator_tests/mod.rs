@@ -747,11 +747,11 @@ impl Described for Test {
                     registry::Kind::Fact,
                     Absence::Nothing(
                         "none: the request carries no content; beside `http` with a method whose \
-                            request carries one, a file on the build machine relative to the file \
+                            request carries one, a file on the build host relative to the file \
                             that names it, read by `atomos test` and never put into the image",
                     ),
                     "The file a page's request carries as its content: a path on the build \
-                        machine, relative to the file that names it, or absolute. Read by `atomos \
+                        host, relative to the file that names it, or absolute. Read by `atomos \
                         test` when it tests the machine and handed to the prober alone, never put \
                         into the image (Q-146).",
                 ),
@@ -933,7 +933,7 @@ impl Described for Test {
 pub struct TestFile {
     /// A file of the project, by its path from the file that names it --
     /// the machine's, or the project's for a test the project writes --
-    /// never one of the build machine (D-20261224-1424-2).
+    /// never one of the build host (D-20261224-1424-2).
     pub from: Spanned<String>,
 
     /// Absolute path on the machine it is placed at.
@@ -975,7 +975,7 @@ impl Described for TestFile {
                     "from",
                     registry::Kind::Fact,
                     Absence::Refused("the file the test places; nothing else says it"),
-                    "Source path on the build machine, relative to the file that names it: the \
+                    "Source path on the build host, relative to the file that names it: the \
                         machine's, or the project's for a test the project writes.",
                 ),
                 Field::of(
@@ -1914,7 +1914,7 @@ const LONGEST_METHOD: usize = 32;
 /// What a page's request is and what its answer is held to beside its
 /// status: a method of RFC 9110's grammar, in capitals as every registered
 /// one is; a body only with a method whose request carries content, and
-/// only as a path on the build machine; a JSONPath query RFC 9535 reads,
+/// only as a path on the build host; a JSONPath query RFC 9535 reads,
 /// never beside `contains` -- one text is never read two ways
 /// (rules.md): `contains` is the page's, and a part of a node's text is
 /// RFC 9535's own `search()` -- and nothing of an answer's content where

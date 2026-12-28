@@ -583,7 +583,7 @@ impl std::fmt::Display for Cause {
                 write!(
                     formatter,
                     "{path} is 0: {means}, and the sandbox is one. It is a setting of the build \
-                     machine's kernel (sysctl)"
+                     host's kernel (sysctl)"
                 )
             }
             Self::Container => formatter.write_str(
@@ -625,7 +625,7 @@ impl std::fmt::Display for Cause {
             } => write!(
                 formatter,
                 "tmpfs keeps `user.` attributes from Linux 6.6 on, and this kernel is \
-                 {major}.{minor}: the build machine needs Linux 6.6 or newer (Q-308)"
+                 {major}.{minor}: the build host needs Linux 6.6 or newer (Q-308)"
             ),
             Self::ZfsOverlay {
                 zfs: (major, minor),

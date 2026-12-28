@@ -349,7 +349,7 @@ impl Project {
                     ),
                     format!("{:?}, a class", written.value),
                     "a link's end is one machine, with one key and one address: a class's \
-                     devices are any number",
+                     machines are any number",
                 ));
             }
             if entry.instances.value == Instances::Pair {
@@ -590,7 +590,7 @@ pub(super) fn linked(
                     "{} and {}, each on an address its provider hands it",
                     halves[1].peer.name, halves[0].peer.name
                 ),
-                "give one end a fixed address on its exposed network, or keep the domain \
+                "give one end a static address on its exposed network, or keep the domain \
                  pointing at it: the other dials it",
             ));
         }
@@ -751,8 +751,8 @@ mod tests {
     }
 
     /// Verifies: REQ-FIREWALL-210. Technique: equivalence classes of where
-    /// the other end is reached -- a fixed address, a name, nowhere.
-    /// Oracle: `reached`, which writes a fixed address as its host alone.
+    /// the other end is reached -- a static address, a name, nowhere.
+    /// Oracle: `reached`, which writes a static address as its host alone.
     #[test]
     fn a_peer_s_fixed_address_is_its_endpoint_s_host_and_a_name_is_none() {
         let peer = |endpoint: Option<&str>| LinkPeer {

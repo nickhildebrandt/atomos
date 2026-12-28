@@ -5,7 +5,7 @@
 //! the plan's own next step and nothing else, and halts at any deviation
 //! from the plan, which it names and never repairs.
 //!
-//! The driver -- `atomos publish` without a Management Server (decision
+//! The driver -- `atomos publish` where the project has no Management Plane (decision
 //! 0098), the executor of `atomos-migrate` with one (M16.7) -- asks
 //! [`Rollout::step`] what to do: see the next wave's machines, push the
 //! wave, wait, or nothing, as the rollout is halted or done. It says what

@@ -48,7 +48,7 @@ fn takes(topic: &str, option: &str) -> bool {
 pub struct Capture {
     /// The machine.
     pub remote: Remote,
-    /// The harness's program, built on a build machine.
+    /// The harness's program, built on a build host.
     pub program: PathBuf,
     /// The trend file, where not the machine's default.
     pub trend: Option<PathBuf>,

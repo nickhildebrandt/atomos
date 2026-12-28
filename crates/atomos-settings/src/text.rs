@@ -47,7 +47,7 @@ fn at<T>(spanned: &Spanned<T>) -> Position {
 #[serde(deny_unknown_fields)]
 struct File {
     /// What the machine is called, where the file names it: left out for a
-    /// class's device, never written empty.
+    /// class's machine, never written empty.
     #[serde(default, deserialize_with = "written")]
     hostname: Option<Spanned<String>>,
     /// Sockets bundled into one.
@@ -298,7 +298,7 @@ pub(crate) fn write(settings: &Settings) -> String {
         None => {
             let _ = writeln!(
                 out,
-                "# No name here: a device of a class, which its image names at boot by the\n\
+                "# No name here: a machine of a class, which its image names at boot by the\n\
                  # class's name and its machine ID."
             );
         }

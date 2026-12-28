@@ -14,7 +14,7 @@
 //! since every image is laid from Debian's packages (Q-375). A release file
 //! and a package are named by their paths below the root of Debian's
 //! archives, never by a host: which mirror serves them is the build
-//! machine's fact, and the same lock list is the same on every builder
+//! host's fact, and the same lock list is the same on every builder
 //! ([`crate::mirror`], decision 0357).
 //!
 //! - **A build takes it by default.** The archive is the state it names --
@@ -977,7 +977,7 @@ pub fn admitted(locking: Option<&Locking>) -> Option<Admitted> {
 /// the indexes and packages from: as an earlier build's record names it
 /// ([`crate::recorded::heard`]); as the lock list names it; or, where
 /// neither names one, as the archive is now -- asked of the build
-/// machine's `mirrors`.
+/// host's `mirrors`.
 ///
 /// The lock list's state is taken as a record's is ([`in_state`]): from the
 /// archive as it is now where that is still the same state -- its release
@@ -1074,7 +1074,7 @@ pub fn waits((recorded, locking): (Option<&Recorded>, Option<&Locking>), install
 /// takes its indexes and packages from: the one decision of both ways
 /// ([`heard`], [`crate::recorded::heard`]).
 ///
-/// The archive is asked as any build asks it, of the build machine's `mirrors`
+/// The archive is asked as any build asks it, of the build host's `mirrors`
 /// ([`upstream::ask_held`]), each release file held to be no older than
 /// `releases` names it, as `by` says: a mirror behind that state is passed
 /// over for Debian's network and named, as one that serves what its

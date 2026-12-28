@@ -101,7 +101,7 @@ fn way_out(config: &Config, network: &str) -> bool {
 /// A device whose pair the build makes is handed a file that says where it
 /// reaches this machine (Q-158): the instance's `domain`, which `dyndns` keeps
 /// pointing here -- where it is no name set aside for use inside a network,
-/// which nothing on the internet answers -- else the exposed network's fixed
+/// which nothing on the internet answers -- else the exposed network's static
 /// address. Where the file can say neither, there is no way in, and the build
 /// refuses rather than hand over a file that leads nowhere.
 fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<(), Error> {
@@ -147,7 +147,7 @@ fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<
         related,
         remedy: "make the instance's `domain` a public one, which `dyndns` keeps pointing here \
                  where the address changes -- not one set aside for inside, such as \
-                 `home.arpa` -- or give the exposed network a fixed address; or write the \
+                 `home.arpa` -- or give the exposed network a static address; or write the \
                  public key the device made, whose file is the device's own"
             .to_owned(),
     }

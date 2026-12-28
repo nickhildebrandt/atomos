@@ -657,6 +657,7 @@ dependencies = [
  "atomos-secret-patterns",
  "atomos-security-documents",
  "atomos-settings",
+ "atomos-terms",
  "atomos-test-world",
  "atomos-text-location",
  "atomos-time-interface",
@@ -1883,6 +1884,7 @@ dependencies = [
  "atomos-init",
  "atomos-json",
  "atomos-namespace",
+ "atomos-terms",
  "atomos-update-interface",
  "thiserror",
 ]
@@ -1948,6 +1950,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
+ "atomos-terms",
  "atomos-uefi-variables",
  "atomos-version",
  "thiserror",
@@ -3988,6 +3991,10 @@ name = "atomos-terminal-text"
 version = "0.1.0"
 
 [[package]]
+name = "atomos-terms"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-test-handed"
 version = "0.1.0"
 dependencies = [
@@ -4344,6 +4351,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-terms",
  "atomos-time-record",
  "atomos-tpm",
  "atomos-uefi-variables",

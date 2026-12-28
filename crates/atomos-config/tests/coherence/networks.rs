@@ -686,7 +686,7 @@ fn behind(home: &str, on_it: &str) -> (String, String) {
 
 #[test]
 fn a_fixed_address_on_a_way_out_nobody_tells_a_resolver_says_its_own() {
-    // Behind somebody else's router at a fixed address: no DHCP server and
+    // Behind somebody else's router at a static address: no DHCP server and
     // no provider of the project tells it a resolver, so it writes them.
     let home = "networks:\n  - name: home\n    internet: outbound\n";
     let fixed = "networks:\n  - network: home\n    address: 192.168.1.20/24\n    \
@@ -706,7 +706,7 @@ fn a_fixed_address_on_a_way_out_nobody_tells_a_resolver_says_its_own() {
         home,
         &format!("{fixed}dns:\n  upstream: [192.168.1.1, 9.9.9.9]\n  tls_name: none\n"),
     );
-    // A fixed address with no way out asks nothing beyond its network.
+    // A static address with no way out asks nothing beyond its network.
     accepts_on(
         "networks:\n  - name: storage\n    internet: none\n",
         "networks:\n  - network: storage\n    address: 10.0.0.2/24\n",
@@ -1126,7 +1126,7 @@ fn two_networks_a_machine_is_on_that_cover_one_address_are_refused() {
 /// no address with another network of the machine: neither the way out's subnet
 /// nor its router, which its lease's table would answer for. Inputs: a range
 /// apart, one inside the way out's range, one holding the way out's router
-/// beside a fixed address. Decided by: the ranges, by hand; the refusal names
+/// beside a static address. Decided by: the ranges, by hand; the refusal names
 /// both lines.
 #[test]
 fn a_side_network_s_range_stands_apart_from_every_other_network_of_the_machine() {
@@ -1165,7 +1165,7 @@ fn a_side_network_s_range_stands_apart_from_every_other_network_of_the_machine()
     );
     assert_eq!(refused.primary.field, "networks.range");
     assert_eq!(refused.related[0].field, "networks.range");
-    // Holding the way out's router, beside its fixed address: refused.
+    // Holding the way out's router, beside its static address: refused.
     let refused = expect_contradiction_on(
         &project("198.51.100.0/28", ""),
         "networks:\n  - network: wan\n    address: 198.51.100.20/24\n    gateway: \

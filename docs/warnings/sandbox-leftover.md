@@ -2,7 +2,7 @@
 
 **What a killed build left beside the sandbox could not be taken away.** ·
 Category: the run · Kind: [operational](README.md#four-kinds) -- about this
-build machine, not about the configuration, so never acknowledged.
+build host, not about the configuration, so never acknowledged.
 
 ## What it says
 
