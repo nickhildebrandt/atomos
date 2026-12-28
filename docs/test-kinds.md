@@ -367,3 +367,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-unit-file | yes | yes | yes | yes |
 | atomos-hexadecimal | yes | no -- a codec over bytes and text, held against the standard library's formatting and parsing by its unit, property and doc tests, and by the 94 crates that write and read hexadecimal through it | yes | yes |
 | atomos-selinux-policy | yes | yes | yes | yes |
+| atomos-web-model | yes | yes | yes | yes |
