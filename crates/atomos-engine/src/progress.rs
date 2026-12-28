@@ -48,7 +48,7 @@ mod limits {
     /// again ([`atomos_oci::fetch::Settings::unanswered`], 71 seconds): the
     /// fetcher gives such a request up and asks again before the phase's
     /// limit ends the build. Its work is under a second even on a loaded
-    /// build machine; a lost request waits as long as the fetcher lets it,
+    /// build host; a lost request waits as long as the fetcher lets it,
     /// and the release files' 30 seconds alone ended a build while one
     /// waited ([measurement 0082], 2026-12-24).
     ///
@@ -109,7 +109,7 @@ mod limits {
     /// in the build's cache as it is made -- written out.
     pub(super) const PACK: Held = (Limit::minutes(5), Clock);
     /// The initramfs and the unified kernel image put together, and signed
-    /// by whatever signs: a key of the build machine's, or a device.
+    /// by whatever signs: a key of the build host's, or a device.
     pub(super) const BOOT: Held = (Limit::minutes(2), Clock);
     /// One file written: a disk image of the size of the image.
     pub(super) const OUTPUT: Held = (Limit::minutes(2), Clock);

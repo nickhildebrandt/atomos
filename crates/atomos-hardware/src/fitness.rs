@@ -138,7 +138,7 @@ impl Uses {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Running {
     /// The image judged runs: `atomos doctor --image` of the build the
-    /// machine runs, an installer medium that started the machine's own
+    /// machine runs, an installation medium that started the machine's own
     /// UKI.
     TheImage,
     /// Another system, or one whose identity is not known: the

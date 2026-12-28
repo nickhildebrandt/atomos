@@ -76,7 +76,7 @@ pub struct Declared {
     /// machine's one way out, whose routes are `main`'s at NetworkManager's
     /// own metric.
     pub place: Option<Place>,
-    /// The router it leaves through, beside a fixed address on a way out
+    /// The router it leaves through, beside a static address on a way out
     /// (Q-275).
     pub gateway: Option<String>,
     /// The wireless network it is, when it is one.
@@ -407,10 +407,10 @@ pub enum Unbound {
     )]
     TunnelBound(String),
     /// Settings that name no machine, bound: the profiles are written for a
-    /// machine by its name, which for a class's device its image gives.
+    /// machine by its name, which for a class's machine its image gives.
     #[error(
         "the settings name no machine, and a network is bound for one by its name: name it, or \
-         give a class's device its image's name before binding it"
+         give a class's machine its image's name before binding it"
     )]
     Unnamed,
     /// A value of a network's that is not of the shape its network plan
@@ -664,7 +664,7 @@ pub(crate) fn named<'a>(declared: &[Declared], settings: &'a Settings) -> Result
         return Err(Unbound::NotDeclared(stranger.network.clone()));
     }
     // Each profile is written for the machine by its name: a class's
-    // device's, its image's, given before it is bound.
+    // machine's, its image's, given before it is bound.
     settings.hostname.as_deref().ok_or(Unbound::Unnamed)
 }
 

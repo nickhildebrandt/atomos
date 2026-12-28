@@ -204,7 +204,7 @@ fn a_file_of_the_build_machine_is_refused_and_the_refusal_says_both_ways() {
     for (written, problem) in [
         (
             "/etc/hostname",
-            "a source on the build machine, outside the project",
+            "a source on the build host, outside the project",
         ),
         (
             "../VERSION",

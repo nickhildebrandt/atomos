@@ -142,7 +142,7 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
         "Versions an administrator pushes do not reach the machine yet",
         says: "The project admits administrators, who push versions to its machines with `atomos \
                publish` -- and this machine has no vault, or is a class (`instances: many`), whose \
-               devices share one image and one name.",
+               machines share one image and one name.",
         matters: "`atomos publish` reaches a machine through its receiver, over mutual TLS \
                   ([decision \
                   0098](../decisions/0098-versions-pushed-without-a-management-server.md)). The \
@@ -152,10 +152,10 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                   the image itself would be anyone's who holds a copy of the image.\n\n- A machine \
                   with no vault has nothing to give it -- nor has one whose vault fails to open -- \
                   so no receiver runs, and a version reaches it by stick alone.\n- A class's \
-                  devices would answer with the one key the project made for the class: a pin \
-                  taken from one device would stand for all of them, and one device stolen would \
-                  let the thief answer as every other. A class runs no receiver; its devices take \
-                  their versions by their installer stick, or from a Management Server once there \
+                  machines would answer with the one key the project made for the class: a pin \
+                  taken from one machine would stand for all of them, and one machine stolen would \
+                  let the thief answer as every other. A class runs no receiver; its machines take \
+                  their versions by their installation medium, or from a Management Server once there \
                   is one (M9.2).\n\nWhat ends both is the device key: a key each machine's TPM \
                   makes for itself, which no vault holds and no other device shares, certified by \
                   the project's one certificate authority (M18.32, with the key model and M8.4).",
@@ -283,17 +283,17 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
 
     /// A machine of a project that names a telemetry receiver, which does
     /// not ship its journal to it: no vault opened at boot to give the
-    /// shipper its certificate, or a class's device (roadmap M7.5), until
+    /// shipper its certificate, or a class's machine (roadmap M7.5), until
     /// the key a machine's TPM makes for itself (M18.10).
     UNBUILT_TELEMETRY = "unbuilt-telemetry", Unbuilt, Held(Low), Configuration, None,
         "The machine does not ship its journal to the project's receiver",
         says: "The project names a receiver of its telemetry (`telemetry.to`), and this machine \
                ships nothing to it: it has no vault, its vault is not opened at boot, or it is a \
-               device of a class.",
+               machine of a class.",
         matters: "A machine proves who it is to the receiver with its own certificate from the \
                   internal CA, which the keyring gives the shipper from the vault it opens at boot \
                   ([`telemetry`](../modules/telemetry.md)); a machine with no vault has nowhere to \
-                  keep it. A class's devices would share one certificate between them, and one \
+                  keep it. A class's machines would share one certificate between them, and one \
                   device stolen would give it away for every other; what ends that is the device \
                   key each machine's TPM makes for itself (roadmap M18.10). Until then the machine \
                   keeps its journal for the project's `retention.security_evidence` and ships none \

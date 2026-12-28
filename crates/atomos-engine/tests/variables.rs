@@ -370,7 +370,7 @@ fn a_file_whose_link_leads_out_of_the_project_is_refused_and_one_that_stays_is_r
     // judged where its links lead; technique: partition (a link out to a
     // file, a link out to a device, a link out on the way, a link naming
     // an absolute path back into the project, a link inside); oracle: the
-    // refusal at `file` naming the build machine, and the value of the one
+    // refusal at `file` naming the build host, and the value of the one
     // that stays -- the one rule every reader of a project's file holds
     // (`atomos_config::inputs::inside`).
     let directory = beside("link-out");
@@ -396,7 +396,7 @@ fn a_file_whose_link_leads_out_of_the_project_is_refused_and_one_that_stays_is_r
         let said = error.to_string();
         assert!(said.starts_with("gw.yaml:3:11: "), "{said}");
         assert!(
-            said.contains("leads out of the project") && said.contains("build machine"),
+            said.contains("leads out of the project") && said.contains("build host"),
             "{said}"
         );
     }

@@ -82,7 +82,7 @@ pub struct Scale {
     /// The people of every site of the project, together.
     pub people: u64,
     /// Its machines, each one -- a pair's two members two -- and a class's
-    /// devices none of their own: they are its people's, counted as people.
+    /// machines none of their own: they are its people's, counted as people.
     pub machines: u64,
 }
 
@@ -433,17 +433,17 @@ pub fn pool_redundancy(config: &Config, pool: &Pool) -> Vec<String> {
     why
 }
 
-/// Why no hub pulls a class's devices (Q-454), said once for every text
+/// Why no hub pulls a class's machines (Q-454), said once for every text
 /// that says it: the finding `data-without-backup` and `atomos restore`'s
 /// refusal, which follow [`backup`].
 pub const CLASS_UNPULLED: &str =
-    "whose devices no hub pulls, as they have no fixed address a hub reaches them at";
+    "whose machines no hub pulls, as they have no static address a hub reaches them at";
 
 /// Why the machine is to be backed up, where the analysis requires it: it
 /// keeps data on a pool -- what is lost with it is not made again by
 /// building the image anew -- and is not its site's hub, whose own copy is
 /// [`crate::warnings::BACKUPS_HELD_ONCE`]'s. None where it keeps none, or a
-/// hub pulls it already -- never a class's devices, which have no fixed
+/// hub pulls it already -- never a class's machines, which have no static
 /// address a hub reaches them at (Q-454): a class with a pool is required
 /// a backup it cannot be given, and its finding says what a device lost
 /// takes.

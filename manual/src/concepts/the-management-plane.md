@@ -95,7 +95,7 @@ plane: gw
 
 The machine is a single machine of the project, `instances: one`, or one
 member of a router pair, named by its own name. atomos refuses at the line
-a class, `instances: many`, whose devices are any number; a router pair
+a class, `instances: many`, whose machines are any number; a router pair
 named by the pair's name, whose two members would be two planes, and the
 refusal names the two members to choose from; and a machine the project
 does not have. `plane` is one field
@@ -261,7 +261,7 @@ order. The plane's machine says so among its derived decisions.
 **It is refused at its line** in three places. In an image project, which
 has no plane, the administrator's computer builds and tests, so the words
 would do nothing. On a class, `instances: many`, because a builder is
-enrolled and attested on its own, and a class's devices are any number.
+enrolled and attested on its own, and a class's machines are any number.
 On a router pair, whose two machines are built from one file: a pool of
 it is both members', and the words would build or test on both, even
 where the plane runs on one of them. The plane's member says among its
@@ -360,7 +360,7 @@ error[value-refused]: pools.holds: builds on a class
    |             ^^^^^^
    = expected: builds and tests on a pool of a single machine of a managed project
    = found:    builds, on desks
-   = help: a machine that builds or tests is enrolled and attested on its own, and a class's devices are any number, told apart only by the installer: hold it on a pool of a single machine
+   = help: a machine that builds or tests is enrolled and attested on its own, and a class's machines are any number, told apart only by the installer: hold it on a pool of a single machine
 error: refused: 1 refusal above
 note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html
 ```

@@ -196,7 +196,10 @@ note: what it means and what to do: https://atomos.ts13.de/manual/reference/warn
                project's single machines, proposed on the machine the placement model recommends, \
                in place of the list its pool writes where it writes one. A site's `people` is \
                required with nothing recommended: the line proposed writes `<count>`, which reads \
-               as no number until the file writes its own.\n\nIt is one of the kinds of refusal \
+               as no number until the file writes its own. A fact only the project knows -- a \
+               site's `people`, the project's `organisation` and `title` -- is no choice, and its \
+               line says so: \"a fact atomos cannot know is written, never assumed (rules.md, \
+               D4)\".\n\nIt is one of the kinds of refusal \
                every configuration error is ([decision \
                0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md), \
                E1: missing).",

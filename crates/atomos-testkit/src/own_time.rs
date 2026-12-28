@@ -3,7 +3,7 @@
 //! The time a test's work took on its own thread: the clock's span less
 //! what the thread waited for a processor meanwhile (§5d rule 45).
 //!
-//! A build machine runs several gates at once, and the wall clock counts
+//! A build host runs several gates at once, and the wall clock counts
 //! every wait of their run queue: a call that returns at once on a quiet
 //! machine is set aside for a slice, or for many, on a loaded one, and a
 //! test that holds it to "at once" on the clock fails for the machine, not

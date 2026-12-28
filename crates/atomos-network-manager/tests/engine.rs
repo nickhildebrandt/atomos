@@ -230,7 +230,7 @@ fn attempt(what: &str, laid: &str) -> ! {
         "the connection's number"
     );
     // A line's attempt holds its socket at a line's slot, and a unit's
-    // stand-in at the unit's: the build machines' kernels have no PPP, and
+    // stand-in at the unit's: the build hosts' kernels have no PPP, and
     // the filter judges a call by its descriptor's number alone. An
     // unlined attempt holds them as a line's does, confined by the list of
     // an engine of neighbours.
@@ -1376,7 +1376,7 @@ impl Host for Spawning {
         &mut self,
         _: &str,
     ) -> Result<Box<dyn atomos_network_manager::hosting::line::Line>, Errno> {
-        // The namespace tests dial no line: the build machines' kernels
+        // The namespace tests dial no line: the build hosts' kernels
         // have no PPP.
         Err(Errno::NOENT)
     }

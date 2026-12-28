@@ -46,7 +46,7 @@ const NEIGHBOUR: &str = "app-de.ts13.atomos.Neighbour.service";
 /// whole unit, her manager says the unit ended once every process of its
 /// group is gone, none of the processes it held is left, and the other
 /// app's unit runs on. The times are said and judged as liveness alone
-/// (rule 45; measurement 0423 has a build machine's).
+/// (rule 45; measurement 0423 has a build host's).
 pub(crate) fn force_quit_ends_a_frozen_app_s_whole_unit(
     machine: &Machine,
     port: u16,

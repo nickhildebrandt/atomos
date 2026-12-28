@@ -1951,7 +1951,7 @@ fn found_by_the_loader(tree: &atomos_modulekit::rootfs::Rootfs, path: &str) -> b
 
 /// A machine identity in a tree, if there is one.
 ///
-/// Two files, and neither may travel: a build machine's idea of who it is,
+/// Two files, and neither may travel: a build host's idea of who it is,
 /// copied into every image, makes a fleet of machines that agree about
 /// something they should each have decided for themselves (master prompt
 /// section 25).

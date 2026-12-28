@@ -19,7 +19,7 @@
 //!   SHA-256 and size it pinned, is taken over as it stands, its server not
 //!   asked again ([`Kept`], [`Surveyed::kept`]): a survey asks only for
 //!   what is new, missing or changed, and is no reason for a server's
-//!   refusal (2026-12-30: the Internet Archive answered the build machines
+//!   refusal (2026-12-30: the Internet Archive answered the build hosts
 //!   429 after a survey had asked it for every linked file again). A
 //!   publisher's page, pinned by a date its URL does not carry, is asked
 //!   again each time; so is a file a source gives that an earlier source
