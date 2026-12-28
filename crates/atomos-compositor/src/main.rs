@@ -557,6 +557,16 @@ fn serve<S: session::Screen + 'static>(
     } else {
         serve_interfaces(&event_loop.handle(), bus.clone())?;
     }
+    // A desktop's session told to the test agent, where the machine's test
+    // fitting declares the road (D-20261227-1526-4).
+    if profile == Profile::Desktop {
+        session::observe_where_declared(
+            &event_loop.handle(),
+            &mut session,
+            Path::new("/"),
+            &locations.runtime_directory,
+        )?;
+    }
     say(Priority::Info, &session.machine().said());
     // Said at once: what starts the compositor waits for this line, or for
     // systemd to be told.

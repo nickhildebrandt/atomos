@@ -29,7 +29,7 @@ use atomos_testkit::timeout::Timeout;
 use super::alarms::CALL;
 use super::booted::tail;
 use super::building::{
-    build_from, enrolled_firmware, its_raw_disk, laying, signing_keys, started_from,
+    build_from, enrolled_firmware, its_raw_disk, laying, on_the_road, signing_keys, started_from,
 };
 use super::desktop_apps::{no_app_runs, opened};
 use super::desktop_memory::{KernelFiles, readout};
@@ -200,7 +200,7 @@ pub(crate) fn a_desktop_machine_showing_asking(
     display: machine::Display,
     asked: &[&str],
 ) -> PoweredOn<DesktopMachine> {
-    let key = a_desktop_built_laying(at, "", &[asked_of_the_compositor(asked)]);
+    let key = a_desktop_built_laying(at, "", (&[asked_of_the_compositor(asked)], false));
     a_desktop_started_showing(at, at, (display, Vec::new()), None, (key, PROCESSORS))
 }
 
@@ -238,12 +238,13 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
 /// applications beside its person: `"  applications: [calculator]\n"`, or
 /// nothing for every application.
 pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
-    a_desktop_built_laying(at, choice, &[])
+    a_desktop_built_laying(at, choice, (&[], false))
 }
 
 /// [`a_desktop_built_choosing`], its test image laying `laid` over its root
-/// at boot where there is anything to lay ([`laying`]).
-fn a_desktop_built_laying(at: &Path, choice: &str, laid: &[Laid]) -> PathBuf {
+/// at boot where there is anything to lay ([`laying`]), and where `road`
+/// declaring its daemon the session's test agent ([`on_the_road`]).
+fn a_desktop_built_laying(at: &Path, choice: &str, (laid, road): (&[Laid], bool)) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
@@ -256,10 +257,27 @@ fn a_desktop_built_laying(at: &Path, choice: &str, laid: &[Laid]) -> PathBuf {
     signing_keys(&at.join("keys"));
     build_from(at, &configuration.display().to_string());
     its_raw_disk(at);
-    if !laid.is_empty() {
+    if road {
+        on_the_road(at, &configuration);
+    } else if !laid.is_empty() {
         laying(at, &configuration, laid);
     }
     key
+}
+
+/// [`a_desktop_machine`], its test image's daemon declared the session's
+/// test agent ([`on_the_road`]): the compositor tells the daemon alone what
+/// it shows, and the daemon opens apps by typing their names as a person
+/// does (D-20261227-1526-4, roadmap M22.709).
+pub(crate) fn a_desktop_machine_on_the_road(at: &Path) -> PoweredOn<DesktopMachine> {
+    let key = a_desktop_built_laying(at, "", (&[], true));
+    a_desktop_started_showing(
+        at,
+        at,
+        (machine::Display::Vga, Vec::new()),
+        None,
+        (key, PROCESSORS),
+    )
 }
 
 /// The project of [`a_desktop_built`]'s machine in `at`, `ada` logging in

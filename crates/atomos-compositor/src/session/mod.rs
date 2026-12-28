@@ -57,6 +57,7 @@
 mod attributed;
 mod captures;
 mod first_frames;
+mod observation;
 mod questions;
 mod screen;
 mod serving;
@@ -110,6 +111,7 @@ use crate::kiosk::{Blanking, Heard, Kiosk};
 use crate::kms;
 use crate::lock_record;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
+use crate::observation::Observation;
 use crate::paint::View;
 use crate::questions::{Cancel, Questions};
 use crate::shell::grant::Served;
@@ -120,6 +122,7 @@ use first_frames::FirstShown;
 use switches::Switched;
 
 pub use captures::watch_read_backs;
+pub use observation::{observe_where_declared, watch_observation};
 pub use questions::watch_questions;
 pub use screen::{Drawing, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen};
 pub use serving::{
@@ -227,6 +230,10 @@ struct Waiting {
     /// When the kiosk's program connected, where this frame is the first
     /// that shows it since.
     first_frame: Option<i64>,
+    /// The applications' windows the frame draws, by their numbers, where
+    /// the session is observed: the first frame of each is said as it is
+    /// presented ([`Observation::presented`]).
+    windows: Vec<u32>,
     /// Whether the frame set the display's mode before it was committed
     /// ([`Screen::take_mode_set`]): presented, and not measured.
     mode_set: bool,
@@ -460,6 +467,9 @@ pub struct Session<S> {
     /// The connection to the login daemon as the session's leader, while
     /// it attends to the session's questions ([`crate::questions`]).
     questions: Option<Questions>,
+    /// What the session shows, told to the test agent, where the machine's
+    /// test fitting declares the road ([`crate::observation`]).
+    observation: Option<Observation>,
 }
 
 impl<S: Screen> Session<S> {
@@ -514,6 +524,7 @@ impl<S: Screen> Session<S> {
             served: Served::Desktop,
             first_shown: None,
             questions: None,
+            observation: None,
         };
         session.take_seat(session.now_us()?)?;
         Ok(session)
@@ -1641,8 +1652,10 @@ impl<S: Screen> Session<S> {
     /// ([`serve_clients`]' source of [`Clients::room_waker`]).
     pub fn flush(&mut self) {
         // The login daemon is told what changed of the session too: a
-        // click or a key that moved the focus is followed by a flush.
+        // click or a key that moved the focus is followed by a flush; and
+        // so is the observer.
         self.follow_questions();
+        self.follow_observation();
         let display = self.display.handle();
         let clients = &self.clients;
         self.desktop
@@ -2242,6 +2255,11 @@ impl<S: Screen> Session<S> {
         let recorded = self.frames.drawn(index, started_us, done_us, detail);
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
+        let windows = if self.observation.is_some() {
+            self.desktop.windows_drawn_on(view.area())
+        } else {
+            Vec::new()
+        };
         self.heads[index].waiting.push_back(Waiting {
             callbacks,
             feedback,
@@ -2262,6 +2280,7 @@ impl<S: Screen> Session<S> {
             // drawn since the question showed, is one it was seen in.
             prompting: self.desktop.awaits_prompt_frame().filter(|_| index == 0),
             first_frame,
+            windows,
             mode_set,
         });
         self.follow_motion(index, now_us);
@@ -2447,6 +2466,7 @@ impl<S: Screen> Session<S> {
             locking,
             prompting: None,
             first_frame: None,
+            windows: Vec::new(),
             mode_set: false,
         });
     }
@@ -2495,6 +2515,7 @@ impl<S: Screen> Session<S> {
             locking: false,
             prompting: None,
             first_frame: None,
+            windows: Vec::new(),
             mode_set: false,
         });
         self.said.push((
@@ -2525,6 +2546,9 @@ impl<S: Screen> Session<S> {
 
     fn present(&mut self, index: usize, waiting: Waiting, now_us: i64) {
         let at_us = waiting.at_us.unwrap_or(now_us);
+        if let Some(observation) = &mut self.observation {
+            observation.presented(waiting.windows.iter().copied(), at_us);
+        }
         if let Some(connected_us) = waiting.first_frame {
             self.said.push((
                 Priority::Info,
