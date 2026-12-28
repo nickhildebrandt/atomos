@@ -548,7 +548,7 @@ mod tests {
             assert_eq!(read.format, atomos_image::read::Format::Raw);
             assert_eq!(read.uki, uki, "{sector}");
             assert!(read.started.is_some(), "{sector}");
-            let listed = atomos_pools_model::members::read(
+            let listed = atomos_pool_members::members::read(
                 &String::from_utf8(read.members.expect("listed")).expect("text"),
             )
             .expect("a list");
@@ -558,7 +558,7 @@ mod tests {
             assert_eq!((member.pool.as_str(), member.number), ("data", 1));
             assert_eq!(
                 member.transport,
-                atomos_pools_model::members::Transport::Internal
+                atomos_pool_members::members::Transport::Internal
             );
             assert!(
                 read.partitions.contains(&member.partition),

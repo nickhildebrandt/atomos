@@ -715,7 +715,7 @@ fn the_pool_units_and_the_machine_agree_on_where_the_program_and_its_record_are(
     // looks for it, and may write where it keeps the GUIDs (Q-370).
     use atomos_config::schema::storage::{CHECKER, RECORD};
     assert_eq!(CHECKER, format!("/{}", atomos_pools_model::PROGRAM));
-    assert_eq!(atomos_pools_model::record::FILE, RECORD);
+    assert_eq!(atomos_pool_members::record::FILE, RECORD);
 }
 
 #[test]

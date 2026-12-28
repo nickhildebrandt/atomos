@@ -25,6 +25,7 @@ members = [
     "crates/atomos-pools",
     "crates/atomos-connection-table",
     "crates/atomos-trial-generator",
+    "crates/atomos-pool-members",
     "crates/atomos-pools-model",
     "crates/atomos-testd",
     "crates/atomos-vault",
@@ -732,6 +733,7 @@ atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
 atomos-installer = { path = "crates/atomos-installer", version = "0.1.0" }
 atomos-pgwire = { path = "crates/atomos-pgwire", version = "0.1.0" }
 atomos-pooler = { path = "crates/atomos-pooler", version = "0.1.0" }
+atomos-pool-members = { path = "crates/atomos-pool-members", version = "0.1.0" }
 atomos-pools-model = { path = "crates/atomos-pools-model", version = "0.1.0" }
 atomos-jbig2 = { path = "crates/atomos-jbig2", version = "0.1.0" }
 atomos-jinja = { path = "crates/atomos-jinja", version = "0.1.0" }

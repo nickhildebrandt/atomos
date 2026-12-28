@@ -58,7 +58,7 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # What reads the pools' members the disk writer marks (Q-370): one name and
 # one type on both sides.
-atomos-pools-model = { workspace = true }
+atomos-pool-members = { workspace = true }
 # A file's extended attributes set and read back by getxattr(2) and
 # setxattr(2), as setfattr and getfattr do: the attributes the reference
 # squashfs is made of and both trees are unpacked with.

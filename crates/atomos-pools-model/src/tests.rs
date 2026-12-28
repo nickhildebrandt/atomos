@@ -12,13 +12,13 @@ use std::time::Instant;
 use atomos_cryptography::digest;
 use atomos_hardware::redundancy::Layout;
 use atomos_journal::Priority;
+use atomos_pool_members::{MEMBER_TYPE_STORED, Places, Unread, member, member_of, members};
 use atomos_zfs_model::vdev::{Top, Tree};
 
 use super::configuration::Identity;
 use super::{
-    AGAIN, Content, Creation, Decided, Entry, LABEL, MEMBER_TYPE, MEMBER_TYPE_STORED, Machine,
-    Passed, Pool, Seen, Unanswered, Unasked, Verdict, content, entry, label_places, layout, member,
-    member_of, verdict,
+    AGAIN, Content, Creation, Decided, LABEL, Machine, Passed, Pool, Seen, Unanswered, Unasked,
+    Verdict, content, label_places, layout, verdict,
 };
 
 /// The host ID of the test's machine.
@@ -37,7 +37,7 @@ pub(crate) fn ours() -> Identity {
 }
 
 /// What is decided of `pool` on `machine`, of [`HOSTID`].
-fn decided(machine: &Machine, pool: &Pool, until: Instant) -> Result<Decided, super::Unread> {
+fn decided(machine: &Machine, pool: &Pool, until: Instant) -> Result<Decided, Unread> {
     let listed = listed_on(machine, pool);
     super::decided(
         machine,
@@ -48,9 +48,9 @@ fn decided(machine: &Machine, pool: &Pool, until: Instant) -> Result<Decided, su
 }
 
 /// What the list on `machine`'s ESP gives the members of `pool`.
-fn listed_on(machine: &Machine, pool: &Pool) -> Vec<super::members::Listed> {
-    let text = std::fs::read_to_string(&machine.members).unwrap_or_default();
-    super::members::read(&text)
+fn listed_on(machine: &Machine, pool: &Pool) -> Vec<members::Listed> {
+    let text = std::fs::read_to_string(&machine.places.members).unwrap_or_default();
+    members::read(&text)
         .expect("a list")
         .into_iter()
         .filter(|one| one.pool == pool.name)
@@ -58,7 +58,7 @@ fn listed_on(machine: &Machine, pool: &Pool) -> Vec<super::members::Listed> {
 }
 
 /// The members of `pool` seen on `machine`, none passed.
-pub(crate) fn seen(machine: &Machine, pool: &Pool) -> Result<Vec<Seen>, super::Unread> {
+pub(crate) fn seen(machine: &Machine, pool: &Pool) -> Result<Vec<Seen>, Unread> {
     let found = super::seen(machine, pool, &listed_on(machine, pool))?;
     assert_eq!(found.passed, []);
     assert_eq!(found.unlike, Vec::<String>::new());
@@ -150,48 +150,19 @@ proptest::proptest! {
     #[test]
     fn whatever_a_disk_holds_is_read_without_a_panic(
         bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..4096),
-        number in 0u32..40,
-        size in 0u32..300,
     ) {
-        let _ = entry(&bytes, size, number);
         let _ = content(&[(0, &bytes), (LABEL, &bytes[bytes.len() / 2..])]);
-        let _ = member_of(&String::from_utf8_lossy(&bytes));
-    }
-
-    #[test]
-    fn every_member_s_name_reads_back_as_its_pool_and_number(
-        pool in "[a-z][a-z0-9-]{0,31}",
-        number in 1u32..=64,
-    ) {
-        let name = member(&pool, number);
-        proptest::prop_assert!(name.encode_utf16().count() <= 36);
-        proptest::prop_assert_eq!(member_of(&name), Some((pool.as_str(), number)));
     }
 }
 
 #[test]
-fn the_member_type_is_stored_as_a_gpt_stores_its_guid() {
-    assert_eq!(
-        atomos_init::esp::guid(MEMBER_TYPE),
-        Some(MEMBER_TYPE_STORED)
-    );
-}
-
-#[test]
-fn this_machine_shows_its_disks_where_the_kernel_does() {
+fn this_machine_keeps_its_disks_where_the_pool_members_say() {
     let machine = Machine::this();
-    assert_eq!(machine.block, Path::new("/sys/class/block"));
-    assert_eq!(machine.dev, Path::new("/dev"));
-}
-
-#[test]
-fn a_name_that_is_no_member_s_is_read_as_none() {
-    for name in [
-        "data", "data:", ":1", "data:0", "data:01", "data:x", "data:+1",
-    ] {
-        assert_eq!(member_of(name), None, "{name}");
-    }
-    assert_eq!(member_of("a:b:2"), Some(("a:b", 2)));
+    assert_eq!(machine.places.block, Places::this().block);
+    assert_eq!(machine.places.dev, Places::this().dev);
+    assert_eq!(machine.places.members, Places::this().members);
+    assert_eq!(machine.hostid, Path::new("/etc/hostid"));
+    assert_eq!(machine.record, Path::new(super::record::FILE));
 }
 
 /// A GPT entry of `kind`, named `name`.
@@ -202,36 +173,6 @@ pub(crate) fn written_entry(kind: [u8; 16], name: &str) -> Vec<u8> {
         entry[56 + index * 2..58 + index * 2].copy_from_slice(&unit.to_le_bytes());
     }
     entry
-}
-
-#[test]
-fn an_entry_is_read_by_its_number_counted_from_one() {
-    let mut entries = written_entry([1; 16], "first");
-    entries.extend(vec![0u8; 128]);
-    let mut third = written_entry(MEMBER_TYPE_STORED, "data:1");
-    third[16..32].copy_from_slice(&[9; 16]);
-    entries.extend(third);
-    assert_eq!(
-        entry(&entries, 128, 3),
-        Some(Entry {
-            kind: MEMBER_TYPE_STORED,
-            partition: [9; 16],
-            name: "data:1".to_owned()
-        })
-    );
-    assert_eq!(
-        entry(&entries, 128, 1).map(|entry| entry.name),
-        Some("first".to_owned())
-    );
-    // Unused, past the end, nought, too small an entry, a name that is
-    // no UTF-16.
-    assert_eq!(entry(&entries, 128, 2), None);
-    assert_eq!(entry(&entries, 128, 4), None);
-    assert_eq!(entry(&entries, 128, 0), None);
-    assert_eq!(entry(&entries, 64, 1), None);
-    let mut broken = written_entry([1; 16], "");
-    broken[56..58].copy_from_slice(&0xD800u16.to_le_bytes());
-    assert_eq!(entry(&broken, 128, 1), None);
 }
 
 #[test]
@@ -755,7 +696,7 @@ impl Faked {
     /// The line of the list for `member` saying it is carried so: as the
     /// one who marked it saw it.
     fn carried(&self, member: &str, transport: &str) {
-        let path = self.machine().members;
+        let path = self.machine().places.members;
         let text: String = std::fs::read_to_string(&path)
             .expect("read")
             .lines()
@@ -772,7 +713,7 @@ impl Faked {
 
     /// `line` added to the list of members on the ESP.
     fn list(&self, line: &str) {
-        let path = self.machine().members;
+        let path = self.machine().places.members;
         let mut text = std::fs::read_to_string(&path).expect("read");
         text.push_str(line);
         text.push('\n');
@@ -793,11 +734,13 @@ impl Faked {
     /// tests, which ask the program of it.
     pub(crate) fn machine(&self) -> Machine {
         Machine {
-            block: self.directory.path().join("sys"),
-            dev: self.directory.path().join("dev"),
+            places: Places {
+                block: self.directory.path().join("sys"),
+                dev: self.directory.path().join("dev"),
+                members: self.directory.path().join("efi/EFI/ATOMOS/members.id"),
+            },
             hostid: self.directory.path().join("etc/hostid"),
             record: self.directory.path().join("efi/EFI/ATOMOS/pools.id"),
-            members: self.directory.path().join("efi/EFI/ATOMOS/members.id"),
             arc_share: self.directory.path().join("etc/atomos/zfs-arc-share"),
             arc_parameter: self.directory.path().join("zfs_arc_max"),
         }
@@ -865,11 +808,11 @@ impl Faked {
             if entry[..16] != [0; 16] {
                 let partition = Self::partition_guid(disk, index);
                 entry[16..32].copy_from_slice(&partition);
-                let name = super::entry(&entry, 128, 1).map(|one| one.name);
+                let name = atomos_pool_members::tables::entry(&entry, 128, 1).map(|one| one.name);
                 let marked = name
-                    .filter(|name| super::member_of(name).is_some())
+                    .filter(|name| member_of(name).is_some())
                     .filter(|_| entry[..16] == MEMBER_TYPE_STORED);
-                let listed = std::fs::read_to_string(self.machine().members).expect("read");
+                let listed = std::fs::read_to_string(self.machine().places.members).expect("read");
                 // As the marker saw it carried: by the bus it hangs off.
                 let carried = match above {
                     Some((_, "usb" | "mmc" | "thunderbolt" | "firewire" | "ieee1394")) => {
@@ -959,11 +902,13 @@ fn the_members_are_the_marked_partitions_of_the_pool_and_no_other() {
     assert_eq!(found, [one(1, "vdb2", 80 * MIB, Content::Empty)]);
     // A machine that shows no disks shows no members.
     let nowhere = Machine {
-        block: Path::new("/nonexistent/sys").to_owned(),
-        dev: Path::new("/nonexistent/dev").to_owned(),
+        places: Places {
+            block: Path::new("/nonexistent/sys").to_owned(),
+            dev: Path::new("/nonexistent/dev").to_owned(),
+            members: Path::new("/nonexistent/members.id").to_owned(),
+        },
         hostid: Path::new("/nonexistent/hostid").to_owned(),
         record: Path::new("/nonexistent/pools.id").to_owned(),
-        members: Path::new("/nonexistent/members.id").to_owned(),
         arc_share: Path::new("/nonexistent/zfs-arc-share").to_owned(),
         arc_parameter: Path::new("/nonexistent/zfs_arc_max").to_owned(),
     };
@@ -1483,7 +1428,7 @@ fn a_member_on_usb_of_a_pool_that_does_not_say_external_is_refused_whatever_the_
     );
     faked.partition("sda", ("sdap1", 1), 80 * MIB, &[]);
     assert!(
-        std::fs::read_to_string(faked.machine().members)
+        std::fs::read_to_string(faked.machine().places.members)
             .expect("listed")
             .ends_with(" external\n")
     );
@@ -1707,7 +1652,7 @@ fn a_list_without_the_transport_creates_and_imports_nothing() {
     faked.disk("vdb", &[written_entry(MEMBER_TYPE_STORED, "data:1")]);
     faked.partition("vdb", ("vdb1", 1), 80 * MIB, &[]);
     let line = format!("data:1 {}", written_guid(Faked::partition_guid("vdb", 0)));
-    std::fs::write(faked.machine().members, format!("{line}\n")).expect("written");
+    std::fs::write(faked.machine().places.members, format!("{line}\n")).expect("written");
     let why = answered(
         &arguments(&["data", "1", "0", "internal"]),
         &faked.machine(),
@@ -1718,7 +1663,7 @@ fn a_list_without_the_transport_creates_and_imports_nothing() {
         matches!(
             &why,
             Unanswered::ListMalformed {
-                source: super::members::Malformed::Line(old),
+                source: members::Malformed::Line(old),
                 ..
             } if *old == line
         ),
@@ -1743,7 +1688,7 @@ fn a_marked_partition_not_listed_is_passed_over_and_a_listed_one_unlike_its_line
     faked.disk("vdb", &[written_entry(MEMBER_TYPE_STORED, "data:1")]);
     faked.partition("vdb", ("vdb1", 1), 80 * MIB, &[]);
     faked.labelled("vdb1", &committed_of(80 * MIB, &ours()));
-    std::fs::write(faked.machine().members, "").expect("emptied");
+    std::fs::write(faked.machine().places.members, "").expect("emptied");
     let one_disk = pool(1, 0);
     let found = super::seen(&faked.machine(), &one_disk, &[]).expect("seen");
     assert_eq!(found.members, []);
@@ -1757,11 +1702,11 @@ fn a_marked_partition_not_listed_is_passed_over_and_a_listed_one_unlike_its_line
     // Listed under another number than it is marked as, or of another
     // type: refused, naming it, nothing read or written.
     let partition = Faked::partition_guid("vdb", 0);
-    let listed = super::members::Listed {
+    let listed = members::Listed {
         pool: "data".to_owned(),
         number: 2,
         partition,
-        transport: super::members::Transport::Internal,
+        transport: members::Transport::Internal,
     };
     let found = super::seen(&faked.machine(), &pool(2, 0), &[listed]).expect("seen");
     assert_eq!(found.members, []);
@@ -1807,7 +1752,7 @@ fn a_marked_partition_not_listed_is_passed_over_and_a_listed_one_unlike_its_line
         "{why}"
     );
     // No list: nothing created.
-    std::fs::remove_file(other.machine().members).expect("removed");
+    std::fs::remove_file(other.machine().places.members).expect("removed");
     let why = answered(
         &arguments(&["data", "1", "0", "internal"]),
         &other.machine(),
@@ -1821,7 +1766,7 @@ fn a_marked_partition_not_listed_is_passed_over_and_a_listed_one_unlike_its_line
         "{why}"
     );
     // A list that is not one, or cannot be read.
-    std::fs::write(other.machine().members, "nonsense\n").expect("written");
+    std::fs::write(other.machine().places.members, "nonsense\n").expect("written");
     let why = answered(
         &arguments(&["data", "1", "0", "internal"]),
         &other.machine(),
@@ -1836,8 +1781,8 @@ fn a_marked_partition_not_listed_is_passed_over_and_a_listed_one_unlike_its_line
         "{}",
         atomos_error::said(&why)
     );
-    std::fs::remove_file(other.machine().members).expect("removed");
-    std::fs::create_dir(other.machine().members).expect("made");
+    std::fs::remove_file(other.machine().places.members).expect("removed");
+    std::fs::create_dir(other.machine().places.members).expect("made");
     let why = answered(
         &arguments(&["data", "1", "0", "internal"]),
         &other.machine(),

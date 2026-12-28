@@ -21,13 +21,10 @@ atomos-error = { workspace = true }
 # What carries a member's disk: the one definition the installer and the
 # machine's inventory share (Q-370, decision 0099).
 atomos-hardware = { workspace = true }
-# A GPT's entries, read by PID 1's own reader, which finds the ESP with it.
-atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
-# The record writer's own mount points, as the kernel names them, read
-# where a write is refused as on a read-only file system: whether it names
-# atomos's directory on the ESP otherwise than the unit's place.
-atomos-mounts = { workspace = true }
+# Which partitions are a pool's members, as atomos marks and lists them,
+# and each partition's GPT entry.
+atomos-pool-members = { workspace = true }
 # The memory the kernel counts, which the ARC's most is a share of, by
 # sysinfo(2): ProcSubset=pid shows the ARC's unit no /proc/meminfo.
 atomos-syscall = { workspace = true }
@@ -39,9 +36,6 @@ atomos-zfs-model = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The crashes of a power cut, injected at each step of the writers' one
-# replacement (CONTRIBUTING.md §5d rule 52), which the record's test asks.
-atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # The property tests' configuration, one for every crate (§7).
 atomos-testkit = { workspace = true }
 # Its readers held to any input (§7).
