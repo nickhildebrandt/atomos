@@ -36,7 +36,7 @@ pub const AUDIT_ARCH_X86_64: u32 = 0xc000_003e;
 /// is made in x86-64's architecture too and must be told apart by it.
 pub const X32_SYSTEM_CALL_BIT: u32 = 0x4000_0000;
 
-/// The oldest release of Linux a build machine runs, `(6, 6)` (Q-308): the
+/// The oldest release of Linux a build host runs, `(6, 6)` (Q-308): the
 /// floor a build's view of the kernel is held to (roadmap M24.72). The one
 /// constant the calls a build may make ([`SystemCall::of_the_floor`]), the
 /// release a build is told and the check of the running kernel

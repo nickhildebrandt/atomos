@@ -38,7 +38,7 @@ answer.
 The flaws are read from the kernel that runs. A real machine's image
 carries the processor's microcode; a virtual machine's carries none, as
 its host loads it. Where a real machine's image is the system that runs
--- the installed machine, or the project's installer medium, which starts the
+-- the installed machine, or the project's installation medium, which starts the
 image's own UKI -- its microcode is loaded and the flaw is still open: it
 is a finding like any other, and it tells you to update the machine's
 firmware. Where another system runs, the flaw is not judged yet, and

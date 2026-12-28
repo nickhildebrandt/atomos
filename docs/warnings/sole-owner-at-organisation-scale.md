@@ -27,7 +27,7 @@ enterprise short of large, one owner is appropriate, and nothing is said:
 
 - **The scale** is the people of all the project's sites together -- each
   site's `people` -- and its machines: a pair's two members count two, and
-  a class's devices count as the people who use them, not as machines.
+  a class's machines count as the people who use them, not as machines.
   The greater of the two is put in a tier of the European Commission's
   Recommendation 2003/361/EC: micro (fewer than 10), small (fewer than
   50), medium-sized (fewer than 250), large (250 or more).

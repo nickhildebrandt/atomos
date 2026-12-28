@@ -17,8 +17,8 @@
 //! failed one, needs under it (CONTRIBUTING.md §5d rule 38) -- its bound and
 //! deadline reckoned on a [`Clock`], the machine's [`Monotonic`] one unless a
 //! test hands in its own. And the mutual
-//! TLS a version is pushed to a machine over, without a Management Server
-//! (decision 0098): the machine's [`Receiver`], the administrator's
+//! TLS a version is pushed to a machine over, where the project has no
+//! Management Plane (decision 0098): the machine's [`Receiver`], the administrator's
 //! [`Pinned`] client, the [`admission`] certificate an administrator's key
 //! issues for one connection, and the key a machine is taken by
 //! ([`Identity`], [`Pin`]). And the certificate and key a client presents
@@ -2111,7 +2111,7 @@ pub(crate) mod tests {
     /// certifies.
     const REFUSED: &str = "ATOMOS_CRYPTOGRAPHY_TEST_REFUSED_PORT";
 
-    /// Verifies: with neither variable set, a build machine's client looks
+    /// Verifies: with neither variable set, a build host's client looks
     /// its roots up in the distribution's hashed directory and reads none
     /// whole -- neither the bundle beside it nor where OpenSSL was built to
     /// look, which a compiled-in OpenSSL has under its own `/usr/local/ssl`
@@ -2132,7 +2132,7 @@ pub(crate) mod tests {
                         named_by: None,
                     }],
                 },
-                "a build machine has ca-certificates's hashed names"
+                "a build host has ca-certificates's hashed names"
             );
             let client = Client::machine().expect("a client");
             assert_eq!(held(&client), 0);

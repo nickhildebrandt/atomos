@@ -5,8 +5,8 @@ system atomos supports until 1.0
 ([decision 0069](decisions/0069-a-debian-package-for-debian-13.md)), and
 [releases](releases.md) says how to check and install one. This page is
 the other way to have atomos: built from its source, on the machine that
-builds and tests it -- the build machine of
-[CONTRIBUTING §2](../CONTRIBUTING.md#the-build-machine). On another system
+builds and tests it -- the build host of
+[CONTRIBUTING §2](../CONTRIBUTING.md#the-build-host). On another system
 atomos may be built the same way, and is not supported or tested there.
 
 ## Related
@@ -14,7 +14,7 @@ atomos may be built the same way, and is not supported or tested there.
 - [Releases](releases.md) -- what a release holds, and how to check one
 - [What atomos downloads](downloads.md) -- every place the build and the
   checks reach the network
-- [CONTRIBUTING.md](../CONTRIBUTING.md) -- the toolchain, the build machine,
+- [CONTRIBUTING.md](../CONTRIBUTING.md) -- the toolchain, the build host,
   and the checks behind every paragraph
 
 ## 1. The machine
@@ -53,7 +53,7 @@ cargo --version   # the release rust-toolchain.toml names
 
 ## 3. The host
 
-One command installs what the build machine needs beyond Debian's
+One command installs what the build host needs beyond Debian's
 defaults, from the one list [`ci/tools.tsv`](../ci/tools.tsv), each row with
 the stages that need it and why -- [the host's tools](host-tools.md) is that
 list as a page:
@@ -126,7 +126,7 @@ It changes nothing of the machine's network. A machine on which a user may
 not make user namespaces -- Ubuntu's AppArmor restriction -- needs a profile
 for atomos first, which [the manual's requirements](../manual/src/overview/requirements.md#ubuntus-restriction-of-user-namespaces) describe; a build there
 without it is refused, saying so. What the machine is held to as a build
-machine and as a test machine is [section 7](#7-what-the-machine-needs),
+host and as a test machine is [section 7](#7-what-the-machine-needs),
 each requirement by its id, which `atomos doctor --for build` and `--for
 test` check: the build sandbox is proven there by setting it up once, every
 step of a run's, and a step that fails is named with what the kernel
@@ -208,7 +208,7 @@ file's bytes, kind and owner's executable bit are held to the commit
 whatever the clone's configuration or attributes say, and a file nobody
 added that the repository does not ignore counts.
 
-**The release's bytes.** The command writes the build machine's paths as
+**The release's bytes.** The command writes the build host's paths as
 neutral ones besides: the checkout's, cargo's home's and rustup's as
 `crates/atomos-engine/data/release-paths` names them, and the standard
 library's sources as the Rust project's own build names them,
@@ -309,7 +309,7 @@ known.
 
 ## 5. The checks
 
-Everything the pipeline runs, runs on the build machine, as
+Everything the pipeline runs, runs on the build host, as
 [the README](../README.md#development) shows: stage 1 for every commit, stage 2
 for a finished block, stage 3 the release tier, which boots the machines.
 
@@ -361,7 +361,7 @@ What a machine needs to build images and to test them, each requirement with its
 | Id | Holds the machine to | Judged | Failing it | What to do |
 | --- | --- | --- | --- | --- |
 | `build.not-root` | the build runs as an ordinary user: the sandbox's root would be this machine's | not yet: roadmap M15.55 | refuses | build as an ordinary user; `atomos install --image` writes as root what was built |
-| `build.sandbox` | the build sandbox is set up once, every step of a run's in its order: the user namespace, the mapping, the overlay with `user.` attributes and file capabilities on the cache's file system, its own /sys, /dev and /proc, pivot_root, the capabilities taken, AppArmor's profile -- and the cache's file system keeps change times of 10 ms or finer; where it is not, a build finishes from the cache, and its first package step not in the cache is refused | before a build's first package step | refuses | do what the causes named say; where none is named, the step and the kernel's answer say what refused it, and docs/building.md's section 3 what the build machine needs |
+| `build.sandbox` | the build sandbox is set up once, every step of a run's in its order: the user namespace, the mapping, the overlay with `user.` attributes and file capabilities on the cache's file system, its own /sys, /dev and /proc, pivot_root, the capabilities taken, AppArmor's profile -- and the cache's file system keeps change times of 10 ms or finer; where it is not, a build finishes from the cache, and its first package step not in the cache is refused | before a build's first package step | refuses | do what the causes named say; where none is named, the step and the kernel's answer say what refused it, and docs/building.md's section 3 what the build host needs |
 | `build.subordinate-ids` | this user's subordinate ids, from the source /etc/nsswitch.conf names for `subid:`, are mapped by `newuidmap` and `newgidmap`, whose verdict is the one that counts (decision 0055) | before a build's first package step | informs | install `uidmap`, give the user a range of 65536 -- a local account by `usermod --add-subuids 100000-165535 --add-subgids 100000-165535 <user>`, an account from a directory through /etc/nsswitch.conf's `subid:` source (FreeIPA: `ipa subid-generate --owner <user>`, `subid: sss`) or a line above the directory's highest uidNumber -- and build from a process without no_new_privs; until then a package step runs only from the cache |
 | `build.space` | the cache's file system has room for a first build: about 10 GB; below 2 GiB nothing is built | at every build's start | refuses | free room on the cache's file system, or put the cache on another with --cache or XDG_CACHE_HOME |
 | `build.memory` | the memory available to the build -- the machine's, and its control group's `memory.max` -- holds a cold build's peak, 1.2 GB (measurement 0017) | at every build's start | warns | give the build more memory, or its control group a higher `memory.max` |

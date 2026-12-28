@@ -14,7 +14,7 @@ person's data.
 ## Trigger
 
 - **A date**: a contract's or a domain's end, a renewal, the web space's
-  certificate; the build machines are deleted on 2027-02-28.
+  certificate; the build hosts are deleted on 2027-02-28.
 - **A job that stopped**: a scheduled job whose last good run is older
   than twice its period, or that never ran.
 - **A machine lost or replaced**: a build VM evicted or deleted, a new
@@ -32,7 +32,7 @@ person's data.
 
 1. Read where each job runs and what it needs: [the scheduled
    jobs](../ci.md#scheduled-jobs), written from `atomos_ci::schedule`.
-2. Read what a new machine needs: [the build machine](../building.md) and
+2. Read what a new machine needs: [the build host](../building.md) and
    `ci/tools.tsv`, the one list of the host's tools ([the host's
    tools](../host-tools.md)).
 3. For a contract: its end and its notice period, as public facts.
@@ -69,11 +69,11 @@ person's data.
 
 ### The machines' end on 2027-02-28
 
-The build machines are deleted on 2027-02-28; no test servers are rented
+The build hosts are deleted on 2027-02-28; no test servers are rented
 after 1.0 (D-20261223-0809-5). Which machine of the project's own then
 runs the watch, the gates, stage 3 and the release build is the owner's
 question PF3; until he answers, every job of [the scheduled
-jobs](../ci.md#scheduled-jobs) whose place is a build machine has no place
+jobs](../ci.md#scheduled-jobs) whose place is a build host has no place
 after that day, and the steps of "A new machine" are what moves each.
 
 ### A contract or the domain
@@ -123,12 +123,12 @@ its undo. A job installed wrongly is installed again.
   this one.
 - `ci/continuous-jobs.tsv`: the fuzzing has recorded no campaign, and the
   mutants' last good run is 2026-12-13.
-- A gate tool ends with 75: no build machine was reachable.
+- A gate tool ends with 75: no build host was reachable.
 
 ## Deadlines
 
 - a contract, the domain, the web space's certificate: 60 days' notice;
-- the build machines: 2027-02-28;
+- the build hosts: 2027-02-28;
 - a scheduled job: twice its period without a good run is a job stopped.
 
 ## Examples

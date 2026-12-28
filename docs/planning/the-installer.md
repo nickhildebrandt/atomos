@@ -2,6 +2,23 @@
 
 25 September 2026 · decomposition, not a decision
 
+> **Superseded 2026-12-28** (roadmap M8.24's share of this page, carried by
+> M14.62): this decomposition is history. It still describes the live
+> image, a btrfs of 128 MiB, a boot disk of "20 GB" beside "17.5 GiB" and a
+> hostname always asked, which [Q-370 as amended](../QUESTIONS.md#settled)
+> (no live image, no separate installer image, the pools created by atomos
+> Setup), [decision 0054](../decisions/0054-zfs-the-one-filesystem.md) (ZFS
+> the one filesystem), [the requirements](../requirements.md) and Q-273 (a
+> class's machines named by derivation) replaced. What holds is atomos
+> Setup's rows of the [roadmap](roadmap.md) (M8.24, M8.29 to M8.32),
+> [decision 0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md),
+> [atomos Setup's module page](../modules/setup.md), [the
+> disks](../output/disks.md) and the manual's page of how a machine is
+> installed (`manual/src/concepts/how-a-machine-is-installed.md`), in the
+> words of the terminology (`manual/terminology.yaml`): atomos Setup, the
+> installation medium, a disk, erase, reinstall, clean installation,
+> sanitise, repair and the firmware settings.
+
 > **Changed 2026-12-13** (Q-404, Q-405, [decision
 > 0063](../decisions/0063-one-machine-type.md)): the installer image is built
 > like any atomos system -- slots, verity, TPM, Secure Boot -- with the

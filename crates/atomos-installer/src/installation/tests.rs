@@ -543,7 +543,7 @@ impl FrontEnd for Counting {
     }
 }
 
-/// A class's device `desk` under a directory of a test's: its root, its
+/// A class's machine `desk` under a directory of a test's: its root, its
 /// one disk `LATE-1` -- a file of 24 GiB, sparse, where the kernel's node
 /// would be, udev's link by its serial not made yet -- its mount table, and
 /// its image.
@@ -687,7 +687,10 @@ fn an_image_is_installed_onto_the_disk_its_settings_name_once_every_hold_holds()
     let done = desk
         .installed(&desk.declared, &mut front)
         .expect("installed");
-    assert_eq!(done.machine, "desk", "a class's device, named by its image");
+    assert_eq!(
+        done.machine, "desk",
+        "a class's machine, named by its image"
+    );
     assert!(front.waited.is_empty(), "recorded already");
     let another =
         Destination::Another("a disk is a file, an image written onto a disk later".to_owned());

@@ -12,7 +12,7 @@
 //! Its seeds are a bundle of one recipient, one cut short after its first
 //! lines, and contents carrying the register's checkpoint, a grant and a
 //! lock (the register's own seeds) and a disk named to be erased. Its input
-//! comes from: whoever wrote the installer medium, or had it in hand:
+//! comes from: whoever wrote the installation medium, or had it in hand:
 //! anyone, until the seal and the writer's signature are checked.
 //!
 //! Checksums: none: its layers are the AEAD tags of the bundle's seal

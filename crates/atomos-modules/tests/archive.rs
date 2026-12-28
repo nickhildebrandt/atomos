@@ -23,7 +23,7 @@ fn the_archive_is_the_release_atomos_builds_its_updates_and_its_security_suite()
     );
     let archive = upstream.asking.expect("something to ask");
     assert_eq!(archive.keyring, KEYRING, "the keyring atomos carries");
-    // Below the root of Debian's archives: the build machine's mirror, or
+    // Below the root of Debian's archives: the build host's mirror, or
     // Debian's network, says where (roadmap M15.58).
     let paths: Vec<&str> = archive
         .releases
