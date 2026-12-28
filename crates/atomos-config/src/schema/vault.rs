@@ -224,6 +224,14 @@ pub const SEALED: &str = "/efi/EFI/ATOMOS/vault/vault.tpm";
 /// of the boot set last, in place of the seal.
 pub const WRAPPED: &str = "/efi/EFI/ATOMOS/vault/unlock";
 
+/// The credential a hypervisor hands the vault's passphrase over as
+/// (Q-120, decision 0031), which systemd imports from what the machine was
+/// handed at its start (SMBIOS type 11) and hands the keyring alone: the
+/// one credential a unit of an atomos image takes from outside the image,
+/// by its name (decision 0337), which the build's audit holds
+/// (`atomos_engine::audit::no_credential_by_name_but_the_vault`).
+pub const IMPORTED: &str = "atomos.vault";
+
 /// The `vault` block: how the machine's vault opens (Q-123). Required
 /// wherever something needs a vault, and without a default: the way decides
 /// who can open the machine's secrets, which the file says where a reader
