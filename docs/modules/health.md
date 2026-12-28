@@ -113,10 +113,13 @@ claim then follows the store chosen. At the next start,
 out of the store (`Unlink=yes`), which keeps room for the next. The journal
 is where the record is kept: on the pool every installed machine has
 (decision 0054), and shipped where the journal is shipped, beside the boot
-before's own journal, which journald wrote there up to its last
-critical line at once. Nothing is kept beside it: what `systemd-pstore`
-would archive under `/var/lib/systemd/pstore` is in memory on atomos and lost
-at the start after -- the gap decision 0094 named, closed.
+before's own journal, which holds there what journald had synced -- not
+every critical line at once: the next line may cancel the sync journald
+starts at one ([measurement
+0460](../measurements/0460-what-keeps-a-critical-line-through-a-panic.md)).
+Nothing is kept beside it: what `systemd-pstore` would archive under
+`/var/lib/systemd/pstore` is in memory on atomos and lost at the start
+after -- the gap decision 0094 named, closed.
 
 Read a record back with
 
@@ -297,11 +300,13 @@ virtual machine, where the claim holds as `smartd` skipped.
 (`crashed::a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_is_off`,
 in `crates/atomos-cli/tests/qemu/crashed.rs`): the machine on its pool, under
 Secure Boot on OVMF with its TPM, writes a mark into the kernel's log and a
-critical line into the journal, and panics (`echo c > /proc/sysrq-trigger`);
+critical and an informational line into the journal, syncs it
+(`journalctl --sync`), and panics by the keyboard's SysRq and `c`, asked
+from outside once root's session has answered;
 it starts again by itself ten seconds after (`kernel.panic`), and at that
 start the journal holds the record `systemd-pstore` read -- the mark and
 `Kernel panic - not syncing: sysrq triggered crash` -- and, in the boot
-before's journal on the pool, the critical line; every claim holds again,
+before's journal on the pool, both lines; every claim holds again,
 nothing is left in the store. Broken: `efi_pstore` taken out
 (`rmmod efi_pstore`, pstore then names no backend), a second panic leaves
 no record, and the read-back fails.
