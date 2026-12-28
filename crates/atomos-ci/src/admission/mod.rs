@@ -227,9 +227,9 @@ pub struct Run {
     /// none is named.
     pub sockets: Option<PathBuf>,
     /// What the stage and the driver placed for every test ([`PLACED`]),
-    /// each by its name, in that order ([`placed`]): handed on to each
-    /// test, and the run's records among them where a failed test's record
-    /// is kept ([`Run::records`]).
+    /// each by its name, in that order (`placed`): handed on to each test,
+    /// and the run's records among them where a failed test's record is
+    /// kept (`Run::records`).
     pub placed: Vec<(&'static str, OsString)>,
 }
 
