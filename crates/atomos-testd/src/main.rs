@@ -91,6 +91,7 @@ mod network_state;
 mod nts;
 mod page;
 mod pool_services;
+mod pressed;
 mod probe;
 mod provider;
 mod quorum;
@@ -467,7 +468,7 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     let rest = arguments.get(2..).unwrap_or_default();
     let verb = arguments.get(1).map(String::as_str);
     if let Some(ended) =
-        verb.and_then(|verb| kernel_refusal(verb, rest).or_else(|| manager_verb(verb, rest)))
+        verb.and_then(|verb| kernel_asked(verb, rest).or_else(|| manager_verb(verb, rest)))
     {
         return Some(ended);
     }
@@ -624,15 +625,18 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     })
 }
 
-/// What the kernel refuses a process, asked from inside one -- how it
-/// ended, or none where `verb` names neither: whether it lays a helper's
-/// layers for a process without privileges (decision 0139), and whether
-/// its switch refuses `io_uring` to a process, root's or one without
-/// privileges (D-20261227-1555-9).
-fn kernel_refusal(verb: &str, rest: &[String]) -> Option<ExitCode> {
+/// The kernel, asked from inside a process -- how it ended, or none where
+/// `verb` names none of the three: whether it lays a helper's layers for a
+/// process without privileges (decision 0139); whether its switch refuses
+/// `io_uring` to a process, root's or one without privileges
+/// (D-20261227-1555-9); and each time it woke a trigger armed on the
+/// machine's own pressure over a span, what a QEMU test holds the node's
+/// trigger to (roadmap M7.93).
+fn kernel_asked(verb: &str, rest: &[String]) -> Option<ExitCode> {
     Some(match verb {
         "confinement" => exited(verb, confinement::asked(rest)),
         "io-uring" => exited(verb, io_uring::asked(rest)),
+        "pressed" => pressed::pressed(rest),
         _ => return None,
     })
 }
@@ -1678,6 +1682,7 @@ mod tests {
             "ask-scanner",
             "weighed",
             "grant-device",
+            "pressed",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),
@@ -1726,6 +1731,21 @@ mod tests {
         // A listener told no ports listens on nothing, and is done.
         assert_eq!(
             super::subcommand(&arguments(&["atomos-testd", "listen", "127.0.0.1"])).map(exit),
+            Some(exit(std::process::ExitCode::SUCCESS))
+        );
+        // A trigger of the machine's own pressure waited on for no span:
+        // armed, said, and done.
+        assert_eq!(
+            super::subcommand(&arguments(&[
+                "atomos-testd",
+                "pressed",
+                "memory",
+                "full",
+                "2000000",
+                "2",
+                "0",
+            ]))
+            .map(exit),
             Some(exit(std::process::ExitCode::SUCCESS))
         );
         // A claims file, or none, is the daemon's own run.

@@ -23,8 +23,9 @@ use crate::timer::TimerWheel;
 use crate::token::Token;
 
 /// What a descriptor is waited for: something to read, room to write, both
-/// or neither -- a descriptor waited for with neither is told only of its
-/// hang-up or failure, which epoll reports however little it was asked.
+/// or neither, and something exceptional (`EPOLLPRI`) -- a descriptor
+/// waited for with none is told only of its hang-up or failure, which epoll
+/// reports however little it was asked.
 /// Level-triggered, as every descriptor of the loop is: a descriptor is
 /// told at every wait for as long as it is ready.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -33,6 +34,10 @@ pub struct Interest {
     pub readable: bool,
     /// Room to write without waiting.
     pub writable: bool,
+    /// Something exceptional (`EPOLLPRI`): a pressure trigger that fired, a
+    /// file of the kernel's that changed since it was last read, as
+    /// `cgroup.events`.
+    pub exceptional: bool,
 }
 
 impl Interest {
@@ -41,6 +46,7 @@ impl Interest {
     pub const READ: Self = Self {
         readable: true,
         writable: false,
+        exceptional: false,
     };
 
     /// Something to read, or room to write: a connection with something
@@ -48,6 +54,7 @@ impl Interest {
     pub const BOTH: Self = Self {
         readable: true,
         writable: true,
+        exceptional: false,
     };
 
     /// Room to write alone: a connection whose queue reached its high
@@ -55,12 +62,23 @@ impl Interest {
     pub const WRITE: Self = Self {
         readable: false,
         writable: true,
+        exceptional: false,
     };
 
     /// Neither: only a hang-up or a failure.
     pub const HANG_UP: Self = Self {
         readable: false,
         writable: false,
+        exceptional: false,
+    };
+
+    /// Something exceptional alone, or a hang-up or a failure: what it has
+    /// to read does not make it ready, as a file of the kernel's that
+    /// notifies so is always readable.
+    pub const PRIORITY: Self = Self {
+        readable: false,
+        writable: false,
+        exceptional: true,
     };
 
     /// The flags epoll is asked with.
@@ -68,6 +86,7 @@ impl Interest {
         let mut flags = EventFlags::empty();
         flags.set(EventFlags::IN, self.readable);
         flags.set(EventFlags::OUT, self.writable);
+        flags.set(EventFlags::PRI, self.exceptional);
         flags
     }
 }
@@ -450,11 +469,13 @@ mod tests {
         assert_eq!(
             Interest {
                 readable: false,
-                writable: true
+                writable: true,
+                exceptional: false
             }
             .flags(),
             EventFlags::OUT
         );
+        assert_eq!(Interest::PRIORITY.flags(), EventFlags::PRI);
         assert_eq!(Readiness::default(), Readiness::EMPTY);
     }
 
