@@ -34,10 +34,13 @@
 //!   first presentation of the window it opened, in microseconds of the
 //!   boot's clock, both read on it;
 //! - `opening-after-super`: from Super let go to the compositor's word of
-//!   the overview's opening (`compositor-overview-opened`), where it says
-//!   one -- with its debug detail on, and on an image that has the word --,
-//!   and that word in the evidence: its component ready, awaited and what
-//!   of the keys and presses given meanwhile was handed on, or late;
+//!   the overview's opening, where it says one -- at debug, a line of no
+//!   catalogue's message found by its text ([`OPENED`]) in the diagnostic
+//!   record of an image that raises the desktop's detail (decision 0352),
+//!   or the warning `compositor-overview-late` in the journal --, and that
+//!   word in the evidence, read from its fields: its component ready,
+//!   awaited -- how long, and whether keys or presses given meanwhile were
+//!   held for it -- or unconnected, or late;
 //! - `first-frame-after-super`: from Super's release to the blank that
 //!   latched the first new frame submitted after it, in the kernel's
 //!   record of the frames (`atomos-frametrace`'s input to latch, a key's
@@ -68,7 +71,7 @@ use atomos_frametrace::run::Invalidity;
 use atomos_frametrace::suites::{FirstPresented, first_presented};
 use atomos_frametrace::trace;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED, COMPOSITOR_WINDOW_FIRST_PRESENTED,
+    COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_WINDOW_FIRST_PRESENTED,
 };
 use atomos_journal::message::shell::SHELL_OVERVIEW_SEARCH_ENTERED;
 use atomos_node::journal::file::Entry;
@@ -89,6 +92,28 @@ use crate::manager::{Manager, Units};
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
+
+/// What the compositor says at debug of each opening of the overview: a
+/// line of no catalogue's message, found by its text
+/// (`atomos_compositor::desktop::OVERVIEW_OPENED`, written again here: the
+/// harness depends on none of the desktop's), how it found its component
+/// in its fields ([`COMPONENT`], [`AWAITED_USEC`], [`TYPED_HELD`]).
+pub const OPENED: &str = "the overview opened";
+
+/// The field of an opening that says how it found its component --
+/// `ready`, `awaited` or `unconnected`
+/// (`atomos_compositor::desktop::OVERVIEW_COMPONENT`).
+pub const COMPONENT: &str = "ATOMOS_OVERVIEW_COMPONENT";
+
+/// The field of an awaited opening that says how long it awaited its
+/// component's first picture, in microseconds
+/// (`atomos_compositor::desktop::OVERVIEW_AWAITED`).
+pub const AWAITED_USEC: &str = "ATOMOS_OVERVIEW_AWAITED_USEC";
+
+/// The field of an awaited opening that says whether anything typed or
+/// pressed meanwhile was held for its component, never how much
+/// (`atomos_compositor::desktop::OVERVIEW_TYPED`).
+pub const TYPED_HELD: &str = "ATOMOS_OVERVIEW_TYPED_HELD";
 
 /// What the claims trace to.
 pub const REQUIREMENTS: [&str; 4] = ["R21.7", "M22.738", "M22.32", "0263"];
@@ -621,7 +646,8 @@ pub fn run(way: Way, machine: &Machine, settings: &Settings) -> Record {
             Err(why) => return unasked(way, Verdict::Unmet, atomos_error::said(&why)),
         },
     };
-    let mut journals = match Journals::from_now(machine) {
+    // The opening's word is a debug line, kept in the diagnostic record.
+    let mut journals = match Journals::from_now_and_the_record(machine) {
         Ok(journals) => journals,
         Err(why) => return unasked(way, Verdict::Invalid, atomos_error::said(&why)),
     };
@@ -915,19 +941,31 @@ fn presented_after(entry: &Entry, asked_us: i64) -> Option<FirstPresented> {
 }
 
 /// The compositor's word of an opening of the overview `entry` says, and
-/// when, in microseconds of the boot's clock, where it is one.
+/// when, in microseconds of the boot's clock, where it is one: the debug
+/// line [`OPENED`] read by its fields -- its [`COMPONENT`], an awaited
+/// one's [`AWAITED_USEC`] and [`TYPED_HELD`] beside it -- or `late`, the
+/// warning `compositor-overview-late`.
 fn opening_of(entry: &Entry) -> Option<(i64, String)> {
-    let id = entry.field("MESSAGE_ID")?;
-    if id != COMPOSITOR_OVERVIEW_OPENED.id().as_bytes()
-        && id != COMPOSITOR_OVERVIEW_LATE.id().as_bytes()
-    {
+    let field = |name: &str| {
+        entry
+            .field(name)
+            .and_then(|value| std::str::from_utf8(value).ok())
+    };
+    let said = if entry.field("MESSAGE_ID") == Some(COMPOSITOR_OVERVIEW_LATE.id().as_bytes()) {
+        "late".to_owned()
+    } else if field("MESSAGE") == Some(OPENED) {
+        let found = field(COMPONENT)?;
+        match (field(AWAITED_USEC), field(TYPED_HELD)) {
+            (Some(awaited), Some(typed)) => {
+                format!("{found} {awaited} us, input held meanwhile: {typed}")
+            }
+            (Some(awaited), None) => format!("{found} {awaited} us"),
+            (None, _) => found.to_owned(),
+        }
+    } else {
         return None;
-    }
-    let text = std::str::from_utf8(entry.field("MESSAGE")?).ok()?;
-    Some((
-        i64::try_from(entry.monotonic).unwrap_or(i64::MAX),
-        text.to_owned(),
-    ))
+    };
+    Some((i64::try_from(entry.monotonic).unwrap_or(i64::MAX), said))
 }
 
 #[cfg(test)]
@@ -1156,10 +1194,7 @@ mod tests {
                 App::Files,
                 &used(
                     Some(presented("de.ts13.atomos.Files")),
-                    Some((
-                        1_020_000,
-                        "the overview opened with its component's picture ready".to_owned(),
-                    )),
+                    Some((1_020_000, "ready".to_owned())),
                 ),
             );
             assert_eq!(record.claim, "typed-at-once");
@@ -1177,11 +1212,9 @@ mod tests {
                 ]
             );
             assert!(
-                record.evidence.contains(
-                    &"the compositor of the opening: the overview opened with its component's \
-                      picture ready"
-                        .to_owned()
-                ),
+                record
+                    .evidence
+                    .contains(&"the compositor of the opening: ready".to_owned()),
                 "{:?}",
                 record.evidence
             );
@@ -1316,26 +1349,75 @@ mod tests {
 
     mod read {
         use atomos_frametrace::scene::{PERIOD_US, Scene};
+        use atomos_journal::message::compositor::COMPOSITOR_OVERVIEW_LATE;
         use atomos_journal::message::shell::SHELL_OVERVIEW_SEARCH_ENTERED;
         use atomos_node::journal::file::Entry;
 
-        use crate::claims::at_once::{Untimed, entered_of, first_frame_of};
+        use crate::claims::at_once::{
+            AWAITED_USEC, COMPONENT, OPENED, TYPED_HELD, Untimed, entered_of, first_frame_of,
+            opening_of,
+        };
 
         /// The shell's word of the search as Return was pressed, as it
         /// says it, or another message's of the same text.
         fn entry(id: &str, message: &str) -> Entry {
+            said(&[("MESSAGE_ID", id), ("MESSAGE", message)])
+        }
+
+        /// An entry of `fields`, said a second into the boot.
+        fn said(fields: &[(&str, &str)]) -> Entry {
             Entry {
                 sequence: [0; 16],
                 seqnum: 1,
                 realtime: 0,
                 monotonic: 1_000_000,
                 boot_id: [0; 16],
-                fields: [("MESSAGE_ID", id), ("MESSAGE", message)]
+                fields: fields
                     .iter()
                     .map(|(name, value)| ((*name).to_owned(), value.as_bytes().to_vec()))
                     .collect(),
                 unread: Vec::new(),
             }
+        }
+
+        /// Verifies: R21.7, M22.738, decision 0352. Technique:
+        /// equivalence partitioning (ready, awaited, late, another line,
+        /// an opening without its field). Oracle: specification (the
+        /// compositor's `OverviewSaid::Opened` and its fields, and the
+        /// catalogue's `compositor-overview-late`).
+        ///
+        /// The opening's word is read from the debug line of no message
+        /// by its text and fields, and from the warning by its message;
+        /// nothing of another line, nor of an opening that lacks how it
+        /// found its component.
+        #[test]
+        fn the_opening_is_read_from_the_debug_line_s_fields_or_the_warning() {
+            let ready = said(&[("MESSAGE", OPENED), (COMPONENT, "ready")]);
+            assert_eq!(opening_of(&ready), Some((1_000_000, "ready".to_owned())));
+            let awaited = said(&[
+                ("MESSAGE", OPENED),
+                (COMPONENT, "awaited"),
+                (AWAITED_USEC, "412000"),
+                (TYPED_HELD, "true"),
+            ]);
+            assert_eq!(
+                opening_of(&awaited).map(|(_, word)| word),
+                Some("awaited 412000 us, input held meanwhile: true".to_owned())
+            );
+            let late_id = COMPOSITOR_OVERVIEW_LATE.id();
+            let late = entry(&late_id, "the overview's component showed no picture");
+            assert_eq!(
+                opening_of(&late).map(|(_, word)| word),
+                Some("late".to_owned())
+            );
+            assert_eq!(opening_of(&said(&[("MESSAGE", OPENED)])), None);
+            assert_eq!(
+                opening_of(&said(&[(
+                    "MESSAGE",
+                    "the overview's component is held ready"
+                )])),
+                None
+            );
         }
 
         /// Verifies: R21.7, M22.751. Technique: equivalence partitioning

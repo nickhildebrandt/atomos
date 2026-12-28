@@ -1232,6 +1232,7 @@ fn the_processor_time_each_frame_s_record_costs() {
         let recording = block % 2 == 1;
         world.session.set_debug_detail(recording);
         let _ = world.session.take_said();
+        let _ = world.session.take_frame_records();
         let times = if recording { &mut on } else { &mut off };
         for _ in 0..BLOCK {
             times.push(frame(&mut world));
@@ -1240,9 +1241,9 @@ fn the_processor_time_each_frame_s_record_costs() {
     world.session.set_debug_detail(false);
     let said: usize = world
         .session
-        .take_said()
+        .take_frame_records()
         .iter()
-        .map(|(_, _, line)| line.lines().count())
+        .map(|lines| lines.lines().count())
         .sum();
     let described = |times: &[i64]| {
         let [p50, p90, p99, _] = frame_times_said(times);

@@ -156,7 +156,10 @@ fn a_home_refused_is_said_to_the_session_by_its_name() {
     );
     // The peer's: the instance ends with success, its unit not failed.
     assert_eq!(ended.side(), Side::Peer);
-    assert_eq!(per_connection::ended(&ended), (Priority::Debug, 0));
+    assert!(matches!(
+        per_connection::ended(&ended),
+        (Priority::Debug(_), 0)
+    ));
     // A table that cannot be read is said so, and why to the journal.
     fs::remove_file(&path).expect("removed");
     let unread = atomos_mounts::read(b"no table\n").expect_err("no table");

@@ -20,6 +20,7 @@ use atomos_init::peripherals::State;
 use atomos_init::peripherals::bus::Bus;
 use atomos_init::peripherals::drivers::Families;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::Field;
 use atomos_journal::message::hotplug::{
     KERNEL_RELEASE_UNKNOWN, LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE,
     MODULE_TABLES_UNFORMED, PRESENCE_LATCH_NOT_KEPT, PRESENCE_LATCH_UNREADABLE,
@@ -430,10 +431,9 @@ pub fn said_lost(count: u64, journal: &mut dyn Journal) {
         "{count} of logind's signals were lost to a full connection, so the person's session \
          counts as locked until its lock is shown and taken away"
     );
-    let count = count.to_string();
     journal.record(
         &Entry::new(Priority::Warning, &LOGIND_SIGNALS_LOST, &text)
-            .with(&[(SIGNALS_LOST, count.as_str())]),
+            .with(&[Field::new(SIGNALS_LOST, &count)]),
     );
 }
 

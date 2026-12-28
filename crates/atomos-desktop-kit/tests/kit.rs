@@ -618,7 +618,7 @@ impl atomos_journal::Journal for Heard {
             entry
                 .fields
                 .iter()
-                .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
+                .map(|field| (field.name().word().to_owned(), field.value().to_owned()))
                 .collect(),
         );
     }
