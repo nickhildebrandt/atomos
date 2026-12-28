@@ -550,7 +550,7 @@ fn served(
     ready: &mpsc::Sender<Result<Sender<Asked>, String>>,
     said: &Arc<Mutex<Vec<String>>>,
 ) -> Result<(), Failed> {
-    let mut display = Display::<Compositor>::new().map_err(failed("its display"))?;
+    let display = Display::<Compositor>::new().map_err(failed("its display"))?;
     let compositor = compositor(&display.handle(), role)?;
     let mut event_loop = EventLoop::<Served>::new().map_err(failed("its loop"))?;
     let handle = event_loop.handle();
