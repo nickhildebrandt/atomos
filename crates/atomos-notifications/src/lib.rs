@@ -26,10 +26,14 @@
 //! notifications through, a resident notification staying after its
 //! action -- is followed, the interfaces checked against their
 //! specifications, and each module says where it departs.
+//!
+//! It takes no word of its own; its command line's tree, by which the
+//! program reads its words before anything else, is [`command_line`].
 
 #![forbid(unsafe_code)]
 
 pub mod caller;
+pub mod command_line;
 pub mod markup;
 pub mod pacing;
 pub mod record;
