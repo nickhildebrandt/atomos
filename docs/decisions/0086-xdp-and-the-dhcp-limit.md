@@ -394,6 +394,16 @@ client shapes. It is split by what each part needs:
   applies one link file only, and the first build's drop-in to the default
   alone left a USB card's offload on, its VLANs judged by the port's
   budgets (security review of the amended build).
+  *Found 2026-12-28*
+  ([measurement 0487](../measurements/0487-what-a-vlan-gets-of-the-port-network-s-dhcp-server.md),
+  roadmap M5.270): the same taps hand the Kea of a network served
+  untagged on a port every VLAN's frame of that port, its tag in the
+  metadata, which Kea's filter does not read -- so "one Kea for each
+  network, on the network's interface alone" does not hold there: a host
+  on a VLAN takes the port network's addresses, its whole pool, and
+  releases or declines another's lease. The program judges such a frame
+  as the VLAN's and cannot keep it from the port's taps; how it ends is
+  open (M5.270).
 - **A client's DHCP message from 0.0.0.0** to its server by unicast (RFC
   2131 §4.4.4) is not dropped for its source: Kea's packet socket, which
   the ruleset's drop never stood in front of, answers it.

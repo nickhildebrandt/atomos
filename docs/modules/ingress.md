@@ -337,6 +337,24 @@ frame by frame in `ingress:verdicts`.
   ending it takes port security or IEEE 802.1X on the switch
   ([decision 0085](../decisions/0085-atomos-as-a-switch.md)). Clients that
   hold a lease are never limited by it.
+- **The Kea of a network served untagged on a port serves every VLAN of
+  that port too -- open, roadmap M5.270.** The kernel takes a VLAN's tag
+  into the socket buffer's metadata and hands the frame to the port's
+  packet taps before the VLAN's interface, and Kea's filter reads it as
+  untagged: a host on a VLAN of the port is offered the port network's
+  addresses, takes them by a request that names its server, takes its
+  whole pool, and releases or declines a client's lease of it where it
+  knows that client's hardware address
+  ([measurement 0487](../measurements/0487-what-a-vlan-gets-of-the-port-network-s-dhcp-server.md)).
+  The program judges such a frame as the VLAN's, by the VLAN's budgets; it
+  cannot keep it from the port's taps, as the VLAN's own Kea needs the
+  frame. Nothing crosses from the port network to a VLAN, nor between two
+  VLANs. A port that carries VLANs and no served network untagged, or a
+  served network on a card of its own, is not affected. What closes it,
+  and the claim that asks it from the wire of every such port, are roadmap
+  M5.270's; until then no claim says it, and the protection matrix counts
+  the ingress cell of such a VLAN's flow to the port's network as the
+  program's.
 - **Nobody takes the program off a port while the machine runs**
   ([decision 0086](../decisions/0086-xdp-and-the-dhcp-limit.md#kept-on-while-the-machine-runs-2026-12-24),
   D-20261224-1421). A stop by hand of `atomos-ingress.service`, of the
