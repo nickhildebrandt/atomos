@@ -781,6 +781,7 @@ dependencies = [
  "pulldown-cmark",
  "serde",
  "tempfile",
+ "thiserror",
  "toml",
 ]
 
