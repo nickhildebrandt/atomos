@@ -2093,6 +2093,46 @@ mod tests {
             "is not in the index, so nothing says which programs a release ships",
         ),
         (
+            "C-CRATES-5",
+            "a crate of the product reached through a leaf's build script",
+            "atomos-leaf links atomos-product (atomos-xtask -> atomos-ci -> atomos-leaf -> atomos-product)",
+        ),
+        (
+            "C-CRATES-5",
+            "a crate of crates.io the driver links beyond its row",
+            "atomos-ci links regex (atomos-xtask -> atomos-ci -> regex)",
+        ),
+        (
+            "C-CRATES-5",
+            "a link a row lists that its crate does not make",
+            "lists thiserror in the Links of atomos-ci",
+        ),
+        (
+            "C-CRATES-5",
+            "a row of a crate the driver starts rather than links",
+            "has a row for atomos-product, which no build of the CI's driver links",
+        ),
+        (
+            "C-CRATES-5",
+            "a crate the driver links that has no row",
+            "has no row for atomos-leaf, which the CI's driver links",
+        ),
+        (
+            "C-CRATES-5",
+            "the decision without its table",
+            "so nothing says which crates the CI's driver links",
+        ),
+        (
+            "C-CRATES-5",
+            "the decision moved away",
+            "is not in the index, so nothing says which crates the CI's driver links",
+        ),
+        (
+            "C-CRATES-5",
+            "the entry the table names gone from the workspace",
+            "its one entry, and the workspace has no such member",
+        ),
+        (
             "C-DEPS-2",
             "a member's dependency with a version of its own",
             "[dependencies] syn is written \"2\", not { workspace = true }",
