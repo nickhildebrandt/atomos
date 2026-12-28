@@ -322,6 +322,16 @@ fn the_program_serves_on_the_buses_named_and_the_compositor_s_connection_handed(
             .and_then(|status| status.code()),
         Some(1)
     );
+    // Ended, it told systemd it stops before its last line, which then
+    // went by its stream and keeps its unit (decision 0256 §1): the
+    // datagram is in the socket's queue by the time the program ended.
+    let length = systemd.recv(&mut heard).unwrap_or_else(|error| {
+        panic!(
+            "systemd told it stops, before it ended: {}",
+            atomos_error::said(&error)
+        )
+    });
+    assert_eq!(&heard[..length], b"STOPPING=1");
 }
 
 #[expect(

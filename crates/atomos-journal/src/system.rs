@@ -6,7 +6,19 @@
 //! journald's stream -- a service's, an app's the session started -- and
 //! writes text on standard error where it is not, as when a person runs the
 //! program at a terminal; a test hands a program any [`std::io::Write`],
-//! which takes the entries as text. A test whose program says through the
+//! which takes the entries as text.
+//!
+//! On journald's stream, the process's journal follows what the process
+//! told its service manager ([`crate::life`]): an entry goes by the native
+//! protocol until the process tells it stops (`STOPPING=1`), and as text on
+//! the stream from then on, where journald keeps its unit though the
+//! process has ended -- an entry of the catalogue with its message's name
+//! before the text, as the stream carries one (decision 0256 as amended
+//! 2026-12-25); an entry with fields of its own always goes by the native
+//! protocol, which alone carries them.
+//! A program whose confinement holds no socket ([`keep_the_stream`])
+//! writes every entry there all its life.
+//! A test whose program says through the
 //! process's journal -- an app's window, in the test's own process -- gives
 //! that journal another place first ([`say_to`]), and asks it what was said.
 //!
@@ -29,6 +41,7 @@ use std::time::Instant;
 
 use crate::Priority;
 use crate::entry::{Entry, FieldName};
+use crate::life::Life;
 use crate::limit::{LeftOut, Limiter, Line};
 use crate::message::Message;
 use crate::message::journal::ENTRIES_LEFT_OUT;
@@ -115,6 +128,10 @@ impl Journal for Stream {
 pub struct System {
     /// journald's socket, connected, where entries go to it.
     native: Option<UnixDatagram>,
+    /// The life the journal follows, the process's own: an entry without
+    /// fields of its own goes to the socket until it stops. None for a journal sent to a socket
+    /// its caller named ([`System::to`]), which takes them all.
+    life: Option<&'static Life>,
     /// `SYSLOG_IDENTIFIER`: the program's name.
     identifier: String,
     /// What each line said.
@@ -129,6 +146,7 @@ impl std::fmt::Debug for System {
         formatter
             .debug_struct("System")
             .field("native", &self.native)
+            .field("life", &self.life)
             .field("identifier", &self.identifier)
             .field("limiter", &self.limiter)
             .finish_non_exhaustive()
@@ -136,14 +154,18 @@ impl std::fmt::Debug for System {
 }
 
 impl System {
-    /// The process's journal, as its environment and standard error say.
+    /// The process's journal, as its environment and standard error say,
+    /// following the life the process tells ([`crate::life::PROCESS`]).
     fn of_the_process() -> Self {
         let named = std::env::var(STREAM).ok();
-        Self::over(
-            native(named.as_deref(), Path::new(SOCKET)),
-            program(),
-            Box::new(Stream),
-        )
+        Self {
+            life: Some(&crate::life::PROCESS),
+            ..Self::over(
+                native(named.as_deref(), Path::new(SOCKET)),
+                program(),
+                Box::new(Stream),
+            )
+        }
     }
 
     /// A journal that sends to `socket` as `identifier`.
@@ -166,6 +188,7 @@ impl System {
     ) -> Self {
         Self {
             native,
+            life: None,
             identifier,
             limiter: Limiter::default(),
             stream,
@@ -173,9 +196,14 @@ impl System {
     }
 
     /// Says `entry` to journald, or where it does not go there, to its
-    /// stream.
+    /// stream. An entry the stream carries whole -- one without fields of
+    /// its own, its message named before its text -- goes to the stream
+    /// once the process stops, so that journald keeps its unit though the
+    /// process ends at once.
     fn write(&mut self, entry: &Entry<'_>) {
+        let whole_on_the_stream = entry.fields.is_empty();
         if let Some(socket) = &self.native
+            && !(whole_on_the_stream && self.life.is_some_and(Life::stopping))
             && socket.send(&entry.native(&self.identifier)).is_ok()
         {
             return;
@@ -296,7 +324,10 @@ fn process() -> &'static Mutex<System> {
 /// themselves, or what they say reaches the console as well -- the unit
 /// withholds [`STREAM`], and the program needs nothing of this: the one
 /// place that decides it is the unit builder (`atomos-modules`, decision
-/// 0256 as amended 2026-12-26).
+/// 0256 as amended 2026-12-26). Every other program's journal takes the
+/// stream for each entry without fields of its own from when it tells its
+/// service manager it stops (`STOPPING=1`, which [`crate::notify::last_words`] tells before a
+/// last line).
 pub fn keep_the_stream() -> bool {
     PROCESS
         .set(Mutex::new(System::over(None, program(), Box::new(Stream))))
@@ -381,7 +412,8 @@ mod tests {
 
     use super::{Journal, System, native, stream_is_the_journal};
     use crate::Priority;
-    use crate::entry::{Entry, LibraryPlace};
+    use crate::entry::{Entry, FieldName, LibraryPlace};
+    use crate::life::Life;
     use crate::limit::{BURST, INTERVAL};
     use crate::message::journal::ENTRIES_LEFT_OUT;
 
@@ -640,6 +672,107 @@ mod tests {
         ));
         assert!(System::to(&path, "atomos-test").is_err());
         assert!(format!("{journal:?}").starts_with("System { native: Some("));
+    }
+
+    /// A journal that follows a life says its entries by the socket until
+    /// the life stops -- before it serves too, with the fields the native
+    /// protocol alone carries -- and an entry without fields of its own by
+    /// the stream once it stops, a catalogue's by its message's name; one
+    /// with fields of its own always by the socket. Technique: the state transitions of the life (starting,
+    /// serving, stopping) by the partition of the entry (plain, an
+    /// identity, fields alone). Oracle: what arrives on the socket and on
+    /// the stream (decision 0256 §1, journald's attribution of a datagram
+    /// by its sender's `/proc`).
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a plain entry of no message, the kind of line the stream takes once a life stops"
+    )]
+    fn a_plain_line_goes_by_the_stream_once_the_life_stops() {
+        static LIFE: Life = Life::starting();
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let stream = Kept::default();
+        let mut journal = System {
+            life: Some(&LIFE),
+            ..System::over(
+                Some(
+                    super::connected(&path)
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+                ),
+                "atomos-test".to_owned(),
+                Box::new(stream.clone()),
+            )
+        };
+        let own = [(FieldName::new("ATOMOS_OWN"), "value")];
+        // Each stage's three entries, and the messages the socket took of
+        // them, read before the next stage: a socket's queue holds a few.
+        let by_the_socket = |journal: &mut System, stage: &str| -> Vec<String> {
+            journal.write(&Entry::unidentified(
+                Priority::Info,
+                &format!("plain {stage}"),
+            ));
+            journal.write(&Entry::new(
+                Priority::Notice,
+                &ENTRIES_LEFT_OUT,
+                &format!("catalogued {stage}"),
+            ));
+            journal.write(
+                &Entry::unidentified(Priority::Info, &format!("fielded {stage}")).with(&own),
+            );
+            received(&socket)
+                .iter()
+                .filter_map(|datagram| datagram.rsplit_once("MESSAGE="))
+                .map(|(_, message)| message.trim_end().to_owned())
+                .collect()
+        };
+        assert_eq!(
+            by_the_socket(&mut journal, "starting"),
+            ["plain starting", "catalogued starting", "fielded starting"]
+        );
+        LIFE.told("READY=1");
+        assert_eq!(
+            by_the_socket(&mut journal, "serving"),
+            ["plain serving", "catalogued serving", "fielded serving"]
+        );
+        LIFE.told("STOPPING=1");
+        assert_eq!(
+            by_the_socket(&mut journal, "stopping"),
+            ["fielded stopping"]
+        );
+        assert_eq!(
+            stream.text(),
+            "<6>plain stopping\n<5>[entries-left-out] catalogued stopping\n"
+        );
+    }
+
+    /// The process's journal follows the process's life, which its
+    /// notifications tell; a journal sent to a named socket follows none,
+    /// and takes every entry there, whatever the process told, and one
+    /// that keeps the stream follows none either. Oracle: the journals'
+    /// lives, and the datagrams of a journal sent to a named socket.
+    #[test]
+    fn the_process_s_journal_follows_the_process_s_life_and_a_named_socket_s_none() {
+        let process = System::of_the_process();
+        assert!(
+            process
+                .life
+                .is_some_and(|life| std::ptr::eq(life, &raw const crate::life::PROCESS)),
+            "{process:?}"
+        );
+        // A confined process's journal opens no socket and follows nothing:
+        // its filter would end it at the first datagram (decision 0139).
+        let kept = System::over(None, "atomos-test".to_owned(), Box::new(super::Stream));
+        assert!(kept.native.is_none() && kept.life.is_none(), "{kept:?}");
+        let directory = temporary();
+        let (socket, path) = journald(&directory);
+        let mut named = System::to(&path, "atomos-test")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(named.life.is_none());
+        named.record(&Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "said there"));
+        let datagrams = received(&socket);
+        assert_eq!(datagrams.len(), 1, "{datagrams:?}");
+        assert!(datagrams[0].ends_with("MESSAGE=said there\n"));
     }
 
     #[test]

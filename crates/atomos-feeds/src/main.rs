@@ -7,6 +7,8 @@
 
 #![forbid(unsafe_code)]
 
+use atomos_journal::notify::{Systemd, last_words};
+
 fn main() -> std::process::ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -19,10 +21,16 @@ fn main() -> std::process::ExitCode {
     )]
     let connection: (&mut dyn std::io::BufRead, &mut dyn std::io::Write) =
         (&mut std::io::stdin().lock(), &mut std::io::stdout().lock());
-    std::process::ExitCode::from(atomos_feeds::program::run(
-        std::env::args_os(),
-        &atomos_feeds::program::Context::of_the_machine(),
-        connection,
-        &mut atomos_journal::Process,
-    ))
+    // Its whole work is its last words, as it ends right after: each line
+    // goes by its stream, which keeps its unit (decision 0256 §1); its
+    // journal alone hears the stop, which no service manager waits for.
+    let status = last_words(&mut Systemd::default(), || {
+        atomos_feeds::program::run(
+            std::env::args_os(),
+            &atomos_feeds::program::Context::of_the_machine(),
+            connection,
+            &mut atomos_journal::Process,
+        )
+    });
+    std::process::ExitCode::from(status)
 }

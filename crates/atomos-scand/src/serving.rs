@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, last_words};
 use atomos_serving::accepting::Failures;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
@@ -136,11 +136,10 @@ pub fn ended(
     journal: &mut dyn atomos_journal::Journal,
     systemd: &mut dyn Supervisor,
 ) -> u8 {
-    match ended {
-        Ok(Ended::Idle) => {
-            systemd.tell("STOPPING=1");
-            0
-        }
+    // Every end tells systemd it stops first: its last line, where it says
+    // one, goes by its stream and keeps its unit (decision 0256 §1).
+    last_words(systemd, || match ended {
+        Ok(Ended::Idle) => 0,
         Ok(Ended::Closed) => {
             say(journal, Priority::Error, "its socket was shut down");
             1
@@ -156,7 +155,7 @@ pub fn ended(
             );
             1
         }
-    }
+    })
 }
 
 /// The connections being answered, by their user, and when the last of
@@ -520,7 +519,11 @@ mod tests {
             ),
             1
         );
-        assert_eq!(told.states().len(), 1, "a failure tells systemd nothing");
+        assert_eq!(
+            told.states(),
+            ["STOPPING=1"; 3],
+            "every end tells systemd it stops, before its line"
+        );
         let journal = String::from_utf8(journal).expect("text");
         assert_eq!(
             journal.lines().collect::<Vec<_>>(),

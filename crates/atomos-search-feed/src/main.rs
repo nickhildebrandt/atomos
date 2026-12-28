@@ -21,6 +21,7 @@ use atomos_journal::Priority;
 use atomos_journal::message::search_feed::{
     SEARCH_FEED_CONNECTION_NOT_SERVED, SEARCH_FEED_NOT_STARTED,
 };
+use atomos_journal::notify::{Systemd, last_words};
 use atomos_search_feed::service::{self, Scope};
 
 /// What the program is asked, where it is asked anything else.
@@ -32,29 +33,34 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    if !arguments.is_empty() {
-        atomos_journal::say(Priority::Error, &SEARCH_FEED_NOT_STARTED, USAGE);
-        return ExitCode::from(2);
-    }
-    match served() {
-        Ok(()) => ExitCode::SUCCESS,
-        // What the peer asked and was answered -- a home refused, a call
-        // not known, a message that is none, a peer gone or silent -- ends
-        // the instance with success, its unit never failed by whoever may
-        // connect; only a fault of the service's own fails it.
-        Err(error) => {
-            let (priority, status) = atomos_journal::per_connection::ended(&error);
-            atomos_journal::say(
-                priority,
-                &SEARCH_FEED_CONNECTION_NOT_SERVED,
-                format_args!(
-                    "the connection was not served: {}",
-                    atomos_error::said(&error)
-                ),
-            );
-            ExitCode::from(status)
+    // Its whole work is its last words, as it ends right after: each line
+    // goes by its stream, which keeps its unit (decision 0256 §1); its
+    // journal alone hears the stop, which no service manager waits for.
+    last_words(&mut Systemd::default(), || {
+        if !arguments.is_empty() {
+            atomos_journal::say(Priority::Error, &SEARCH_FEED_NOT_STARTED, USAGE);
+            return ExitCode::from(2);
         }
-    }
+        match served() {
+            Ok(()) => ExitCode::SUCCESS,
+            // What the peer asked and was answered -- a home refused, a call
+            // not known, a message that is none, a peer gone or silent -- ends
+            // the instance with success, its unit never failed by whoever may
+            // connect; only a fault of the service's own fails it.
+            Err(error) => {
+                let (priority, status) = atomos_journal::per_connection::ended(&error);
+                atomos_journal::say(
+                    priority,
+                    &SEARCH_FEED_CONNECTION_NOT_SERVED,
+                    format_args!(
+                        "the connection was not served: {}",
+                        atomos_error::said(&error)
+                    ),
+                );
+                ExitCode::from(status)
+            }
+        }
+    })
 }
 
 /// Why the connection was not served.

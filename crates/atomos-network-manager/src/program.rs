@@ -113,7 +113,7 @@ use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_WAITING, NETWORK_MANAGER_WRITE_REFUSED, NETWORK_MANAGER_WRITTEN,
     NETWORK_MANAGER_WRITTEN_AGAIN,
 };
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, last_words};
 use atomos_json::{Map, Value};
 use atomos_monotonic::{Monotonic, Now as _};
 use atomos_netlink::route::Congestion;
@@ -1262,7 +1262,7 @@ pub fn run(
     let mut round = 0;
     loop {
         if let Err(error) = admitted(transactions, around, model) {
-            return unwaited("the model's socket", &error, journal);
+            return unwaited("the model's socket", &error, around.supervisor, journal);
         }
         let now = around.waiting.now();
         hosted(around.engines.read(now), transactions, journal);
@@ -1301,7 +1301,12 @@ pub fn run(
             return 0;
         }
         if let Err(error) = looping.wait(transactions, around) {
-            return unwaited("the kernel's announcements", &error, journal);
+            return unwaited(
+                "the kernel's announcements",
+                &error,
+                around.supervisor,
+                journal,
+            );
         }
         for words in around.waiting.notes() {
             say(
@@ -1314,21 +1319,26 @@ pub fn run(
     }
 }
 
-/// The loop's end, as `what` cannot be waited for, by `error`: said, and 1.
+/// The loop's end, as `what` cannot be waited for, by `error`: its last
+/// words, said after `supervisor` is told it stops -- they go by its stream
+/// and keep its unit, though it ends at once (decision 0256 §1) -- and 1.
 fn unwaited(
     what: &str,
     error: &dyn std::error::Error,
+    supervisor: &mut dyn Supervisor,
     journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
-    say(
-        journal,
-        (Priority::Error, &NETWORK_MANAGER_STOPPED),
-        format!(
-            "{what} cannot be waited for, and the network is no longer kept: {}",
-            said(error)
-        ),
-        &[],
-    );
+    last_words(supervisor, || {
+        say(
+            journal,
+            (Priority::Error, &NETWORK_MANAGER_STOPPED),
+            format!(
+                "{what} cannot be waited for, and the network is no longer kept: {}",
+                said(error)
+            ),
+            &[],
+        );
+    });
     1
 }
 

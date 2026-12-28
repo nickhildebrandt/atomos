@@ -373,6 +373,10 @@ mod sssd;
 // (the brief procsubset, item 2).
 #[path = "qemu/networks_read.rs"]
 mod networks_read;
+// A service's last words, said as systemd stops it, found under its unit
+// though journald reads them after it ended (decision 0256 §1, M0.206).
+#[path = "qemu/stop_words.rs"]
+mod stop_words;
 
 // The atomos Network Manager's preview: a router whose links it owns,
 // every claim held, a card come late made on the kernel's announcement

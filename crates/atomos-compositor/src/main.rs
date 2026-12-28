@@ -118,6 +118,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_STARTS_UNLOCKED, COMPOSITOR_STATE_NOT_HERS, COMPOSITOR_SYSTEMD_NOT_TOLD, OUTPUT,
     OUTPUT_SIZE, SOCKET, STALLS_FROM, STEAL_FROM,
 };
+use atomos_journal::notify::{Systemd, last_words, last_words_on};
 use atomos_journal::{record, say};
 use atomos_kiosk_options::Chord;
 use atomos_monotonic::Monotonic;
@@ -305,11 +306,16 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            say(
-                Priority::Error,
-                &COMPOSITOR_FAILED,
-                atomos_error::said(&error),
-            );
+            // Its last words, whether it served or not: they go by its
+            // stream and keep its unit, though it ends at once (decision
+            // 0256 §1).
+            last_words(&mut Systemd::of_the_process(), || {
+                say(
+                    Priority::Error,
+                    &COMPOSITOR_FAILED,
+                    atomos_error::said(&error),
+                );
+            });
             ExitCode::FAILURE
         }
     }
@@ -336,20 +342,26 @@ fn drawn_as_found(path: &Path) -> ExitCode {
         found.drawing.said(),
     );
     if let Err(error) = drawing::write_environment(path, found.drawing.environment()) {
-        say(
-            Priority::Error,
-            &COMPOSITOR_DRAWING_NOT_WRITTEN,
-            format_args!(
-                "{} could not be written: {}",
-                path.display(),
-                atomos_error::said(&error)
-            ),
-        );
+        last_words(&mut Systemd::of_the_process(), || {
+            say(
+                Priority::Error,
+                &COMPOSITOR_DRAWING_NOT_WRITTEN,
+                format_args!(
+                    "{} could not be written: {}",
+                    path.display(),
+                    atomos_error::said(&error)
+                ),
+            );
+        });
         return ExitCode::FAILURE;
     }
     told("READY=1", "ready");
     let (priority, message, line) = drawing::let_go(found, watch, Path::new(drawing::CARD));
-    say(priority, message, line);
+    // It ends right after its last line, which goes by its stream and keeps
+    // its unit (decision 0256 §1).
+    last_words(&mut Systemd::of_the_process(), || {
+        say(priority, message, line);
+    });
     ExitCode::SUCCESS
 }
 
@@ -666,15 +678,20 @@ fn serve<S: session::Screen + 'static>(
     // that the units bound to it -- the shell's parts -- are stopped now,
     // behind the handover frame, and not found ended later while it still
     // looked up; then the session ends.
-    told("STOPPING=1", "stopping");
-    ending::end(
-        &mut session,
-        &mut event_loop,
-        listening,
-        (bus.as_deref(), &start),
-        record,
-        &mut atomos_journal::Process,
-    )?;
+    // What it says from now on goes by its stream, and keeps its unit
+    // though it ends at once (decision 0256 §1).
+    let socket = std::env::var("NOTIFY_SOCKET").ok();
+    let unheard = |error: &std::io::Error| not_told("stopping", error);
+    last_words_on(socket.as_deref(), unheard, || {
+        ending::end(
+            &mut session,
+            &mut event_loop,
+            listening,
+            (bus.as_deref(), &start),
+            record,
+            &mut atomos_journal::Process,
+        )
+    })?;
     Ok(())
 }
 
@@ -805,15 +822,21 @@ const NO_INTERFACE_FOR_A_GREETER: &str =
 fn told(state: &str, what: &str) {
     let socket = std::env::var("NOTIFY_SOCKET").ok();
     if let Err(error) = atomos_journal::notify::notify(socket.as_deref(), state) {
-        say(
-            Priority::Warning,
-            &COMPOSITOR_SYSTEMD_NOT_TOLD,
-            format_args!(
-                "systemd could not be told the compositor is {what}: {}",
-                atomos_error::said(&error)
-            ),
-        );
+        not_told(what, &error);
     }
+}
+
+/// That systemd could not be told the compositor is `what`, as `error`
+/// says: the compositor serves on.
+fn not_told(what: &str, error: &std::io::Error) {
+    say(
+        Priority::Warning,
+        &COMPOSITOR_SYSTEMD_NOT_TOLD,
+        format_args!(
+            "systemd could not be told the compositor is {what}: {}",
+            atomos_error::said(error)
+        ),
+    );
 }
 
 /// The session's bus at `address`, where the unit was handed the person's

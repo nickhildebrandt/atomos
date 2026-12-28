@@ -14,7 +14,11 @@
 //! does. journald takes the header's unit from a peer that is root alone
 //! (`journald-stream.c`): a unit of another user's stream is attributed by
 //! its `/proc` as well, and loses its unit rarely rather than never
-//! (measurement 0431).
+//! (measurement 0431). A program whose unit names it the stream says its
+//! entries by the socket while it serves, and by the stream once it told
+//! systemd it stops, as its last words do (`notify::last_words`, decision
+//! 0256 §1) -- each such sender here a process of that journal, its
+//! standard error the stream its `JOURNAL_STREAM` names.
 //!
 //! Technique: fault injection of the race -- journald of Debian's systemd,
 //! held by the test kit's [`atomos_testkit::held_journald`], where the test
@@ -26,6 +30,7 @@
 //! as `journalctl -o export` gives them.
 
 use std::io::Write as _;
+use std::os::linux::fs::MetadataExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::Stdio;
@@ -33,7 +38,7 @@ use std::time::Duration;
 
 use atomos_journal::entry::Entry;
 use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
-use atomos_journal::{Journal as _, Priority, STREAM, System, say};
+use atomos_journal::{Journal as _, Priority, SOCKET, STREAM, System, notify, say};
 use atomos_testkit::held_journald::{Held, exported, field_of};
 use atomos_testkit::processes::Followed;
 use atomos_testkit::timeout::Timeout;
@@ -43,8 +48,10 @@ use atomos_testkit::timeout::Timeout;
 const BY_THE_SOCKET: &str = "ATOMOS_JOURNAL_ENDED_BY_THE_SOCKET";
 
 /// The variable that makes this test's own run a sender that says its
-/// line on the stream it was handed as its standard error, which no
-/// `JOURNAL_STREAM` names to it, and ends.
+/// line by the process's journal and ends: `withheld`, one on the stream
+/// it was handed as its standard error, which no `JOURNAL_STREAM` names to
+/// it; `serving`, one the stream is named to that told systemd no stop; or
+/// `stopping`, one the stream is named to whose line is its last words.
 const BY_THE_STREAM: &str = "ATOMOS_JOURNAL_ENDED_BY_THE_STREAM";
 
 /// The unit the stream's header names, as systemd names the unit whose
@@ -58,9 +65,21 @@ const IDENTIFIER: &str = "atomos-oracle";
 /// its standard error `stderr`, and no `JOURNAL_STREAM`, as a unit whose
 /// processes end by themselves withholds it: ended once this returns.
 fn sent_by_a_short_program(variable: &str, value: &Path, stderr: Stdio) {
+    sent_by_a_short_program_on(variable, value, stderr, None);
+}
+
+/// [`sent_by_a_short_program`], the sender told by `JOURNAL_STREAM` that
+/// its standard error is journald's stream `named`, as systemd tells a
+/// unit's program, where `named` is given.
+fn sent_by_a_short_program_on(variable: &str, value: &Path, stderr: Stdio, named: Option<&str>) {
     let program = std::env::current_exe()
         .unwrap_or_else(|error| panic!("this test's program: {}", atomos_error::said(&error)));
-    let ran = atomos_testkit::run::command(program)
+    let mut command = atomos_testkit::run::command(program);
+    match named {
+        Some(named) => command.env(STREAM, named),
+        None => command.env_remove(STREAM),
+    };
+    let ran = command
         .args([
             "--exact",
             "a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_the_socket_does_not",
@@ -68,7 +87,6 @@ fn sent_by_a_short_program(variable: &str, value: &Path, stderr: Stdio) {
             "--nocapture",
         ])
         .env(variable, value)
-        .env_remove(STREAM)
         .stdout(Stdio::null())
         .stderr(stderr)
         .status()
@@ -76,10 +94,22 @@ fn sent_by_a_short_program(variable: &str, value: &Path, stderr: Stdio) {
     assert!(ran.success(), "the sender ended {ran:?}");
 }
 
-#[test]
-#[ignore = "an oracle: needs journalctl, systemd-journald, systemd-notify, unshare and timeout, and the mechanism stage runs it"]
-fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_the_socket_does_not()
-{
+/// A stream to journald at `streams` as systemd opens one for a unit's
+/// standard error: its header -- the identifier, the unit, the priority, a
+/// level prefix read, and nothing forwarded (journald's stdout-stream
+/// protocol).
+fn a_unit_s_stream(streams: &Path) -> UnixStream {
+    let mut stream = UnixStream::connect(streams).expect("journald's stream");
+    stream
+        .write_all(format!("{IDENTIFIER}\n{STREAM_UNIT}\n6\n1\n0\n0\n0\n").as_bytes())
+        .expect("the stream's header");
+    stream
+}
+
+/// The test's binary started again as one of its senders, by
+/// [`BY_THE_SOCKET`] or [`BY_THE_STREAM`]: it says its line and is done.
+/// False where it runs as the test itself.
+fn said_as_a_sender() -> bool {
     if let Some(socket) = std::env::var_os(BY_THE_SOCKET) {
         let mut journal = System::to(Path::new(&socket), IDENTIFIER).expect("journald's socket");
         journal.record(&Entry::new(
@@ -87,17 +117,51 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
             &ENTRIES_LEFT_OUT,
             "said by the socket, then ended",
         ));
+        return true;
+    }
+    if let Some(life) = std::env::var_os(BY_THE_STREAM) {
+        if life == "stopping" {
+            notify::last_words(&mut notify::Systemd::default(), || {
+                say(
+                    Priority::Info,
+                    &ENTRIES_LEFT_OUT,
+                    "said by the stream as it stops, then ended",
+                );
+            });
+        } else if life == "serving" {
+            say(
+                Priority::Info,
+                &ENTRIES_LEFT_OUT,
+                "said natively while it serves, then ended",
+            );
+        } else {
+            assert!(std::env::var_os(STREAM).is_none(), "the variable withheld");
+            say(
+                Priority::Info,
+                &ENTRIES_LEFT_OUT,
+                "said by the stream, then ended",
+            );
+        }
+        return true;
+    }
+    false
+}
+
+#[test]
+#[ignore = "an oracle: needs journalctl, systemd-journald, systemd-notify, unshare and timeout, and the mechanism stage runs it"]
+fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_the_socket_does_not()
+{
+    if said_as_a_sender() {
         return;
     }
-    if std::env::var_os(BY_THE_STREAM).is_some() {
-        assert!(std::env::var_os(STREAM).is_none(), "the variable withheld");
-        say(
-            Priority::Info,
-            &ENTRIES_LEFT_OUT,
-            "said by the stream, then ended",
-        );
-        return;
-    }
+    // Without journald's own socket the process's journal writes every
+    // line to its stream, and the senders' two ways could not be told
+    // apart: the oracle needs the machine's journald, as the mechanism
+    // stage's machines have it.
+    assert!(
+        Path::new(SOCKET).exists(),
+        "{SOCKET} is not there: a sender's journal would say its serving line by the stream too"
+    );
     let mut journald = Held::started(&[
         "journalctl",
         "--output=export",
@@ -114,18 +178,32 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
         ));
     journald.stop();
     sent_by_a_short_program(BY_THE_SOCKET, &datagram, Stdio::null());
-    // The stream as systemd opens it for a unit's standard error: its
-    // header -- the identifier, the unit, the priority, a level prefix
-    // read, and nothing forwarded (journald's stdout-stream protocol).
-    let mut stream = UnixStream::connect(journald.streams()).expect("journald's stream");
-    stream
-        .write_all(format!("{IDENTIFIER}\n{STREAM_UNIT}\n6\n1\n0\n0\n0\n").as_bytes())
-        .expect("the stream's header");
+    // The stream as systemd opens it for a unit's standard error.
+    let stream = a_unit_s_stream(&journald.streams());
     sent_by_a_short_program(
         BY_THE_STREAM,
-        Path::new("1"),
+        Path::new("withheld"),
         Stdio::from(std::os::fd::OwnedFd::from(stream)),
     );
+    // The same stream named to the sender by its device and inode, as
+    // `JOURNAL_STREAM` names it. Its journal sends its line to journald's
+    // own socket, not the held one, where it does not take the stream:
+    // before its process stops.
+    for life in ["serving", "stopping"] {
+        let stream = a_unit_s_stream(&journald.streams());
+        let metadata = std::fs::File::from(std::os::fd::OwnedFd::from(
+            stream.try_clone().expect("the stream, twice"),
+        ))
+        .metadata()
+        .expect("the stream's device and inode");
+        let named = format!("{}:{}", metadata.st_dev(), metadata.st_ino());
+        sent_by_a_short_program_on(
+            BY_THE_STREAM,
+            Path::new(life),
+            Stdio::from(std::os::fd::OwnedFd::from(stream)),
+            Some(&named),
+        );
+    }
     let export = journald.released();
     let entries = exported(&export);
     let said = |message: &str, field: &str| field_of(&entries, message, field);
@@ -149,13 +227,34 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
         Some(STREAM_UNIT),
         "an ended sender's stream keeps the unit its header named:\n{export}"
     );
+    let last = format!(
+        "[{}] said by the stream as it stops, then ended",
+        ENTRIES_LEFT_OUT.name
+    );
+    assert_eq!(
+        said(&last, "_SYSTEMD_UNIT").as_deref(),
+        Some(STREAM_UNIT),
+        "an ended sender's last words keep the unit their stream's header named:\n{export}"
+    );
+    // The breaker: the serving sender's line went to the machine's
+    // journald by the socket, and never reached the held one's stream.
+    assert!(
+        !entries.iter().flatten().any(|(name, value)| {
+            name == "MESSAGE" && value.ends_with("said natively while it serves, then ended")
+        }),
+        "a serving process says its line by the socket:\n{export}"
+    );
     // Whose a line is, where its sender is gone and no `/proc` says it:
     // the user the socket's own credentials gave journald -- here the
     // test's, root in journald's namespace -- by either way, and a stream's
     // line said by its stream. A header names any unit, one no machine
     // has among them; the user it cannot name (journald-stream.c of
     // systemd 257.13, lines 391-394 and 618-635).
-    for message in ["said by the socket, then ended", streamed.as_str()] {
+    for message in [
+        "said by the socket, then ended",
+        streamed.as_str(),
+        last.as_str(),
+    ] {
         assert_eq!(
             said(message, "_UID").as_deref(),
             Some("0"),

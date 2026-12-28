@@ -102,7 +102,7 @@ fn seen(said: &mpsc::Receiver<String>, prefix: &str) -> String {
 
 /// Verifies: R23.15. Technique: fault-injection. Oracle: observation.
 #[test]
-fn the_program_serves_tells_systemd_it_is_ready_and_ends_with_its_bus() {
+fn the_program_serves_tells_systemd_it_is_ready_and_stops_as_it_ends_with_its_bus() {
     let mut system = Bus::configured(
         "session-manager-program",
         Configuration::system().owning("org.freedesktop.login1"),
@@ -165,4 +165,14 @@ fn the_program_serves_tells_systemd_it_is_ready_and_ends_with_its_bus() {
             .and_then(|status| status.code()),
         Some(1)
     );
+    // Ended, it told systemd it stops before its last line, which then
+    // went by its stream and keeps its unit (decision 0256 §1): the
+    // datagram is in the socket's queue by the time the program ended.
+    let length = systemd.recv(&mut heard).unwrap_or_else(|error| {
+        panic!(
+            "systemd told it stops, before it ended: {}",
+            atomos_error::said(&error)
+        )
+    });
+    assert_eq!(&heard[..length], b"STOPPING=1");
 }
