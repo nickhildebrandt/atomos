@@ -1460,18 +1460,26 @@ const ASKED_AGAIN: &str = "/run/atomos-asked";
 /// beside the daemon, whose claims' groups are its own; the claim's exit is
 /// said from inside the unit, so that an ask that never ran says none.
 /// While it runs, what each process of that unit waits in is read every
-/// second by bash's own words, which start no program: its name and the
-/// first three frames of its kernel stack. Said as `MEASURED asked <id>
+/// second by bash's own words, which start no program and, while the claim
+/// runs, fork no subshell either: its name and the
+/// first three frames of its kernel stack; and where PID 1 or journald waits
+/// for a terminal's lock (`tty_lock`), every task whose kernel stack is in a
+/// terminal's, the serial driver's or the console's code, with its group,
+/// state, times on and waiting for a processor (`schedstat`) and the system
+/// call it is in, read up to three times, each four seconds after the last
+/// ended (measurement 0484). Said as `MEASURED asked <id>
 /// round <n> spinning <0|1> [breaks <exit>] <step> exit <the claim's, or
 /// none> took <seconds> left <processes> beside <processes earlier asks
 /// left, as it began> [mends <exit>]`, with the bounds of the tasks then --
 /// the kernel's `pid_max`, systemd's `DefaultTasksMax`, the workload's
 /// `pids.max` and the refusals its slice counted, and when systemd last
-/// loaded its units -- then the claim's last
-/// words, what the unit's processes waited in most often, the claim's notes
-/// in the journal, systemd's refusals of a start for its rate, and the
-/// kernel's lines of forks refused and processes killed for memory
-/// meanwhile.
+/// loaded its units -- and on the line after it the manager's default
+/// standard streams and the controllers the workload's slice enables below
+/// it; then the claim's last words, what the unit's processes waited in most
+/// often, the serial line's count of bytes sent before and after the claim,
+/// the tasks read at a terminal's lock, the claim's notes in the journal,
+/// systemd's refusals of a start for its rate, and the kernel's lines of
+/// forks refused and processes killed for memory meanwhile.
 const ASKED_AGAIN_STEP: &str = r#"set -u
 id=$1; round=$2; spinning=$3; step=$4
 dir=/run/atomos-asked/$id; work=/sys/fs/cgroup/workload.slice
@@ -1481,8 +1489,12 @@ unit=atomos-asked-${id#exhaustion:}-$round-$step; group=/sys/fs/cgroup$slice/$un
 read -r -a timed < "$dir/timed"
 [ -p "$dir/pause" ] || mkfifo -m 600 "$dir/pause"
 bounds() { echo "pid_max $(cat /proc/sys/kernel/pid_max) default_tasks $(systemctl show -P DefaultTasksMax) workload_pids_max $(cat $work/pids.max 2>/dev/null) workload_refused $(awk '$1 == "max" { print $2 }' $work/pids.events 2>/dev/null) loaded $(systemctl show -P UnitsLoadTimestampMonotonic)"; }
-sampled() { local pause pid comm frames line n; exec {pause}<> "$dir/pause"; while [ -e "$dir/sampling" ]; do while read -r pid; do comm=; frames=; read -r comm < "/proc/$pid/comm"; n=0; while [ "$n" -lt 3 ] && read -r line; do frames+="${line#*] } "; n=$((n + 1)); done < "/proc/$pid/stack"; echo "$comm: ${frames:-on a processor}"; done < "$group/cgroup.procs"; read -t 1 -u "$pause"; done 2>/dev/null; }
-asked() { local began=$SECONDS sampler ended left beside; beside=$(cat /sys/fs/cgroup$slice/atomos-asked-*.service/cgroup.procs 2>/dev/null | wc -l); : > "$dir/sampling"; sampled > "$dir/$1.waits" & sampler=$!; systemd-run --quiet --wait --pipe --collect --slice=atomos-test.slice --unit="$unit" -p KillMode=process bash -c '"$@"; echo "atomos-asked exit $?"' asked "${timed[@]}" bash "$dir/claim" > "$dir/$1.said" 2>&1; rm -f "$dir/sampling"; wait "$sampler"; ended=$(sed -n 's/^atomos-asked exit //p' "$dir/$1.said" | tail -n 1); left=$(cat "$group/cgroup.procs" 2>/dev/null | wc -l); echo "$1 exit ${ended:-none} took $((SECONDS - began)) left $left beside $beside"; }
+journal=$(systemctl show -P MainPID systemd-journald.service)
+serial() { local line; while read -r line; do case $line in 0:*) echo "${line#0: }"; return ;; esac; done < /proc/tty/driver/serial; }
+at_the_terminal() { local pid stack; for pid in 1 "$journal"; do stack=; IFS= read -r -d '' stack < "/proc/$pid/stack"; case $stack in *tty_lock*) return 0 ;; esac; done; return 1; }
+terminal() { local task stack comm state group key value times call; printf 'at %ss, the serial line: ' "$SECONDS"; serial; for task in /proc/[0-9]*/task/[0-9]*; do stack=; IFS= read -r -d '' stack < "$task/stack"; case $stack in *tty*|*uart*|*serial8250*|*console*) ;; *) continue ;; esac; comm=; read -r comm < "$task/comm"; group=; read -r group < "$task/cgroup"; state=; while read -r key value; do [ "$key" = State: ] && { state=$value; break; }; done < "$task/status"; times=; read -r times < "$task/schedstat"; call=; read -r call < "$task/syscall"; stack=${stack//"[<0>] "/}; echo "${task#/proc/} $comm [$state] ${group#0::} schedstat $times syscall ${call:-none}: ${stack//$'\n'/ }"; done; } 2>/dev/null
+sampled() { local pause pid comm frames line n scans=0 next=0; exec {pause}<> "$dir/pause"; while [ -e "$dir/sampling" ]; do while read -r pid; do comm=; frames=; read -r comm < "/proc/$pid/comm"; n=0; while [ "$n" -lt 3 ] && read -r line; do frames+="${line#*] } "; n=$((n + 1)); done < "/proc/$pid/stack"; echo "$comm: ${frames:-on a processor}"; done < "$group/cgroup.procs"; if [ "$scans" -lt 3 ] && [ "$SECONDS" -ge "$next" ] && at_the_terminal; then terminal >> "$dir/$1.terminal"; scans=$((scans + 1)); next=$((SECONDS + 4)); fi; read -t 1 -u "$pause"; done 2>/dev/null; }
+asked() { local began=$SECONDS sampler ended left beside; beside=$(cat /sys/fs/cgroup$slice/atomos-asked-*.service/cgroup.procs 2>/dev/null | wc -l); : > "$dir/sampling"; rm -f "$dir/$1.terminal"; echo "before $(serial)" > "$dir/$1.serial"; sampled "$1" > "$dir/$1.waits" & sampler=$!; systemd-run --quiet --wait --pipe --collect --slice=atomos-test.slice --unit="$unit" -p KillMode=process bash -c '"$@"; echo "atomos-asked exit $?"' asked "${timed[@]}" bash "$dir/claim" > "$dir/$1.said" 2>&1; rm -f "$dir/sampling"; wait "$sampler"; echo "after $(serial)" >> "$dir/$1.serial"; ended=$(sed -n 's/^atomos-asked exit //p' "$dir/$1.said" | tail -n 1); left=$(cat "$group/cgroup.procs" 2>/dev/null | wc -l); echo "$1 exit ${ended:-none} took $((SECONDS - began)) left $left beside $beside"; }
 since=$(date +%s)
 case $step in
 first) if [ "$spinning" = 1 ]; then for i in $(seq 1 $(( $(nproc) * 4 ))); do systemd-run --quiet --collect --slice=workload.slice --unit="atomos-spin-$i" bash -c 'while :; do :; done'; done; fi; said=$(asked first) ;;
@@ -1490,12 +1502,49 @@ broken) systemctl reset-failed; sh "$dir/breaks" > "$dir/breaks.said" 2>&1; brea
 again) said=$(asked again); systemctl stop 'atomos-spin-*' > /dev/null 2>&1 ;;
 esac
 echo "MEASURED asked $id round $round spinning $spinning $said $(bounds)"
+echo "the manager's standard streams: $(systemctl show -P DefaultStandardOutput) $(systemctl show -P DefaultStandardError); the workload's controllers below it: $(cat $work/cgroup.subtree_control)"
 echo "said: $(grep -v '^atomos-asked exit ' "$dir/$step.said" | tail -n 2 | cut -c1-3000)"
 echo "left: $(while read -r pid; do read -r comm < "/proc/$pid/comm"; echo "$pid $comm"; done 2>/dev/null < "$group/cgroup.procs" | paste -sd ' ')"
 echo "waited in, of $(wc -l < "$dir/$step.waits") readings:"; sort "$dir/$step.waits" | uniq -c | sort -rn | head -n 8 | cut -c1-300
+echo "the serial line: $(paste -sd ' ' "$dir/$step.serial")"
+[ ! -s "$dir/$step.terminal" ] || { echo "PID 1 or journald waited for the terminal; every task in its code:"; head -c 30000 "$dir/$step.terminal"; }
 journalctl --since "@$since" -o cat -t atomos-layers | cut -c1-2000 | tail -n 12
 echo "starts refused for their rate: $(journalctl --since "@$since" -o cat _PID=1 | grep -c -E 'start-limit-hit|Start request repeated too quickly')"
 journalctl -k --since "@$since" -o short-monotonic | grep -E 'fork rejected|invoked oom-killer|Killed process' | head -n 12
+"#;
+
+/// The environment variable that names assignments [`attacks_asked_again_measured`]
+/// lays as the service manager's own environment before its rounds
+/// (`ManagerEnvironment=` of systemd-system.conf(5), in a drop-in under
+/// `/run`, then a reload), separated by spaces, each `NAME=value` whose
+/// name is an environment variable's as systemd takes it (a letter or `_`,
+/// then letters, digits and `_`) and whose value is of letters, digits, `_`,
+/// `-` and `.`: the measurement of which of the manager's children open the
+/// console with and without them (measurement 0484).
+const MANAGER_ENVIRONMENT: &str = "ATOMOS_ASKED_AGAIN_MANAGER_ENVIRONMENT";
+
+/// Who opens a terminal while five units start, one after the other, in the
+/// base: the kernel's function tracer on `tty_open` for the five starts,
+/// said as `MEASURED terminal opens while five units started: <command>
+/// <opens>, ...` by the name of each opener -- the manager, journald, and
+/// each unit's `systemd-executor`, which runs as `/proc/self/fd/<n>` and so
+/// is named by that number until it names itself after its program. Said
+/// as unread where the tracer cannot be set to that one function, so that
+/// it never traces every function, or where a unit did not start; the
+/// tracer is set back to none however the script ends.
+const TERMINAL_OPENS: &str = r#"set -u
+t=/sys/kernel/tracing
+unread() { echo "MEASURED terminal opens unread: $*"; exit 0; }
+[ -w "$t/current_tracer" ] || unread "no tracer at $t"
+trap 'echo 0 > "$t/tracing_on"; echo nop > "$t/current_tracer"; echo > "$t/set_ftrace_filter"' EXIT
+echo 0 > "$t/tracing_on" && echo > "$t/trace" && echo tty_open > "$t/set_ftrace_filter" || unread "tty_open cannot be traced"
+echo function > "$t/current_tracer" && echo 1 > "$t/tracing_on" || unread "the function tracer did not start"
+started=0
+for i in 1 2 3 4 5; do systemd-run --quiet --wait --collect --slice=base-agent.slice /bin/true && started=$((started + 1)); done
+echo 0 > "$t/tracing_on"
+[ "$started" = 5 ] || unread "$started of five units started"
+opened=$(awk '$0 ~ / tty_open / { name = $1; sub(/-[0-9]+$/, "", name); n[name]++ } END { for (name in n) printf "%s %d, ", name, n[name] }' "$t/trace")
+echo "MEASURED terminal opens while five units started: ${opened%, }"
 "#;
 
 /// The exhaustion attacks `attacks`, each by its id after `exhaustion:`,
@@ -1504,12 +1553,15 @@ journalctl -k --since "@$since" -o short-monotonic | grep -E 'fork rejected|invo
 /// machine built in `at` at the shape [`ATTACKED`]: in each round, the claim
 /// asked, broken and asked, mended and asked again ([`ASKED_AGAIN_STEP`]),
 /// the first half of the rounds quiet and the rest beside processes
-/// spinning in the workload. Each step printed as it says it, and the
-/// machine ([`the_machine_measured`]).
+/// spinning in the workload. Before the rounds, the service manager's own
+/// environment laid where [`MANAGER_ENVIRONMENT`] names it, and who opens a
+/// terminal while five units start ([`TERMINAL_OPENS`]). Each step printed
+/// as it says it, and the machine ([`the_machine_measured`]).
 ///
 /// # Panics
 ///
-/// Where the machine does not boot, root's script does not run, an attack
+/// Where the machine does not boot, root's script does not run, the
+/// manager's environment named is not of assignments or is not laid, an attack
 /// is not claimed with a breaker of commands, or, once every round was
 /// asked, a claim did not hold asked or asked again, or held broken, or its
 /// breaker or its mend failed -- each named with its round.
@@ -1533,6 +1585,11 @@ pub(crate) fn attacks_asked_again_measured(at: &Path, attacks: &[&str], rounds: 
         ASKED_AGAIN_STEP.as_bytes(),
     );
     assert!(written, "the step's script was not handed over: {said}");
+    if let Ok(assignments) = std::env::var(MANAGER_ENVIRONMENT) {
+        let laid = manager_environment_laid(port, &root, &assignments);
+        println!("MEASURED the manager's environment laid: {laid}");
+    }
+    println!("{}", as_root(port, &root, TERMINAL_OPENS));
     for attack in attacks {
         let id = format!("exhaustion:{attack}");
         let claim = claims
@@ -1598,6 +1655,101 @@ pub(crate) fn attacks_asked_again_measured(at: &Path, attacks: &[&str], rounds: 
         rounds * attacks.len(),
         unheld.join("\n")
     );
+}
+
+/// Lays `assignments`, [`MANAGER_ENVIRONMENT`]'s value, as the service
+/// manager's own environment of the machine at `port` (`ManagerEnvironment=`
+/// in a drop-in under `/run`, then a reload), and gives them back as laid,
+/// separated by one space.
+///
+/// # Panics
+///
+/// Where `assignments` is not of assignments as [`an_environment_assignment`]
+/// takes them, or the drop-in is not laid and the manager reloaded.
+fn manager_environment_laid(port: u16, root: &Path, assignments: &str) -> String {
+    assert!(
+        assignments.split_whitespace().count() > 0
+            && assignments
+                .split_whitespace()
+                .all(an_environment_assignment),
+        "{MANAGER_ENVIRONMENT} holds NAME=value assignments, a variable's name and a value of \
+         letters, digits, _, - and .: {assignments:?}"
+    );
+    let laid = assignments.split_whitespace().collect::<Vec<_>>().join(" ");
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "mkdir -p /run/systemd/system.conf.d && printf \
+             '[Manager]\\nManagerEnvironment=%s\\n' '{laid}' > \
+             /run/systemd/system.conf.d/50-measured.conf && systemctl daemon-reload && echo laid"
+        ),
+    );
+    assert!(
+        said.lines().any(|line| line.trim() == "laid"),
+        "the manager's environment was not laid: {said}"
+    );
+    laid
+}
+
+/// Whether `assignment` is one of [`MANAGER_ENVIRONMENT`]'s: `NAME=value`,
+/// the name an environment variable's as systemd takes one (a letter or
+/// `_`, then letters, digits and `_`), the value of letters, digits, `_`,
+/// `-` and `.`, so that it needs no quoting where the drop-in is written.
+fn an_environment_assignment(assignment: &str) -> bool {
+    assignment.split_once('=').is_some_and(|(name, value)| {
+        name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && value
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_-.".contains(c))
+    })
+}
+
+#[test]
+fn a_manager_assignment_is_a_variable_s_name_and_a_quoting_free_value() {
+    for taken in ["SYSTEMD_LOG_TARGET=journal-or-kmsg", "_A=", "A1=b.c-d_e"] {
+        assert!(an_environment_assignment(taken), "{taken} refused");
+    }
+    // A name systemd ignores, no assignment, and every value that would
+    // leave the single quotes the drop-in is written between in root's
+    // script, or expand in them.
+    for refused in [
+        "1A=b", "A", "=b", "A-B=c", "A=b'c", "A=$(x)", "A=`x`", "A=b c", "A=b\\c", "A=b\"c",
+    ] {
+        assert!(!an_environment_assignment(refused), "{refused} taken");
+    }
+}
+
+/// Whether `line` of a shell script forks: a command substitution, a
+/// pipeline or a background job -- `$((` is arithmetic, done in place.
+fn forks(line: &str) -> bool {
+    line.match_indices("$(")
+        .any(|(at, _)| !line[at + 2..].starts_with('('))
+        || line.contains('`')
+        || line.contains(" | ")
+        || line.contains(" & ")
+}
+
+#[test]
+fn the_readings_made_while_the_base_waits_fork_nothing() {
+    // The sampler and what it calls run while PID 1 may be held: a subshell
+    // there is a process the base starts beside the storm it measures.
+    let waiting = [
+        "serial() {",
+        "at_the_terminal() {",
+        "terminal() {",
+        "sampled() {",
+    ];
+    for name in waiting {
+        let line = ASKED_AGAIN_STEP
+            .lines()
+            .find(|line| line.starts_with(name))
+            .unwrap_or_else(|| panic!("the step defines no {name}"));
+        assert!(!forks(line), "{name} forks: {line}");
+    }
+    assert!(forks("x=$(serial)") && forks("a | b") && forks("a & b") && forks("`a`"));
+    assert!(!forks("n=$((n + 1))"));
 }
 
 /// Whether a step of [`ASKED_AGAIN_STEP`], said as `measured`, went as the
