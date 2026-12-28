@@ -1566,6 +1566,7 @@ entered by the block that adds it.
 | M5.216 | - | in force | none: no requirement of the SECRETS or CLUSTER pages names it yet |
 | M5.217 | - | in force | none: no requirement of the SECRETS or CLUSTER pages names it yet |
 | M5.218 | amended 2026-12-26 | in force | none: no requirement of the TEST or CLUSTER pages names it yet |
+| M5.258 | - | in force | REQ-IDS-22, REQ-IDS-23, REQ-IDS-24, REQ-IDS-25, REQ-IDS-26, REQ-IDS-27, REQ-IDS-28, REQ-IDS-29, REQ-IDS-30, REQ-IDS-31 |
 | M5.272 | 2026-12-28 | in force | REQ-CLUSTER-320 |
 | M5.275 | - | in force | none: no requirement of the NET page names it yet |
 | M6.1 | amended 2026-12-23 | superseded by M6.5 | REQ-BUILD-437, REQ-IDENTITY-180 |
