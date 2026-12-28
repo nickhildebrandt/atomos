@@ -732,6 +732,14 @@ pub(crate) mod tests {
                 8,
                 "each once, in the order",
             ),
+            (
+                format!(
+                    "machine gw01\nnaming itself\n{HARDWARE}acknowledged \
+                     processor-vulnerable\nacknowledged processor-vulnerable\n"
+                ),
+                8,
+                "each once, in the order",
+            ),
         ] {
             let Err(Unread {
                 line: at,

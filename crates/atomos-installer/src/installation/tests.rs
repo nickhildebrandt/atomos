@@ -250,6 +250,71 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
     assert_eq!(held_by(&declared), Ok(()));
 }
 
+#[test]
+fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_of() {
+    // Requirement: decision 0154, a finding of a rule's held until the
+    // configuration acknowledges it, and then said; decision 0308, what
+    // could not be read warned of, and what was not reported said once,
+    // neutrally -- neither refuses the machine. Technique: partition of the
+    // processor's flaws as the kernel says them -- one unmitigated, a list
+    // that does not read, none reported. Oracle: the rule
+    // `processor-vulnerable` (the kernel's ABI, sysfs-devices-system-cpu)
+    // and what the hold refuses.
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path().join("machine");
+    let output = atomos_output::Output::new(false);
+    let built = uki("roothash=00");
+    let held = atomos_image::verity::write(&[1; 4096], [0; 32]).expect("a block");
+    let image = [1; 4096];
+    let held_by = |declared: &Declared| {
+        hardware_held(
+            &Image {
+                declared,
+                needs: &Needs::declared(declared, &Level::default(), &built, Running::TheImage),
+                uki: (Path::new("/srv/gw.efi"), &built),
+                system: system(&held, &image),
+            },
+            &Destination::This,
+            &Here {
+                root: &root,
+                processor: processor(),
+                efivars: Path::new("/nowhere"),
+                mounts: Path::new("/nowhere"),
+            },
+            &output,
+        )
+        .map_err(|error| atomos_error::said(&error))
+    };
+    let mut declared = crate::declared::tests::declared("gw", Vec::new());
+    declared.hardware = asked(4);
+    a_machine(&root, 32, 4);
+    put(&root.join("proc/cmdline"), b"BOOT_IMAGE=/vmlinuz quiet\n");
+    // One flaw unmitigated: held until acknowledged, then said.
+    put(
+        &root.join("sys/devices/system/cpu/vulnerabilities/spectre_v2"),
+        b"Vulnerable\n",
+    );
+    let why = held_by(&declared).expect_err("unacknowledged");
+    assert!(why.contains("processor-vulnerable"), "{why}");
+    declared.acknowledged = Acknowledged::of(["processor-vulnerable"]);
+    assert_eq!(held_by(&declared), Ok(()));
+    // A line the kernel never writes: unread, warned of, and the machine
+    // not refused for it -- nor for the acknowledgement, which a fact not
+    // known never contradicts (decision 0099 as amended 2026-12-24).
+    put(
+        &root.join("sys/devices/system/cpu/vulnerabilities/spectre_v2"),
+        b"\n",
+    );
+    assert_eq!(held_by(&declared), Ok(()));
+    // No flaw reported, the kernel started with `mitigations=off`: said
+    // once, neutrally.
+    put(
+        &root.join("proc/cmdline"),
+        b"BOOT_IMAGE=/vmlinuz mitigations=off quiet\n",
+    );
+    assert_eq!(held_by(&declared), Ok(()));
+}
+
 /// A disk `nvme0n1` of `bytes` under the machine `root`, as the kernel
 /// lays a namespace out beneath its controller, `nvme0`, whose transport
 /// is `transport`: `pcie`, or a fabric's.
