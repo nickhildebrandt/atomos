@@ -121,7 +121,6 @@ pub struct Unread {
 }
 
 /// `path`'s error, as [`Unread`].
-#[must_use]
 pub fn at(path: &Path) -> impl FnOnce(std::io::Error) -> Unread + '_ {
     move |source| Unread {
         path: path.to_owned(),

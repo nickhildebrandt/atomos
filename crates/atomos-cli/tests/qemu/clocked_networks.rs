@@ -61,7 +61,8 @@ fn a_version_on_trial_whose_network_never_answers_is_marked_good() {
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| fixture);
-    built_on_trial(&at, &configuration, (false, true));
+    let version = built_on_trial(&at, &configuration, (false, true));
+    let installed = crate::acceptance::slots::days_before(&version, 2);
     let root = at.join("keys/ssh-root");
     let (machine, port, _peer) = started_unanswered(&at, 0, false);
     let said = plain(&machine.waiting_for(
@@ -81,7 +82,7 @@ fn a_version_on_trial_whose_network_never_answers_is_marked_good() {
     marked_good_without_waiting_for_the_clock(
         &said,
         (&machine, port, &root),
-        "the start on a network that never answers",
+        ("the start on a network that never answers", &installed),
     );
     assert_eq!(
         the_uplink_s_link(port, &root),
@@ -375,7 +376,8 @@ fn a_version_on_trial_whose_update_network_s_cable_is_out_is_marked_good() {
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = pushed_from_its_uplink(&at, |fixture| fixture, UPLINK_RANGED);
-    built_on_trial(&at, &configuration, (false, true));
+    let version = built_on_trial(&at, &configuration, (false, true));
+    let installed = crate::acceptance::slots::days_before(&version, 2);
     let root = at.join("keys/ssh-root");
     let (machine, port) = started_offline(&at, 0, (true, false));
     let said = plain(&machine.waiting_for(
@@ -386,7 +388,7 @@ fn a_version_on_trial_whose_update_network_s_cable_is_out_is_marked_good() {
     marked_good_without_waiting_for_the_clock(
         &said,
         (&machine, port, &root),
-        "the start with its update network's cable out",
+        ("the start with its update network's cable out", &installed),
     );
     let checked = the_networks_check_s(port, &root);
     assert!(

@@ -219,11 +219,6 @@ impl Datum {
 /// A program of atomos's own: one binary target of the workspace, as its
 /// crate's manifest declares it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each is one fact its crate declares, read from its manifest apart from the others: \
-              a record of them"
-)]
 pub struct Program {
     /// Its name, as it is installed: the binary target's.
     pub name: &'static str,
