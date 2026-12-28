@@ -1540,8 +1540,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
- "netlink-packet-core",
- "netlink-packet-route",
  "proptest",
  "tempfile",
  "thiserror",
@@ -1819,7 +1817,6 @@ dependencies = [
  "flate2",
  "hex",
  "jiff",
- "netlink-packet-core",
  "proptest",
  "tempfile",
  "thiserror",
@@ -3117,6 +3114,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-ip-address",
+ "atomos-json",
  "atomos-network-plan",
  "atomos-secret",
  "atomos-syscall",
@@ -3124,8 +3122,6 @@ dependencies = [
  "atomos-testkit",
  "libc",
  "linux-raw-sys",
- "netlink-packet-core",
- "netlink-packet-route",
  "proptest",
  "thiserror",
 ]
@@ -3161,8 +3157,6 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "hex",
- "netlink-packet-core",
- "netlink-packet-route",
  "proptest",
  "serde",
  "tempfile",
@@ -5129,8 +5123,6 @@ dependencies = [
  "hex",
  "jiff",
  "liblzma",
- "netlink-packet-core",
- "netlink-packet-route",
  "proptest",
  "tempfile",
  "thiserror",
@@ -7535,25 +7527,6 @@ name = "muldiv"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "956787520e75e9bd233246045d19f42fb73242759cc57fba9611d940ae96d4b0"
-
-[[package]]
-name = "netlink-packet-core"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d6e2daf9a8c2e21302714706860a0e6be02e03d17294ecc66b354ea7d4059dd"
-
-[[package]]
-name = "netlink-packet-route"
-version = "0.34.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3c407d8e95c0128ee5729728482a369f3ba9a0d9ba8335c20949a8d8989cf6b"
-dependencies = [
- "bitflags",
- "libc",
- "log",
- "netlink-packet-core",
- "zerocopy",
-]
 
 [[package]]
 name = "new_debug_unreachable"

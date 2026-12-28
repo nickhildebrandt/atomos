@@ -97,8 +97,10 @@ use atomos_dns::message::{
 };
 use atomos_dns::name::Name;
 use atomos_ip_address::Scope;
-use atomos_netlink::route::{self, KernelLink, LINK_ANNOUNCEMENTS};
-use atomos_netlink::{Answer, Heard, LinkMessage, Requests, RouteNetlinkMessage};
+use atomos_netlink::route::{
+    self, KernelLink, LINK_ANNOUNCEMENTS, LinkMessage, RouteNetlinkMessage,
+};
+use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::event::{self, PollFd, PollFlags};
 use atomos_syscall::fs::{self, OFlags};
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
@@ -856,8 +858,8 @@ impl Cards {
     )]
     fn dumped(&mut self) -> Result<(Vec<KernelLink>, Answer), std::io::Error> {
         let request = self.requests.framed(
-            RouteNetlinkMessage::GetLink(LinkMessage::default()),
-            atomos_netlink::NLM_F_DUMP,
+            &RouteNetlinkMessage::GetLink(LinkMessage::default()),
+            atomos_netlink::flags::DUMP,
         );
         net::sendto(&self.kernel, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
         let mut answer = request.answer();
@@ -2143,8 +2145,7 @@ mod tests {
         use std::time::Instant;
 
         use atomos_dns::message::{TYPE_PTR, TYPE_SRV, TYPE_TXT};
-        use atomos_netlink::OperationalState;
-        use atomos_netlink::route::{KernelKind, KernelLink};
+        use atomos_netlink::route::{KernelKind, KernelLink, OperationalState};
 
         use super::{
             Asking, Data, Found, Joined, Pending, QUIET, Unasked, complete, ended, instance,
@@ -2167,6 +2168,9 @@ mod tests {
                 medium: atomos_netlink::route::Medium::Shared,
                 inet: None,
                 port: None,
+                address: None,
+                permanent_address: None,
+                bond_address: None,
             }
         }
 
