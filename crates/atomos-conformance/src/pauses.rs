@@ -43,7 +43,8 @@
 
 use std::collections::BTreeMap;
 
-use atomos_tsv::list::{self, Misread};
+use atomos_tsv::Misfit;
+use atomos_tsv::list;
 use syn::visit::Visit;
 
 use crate::day::Day;
@@ -320,13 +321,7 @@ fn read_list(
     let declaration = match list::declaration(&text, debt.columns) {
         Ok(declaration) => declaration,
         Err(undeclared) => {
-            findings.push(Finding {
-                path: debt.list.to_owned(),
-                line: 0,
-                column: 0,
-                rule: debt.id,
-                message: atomos_error::said(&undeclared),
-            });
+            findings.push(Finding::undeclared(debt.list, debt.id, &undeclared));
             return rows;
         }
     };
@@ -346,9 +341,9 @@ fn read_list(
         ),
     };
     let (written, misread) = list::rows(&text, &declaration);
-    findings.extend(misread.into_iter().map(|(line, why)| match why {
-        Misread::EmptyColumn => wrong(line, "an empty column"),
-        _ => wrong(line, "not each column"),
+    findings.extend(misread.into_iter().map(|refused| match refused.misfit {
+        Misfit::EmptyColumn => wrong(refused.line(), "an empty column"),
+        _ => wrong(refused.line(), "not each column"),
     }));
     for row in written {
         let Some(sites) = keyed(&row, "sites")
