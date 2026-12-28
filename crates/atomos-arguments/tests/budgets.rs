@@ -27,6 +27,7 @@ mod common;
 use std::time::Duration;
 
 use atomos_arguments::{Asked, Environment, read};
+use atomos_statistics::{BudgetSequence, FEWEST_RUNS, Level, Sample};
 use atomos_testkit::own_time::own_time;
 
 use common::{PROGRAM, words};
@@ -38,14 +39,18 @@ const BUDGET: Duration = Duration::from_micros(20);
 /// The reads a round counts.
 const READS: u32 = 2_000;
 
-/// The rounds the median is taken of.
-const ROUNDS: usize = 9;
+/// The rounds the median is taken of: one more than the fewest whose
+/// median's confidence sequence can decide it (§5d rule 45), an odd count.
+const ROUNDS: usize = FEWEST_RUNS + 1;
 
 /// The thread's own time of one reading of `line`, `times` over, at the
-/// median of the rounds: each round's time divided by its reads.
-fn per_reading(line: &[std::ffi::OsString], times: u32) -> Duration {
+/// median of the rounds -- each round's time divided by its reads -- and
+/// whether the median's confidence sequence over the rounds decided it
+/// against [`BUDGET`], or it is judged by its point alone (decision 0343
+/// as amended 2026-12-28).
+fn per_reading(line: &[std::ffi::OsString], times: u32) -> (Duration, &'static str) {
     let environment = Environment::default();
-    let mut rounds: Vec<Duration> = (0..ROUNDS)
+    let rounds: Vec<i64> = (0..ROUNDS)
         .map(|_| {
             let ((), took) = own_time(|| {
                 for _ in 0..READS * times {
@@ -53,11 +58,18 @@ fn per_reading(line: &[std::ffi::OsString], times: u32) -> Duration {
                     assert!(matches!(asked, Ok(Asked::Run(_))), "{asked:?}");
                 }
             });
-            took / READS
+            i64::try_from((took / READS).as_nanos()).expect("a reading's nanoseconds within i64")
         })
         .collect();
-    rounds.sort();
-    rounds[ROUNDS / 2]
+    let median = Sample::of_integers(&rounds)
+        .expect("rounds")
+        .median_rounded();
+    let budget = i64::try_from(BUDGET.as_nanos()).expect("a budget within i64");
+    let how = BudgetSequence::of_integer_set(Level::MEDIAN, budget, &rounds).said();
+    (
+        Duration::from_nanos(u64::try_from(median).expect("a time no less than nought")),
+        how,
+    )
 }
 
 /// Verifies: REQ-ARG-14. Technique: measured comparison (a long line of
@@ -81,14 +93,15 @@ fn a_command_line_is_read_within_its_budget() {
         "project.yaml",
         "router",
     ]);
-    let took = per_reading(&line, 1);
-    eprintln!(
-        "one reading of {} words: {took:?} of its thread's own time at the median",
-        line.len()
-    );
+    let (took, how) = per_reading(&line, 1);
     assert!(
         took <= BUDGET,
-        "one reading took {took:?}, beyond {BUDGET:?}"
+        "one reading took {took:?} at the median, beyond {BUDGET:?}, {how}"
+    );
+    eprintln!(
+        "one reading of {} words: {took:?} of its thread's own time at the median, within \
+         {BUDGET:?}, {how}",
+        line.len()
     );
     // The breaker: the line read, for each reading counted, as often as
     // fills twice the budget is counted beyond it.
@@ -97,9 +110,9 @@ fn a_command_line_is_read_within_its_budget() {
     let times = u32::try_from(2 * BUDGET.as_nanos() / took.as_nanos().max(1) + 1)
         .unwrap_or(u32::MAX)
         .min(64);
-    let breaker = per_reading(&line, times);
+    let (breaker, how) = per_reading(&line, times);
     assert!(
         breaker > BUDGET,
-        "{times} readings for one were counted {breaker:?}, within {BUDGET:?}"
+        "{times} readings for one were counted {breaker:?} at the median, within {BUDGET:?}, {how}"
     );
 }

@@ -24,10 +24,10 @@
 //! keeps the processors it was made with (found by pinnedcounts,
 //! 2026-12-26), and GStreamer's streaming threads by a pool of its own.
 //! A test whose verdict compares the counts of two processes -- the archive
-//! reader's shares, a sign test over paired runs it takes until they
-//! decide -- runs whole in such a process ([`done_on`]), and asks of each
-//! process it counts that it was held there ([`processors_of`])
-//! (measurement 0427).
+//! reader's shares, judged by their median's confidence sequence over
+//! paired runs it takes until they decide -- runs whole in such a process
+//! ([`done_on`]), and asks of each process it counts that it was held
+//! there ([`processors_of`]) (measurement 0427).
 //!
 //! Two of the kernel's counts of each processor say it, each where the
 //! other cannot ([`Counts`]):

@@ -39,6 +39,21 @@ engine's alone.
 > by a sign test of its runs' median, from fifteen runs up to forty-five,
 > no longer by the median of fifteen, and the breaker's of three.
 
+> **Amended 2026-12-28** (block onesequentialrule; [decision
+> 0343](../decisions/0343-the-statistics-of-every-measurement.md) as
+> amended 2026-12-28, [measurement
+> 0482](0482-the-runs-a-median-held-to-its-bound-needs.md)): the sign test
+> is gone. A share, its breaker's alike, is decided by the 99 % confidence
+> sequence of its runs' median, after each paired run from the first --
+> ten on one side the fewest that decide -- up to forty-five, where a
+> share still undecided is judged by its median and said undecided. At
+> the floor itself the sign test decided wrongly in 1.5 % of comparisons
+> a side, the sequence in 0.19 % (measurement 0482). The fifty runs on
+> loaded machines and the rest of [the
+> appendix](#appendix-the-budgets-on-loaded-machines-and-measured-for-coverage-2026-12-24)'s
+> evidence were gathered under the sign test: they are its record, not
+> the sequence's.
+
 ---
 
 ## Input and hardware
@@ -509,6 +524,10 @@ each is a load that moved a test's runs far apart for minutes, the two
 processes through the reader -- which wake each other for every
 message -- losing more to it than the engine's process alone, or less.
 A median of a fixed count decides on such runs as on any.
+
+> **Amended 2026-12-28:** the verdict this section and the fifty runs
+> after it describe is the sign test's, replaced by the confidence
+> sequence of the median (the amendment at the head; measurement 0482).
 
 **The verdict since**: a sign test of the median, taken once there are
 fifteen runs and after each further one. Where the distribution-free
