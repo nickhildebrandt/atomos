@@ -145,7 +145,12 @@ fn a_pulled_machine_admits_its_hub_s_key_alone_from_its_address_to_its_own_datas
     let image = imaged(&files);
     written_with(
         &text(&image, "/etc/atomos/backup/settings"),
-        &["machine=files\n", "keep=90\n", "hub=10.9.0.2\n"],
+        &[
+            "machine=files\n",
+            "keep=90\n",
+            "every=1\n",
+            "hub=10.9.0.2\n",
+        ],
         &["holding="],
     );
     assert!(
@@ -502,7 +507,12 @@ fn a_hub_pulls_each_machine_as_its_receiving_account_and_thins_with_another() {
     let image = imaged(&keeper);
     written_with(
         &text(&image, "/etc/atomos/backup/settings"),
-        &["machine=keeper\n", "keep=180\n", "holding=backups\n"],
+        &[
+            "machine=keeper\n",
+            "keep=180\n",
+            "every=7\n",
+            "holding=backups\n",
+        ],
         &["hub="],
     );
     assert!(

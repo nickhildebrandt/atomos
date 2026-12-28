@@ -1099,6 +1099,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-attestation",
  "atomos-authority-model",
+ "atomos-backup-moment",
  "atomos-base-line",
  "atomos-bluetooth",
  "atomos-brake",
