@@ -1451,7 +1451,16 @@ and why:
   `cargo xtask ci` through rustup's proxy runs under whatever the working
   tree's pin chose before the driver runs a line. (Stages still in the script read the
   working tree until they are ported.)
-- **The fix writes through no link.** `cargo xtask ci --fix` writes the
+- **The form is written, and a red shows its patch.** `cargo xtask fix
+  [<path>...]` writes the order of the rules of form -- C-FORM-1 to
+  C-FORM-4 and C-MANIFEST-1's sections and dependencies -- into the files
+  the change touches against its base, or into those under the paths
+  named, by each rule's own ordering function, then rustfmt over each file
+  it wrote. Where one of those rules is red, its job shows below the
+  findings an `  FIX   ` line with the command and the files, the patch the
+  fixer would write, made by the same function, for `git apply` in the
+  repository's root, and a closing `  FIX   ` line (REQ-CI-6138).
+- **The fix writes through no link.** `cargo xtask fix` writes the
   working tree, and starts rustfmt over it; a symbolic link among the
   crates' or the fuzz targets' sources, whatever its name and whether Git
   tracks or ignores it, ends it before either, and each file it reads and
@@ -1466,7 +1475,7 @@ and why:
   on a file, the system's temporary directory, an executor beside GLib's,
   a crate a decision took out -- is refused by its resolved path in
   `clippy.toml` or over the dependency graph in `deny.toml`, each a row of
-  the one owner table `ci/owners.tsv`, which `cargo xtask ci --fix` writes
+  the one owner table `ci/owners.tsv`, which `cargo xtask fix` writes
   them from; the `lint` stage holds the two files to the table, every
   `#[expect]` that lifts a refusal to a file the table grants, and what
   each lift names to the functions its file is granted, since Clippy lifts

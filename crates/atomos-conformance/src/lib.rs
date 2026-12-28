@@ -67,6 +67,7 @@ pub mod domains;
 mod durations;
 mod errors;
 mod examples;
+pub mod fix;
 mod float_ranges;
 mod form;
 pub mod formats;
@@ -859,7 +860,7 @@ pub const RUST_SOURCES: &[&str] = &["crates/", "fuzz/targets/"];
 /// above it -- each a finding of the `unsafe` rule's (§3): the compiler,
 /// and rustfmt with it, follow such a link to whatever it points at, which
 /// no rule reads and no fix may write. The rule finds them in the index;
-/// `cargo xtask ci --fix` in the working tree, before it writes a file or
+/// `cargo xtask fix` in the working tree, before it writes a file or
 /// starts rustfmt.
 #[must_use]
 pub fn linked_sources(tree: &Tree) -> Vec<Finding> {

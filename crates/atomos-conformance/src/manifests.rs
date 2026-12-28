@@ -968,23 +968,69 @@ pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
 /// The id of the rule of §5d rule 2 (decision 0279).
 pub(crate) const SHAPE: &str = "C-MANIFEST-1";
 
+/// The order a table of dependencies lists its names in (§5d rule 2): by
+/// their bytes, as the shape rule holds it and the fixer writes it.
+pub(crate) fn dependency_order(left: &str, right: &str) -> std::cmp::Ordering {
+    left.cmp(right)
+}
+
+/// Where the section `header`, as [`headers`] reads it, stands in §5d
+/// rule 2's order; none for a section the rule does not name.
+pub(crate) fn section_rank(header: &str) -> Option<usize> {
+    SECTIONS.iter().position(|section| *section == header)
+}
+
 /// The headers of a TOML text, each as it is written between its
-/// brackets -- `package`, `[bin]` for `[[bin]]` -- with its line.
+/// brackets -- `package`, `[bin]` for `[[bin]]` -- with its line ([`header`]).
 pub(crate) fn headers(text: &str) -> Vec<(String, usize)> {
     text.lines()
         .enumerate()
-        .filter_map(|(index, line)| {
-            let line = line.trim_end();
-            let inner = line.strip_prefix('[')?.strip_suffix(']')?;
-            let header = if let Some(array) = inner.strip_prefix('[') {
-                format!("[{}]", array.strip_suffix(']')?)
-            } else {
-                inner.to_owned()
-            };
-            let lawful = header.trim_start_matches('[').trim_end_matches(']');
-            (!lawful.is_empty() && !lawful.contains(['[', ']'])).then_some((header, index + 1))
-        })
+        .filter_map(|(index, line)| Some((header(line)?, index + 1)))
         .collect()
+}
+
+/// The header `line` is, as it is written between its brackets; none for a
+/// line that is no header. The header ends at its own closing bracket -- a
+/// bracket within a quoted key is the key's -- and what follows it on the
+/// line is a comment or nothing.
+fn header(line: &str) -> Option<String> {
+    let rest = line.strip_prefix('[')?;
+    let (array, rest) = rest
+        .strip_prefix('[')
+        .map_or((false, rest), |rest| (true, rest));
+    let mut quote = None;
+    let mut escaped = false;
+    let mut close = None;
+    for (at, character) in rest.char_indices() {
+        match quote {
+            Some('"') if escaped => escaped = false,
+            Some('"') if character == '\\' => escaped = true,
+            Some(open) if character == open => quote = None,
+            None if matches!(character, '"' | '\'') => quote = Some(character),
+            None if character == '[' => return None,
+            None if character == ']' => {
+                close = Some(at);
+                break;
+            }
+            Some(_) | None => {}
+        }
+    }
+    let key = &rest[..close?];
+    let after = &rest[close? + 1..];
+    let after = if array {
+        after.strip_prefix(']')?
+    } else {
+        after
+    }
+    .trim_start();
+    if key.is_empty() || !(after.is_empty() || after.starts_with('#')) {
+        return None;
+    }
+    Some(if array {
+        format!("[{key}]")
+    } else {
+        key.to_owned()
+    })
 }
 
 /// The sections of `manifest`, whose package is `name` and whose text is
@@ -992,7 +1038,7 @@ pub(crate) fn headers(text: &str) -> Vec<(String, usize)> {
 fn sections(manifest: &str, name: &str, text: &str, found: &mut Vec<Finding>) {
     let mut rank: Option<usize> = None;
     for (header, line) in headers(text) {
-        match SECTIONS.iter().position(|section| *section == header) {
+        match section_rank(&header) {
             None => found.push(finding(
                 manifest,
                 line,
@@ -1078,25 +1124,7 @@ fn shape(tree: &Tree) -> Vec<Finding> {
                 "publish is not inherited from [workspace.package]".to_string(),
             ));
         }
-        for table in DEPENDENCY_TABLES {
-            let names: Vec<&String> = read
-                .get(table)
-                .and_then(toml::Value::as_table)
-                .map_or_else(Vec::new, |table| table.keys().collect());
-            for pair in names.windows(2) {
-                if pair[1] < pair[0] {
-                    found.push(finding(
-                        manifest,
-                        0,
-                        SHAPE,
-                        format!(
-                            "[{table}] lists {} after {}, out of order",
-                            pair[1], pair[0]
-                        ),
-                    ));
-                }
-            }
-        }
+        dependencies_in_order(tree, manifest, &mut found);
         if answers_its_version(&read) && !links(&read, VERSION) {
             let reached = if links(&read, KIT) {
                 makes_the_kits_application(tree, manifest, &read)
@@ -1122,6 +1150,38 @@ fn shape(tree: &Tree) -> Vec<Finding> {
         sections(manifest, name, &text, &mut found);
     }
     found
+}
+
+/// §5d rule 2's dependency order: each table of dependencies of the member
+/// manifest at `manifest` as the fixer reads it, its names in its body, one
+/// reading for both ([`crate::form::tables`]), a name before the one it
+/// follows found.
+fn dependencies_in_order(tree: &Tree, manifest: &str, found: &mut Vec<Finding>) {
+    let Some(Ok((text, document))) = tree
+        .file(manifest)
+        .map(|bytes| crate::form::read_manifest(manifest, bytes))
+    else {
+        return;
+    };
+    for table in crate::form::tables(text, document.get_ref())
+        .iter()
+        .filter(|table| table.named)
+    {
+        for pair in table.keys.windows(2) {
+            if dependency_order(&pair[1].name, &pair[0].name).is_lt() {
+                found.push(crate::form::finding_at(
+                    manifest,
+                    text,
+                    pair[1].start,
+                    SHAPE,
+                    format!(
+                        "[{}] lists {} after {}, out of order",
+                        table.name, pair[1].name, pair[0].name
+                    ),
+                ));
+            }
+        }
+    }
 }
 
 /// A member manifest of the shape §5d rule 2 asks, its description its row's.
@@ -1575,8 +1635,8 @@ mod tests {
 
     use super::{
         CRATE_TABLE, MANIFEST_SHAPE, ROOT, Reached, WORKSPACE_NAMES, WORKSPACE_VERSIONS,
-        compatibility, crate_directories, crate_manifests, headers, makes_the_kits_application,
-        matches, names, row,
+        compatibility, crate_directories, crate_manifests, dependencies_in_order, headers,
+        makes_the_kits_application, matches, names, row,
     };
     use crate::Tree;
 
@@ -1881,14 +1941,48 @@ mod tests {
         assert_eq!(compatibility("1.2.x"), None);
     }
 
+    /// Verifies: CONTRIBUTING §5d rule 2 (dependency order). Technique:
+    /// partition -- a manifest out of order, in order, not there and no
+    /// TOML. Oracle: specification (the order of names; a manifest the
+    /// rule cannot read is §5's one finding, not this one's).
+    #[test]
+    fn dependencies_are_found_out_of_order_only_in_a_manifest_read() {
+        let manifest = "crates/atomos-a/Cargo.toml";
+        let found = |text: Option<&str>| {
+            let mut tree = Tree::new();
+            if let Some(text) = text {
+                tree.insert(manifest, text);
+            }
+            let mut found = Vec::new();
+            dependencies_in_order(&tree, manifest, &mut found);
+            found
+                .iter()
+                .map(|finding| (finding.line, finding.message.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            found(Some("[dependencies]\nb = \"1\"\na = \"1\"\n")),
+            [(3, "[dependencies] lists a after b, out of order".to_owned())]
+        );
+        assert_eq!(found(Some("[dependencies]\na = \"1\"\nb = \"1\"\n")), []);
+        assert_eq!(found(None), []);
+        assert_eq!(found(Some("[dependencies\n")), []);
+    }
+
     #[test]
     fn headers_are_read_as_toml_writes_them() {
         assert_eq!(
-            headers("[package]\nname = 1\n[[bin]]\n[ lints ]x\n[]\n[a]]\n"),
+            headers(
+                "[package]\nname = 1\n[[bin]] # why\n[ lints ]x\n[]\n[a]]\n[\"b#\"]\n\
+                 [dependencies] # see [workspace]\n[\"a]b\\\"]\" ]\n['c]'.d]\n[[e]]x\n[f[g]\n[[]]\n"
+            ),
             [
                 ("package".to_owned(), 1),
                 ("[bin]".to_owned(), 3),
-                ("a]".to_owned(), 6)
+                ("\"b#\"".to_owned(), 7),
+                ("dependencies".to_owned(), 8),
+                ("\"a]b\\\"]\" ".to_owned(), 9),
+                ("'c]'.d".to_owned(), 10)
             ]
         );
     }
