@@ -487,7 +487,7 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
         ),
     ] {
         // The candidate's table accepts the lobby's cold build `shift`
-        // slower for the release before `written`, by the owner's grant.
+        // slower for the base `written`, by the owner's grant.
         let slow = Planted::new("0", 0)
             .busy(400_000)
             .checkout(&root.path().join(format!("{name}-slow")));
@@ -537,7 +537,7 @@ fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
 }
 
 /// The table of budgets of the checkout at `checkout` made to accept
-/// `scenario` `shift` slower for the release before `base`, by the
+/// `scenario` `shift` slower for the base `base`, by the
 /// owner's grant Q-900, beside its row's own shift, the rest as the
 /// repository's.
 fn accepting(checkout: &Path, scenario: &str, shift: &str, base: &str) {
@@ -1894,6 +1894,24 @@ fn a_misread_word_of_the_bench_goes_to_the_one_dispatch() {
         matches!(ran, Err(crate::task::Misread::Unreadable { .. })),
         "{ran:?}"
     );
+}
+
+/// Verifies: REQ-CI-6116. Technique: partition. Oracle: specification.
+///
+/// The classes of `scenario base`'s grammar -- its checkout named, none
+/// named, an operand beside it -- held to the tree: the base of the
+/// checkout named, the tree's refusal otherwise.
+#[test]
+fn scenario_base_reads_the_candidate_s_checkout_and_nothing_beside_it() {
+    assert_eq!(
+        read("scenario base --candidate /c"),
+        Ok(Ok(Task::Base(PathBuf::from("/c"))))
+    );
+    assert_eq!(
+        read("scenario base"),
+        Err(Refusal::Missing(vec!["--candidate".to_owned()]))
+    );
+    assert!(matches!(read("scenario base --candidate /c /d"), Err(_)));
 }
 
 /// Verifies: REQ-ARG-6, the tree of `cargo xtask scenario verify`

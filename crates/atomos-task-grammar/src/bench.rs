@@ -137,6 +137,28 @@ pub static SCENARIO_VERIFY: Command = Command {
     )
 };
 
+/// `scenario base`: the commit the release tier's bench compares a
+/// candidate with, and why.
+pub static SCENARIO_BASE: Command = Command {
+    description: "The commit the release tier's bench compares the candidate in --candidate's \
+                  checkout with, written alone on its line on standard output, and why on \
+                  standard error: the release before, main -- the checkout's, else fetched from \
+                  the repository it was cloned from -- or, where no release is, the base \
+                  ci/bench-base.tsv pins. Where there is none, or the one there is cannot be \
+                  built as it was released, it says why and exits 1.",
+    flags: &[&CANDIDATE],
+    relations: &[Relation::AtLeastOne(&[&CANDIDATE])],
+    examples: &[atomos_arguments::Example {
+        line: "cargo xtask scenario base --candidate .",
+        says: "the base this checkout is compared with, and why",
+    }],
+    exits: &[&DONE, &FAILED, &USAGE],
+    ..Command::named(
+        "base",
+        "Say the commit the bench compares the candidate with, and why",
+    )
+};
+
 /// `scenario list`: the scenarios, what each measures and what any waits
 /// for.
 pub static SCENARIO_LIST: Command = Command {
@@ -149,7 +171,7 @@ pub static SCENARIO_LIST: Command = Command {
 
 /// The noun `scenario`.
 pub static SCENARIO: Command = Command {
-    commands: &[&SCENARIO_LIST, &SCENARIO_VERIFY],
+    commands: &[&SCENARIO_BASE, &SCENARIO_LIST, &SCENARIO_VERIFY],
     ..Command::named("scenario", "The scenarios the bench measures")
 };
 

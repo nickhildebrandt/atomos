@@ -186,7 +186,7 @@ pub static BEFORE: Flag = Flag::long("before", "the checkout compared with, as i
 pub static CANDIDATE: Flag = Flag::long(
     "candidate",
     "the candidate held against the version before, its budgets or the reference: scenario \
-     verify's and budget verify's checkout, trend verify's trend",
+     verify's, scenario base's and budget verify's checkout, trend verify's trend",
 )
 .takes(Argument::new("PATH", Kind::Path));
 
