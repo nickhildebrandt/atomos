@@ -32,14 +32,19 @@
 //!   2026-12-26).
 //! - **The room is the run's own** ([`room`]): the least of what the run's
 //!   own control groups have left of their bounds, the bounds of the groups
-//!   above it that it shares with other runs, and the host's memory, read by
-//!   the runner as the run starts -- never what other runs hold, which
-//!   ends. A machine larger than the room is refused at once, saying so,
-//!   rather than run alone; and at every grant what the host has free and
-//!   what every bounded group has left are read again, beside what each
-//!   test's machines hold -- their QEMUs' resident memory -- so that what
-//!   another run took meanwhile, or a machine granted has not yet touched,
-//!   is never given twice.
+//!   above it that it shares with other runs, and the host's room for
+//!   guests -- its memory less what it keeps beside them, the ceiling for
+//!   data waiting to be written, what its kernel holds and keeps free and
+//!   the build's working set -- read by the runner as the run starts and
+//!   said with the host's name and each term -- never what other runs hold,
+//!   which ends. A machine larger than the room is refused at once, naming
+//!   the host it is too large for, rather than run alone -- and where a
+//!   test's estimate is more than the room, the host is named as too small
+//!   for it once, as the run starts; and at every grant what the host has
+//!   free and what every bounded group has left are read again, beside what
+//!   each test's machines hold -- their QEMUs' resident memory -- so that
+//!   what another run took meanwhile, or a machine granted has not yet
+//!   touched, is never given twice.
 //! - **A machine the kernel killed for want of memory** in a test's groups
 //!   is said after what the test said ([`control_groups::killed_for_memory`]):
 //!   at the run's bound the kernel kills in the run's own groups, and the
@@ -437,8 +442,9 @@ pub fn run(
     output: &Output,
 ) -> Result<usize, Error> {
     let reading = run.host.read().map_err(Error::Room)?;
-    let (room, said) = run.host.room(&reading);
-    output.note(&said_room(room, said));
+    let kept = run.host.kept().map_err(Error::Room)?;
+    let (room, said) = run.host.room(&reading, kept);
+    output.note(&said_room(run.host.name().as_deref(), room, said));
     let (sender, events) = mpsc::channel();
     let broker = Broker::listening(run.sockets.as_deref(), sender.clone())
         .map_err(|source| Error::Broker { source })?;
@@ -449,6 +455,9 @@ pub fn run(
             (test, needs)
         })
         .collect();
+    if let Some(outgrown) = outgrown(run.host.name().as_deref(), room, &pending) {
+        output.note(&outgrown);
+    }
     let mut runner = Runner {
         run,
         output,
@@ -603,8 +612,10 @@ impl Runner<'_> {
                 Err(Refusal::Larger { room }) => said(
                     &answer,
                     &broker::refused(&format!(
-                        "{mebibytes} MiB is more than the run's room of {room} MiB: \
-                             it never fits, and is not waited for"
+                        "{mebibytes} MiB is more than the run's room of {room} MiB on {}, which \
+                         the run said as it started: the machine never fits there, and is not \
+                         waited for",
+                        on(self.run.host.name().as_deref()),
                     )),
                 ),
             },
@@ -783,11 +794,41 @@ impl Runner<'_> {
     }
 }
 
-/// What the run says of its `room`, in mebibytes, and what `said` it: the
-/// figure the stage's log keeps, and where it came from.
-fn said_room(room: u64, said: room::Said<'_>) -> String {
-    let gibibytes =
-        |mebibytes: u64| format!("{}.{} GiB", mebibytes / 1024, mebibytes % 1024 * 10 / 1024);
+/// What a run on `host` with `room` mebibytes says as it starts where the
+/// largest estimate among its `tests` is more than the room: its room on
+/// the host by name is too small for that test, which runs alone, and a
+/// machine of it larger than the room is refused -- said once, before the
+/// stage builds and refuses test after test. None where every estimate
+/// fits.
+fn outgrown(host: Option<&str>, room: u64, tests: &VecDeque<(Test, u64)>) -> Option<String> {
+    let (largest, needs) = tests
+        .iter()
+        .reduce(|largest, test| if test.1 > largest.1 { test } else { largest })?;
+    let over = tests.iter().filter(|(_, needs)| *needs > room).count();
+    (*needs > room).then(|| {
+        format!(
+            "the run's room on {}, {}, is too small for {over} of its {} test(s): the largest, {}, \
+             is estimated at {} -- the most it held or reserved at once in its last runs, ten \
+             gibibytes where it never ran; each runs alone, and a machine larger than the room \
+             is refused",
+            on(host),
+            room::gibibytes(room),
+            tests.len(),
+            largest.name,
+            room::gibibytes_above(*needs)
+        )
+    })
+}
+
+/// Where a run is: on the machine `host` names, or on this host where it
+/// names none.
+fn on(host: Option<&str>) -> String {
+    host.map_or_else(|| "this host".to_owned(), str::to_owned)
+}
+
+/// What the run on `host` says of its `room`, in mebibytes, and what
+/// `said` it: the figure the stage's log keeps, and where it came from.
+fn said_room(host: Option<&str>, room: u64, said: room::Said<'_>) -> String {
     let source = match said {
         room::Said::Own(group) => format!(
             "what the run's own control group {} has left of its bound",
@@ -796,16 +837,23 @@ fn said_room(room: u64, said: room::Said<'_>) -> String {
         room::Said::Shared(group, bound) => format!(
             "the bound of {}, which the run shares with others ({})",
             group.display(),
-            gibibytes(bound >> 20)
+            room::gibibytes(bound >> 20)
         ),
-        room::Said::Host => {
-            "the host's memory, no control group bounding the run tighter".to_owned()
-        }
+        room::Said::Host(kept) => format!(
+            "the host's memory, {}, less what it keeps beside its guests: {} of data waiting to \
+             be written, {} the kernel holds and keeps free, and {} the build's working set; no \
+             control group bounds the run tighter",
+            room::gibibytes(kept.total),
+            room::gibibytes(kept.dirty),
+            room::gibibytes(kept.kernel),
+            room::gibibytes(kept.working)
+        ),
     };
     format!(
-        "the machines' room: {}, {source}; what the host has free, and what every bounded \
+        "the machines' room on {}: {}, {source}; what the host has free, and what every bounded \
          group has left, is read at every grant",
-        gibibytes(room)
+        on(host),
+        room::gibibytes(room)
     )
 }
 

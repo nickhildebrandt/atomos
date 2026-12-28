@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the CI's driver reads of the machine before a run (decision 0200):
-//! dpkg's status file, the packages installed; `/proc/self/cgroup`, the
-//! control group whose limits bound it -- `/proc/meminfo`, its total, by
-//! the one parser of it, which `read_meminfo` feeds --; and a program that
-//! must be linked statically, read for its ELF
+//! dpkg's status file, the packages installed; `/proc/zoneinfo`, the
+//! pages the kernel keeps free; `/proc/sys/vm`'s bound of the data waiting
+//! to be written; `/proc/self/cgroup`, the control group whose limits
+//! bound it -- `/proc/meminfo`, its total and what the kernel holds of it,
+//! by the one parser of it, which `read_meminfo` feeds --; and a program
+//! that must be linked statically, read for its ELF
 //! headers; and what the bench reads beside each run (roadmap M15.49): a
 //! run's `/proc/<pid>/stat`, its own and its children's processor time,
 //! `/proc/stat`'s busy time and `/proc/loadavg`'s one-minute average; and
@@ -16,10 +18,12 @@
 //! kernel and dpkg write them, and a broken package's status -- or a
 //! program put in another's place -- can be anything. Whatever the bytes, a
 //! package is named installed only where a paragraph of it says so -- its
-//! `Package` field, the name in any case Debian Policy 5.1 allows --, a
-//! group's limit is read under the root alone
-//! -- one that does not exist here, so that none can be read, and an
-//! unread limit is never taken for none --, a program is
+//! `Package` field, the name in any case Debian Policy 5.1 allows --, the
+//! pages kept free no more than the zones manage, the ceiling of data
+//! waiting no more than what may hold it under a ratio below a whole, a
+//! group's limit is read under the root alone -- one that does not exist
+//! here, so that none can be read, and an unread limit is never taken for
+//! none --, a program is
 //! linked dynamically only where its header is an ELF header, a time or a
 //! load is a finite number not below nought, and every need the tracing
 //! names is named with why and the groups that need it, however its links
@@ -30,7 +34,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_ci::bench::host::{busy_of, load_of, own_of};
-use atomos_ci::machine::{Kernel, placement};
+use atomos_ci::machine::{Kernel, Writeback, placement, reserved_pages};
 use atomos_ci::model::Stage;
 use atomos_ci::oracle_tools::{Look, undeclared};
 use atomos_ci::tools::{Linked, installed, linking};
@@ -69,10 +73,12 @@ fn unrooted() -> Kernel {
         groups: at.to_path_buf(),
         hostname: at.join("hostname"),
         processes: at.join("processes"),
+        zoneinfo: at.join("zoneinfo"),
+        settings: at.join("settings"),
     }
 }
 
-/// One run: the input read as each of the six files.
+/// One run: the input read as each of the files.
 fn exercise(data: &[u8]) {
     if linking(data) == Linked::Dynamically {
         assert!(
@@ -90,6 +96,30 @@ fn exercise(data: &[u8]) {
                 })),
             "{package:?} is named on a line of the status"
         );
+    }
+    if let Some(kept) = reserved_pages(&text) {
+        let managed: u64 = text
+            .lines()
+            .filter_map(
+                |line| match line.split_whitespace().collect::<Vec<_>>()[..] {
+                    ["managed", pages] => pages.parse::<u64>().ok(),
+                    _ => None,
+                },
+            )
+            .fold(0, u64::saturating_add);
+        assert!(kept <= managed, "no more kept free than the zones manage");
+    }
+    let (first, second) = text.split_once('\n').unwrap_or((&text, ""));
+    match Writeback::of(first, second) {
+        Some(Writeback::Ratio(ratio)) if ratio < 100 => {
+            let files = u64::from(data.first().copied().unwrap_or(0)) << 30;
+            assert!(
+                Writeback::Ratio(ratio).ceiling(files) <= files.saturating_mul(99),
+                "a share below the whole waits for less than ninety-nine times what holds it"
+            );
+        }
+        Some(Writeback::Bytes(bytes)) => assert!(bytes > 0, "bytes set are some"),
+        _ => {}
     }
     if let Some(listed) = atomos_syscall_process::control_group::listed_group(&text) {
         assert!(
