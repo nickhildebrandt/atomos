@@ -900,13 +900,13 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-config/test/filtering/a_rule_filters\tsrc/x.rs:1: x\tfailed: 1\truns: 2\t\
+                    "atomos-modules/test/filtering/a_rule_filters\tsrc/x.rs:1: x\tfailed: 1\truns: 2\t\
                      condition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\tentered: 2026-12-23\t\
                      until: 2026-12-30\trow: M0.180\twhy\n"
                 ),
             ),
             (
-                "crates/atomos-config/tests/filtering.rs",
+                "crates/atomos-modules/tests/filtering.rs",
                 "#[test]\nfn a_rule_filters() {}\n",
             ),
         ],

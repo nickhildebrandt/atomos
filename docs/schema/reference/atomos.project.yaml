@@ -8,7 +8,7 @@
 # what the machines share, and each machine's file what is its own. Fields
 # that exclude each other on one machine -- a virtual machine's disk and an
 # installed one's pools, a page and a program on a kiosk, the two kinds of
-# DynDNS -- are on different machines. crates/atomos-config/tests/reference.rs
+# DynDNS -- are on different machines. crates/atomos-config/tests/it/reference.rs
 # walks the schema's own types and fails on a field no file here writes.
 
 # The project's name. Required; no default.
