@@ -61,6 +61,8 @@
 //!   new data faded in, what goes faded out, a thing moved, a state
 //!   pulsed, a header flashed -- at one duration, on `atomos_motion`'s two
 //!   curves;
+//! - [`clipboard`]: what an app copies as a secret, marked as one, and a
+//!   password entry's copy and cut, which mark what they copy;
 //! - [`search`]: a search entry's search and its Enter, in one order:
 //!   Enter acts on what is typed, though GTK says the text changed later;
 //! - [`toast`]: a toast in the window's own overlay;
@@ -88,6 +90,7 @@ pub mod about;
 pub mod accessible;
 pub mod calendar;
 pub mod choice_row;
+pub mod clipboard;
 pub mod colour;
 pub mod credentials;
 pub mod empty_state;
