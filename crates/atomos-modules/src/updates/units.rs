@@ -229,16 +229,21 @@ fn slot_writer(slot: &'static str, clustered: bool) -> Service {
     program.declared_status = Some(TAKE_REFUSED);
     program.devices = vec![Device::Slot(slot)];
     program.dev = DevSeen::ReadOnly;
-    program.own_run = Some(
-        [
-            atomos_image::floor::DIRECTORY,
-            HARDWARE_RECORDED,
-            atomos_brake::clock::DIRECTORY,
-        ]
-        .into_iter()
-        .map(Shown::read)
-        .collect(),
-    );
+    // The minimum's and the hardware's directories each left out where it
+    // is not there: their units are wanted or ordered before it, not
+    // required, and one that did not run left none -- which the program
+    // says, and refuses the push by (`atomos_update::machine`'s `Floor`,
+    // `Unfloored` and `Read`). The brake's never: the brake's clock unit,
+    // which makes it as it starts and keeps it past its run, is required
+    // (decision 0327 as amended 2026-12-28).
+    program.own_run = Some(vec![
+        Shown::read(atomos_image::floor::DIRECTORY),
+        Shown::read(HARDWARE_RECORDED),
+        Shown {
+            needed: true,
+            ..Shown::read(atomos_brake::clock::DIRECTORY)
+        },
+    ]);
     program.writable = vec!["/efi".to_owned()];
     program.clock = ClockAccess::Read;
     program.limits.time = Some(A_PUSH.to_owned());
@@ -369,6 +374,11 @@ pub(super) fn brake_keep(days: u64, settable: bool) -> Service {
         "Keep the velocity brake's ledger for the security evidence's period",
     )
     .running(&command);
+    // Left out where it is not there: the brake's clock unit is wanted, not
+    // required, and one that did not start left none, which the program
+    // says as the reading it could not take, and why
+    // (`atomos_update::machine::Machine::reading`; decision 0327 as amended
+    // 2026-12-28).
     program.own_run = Some(vec![Shown::read(atomos_brake::clock::DIRECTORY)]);
     program.writable = vec!["/efi".to_owned()];
     program.clock = ClockAccess::Read;
@@ -393,6 +403,11 @@ fn reporter(clustered: bool) -> Service {
     // On a server of a cluster, how its restart's admission and its look
     // once started again stand, each in its unit's runtime directory; and
     // the reasons a writer left, which a standing said before is no word on.
+    // Each left out where it is not there: the report is asked at any time,
+    // before the minimum's unit, a restart's admission or a rejoin ran, and
+    // says what it did not find -- a minimum not read, a standing not asked
+    // (`atomos_update::machine`'s `Floor`, `atomos_update::quorum`'s
+    // `Unasked`; decision 0327 as amended 2026-12-28).
     let standings = [ADMISSION_STANDING, REJOIN_STANDING]
         .into_iter()
         .map(directory_of)
@@ -486,7 +501,13 @@ fn admission() -> Service {
         "admission",
         Some(ADMISSION_STANDING),
     );
-    program.own_run = Some(vec![Shown::read(RESTART)]);
+    // Never left out: the unit starts only on systemd's condition that a
+    // reason is in it, checked before any bind is made (decision 0327 as
+    // amended 2026-12-28).
+    program.own_run = Some(vec![Shown {
+        needed: true,
+        ..Shown::read(RESTART)
+    }]);
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.conditions = vec![("ConditionDirectoryNotEmpty".to_owned(), RESTART.to_owned())];
     service.then_starts = Some(name_of(REBOOT, ".service").to_owned());
@@ -2254,8 +2275,9 @@ mod tests {
                 .any(|unit| unit == BRAKE_CLOCK),
             "{pushed}"
         );
+        // Bound without a `-`: the unit that makes it is required.
         assert!(
-            has(&pushed, &format!("BindReadOnlyPaths=-{directory}")),
+            has(&pushed, &format!("BindReadOnlyPaths={directory}")),
             "{pushed}"
         );
         assert!(!pushed.contains("tpmrm0") && !pushed.contains("SupplementaryGroups"));
@@ -2485,10 +2507,12 @@ mod tests {
         assert_eq!(listed(&reporter, "After"), [FLOOR]);
         assert_eq!(
             values(&pushed, "BindReadOnlyPaths"),
+            // The brake's directory bound without a `-`: the unit that
+            // makes it is required (decision 0327 as amended 2026-12-28).
             [
                 "-/run/atomos-update-floor",
                 "-/run/atomos-update-hardware",
-                "-/run/atomos-brake",
+                "/run/atomos-brake",
                 "/dev",
             ],
             "{pushed}"

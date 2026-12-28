@@ -12770,8 +12770,13 @@ module's as well, never a right more for a unit of the person's session --
 save a dataset of an encrypted pool, mounted after those rules once the pool
 has its key, whose home stays root's until roadmap M6.39's open item: the
 held finding `unbuilt-encrypted-home`.
+One rule is no service's place but the system bus's directory, `/run/dbus`:
+`/etc/tmpfiles.d/atomos-keyring.conf`, the keyring module's, which makes it
+before the keyring starts -- where the TPM opens the vault, before
+`dbus.socket` would -- as the keyring's own `/run` binds it always
+(decision 0327 as amended 2026-12-28).
 No module writes another `tmpfiles.d` rule (held by the modules' contract
-test `only_the_storage_module_writes_a_tmpfiles_rule`).
+test `only_the_storage_module_writes_a_tmpfiles_rule_and_the_keyring_s_its_bus_directory`).
 
 Where a service of atomos's own owns nothing that outlasts it, it runs as a
 **user of the moment** (`DynamicUser=yes`), and such a user **leaves nothing
