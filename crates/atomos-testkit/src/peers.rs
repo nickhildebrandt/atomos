@@ -21,17 +21,93 @@
 //!
 //! The service's tests read their judgment's roots from [`Written`]; the
 //! testkit knows no service, and no type of atomos-peer's.
+//!
+//! **A service that reads the machine's own files** -- a program run as
+//! it runs on a machine, which reads its callers' groups under `/proc` --
+//! tells the test's own process by where the test's runner placed it: a
+//! gate's unit, a scope `systemd-run --user --scope` makes in `app.slice`,
+//! a terminal's shell. A service rightly refuses some of them (decision
+//! 0227: what runs in `app.slice` as no app is nobody), so a test that
+//! depends on its runner's place passes under one runner and is refused
+//! under another (the flakes stage's scope, 2026-12-27). Such a target's
+//! `main` is [`run_rooted`]: its process is given a control group
+//! namespace of its own, rooted at its own group ([`rooted`]), and every
+//! program it starts inherits it, so that a service it starts reads each
+//! of the test's processes at the root, `0::/` -- outside every person's
+//! service manager, the host --, wherever the runner stands.
 
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketType};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::thread::UnshareFlags;
 
+use crate::namespaces::{self, Failure, Test, harnessed};
 use crate::run::{Run, ended, test_started};
 use crate::timeout::Timeout;
+
+/// What `/proc/<pid>/cgroup` says of a process at the root of its reader's
+/// control group namespace -- every process of a target [`run_rooted`]
+/// runs, to every other --: the unified hierarchy's line, its path the
+/// root. Its one line on a machine of the unified hierarchy alone, as
+/// atomos's are; a hybrid one lists the former hierarchies' beside it.
+pub const AT_THE_ROOT: &str = "0::/";
+
+/// Why the process is not at the root of a control group namespace of its
+/// own: the step that failed, and what the kernel said.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("no control group namespace of the process's own: {step}: {why}")]
+pub struct Unrooted {
+    /// What was asked: the namespaces, a map of `/proc/self`, the
+    /// capabilities given up.
+    pub step: String,
+    /// What the kernel answered.
+    pub why: String,
+}
+
+impl From<Failure> for Unrooted {
+    fn from(Failure { step, why }: Failure) -> Self {
+        Self { step, why }
+    }
+}
+
+/// The `main` of a `harness = false` target whose tests start a service
+/// that tells its callers by their groups under the machine's `/proc`:
+/// libtest's arguments read, the process [`rooted`] -- unless the tests
+/// are only listed -- and `tests` run by the harness of decision 0104,
+/// each failing with the reason where it could not be rooted, never run
+/// where the runner placed it.
+pub fn run_rooted(tests: &[Test]) -> ExitCode {
+    harnessed(tests, rooted)
+}
+
+/// The calling process, which has no other thread yet, given a user and a
+/// control group namespace of its own -- its user and group mapped to
+/// themselves, as [`crate::network_namespace::entered`] maps them --,
+/// rooted at the group it runs in: its own group, and every group of the
+/// programs it starts, which inherit the namespace and are born in its
+/// group, reads [`AT_THE_ROOT`] to them all (`cgroup_namespaces(7)`). Its
+/// every capability is then given up, so that it holds no more than it
+/// would on the machine; the network it runs in is its runner's. A
+/// process run as root is mapped to root, and a program it starts regains
+/// root's: the tests run as a user, as every gate does.
+///
+/// # Errors
+///
+/// [`Unrooted`] at the step that failed: the namespaces, for a process
+/// with threads, before anything else is changed; the map of its user or
+/// group; its capabilities given up.
+pub fn rooted() -> Result<(), Unrooted> {
+    namespaces::mapped(
+        UnshareFlags::NEWCGROUP,
+        "a user and a control group namespace",
+    )?;
+    Ok(namespaces::capabilities_given_up()?)
+}
 
 /// Where the files are written: the control groups' root and logind's
 /// directory of the people, as a service's judgment reads them.
@@ -288,13 +364,34 @@ mod tests {
     use std::os::unix::net::{UnixListener, UnixStream};
 
     use super::{
-        Written, connected_and_ended, hand_over_where_asked, handed_over, own_uid, placed,
-        readable, waiting, written,
+        Unrooted, Written, connected_and_ended, hand_over_where_asked, handed_over, own_uid,
+        placed, readable, rooted, waiting, written,
     };
     use crate::timeout::Timeout;
 
     /// The variable that makes this test binary's child connect.
     const CHILD: &str = "ATOMOS_TESTKIT_PEERS_CHILD";
+
+    #[test]
+    fn a_process_with_threads_is_given_no_control_group_namespace_and_says_why() {
+        // libtest's harness runs this test on a thread of its own.
+        let made = rooted();
+        assert_eq!(
+            made,
+            Err(Unrooted {
+                step: "a user and a control group namespace".to_owned(),
+                why: "Invalid argument (os error 22)".to_owned(),
+            })
+        );
+        assert_eq!(
+            made.map_err(|error| error.to_string()),
+            Err(
+                "no control group namespace of the process's own: a user and a control group \
+                 namespace: Invalid argument (os error 22)"
+                    .to_owned()
+            )
+        );
+    }
 
     #[test]
     fn the_files_say_the_process_in_each_group_and_the_person_s_state() {

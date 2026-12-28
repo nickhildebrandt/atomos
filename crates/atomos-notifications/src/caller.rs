@@ -120,25 +120,27 @@ pub fn of(
     identified(&told, sender, uid, processes)
 }
 
-/// Who `sender` is ([`of`]), or nobody -- said to the journal, at
-/// [`Priority::Notice`] -- where it could not be told: what a notification's
-/// call is answered by.
+/// Who `sender` is ([`of`]), or why nobody -- said to the journal, at
+/// [`Priority::Notice`], and returned for the sender's refusal to name --
+/// where it could not be told: what a notification's call is answered by.
+///
+/// # Errors
+///
+/// As [`of`]'s.
 pub fn told(
     bus: &mut Connection,
     sender: &str,
     uid: u32,
     processes: &Path,
     within: Duration,
-) -> Option<Caller> {
-    of(bus, sender, uid, processes, within)
-        .inspect_err(|error| {
-            atomos_journal::say(
-                Priority::Notice,
-                &NOTIFICATION_REFUSED,
-                format_args!("a notification was refused: {}", atomos_error::said(error)),
-            );
-        })
-        .ok()
+) -> Result<Caller, Error> {
+    of(bus, sender, uid, processes, within).inspect_err(|error| {
+        atomos_journal::say(
+            Priority::Notice,
+            &NOTIFICATION_REFUSED,
+            format_args!("a notification was refused: {}", atomos_error::said(error)),
+        );
+    })
 }
 
 /// Who `sender` is, as the bus `told` it: a process admitted as the person
