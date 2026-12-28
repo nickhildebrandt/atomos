@@ -69,26 +69,43 @@ pub enum Screen {
     /// screen, and it opens no device but the console.
     Text,
     /// A compositor that reads each device's numbers from `/sys` and takes
-    /// it from logind by them alone: no card and no input device is in its
-    /// `/dev`, so the one descriptor it holds of a card or a keyboard is the
-    /// one logind hands over and takes back at a switch -- never one it
-    /// opened itself, with the rights a person in front of the seat has to
-    /// the nodes: the atomos Desktop's compositor (M12.1), a desktop's and
-    /// a kiosk's. What its `/dev` does hold are the GPUs' render nodes
-    /// ([`RENDER_NODES`]), which it draws on: the interface for drawing
-    /// alone, which sets no mode and shows nothing on a screen.
+    /// it from logind by them: the one descriptor it holds of a card or a
+    /// keyboard is the one logind hands over and takes back at a switch --
+    /// never one it opened itself: the atomos Desktop's compositor (M12.1),
+    /// a desktop's and a kiosk's, which draws and scans out on that card's
+    /// descriptor. No input device and no console is in its `/dev`. Its
+    /// `/dev` does hold the GPUs' nodes, each where it is
+    /// (`drawing_nodes`): every card's primary node, which is root's and
+    /// the video group's and no person's (decision 0293, rule 1) -- the
+    /// compositor's account opens none of them, and Mesa finds by them the
+    /// driver of the card logind handed over --; and every render node, the
+    /// interface for drawing alone, which sets no mode.
     NodesFromLogind,
 }
 
-/// The render nodes a compositor that takes its devices from logind
-/// ([`Screen::NodesFromLogind`]) draws on, bound into its `/dev` where they
-/// are: every number DRM gives a GPU's render node, `renderD128` to
-/// `renderD191`, one per GPU in the order the kernel found them. Mesa
-/// names a GPU's driver by the node of the descriptor it draws on, which
-/// libdrm looks for in `/dev/dri`; with none there, it falls back to a
-/// software rasteriser (measured on the test laptop, the inputlag block's
-/// report).
-pub const RENDER_NODES: std::ops::RangeInclusive<u16> = 128..=191;
+/// The primary nodes of the GPUs, by the numbers DRM gives them, `card0`
+/// to `card63`, one per GPU in the order the kernel found them.
+const CARD_NODES: std::ops::RangeInclusive<u16> = 0..=63;
+
+/// The render nodes of the GPUs, by the numbers DRM gives them,
+/// `renderD128` to `renderD191`, one per GPU in the same order.
+const RENDER_NODES: std::ops::RangeInclusive<u16> = 128..=191;
+
+/// What a compositor that takes its devices from logind
+/// ([`Screen::NodesFromLogind`]) has of `/dev/dri`, each bound into its
+/// `/dev` where it is: every card's primary node ([`CARD_NODES`]) and every
+/// render node ([`RENDER_NODES`]), and nothing else -- the one place the
+/// list is made. Mesa names a GPU's driver by the node of the descriptor it
+/// draws on, which libdrm looks for in `/dev/dri`; with none there, it
+/// falls back to a software rasteriser (measured on the test laptop, the
+/// inputlag block's report). The primary nodes are root's and the video
+/// group's, which no account of a session is in (decision 0293, rule 1):
+/// the compositor finds them, and opens none.
+fn drawing_nodes() -> impl Iterator<Item = String> {
+    CARD_NODES
+        .map(|number| format!("/dev/dri/card{number}"))
+        .chain(RENDER_NODES.map(|number| format!("/dev/dri/renderD{number}")))
+}
 
 /// The software rasteriser Mesa draws with where a program draws in
 /// software under `MemoryDenyWriteExecute`: softpipe, which interprets,
@@ -139,17 +156,16 @@ impl Session {
         // mount namespace: a `/dev` of their own with nothing in it but the
         // pseudo devices and, for text, the console. A compositor reads each
         // device's numbers from `/sys` ([`Screen::NodesFromLogind`]): what it
-        // holds of the seat is what logind hands over, and the GPUs' render
-        // nodes, which it draws on and which set no mode -- not its console,
-        // which its holder holds (decision 0293, rule 2). Not the machine's
-        // disks, its memory or anything else plugged in (Q-154). How Mesa
-        // draws in that confinement follows from it, and is said with it
-        // ([`MESA_ENVIRONMENT`]).
+        // holds of the seat is what logind hands over; the GPUs' nodes are
+        // there for Mesa to name their drivers by, the cards' refused to it
+        // and the render nodes, which set no mode -- not its console, which
+        // its holder holds (decision 0293, rule 2). Not the input, the
+        // machine's disks, its memory or anything else plugged in (Q-154).
+        // How Mesa draws in that confinement follows from it, and is said
+        // with it ([`MESA_ENVIRONMENT`]).
         match self.screen {
             Screen::NodesFromLogind => {
-                let nodes: Vec<String> = RENDER_NODES
-                    .map(|number| format!("-/dev/dri/renderD{number}"))
-                    .collect();
+                let nodes: Vec<String> = drawing_nodes().map(|node| format!("-{node}")).collect();
                 let mut lines = vec![
                     Line::directive("PrivateDevices", "yes"),
                     Line::directive("BindPaths", nodes.join(" ")),

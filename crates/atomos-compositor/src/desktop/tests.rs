@@ -14,17 +14,17 @@ use atomos_wayland::seat::KeymapFile;
 use atomos_wayland::viewporter::Viewport;
 use atomos_wayland_server::Display;
 
-use super::{Desktop, WireString, buffer_damage, grown, sampled_on};
+use super::{Desktop, WireString, buffer_damage, clients_told, grown};
 
 #[test]
 fn a_device_is_named_by_its_major_and_minor_numbers_and_none_is_said_too() {
     // glibc's makedev(226, 128): the first render node.
     assert_eq!(
-        sampled_on(Some((226 << 8) | 128)),
-        "sampled on the DRM device 226:128"
+        clients_told(Some((226 << 8) | 128)),
+        "clients told the DRM device 226:128"
     );
     assert_eq!(
-        sampled_on(None),
+        clients_told(None),
         "on no DRM device, so clients draw in software"
     );
 }

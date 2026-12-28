@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What the machine draws with -- its GPU, or Mesa's software rasteriser --
-//! decided by one function for the compositor and for the units that start
-//! with it (the coordinator's ruling of 2026-12-24, block 00-shellinimage).
+//! decided by one function for the units of the session that start with
+//! the compositor (the coordinator's ruling of 2026-12-24, block
+//! 00-shellinimage).
 //!
-//! The compositor draws on its card's render node where the GPU has one and
-//! Mesa a driver for it; elsewhere -- no render node, as on QEMU's VGA, or
-//! one Mesa has no driver for, as virtio-gpu's without 3D -- Mesa's
-//! software rasteriser draws. Which of Mesa's rasterisers that is, and
+//! The compositor draws on the card logind hands it, by one path whatever
+//! the GPU (`kms`); which of Mesa's drivers answers there is the GPU's own
+//! where its card has a render node Mesa has a driver for; elsewhere -- no
+//! render node, as on QEMU's VGA, or one Mesa has no driver for, as
+//! virtio-gpu's without 3D -- Mesa's software rasteriser draws. Which of
+//! Mesa's rasterisers that is, and
 //! which renderer GTK draws the shell's parts with, are said to them only
 //! by their environment, read as Mesa makes its software screen and as GTK
 //! first realizes a window: neither asks a program. And neither may be
@@ -25,13 +28,14 @@
 //! shader and needs no code made at run time, for Mesa, and GTK's cairo
 //! renderer for the parts, which keeps Mesa out of them altogether and
 //! draws them in a tenth of the memory (measurement 0193, amended
-//! 2026-12-24). The compositor decides again as it opens its screen, by
-//! the same function ([`decided`]), and says a warning naming both where
-//! its answer is not the file's.
+//! 2026-12-24). The compositor waits for the card as the step does
+//! ([`awaited`]), makes its renderer on the card, and says a warning naming
+//! both where that renderer is not what the file was written for
+//! ([`Told`]).
 //!
 //! The step holds the card's render node open from its first open until
-//! the compositor has the card ([`Found::held`], [`watched`],
-//! [`until_opened`]). The kernel counts the opens of a DRM device across
+//! the compositor has the card ([`Hold`], [`watched`], [`until_opened`]),
+//! for this reason alone. The kernel counts the opens of a DRM device across
 //! all its nodes, the render node's among them, and at the last close
 //! restores its console's own picture over whatever the screen showed
 //! (`drm_release`, `drm_lastclose`, the fbdev emulation's restore): a step
@@ -40,6 +44,9 @@
 //! firmware's logo and the session. Once the compositor has the card, the
 //! step lets go; a session that fails for good no longer needs the step,
 //! which systemd then stops, and the console comes back at its last close.
+//! The hold draws nothing: the renderer the step made to decide is gone
+//! once it answered, and the compositor, which opens no render node before
+//! the card, holds none.
 //!
 //! A card may not be there yet as the session starts, or be the firmware's
 //! framebuffer alone -- simpledrm's, which stands as a card without a
@@ -63,8 +70,8 @@ use std::time::{Duration, Instant};
 
 use atomos_graphics::{Display, Renderer};
 use atomos_journal::message::compositor::{
-    COMPOSITOR_DRAWING_DIFFERS, COMPOSITOR_GPU_WITHOUT_DRIVER, COMPOSITOR_RENDER_NODE_FAILED,
-    COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
+    COMPOSITOR_CARD_NOT_SETTLED, COMPOSITOR_DRAWING_DIFFERS, COMPOSITOR_RENDER_NODE_RELEASED,
+    COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
 };
 use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -253,44 +260,6 @@ pub enum Software {
     },
 }
 
-impl Software {
-    /// What the compositor says of it before it draws on its card's own
-    /// open, where it says something: a warning where a GPU's node failed.
-    #[must_use]
-    pub fn said(&self) -> Option<Said> {
-        match self {
-            Self::NoGpu | Self::NoRenderNode => None,
-            Self::Unopened { node, error } => Some((
-                Priority::Warning,
-                &COMPOSITOR_RENDER_NODE_FAILED,
-                format!(
-                    "cannot open {}, so draws on the card's own open: {}",
-                    node.display(),
-                    atomos_error::said(error)
-                ),
-            )),
-            Self::NoDriver { node } => Some((
-                Priority::Info,
-                &COMPOSITOR_GPU_WITHOUT_DRIVER,
-                format!(
-                    "{} has no driver of Mesa's, only the software rasteriser, which draws on \
-                     the card's own open",
-                    node.display()
-                ),
-            )),
-            Self::Refused { node, error } => Some((
-                Priority::Warning,
-                &COMPOSITOR_RENDER_NODE_FAILED,
-                format!(
-                    "cannot draw on {}, so draws on the card's own open: {}",
-                    node.display(),
-                    atomos_error::said(error)
-                ),
-            )),
-        }
-    }
-}
-
 impl fmt::Display for Software {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -324,29 +293,18 @@ impl fmt::Display for Software {
 }
 
 /// What the machine draws with.
+#[derive(Debug)]
 pub enum Drawing {
     /// Its GPU.
     Gpu {
-        /// The render node the renderer is made on.
+        /// The render node the renderer was made on.
         node: PathBuf,
-        /// The renderer made on it.
-        renderer: Renderer,
+        /// The renderer's name, as GL names it: the renderer itself is let
+        /// go once it answered.
+        renderer: String,
     },
     /// Mesa's software rasteriser, and why.
     Software(Software),
-}
-
-impl fmt::Debug for Drawing {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Gpu { node, renderer } => formatter
-                .debug_struct("Gpu")
-                .field("node", node)
-                .field("renderer", &renderer.name())
-                .finish(),
-            Self::Software(why) => formatter.debug_tuple("Software").field(why).finish(),
-        }
-    }
 }
 
 impl Drawing {
@@ -357,9 +315,8 @@ impl Drawing {
     pub fn said(&self) -> String {
         match self {
             Self::Gpu { node, renderer } => format!(
-                "the machine draws on the GPU, with {} on {}: the session's units start with \
-                 no environment of their own",
-                renderer.name(),
+                "the machine draws on the GPU, with {renderer} on {}: the session's units start \
+                 with no environment of their own",
                 node.display()
             ),
             Self::Software(why) => format!(
@@ -378,44 +335,83 @@ impl Drawing {
             Self::Software(_) => SOFTWARE,
         }
     }
+}
 
-    /// The line a compositor whose environment names Mesa's rasteriser
-    /// `told` -- [`MESA_VARIABLE`], as `atomos-drawing.service` set it --
-    /// says where its own answer is not that one: a warning naming both.
+/// What the session's units were started for, as the compositor's own
+/// environment tells it: a desktop's units read the file
+/// `atomos-drawing.service` wrote, which names Mesa's rasteriser
+/// ([`MESA_VARIABLE`]) where the machine draws in software and nothing for
+/// the GPU; a kiosk's read none, so there is nothing to compare with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Told {
+    /// No drawing unit's file: a kiosk's, or a greeter's.
+    Nothing,
+    /// The units were started for the GPU.
+    Gpu,
+    /// The units were started for software.
+    Software,
+}
+
+impl Told {
+    /// What a desktop's compositor (`desktop`) was told, by the value of
+    /// [`MESA_VARIABLE`] in its environment (`mesa`); [`Told::Nothing`]
+    /// for any other's.
     #[must_use]
-    pub fn differs_from(&self, told: Option<&str>) -> Option<Said> {
-        let software = matches!(self, Self::Software(_));
-        let told_software = told.is_some();
-        (software != told_software).then(|| {
-            let (unit, own) = if software {
-                ("the GPU", "in software")
-            } else {
-                ("software", "on the GPU")
-            };
-            (
-                Priority::Warning,
-                &COMPOSITOR_DRAWING_DIFFERS,
-                format!(
-                    "atomos-drawing.service found the machine drawing with {unit}, so the \
-                     desktop shell's parts started for it, but the compositor draws {own}: the \
-                     next session starts both as the compositor found it"
-                ),
-            )
-        })
+    pub fn of(desktop: bool, mesa: Option<&str>) -> Self {
+        match (desktop, mesa) {
+            (false, _) => Self::Nothing,
+            (true, None) => Self::Gpu,
+            (true, Some(_)) => Self::Software,
+        }
+    }
+
+    /// The line a compositor whose renderer on the card is a software
+    /// rasteriser where `software` says where that is not what the units
+    /// were started for: a warning naming both, as the session's units were
+    /// started for what `atomos-drawing.service` found and the compositor
+    /// draws otherwise; nothing where they agree, or nothing was told.
+    #[must_use]
+    pub fn otherwise(self, software: bool) -> Option<Said> {
+        let (unit, own) = match (self, software) {
+            (Self::Gpu, true) => ("the GPU", "in software"),
+            (Self::Software, false) => ("software", "on the GPU"),
+            (Self::Nothing, _) | (Self::Gpu, false) | (Self::Software, true) => return None,
+        };
+        Some((
+            Priority::Warning,
+            &COMPOSITOR_DRAWING_DIFFERS,
+            format!(
+                "atomos-drawing.service found the machine drawing with {unit}, so the desktop \
+                 shell's parts started for it, but the compositor draws {own}: the next session \
+                 starts both as the drawing unit then finds it"
+            ),
+        ))
     }
 }
 
-/// What the machine draws with, as [`decided`] found it, and the card's
-/// render node it opened to find that out, held open for as long as this
-/// is: the opened file again, which the renderer made on it may have closed.
+/// What the machine draws with, as [`decided`] found it, and the hold of
+/// the card's render node it opened to find that out.
 #[derive(Debug)]
 pub struct Found {
     /// What the machine draws with.
     pub drawing: Drawing,
-    /// The render node, where it was opened: held until it is dropped, so
-    /// that no close of the decision's is the device's last before the
-    /// compositor has the card.
-    pub held: Option<OwnedFd>,
+    /// The render node, where it was opened: held until it is let go
+    /// ([`let_go`]), so that no close of the decision's is the device's
+    /// last before the compositor has the card.
+    pub hold: Option<Hold>,
+}
+
+/// The card's render node held open, from the decision's open of it until
+/// the compositor has the card: the opened file again, which the renderer
+/// made on it may have closed -- one open file, whose last close alone is
+/// the device's, at which the kernel puts its console's picture on the
+/// screen. It draws nothing and gives its descriptor to nothing: no
+/// renderer is made on it, nor anything read through it; the decision
+/// alone makes one ([`on_render_node`]), and it ends as it is dropped.
+#[derive(Debug)]
+pub struct Hold {
+    /// The open of the render node, kept for its close alone.
+    _node: OwnedFd,
 }
 
 /// What the machine draws with: the card `card` (`/dev/dri/card0`)
@@ -423,20 +419,75 @@ pub struct Found {
 /// `within` at most -- [`AWAITED`] -- and only within [`BOOT_SETTLED`] of
 /// the kernel's start, [`left_to_wait`]; where the boot's clock cannot be
 /// read, `within` whole), then a renderer made on its render
-/// node, a GPU's where it is not Mesa's software rasteriser. The one
-/// function the compositor and `atomos-drawing.service` decide by.
+/// node, a GPU's where it is not Mesa's software rasteriser. The function
+/// `atomos-drawing.service` decides by; the compositor decides nothing and
+/// draws on the card logind hands it.
 #[must_use]
 pub fn decided(card: &Path, within: Duration, uevents: Option<&OwnedFd>) -> Found {
-    let booted = atomos_syscall::time::clock_gettime(ClockId::Boottime)
-        .ok()
-        .and_then(|now| u64::try_from(now.tv_sec).ok())
-        .map_or(Duration::ZERO, Duration::from_secs);
     found(
         (Path::new(SYSFS), Path::new(NODES)),
         card,
-        left_to_wait(within, booted),
+        left_to_wait(within, booted()),
         uevents,
     )
+}
+
+/// The card `card` waited for as [`decided`] waits for it, and nothing
+/// opened: the compositor's wait before it takes the card from logind -- a
+/// kiosk's among them, which no drawing unit precedes -- and what it is to
+/// say of a card that did not settle ([`unsettled`]).
+#[must_use]
+pub fn awaited(card: &Path, within: Duration, uevents: Option<&OwnedFd>) -> Option<Said> {
+    unsettled(
+        &settled_in(
+            Path::new(SYSFS),
+            card,
+            left_to_wait(within, booted()),
+            uevents,
+        ),
+        card,
+    )
+}
+
+/// What the compositor says of the card `card` as it was `seen` once
+/// waited for ([`settled`]): nothing where a GPU's card settled; a warning
+/// where none did -- no card of the name, or the firmware's framebuffer
+/// alone, which [`settled`] does not tell apart once its time is up --
+/// since it then takes whatever logind hands over at that path.
+#[must_use]
+pub fn unsettled(seen: &Seen, card: &Path) -> Option<Said> {
+    match seen {
+        Seen::RenderNode(_) | Seen::NoRenderNode => None,
+        Seen::NotYet | Seen::Firmware => Some((
+            Priority::Warning,
+            &COMPOSITOR_CARD_NOT_SETTLED,
+            format!(
+                "no GPU's card settled at {} before the screen was taken, only the firmware's \
+                 framebuffer or none: the compositor takes what logind hands over there",
+                card.display()
+            ),
+        )),
+    }
+}
+
+/// How long the kernel has run (`CLOCK_BOOTTIME`, the time suspended in
+/// it); nought where its clock cannot be read, so that a card is then
+/// waited for whole.
+fn booted() -> Duration {
+    atomos_syscall::time::clock_gettime(ClockId::Boottime)
+        .ok()
+        .and_then(|now| u64::try_from(now.tv_sec).ok())
+        .map_or(Duration::ZERO, Duration::from_secs)
+}
+
+/// The card `card` settled ([`settled`]), the kernel's view of it in
+/// `sysfs`, udev's DRM events on `uevents` waited on for `left` at most.
+fn settled_in(sysfs: &Path, card: &Path, left: Duration, uevents: Option<&OwnedFd>) -> Seen {
+    let name = card
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    settled(|| seen(sysfs, name), |left| udev_said(uevents, left), left)
 }
 
 /// What the machine draws with, as [`decided`] finds it, the card `card`
@@ -451,16 +502,12 @@ pub fn found(
     uevents: Option<&OwnedFd>,
 ) -> Found {
     let (sysfs, nodes) = places;
-    let name = card
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default();
-    let seen = settled(|| seen(sysfs, name), |left| udev_said(uevents, left), left);
-    on_render_node(seen, nodes, made_on)
+    on_render_node(settled_in(sysfs, card, left, uevents), nodes, made_on)
 }
 
-/// A renderer made on the DRM node `node` through GBM, as the compositor
-/// draws on it, and whether it is Mesa's software rasteriser.
+/// A renderer made on the DRM node `node` through GBM, to find out what
+/// Mesa draws with on the GPU, and whether it is Mesa's software
+/// rasteriser.
 ///
 /// # Errors
 ///
@@ -479,7 +526,8 @@ fn made_with(display: &Display) -> Result<(Renderer, bool), atomos_graphics::Err
 
 /// What the machine draws with, the card `seen` as it is and its render
 /// node, where it has one, opened in `nodes`, a renderer `made` on it
-/// ([`made_on`]) -- and the node held ([`Found::held`]).
+/// ([`made_on`]) and let go once it answered -- and the node held
+/// ([`Hold`]).
 #[must_use]
 pub fn on_render_node(
     seen: Seen,
@@ -488,7 +536,7 @@ pub fn on_render_node(
 ) -> Found {
     let unheld = |drawing| Found {
         drawing,
-        held: None,
+        hold: None,
     };
     let name = match seen {
         Seen::NotYet | Seen::Firmware => return unheld(Drawing::Software(Software::NoGpu)),
@@ -503,13 +551,16 @@ pub fn on_render_node(
     };
     // The open file again, before the renderer takes the one it is made on
     // and may close it: one file, whose last close alone is the device's.
-    let held = opened.try_clone().ok();
+    let hold = opened.try_clone().ok().map(|node| Hold { _node: node });
     let drawing = match made(opened) {
         Ok((_, true)) => Drawing::Software(Software::NoDriver { node }),
-        Ok((renderer, false)) => Drawing::Gpu { node, renderer },
+        Ok((renderer, false)) => Drawing::Gpu {
+            node,
+            renderer: renderer.name().to_owned(),
+        },
         Err(error) => Drawing::Software(Software::Refused { node, error }),
     };
-    Found { drawing, held }
+    Found { drawing, hold }
 }
 
 /// The opens and closes of the files in `nodes` ([`NODES`]) watched, so
@@ -570,8 +621,8 @@ pub fn until_opened(watch: impl AsFd, card: &str) -> Result<(), Errno> {
 /// watched, and it let go at once.
 #[must_use]
 pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> Said {
-    let Found { held, .. } = found;
-    let Some(held) = held else {
+    let Found { hold, .. } = found;
+    let Some(held) = hold else {
         return (
             Priority::Info,
             &COMPOSITOR_RENDER_NODE_RELEASED,
@@ -661,14 +712,14 @@ mod tests {
     use atomos_graphics::{Display, Renderer};
     use atomos_journal::Priority;
     use atomos_journal::message::compositor::{
-        COMPOSITOR_DRAWING_DIFFERS, COMPOSITOR_GPU_WITHOUT_DRIVER, COMPOSITOR_RENDER_NODE_FAILED,
-        COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
+        COMPOSITOR_CARD_NOT_SETTLED, COMPOSITOR_DRAWING_DIFFERS, COMPOSITOR_RENDER_NODE_RELEASED,
+        COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
     };
 
     use super::{
-        AWAITED, BOOT_SETTLED, Drawing, FIRMWARE_FRAMEBUFFERS, SOFTWARE, Seen, Software, found,
-        left_to_wait, made_on, made_with, on_render_node, render_name, seen, settled, told,
-        udev_said, until_opened, watched, write_environment,
+        AWAITED, BOOT_SETTLED, Drawing, FIRMWARE_FRAMEBUFFERS, SOFTWARE, Seen, Software, Told,
+        found, left_to_wait, made_on, made_with, on_render_node, render_name, seen, settled, told,
+        udev_said, unsettled, until_opened, watched, write_environment,
     };
 
     /// A card `card` laid out in `sysfs` as the kernel lists one: its
@@ -844,6 +895,30 @@ mod tests {
         ));
     }
 
+    /// Requirement: a card that did not settle before the compositor takes
+    /// the screen is said, with why, as a warning; a GPU's card, with a
+    /// render node or without, says nothing. Technique: equivalence
+    /// partitioning over what the kernel says of the card. Oracle: the
+    /// four kinds of [`Seen`].
+    #[test]
+    fn a_card_that_did_not_settle_is_said_and_a_gpu_s_card_is_not() {
+        let card = Path::new("/dev/dri/card0");
+        let warned = Some((
+            Priority::Warning,
+            &COMPOSITOR_CARD_NOT_SETTLED,
+            "no GPU's card settled at /dev/dri/card0 before the screen was taken, only the \
+             firmware's framebuffer or none: the compositor takes what logind hands over there"
+                .to_owned(),
+        ));
+        assert_eq!(unsettled(&Seen::Firmware, card), warned);
+        assert_eq!(unsettled(&Seen::NotYet, card), warned);
+        assert_eq!(unsettled(&Seen::NoRenderNode, card), None);
+        assert_eq!(
+            unsettled(&Seen::RenderNode("renderD128".to_owned()), card),
+            None
+        );
+    }
+
     /// Requirement: a card is waited for during the boot alone -- the
     /// bound whole early on, what is left of the boot's time near its
     /// end, nothing after it or for a later start. Technique: boundary
@@ -865,7 +940,8 @@ mod tests {
     /// render node, it opens, and Mesa's own driver -- not its software
     /// rasteriser -- answers on it; in software otherwise, saying why.
     /// Technique: equivalence partitioning over the card and the renderer
-    /// made. Oracle: the compositor's own choice, as `Kms::new` draws.
+    /// made. Oracle: the requirement's table of which renderer each card
+    /// and node give.
     #[test]
     fn the_gpu_draws_only_where_mesa_has_its_own_driver_for_the_render_node() {
         let nodes = tempfile::tempdir().expect("a directory");
@@ -939,39 +1015,44 @@ mod tests {
         assert!(write_environment(&nodes.path().join("none/drawing.env"), SOFTWARE).is_err());
     }
 
-    /// Requirement: the compositor says a warning naming both answers
-    /// where its own is not the one the session's units were started for,
-    /// and nothing where they agree. Technique: decision table of its
-    /// answer and its environment. Oracle: the ruling's "one warning
-    /// naming both".
+    /// Requirement: a desktop's compositor says a warning naming both
+    /// where the renderer it made on the card is not what the session's
+    /// units were started for, and nothing where they agree; a kiosk's
+    /// says nothing, as its units read no drawing unit's file. Technique:
+    /// decision table of the profile, the renderer and the environment.
+    /// Oracle: the ruling's "one warning naming both" (2026-12-24,
+    /// decision 3).
     #[test]
-    fn a_compositor_whose_answer_is_not_the_file_s_says_both() {
-        let software = Drawing::Software(Software::NoRenderNode);
-        assert_eq!(software.differs_from(Some("softpipe")), None);
-        let (priority, message, line) = software.differs_from(None).expect("a warning");
+    fn a_compositor_whose_renderer_is_not_the_file_s_says_both() {
+        assert_eq!(Told::of(true, None), Told::Gpu);
+        assert_eq!(Told::of(true, Some("softpipe")), Told::Software);
+        assert_eq!(Told::of(false, None), Told::Nothing);
+        assert_eq!(Told::of(false, Some("softpipe")), Told::Nothing);
+        assert_eq!(Told::Software.otherwise(true), None);
+        assert_eq!(Told::Gpu.otherwise(false), None);
+        let (priority, message, line) = Told::Gpu.otherwise(true).expect("a warning");
+        assert_eq!(
+            (priority, message.name),
+            (Priority::Warning, COMPOSITOR_DRAWING_DIFFERS.name)
+        );
+        assert_eq!(
+            line,
+            "atomos-drawing.service found the machine drawing with the GPU, so the desktop \
+             shell's parts started for it, but the compositor draws in software: the next \
+             session starts both as the drawing unit then finds it"
+        );
+        let (priority, message, line) = Told::Software.otherwise(false).expect("a warning");
         assert_eq!(
             (priority, message.name),
             (Priority::Warning, COMPOSITOR_DRAWING_DIFFERS.name)
         );
         assert!(
-            line.contains("with the GPU") && line.contains("draws in software"),
-            "{line}"
-        );
-        let nodes = tempfile::tempdir().expect("a directory");
-        File::create(nodes.path().join("renderD128")).expect("a node");
-        let gpu = on_render_node(
-            Seen::RenderNode("renderD128".to_owned()),
-            nodes.path(),
-            |_| Ok((renderer(), false)),
-        )
-        .drawing;
-        assert_eq!(gpu.differs_from(None), None);
-        let (_, message, line) = gpu.differs_from(Some("softpipe")).expect("a warning");
-        assert_eq!(message.name, COMPOSITOR_DRAWING_DIFFERS.name);
-        assert!(
             line.contains("with software") && line.contains("draws on the GPU"),
             "{line}"
         );
+        for software in [true, false] {
+            assert_eq!(Told::Nothing.otherwise(software), None, "a kiosk's");
+        }
     }
 
     /// Requirement: `atomos-drawing.service` says what it found -- the GPU
@@ -982,15 +1063,12 @@ mod tests {
     fn what_was_found_is_said_with_the_units_environment() {
         let gpu = Drawing::Gpu {
             node: Path::new("/dev/dri/renderD128").to_path_buf(),
-            renderer: renderer(),
+            renderer: "Mesa Intel(R) Graphics (ADL GT2)".to_owned(),
         };
         assert_eq!(
             gpu.said(),
-            format!(
-                "the machine draws on the GPU, with {} on /dev/dri/renderD128: the session's \
-                 units start with no environment of their own",
-                renderer().name()
-            )
+            "the machine draws on the GPU, with Mesa Intel(R) Graphics (ADL GT2) on \
+             /dev/dri/renderD128: the session's units start with no environment of their own"
         );
         assert_eq!(
             Drawing::Software(Software::NoRenderNode).said(),
@@ -999,9 +1077,9 @@ mod tests {
         );
     }
 
-    /// Requirement: each reason for drawing in software is said in words,
-    /// a warning where a GPU's node failed. Technique: every variant.
-    /// Oracle: the compositor's lines before this function moved here.
+    /// Requirement: each reason for drawing in software is said in words.
+    /// Technique: every variant. Oracle: the compositor's lines before this
+    /// function moved here.
     #[test]
     fn why_the_machine_draws_in_software_is_said() {
         let node = Path::new("/dev/dri/renderD128").to_path_buf();
@@ -1021,25 +1099,6 @@ mod tests {
                 error: refused,
             },
         ];
-        // Each by its message and priority, naming the node.
-        let said: Vec<_> = reasons
-            .iter()
-            .map(|reason| {
-                reason.said().map(|(priority, message, line)| {
-                    (priority, message.name, line.contains("/dev/dri/renderD128"))
-                })
-            })
-            .collect();
-        assert_eq!(
-            said,
-            [
-                None,
-                None,
-                Some((Priority::Warning, COMPOSITOR_RENDER_NODE_FAILED.name, true)),
-                Some((Priority::Info, COMPOSITOR_GPU_WITHOUT_DRIVER.name, true)),
-                Some((Priority::Warning, COMPOSITOR_RENDER_NODE_FAILED.name, true)),
-            ]
-        );
         let words: Vec<String> = reasons.iter().map(ToString::to_string).collect();
         assert_eq!(
             words[0],
@@ -1053,42 +1112,78 @@ mod tests {
     }
 
     /// Requirement: the render node opened to decide stays open, as the one
-    /// open file, however the renderer made on it ended -- none held where
+    /// open file, however the renderer made on it ended, until the hold is
+    /// let go -- and its close then is the file's last; none held where
     /// nothing was opened. Technique: every way the decision ends after an
-    /// open, the renderer's own descriptor closed by it. Oracle: the
-    /// kernel's identity of an open file, its device and inode.
+    /// open, the renderer's own descriptor closed by it, the node's opens
+    /// and closes watched. Oracle: inotify(7), which tells a file's close
+    /// once, at its last descriptor's close (`IN_CLOSE_*`).
     #[test]
     fn the_node_opened_to_decide_is_held_however_the_decision_ended() {
-        use std::os::unix::fs::MetadataExt as _;
+        use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+        /// A way the decision's renderer is made.
+        type Made = Box<dyn FnOnce(OwnedFd) -> Result<(Renderer, bool), atomos_graphics::Error>>;
 
         let nodes = tempfile::tempdir().expect("a directory");
         let node = Seen::RenderNode("renderD128".to_owned());
         assert!(
             on_render_node(node.clone(), nodes.path(), made_on)
-                .held
+                .hold
                 .is_none()
         );
         assert!(
             on_render_node(Seen::NoRenderNode, nodes.path(), made_on)
-                .held
+                .hold
                 .is_none()
         );
         File::create(nodes.path().join("renderD128")).expect("a node");
-        let made = std::fs::metadata(nodes.path().join("renderD128")).expect("the node");
-        for found in [
-            on_render_node(node.clone(), nodes.path(), made_on),
-            on_render_node(node.clone(), nodes.path(), |opened| {
+        // The opens and closes of the node told since the last read, by
+        // a watch that never waits.
+        let watch = inotify::init(CreateFlags::NONBLOCK).expect("made");
+        inotify::add_watch(
+            &watch,
+            nodes.path(),
+            WatchFlags::OPEN | WatchFlags::CLOSE_WRITE | WatchFlags::CLOSE_NOWRITE,
+        )
+        .expect("watched");
+        let told_since = || {
+            let mut events = [0_u8; 4096];
+            let read = atomos_syscall::io::read(&watch, &mut events).unwrap_or(0);
+            let (mut opens, mut closes) = (0, 0);
+            for (mask, name) in told(events.get(..read).unwrap_or_default()) {
+                assert_eq!(name, b"renderD128");
+                if mask & WatchFlags::OPEN.bits() != 0 {
+                    opens += 1;
+                }
+                if mask & (WatchFlags::CLOSE_WRITE | WatchFlags::CLOSE_NOWRITE).bits() != 0 {
+                    closes += 1;
+                }
+            }
+            (opens, closes)
+        };
+        // Each made in turn: the kernel tells two like events in a row as
+        // one.
+        let ways: [Made; 3] = [
+            Box::new(made_on),
+            Box::new(|opened| {
                 drop(opened);
                 Ok((renderer(), true))
             }),
-            on_render_node(node, nodes.path(), |opened| {
+            Box::new(|opened| {
                 drop(opened);
                 Ok((renderer(), false))
             }),
-        ] {
-            let held = File::from(found.held.expect("held"));
-            let held = held.metadata().expect("the open file");
-            assert_eq!((held.dev(), held.ino()), (made.dev(), made.ino()));
+        ];
+        for made in ways {
+            let found = on_render_node(node.clone(), nodes.path(), made);
+            // Opened once, and still open: the renderer's descriptor is
+            // gone, the hold's is the file's last.
+            assert_eq!(told_since(), (1, 0), "{found:?}");
+            let hold = found.hold.expect("held");
+            drop(found.drawing);
+            assert_eq!(told_since(), (0, 0), "nothing closed with the drawing");
+            drop(hold);
+            assert_eq!(told_since(), (0, 1), "closed at the hold's end");
         }
     }
 
@@ -1147,7 +1242,7 @@ mod tests {
         // the opens cannot be watched.
         let unheld = super::Found {
             drawing: Drawing::Software(Software::NoRenderNode),
-            held: None,
+            hold: None,
         };
         let (priority, message, _) = super::let_go(unheld, Err(Errno::NOENT), &card);
         assert_eq!(
@@ -1156,7 +1251,9 @@ mod tests {
         );
         let holding = || super::Found {
             drawing: Drawing::Software(Software::NoRenderNode),
-            held: Some(File::open(&card).expect("held").into()),
+            hold: Some(super::Hold {
+                _node: File::open(&card).expect("held").into(),
+            }),
         };
         let watch = watched(nodes.path()).expect("watched");
         let kept = File::open(&card).expect("the compositor's");

@@ -681,7 +681,7 @@ fn a_latency_claim_is_judged_by_what_drew_the_frames() {
             "pointer-latency",
             Some(format!("{}{gpu}", exported(&COMPOSITOR_SERVING.id(), &[]))),
             false,
-            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU",
+            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU",
             "held",
             0,
         ),
@@ -766,7 +766,7 @@ fn renderer_journals() -> (String, String, String) {
         &COMPOSITOR_DRAWS_ON_THE_GPU.id(),
         &[
             "ATOMOS_COMPOSITOR_RENDERER=Mesa Intel(R) Graphics (ADL GT2)",
-            "ATOMOS_COMPOSITOR_NODE=/dev/dri/renderD128",
+            "ATOMOS_COMPOSITOR_NODE=/dev/dri/card0",
         ],
     );
     let software = exported(
@@ -778,7 +778,7 @@ fn renderer_journals() -> (String, String, String) {
     );
     let nameless = format!(
         "__CURSOR=s=2\nMESSAGE=draws with Mesa Intel(R) Graphics (ADL GT2) on \
-         /dev/dri/renderD128, on the GPU\n\n{}",
+         /dev/dri/card0, on the GPU\n\n{}",
         exported(
             &COMPOSITOR_DRAWS_ON_THE_GPU.id(),
             &["ATOMOS_COMPOSITOR_RENDERER=something new"]
