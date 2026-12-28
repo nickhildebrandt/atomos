@@ -503,19 +503,14 @@ pub fn stale(
 }
 
 /// The tests program `unit` lists, ignored ones among them, as libtest
-/// lists them, handed what every test program the driver starts itself is
-/// handed (`placed`, [`crate::admission::placed`]).
+/// lists them, started as every test program the driver starts itself is
+/// ([`crate::admission::as_cargo_runs`]), handed `placed`.
 fn listed(
     unit: &Unit,
     placed: &[(&'static str, std::ffi::OsString)],
 ) -> Result<BTreeSet<String>, Error> {
-    let said = placed
-        .iter()
-        .fold(Program::new(&unit.program), |program, (name, value)| {
-            program.env(name, value)
-        })
-        .args(["--list", "--include-ignored"])
-        .current_dir(&unit.directory)
+    let listing = Program::new(&unit.program).args(["--list", "--include-ignored"]);
+    let said = crate::admission::as_cargo_runs(listing, &unit.directory, placed)
         .output(ASKED_WITHIN)
         .map_err(|source| Error::Listing {
             program: unit.program.clone(),
