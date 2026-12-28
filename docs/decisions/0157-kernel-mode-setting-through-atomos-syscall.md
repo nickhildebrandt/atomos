@@ -180,6 +180,7 @@ So `atomos_syscall::drm` gains the requests that needs -- `SET_CLIENT_CAP`,
 loses `set_crtc` and `page_flip`, which nothing calls any more. The
 decision's other requests stay, among them `PRIME_FD_TO_HANDLE` and
 `GEM_CLOSE`, by which the compositor scans out what its render node drew.
+*(Amended 2026-12-28, below: those two go.)*
 Every structure that carries arrays has its pure builder (SC-7); where the
 kernel reads several arrays of one count -- an object's properties and
 their values, an atomic request's objects, counts, properties and values --
@@ -249,3 +250,12 @@ a vertical blank after the one before, each event carrying its commit's
 number back, and every answer of the table above. vkms in 6.12 has one
 connector, so two monitors and a hot plug are tried on two virtio-gpu heads
 in QEMU (roadmap M22.9's row).
+
+## Amendment of 2026-12-28: no buffer imported
+
+Block drawoncard2 (decision 0293's amendment of the same day): the
+compositor draws on the card logind hands it, and makes its framebuffers
+of the handles GBM holds for its buffers on that open; no buffer drawn on
+another open is imported. `atomos_syscall::drm` loses `import_buffer`
+(`PRIME_FD_TO_HANDLE`) and `close_buffer` (`GEM_CLOSE`), which nothing
+calls any more.

@@ -16,7 +16,9 @@ of the low half of a call's second argument, rule 2),
 [0203](0203-udf-mounted-read-only.md) (`/etc/udev/rules.d` is a place the
 hardening lives now, rule 1) · **Amended 2026-12-24** (displaybushooks,
 roadmap M4.179: rule 3's wait ends in logind's answer, not the session's
-belief)
+belief) · **Amended 2026-12-28** (block drawoncard2: the cards' nodes in the
+compositor's `/dev`, one way to draw, and the drawing step's hold,
+[below](#amendment-of-2026-12-28-the-cards-nodes-in-the-compositors-dev-one-way-to-draw-and-the-drawing-steps-hold))
 
 ## Context
 
@@ -61,7 +63,9 @@ that fails where the rule is broken.
    sets it and the builtin that grants it (`73-seat-late.rules`). The render
    nodes keep theirs: they draw and set no mode, and every app draws on one.
    The compositor's own `/dev` holds no card (`Screen::NodesFromLogind`,
-   M12.1): the card it holds is the one logind's `TakeDevice` hands over. A
+   M12.1): the card it holds is the one logind's `TakeDevice` hands over.
+   *(Amended 2026-12-28, below: its `/dev` holds the cards' nodes, which
+   it cannot open, and the card it holds is still logind's.)* A
    copy into a directory udev reads rules from is refused (`files`, Q-099).
    *Tests:* the hardening module's (the rule laid, and read by
    `udevadm verify`), the claim `hardening:graphics_device/cards_for_no_person`
@@ -372,3 +376,77 @@ that fails where the rule is broken.
   desktop's is, the screen left as it is and the refusal said in the
   journal. That the chord reaches the administrator's console, with its
   breaker, is 07-authority's claim.
+
+## Amendment of 2026-12-28: the cards' nodes in the compositor's `/dev`, one way to draw, and the drawing step's hold
+
+Block drawoncard2 (the detours review's finding SE-1, 2026-12-23; the
+coordinator's one text of 2026-12-28, after archreview-r94 R94-2 and r101
+R101-3). Rule 1's sentence "The compositor's own `/dev` holds no card" is
+replaced: with no person granted a card's node (rule 1 itself), the
+compositor's `/dev` holds the cards' nodes too, `card0` to `card63` beside
+the render nodes, each bound where it is (`Screen::NodesFromLogind`,
+M12.1), the list made by one function. It opens none -- it cannot: a
+card's node is root's and the video group's, no account atomos makes is
+in that group (`users.groups` refuses it to every account, a service's as
+well, since a process of it becomes DRM's master whenever no session holds
+the card: the coordinator, 2026-12-25), and the compositor runs as the
+person (or the kiosk's account) with no capability --, and the card it
+holds is still the one logind's `TakeDevice` hands over. The nodes are
+there because Mesa names a GPU's driver by the node of the descriptor it
+is given, which libdrm looks for in `/dev/dri` (the inputlag block's
+measurement on the test laptop): with the card's node there, Mesa draws on
+the descriptor logind hands over, as Mutter's native backend does, and its
+buffers are scanned out by the handles GBM holds for them on that open.
+Its console stays out of its `/dev` (rule 2).
+
+Drawing on the render node and sharing each frame and each cursor buffer
+with the card by PRIME (`DRM_IOCTL_PRIME_FD_TO_HANDLE`, `GEM_CLOSE`) is
+withdrawn: it existed only because the card's node was kept out of the
+compositor's `/dev`. With it go `atomos-syscall`'s two requests and their
+two unsafe sites, which nothing else made, and the compositor's second
+branch beside it. One way remains for every GPU: GBM and EGL on logind's
+card descriptor, and no branch of the compositor's depends on which
+renderer Mesa makes there. The compositor opens no node of the GPU before
+the card: it waits for the card as the drawing step does, makes its
+renderer on the card, and says the drawing step's warning where that
+renderer is not what the session's units were started for. How the
+drawing step chooses is unchanged here; taking software drawing out of
+everything atomos ships is 01-gpurequired's, after 02-virgltests
+(D-20261226-1715-2, D-20261224-1343). The render nodes stay the person's
+and the apps', and the compositor tells its clients the GPU's render node
+as the device to draw on (`zwp_linux_dmabuf_v1`'s main device), as Mutter
+does.
+
+The drawing step (`atomos-drawing.service`) opens the card's render node
+to decide, and holds that open from its first open until the compositor
+has the card, for one reason alone: the kernel counts a DRM device's opens
+over all its nodes and, at the last close, puts its console's own picture
+on the screen. The hold is a type of its own (`drawing::Hold`) that draws
+nothing: the renderer the step made to decide is let go as soon as it
+answered, and nothing is made on or read through the held open.
+
+*Tests:* the session unit's test holds that the compositor's unit binds
+exactly the cards' and the render nodes' of `/dev/dri`; the desktop
+machine's QEMU test tries every card from inside the compositor's mount
+namespace with its own user, group and groups and finds each refused, and
+reads Mesa's renderer named on `/dev/dri/card0`, on `bochs-drm` and on a
+virtio GPU, whose clients are told its render node; the kiosk's
+`kiosk:cards` claim tries every card there with the compositor's
+credentials as the kernel holds them -- its user, group and supplementary
+groups from `/proc/<pid>/status`, so that a group a drop-in adds counts --
+and its breaker adds `video`; the
+virtio GPU's hand-over test holds that no picture between the firmware's
+logo and the session is black, with the drawing step letting go at the
+card's open; and on the test laptop (stage 3, through QA) the renderer
+line names the GPU's own driver on `card0`. On both QEMU machines the
+compositor drew on the card before this amendment too -- `bochs-drm` has
+no render node, and Mesa has no driver for a virtio GPU without virgl --
+so there the renderer line shows the path kept, not changed; the change
+is held by the unit's binds, the cards refused in the namespace, the
+virtio GPU's clients told `226:128`, and no warning of the drawing step's
+in the desktop's journal; the GPU's own driver on the card the laptop
+alone shows.
+
+A monitor on a second GPU -- a hybrid laptop's -- is not shown, and the
+compositor says so as it opens the screen, until roadmap M22.9 draws for
+a second GPU's outputs as Mutter does, a copy of each frame for them alone.

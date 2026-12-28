@@ -8,9 +8,8 @@
 //! is linear and made at the plane's own size, the image in its top left
 //! corner and the rest transparent; whether the device takes the stride
 //! GBM gave is its own to say, when the plane is first tested. It is
-//! written through GBM's mapping (`gbm_bo_map`, which Mesa answers for a
-//! buffer of a render node too), never drawn by GL: a cursor plane blends
-//! ARGB, and the renderer's config draws XRGB.
+//! written through GBM's mapping (`gbm_bo_map`), never drawn by GL: a
+//! cursor plane blends ARGB, and the renderer's config draws XRGB.
 //!
 //! The buffer's life is held by the raw module's types (its GR-18): made
 //! on a device it keeps alive, so that the display and its renderer may go
@@ -28,7 +27,6 @@
 //! the tests' own that refuses as it is told.
 
 use std::io;
-use std::os::fd::OwnedFd;
 
 use crate::error::Error;
 use crate::format::Format;
@@ -53,7 +51,7 @@ pub struct Granted(());
 
 /// The GBM calls a cursor buffer makes: its buffer object made on the
 /// device (`gbm_bo_create`), mapped for one write (`gbm_bo_map` and
-/// `gbm_bo_unmap`), and asked its stride, its handle and a DMA-BUF of it.
+/// `gbm_bo_unmap`), and asked its stride and its handle.
 /// A [`Renderer`] on a GBM display is the one device on a machine. An
 /// object is made only with leave ([`Granted`]) that a [`CursorBuffer`]
 /// alone gives, so the calls on an object are a buffer's alone; a test's
@@ -66,10 +64,6 @@ pub trait CursorDevice {
     /// `granted` leave: none where the device has no GBM device, GBM's
     /// refusal where it refuses one.
     fn create(&self, size: Size, granted: &Granted) -> Option<Result<Self::Object, io::Error>>;
-
-    /// Whether the device is a render node, whose buffers a KMS backend
-    /// shares with the card's own open.
-    fn is_on_render_node(&self) -> bool;
 
     /// `object` mapped whole for writing, `write` handed the mapping --
     /// its bytes and the stride from one row to the next --, then
@@ -88,13 +82,6 @@ pub trait CursorDevice {
 
     /// `object`'s GEM handle on the device, the device's own (GR-13).
     fn handle(object: &Self::Object) -> u32;
-
-    /// `object` as a DMA-BUF.
-    ///
-    /// # Errors
-    ///
-    /// When GBM cannot export it.
-    fn share(object: &Self::Object) -> Result<OwnedFd, Error>;
 }
 
 /// A buffer a cursor plane scans out: linear ARGB8888, premultiplied, at
@@ -110,7 +97,6 @@ pub trait CursorDevice {
 pub struct CursorBuffer<D: CursorDevice = Renderer> {
     object: D::Object,
     size: Size,
-    render_node: bool,
 }
 
 impl<D: CursorDevice> CursorBuffer<D> {
@@ -127,11 +113,7 @@ impl<D: CursorDevice> CursorBuffer<D> {
             });
         };
         let object = made.map_err(|source| Error::CursorBuffer { size, source })?;
-        let mut made = Self {
-            object,
-            size,
-            render_node: device.is_on_render_node(),
-        };
+        let mut made = Self { object, size };
         // What a new buffer holds is the driver's: on a GPU's memory, what
         // was there before. A size past the address space has no picture,
         // and is refused as pixels of another size.
@@ -179,23 +161,6 @@ impl<D: CursorDevice> CursorBuffer<D> {
         D::stride(&self.object)
     }
 
-    /// Whether it is on a render node: a KMS backend then shares it
-    /// ([`CursorBuffer::share`]) to make a framebuffer of it on the card's
-    /// own open, as it does a [`crate::ScanoutBuffer`].
-    #[must_use]
-    pub const fn is_on_render_node(&self) -> bool {
-        self.render_node
-    }
-
-    /// The buffer as a DMA-BUF, which the card's own open imports.
-    ///
-    /// # Errors
-    ///
-    /// When GBM cannot export it.
-    pub fn share(&self) -> Result<OwnedFd, Error> {
-        D::share(&self.object)
-    }
-
     /// Its GEM handle on the DRM device the GBM display was made on: valid
     /// while the buffer lives, and GBM's, never closed by its user (GR-13).
     #[must_use]
@@ -231,7 +196,6 @@ fn copy_rows(source: &[u8], row: usize, target: &mut [u8], stride: usize) {
 mod tests {
     use std::cell::RefCell;
     use std::io;
-    use std::os::fd::OwnedFd;
     use std::rc::Rc;
 
     use super::{CursorBuffer, CursorDevice, Granted, copy_rows, picture_bytes};
@@ -248,8 +212,6 @@ mod tests {
         create: Option<i32>,
         /// `gbm_bo_map`'s refusal.
         map: Option<i32>,
-        /// `gbm_bo_get_fd`'s refusal.
-        share: bool,
         /// Every object asked for, made or refused, by its size.
         asked: Vec<Size>,
         /// How many mappings were asked for, made or refused.
@@ -262,7 +224,6 @@ mod tests {
     #[derive(Debug, Clone, Default)]
     struct Memory {
         told: Rc<RefCell<Told>>,
-        render_node: bool,
     }
 
     /// An object of [`Memory`]: its size, its bytes -- had at its first
@@ -300,10 +261,6 @@ mod tests {
             }))
         }
 
-        fn is_on_render_node(&self) -> bool {
-            self.render_node
-        }
-
         fn write_mapped(
             object: &mut Object,
             write: impl FnOnce(&mut [u8], usize),
@@ -329,15 +286,6 @@ mod tests {
 
         fn handle(object: &Object) -> u32 {
             object.handle
-        }
-
-        fn share(object: &Object) -> Result<OwnedFd, Error> {
-            if object.told.borrow().share {
-                return Err(Error::Share);
-            }
-            Ok(std::fs::File::open("/dev/null")
-                .expect("the null device")
-                .into())
         }
     }
 
@@ -445,25 +393,16 @@ mod tests {
     }
 
     /// Oracle: the buffer says what its device said of it -- its size and
-    /// format, its stride, its handle, whether on a render node -- and
-    /// shares it as a DMA-BUF, or says GBM could not.
+    /// format, its stride and its handle, which a KMS backend makes a
+    /// framebuffer of on the device's own open.
     #[test]
-    fn a_buffer_says_what_its_device_says_and_shares_it_as_a_dmabuf() {
-        let device = Memory {
-            render_node: true,
-            ..Memory::default()
-        };
+    fn a_buffer_says_what_its_device_says_of_it() {
+        let device = Memory::default();
         let buffer = CursorBuffer::new(&device, SMALL).expect("a buffer");
         assert_eq!(buffer.size(), SMALL);
         assert_eq!(buffer.format(), Format::Argb8888);
         assert_eq!(buffer.stride(), 16, "two pixels and two of padding");
         assert_eq!(buffer.handle(), 1);
-        assert!(buffer.is_on_render_node());
-        assert!(buffer.share().is_ok());
-        device.told.borrow_mut().share = true;
-        assert!(matches!(buffer.share(), Err(Error::Share)));
-        let card = CursorBuffer::new(&Memory::default(), SMALL).expect("a buffer");
-        assert!(!card.is_on_render_node());
     }
 
     /// `ENOMEM`, as GBM leaves it where it cannot make a buffer.

@@ -139,13 +139,54 @@ fn a_device_needs_its_path_and_one_argument_only() {
     assert_eq!(said, "<3>unexpected argument \"--device\"\n");
 }
 
+/// What the compositor says of a card that had not settled when it took
+/// the screen: here, where the machine has no DRM at all, none of the name.
+fn not_settled(card: &str) -> String {
+    format!(
+        "<4>no GPU's card settled at {card} before the screen was taken, only the firmware's \
+         framebuffer or none: the compositor takes what logind hands over there\n"
+    )
+}
+
+/// `arguments` run to their end on the system bus `bus`: the exit code and
+/// everything said on standard error.
+fn said_on(bus: &str, arguments: &[&str]) -> (Option<i32>, String) {
+    let output = Run::new(PROGRAM)
+        .args(arguments)
+        .env("RUNTIME_DIRECTORY", NO_RUNTIME)
+        .env("DBUS_SYSTEM_BUS_ADDRESS", bus)
+        .env("XDG_SESSION_ID", "31")
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// That `said` warned of the card `card` not settled before it said
+/// `ended`, its error: the warning first, the compositor going on to ask
+/// logind for the card all the same.
+fn warned_before(said: &str, card: &str, ended: &str) {
+    let warned = said
+        .find(&not_settled(card))
+        .unwrap_or_else(|| panic!("the card not settled is not said: {said}"));
+    let ended = said
+        .find(ended)
+        .unwrap_or_else(|| panic!("the end is not said: {said}"));
+    assert!(warned < ended, "{said}");
+}
+
 #[test]
 fn a_device_without_a_system_bus_is_said() {
-    let (code, said) = refused(&["--device", "/dev/dri/card0"]);
+    let (code, said) = said_on(NO_BUS, &["--device", "/dev/dri/card0"]);
     assert_eq!(code, Some(1));
-    assert!(
-        said.starts_with("<3>the system bus could not be reached"),
-        "{said}"
+    // The card waited for and found not there said, as a warning, before
+    // the end: the compositor goes on to ask logind for it all the same.
+    warned_before(
+        &said,
+        "/dev/dri/card0",
+        "<3>the system bus could not be reached",
     );
 }
 
@@ -153,11 +194,12 @@ fn a_device_without_a_system_bus_is_said() {
 fn a_device_that_cannot_be_read_is_said() {
     let bus = system_bus();
     let logind = LogindStandIn::start(&bus, Keeping::default());
-    let (code, said) = refused_on(bus.address(), &["--device", "/dev/dri/card9"]);
+    let (code, said) = said_on(bus.address(), &["--device", "/dev/dri/card9"]);
     assert_eq!(code, Some(1));
-    assert!(
-        said.starts_with("<3>the device /dev/dri/card9 could not be read: no device of the kernel's has this name"),
-        "{said}"
+    warned_before(
+        &said,
+        "/dev/dri/card9",
+        "<3>the device /dev/dri/card9 could not be read: no device of the kernel's has this name",
     );
     // The seat was taken, its input devices offered and refused, before
     // the card, which is no device to ask for.
@@ -173,52 +215,12 @@ fn a_device_that_is_no_drm_device_is_said() {
     // The test's logind hands over /dev/null, which answers no DRM call.
     let bus = system_bus();
     let logind = LogindStandIn::start(&bus, Keeping::default());
-    let (code, said) = refused_on(bus.address(), &["--device", "/dev/null"]);
+    let (code, said) = said_on(bus.address(), &["--device", "/dev/null"]);
     assert_eq!(code, Some(1));
-    assert!(said.starts_with("<3>the DRM device refused to "), "{said}");
+    warned_before(&said, "/dev/null", "<3>the DRM device refused to ");
     let calls = logind.calls();
     assert!(calls.contains(&"TakeControl 0".to_owned()), "{calls:?}");
     assert!(calls.contains(&"TakeDevice 1 3".to_owned()), "{calls:?}");
-}
-
-#[test]
-fn a_compositor_drawing_as_its_units_were_started_for_says_nothing_of_it() {
-    // Technique: decision table of the compositor's answer -- software:
-    // /dev/null is no card the kernel lists --, its environment and its
-    // profile. Oracle: the ruling's one warning naming both, where they
-    // differ; and none of a kiosk's, whose units read no drawing unit's
-    // file (the coordinator's ruling of 2026-12-24, decision 3).
-    for (arguments, told, warned) in [
-        (&["--device", "/dev/null"][..], true, false),
-        (&["--device", "/dev/null"][..], false, true),
-        (&["--device", "/dev/null", "--kiosk"][..], false, false),
-    ] {
-        let bus = system_bus();
-        let _logind = LogindStandIn::start(&bus, Keeping::default());
-        let run = Run::new(PROGRAM)
-            .args(arguments)
-            .env("RUNTIME_DIRECTORY", NO_RUNTIME)
-            .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
-            .env("XDG_SESSION_ID", "31");
-        let run = if told {
-            run.env("GALLIUM_DRIVER", "softpipe")
-        } else {
-            run.env_remove("GALLIUM_DRIVER")
-        };
-        let output = run
-            .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let said = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(output.status.code(), Some(1), "{said}");
-        assert_eq!(
-            said.contains(
-                "<4>atomos-drawing.service found the machine drawing with the GPU, so the \
-                 desktop shell's parts started for it, but the compositor draws in software"
-            ),
-            warned,
-            "{arguments:?} {told}: {said}"
-        );
-    }
 }
 
 #[test]

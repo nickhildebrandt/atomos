@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-22 · **Status:** accepted 2026-12-24 by the coordinator,
 with its departure from R22.28 as written below, which D-6's commit
-thread ends (the review of block inputlatency2) · **Paragraphs:** desktop-quality FL-8,
+thread ends (the review of block inputlatency2); amended 2026-12-28 (the
+buffers on the card's open, below) · **Paragraphs:** desktop-quality FL-8,
 FL-10; rules R22.28 (a departure from its second clause, named below);
 roadmap M22.9, M22.102
 
@@ -63,7 +64,8 @@ of the plane alone, outside any frame's drawing -- as Mutter
   only setting modes; on the card's own open where the frames are drawn
   there, as on a GPU Mesa draws for only in software -- written through
   GBM's mapping
-  (`atomos-graphics::CursorBuffer`). The image is drawn by the GPU into
+  (`atomos-graphics::CursorBuffer`). *(Amended 2026-12-28, below: made on
+  the card's open alone.)* The image is drawn by the GPU into
   an offscreen of the plane's size and read back: whatever the pointer
   shows -- the theme's arrow, a client's cursor surface -- is drawn by the
   one painter, and the plane shows what a frame would have.
@@ -163,7 +165,11 @@ latch.
   legacy interface out of `atomos-syscall`; one atomic path serves both.
 - **Dumb buffers on the card.** They would give the card's descriptor a
   drawing path besides setting modes; GBM's linear scanout buffers on the
-  render node keep kms2's split.
+  render node keep kms2's split. *(Amended 2026-12-28,
+  [below](#amendment-of-2026-12-28-the-buffers-on-the-cards-open):
+  the split is gone -- the card's own open is the compositor's one
+  drawing path, GBM's buffers on it, still no dumb buffers of the
+  compositor's own.)*
 - **A KMS thread first.** Larger, D-6's own; the loop's dispatch
   measured 0.3 ms from the kernel's event to the commit's making.
 - **A PM QoS CPU latency request while the pointer moves.** With the
@@ -192,7 +198,10 @@ latch.
   that has planes (`tests/cursor.rs`).
 - On a virtio GPU without virgl Mesa draws only in software, which draws
   into a card's dumb buffers alone: the compositor draws there on the
-  card's own open, not on the render node, and says so.
+  card's own open, not on the render node, and says so. *(Amended
+  2026-12-28,
+  [below](#amendment-of-2026-12-28-the-buffers-on-the-cards-open):
+  every GPU is drawn on the card's own open now, not this one alone.)*
 - A pointer whose image changes every frame (an animated cursor) is drawn
   and read back each time; not measured, as no animated cursor is shown
   yet.
@@ -276,3 +285,13 @@ still to come, and commits it half a refresh before its own blank's latch
   M22.9) brings both to one point at the latch's edge and merges the move
   into every frame there, which ends this decision's departure from
   R22.28.
+
+## Amendment of 2026-12-28: the buffers on the card's open
+
+Block drawoncard2 (decision 0293's amendment of the same day): the frames
+are drawn on the card logind hands the compositor, and so are the cursor
+planes' buffers -- made on the renderer's GBM device, which is that open,
+and made framebuffers of the handles GBM holds for them there, one path
+for every GPU. No buffer is shared with the card by PRIME any more, and a
+cursor buffer has no DMA-BUF of its own to give (`CursorBuffer::share` and
+`CursorDevice::share` gone).

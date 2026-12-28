@@ -9,7 +9,9 @@ DMA-BUFs imported ([below](#amended-2026-12-22-clients-dma-bufs-imported)),
 and libgbm declared by hand as EGL is, the `gbm` crate gone
 ([below](#amended-2026-12-22-libgbm-declared-by-hand-the-gbm-crate-gone));
 [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
-2026-12-26: the exception serves every program that draws
+2026-12-26: the exception serves every program that draws; on 2026-12-28,
+the compositor's GBM display on the card
+([below](#amendment-of-2026-12-28-the-compositors-gbm-display-on-the-card))
 
 > **Amended 2026-12-26** by
 > [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
@@ -132,7 +134,10 @@ specifications. No code is taken from Smithay.
      calls a null pointer at the first swap. `Display::gbm` refuses it.
    - The software rasteriser on a render node fails every swap with
      `EGL_BAD_ALLOC`, because `kms_swrast` needs dumb buffers and only a
-     primary node has them. `GbmTarget::new` refuses it.
+     primary node has them. `GbmTarget::new` refuses it. *(Amended
+     2026-12-28, below: the compositor makes its GBM display on the card,
+     the drawing step makes no GBM surface on a render node, and the
+     refusal is gone.)*
    - On a primary node with both variables set, llvmpipe presents frames.
 6. **The pure check is fuzzed.** `check_upload`, which decides whether a
    client's buffer geometry holds every byte GL reads, is pure. It is the
@@ -386,3 +391,33 @@ Two preconditions are added, each held by a test that names it:
   `read_pack_buffer`, for exactly the length its storage was given,
   copied whole and unmapped before the function returns, once its fence
   signalled. The list is GR-1 to GR-20.
+
+## Amendment of 2026-12-28: the compositor's GBM display on the card
+
+Block drawoncard2 ([decision 0293](0293-the-graphics-device-s-five-rules.md)'s
+amendment of the same day): the compositor makes its GBM display on the
+card logind hands it, never on a render node -- one drawing path -- so
+the refusal of the software rasteriser on a render node (point 5's second
+pairing, `Error::SoftwareOnRenderNode`) is gone with the render-node
+branches it guarded: `GbmTarget::is_on_render_node`, a cursor buffer's
+DMA-BUF and whether it is on a render node. A display's importer names the
+GPU's render node to clients where the GPU has one, found in sysfs as
+libdrm's `drmGetRenderDeviceNameFromFd` finds it, and the display's own
+node where it has none. `tests/gbm.rs`' measurements still draw on a
+render node, where the GPU's driver draws as it does on the card and no
+session's master is needed. A GBM display is still made on a render node
+by the drawing step alone: its renderer, made there to decide what the
+machine draws with, makes no GBM surface, so nothing refuses the software
+rasteriser's surface on a render node any more and nothing asks for one;
+it is let go once it answered; what the step keeps open until the compositor has the card is a
+hold that draws nothing (`drawing::Hold`, decision 0293).
+
+The coverage paragraph above says a buffer's export as a DMA-BUF (7 lines
+of `raw.rs`, `buffer_fd`) is never asked for by scanout on a primary node.
+That has not held since roadmap M22.241: the compositor's `write_fences`
+exports each frame's buffer through `ScanoutBuffer::share` to read its
+write fences, on every machine. `raw.rs`' figure in
+`ci/coverage-machines.tsv` stays as it is until M0.201's re-measurement,
+which its row says; `gbm.rs`' was set to 8 on 2026-12-28, the release
+tier's record of 2026-12-23 less the refusal this amendment took away (the
+coordinator's ruling of that day).

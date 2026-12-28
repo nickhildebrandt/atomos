@@ -235,7 +235,7 @@ users:
   - name: kiosk
     service: false
     shell: /usr/sbin/nologin
-    groups: [video]
+    groups: [audio]
   - name: backups
     service: true
 

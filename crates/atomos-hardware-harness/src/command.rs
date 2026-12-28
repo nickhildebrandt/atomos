@@ -62,8 +62,8 @@ pub enum Claim {
     Thermal,
     /// The session's compositor draws on the GPU.
     Gpu,
-    /// The session's compositor's renderer is a GPU's, on its render node,
-    /// and Mesa keeps no shader cache for it.
+    /// The session's compositor's renderer is a GPU's, on the card logind
+    /// hands it, and Mesa keeps no shader cache for it.
     Renderer,
     /// The ordinary pointer is shown in a cursor plane no larger than it
     /// needs.

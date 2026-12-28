@@ -305,6 +305,52 @@ fn a_bad_group_name_is_rejected_and_names_the_group_field() {
     }
 }
 
+/// Technique: equivalence partitioning of groups -- the one that opens the
+/// cards, and one beside it -- for a person and a program. Oracle:
+/// decision 0293's rule 1, no account granted a card's primary node, a
+/// service's no more than a person's (the coordinator, 2026-12-25); the
+/// refusal names everything else the group opens, cameras and framebuffer
+/// devices, and the way a service reaches a camera instead (Q-593).
+#[test]
+fn no_account_joins_the_group_that_opens_the_graphics_cards() {
+    for service in [false, true] {
+        let invalid = expect_invalid(&format!(
+            "users:\n  - name: ada\n    service: {service}\n    groups: [sudo, video]\n"
+        ));
+        assert_eq!(invalid.field, "users.groups");
+        assert_eq!(invalid.found, "\"video\"");
+        for named in [
+            "a person's or a service's",
+            "whenever no session holds the card",
+            "decision 0293, rule 1",
+            "camera's V4L2 node (/dev/video*)",
+            "framebuffer device (/dev/fb*)",
+        ] {
+            assert!(
+                invalid.problem.contains(named),
+                "{named}: {}",
+                invalid.problem
+            );
+        }
+        assert_eq!(
+            invalid.expected,
+            "a group that grants no graphics card, camera or framebuffer device"
+        );
+        assert!(
+            invalid.remedy.starts_with("leave it out: "),
+            "{}",
+            invalid.remedy
+        );
+        assert!(
+            invalid
+                .remedy
+                .ends_with("takes it from PipeWire, never from /dev/video* (Q-593, decision 0223)"),
+            "{}",
+            invalid.remedy
+        );
+    }
+}
+
 #[test]
 fn a_long_bad_key_is_truncated_in_the_error() {
     // The `found` field goes into a message a person reads; a 400-character

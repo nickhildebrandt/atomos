@@ -22,11 +22,10 @@ use super::{
 use crate::raw::drm::{
     ADD_FRAMEBUFFER, ATOMIC, Atomic, CLOSE_FRAMEBUFFER, CREATE_BLOB, CREATE_DUMB, CardResources,
     CloseFramebuffer, CreateBlob, CreateDumb, DESTROY_BLOB, DESTROY_DUMB, DestroyBlob, DestroyDumb,
-    FramebufferCommand, GEM_CLOSE, GET_BLOB, GET_CONNECTOR, GET_ENCODER, GET_OBJECT_PROPERTIES,
-    GET_PLANE, GET_PLANE_RESOURCES, GET_PROPERTY, GET_RESOURCES, GemClose, GetBlob, GetConnector,
-    GetEncoder, GetObjectProperties, GetPlane, GetPlaneResources, GetProperty, ModeInfo,
-    PRIME_FD_TO_HANDLE, PrimeHandle, PropertyEnum, REMOVE_FRAMEBUFFER, SET_CLIENT_CAP,
-    SetClientCap, read_write, write,
+    FramebufferCommand, GET_BLOB, GET_CONNECTOR, GET_ENCODER, GET_OBJECT_PROPERTIES, GET_PLANE,
+    GET_PLANE_RESOURCES, GET_PROPERTY, GET_RESOURCES, GetBlob, GetConnector, GetEncoder,
+    GetObjectProperties, GetPlane, GetPlaneResources, GetProperty, ModeInfo, PropertyEnum,
+    REMOVE_FRAMEBUFFER, SET_CLIENT_CAP, SetClientCap, read_write, write,
 };
 
 /// The kernel's UAPI header the structures are declared in, as Debian's
@@ -142,12 +141,11 @@ mod kernel {
         ADD_FRAMEBUFFER, ATOMIC, Atomic, BTreeMap, CLOSE_FRAMEBUFFER, CREATE_BLOB, CREATE_DUMB,
         CardResources, CloseFramebuffer, CreateBlob, CreateDumb, DESTROY_BLOB, DESTROY_DUMB,
         DestroyBlob, DestroyDumb, EVENT_HEADER, EVENTS_HEADER, FLIP_COMPLETE, FramebufferCommand,
-        GEM_CLOSE, GET_BLOB, GET_CONNECTOR, GET_ENCODER, GET_OBJECT_PROPERTIES, GET_PLANE,
-        GET_PLANE_RESOURCES, GET_PROPERTY, GET_RESOURCES, GemClose, GetBlob, GetConnector,
-        GetEncoder, GetObjectProperties, GetPlane, GetPlaneResources, GetProperty, HEADER,
-        ModeInfo, PRIME_FD_TO_HANDLE, PrimeHandle, PropertyEnum, REMOVE_FRAMEBUFFER,
-        SET_CLIENT_CAP, SetClientCap, VBLANK_EVENT, defined, holds, layout, offset_of, read_write,
-        size_of, size_of_val, uncommented, write,
+        GET_BLOB, GET_CONNECTOR, GET_ENCODER, GET_OBJECT_PROPERTIES, GET_PLANE,
+        GET_PLANE_RESOURCES, GET_PROPERTY, GET_RESOURCES, GetBlob, GetConnector, GetEncoder,
+        GetObjectProperties, GetPlane, GetPlaneResources, GetProperty, HEADER, ModeInfo,
+        PropertyEnum, REMOVE_FRAMEBUFFER, SET_CLIENT_CAP, SetClientCap, VBLANK_EVENT, defined,
+        holds, layout, offset_of, read_write, size_of, size_of_val, uncommented, write,
     };
     use crate::raw::drm::{CRTC_GET_SEQUENCE, CrtcGetSequence, GET_CAP, GetCap};
 
@@ -425,22 +423,6 @@ mod kernel {
     }
 
     #[test]
-    fn a_shared_buffer_and_its_handle_are_laid_out_as_the_kernel_s_header_lays_them_out() {
-        let header = uncommented(EVENTS_HEADER);
-        let ours = fields!(PrimeHandle {
-            "handle": handle,
-            "flags": flags,
-            "fd": fd,
-        });
-        holds(&header, "drm_prime_handle", &ours, size_of::<PrimeHandle>());
-        let ours = fields!(GemClose {
-            "handle": handle,
-            "pad": pad,
-        });
-        holds(&header, "drm_gem_close", &ours, size_of::<GemClose>());
-    }
-
-    #[test]
     fn a_capability_and_a_crtc_s_blank_are_laid_out_as_the_kernel_s_header_lays_them_out() {
         let header = uncommented(EVENTS_HEADER);
         let ours = fields!(GetCap {
@@ -494,29 +476,6 @@ mod kernel {
                 "{name}"
             );
         }
-    }
-
-    #[test]
-    fn the_requests_of_drm_h_are_the_numbers_it_defines() {
-        let header = uncommented(EVENTS_HEADER);
-        assert_eq!(
-            defined(&header, "DRM_IOCTL_PRIME_FD_TO_HANDLE").trim(),
-            "DRM_IOWR(0x2e, struct drm_prime_handle)"
-        );
-        let size = layout(&header, "drm_prime_handle").1;
-        assert_eq!(
-            PRIME_FD_TO_HANDLE,
-            (3 << 30) | ((size as u64) << 16) | (0x64 << 8) | 0x2e
-        );
-        // `DRM_IOW`: the kernel only reads it.
-        assert_eq!(
-            defined(&header, "DRM_IOCTL_GEM_CLOSE").trim(),
-            "DRM_IOW (0x09, struct drm_gem_close)"
-        );
-        let size = layout(&header, "drm_gem_close").1;
-        let theirs = (1 << 30) | ((size as u64) << 16) | (0x64 << 8) | 0x09;
-        assert_eq!(GEM_CLOSE, theirs);
-        assert_eq!(write(0x09, size), theirs, "made at run time");
     }
 
     #[test]
@@ -1245,9 +1204,9 @@ mod calls {
     };
     use crate::drm::{
         AtomicRequest, BlobId, ClientCapability, Commit, PlaneId, PropertyId, add_framebuffer,
-        atomic_commit, close_buffer, close_framebuffer, create_mode_blob, destroy_blob, get_blob,
-        get_connector, get_encoder, get_plane, get_plane_resources, get_properties, get_property,
-        get_resources, import_buffer, imported, remove_framebuffer, set_client_capability,
+        atomic_commit, close_framebuffer, create_mode_blob, destroy_blob, get_blob, get_connector,
+        get_encoder, get_plane, get_plane_resources, get_properties, get_property, get_resources,
+        remove_framebuffer, set_client_capability,
     };
     use crate::drm::{Blank, Capability, blank_of, capability_of, crtc_sequence, get_capability};
 
@@ -1299,8 +1258,6 @@ mod calls {
             atomic_commit(&null, &AtomicRequest::new(), Commit::TestModeset).err(),
             not_a_device
         );
-        assert_eq!(import_buffer(&null, &null).err(), not_a_device);
-        assert_eq!(close_buffer(&null, 1).err(), not_a_device);
         assert_eq!(
             get_capability(&null, Capability::CursorWidth).err(),
             not_a_device
@@ -1358,17 +1315,6 @@ mod calls {
             blank_of(CrtcId(41), |_| Err(Errno::INVAL)),
             Err(Errno::INVAL)
         );
-    }
-
-    #[test]
-    fn a_buffer_shared_is_asked_for_by_its_descriptor_and_answered_by_its_handle() {
-        let answered = imported(7, |request| {
-            assert_eq!((request.fd, request.handle, request.flags), (7, 0, 0));
-            request.handle = 42;
-            Ok(())
-        });
-        assert_eq!(answered, Ok(42));
-        assert_eq!(imported(7, |_| Err(Errno::BADF)), Err(Errno::BADF));
     }
 
     #[test]

@@ -173,13 +173,14 @@ impl Importer {
         &self.formats
     }
 
-    /// The device number (`st_rdev`) of the DRM node the renderer's display
-    /// is made on: none for the surfaceless display, which has no node of
-    /// its own.
+    /// The device number (`st_rdev`) clients are told to draw on: the
+    /// render node of the GPU the renderer's display is made on, or the
+    /// display's own DRM node where the GPU has none; none for the
+    /// surfaceless display, which has no node of its own.
     #[must_use]
     pub fn device(&self) -> Option<u64> {
         let display = self.context.display();
-        display.device.as_ref().map(|device| device.number)
+        display.device.as_ref().map(|device| device.client_node)
     }
 
     /// `dmabuf` as a texture of the renderer's, sampled where it lies.

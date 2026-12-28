@@ -496,8 +496,7 @@ mod tests {
 
     /// The compositor's line for a GPU's driver and for a software
     /// rasteriser (`atomos_compositor::kms`'s `drawn_with`).
-    const GPU: &str =
-        "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU";
+    const GPU: &str = "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU";
     const SOFTWARE: &str =
         "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor";
 
@@ -510,7 +509,7 @@ mod tests {
     fn the_renderer_is_the_compositor_s_last_word_or_unknown() {
         assert_eq!(
             renderer(&format!("serving wayland-1\n{GPU}\n")),
-            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
+            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU"
         );
         assert_eq!(
             renderer(&format!("{SOFTWARE}\n")),
@@ -518,7 +517,7 @@ mod tests {
         );
         assert_eq!(
             renderer(&format!("{SOFTWARE}\n{GPU}\nsomething else\n")),
-            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
+            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU"
         );
         assert_eq!(
             renderer(&format!("{GPU}\ndraws with softpipe on /dev/dri/card1\n")),
@@ -645,8 +644,7 @@ mod tests {
             image: Some("5ad98194".to_owned()),
             harness: None,
             status: Some(0),
-            renderer: "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
-                .to_owned(),
+            renderer: "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU".to_owned(),
             record: read(WRITTEN.lines().next().expect("a line")).expect("read"),
         }
     }

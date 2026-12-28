@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A display on a GBM device and a surface on it, presented frame after
-//! frame: what the KMS backend does, on the machine's render node. No build
-//! machine has one, so it is a measurement run by hand: how long a present
-//! (swap and lock) takes, that a surface runs out of buffers while every
-//! one is held for scanout, and a cursor buffer's life. That a display
-//! with no GBM device makes no cursor buffer runs everywhere.
+//! frame: what the KMS backend does on the card logind hands it, measured
+//! here on the machine's render node, where the GPU's driver draws as it
+//! does on the card and no session's master is needed. No build machine
+//! has one, so it is a measurement run by hand: how long a present (swap
+//! and lock) takes, that a surface runs out of buffers while every one is
+//! held for scanout, and a cursor buffer's life. That a display with no
+//! GBM device makes no cursor buffer runs everywhere.
 
 use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::time::Instant;
@@ -17,9 +19,11 @@ use atomos_graphics::{
 /// The first render node, where the kernel makes it.
 const RENDER_NODE: &str = "/dev/dri/renderD128";
 
-/// The GBM display on the render node; none where `LIBGL_ALWAYS_SOFTWARE=1`
-/// alone would put EGL and GBM on two drivers, which it refuses.
-fn gbm_display() -> Option<Display> {
+/// The GBM display on the render node, which these measurements measure with
+/// the GPU's driver behind it: `LIBGL_ALWAYS_SOFTWARE=1` alone would put EGL
+/// and GBM on two drivers, which the display refuses, and a run under it
+/// fails saying so rather than passing having measured nothing.
+fn gbm_display() -> Display {
     let node = OwnedFd::from(
         std::fs::File::options()
             .read(true)
@@ -27,32 +31,40 @@ fn gbm_display() -> Option<Display> {
             .open(RENDER_NODE)
             .expect("the render node"),
     );
-    match Display::gbm(node) {
-        Err(Error::SoftwareForEglOnly) => None,
-        made => Some(made.expect("the GBM display")),
-    }
+    let made = Display::gbm(node);
+    assert!(
+        !matches!(made, Err(Error::SoftwareForEglOnly)),
+        "not measured: LIBGL_ALWAYS_SOFTWARE=1 alone puts EGL and GBM on two \
+         drivers, which the GBM display refuses; run it without it on {RENDER_NODE}"
+    );
+    made.expect("the GBM display")
+}
+
+/// That the renderer is the GPU's driver: `GBM_ALWAYS_SOFTWARE=1` puts
+/// `kms_swrast` on the node, which draws into dumb buffers that only a card's
+/// primary node makes, so what it did here would be no measurement of the
+/// driver, and the run fails, naming why, rather than passing having
+/// measured nothing.
+fn on_the_gpu_s_driver(renderer: &Renderer) {
+    assert!(
+        !renderer.is_software(),
+        "not measured: the renderer is {}, a software rasteriser \
+         (GBM_ALWAYS_SOFTWARE=1), whose dumb buffers no render node makes; \
+         run it without GBM_ALWAYS_SOFTWARE on {RENDER_NODE}",
+        renderer.name()
+    );
 }
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when a render node is at /dev/dri/renderD128"]
 fn frames_on_a_gbm_surface_are_presented_until_every_buffer_is_held() {
-    let Some(display) = gbm_display() else {
-        return;
-    };
+    let display = gbm_display();
     let mut renderer = Renderer::new(&display).expect("a renderer");
     let size = Size {
         width: 1920,
         height: 1080,
     };
-    if renderer.name().starts_with("llvmpipe") {
-        // GBM_ALWAYS_SOFTWARE=1: kms_swrast needs dumb buffers, which a
-        // render node does not have, so no surface is made.
-        assert!(matches!(
-            GbmTarget::new(&renderer, size),
-            Err(Error::SoftwareOnRenderNode)
-        ));
-        return;
-    }
+    on_the_gpu_s_driver(&renderer);
     let mut target = GbmTarget::new(&renderer, size).expect("the GBM surface");
     assert_eq!(target.size(), size);
     let mut held: Vec<ScanoutBuffer> = Vec::new();
@@ -119,17 +131,13 @@ fn a_scanout_buffer_outlives_its_target_and_goes_back_to_its_surface_gr_10_gr_13
     // GR-10: the buffer's release calls back into the EGL surface, which the
     // buffer keeps alive past the target; under Valgrind, no read of freed
     // memory.
-    let Some(display) = gbm_display() else {
-        return;
-    };
+    let display = gbm_display();
     let mut renderer = Renderer::new(&display).expect("a renderer");
     let size = Size {
         width: 64,
         height: 32,
     };
-    if renderer.name().starts_with("llvmpipe") {
-        return;
-    }
+    on_the_gpu_s_driver(&renderer);
     let mut target = GbmTarget::new(&renderer, size).expect("the GBM surface");
     let mut frame = target.frame(&mut renderer).expect("a frame");
     frame.clear(Colour::BLACK, &[Rect::of(size)]);
@@ -176,13 +184,9 @@ fn a_gbm_display_torn_down_leaves_its_thread_free_for_the_next_renderer_gr_1() {
         height: 32,
     };
     for renderer_first in [false, true] {
-        let Some(display) = gbm_display() else {
-            return;
-        };
+        let display = gbm_display();
         let mut renderer = Renderer::new(&display).expect("a renderer");
-        if renderer.name().starts_with("llvmpipe") {
-            return;
-        }
+        on_the_gpu_s_driver(&renderer);
         let mut target = GbmTarget::new(&renderer, size).expect("the GBM surface");
         let mut frame = target.frame(&mut renderer).expect("a frame");
         frame.clear(Colour::BLACK, &[Rect::of(size)]);
@@ -225,13 +229,9 @@ fn a_back_buffer_says_how_many_frames_ago_it_was_drawn() {
     // What a compositor drawing only its damage reads before each frame: a
     // buffer never drawn into is of age 0, the whole frame to be drawn; once
     // the swap chain turns, each back buffer holds the frame its age names.
-    let Some(display) = gbm_display() else {
-        return;
-    };
+    let display = gbm_display();
     let mut renderer = Renderer::new(&display).expect("a renderer");
-    if renderer.name().starts_with("llvmpipe") {
-        return;
-    }
+    on_the_gpu_s_driver(&renderer);
     let size = Size {
         width: 64,
         height: 32,
@@ -279,7 +279,7 @@ fn a_back_buffer_says_how_many_frames_ago_it_was_drawn() {
 /// A cursor buffer's life, step by step, each row of the table what the
 /// step is and what it answers: made transparent, written, written again --
 /// mapped a second time, the first mapping unmade --, refused pixels of
-/// another size before any mapping, shared and named, written once more
+/// another size before any mapping, named, written once more
 /// after its display and renderer went -- the GBM device it was made on is
 /// not gone with them: the buffer keeps it --, and destroyed once, after
 /// all of them, the device with it. Mapped twice at once and destroyed
@@ -290,15 +290,9 @@ fn a_back_buffer_says_how_many_frames_ago_it_was_drawn() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when a render node is at /dev/dri/renderD128"]
 fn a_cursor_buffer_s_life_from_its_making_to_its_destruction_gr_18() {
-    let Some(display) = gbm_display() else {
-        eprintln!("not run: LIBGL_ALWAYS_SOFTWARE alone puts EGL and GBM on two drivers");
-        return;
-    };
+    let display = gbm_display();
     let renderer = Renderer::new(&display).expect("a renderer");
-    if renderer.name().starts_with("llvmpipe") {
-        eprintln!("not run: the software rasteriser makes no buffer on a render node");
-        return;
-    }
+    on_the_gpu_s_driver(&renderer);
     let size = Size {
         width: 64,
         height: 64,
@@ -307,7 +301,6 @@ fn a_cursor_buffer_s_life_from_its_making_to_its_destruction_gr_18() {
     let mut buffer = CursorBuffer::new(&renderer, size).expect("made, transparent");
     assert_eq!((buffer.size(), buffer.format()), (size, Format::Argb8888));
     assert!(buffer.stride() >= 64 * 4, "a row at least");
-    assert!(buffer.is_on_render_node());
     let table: [(&str, Vec<u8>, bool); 3] = [
         ("written", picture(0x80), true),
         ("written again", picture(0xff), true),
@@ -317,10 +310,6 @@ fn a_cursor_buffer_s_life_from_its_making_to_its_destruction_gr_18() {
         let answered = buffer.write(&pixels);
         assert_eq!(answered.is_ok(), written, "{step}: {answered:?}");
     }
-    let shared = buffer.share().expect("shared as a DMA-BUF");
-    std::fs::File::from(shared)
-        .metadata()
-        .expect("the shared buffer is a file");
     let handle = buffer.handle();
     assert_ne!(handle, 0);
     drop(renderer);
