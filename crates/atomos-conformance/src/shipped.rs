@@ -14,6 +14,12 @@
 //! `atomos-cargo`'s strict line reader, and carries no reading of TOML for
 //! code it never runs ([`FOREIGN`]).
 //!
+//! Until roadmap M22.402 -- the conformance and differential tests of
+//! atomos's image codecs -- is done, no shipped program links
+//! `atomos-pdf-image`, PDF's image filters on those codecs, which read
+//! hostile files, nor `atomos-pdf-interpret`, which links them: they are
+//! built and tested, and wait in [`UNSHIPPED`] until then (decision 0254).
+//!
 //! What a program links is a closure no one manifest says: a crate it
 //! links that took one of them on would bring it in without a line of the
 //! program changing. So the rule follows, from every program the release
@@ -44,7 +50,7 @@ const RELEASE_SET: &str = "crates/atomos-epoch/data/release-set.tsv";
 const TOOL: &str = "release-tool";
 
 /// The crates of the workspace no shipped program links, each with why.
-const UNSHIPPED: [(&str, &str); 2] = [
+const UNSHIPPED: [(&str, &str); 4] = [
     (
         "atomos-epoch",
         "what the build scripts share to work out a cache epoch, only ever a build dependency \
@@ -54,6 +60,17 @@ const UNSHIPPED: [(&str, &str); 2] = [
         "atomos-cargo-workspace",
         "the workspace's reader of a manifest and of the lock, on the toml crate's document, a \
          crate of the development tools (decision 0200's amendment of 2026-12-28)",
+    ),
+    (
+        "atomos-pdf-image",
+        "PDF's image filters on atomos's codecs, which read hostile files, until roadmap M22.402 \
+         (the codecs' conformance and differential tests) is done (the coordinator, 2026-12-25; \
+         decision 0254)",
+    ),
+    (
+        "atomos-pdf-interpret",
+        "the PDF interpreter, which links atomos-pdf-image's codecs, until roadmap M22.402 is \
+         done (decision 0254; the review of pdfinterpret, ruling 9)",
     ),
 ];
 
@@ -253,8 +270,9 @@ const TOOL_CRATE: (&str, &str) = (
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "§5 what a release links",
-    holds: "no program a release ships links atomos-epoch, atomos-cargo-workspace or toml, \
-            through whatever crate between",
+    holds: "no program a release ships links atomos-epoch, atomos-cargo-workspace or toml, nor \
+            atomos-pdf-image or atomos-pdf-interpret before roadmap M22.402, through whatever \
+            crate between",
     // Positive (decision 0279): the closure of what ships, held to the
     // crates it may not reach.
     class: Class::Positive,
@@ -310,6 +328,29 @@ pub(crate) const RULE: Rule = Rule {
                 EPOCH,
                 READER,
                 TOOL_CRATE,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the PDF interpreter linked by a crate a shipped program links before M22.402",
+            files: &[
+                (
+                    ROOT,
+                    "[workspace]\nmembers = [\"crates/atomos-cli\", \"crates/atomos-engine\", \
+                     \"crates/atomos-pdf-interpret\"]\n\n[workspace.dependencies]\n\
+                     atomos-engine = { path = \"crates/atomos-engine\" }\n\
+                     atomos-pdf-interpret = { path = \"crates/atomos-pdf-interpret\" }\n",
+                ),
+                SET,
+                CLI,
+                (
+                    "crates/atomos-engine/Cargo.toml",
+                    "[package]\nname = \"atomos-engine\"\n\n[dependencies]\natomos-pdf-interpret = { workspace = true }\n",
+                ),
+                (
+                    "crates/atomos-pdf-interpret/Cargo.toml",
+                    "[package]\nname = \"atomos-pdf-interpret\"\n",
+                ),
             ],
             links: &[],
         },
@@ -384,7 +425,18 @@ mod tests {
             ),
             "{toml:?}"
         );
-        let absent = said(3);
+        let interpreter = said(3);
+        assert_eq!(interpreter.len(), 1, "{interpreter:?}");
+        assert!(
+            interpreter[0].1.starts_with(
+                "atomos-engine links atomos-pdf-interpret under [dependencies], and a release \
+                 ships it (atomos-cli -> atomos-engine -> atomos-pdf-interpret): \
+                 atomos-pdf-interpret is the PDF interpreter, which links atomos-pdf-image's \
+                 codecs, until roadmap M22.402 is done"
+            ),
+            "{interpreter:?}"
+        );
+        let absent = said(4);
         assert_eq!(absent.len(), 1, "{absent:?}");
         assert_eq!(absent[0].0, "crates/atomos-epoch/data/release-set.tsv");
     }

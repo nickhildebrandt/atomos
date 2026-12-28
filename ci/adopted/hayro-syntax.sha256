@@ -1,4 +1,7 @@
 8424421a05c71ab556ffd69019951c163f6815cfb2bcb5a290ecfffdd86aeea8  hayro-syntax/src/bit_reader.rs
+c4bbd3586238ab190f03b2934dfdbb370f9d7559b83f5c1327639728cf6eabeb  hayro-syntax/src/content/mod.rs
+8de4a51b0d8576e48fd4644924deb5a5100e65eddcea149d5568e260d9eafe76  hayro-syntax/src/content/ops.rs
+603eab78622572bb28c4da3570e652127e02738c336475026decd1c3125599e7  hayro-syntax/src/content/ops_generated.rs
 b6791a5ff29abfdd8504143f93b45698965fdf68c8b5bcdd711083c58e16b881  hayro-syntax/src/data.rs
 8ccfd35cfc5f86ec3cdbfd0755e1c920727e996495dc481a88620d8e577277a9  hayro-syntax/src/filter/ascii_85.rs
 9aa6ab379f7a04a9a026c14637160baf1a2dd31c07c7542e1f6e56cc3e9e7cac  hayro-syntax/src/filter/ascii_hex.rs
