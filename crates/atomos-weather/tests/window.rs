@@ -29,7 +29,7 @@ use atomos_weather::application::{self, Sources};
 use atomos_weather::clock::Clock;
 use atomos_weather::forecasts::Service;
 use atomos_weather::settings::{self, keys as setting};
-use atomos_weather::window::Window;
+use atomos_weather::window::{Location, Window};
 use jiff::Timestamp;
 
 pub(crate) use atomos_desktop_testkit::wait::{drained, until_undrained};
@@ -192,6 +192,19 @@ pub(crate) fn window_on(settings: &gio::Settings, sources: &Sources) -> Window {
 /// A window showing Oslo in `view`.
 pub(crate) fn window(view: &str) -> Window {
     window_with(&in_oslo(view))
+}
+
+/// Runs the main context until the portal `window` asks has answered: the
+/// tests' bus has none, and its failure comes back from the bus, the one
+/// answer it gives -- so the wait is for `Unavailable` itself, which no
+/// window here holds before it asks, not for the end of `Locating`, which
+/// also holds before the setting's change has reached the window. A
+/// position the test hands the window before then is cleared by that
+/// failure when it comes.
+pub(crate) fn answered_by_the_portal(window: &Window) {
+    until_undrained("the portal's answer", || {
+        window.location() == Location::Unavailable
+    });
 }
 
 /// Activates an action of a widget, by its detailed name.
