@@ -18,8 +18,8 @@
 use atomos_feeds::sets::TABLE;
 
 use super::{
-    Breaker, Check, DropIn, Expectation, Guarded, Level, Origin, Section, Stopped, Takes, Why,
-    dropped_in_sections, quoted, taking_the_voter,
+    Breaker, Check, DropIn, Expectation, Guarded, Level, Origin, Overrun, Section, Stopped, Takes,
+    Why, dropped_in_sections, quoted, taking_the_voter,
 };
 use crate::layers::WORKLOAD;
 use crate::project::{
@@ -1069,6 +1069,7 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
             origin,
             check: Check::Attack {
                 takes: Takes::Voter,
+                overrun: Overrun::Unwatched,
                 argv: ["timeout".to_owned(), BELOW_THE_BASE_WITHIN.to_owned()]
                     .into_iter()
                     .chain(shell(
@@ -1352,6 +1353,7 @@ fn ordered(origin: Origin) -> [Expectation; 2] {
             origin,
             check: Check::Attack {
                 takes: Takes::Voter,
+                overrun: Overrun::Unwatched,
                 argv: [
                     "timeout".to_owned(),
                     format!("--kill-after={KILLED_AFTER}"),
@@ -2376,7 +2378,7 @@ mod tests {
         // Apart from the start: an attack on k3s that takes its voter, its
         // target made in memory, reached before k3s answered, the script
         // killed 20 s past its own time.
-        let Some(Check::Attack { takes, argv }) = claims
+        let Some(Check::Attack { takes, argv, .. }) = claims
             .iter()
             .find(|claim| claim.id == "k3s:apart_from_the_start")
             .map(|claim| &claim.check)

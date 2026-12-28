@@ -21,7 +21,7 @@
 use atomos_feeds::sets::TABLE;
 
 use super::delivery::the_command_line_saying;
-use super::{Check, Expectation, Level, Origin, Section, Takes, dropped_in};
+use super::{Check, Expectation, Level, Origin, Overrun, Section, Takes, dropped_in};
 use crate::layers::{
     BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, MANAGER,
     MANAGER_CPU, PID_MAX, PID_MAX_CONF, PROCESS_COST, SWAP_PARTS, TASKS_OF_THE_THROTTLE,
@@ -825,6 +825,7 @@ fn lower_layers_serve(takes: Takes) -> Expectation {
         origin: Origin::defaulted("layers"),
         check: Check::Attack {
             takes,
+            overrun: Overrun::Unwatched,
             argv: bash(120, &script),
         },
     }
