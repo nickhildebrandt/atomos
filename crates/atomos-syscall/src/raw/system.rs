@@ -6,14 +6,14 @@
 // here, the others taken from atomos-init's system calls (decision 0125).
 
 //! The machine's own calls: its name, its memory, its kernel's modules, its
-//! buffers written out, and its end.
+//! buffers written out, its end, and whether it makes an `io_uring` instance.
 
 use std::ffi::CStr;
-use std::os::fd::{AsRawFd as _, BorrowedFd};
+use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
-use super::{checked, checked_long, zeroed};
+use super::{checked, checked_long, owned_long, zeroed};
 
 /// `sethostname(2)`.
 pub(crate) fn sethostname(name: &[u8]) -> Result<(), Errno> {
@@ -111,4 +111,59 @@ pub(crate) fn device_mapper(
     // writes, and no further than its `data_size`, which is checked to lie
     // within the buffer, borrowed mutably for the call.
     checked(unsafe { libc::ioctl(control.as_raw_fd(), request, buffer.as_mut_ptr()) }).map(drop)
+}
+
+/// `struct io_uring_params` as Linux 6.12's `<linux/io_uring.h>` lays it
+/// out: what `io_uring_setup(2)` is asked for -- every field zero, no flag
+/// and no feature -- and the offsets of the rings it writes back, which
+/// nothing here reads.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct IoUringParams {
+    /// `sq_entries`.
+    pub(crate) sq_entries: u32,
+    /// `cq_entries`.
+    pub(crate) cq_entries: u32,
+    /// `flags`.
+    pub(crate) flags: u32,
+    /// `sq_thread_cpu`.
+    pub(crate) sq_thread_cpu: u32,
+    /// `sq_thread_idle`.
+    pub(crate) sq_thread_idle: u32,
+    /// `features`.
+    pub(crate) features: u32,
+    /// `wq_fd`.
+    pub(crate) wq_fd: u32,
+    /// `resv`.
+    pub(crate) resv: [u32; 3],
+    /// `sq_off`, a `struct io_sqring_offsets`.
+    pub(crate) sq_off: RingOffsets,
+    /// `cq_off`, a `struct io_cqring_offsets`.
+    pub(crate) cq_off: RingOffsets,
+}
+
+/// `struct io_sqring_offsets` and `struct io_cqring_offsets`, which lay out
+/// alike: eight 32-bit offsets of a ring's fields -- the last reserved --
+/// and `user_addr`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct RingOffsets {
+    /// The ring's fields' offsets, as the kernel writes them.
+    pub(crate) fields: [u32; 8],
+    /// `user_addr`.
+    pub(crate) user_addr: u64,
+}
+
+/// `io_uring_setup(2)`, through `syscall(2)`: glibc has no wrapper.
+pub(crate) fn io_uring_setup(entries: u32, params: &mut IoUringParams) -> Result<OwnedFd, Errno> {
+    // SAFETY: SC-4 -- a `struct io_uring_params` in the kernel's layout,
+    // which it reads and writes, borrowed mutably for the call; SC-5 for
+    // the descriptor it returns.
+    owned_long(unsafe {
+        libc::syscall(
+            libc::SYS_io_uring_setup,
+            entries,
+            std::ptr::from_mut(params),
+        )
+    })
 }

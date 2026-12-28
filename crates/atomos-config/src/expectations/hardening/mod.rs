@@ -26,6 +26,7 @@
 mod command_line;
 mod consoles;
 mod helpers;
+mod io_uring;
 mod media;
 
 use atomos_ingress_definition::attachment::Protection;
@@ -45,6 +46,7 @@ use crate::schema::networks::{BACKEND_UNIT, Role};
 use command_line::command_line;
 use consoles::consoles;
 use helpers::{confined_helpers, helper_layers};
+use io_uring::io_uring_refused;
 
 pub use consoles::{
     CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
@@ -2411,13 +2413,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     // The kernel's: which modules load, what its command line made of it,
     // and the layers a helper confines itself with -- under a unit's walls
-    // that let it, as well.
+    // that let it, as well -- and io_uring, refused to every process by its
+    // switch.
     out.extend(
         [
             modules(),
             command_line(),
             helper_layers(),
             confined_helpers(),
+            io_uring_refused(),
         ]
         .concat(),
     );
