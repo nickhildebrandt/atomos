@@ -69,6 +69,21 @@ pub struct Manifest {
     /// builds, each fact by its key: every key of the section but its
     /// [`PLACE`] and its [`FUZZING_ONLY`].
     pub program: BTreeMap<String, Fact>,
+    /// What the Debian package built from the package carries, as cargo-deb
+    /// reads `[package.metadata.deb]`'s `assets`, in order: none where it
+    /// declares no package, or declares them as no list.
+    pub assets: Vec<Asset>,
+}
+
+/// One of the Debian package's assets: a file the build writes and where
+/// the package installs it, each where the asset says it as a string --
+/// a link cargo-deb lays (`{ dest, link_name }`) has no source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asset {
+    /// The file, from the workspace's directory: `target/release/atomos`.
+    pub source: Option<String>,
+    /// Where it is installed, from `/`: a directory where it ends in `/`.
+    pub destination: Option<String>,
 }
 
 /// The keys of `[package.metadata.atomos]` that say where the crate belongs
@@ -227,6 +242,7 @@ pub fn read(text: &str) -> Result<Manifest, Error> {
     }
     program(&read.root, &mut manifest, &mut refusals);
     package(&read.root, &mut manifest, &mut refusals);
+    assets(&read.root, &mut manifest);
     workspace(&read.root, &mut manifest, &mut refusals);
     linked(&read.root, &mut manifest, &mut refusals);
     match refusals.first {
@@ -410,6 +426,42 @@ fn program(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<
     }
 }
 
+/// `[package.metadata.deb]`'s `assets`, into `manifest`: each a list of
+/// its source, its destination and its mode, or a table of them, as
+/// cargo-deb reads one, its source and destination where they are strings.
+/// What cargo-deb reads otherwise -- a link, an asset of another form -- is
+/// the Debian package's own to refuse, and read here as far as it says
+/// either.
+fn assets(root: &DeTable<'_>, manifest: &mut Manifest) {
+    let Some((_, value)) = table_at(root, "package")
+        .and_then(|package| table_at(package, "metadata"))
+        .and_then(|metadata| table_at(metadata, "deb"))
+        .and_then(|deb| entry(deb, "assets"))
+    else {
+        return;
+    };
+    let DeValue::Array(items) = value.get_ref() else {
+        return;
+    };
+    for item in items {
+        let said = |field: Option<&Spanned<DeValue<'_>>>| {
+            field.and_then(|field| field.get_ref().as_str().map(str::to_owned))
+        };
+        let (source, destination) = match item.get_ref() {
+            DeValue::Array(fields) => (said(fields.first()), said(fields.get(1))),
+            DeValue::Table(fields) => (
+                said(entry(fields, "source").map(|(_, value)| value)),
+                said(entry(fields, "dest").map(|(_, value)| value)),
+            ),
+            _ => (None, None),
+        };
+        manifest.assets.push(Asset {
+            source,
+            destination,
+        });
+    }
+}
+
 /// The package's name and its `[[bin]]` targets' names, into `manifest`.
 fn package(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<'_>) {
     if let Some((key, value)) = table_at(root, "package").and_then(|package| entry(package, "name"))
@@ -532,7 +584,7 @@ mod tests {
 
     use proptest::prelude::{any, prop, prop_assert_eq, proptest};
 
-    use super::{Error, Fact, Manifest, read};
+    use super::{Asset, Error, Fact, Manifest, read};
 
     fn read_whole(text: &str) -> Manifest {
         read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -982,6 +1034,40 @@ mod tests {
                 }),
                 "{text:?}"
             );
+        }
+    }
+
+    /// Requirement: the Debian package's assets are read as cargo-deb reads
+    /// them, a list or a table each, each source and destination where it
+    /// is a string.
+    #[test]
+    fn the_debian_package_s_assets_are_read_as_cargo_deb_reads_them() {
+        let asset = |source: Option<&str>, destination: Option<&str>| Asset {
+            source: source.map(str::to_owned),
+            destination: destination.map(str::to_owned),
+        };
+        let declared = read_whole(
+            "[package]\nname = \"atomos-a\"\n\n[package.metadata.deb]\nassets = [\n  \
+             [\"target/release/a\", \"usr/lib/atomos/\", \"755\"],\n  \
+             { source = \"README.md\", dest = \"usr/share/doc/a/README\", mode = \"644\" },\n  \
+             { dest = \"usr/bin/a\", link_name = \"../lib/atomos/a\" },\n  \
+             \"target/release/b\",\n  [3],\n]\n",
+        );
+        assert_eq!(
+            declared.assets,
+            [
+                asset(Some("target/release/a"), Some("usr/lib/atomos/")),
+                asset(Some("README.md"), Some("usr/share/doc/a/README")),
+                asset(None, Some("usr/bin/a")),
+                asset(None, None),
+                asset(None, None),
+            ]
+        );
+        for text in [
+            "[package]\nname = \"atomos-a\"\n",
+            "[package.metadata.deb]\nassets = \"target/release/a\"\n",
+        ] {
+            assert_eq!(read_whole(text).assets, [], "{text:?}");
         }
     }
 
