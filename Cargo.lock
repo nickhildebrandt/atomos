@@ -643,6 +643,7 @@ dependencies = [
  "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-workspaces",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-toolchain-file",
@@ -4910,6 +4911,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-workspaces"
+version = "0.1.0"
+dependencies = [
+ "atomos-crc",
+ "atomos-testkit",
+ "proptest",
+]
+
+[[package]]
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
@@ -5000,7 +5010,6 @@ dependencies = [
  "atomos-bus-policy",
  "atomos-cargo",
  "atomos-config",
- "atomos-crc",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-debian",
@@ -5033,6 +5042,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-harness",
+ "atomos-test-workspaces",
  "atomos-test-world",
  "atomos-version",
  "flate2",
