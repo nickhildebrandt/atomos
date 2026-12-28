@@ -381,6 +381,7 @@ IgnoreOnIsolate=yes
 # run as the package wrote it, placed as every unit of atomos's is.
 [Service]
 Slice=base-network.slice
+OOMScoreAdjust=-999
 == /etc/systemd/system/sysinit.target.wants/nftables.service  link to /usr/lib/systemd/system/nftables.service, 0777, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).

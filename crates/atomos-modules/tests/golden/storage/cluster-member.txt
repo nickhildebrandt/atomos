@@ -33,6 +33,7 @@ After=atomos-pool-import-data.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-pools health data
 Restart=no
 DynamicUser=yes
@@ -99,6 +100,7 @@ ConditionPathExists=/run/atomos-early/give
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-pools key data aes-256-gcm data/atomos-journal data/atomos-timesync data/atomos-timers data/atomos-keyring data/atomos-k3s
 Restart=no
@@ -158,6 +160,7 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-pools create data 1 0 internal cachefile=none compatibility=openzfs-2.4
 Restart=no
@@ -224,6 +227,7 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-pools import data internal compression=lz4 atime=off xattr=sa acltype=posixacl mountpoint=legacy canmount=off
 Restart=no
@@ -340,6 +344,7 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-pools reserve data 4294967296 100 134217728 536870912 133447680 data/atomos-journal journal data/atomos-keyring 67108864 data/atomos-timesync 67108864 data/atomos-timers 67108864 data/atomos-k3s 1073741824
 Restart=no
 DynamicUser=yes
@@ -391,6 +396,7 @@ After=atomos-pool-import-data.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-pools room data 90
 Restart=no
 DynamicUser=yes
@@ -450,6 +456,7 @@ After=atomos-pool-import-data.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-pools scrub data
 Restart=no
 DynamicUser=yes
@@ -510,6 +517,7 @@ After=atomos-pool-import-data.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-pools trim data
 Restart=no
 DynamicUser=yes
@@ -573,6 +581,7 @@ Before=atomos-pool-create-data.service atomos-pool-import-data.service shutdown.
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-pools arc
 Restart=no
@@ -747,6 +756,7 @@ After=systemd-modules-load.service
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

@@ -12,6 +12,7 @@ Before=sysinit.target shutdown.target
 [Service]
 Type=notify
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-keyring tpm
 Restart=no
@@ -83,6 +84,7 @@ After=atomos-keyring.service
 [Service]
 Type=oneshot
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-keyring opened
 Restart=no
