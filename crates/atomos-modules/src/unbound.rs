@@ -49,8 +49,8 @@
 //! [§5a]: ../../../CONTRIBUTING.md
 //! [decision 0047]: ../../../docs/decisions/0047-k3s-and-the-cluster-stack.md
 
-use core::net::Ipv4Addr;
 use core::net::IpAddr;
+use core::net::Ipv4Addr;
 use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;

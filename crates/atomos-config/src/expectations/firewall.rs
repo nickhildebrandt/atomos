@@ -1458,7 +1458,10 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
                     origin: origin.clone(),
                     check: Check::CommandOutputContains {
                         argv: nft_ruleset(),
-                        needle: accepted(format!("ip6 saddr {}", atomos_ip_address::IPV6_LINK_LOCAL)),
+                        needle: accepted(format!(
+                            "ip6 saddr {}",
+                            atomos_ip_address::IPV6_LINK_LOCAL
+                        )),
                     },
                 });
             }

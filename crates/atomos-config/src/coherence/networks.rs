@@ -4,8 +4,8 @@
 
 use std::collections::BTreeMap;
 
-use atomos_network_plan::{pppoe_port, pppoe_vlan};
 use atomos_ip_address::Prefix;
+use atomos_network_plan::{pppoe_port, pppoe_vlan};
 use atomos_yaml::Spanned;
 
 use super::{Anchor, Contradiction, location};
