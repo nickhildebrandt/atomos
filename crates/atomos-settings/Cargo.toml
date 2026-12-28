@@ -18,6 +18,10 @@ kind = "own"
 # A network profile's uuid, derived rather than drawn (§13): SHA-256, the
 # policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# NetworkManager's keyfiles, GLib key files, written by the one writer of
+# the format as GLib writes them (decision 0342, amended 2026-12-27): a
+# leaf.
+atomos-desktop-entry = { workspace = true }
 # The network plan's refusal said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The network plan's entities, which the networks bound here become for the
