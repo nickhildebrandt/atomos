@@ -1272,8 +1272,9 @@ mod tests {
     use atomos_journal::message::Message;
     use atomos_journal::message::time::{
         NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
-        SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_REQUEST_FAILED, TIME_SERVER_LOOP,
-        TIME_SERVER_REFUSED_CLIENT, TIME_SYNCHRONISATION_STARTED,
+        SERVER_CERTIFICATE_PROVISIONAL, SERVER_SILENT, TIME_REQUEST_FAILED, TIME_ROUTES_UNHEARD,
+        TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVERS_ASKED_AGAIN,
+        TIME_SERVICE_NOT_STARTED, TIME_SYNCHRONISATION_STARTED,
     };
     use atomos_journal::{Priority, Recording};
     use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
@@ -1367,6 +1368,22 @@ mod tests {
     /// The names of the messages `journal` was told, in order.
     pub(super) fn said(journal: &Recording) -> Vec<&'static str> {
         journal.said()
+    }
+
+    /// Each entry `journal` was told, in order: its priority, its
+    /// message's name and its text.
+    fn told(journal: &Recording) -> Vec<(Priority, &'static str, &str)> {
+        journal
+            .entries
+            .iter()
+            .map(|entry| {
+                (
+                    entry.priority,
+                    entry.message.map_or("", |message| message.name),
+                    entry.text.as_str(),
+                )
+            })
+            .collect()
     }
 
     /// The servers the entries of `message` in `journal` name, in order,
@@ -2203,12 +2220,12 @@ mod tests {
     /// A synchroniser of one server it cannot reach, its first key
     /// exchange failed and waited after, hearing the routes on the second of
     /// a pair of sockets whose first is handed back.
-    fn failed_once(directory: &Path) -> (Synchroniser, std::os::fd::OwnedFd, Vec<u8>) {
+    fn failed_once(directory: &Path) -> (Synchroniser, std::os::fd::OwnedFd, Recording) {
         let mut synchroniser = synchroniser(&["unresolvable.example"], false, directory);
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let deadline = Instant::now() + Timeout::Answer.duration();
         while synchroniser.servers[0].failures == 0 {
-            assert!(Instant::now() < deadline, "{}", said(&journal));
+            assert!(Instant::now() < deadline, "{:?}", said(&journal));
             synchroniser.round(
                 &mut Prepared(VecDeque::new()),
                 EXCHANGES_LOOKED_AT_EVERY,
@@ -2242,12 +2259,12 @@ mod tests {
             )),
         )
         .expect("announced");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         synchroniser.waited(Duration::ZERO, None, &mut journal);
         assert!(matches!(synchroniser.servers[0].standing, Standing::Waiting(at) if at == before));
         assert_eq!(synchroniser.servers[0].failures, 1);
         assert_eq!(synchroniser.routed, None);
-        assert_eq!(said(&journal), "");
+        assert!(journal.entries.is_empty(), "{:?}", journal.entries);
         // A unicast route: the round's longest wait ended by it, and the
         // server, whose exchange began a moment ago and which waits the
         // longest wait, due its first wait after that exchange began -- or
@@ -2276,8 +2293,12 @@ mod tests {
         assert_eq!(synchroniser.servers[0].failures, 0);
         assert!(synchroniser.routed.is_some());
         assert_eq!(
-            said(&journal),
-            "<6>atomos-time: a route was made: 1 server(s) asked again without their waits\n"
+            told(&journal),
+            [(
+                Priority::Info,
+                TIME_SERVERS_ASKED_AGAIN.name,
+                "a route was made: 1 server(s) asked again without their waits"
+            )]
         );
         // Another route, with no server waiting after a failure: its moment
         // kept, nothing said.
@@ -2289,10 +2310,10 @@ mod tests {
             )),
         )
         .expect("announced");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         synchroniser.waited(LAST_RETRY, None, &mut journal);
         assert!(synchroniser.routed > first);
-        assert_eq!(said(&journal), "");
+        assert!(journal.entries.is_empty(), "{:?}", journal.entries);
         // A server failed again whose last exchange began longer ago than
         // the first wait: due now.
         let long_ago = Instant::now()
@@ -2315,7 +2336,7 @@ mod tests {
         assert_eq!(synchroniser.servers[0].failures, 0);
         // A server that refused this client keeps its hour.
         synchroniser.servers[0].failures = 2;
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let (_responder, address) = responder();
         synchroniser.asking(0, agreed(8).0, address, &mut journal);
         synchroniser.source_actions(0, vec![NtpSourceAction::Demobilise], &mut journal);
@@ -2356,33 +2377,40 @@ mod tests {
                 name: "unresolvable.example".to_owned(),
             },
         };
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         synchroniser.unexchanged(0, &failure, &mut journal);
         assert!(matches!(synchroniser.servers[0].standing,
             Standing::Waiting(at) if at >= begun + FIRST_RETRY
                 && at <= (begun + FIRST_RETRY).max(Instant::now())));
         assert_eq!(synchroniser.servers[0].failures, 0);
+        let not_agreed = journal.of(&NTS_KEYS_NOT_AGREED);
+        let [entry] = not_agreed.as_slice() else {
+            panic!("one entry of keys not agreed: {:?}", journal.entries);
+        };
+        assert_eq!(entry.priority, Priority::Warning);
         assert!(
-            said(&journal).starts_with(
-                "<4>atomos-time: no keys agreed with unresolvable.example, asked again without its \
-                 wait, as a route was made since: unresolvable.example could not be resolved"
+            entry.text.starts_with(
+                "no keys agreed with unresolvable.example, asked again without its wait, as a \
+                 route was made since: unresolvable.example could not be resolved"
             ),
-            "{}",
-            said(&journal)
+            "{entry:?}"
         );
         // Begun after the last route -- the first wait after it, any moment
         // after does --: its wait doubles from the first.
         synchroniser.servers[0].standing = Standing::Exchanging(begun + FIRST_RETRY);
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         synchroniser.unexchanged(0, &failure, &mut journal);
         assert!(
             matches!(synchroniser.servers[0].standing, Standing::Waiting(at) if at > Instant::now())
         );
         assert_eq!(synchroniser.servers[0].failures, 1);
         assert!(
-            said(&journal).contains("asked again in 4 s"),
-            "{}",
-            said(&journal)
+            journal
+                .of(&NTS_KEYS_NOT_AGREED)
+                .iter()
+                .any(|entry| entry.text.contains("asked again in 4 s")),
+            "{:?}",
+            journal.entries
         );
     }
 
@@ -2398,15 +2426,18 @@ mod tests {
         let (pipe, writer) = std::io::pipe().expect("a pipe");
         drop(writer);
         synchroniser.routes_on(pipe.into());
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         synchroniser.waited(Duration::ZERO, None, &mut journal);
         assert!(synchroniser.routes.is_none());
         assert_eq!(synchroniser.servers[0].failures, 1);
         assert_eq!(
-            said(&journal),
-            "<4>atomos-time: the kernel's routes could not be read, and are heard no more: a \
-             server is asked again after its wait alone: Socket operation on non-socket (os \
-             error 88)\n"
+            told(&journal),
+            [(
+                Priority::Warning,
+                TIME_ROUTES_UNHEARD.name,
+                "the kernel's routes could not be read, and are heard no more: a server is asked \
+                 again after its wait alone: Socket operation on non-socket (os error 88)"
+            )]
         );
     }
 
@@ -2421,7 +2452,7 @@ mod tests {
         let context = context(directory.path());
         std::fs::write(&context.configuration, configuration(&[], false).written())
             .expect("written");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         assert_eq!(
             synchronise(
                 &context,
@@ -2432,9 +2463,13 @@ mod tests {
             ExitCode::FAILURE
         );
         assert!(
-            said(&journal).contains("<3>atomos-time: no route made can be waited for: "),
-            "{}",
-            said(&journal)
+            journal
+                .of(&TIME_SERVICE_NOT_STARTED)
+                .iter()
+                .any(|entry| entry.priority == Priority::Error
+                    && entry.text.starts_with("no route made can be waited for: ")),
+            "{:?}",
+            journal.entries
         );
     }
 

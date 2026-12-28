@@ -63,7 +63,6 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::BUS;
 use atomos_dbus::value::Value;
 use atomos_journal::entry::Entry;
-use atomos_journal::message::Message;
 use atomos_journal::message::update::{
     UPDATE_NETWORK_ABSENT, UPDATE_NETWORK_FAULTED, UPDATE_NETWORK_UNREACHED, UPDATE_NETWORK_UP,
     UPDATE_NETWORKS_CHECK_FAILED, UPDATE_NETWORKS_MISASKED, UPDATE_NETWORKS_UNASKED,
@@ -677,7 +676,11 @@ pub fn failing(faulted: &[&str]) -> String {
 }
 
 /// What is said of `network`, found `found`, and at which priority.
-fn said(network: &str, found: &Found, patience: Duration) -> (Priority, &'static Message, String) {
+fn said(
+    network: &str,
+    found: &Found,
+    patience: Duration,
+) -> (Priority, &'static atomos_journal::message::Message, String) {
     let within = patience.as_secs();
     match found {
         Found::Activated => (
@@ -760,7 +763,12 @@ fn said(network: &str, found: &Found, patience: Duration) -> (Priority, &'static
 }
 
 /// Says `text` to `journal` at `priority`, an entry of `message`.
-fn say(journal: &mut dyn Journal, priority: Priority, message: &'static Message, text: &str) {
+fn say(
+    journal: &mut dyn Journal,
+    priority: Priority,
+    message: &'static atomos_journal::message::Message,
+    text: &str,
+) {
     journal.record(&Entry::new(priority, message, text));
 }
 
