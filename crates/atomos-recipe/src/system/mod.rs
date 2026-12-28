@@ -78,14 +78,20 @@
 //!   `autoreconf` makes (libcap-ng's), with the files automake requires
 //!   and the release lacks;
 //! - **`install`**: the Makefile's targets that install what is shipped,
-//!   where they are not `install` (jemalloc's).
+//!   where they are not `install` (jemalloc's);
+//! - **`restore`**: a compile variable whose words the release's
+//!   `configure` appends to undo a setting of the profile (Giac's
+//!   `-U_GLIBCXX_ASSERTIONS` after the line's `-D_GLIBCXX_ASSERTIONS`):
+//!   make is given the variable on each of its lines, the plan's own value
+//!   and then the release's words it keeps, so that the profile reaches
+//!   every compile whole ([`Restore`]).
 
 use std::fmt;
 
 use serde::Deserialize;
 
 use super::effective::{self, Named, Requested, Unheld};
-use super::profile::{CMAKE_RELEASE, Language, MESON_RELEASE, Release};
+use super::profile::{CMAKE_RELEASE, Language, MESON_RELEASE, Release, Setting};
 use super::reason::Reason;
 use super::source::Source;
 use super::value::{Citations, Sha256, Word};
@@ -551,6 +557,18 @@ pub enum Unbuildable {
          is said by naming none"
     )]
     CurrentAutoconf(String),
+    /// A variable to restore that is no compile variable of the profile.
+    #[error("restore: {0} is no compile variable of the profile: CFLAGS or CXXFLAGS")]
+    RestoredVariable(String),
+    /// A variable restored where its release undoes nothing.
+    #[error(
+        "restore: undone names the words the release's configure appends that undo the profile: \
+         a variable it undoes nothing of is not restored"
+    )]
+    RestoresNothing,
+    /// A word both undone and kept.
+    #[error("restore: {0} is both undone and kept: a word the release appends is one of them")]
+    UndoneAndKept(String),
     /// An unread build's switch that names a symbol of a record nothing
     /// reads.
     #[error(
@@ -1091,6 +1109,7 @@ pub struct Autotools {
     builddir: Option<Citations>,
     bootstrap: Option<Bootstrap>,
     install: Option<Targets>,
+    restore: Option<Box<Restore>>,
 }
 
 impl Autotools {
@@ -1164,6 +1183,80 @@ impl Autotools {
     pub fn install(&self) -> Option<&Targets> {
         self.install.as_ref()
     }
+
+    /// The compile variable make is given again on each of its lines, where
+    /// the release's `configure` undoes a setting of the profile in it.
+    #[must_use]
+    pub fn restore(&self) -> Option<&Restore> {
+        self.restore.as_deref()
+    }
+}
+
+/// A compile variable the release's `configure` appends words to, some of
+/// which undo a setting of the profile: make is given the variable on each
+/// of its lines -- the plan's own value, then the words of the release's it
+/// keeps -- and so compiles with the profile whole and the release's own
+/// definitions, the undoing words alone left out. Make takes a variable
+/// given on its command line over the Makefile's (GNU make's manual,
+/// "Overriding Variables"), and every compile line ends with it
+/// (automake's `$(CXXCOMPILE)`), so nothing of the release is changed.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, try_from = "RawRestore")]
+pub struct Restore {
+    /// The variable: `CFLAGS` or `CXXFLAGS`.
+    pub variable: Word,
+    /// The words the release's `configure` appends that undo the profile.
+    pub undone: Vec<Setting>,
+    /// The words it appends besides, in its order, which make is given
+    /// after the plan's value.
+    pub kept: Vec<Setting>,
+    /// Where the release's `configure` appends them.
+    pub verified_in: Citations,
+}
+
+impl Restore {
+    /// The variable as make is given it, the plan's own `value` first.
+    #[must_use]
+    pub fn given(&self, value: &str) -> String {
+        let mut given = format!("{}={value}", self.variable);
+        for word in &self.kept {
+            given.push(' ');
+            given.push_str(word.as_str());
+        }
+        given
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRestore {
+    variable: Word,
+    undone: Vec<Setting>,
+    #[serde(default)]
+    kept: Vec<Setting>,
+    verified_in: Citations,
+}
+
+impl TryFrom<RawRestore> for Restore {
+    type Error = Unbuildable;
+
+    fn try_from(raw: RawRestore) -> Result<Self, Unbuildable> {
+        if !matches!(raw.variable.as_str(), "CFLAGS" | "CXXFLAGS") {
+            return Err(Unbuildable::RestoredVariable(raw.variable.to_string()));
+        }
+        if raw.undone.is_empty() {
+            return Err(Unbuildable::RestoresNothing);
+        }
+        if let Some(both) = raw.undone.iter().find(|word| raw.kept.contains(word)) {
+            return Err(Unbuildable::UndoneAndKept(both.as_str().to_owned()));
+        }
+        Ok(Self {
+            variable: raw.variable,
+            undone: raw.undone,
+            kept: raw.kept,
+            verified_in: raw.verified_in,
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -1191,6 +1284,8 @@ struct RawAutotools {
     bootstrap: Option<Bootstrap>,
     #[serde(default)]
     install: Option<Targets>,
+    #[serde(default)]
+    restore: Option<Restore>,
 }
 
 /// Where a project says a thing of its build that is no switch: that it
@@ -1804,6 +1899,7 @@ impl TryFrom<RawBuild> for Build {
                     builddir: raw.builddir.map(|said| said.verified_in),
                     bootstrap: raw.bootstrap,
                     install: raw.install,
+                    restore: raw.restore.map(Box::new),
                 };
                 (Self::Autotools(autotools), raw.switches)
             }),

@@ -277,11 +277,11 @@ output development link /usr/lib/libatomic.so -> libatomic.so.1.2.0
 output development file /usr/lib/libatomic.a 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
 output development file /usr/lib/libatomic_asneeded.so 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
 output development link /usr/lib/libatomic_asneeded.a -> libatomic.a
-output development file /usr/lib/libatomic.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libsupc++.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libstdc++.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libstdc++fs.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
-output development file /usr/lib/libstdc++exp.la 0644 licence GPL-3.0-or-later WITH GCC-exception-3.1
+output left out /usr/lib/libatomic.la
+output left out /usr/lib/libsupc++.la
+output left out /usr/lib/libstdc++.la
+output left out /usr/lib/libstdc++fs.la
+output left out /usr/lib/libstdc++exp.la
 effective switches: no record is read
 == probe
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin

@@ -713,6 +713,8 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         }
         Build::Headers(_) => headers(&given),
     });
+    let mut check = checked_in(&recipe.build).map_or_else(Vec::new, |within| given.check(&within));
+    restored(&recipe.build, &environment, [&mut steps, &mut check]);
     // Only what goes into the destination is the recipe's outputs: a pass
     // of the toolchain for its tools or its sysroot installs elsewhere and
     // ships nothing.
@@ -736,8 +738,33 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         } else {
             Outputs::default()
         },
-        check: checked_in(&recipe.build).map_or_else(Vec::new, |directory| given.check(&directory)),
+        check,
         effective: given.record,
+    }
+}
+
+/// The compile variable an autotools build's configure undoes a setting of
+/// the profile in ([`Restore`](crate::system::Restore)), given again after
+/// its own words on every make line of `steps`: the plan's value, then the
+/// release's words it keeps.
+fn restored(build: &Build, environment: &[(String, String)], steps: [&mut Vec<Step>; 2]) {
+    let Build::Autotools(autotools) = build else {
+        return;
+    };
+    let Some(restore) = autotools.restore() else {
+        return;
+    };
+    let value = (environment.iter())
+        .rev()
+        .find(|(name, _)| name == restore.variable.as_str())
+        .map_or("", |(_, value)| value.as_str());
+    let variable = restore.given(value);
+    for step in steps.into_iter().flatten() {
+        if let Step::Run { command, .. } = step
+            && command.first().is_some_and(|program| program == "make")
+        {
+            command.push(variable.clone());
+        }
     }
 }
 

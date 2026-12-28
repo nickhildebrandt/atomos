@@ -262,18 +262,21 @@ outputs:
       licence: GPL-3.0-or-later WITH GCC-exception-3.1
     - link: /usr/lib/libatomic_asneeded.a
       target: libatomic.a
-    - file: /usr/lib/libatomic.la
-      mode: "0644"
-      licence: GPL-3.0-or-later WITH GCC-exception-3.1
-    - file: /usr/lib/libsupc++.la
-      mode: "0644"
-      licence: GPL-3.0-or-later WITH GCC-exception-3.1
-    - file: /usr/lib/libstdc++.la
-      mode: "0644"
-      licence: GPL-3.0-or-later WITH GCC-exception-3.1
-    - file: /usr/lib/libstdc++fs.la
-      mode: "0644"
-      licence: GPL-3.0-or-later WITH GCC-exception-3.1
-    - file: /usr/lib/libstdc++exp.la
-      mode: "0644"
-      licence: GPL-3.0-or-later WITH GCC-exception-3.1
+  left_out:
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/libatomic.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libsupc++.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libstdc++.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libstdc++fs.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libstdc++exp.la
+      reason: {decision: D-20261223-0556-4}

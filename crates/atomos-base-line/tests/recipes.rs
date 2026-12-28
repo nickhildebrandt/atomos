@@ -10,10 +10,11 @@ use std::fmt::Write as _;
 use atomos_base_line::BASE;
 use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
-use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
+use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, Measurement, PROFILE, Setting};
 use atomos_recipe::reason::Reason;
+use atomos_recipe::system::Build;
 use atomos_recipe::value::{Moment, Version};
 use atomos_recipe::{Line, Recipe, Refused, read};
 use atomos_testkit::golden;
@@ -151,6 +152,26 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
                 switch.reason().at(recipe.tag.as_str()),
             );
         }
+        if let Build::Autotools(autotools) = &recipe.build
+            && let Some(restore) = autotools.restore()
+        {
+            let words = |settings: &[Setting]| {
+                (settings.iter().map(Setting::as_str))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            let cited: Vec<String> = (restore.verified_in.iter())
+                .map(|citation| citation.at(recipe.tag.as_str()))
+                .collect();
+            let _ = writeln!(
+                text,
+                "restore {} on make's lines: without {}, keeping {} -- {}",
+                restore.variable,
+                words(&restore.undone),
+                words(&restore.kept),
+                cited.join(" ")
+            );
+        }
         text.push_str(&plan(&recipe, &BASE).to_string());
     }
     // The toolchain's recipes are planned by their passes (the toolchain's
@@ -278,7 +299,7 @@ fn switch_blocks(text: &str) -> Vec<(usize, usize)> {
 
 /// The digest of `recipe`'s key in `line`, built in an environment whose
 /// output digest is `environment` by code that carries a plan out at
-/// `protocol`, from no input.
+/// `protocol`, from each input it declares as `built_inputs` gives it.
 fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]) -> [u8; 32] {
     let environment = Environment {
         output: *environment,
@@ -289,7 +310,7 @@ fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]
         gcc: [2; 32],
         rust: [3; 32],
     };
-    let inputs = std::collections::BTreeMap::new();
+    let inputs = built_inputs(recipe);
     let given = Given {
         protocol,
         environment: &environment,
@@ -298,6 +319,22 @@ fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]
         module_certificate: Some(&TEST_CERTIFICATE),
     };
     *recipe.keyed(line, &given).expect("keyed").key().digest()
+}
+
+/// An artefact for each input `recipe` declares, built once with fixed
+/// digests: a recipe of the line is keyed only with what it is built from.
+fn built_inputs(recipe: &Recipe) -> std::collections::BTreeMap<String, Digests> {
+    recipe
+        .inputs
+        .iter()
+        .map(|input| {
+            let digests = Digests {
+                output: [4; 32],
+                interface: [5; 32],
+            };
+            (input.recipe.to_string(), digests)
+        })
+        .collect()
 }
 
 /// The key of `recipe` in the line, and its check's where it runs one,
@@ -312,7 +349,7 @@ fn keys(recipe: &Recipe) -> ([u8; 32], Option<[u8; 32]>) {
         gcc: [2; 32],
         rust: [3; 32],
     };
-    let inputs = std::collections::BTreeMap::new();
+    let inputs = built_inputs(recipe);
     let given = Given {
         protocol: &[0; 32],
         environment: &environment,
@@ -1504,6 +1541,96 @@ fn configure_is_given_its_script_s_directories_and_installs_by_its_targets() {
     );
 }
 
+/// A compile variable whose words a release's `configure` appends to undo a
+/// setting of the profile is given again on every make line -- the build's,
+/// its install's and its check's -- as the plan's own value and then the
+/// release's words it keeps, so that the profile reaches every compile whole
+/// (giacfamily's review, finding 6, and the coordinator's ruling of
+/// 2026-12-28: Giac's `configure.ac:64` undoes `-D_GLIBCXX_ASSERTIONS`);
+/// what is no compile variable, a restore that undoes nothing, and a word
+/// both undone and kept are refused at their line. Its inputs: example of
+/// the form and the partition of what it refuses; what decides: GNU make's
+/// "Overriding Variables" and automake's compile rule, which ends with the
+/// variable.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_variable_configure_undoes_the_profile_in_is_given_again_to_make() {
+    let switch = "    switches:\n      - enable: cxx\n        verified_in: [configure.ac:1]\n        \
+                  reason: {row: M24.18}\n        conditional: WANT_CXX\n";
+    let restored = |restore: &str| {
+        util_linux_built_by(&format!(
+            "  autotools:\n    restore:\n      variable: CXXFLAGS\n{restore}      \
+             verified_in: [configure.ac:64]\n{switch}"
+        ))
+    };
+    let text = restored("      undone: [-U_GLIBCXX_ASSERTIONS]\n      kept: [-DTIMEOUT, -DX]\n");
+    let planned = plan(&read("giac", &text).expect("a restore"), &BASE);
+    let compiled = (planned.environment.iter())
+        .find(|(name, _)| name == "CXXFLAGS")
+        .map(|(_, value)| value.clone())
+        .expect("the plan's CXXFLAGS");
+    assert!(compiled.contains(" -D_GLIBCXX_ASSERTIONS "), "{compiled}");
+    let given = format!("CXXFLAGS={compiled} -DTIMEOUT -DX");
+    let made: Vec<&Vec<String>> = (planned.steps.iter().chain(&planned.check))
+        .filter_map(|step| match step {
+            Step::Run { command, .. } if command[0] == "make" => Some(command),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(made.len(), 3, "make, its install and its check");
+    for command in made {
+        assert_eq!(command.last(), Some(&given), "{command:?}");
+    }
+    // The configure line takes nothing of it.
+    let configure = (planned.steps.iter())
+        .map(ToString::to_string)
+        .find(|step| step.contains("./configure "))
+        .expect("configure");
+    assert!(!configure.contains("CXXFLAGS"), "{configure}");
+    // Without it, make is given nothing.
+    let without = plan(
+        &read(
+            "giac",
+            &util_linux_built_by(&format!("  autotools:\n{switch}")),
+        )
+        .expect("a build"),
+        &BASE,
+    );
+    assert!(
+        (without.steps.iter().chain(&without.check))
+            .all(|step| !step.to_string().contains("CXXFLAGS=")),
+        "make given nothing"
+    );
+    // Each refused as the restore is read: at its first line.
+    for (restore, says, at) in [
+        (
+            "      undone: [-U_GLIBCXX_ASSERTIONS]\n",
+            "is no compile variable",
+            "      variable: LDFLAGS",
+        ),
+        (
+            "      undone: []\n",
+            "a variable it undoes nothing of is not restored",
+            "      variable: CXXFLAGS",
+        ),
+        (
+            "      undone: [-UX]\n      kept: [-UX]\n",
+            "-UX is both undone and kept",
+            "      variable: CXXFLAGS",
+        ),
+    ] {
+        let text = if at.contains("LDFLAGS") {
+            restored(restore).replace("variable: CXXFLAGS", "variable: LDFLAGS")
+        } else {
+            restored(restore)
+        };
+        let refused = read("giac", &text).expect_err(says);
+        assert_eq!(refused_at(&refused, says), line_of(&text, at), "{says}");
+    }
+}
+
 /// A `configure` made by Thomas Dickey's autoconf, which refuses no unknown
 /// option, is held before it runs to taking every switch asked, read from the
 /// script (never by trying), is given no GNU `--enable-option-checking`, and
@@ -2408,7 +2535,9 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("brotli".to_owned(), 1_792_610_854),
             ("curl".to_owned(), 1_796_798_847),
             ("expat".to_owned(), 1_795_456_668),
+            ("giac".to_owned(), 1_797_573_821),
             ("gmp".to_owned(), 1_690_719_513),
+            ("gsl".to_owned(), 1_796_085_342),
             ("jemalloc".to_owned(), 1_789_669_890),
             ("kbd".to_owned(), 1_779_694_828),
             ("libbz2-rs".to_owned(), 1_797_362_862),
@@ -2422,6 +2551,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("libxcrypt".to_owned(), 1_762_795_951),
             ("linux".to_owned(), 1_797_684_761),
             ("lz4".to_owned(), 1_794_289_748),
+            ("mpfi".to_owned(), 1_648_904_265),
             ("mpfr".to_owned(), 1_742_462_545),
             ("ncurses".to_owned(), 1_767_174_573),
             ("openssl".to_owned(), 1_796_135_136),
