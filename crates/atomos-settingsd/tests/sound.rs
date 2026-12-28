@@ -1499,15 +1499,25 @@ fn the_daemon_idle_with_the_sound_followed_wakes_for_its_watchdog_alone() {
         &SETTINGSD_SOUND_SERVER_REACHED,
         "speaking to the sound server",
     );
-    let told = || machine.told.lock().expect("told").len();
+    let told = || machine.told.states().len();
     // Settled: the reading done, a beat past it.
     let first = told();
-    awaited("a beat", || told() > first);
+    machine
+        .told
+        .awaited_where("a beat", Timeout::Answer.duration(), |states| {
+            states.len() > first
+        })
+        .expect("a beat");
     let (rounds, beats) = (
         machine.rounds.load(std::sync::atomic::Ordering::Relaxed),
         told(),
     );
-    awaited("five beats more", || told() >= beats + 5);
+    machine
+        .told
+        .awaited_where("five beats more", Timeout::Answer.duration(), |states| {
+            states.len() >= beats + 5
+        })
+        .expect("five beats more");
     let woke = machine.rounds.load(std::sync::atomic::Ordering::Relaxed) - rounds;
     let beaten = told() - beats;
     assert!(woke <= beaten + 1, "{woke} rounds for {beaten} beats");
