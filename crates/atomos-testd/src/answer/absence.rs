@@ -30,9 +30,7 @@ pub(super) const STATUS: &str = "/proc/thread-self/status";
 /// be absent.
 pub(super) fn absent(path: &Path) -> Answer {
     match std::fs::symlink_metadata(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            Answer::Ok(value(NOT_THERE))
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Answer::Ok(value(NOT_THERE)),
         Err(error) => Answer::Failed(format!(
             "{} could not be looked at: {}",
             path.display(),
@@ -99,9 +97,10 @@ fn judged(family: u16, filtered: Option<String>, made: Result<(), Errno>) -> Ans
         ));
     }
     match made {
-        Err(errno) if errno == Errno::AFNOSUPPORT => {
-            Answer::Ok(value(format!("socket(2) of family {family}: {}", said(&errno))))
-        }
+        Err(errno) if errno == Errno::AFNOSUPPORT => Answer::Ok(value(format!(
+            "socket(2) of family {family}: {}",
+            said(&errno)
+        ))),
         Err(errno) => Answer::Failed(format!(
             "socket(2) of family {family} was refused with {}, not as a family the kernel \
              has not: the kernel has it",
