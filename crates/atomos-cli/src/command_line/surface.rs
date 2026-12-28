@@ -8,8 +8,8 @@
 //! command meet there at merge.
 //!
 //! What it leaves out is what is not the surface's shape: help text, which
-//! the manual pages and `--help` show, and the order clap lists arguments
-//! in beyond the grammar's own.
+//! `--help` and the manual's command reference show, and the order clap
+//! lists arguments in beyond the grammar's own.
 
 use std::fmt::Write as _;
 

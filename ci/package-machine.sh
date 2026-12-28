@@ -16,9 +16,8 @@
 # install  the file list of the machine kept; the package installed with apt
 #          as a user installs it, apt resolving its dependencies.
 # use      atomos says its version; /usr/bin/atomos leads to the program in
-#          /usr/lib/atomos; its manual page and completions are where the
-#          shells look; it checks examples/ci, and refuses that example
-#          broken.
+#          /usr/lib/atomos; its completions are where the shells look; it
+#          checks examples/ci, and refuses that example broken.
 # remove   purged with the dependencies it brought, the machine's file list
 #          is the one before it was installed, but for what apt and dpkg keep
 #          of their own and the home of the one who ran it.
@@ -49,9 +48,8 @@ case "${1:-}" in
     use)
         echo "version: $(atomos --version)"
         echo "link: $(readlink -f /usr/bin/atomos)"
-        test -s /usr/share/man/man1/atomos.1.gz
         test -s /usr/share/bash-completion/completions/atomos
-        echo "manual: atomos(1) and the completion scripts"
+        echo "completion: bash's script where bash looks"
         cd "$HERE/ci"
         atomos validate >/dev/null
         echo "validated: examples/ci"
