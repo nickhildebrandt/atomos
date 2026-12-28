@@ -17,15 +17,13 @@
 //! second prompt, which one password cannot answer, ends it unanswered, as
 //! does a daemon that does not answer within its time: it fails closed.
 
-use std::io::{BufRead as _, BufReader, Write as _};
-use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_cryptography::tls::Uninterrupted;
 use atomos_json::{Map, Value};
 use atomos_secret::{Buffer, Bytes, SecretString};
-use atomos_varlink::message::{self, Message};
+use atomos_varlink::client::Client;
+use atomos_varlink::message;
 
 use crate::protocol::{self, Note, PromptStyle, Step};
 
@@ -78,46 +76,53 @@ pub fn password(written: &Bytes) -> Option<SecretString> {
     std::str::from_utf8(text).ok().map(SecretString::from)
 }
 
-/// A conversation with the daemon, each read and write bounded and never
-/// ended by a signal (§5d rule 38).
+/// A conversation with the daemon: atomos-varlink's client, each send and
+/// reply waited for `within` at most, a reply no longer than the daemon
+/// reads a call ([`protocol::LONGEST`]).
 struct Asking {
-    /// The connection, written to.
-    stream: Uninterrupted<UnixStream>,
-    /// The connection, read from.
-    reader: BufReader<Uninterrupted<UnixStream>>,
+    /// The connection.
+    client: Client,
+    /// How long each send and each reply is waited for.
+    within: Duration,
 }
 
 /// What a reply said: its parameters, or its error's name and parameters.
 type Answered = Result<Map<String, Value>, (String, Map<String, Value>)>;
 
 impl Asking {
-    /// `frame` sent, its NUL after it, and the reply read: `None` where the
-    /// connection failed or what came is no reply.
-    fn call(&mut self, frame: &[u8]) -> Option<Answered> {
-        self.stream.write_all(frame).ok()?;
-        self.stream.write_all(&[0]).ok()?;
-        // Read up to the NUL, which is not kept; an end before it is no
-        // reply. The reply carries no secret -- the answer went out in the
-        // frame -- so it is read into ordinary memory, as the reader's own
-        // buffer holds it already.
-        let mut reply = Vec::new();
-        self.reader.read_until(0, &mut reply).ok()?;
-        if reply.pop() != Some(0) {
-            return None;
-        }
-        match message::read(&reply).ok()? {
-            Message::Reply(reply) => Some(match reply.error {
-                None => Ok(reply.parameters),
-                Some(error) => Err((error, reply.parameters)),
-            }),
-            Message::Call(_) => None,
-        }
+    /// `frame` sent -- a call that carries no secret, or one that does, in
+    /// the secret memory it was written into -- and the reply read: `None`
+    /// where the connection failed or what came is no reply. The reply
+    /// carries no secret -- the answer went out in the frame -- so it is
+    /// read by the client's ordinary framer.
+    fn call(&mut self, frame: Frame) -> Option<Answered> {
+        let sent = match frame {
+            Frame::Plain(call) => self.client.send(&call, Vec::new(), self.within),
+            Frame::Secret(call) => self.client.send_secret(call, self.within),
+        };
+        sent.ok()?;
+        let reply = self.client.receive(self.within).ok()?.reply;
+        Some(match reply.error {
+            None => Ok(reply.parameters),
+            Some(error) => Err((error, reply.parameters)),
+        })
     }
 }
 
-/// The frame of a call of the interface's `method` with `parameters`.
-fn frame(method: &str, parameters: Map<String, Value>) -> Vec<u8> {
-    message::Call::new(&format!("{}.{method}", protocol::INTERFACE), parameters).json()
+/// A call to send.
+enum Frame {
+    /// One that carries no secret.
+    Plain(message::Call),
+    /// `Answer`, with the password, in secret memory.
+    Secret(Buffer),
+}
+
+/// The call of the interface's `method` with `parameters`.
+fn frame(method: &str, parameters: Map<String, Value>) -> Frame {
+    Frame::Plain(message::Call::new(
+        &format!("{}.{method}", protocol::INTERFACE),
+        parameters,
+    ))
 }
 
 /// The frame of `Answer` with `answer`, written into memory that is wiped
@@ -180,19 +185,13 @@ pub fn verify(
     within: Duration,
     said: &mut dyn std::io::Write,
 ) -> Verdict {
-    let connected = UnixStream::connect(socket).and_then(|stream| {
-        let reader = BufReader::new(Uninterrupted::new(stream.try_clone()?, within));
-        Ok(Asking {
-            stream: Uninterrupted::new(stream, within),
-            reader,
-        })
-    });
-    let Ok(mut asking) = connected else {
+    let Ok(client) = Client::connect(socket, protocol::LONGEST - 1) else {
         return Verdict::Unavailable;
     };
+    let mut asking = Asking { client, within };
     let mut parameters = Map::new();
     parameters.insert("account".to_owned(), Value::from(account));
-    let mut reply = asking.call(&frame("Begin", parameters));
+    let mut reply = asking.call(frame("Begin", parameters));
     let mut answered = false;
     loop {
         let parameters = match reply {
@@ -208,12 +207,12 @@ pub fn verify(
             None => return Verdict::Authenticated,
             Some(prompt) if prompt.style == PromptStyle::Secret && !answered => {
                 answered = true;
-                reply = asking.call(answer_frame(password.expose_secret()).expose_secret());
+                reply = asking.call(Frame::Secret(answer_frame(password.expose_secret())));
             }
             // A second prompt, or a visible one: one password answers
             // neither, and the authentication is given up.
             Some(_) => {
-                drop(asking.call(&frame("Cancel", Map::new())));
+                drop(asking.call(frame("Cancel", Map::new())));
                 return Verdict::Refused;
             }
         }

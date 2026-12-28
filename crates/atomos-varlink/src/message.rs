@@ -13,7 +13,8 @@
 //! without, a reply.
 
 use atomos_json::{Map, Value};
-use atomos_secret::Buffer;
+use atomos_secret::{Buffer, Zeroize as _};
+use serde::Deserialize as _;
 
 /// A call: the method called, its parameters, and how it is to be
 /// answered.
@@ -135,12 +136,44 @@ fn flag(object: &Map<String, Value>, field: &'static str) -> Result<bool, Error>
     }
 }
 
-/// The parameters of `object`, empty where it has none.
+/// The parameters of `object`, empty where it has none; what stands in
+/// their place where it is no object, wiped.
 fn parameters(object: &mut Map<String, Value>) -> Result<Map<String, Value>, Error> {
     match object.remove("parameters") {
         None => Ok(Map::new()),
         Some(Value::Object(parameters)) => Ok(parameters),
-        Some(_) => Err(Error::Mistyped("parameters", "an object")),
+        Some(other) => {
+            wiped(other);
+            Err(Error::Mistyped("parameters", "an object"))
+        }
+    }
+}
+
+/// `value` dropped with every text in it -- each string, each key of an
+/// object -- wiped first, so that nothing of it is left in memory given
+/// back: for what a message carried that may be a secret, a password a
+/// person typed, and that is not kept.
+pub fn wiped(value: Value) {
+    texts(value, &mut |mut text| text.zeroize());
+}
+
+/// Every text `value` holds -- each string, each key of an object --
+/// handed to `each` as it is taken out, the value dropped around them.
+fn texts(value: Value, each: &mut dyn FnMut(String)) {
+    match value {
+        Value::String(text) => each(text),
+        Value::Array(values) => {
+            for value in values {
+                texts(value, each);
+            }
+        }
+        Value::Object(object) => {
+            for (key, value) in object {
+                each(key);
+                texts(value, each);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
 }
 
@@ -168,37 +201,59 @@ fn unknown(object: &Map<String, Value>, known: &[&str], kind: &'static str) -> R
 
 /// One message, without the NUL that ends it on the stream.
 ///
+/// Whatever of it is not handed on -- a message refused whole, the fields
+/// of its envelope -- is [`wiped`] as it goes: a message may carry a
+/// secret. What atomos-json leaves itself stays unwiped: what it had read
+/// where the bytes are no JSON, the scratch it unescapes a text with
+/// escapes into, the value of a member named twice, which the second
+/// replaces, and the pieces of the input its vectorised search for an
+/// error's line leaves on the stack (roadmap M3.104 is its carrier).
+///
 /// # Errors
 ///
 /// [`Error`], naming what the protocol does not define.
 pub fn read(input: &[u8]) -> Result<Message, Error> {
-    let Value::Object(mut object) =
-        atomos_json::from_slice(input).map_err(|error| Error::Malformed {
-            line: error.line(),
-            column: error.column(),
-        })?
-    else {
+    let malformed = |error: atomos_json::Error| Error::Malformed {
+        line: error.line(),
+        column: error.column(),
+    };
+    let mut reader = atomos_json::Deserializer::from_slice(input);
+    let value = Value::deserialize(&mut reader).map_err(malformed)?;
+    // What follows the value: none but white space.
+    if let Err(error) = reader.end() {
+        wiped(value);
+        return Err(malformed(error));
+    }
+    let Value::Object(mut object) = value else {
+        wiped(value);
         return Err(Error::NoObject);
     };
-    if let Some(method) = name(&object, "method")? {
+    let read = message(&mut object);
+    wiped(Value::Object(object));
+    read
+}
+
+/// The message `object` holds, its parameters taken out of it.
+fn message(object: &mut Map<String, Value>) -> Result<Message, Error> {
+    if let Some(method) = name(object, "method")? {
         unknown(
-            &object,
+            object,
             &["method", "parameters", "oneway", "more", "upgrade"],
             "call",
         )?;
         return Ok(Message::Call(Call {
             method,
-            oneway: flag(&object, "oneway")?,
-            more: flag(&object, "more")?,
-            upgrade: flag(&object, "upgrade")?,
-            parameters: parameters(&mut object)?,
+            oneway: flag(object, "oneway")?,
+            more: flag(object, "more")?,
+            upgrade: flag(object, "upgrade")?,
+            parameters: parameters(object)?,
         }));
     }
-    unknown(&object, &["parameters", "continues", "error"], "reply")?;
+    unknown(object, &["parameters", "continues", "error"], "reply")?;
     Ok(Message::Reply(Reply {
-        error: name(&object, "error")?,
-        continues: flag(&object, "continues")?,
-        parameters: parameters(&mut object)?,
+        error: name(object, "error")?,
+        continues: flag(object, "continues")?,
+        parameters: parameters(object)?,
     }))
 }
 
@@ -332,7 +387,42 @@ impl Reply {
         }
         written(object)
     }
+
+    /// The reply as [`Reply::json`] writes it, and the NUL a connection
+    /// ends it with, written straight into secret memory and wiped when it
+    /// goes: for a reply that may say back what a caller sent -- the
+    /// interface it asked for, which may be a password sent in its place.
+    /// [`Reply::json`] would copy the reply's texts into a value of its own
+    /// and write them into a vector that leaves each smaller one it grew
+    /// out of unwiped. Grown, secret memory moves into larger secret memory
+    /// and wipes what it left; most replies fit the room it is made with.
+    #[must_use]
+    pub fn secret_frame(&self) -> Buffer {
+        let mut frame = Buffer::with_capacity(SECRET_REPLY_ROOM);
+        // The members in the order `json` writes them, its map's: by name.
+        frame.push(b'{');
+        if self.continues {
+            frame.extend_from_slice(b"\"continues\":true,");
+        }
+        // A string and an object of strings' names are always written:
+        // atomos-json fails only for a map key that is no string, and secret
+        // memory takes every write.
+        if let Some(error) = &self.error {
+            frame.extend_from_slice(b"\"error\":");
+            drop(atomos_json::to_writer(&mut frame, error));
+            frame.push(b',');
+        }
+        frame.extend_from_slice(b"\"parameters\":");
+        drop(atomos_json::to_writer(&mut frame, &self.parameters));
+        frame.extend_from_slice(b"}\0");
+        frame
+    }
 }
+
+/// The room a [`Reply::secret_frame`] is made with: a step, an error and
+/// most of Varlink's own replies, within one cut of a shared region of
+/// secret memory.
+const SECRET_REPLY_ROOM: usize = 256;
 
 #[cfg(test)]
 mod tests {
@@ -437,6 +527,32 @@ mod tests {
             r#""a.b.lower" is no interface's name followed by a member's"#
         );
         assert!(matches!(read(b"1"), Err(Error::NoObject)));
+        // A message is the whole of what came: bytes after it refuse it,
+        // white space alone does not.
+        assert_eq!(
+            refused(b"{} x"),
+            "the message is not JSON: its reading stopped at line 1, column 4"
+        );
+        assert!(read(b"{\"parameters\":{}} \n").is_ok());
+    }
+
+    /// Every text a value holds is handed over to be wiped -- each string
+    /// at any depth, each key of every object -- and nothing else
+    /// (equivalence partitioning over JSON's kinds; the oracle is the
+    /// texts the value was written with).
+    #[test]
+    fn every_text_a_value_holds_is_handed_over_to_be_wiped() {
+        let value = json!({
+            "answer": "secret",
+            "nested": [null, true, 1.5, "deep", {"key": ["deeper"]}],
+        });
+        let mut handed = Vec::new();
+        super::texts(value, &mut |text| handed.push(text));
+        handed.sort();
+        assert_eq!(
+            handed,
+            ["answer", "deep", "deeper", "key", "nested", "secret"]
+        );
     }
 
     #[test]

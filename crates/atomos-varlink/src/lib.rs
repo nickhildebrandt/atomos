@@ -8,10 +8,12 @@
 //! - [`message`]: one message, a call or a reply, read ([`message::read`],
 //!   held to what the protocol defines) and written.
 //! - [`framer`]: the stream cut into its messages at their NULs, with no
-//!   input or output of its own -- each message bounded, what is held
-//!   ahead of its being taken bounded, and each message's place in the
-//!   stream -- for every reader of a Varlink stream, on a socket of its
-//!   own or on another's main loop.
+//!   socket of its own -- each message bounded, what is held ahead of its
+//!   being taken bounded, and each message's place in the stream -- for
+//!   every reader of a Varlink stream, on a socket of its own or on
+//!   another's main loop; and, for a stream that carries secrets, read
+//!   into secret memory a message at a time through the reader it is
+//!   handed, each message lent where it lies and wiped as it goes.
 //! - [`connection`]: a connection that does not wait: messages cut from
 //!   the bytes that came by the framer, each with its descriptors, and
 //!   messages sent as far as the socket takes them.

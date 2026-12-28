@@ -3,7 +3,8 @@
 //! A message's round trip, by property: every call and every reply, with
 //! every kind of parameter, written and read back is itself; and whatever
 //! bytes come, reading them ends -- read, or refused -- and what is read
-//! writes back to what reads the same.
+//! writes back to what reads the same. A reply written into secret memory
+//! is, byte for byte, the one written into a vector, and its NUL.
 
 use atomos_json::{Map, Number, Value};
 use atomos_varlink::message::{Call, Message, Reply, read};
@@ -78,6 +79,14 @@ proptest! {
     #[test]
     fn a_reply_written_reads_back_as_itself(reply in replies()) {
         prop_assert_eq!(read(&reply.json()).expect("a reply"), Message::Reply(reply));
+    }
+
+    #[test]
+    fn a_reply_written_into_secret_memory_is_the_one_json_writes(reply in replies()) {
+        let mut written = reply.json();
+        written.push(0);
+        let secret = reply.secret_frame();
+        prop_assert_eq!(secret.expose_secret(), written.as_slice());
     }
 
     #[test]
