@@ -330,15 +330,28 @@ impl Window {
         self.status(messages::SEARCHING, None);
         imp.device_box.set_visible(false);
         let service = self.service();
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            async move {
-                let found = service.scanners().await;
-                window.imp().browsing.set(false);
-                window.found(found);
+        self.after(async move { service.scanners().await }, |window, found| {
+            window.imp().browsing.set(false);
+            window.found(found);
+        });
+    }
+
+    /// Waits for `work`, then hands its outcome to `then` with the window,
+    /// where the window still is. The window is held weakly across the
+    /// wait, as the Text Editor's is: a window closed meanwhile is freed,
+    /// and the session it holds off is let go with it (measurement 0461).
+    fn after<T: 'static>(
+        &self,
+        work: impl Future<Output = T> + 'static,
+        then: impl FnOnce(&Self, T) + 'static,
+    ) {
+        let window = self.downgrade();
+        glib::spawn_future_local(async move {
+            let outcome = work.await;
+            if let Some(window) = window.upgrade() {
+                then(&window, outcome);
             }
-        ));
+        });
     }
 
     /// Shows the scanners `found`, the one last scanned from chosen again.
@@ -392,11 +405,10 @@ impl Window {
         imp.capabilities.replace(None);
         self.update_actions();
         let service = self.service();
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            async move {
-                let answer = service.capabilities(scanner.id.clone()).await;
+        let id = scanner.id.clone();
+        self.after(
+            async move { service.capabilities(id).await },
+            move |window, answer| {
                 // An answer for a scanner no longer chosen is not this one's.
                 if window.chosen().as_deref() != Some(scanner.id.as_str()) {
                     return;
@@ -414,8 +426,8 @@ impl Window {
                         window.refused(&error, Some(&scanner.id), None);
                     }
                 }
-            }
-        ));
+            },
+        );
     }
 
     /// The id of the scanner the list shows chosen.
@@ -490,56 +502,56 @@ impl Window {
     fn begin(&self, request: Request, kind: ScanType) {
         self.set_scanning(true);
         let service = self.service();
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            async move {
-                match service.begin(request.clone()).await {
-                    Ok((scan, stopper)) => {
-                        // Stop pressed while the scan began ends it now.
-                        if window.imp().batch_stopped.get() {
-                            stopper.stop();
-                        }
-                        window.imp().stopper.replace(Some(stopper));
-                        window.pages_of(scan, request, kind).await;
+        let asked = request.clone();
+        self.after(
+            async move { service.begin(asked).await },
+            move |window, begun| match begun {
+                Ok((scan, stopper)) => {
+                    // Stop pressed while the scan began ends it now.
+                    if window.imp().batch_stopped.get() {
+                        stopper.stop();
                     }
-                    Err(error) => {
-                        window.set_scanning(false);
-                        let scanner = request.scanner.clone();
-                        window.refused(&error, Some(&scanner), Some((request, kind)));
-                    }
+                    window.imp().stopper.replace(Some(stopper));
+                    window.pages_of(scan, request, kind, false);
                 }
-            }
-        ));
+                Err(error) => {
+                    window.set_scanning(false);
+                    let scanner = request.scanner.clone();
+                    window.refused(&error, Some(&scanner), Some((request, kind)));
+                }
+            },
+        );
     }
 
-    /// Takes in the pages of `scan`, which `request` asked, until it ends;
-    /// a batch scans again after its pause until it is stopped or a scan
-    /// brings no page.
-    async fn pages_of(&self, mut scan: Scan, request: Request, kind: ScanType) {
+    /// Takes in the pages of `scan`, which `request` asked, one after the
+    /// other until it ends; `brought` whether it brought one yet.
+    fn pages_of(&self, scan: Scan, request: Request, kind: ScanType, brought: bool) {
         let resolution = request.resolution.unwrap_or(300);
-        let mut brought = false;
-        loop {
-            let (next, step) = scanning::next_page(scan).await;
-            scan = next;
-            match step {
+        self.after(
+            scanning::next_page(scan),
+            move |window, (scan, step)| match step {
                 Ok(Some(scanned)) => {
-                    brought = true;
                     match page::Scan::new(&scanned.format, scanned.bytes, resolution) {
-                        Ok(taken) => self.take(Page::new(taken)),
-                        Err(undecodable) => self.alert(&advice::of_page(&undecodable)),
+                        Ok(taken) => window.take(Page::new(taken)),
+                        Err(undecodable) => window.alert(&advice::of_page(&undecodable)),
                     }
+                    window.pages_of(scan, request, kind, true);
                 }
-                Ok(None) => break,
+                Ok(None) => window.scan_ended(request, kind, brought),
                 Err(error) => {
-                    self.imp().stopper.replace(None);
-                    self.set_scanning(false);
+                    window.imp().stopper.replace(None);
+                    window.set_scanning(false);
                     let scanner = request.scanner.clone();
-                    self.refused(&error, Some(&scanner), Some((request, kind)));
-                    return;
+                    window.refused(&error, Some(&scanner), Some((request, kind)));
                 }
-            }
-        }
+            },
+        );
+    }
+
+    /// After a scan `request` asked of `kind` ended, `brought` whether it
+    /// brought a page: a batch scans again after its pause until it is
+    /// stopped or a scan brings no page.
+    fn scan_ended(&self, request: Request, kind: ScanType, brought: bool) {
         let imp = self.imp();
         imp.stopper.replace(None);
         // A batch scans again only after a scan that brought a page: one
@@ -591,23 +603,19 @@ impl Window {
     fn item_of(&self, page: Page) -> PageItem {
         let item = PageItem::new(page.clone());
         let page_of_item = page.clone();
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            #[weak]
-            item,
-            async move {
-                match scanning::preview(page).await {
-                    Ok(pixels) => item.set_texture(Some(scanning::texture(&pixels))),
-                    Err(undecodable) => {
-                        // A page that cannot be shown is no page of the
-                        // document: not kept, not saved.
-                        window.drop_page(&page_of_item);
-                        window.alert(&advice::of_page(&undecodable));
-                    }
+        let shown = item.clone();
+        self.after(
+            scanning::preview(page),
+            move |window, preview| match preview {
+                Ok(pixels) => shown.set_texture(Some(scanning::texture(&pixels))),
+                Err(undecodable) => {
+                    // A page that cannot be shown is no page of the document:
+                    // not kept, not saved.
+                    window.drop_page(&page_of_item);
+                    window.alert(&advice::of_page(&undecodable));
                 }
-            }
-        ));
+            },
+        );
         item
     }
 
@@ -893,22 +901,20 @@ impl Window {
     /// and begins `retry`.
     fn confirmed(&self, scanner: String, fingerprint: String, retry: Option<(Request, ScanType)>) {
         let service = self.service();
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            async move {
-                match service.confirm_key(scanner.clone(), fingerprint).await {
-                    Ok(()) => {
-                        if let Some((request, kind)) = retry {
-                            window.begin(request, kind);
-                        } else {
-                            window.device_chosen();
-                        }
+        let id = scanner.clone();
+        self.after(
+            async move { service.confirm_key(id, fingerprint).await },
+            move |window, confirmed| match confirmed {
+                Ok(()) => {
+                    if let Some((request, kind)) = retry {
+                        window.begin(request, kind);
+                    } else {
+                        window.device_chosen();
                     }
-                    Err(error) => window.refused(&error, Some(&scanner), None),
                 }
-            }
-        ));
+                Err(error) => window.refused(&error, Some(&scanner), None),
+            },
+        );
     }
 
     /// Starts a new document, asking first where this one has changes not
@@ -1036,42 +1042,50 @@ impl Window {
         }
         dialog.set_filters(Some(&filters));
         self.imp().close_after_save.set(close);
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            async move {
-                let Ok(file) = dialog.save_future(Some(&window)).await else {
-                    return;
-                };
-                let Some(chosen) = file.path() else {
-                    return;
-                };
-                let (kind, path) = window.named(&chosen);
-                // The file dialog asked before replacing the file it was
-                // told; the files of the pages, and a name an extension was
-                // added to, are asked of here, each one there is.
-                let files = if kind.image().is_some() {
-                    let count = window.pages().len();
-                    (0..count)
-                        .map(|index| export::indexed(&path, index, count))
-                        .collect()
-                } else {
-                    vec![path.clone()]
-                };
-                if files.len() > 1 || path != chosen {
-                    for existing in files.iter().filter(|file| file.exists()) {
-                        if !window.replace(existing).await {
-                            return;
-                        }
-                    }
-                }
-                window.save_to(&path);
-            }
-        ));
+        self.after(dialog.save_future(Some(self)), |window, file| {
+            // Nothing to save at: the dialog cancelled, or a file with no
+            // path of its own.
+            let Some(chosen) = file.ok().and_then(|file| file.path()) else {
+                return;
+            };
+            let (kind, path) = window.named(&chosen);
+            // The file dialog asked before replacing the file it was told;
+            // the files of the pages, and a name an extension was added to,
+            // are asked of here, each one there is.
+            let files: Vec<PathBuf> = if kind.image().is_some() {
+                let count = window.pages().len();
+                (0..count)
+                    .map(|index| export::indexed(&path, index, count))
+                    .collect()
+            } else {
+                vec![path.clone()]
+            };
+            let existing = if files.len() > 1 || path != chosen {
+                files.into_iter().filter(|file| file.exists()).collect()
+            } else {
+                Vec::new()
+            };
+            window.replaced(existing.into_iter(), path);
+        });
     }
 
-    /// Whether the person says to replace the file at `path`.
-    async fn replace(&self, path: &Path) -> bool {
+    /// Asks of each file in `existing`, in turn, whether to replace it,
+    /// and saves at `path` once each is to be replaced.
+    fn replaced(&self, mut existing: std::vec::IntoIter<PathBuf>, path: PathBuf) {
+        let Some(asked) = existing.next() else {
+            self.save_to(&path);
+            return;
+        };
+        self.after(self.replace(&asked), move |window, answer| {
+            if answer == "replace" {
+                window.replaced(existing, path);
+            }
+        });
+    }
+
+    /// The person's answer to whether to replace the file at `path`:
+    /// `replace` or `cancel`.
+    fn replace(&self, path: &Path) -> impl Future<Output = glib::GString> + 'static {
         let name = path
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
@@ -1087,7 +1101,7 @@ impl Window {
         dialog.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
-        dialog.choose_future(Some(self)).await == "replace"
+        dialog.choose_future(Some(self))
     }
 
     /// The format a file the person named `path` is saved in, and the path
@@ -1124,26 +1138,23 @@ impl Window {
         let pages = self.pages();
         let version = self.imp().book.borrow().version();
         let target = path.display().to_string();
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            async move {
-                match scanning::save(pages, kind, path, saving).await {
-                    Ok(_) => window.saved(version),
-                    Err(error) => {
-                        atomos_journal::say(
-                            Priority::Warning,
-                            &DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED,
-                            format_args!(
-                                "the document could not be saved as {target}: {}",
-                                atomos_error::said(&error)
-                            ),
-                        );
-                        window.alert(&advice::of_saving(&error));
-                    }
+        self.after(
+            scanning::save(pages, kind, path, saving),
+            move |window, saved| match saved {
+                Ok(_) => window.saved(version),
+                Err(error) => {
+                    atomos_journal::say(
+                        Priority::Warning,
+                        &DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED,
+                        format_args!(
+                            "the document could not be saved as {target}: {}",
+                            atomos_error::said(&error)
+                        ),
+                    );
+                    window.alert(&advice::of_saving(&error));
                 }
-            }
-        ));
+            },
+        );
     }
 
     /// Reads the draft back, where the document is kept in one, and takes
@@ -1156,11 +1167,9 @@ impl Window {
             return;
         }
         self.imp().restoring.set(true);
-        glib::spawn_future_local(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            async move {
-                let restored = service.restored().await;
+        self.after(
+            async move { service.restored().await },
+            |window, restored| {
                 window.imp().restoring.set(false);
                 match restored {
                     Some(Ok(pages)) => {
@@ -1186,8 +1195,8 @@ impl Window {
                 if window.changed() {
                     window.draft_changed(true);
                 }
-            }
-        ));
+            },
+        );
     }
 
     /// After the document changed: kept in the draft once the edits settle
