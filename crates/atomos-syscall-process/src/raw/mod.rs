@@ -53,6 +53,25 @@
 //!   process's mask, session, limits or signals, a descriptor's flags, the
 //!   machine's buffers -- and a descriptor it returns is owned as SC-5
 //!   says.
+//! - **SC-20** Memory is mapped by the one `mmap(2)` (`raw::mapping::map`),
+//!   each use of it a kind (`mapping::Kind`): one entry there, one arm of
+//!   the call, with its own safety sentence. Whatever the kind, what it maps
+//!   is owned by one `Mapping` from the call on and unmapped once, by its
+//!   `Drop`, and no other memory of the process is replaced: the kernel
+//!   chooses the place, or -- `MAP_FIXED` -- it lies inside a reservation
+//!   the same type owns, and the fixed kind borrows that reservation:
+//!   memory mapped fixed into a reservation is unmapped only with the
+//!   reservation, once, by the reservation's `Drop`, so that no hole is
+//!   left inside it for another mapping to take. What it maps is writable only as the shared
+//!   kind or as secret memory. The shared kind's memory is never handed out
+//!   as a slice or a reference of a plain type, since another process may
+//!   write it at any moment: it is read and written only by copies of a run
+//!   of bytes, each checked to lie within the mapping first, of a region the
+//!   protocol that shares it gives this process at the time, and by atomic
+//!   words, each checked to lie within it and aligned, borrowed no longer
+//!   than the mapping lives. What is asked of a mapping -- its pages locked
+//!   (`mlock(2)`), which of them are in memory (`mincore(2)`) -- is asked of
+//!   its own range, whole, by the value that owns it.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -67,6 +86,7 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 use crate::Errno;
 
 pub(crate) mod file;
+pub(crate) mod mapping;
 pub(crate) mod netdevice;
 pub(crate) mod process;
 pub(crate) mod random;
@@ -423,6 +443,12 @@ mod tests {
         "SG_IO",
         "NVME_IOCTL_ADMIN_CMD",
     ];
+    /// The sites added since the move: the one `mmap` of atomos and its
+    /// `munmap`, and what is asked of a mapping's range -- locked, and which
+    /// pages are in memory (SC-20; the way to sleep and back held in memory,
+    /// decision 0400; the coordinator's ruling of 2026-12-27, 12:03: one
+    /// call, a kind each use).
+    const MAPPED: [&str; 4] = ["mmap", "munmap", "mlock", "mincore"];
 
     #[test]
     fn the_move_kept_every_unsafe_site_and_added_only_the_named_ones() {
@@ -487,6 +513,7 @@ mod tests {
             unsafe_sites(),
             211 + added.len() + SINCE.len() + moved_added.len() + generated.len() + tested.len()
                 - removed.len()
+                + MAPPED.len()
         );
     }
 }

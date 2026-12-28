@@ -736,6 +736,7 @@ dependencies = [
  "atomos-programs",
  "atomos-recipe",
  "atomos-recipe-runner",
+ "atomos-resident",
  "atomos-secret",
  "atomos-security-documents",
  "atomos-syscall",
@@ -1084,6 +1085,7 @@ dependencies = [
  "atomos-release-index",
  "atomos-replication",
  "atomos-resample",
+ "atomos-resident",
  "atomos-revision",
  "atomos-ruleset",
  "atomos-s3",
@@ -2236,6 +2238,19 @@ dependencies = [
 name = "atomos-resample"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-resident"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
  "thiserror",
 ]
 

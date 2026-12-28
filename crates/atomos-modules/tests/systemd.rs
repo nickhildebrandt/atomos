@@ -326,6 +326,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
                 files: Some(65_536),
                 unswapped: true,
                 io_counted: false,
+                locked: Some("16777216".to_owned()),
             },
             credentials: vec![("secret".to_owned(), "/run/atomos-keyring/give".to_owned())],
             ..plain()
@@ -363,6 +364,28 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
         assert!(!once.contains_key("RuntimeMaxSec"), "{kind:?}");
     }
     assert_eq!(rendered["LimitNOFILE"], "65536");
+    // A bound of locked memory, and no filter beside it: the calls that
+    // lock are @system-service's own in systemd 257 (`systemd-analyze
+    // syscall-filter @system-service` lists @memlock; decision 0400).
+    assert_eq!(rendered["LimitMEMLOCK"], "16777216");
+    assert!(
+        !unit_of(&service).contains("@memlock"),
+        "{}",
+        unit_of(&service)
+    );
+    let unlocked = unit_of(&Service {
+        program: Service::declared(ProgramManifest {
+            limits: Limits {
+                locked: None,
+                ..service.program.limits.clone()
+            },
+            ..(*service.program).clone()
+        })
+        .program,
+        ..service.clone()
+    });
+    assert!(!unlocked.contains("LimitMEMLOCK="), "{unlocked}");
+    assert!(!unlocked.contains("@memlock"), "{unlocked}");
     assert_eq!(rendered["MemorySwapMax"], "0");
     assert_eq!(rendered["MemoryZSwapMax"], "0");
     assert_eq!(rendered["After"], "network-online.target");
@@ -1360,6 +1383,7 @@ fn every_shape() -> Vec<Service> {
                     files: Some(65_536),
                     unswapped: true,
                     io_counted: false,
+                    locked: None,
                 },
                 capabilities: vec![
                     Capability::BindPrivilegedPort,

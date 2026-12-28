@@ -38,6 +38,7 @@
 mod errno;
 pub mod file;
 pub mod locked;
+pub mod mapping;
 pub mod netdevice;
 pub mod process;
 pub mod random;
