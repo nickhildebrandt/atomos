@@ -219,13 +219,15 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
 /// (`atomos_testkit::case`), beside its log, and handed what the stage and
 /// the driver placed for every test -- the run's records and directory, the
 /// pinned programs, the tier and the measurement -- but no other variable
-/// of the project's own; how it came out written beside what it said, and
+/// of the project's own, and what cargo tells a program of its crate's
+/// package (REQ-CI-6121); how it came out written beside what it said, and
 /// the most that ran at once answered. A command line out of its form, or a
 /// list of tests that does not read, is refused with 3.
 #[test]
 fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
     let fixture = Fixture::new(TOOLS);
     let directory = tempfile::tempdir().expect("a directory of the test's own");
+    package_in(directory.path());
     let program = directory.path().join("qemu-0123");
     atomos_testkit::executable::write(
         &program,
@@ -235,6 +237,7 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
              >\"$0.told\"\n\
              printf '%s\\n' \"${}\" \"${}\" \"${}\" \"$ATOMOS_TIER\" \"${}\" \
              \"${{ATOMOS_BLESS:-withheld}}\" >\"$0.placed\"\n\
+             printf '%s %s\\n' \"$CARGO_PKG_NAME\" \"$CARGO_MANIFEST_PATH\" >\"$0.cargo\"\n\
              echo 'test result: ok. 1 passed; 0 failed; 0 ignored;'\n",
             atomos_testkit::case::VARIABLE,
             atomos_testkit::oracle::ENVIRONMENT,
@@ -302,6 +305,11 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
             "/srv/oracles/cfb48654\n/run/ci/1-2/qemu\n/run/ci/1-2\nrelease\n/run/ci/measured\n\
              withheld\n"
         );
+        assert_eq!(
+            std::fs::read_to_string(directory.path().join("qemu-0123.cargo"))
+                .expect("what cargo tells it"),
+            format!("atomos-probe {}/Cargo.toml\n", directory.path().display())
+        );
         std::fs::read_to_string(directory.path().join("qemu-0123.asked")).expect("its arguments")
     };
     let case = format!("{}/real_world::asks.case\n", directory.path().display());
@@ -313,6 +321,19 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
         asked(&[]),
         format!("--exact\nreal_world::asks\n--test-threads=1\n{case}")
     );
+}
+
+/// A package of its own in `directory`, the crate whose tests an acceptance
+/// run runs, which cargo says the members of.
+fn package_in(directory: &std::path::Path) {
+    std::fs::write(
+        directory.join("Cargo.toml"),
+        "[package]\nname = \"atomos-probe\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
+         [workspace]\n",
+    )
+    .expect("written");
+    std::fs::create_dir_all(directory.join("src")).expect("made");
+    std::fs::write(directory.join("src/lib.rs"), "").expect("written");
 }
 
 /// `cargo xtask control-groups exec`: the driver enters the test's groups
@@ -407,6 +428,7 @@ fn a_test_born_in_its_group_is_told_where_to_name_its_case() {
 fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
     let fixture = Fixture::new(TOOLS);
     let directory = tempfile::tempdir().expect("a directory of the test's own");
+    package_in(directory.path());
     let here = directory
         .path()
         .to_str()
