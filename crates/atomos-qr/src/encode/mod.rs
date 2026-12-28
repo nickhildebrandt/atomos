@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From qrcodegen 1.8.0's `QrCode` by Project Nayuki, under the MIT
-// licence, whose notice is in this crate's ATTRIBUTION.md: the steps from
-// segments to modules -- the least version that holds them, the
-// terminator and the padding, the blocks' error correction and their
-// interleaving, the function patterns, the placement, the mask of least
-// penalty -- are theirs. The tables shared with the reader, every panic a
-// refusal, and the error correction level kept as the caller gives it,
-// never raised, are atomos's own.
 
+//! Follows `qrcodegen`: `src/lib.rs`; the tables shared with the reader, every
+//! panic a refusal, and the error correction level kept as the caller gives it,
+//! never raised, are atomos's own.
+//!
 //! QR codes written (ISO/IEC 18004:2015 section 7): segments put into the
 //! data codewords of the least version that holds them at the level asked
 //! for, the codewords cut into blocks, each given its Reed-Solomon error

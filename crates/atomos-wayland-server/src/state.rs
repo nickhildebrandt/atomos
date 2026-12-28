@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-backend 0.3.17's `server_api.rs` and
-// `rs/server_impl/handle.rs` by Elinor Berger and the wayland-rs
-// contributors, under the MIT licence (ATTRIBUTION.md); a lock that no
-// panic poisons, the refusals in place of its panics and the descriptors
-// counted are atomos's own.
 
+//! Follows `wayland-backend`: `src/rs/server_impl/handle.rs`,
+//! `src/server_api.rs`; a lock that no panic poisons, the refusals in place of
+//! its panics and the descriptors counted are atomos's own.
+//!
 //! What a display holds -- its clients, its globals, the destructors still
 //! to run -- behind one lock, and the handle every object reaches it by.
 //!

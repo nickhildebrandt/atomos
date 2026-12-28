@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `reader` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the reads without indexing and the reduction to what the decoder reads
-// are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/reader.rs`; the reads without
+//! indexing and the reduction to what the decoder reads are atomos's own.
+//!
 //! A reader of the codestream's bytes and of the bits of its packet
 //! headers, most significant bit first, with the bit stuffing of T.800
 //! B.10.1: after a byte of 0xFF the next byte carries seven bits, its first

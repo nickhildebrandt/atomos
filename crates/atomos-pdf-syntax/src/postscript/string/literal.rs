@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-postscript's `string::literal` at upstream commit abc33a272
-// by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the decoding that cannot fail is atomos's own. It
-// shares its rules with the literal strings of PDF (ISO 32000-2 section
-// 7.3.4.2), which `object::string` reads.
 
+//! Follows `hayro-postscript`: `hayro-postscript/src/string/literal.rs`; the
+//! decoding that cannot fail is atomos's own.
+//!
 //! Literal strings (PostScript Language Reference, third edition, section
-//! 3.2.4).
+//! 3.2.4). They share their rules with the literal strings of PDF (ISO
+//! 32000-2 section 7.3.4.2), which `object::string` reads.
 //!
 //! ```text
 //! literal = "(" (byte | "\" escape | "(" literal-body ")")* ")"

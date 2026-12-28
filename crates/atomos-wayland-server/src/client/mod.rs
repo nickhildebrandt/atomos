@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-backend 0.3.17's `rs/server_impl/client.rs` by Elinor Berger
-// and the wayland-rs contributors, under the MIT licence (ATTRIBUTION.md);
-// the reading of a request in libwayland 1.23's order, the reserved ids and
-// the refusals in place of its panics are atomos's own.
 
+//! Follows `wayland-backend`: `src/rs/server_impl/client.rs`; the reading of a
+//! request in libwayland 1.23's order, the reserved ids and the refusals in
+//! place of its panics are atomos's own.
+//!
 //! One client, as the server holds it: its connection, its objects, and the
 //! reading of its next request.
 //!

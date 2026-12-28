@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `huffman_table.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the tables read from a stream held to the budget, the
-// fuel of building one and the code base's names are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/huffman_table.rs`; the tables read
+//! from a stream held to the budget, the fuel of building one and the code
+//! base's names are atomos's own.
+//!
 //! The Huffman tables of T.88 Annex B: the fifteen standard tables of
 //! section B.5, generated (`huffman_tables_generated.rs`), and the tables a
 //! stream defines in its table segments (section B.2), each built into a

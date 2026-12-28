@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/range_set/mod.rs), under the MIT licence or
-// the Apache License 2.0; its notice is in this crate's ATTRIBUTION.md.
-// Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/range_set/mod.rs`; unchanged but for format.
+//!
 //! Sets of `u64` values held as disjoint, merged ranges: the packet numbers
 //! an acknowledgement names and the byte offsets of a stream acknowledged
 //! or to be sent again. Two forms share one behaviour of insertion: an array

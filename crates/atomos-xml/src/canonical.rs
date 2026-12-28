@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Exclusive XML Canonicalization 1.0, without comments (W3C
 //! Recommendation, 18 July 2002; `http://www.w3.org/2001/10/xml-exc-c14n#`):
 //! the one byte form of an element and everything inside it -- or of a

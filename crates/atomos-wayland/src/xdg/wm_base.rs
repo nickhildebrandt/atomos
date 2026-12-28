@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
-// the Smithay contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; restructured for atomos as decision 0112 records.
 
+//! Follows `smithay`: `src/wayland/shell/xdg/handlers/wm_base.rs`; restructured
+//! for atomos.
+//!
 //! `xdg_wm_base`: the shell's global, where a client makes positioners and
 //! turns its surfaces into `xdg_surface`s, and answers the compositor's
 //! pings.

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `serde_json`: `tests/lexical/float.rs`; changed for atomos, its
+//! tests named for what they hold and its 1e-250 case corrected.
+//!
 //! The extended-precision float: normalised, rounded to an f32 or an f64,
-//! made from one and turned into one, and multiplied. Ported from
-//! `serde_json` 1.0.157's `tests/lexical/float.rs`.
+//! made from one and turned into one, and multiplied.
 
 use crate::lexical::float::ExtendedFloat;
 use crate::lexical::rounding::round_nearest_tie_even;

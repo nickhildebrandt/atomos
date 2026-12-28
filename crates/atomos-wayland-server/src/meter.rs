@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What a dispatch tells of each handler it runs: what the handler
 //! handles, whose object it is for, and the part of the call it runs in --
 //! the client's requests, or the clean-up after them -- so that a meter

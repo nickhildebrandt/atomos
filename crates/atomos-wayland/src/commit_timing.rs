@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! commit-timing-v1: a time before which a content update is not shown
 //! (`wp_commit_timing_manager_v1`, staging since wayland-protocols 1.38).
 //!

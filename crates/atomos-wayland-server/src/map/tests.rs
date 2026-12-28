@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A client's objects: its ids taken in order, the server's from its own
 //! range, and a reserved id never an object.
 

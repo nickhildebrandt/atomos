@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/map.rs` by Erick Tryzelaar and David
-// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
-// atomos as roadmap M3.104 records.
 
+//! Follows `serde_json`: `src/map.rs`; changed for atomos, a `BTreeMap` always.
+//!
 //! The JSON object's map of string keys to [`Value`]s, kept in the keys'
 //! order, and the entries, iterators and conversions around it.
 

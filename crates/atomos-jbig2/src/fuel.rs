@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: the fuel of a decode, in place of hayro-jbig2's
-// `cancel.rs`, whose work counter checked a cancel flag every 65,536
-// units of work and spent nothing.
 
+//! atomos's own.
+//!
 //! The work a decode spends as it computes (REQ-PDF-18).
 //!
 //! A JBIG2 stream chooses how often each of the decoder's loops runs: the
@@ -17,6 +15,9 @@
 //! one per row, per symbol, per instance, per cell and per segment. A
 //! spend also checks the request's ticket, so a decode for a request gone
 //! stale stops at its next row.
+//!
+//! It replaces hayro-jbig2's `cancel.rs`, whose work counter checked a cancel
+//! flag every 65,536 units of work and spent nothing.
 
 use atomos_budget::{Budget, Stop};
 

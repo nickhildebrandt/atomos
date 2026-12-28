@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The reader: a document's constructs, as the tokeniser cuts them, built
 //! into a tree of elements within the caller's bounds, every name resolved
 //! by its namespace, every refusal at its line and column.

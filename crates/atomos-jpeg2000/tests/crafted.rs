@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own.
 
+//! atomos's own.
+//!
 //! Codestreams and JP2 files written here, marker by marker and box by
 //! box, for what upstream's fixtures do not show: a quantisation without
 //! step sizes, PPM beside PPT, a reserved marker, EOC and a short Psot in

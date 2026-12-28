@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! xdg-toplevel-tag: which of its application's windows a window is, across
 //! starts (`xdg_toplevel_tag_manager_v1`) -- "main window", "settings",
 //! "e-mail composer" -- the Wayland form of X11's window role, by which the

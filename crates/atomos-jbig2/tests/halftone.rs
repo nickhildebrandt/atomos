@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `tests/halftone.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the grouping by partition and the streams written by
-// hand are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/tests/halftone.rs`; the grouping by
+//! partition and the streams written by hand are atomos's own.
+//!
 //! Pattern dictionaries and halftone regions (T.88 sections 6.6 and
 //! 6.7): the grey-scale image's templates and bit planes, MMR, skipped
 //! cells, rotated grids, the operators that place each pattern, patterns
