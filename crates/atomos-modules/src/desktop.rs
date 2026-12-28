@@ -207,8 +207,8 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
     Capability, Device, Exception, Kind, Limits, Network, Output, PersonBus, PersonsOwn,
-    ProgramManifest, Recovery, Restart, Root, SESSION_BUS, SESSION_CLASS, SESSION_TYPE,
-    SOFTWARE_RASTERISER, Screen, Session, Slice, User, Variable, WAYLAND_DISPLAY,
+    ProgramManifest, RUNTIME_DIRECTORY, Recovery, Restart, Root, SESSION_BUS, SESSION_CLASS,
+    SESSION_TYPE, SOFTWARE_RASTERISER, Screen, Session, Slice, User, Variable, WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
@@ -1933,9 +1933,7 @@ fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
     // Started again after the shell's waits whenever it ends by itself,
     // and stopped with the session.
     program.restart = Restart::Recovering(SHELL_RECOVERY);
-    program.environment = [("WAYLAND_DISPLAY".to_owned(), SOCKET.to_owned())]
-        .into_iter()
-        .collect();
+    program.environment = [(WAYLAND_DISPLAY, SOCKET.to_owned())].into_iter().collect();
     program.limits.unswapped = true;
     if let Some(uid) = uid {
         program.slice = Slice::Session(uid);
@@ -2151,12 +2149,12 @@ fn greeter_session() -> Service {
     program.environment = [
         // A session of the login screen's on the seat: logind's greeter
         // class, which no person's account is.
-        ("XDG_SESSION_CLASS", "greeter"),
-        ("XDG_SESSION_TYPE", "wayland"),
-        ("XDG_SESSION_DESKTOP", "atomos"),
+        (SESSION_CLASS, "greeter"),
+        (SESSION_TYPE, "wayland"),
+        (SESSION_DESKTOP, "atomos"),
     ]
     .into_iter()
-    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .map(|(name, value)| (name, value.to_owned()))
     .collect();
     // What it draws with, as the person's session's compositor finds it.
     program.environment_file = Some(DRAWING_FILE.to_owned());
@@ -2207,13 +2205,13 @@ fn login_screen(uid: Option<u32>) -> Service {
     // run; its compositor's socket named by its path.
     let runtime = format!("/run/{GREETER}");
     program.environment = [
-        ("WAYLAND_DISPLAY", GREETER_SOCKET),
-        ("XDG_SESSION_TYPE", "wayland"),
-        ("XDG_RUNTIME_DIR", runtime.as_str()),
-        ("GSETTINGS_SCHEMA_DIR", SCHEMAS),
+        (WAYLAND_DISPLAY, GREETER_SOCKET),
+        (SESSION_TYPE, "wayland"),
+        (RUNTIME_DIRECTORY, runtime.as_str()),
+        (SCHEMA_DIRECTORY, SCHEMAS),
     ]
     .into_iter()
-    .map(|(variable, value)| (variable.to_owned(), value.to_owned()))
+    .map(|(variable, value)| (variable, value.to_owned()))
     .collect();
     program.environment_file = Some(DRAWING_FILE.to_owned());
     if let Some(uid) = uid {
