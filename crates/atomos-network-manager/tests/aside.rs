@@ -52,9 +52,10 @@ use std::time::{Duration, Instant};
 
 use atomos_dhcp::Randomness;
 use atomos_dhcp::lease::{Lease as DhcpLease, Link as DhcpLink, MOST};
-use atomos_dhcp::message::{HardwareAddress, Kind, Message};
+use atomos_dhcp::message::{Kind, Message};
 use atomos_dhcp::option::{self, ClasslessRoute};
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
+use atomos_hardware_address::HardwareAddress;
 use atomos_ip_address::{Family, Prefix, assignable, private_blocks};
 use atomos_netlink::flags::ACKNOWLEDGE;
 use atomos_netlink::route::{
