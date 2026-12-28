@@ -40,6 +40,11 @@ pub const PATH: &str = "crates/atomos-epoch/data/resolved-features.tsv";
 /// The command that writes it.
 pub const REGENERATE: &str = "cargo xtask features regenerate";
 
+/// The build root of the workspace with its tests' dependencies: the one
+/// root whose build ships nothing, every other being the workspace's
+/// programs or one of them.
+pub const TESTS: &str = "workspace-tests";
+
 /// What a crate's row says when the build turns none of its features on.
 pub const NONE: &str = "-";
 

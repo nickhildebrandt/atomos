@@ -65,8 +65,9 @@ thiserror = { workspace = true }
 # The program run, and what it is linked against (decision 0039).
 atomos-testkit = { workspace = true }
 # The pair test's compositor: the reference compositor, which grants an
-# activation token for its latest serial alone (`harness`).
-atomos-wayland = { features = ["harness"], workspace = true }
+# activation token for its latest serial alone (`reference`, testing-only
+# there, C-CRYPTO-3).
+atomos-wayland = { features = ["reference"], workspace = true }
 # The client sides of xdg-activation, for the pair test's shell and app,
 # and the server side of a surface, as the reference compositor holds it.
 atomos-wayland-protocols = { features = ["client", "server"], workspace = true }
