@@ -12,19 +12,34 @@
 //! - **A family lies under its provider's interface.** A provider names
 //!   families under no interface but its own: a reading cannot speak in
 //!   another provider's name.
+//! - **A family a program declares ends in no histogram's member**
+//!   (`Bucket`, `Count`, `Sum`): those are the names a histogram is written
+//!   as and read back from ([`crate::histogram`]), and a family of its own
+//!   so named would be read as one.
 //! - **No field a receiver sets itself** ([`RESERVED`]): `machine` and
 //!   `site`, which the project's ingest sets from the certificate a
 //!   machine shows (grafana-dashboards §1.1); `job` and `instance`, which a
-//!   Prometheus scrape sets; and `object` and `value`, which the shipper
-//!   gives a point's object and a text's value as. A machine cannot write
-//!   a series in another machine's name: a security invariant, held by the
-//!   type.
+//!   Prometheus scrape sets; `object` and `value`, which the shipper
+//!   gives a point's object and a text's value as; and `le`, which a
+//!   histogram's bucket says its bound in ([`crate::histogram`]).
+//!   A machine cannot write a series in another machine's name: a security
+//!   invariant, held by the type.
 
 use std::borrow::Cow;
 
+use crate::histogram::{BUCKET, COUNT, SUM};
+
 /// The field names no provider may write: those the receiver, or the
 /// shipper's mapping, sets itself.
-pub const RESERVED: [&str; 6] = ["machine", "site", "job", "instance", "object", "value"];
+pub const RESERVED: [&str; 7] = [
+    "machine", "site", "job", "instance", "object", "value", "le",
+];
+
+/// The field a histogram's bucket says its bound in, as Prometheus's
+/// histograms say it ("less or equal"): written by [`crate::wire`] and
+/// [`crate::text`] alone, and a subject's field of no other family: no
+/// program names it, as it is [`RESERVED`].
+pub(crate) const BOUND: LabelName = LabelName(Cow::Borrowed("le"));
 
 /// The longest name, in bytes: a family's whole name, or a field's.
 pub const LONGEST: usize = 255;
@@ -62,6 +77,10 @@ pub enum Error {
     /// ([`RESERVED`]).
     #[error("the field name {0:?} is the receiver's own")]
     Reserved(&'static str),
+    /// A declared family's name that ends in a histogram's member: the
+    /// name of one of the families a histogram is written as.
+    #[error("a family's name ends in {0:?}, which names a histogram's family")]
+    Member(&'static str),
 }
 
 /// Whether `bytes[from..to]` is a part of an interface's name, as Varlink
@@ -174,6 +193,28 @@ const fn family(name: &[u8], interface_name: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
+/// Whether `name` is a family's name a program declares under `interface`:
+/// one whose last member is none of a histogram's.
+const fn declared(name: &[u8], interface_name: &[u8]) -> Result<(), Error> {
+    if let Err(error) = family(name, interface_name) {
+        return Err(error);
+    }
+    let mut from = name.len();
+    while name[from - 1] != b'.' {
+        from -= 1;
+    }
+    let (_, last) = name.split_at(from);
+    let members = [BUCKET, COUNT, SUM];
+    let mut index = 0;
+    while index < members.len() {
+        if same(last, members[index].as_bytes()) {
+            return Err(Error::Member(members[index]));
+        }
+        index += 1;
+    }
+    Ok(())
+}
+
 /// Whether `name` is a field's name, and none of [`RESERVED`].
 const fn field(name: &[u8]) -> Result<(), Error> {
     if name.len() > LONGEST {
@@ -228,14 +269,14 @@ impl MetricName {
     ///
     /// # Panics
     ///
-    /// Where `name` is not a family's name under `interface`: a
-    /// programming error, which the macro turns into one the compiler
-    /// reports.
+    /// Where `name` is not a family's name under `interface`, or ends in a
+    /// histogram's member ([`Error::Member`]): a programming error, which
+    /// the macro turns into one the compiler reports.
     #[must_use]
     pub const fn constant(name: &'static str, interface: &'static str) -> Self {
         assert!(
-            family(name.as_bytes(), interface.as_bytes()).is_ok(),
-            "a constant family's name is under its interface"
+            declared(name.as_bytes(), interface.as_bytes()).is_ok(),
+            "a constant family's name is under its interface and ends in no histogram's member"
         );
         Self {
             name: Cow::Borrowed(name),
@@ -243,7 +284,8 @@ impl MetricName {
         }
     }
 
-    /// A name read from the provider of `interface`.
+    /// A name read from the provider of `interface`: a histogram's
+    /// family's too, which the reader folds into the histogram.
     ///
     /// # Errors
     ///
@@ -260,6 +302,16 @@ impl MetricName {
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.name
+    }
+
+    /// Its length in bytes, as a constant's is known while the program is
+    /// compiled.
+    #[must_use]
+    pub(crate) const fn len(&self) -> usize {
+        match &self.name {
+            Cow::Borrowed(name) => name.len(),
+            Cow::Owned(name) => name.len(),
+        }
     }
 
     /// The interface it is under.
@@ -361,7 +413,7 @@ macro_rules! label_name {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, LONGEST, LabelName, MetricName, RESERVED, is_interface};
+    use super::{Error, LONGEST, LabelName, MetricName, RESERVED, declared, is_interface};
 
     /// Partition of a family's name against its interface: under it with
     /// one member or more (systemd 263's `FirmwareTimestamp.Realtime`
@@ -460,6 +512,7 @@ mod tests {
         ] {
             assert_eq!(LabelName::read(name), Err(refused), "{name:?}");
         }
+        assert_eq!(super::BOUND.as_str(), "le");
         for reserved in RESERVED {
             assert_eq!(LabelName::read(reserved), Err(Error::Reserved(reserved)));
         }
@@ -473,6 +526,28 @@ mod tests {
         assert!(std::panic::catch_unwind(|| MetricName::constant("io.b.X", "io.a")).is_err());
         assert!(std::panic::catch_unwind(|| LabelName::constant("site")).is_err());
         assert_eq!(MetricName::constant("io.a.X", "io.a").as_str(), "io.a.X");
+        for (name, member) in [
+            ("io.a.H.Bucket", "Bucket"),
+            ("io.a.H.Count", "Count"),
+            ("io.a.Sum", "Sum"),
+        ] {
+            assert!(std::panic::catch_unwind(|| MetricName::constant(name, "io.a")).is_err());
+            assert_eq!(
+                declared(name.as_bytes(), b"io.a"),
+                Err(Error::Member(member))
+            );
+            assert!(MetricName::read("io.a", name).is_ok());
+            assert_ne!(atomos_error::said(&Error::Member(member)), "");
+        }
+        for unlike in ["io.a.Counts", "io.a.H.Bucket.X", "io.a.BucketCount"] {
+            assert_eq!(declared(unlike.as_bytes(), b"io.a"), Ok(()));
+        }
+        // A name's length, a constant's and a read one's.
+        assert_eq!(MetricName::constant("io.a.X", "io.a").len(), 6);
+        assert_eq!(
+            MetricName::read("io.a", "io.a.XY").map(|name| name.len()),
+            Ok(7)
+        );
         assert_eq!(LabelName::constant("class").as_str(), "class");
     }
 }

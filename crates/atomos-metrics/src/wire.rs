@@ -13,6 +13,17 @@
 //! a reading is untrusted input. A field the interface does not define is
 //! refused, not passed over: the interface is experimental in systemd 263,
 //! and a version that changes it is to be noticed, not half read.
+//!
+//! The interface has no histogram and no unit (decision 0324 as amended on
+//! 2026-12-27). A histogram `X` is written as three counter families, as
+//! Prometheus's text writes one: `X.Bucket`, a metric a bucket of each
+//! subject, its bound the field `le` -- the observations at or below it,
+//! `+Inf` all of them -- `X.Count`, how many there were, and `X.Sum`,
+//! their sum; [`read`] reads the three back as one family where all three
+//! are described as counters, and refuses them where they are no
+//! histogram. The members `Bucket`, `Count` and `Sum` of one name are a
+//! histogram's. A family's [`crate::Family::measure`] is not carried: a
+//! family read has none.
 
 use std::collections::BTreeMap;
 
@@ -22,7 +33,9 @@ use atomos_varlink::message::Reply;
 use atomos_varlink::service::Interface;
 
 use crate::family::{Family, LabelSet, Number, Points, Subject, Total};
-use crate::name::{self, LabelName, MetricName};
+use crate::histogram::{self, BUCKET, Bounds, COUNT, Distribution, SUM};
+use crate::name::{self, BOUND, LabelName, MetricName};
+use crate::text::{bound, float};
 
 /// The interface, systemd's (decision 0319's standard `io.systemd`): its
 /// name, and its description, as systemd 263 (tag `v263`, commit
@@ -116,6 +129,41 @@ pub enum Problem {
     /// An error answered in place of the replies.
     #[error("the provider answered the error {0}")]
     Failed(String),
+    /// A histogram's three families that are no histogram.
+    #[error("{name} is no histogram: {why}")]
+    Histogram {
+        /// The histogram's name.
+        name: String,
+        /// Why.
+        why: Unfolded,
+    },
+}
+
+/// Why a histogram's three families are no histogram.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unfolded {
+    /// A bucket without the field `le`, or with one that is no bound as
+    /// [`listed`] writes one: `+Inf`, or a finite number in the shortest
+    /// form that reads back as it, as Prometheus's writers spell it.
+    #[error("a bucket has no bound written as a bound is written")]
+    Bound,
+    /// A subject with no bucket beyond every bound (`le="+Inf"`).
+    #[error("a subject has no bucket beyond every bound")]
+    Beyond,
+    /// A subject's bounds that are no histogram's.
+    #[error("a subject's bounds are no histogram's: {0}")]
+    Bounds(histogram::Problem),
+    /// A subject with buckets and without a count or a sum, or the other
+    /// way.
+    #[error("a subject lacks its buckets, its count or its sum")]
+    Unmatched,
+    /// A bucket counting fewer than the one below it, or a count other
+    /// than the last bucket's.
+    #[error("its buckets do not add up to its count")]
+    Unsummed,
+    /// A count that is not whole, or more than 2^63 - 1.
+    #[error("a count is not a whole number of observations")]
+    Fractional,
 }
 
 /// A provider's families, read: those that are shipped, and the names of
@@ -166,57 +214,120 @@ impl Replies {
     }
 }
 
-/// `families` as `Describe` answers them, one reply's parameters a family.
-#[must_use]
-pub fn described(families: &[Family]) -> Vec<Map<String, Value>> {
-    families
-        .iter()
-        .map(|family| {
-            let mut parameters = Map::new();
-            parameters.insert("name".to_owned(), family.name().as_str().into());
-            parameters.insert("description".to_owned(), family.description().into());
-            parameters.insert("type".to_owned(), family.points().type_name().into());
-            parameters
-        })
-        .collect()
+/// The name of the member `member` of the family `name`: a histogram's
+/// buckets', count's or sum's.
+fn member(name: &MetricName, member: &str) -> String {
+    format!("{}.{member}", name.as_str())
 }
 
-/// `families` as `List` answers them, one reply's parameters a metric.
+/// `families` as `Describe` answers them, one reply's parameters a family,
+/// a histogram's three.
+#[must_use]
+pub fn described(families: &[Family]) -> Vec<Map<String, Value>> {
+    let mut replies = Vec::new();
+    for family in families {
+        let mut push = |name: String, description: String, kind: &str| {
+            let mut parameters = Map::new();
+            parameters.insert("name".to_owned(), name.into());
+            parameters.insert("description".to_owned(), description.into());
+            parameters.insert("type".to_owned(), kind.into());
+            replies.push(parameters);
+        };
+        let name = family.name();
+        if let Points::Histogram(_) = family.points() {
+            push(
+                member(name, BUCKET),
+                family.description().to_owned(),
+                "counter",
+            );
+            push(
+                member(name, COUNT),
+                format!(
+                    "How many observations the histogram {} counted",
+                    name.as_str()
+                ),
+                "counter",
+            );
+            push(
+                member(name, SUM),
+                format!(
+                    "The sum of the observations the histogram {} counted",
+                    name.as_str()
+                ),
+                "counter",
+            );
+        } else {
+            push(
+                name.as_str().to_owned(),
+                family.description().to_owned(),
+                family.points().type_name(),
+            );
+        }
+    }
+    replies
+}
+
+/// One `List` reply's parameters: the metric of `subject` in the family
+/// `name`, of `value`, and the bound of a histogram's bucket where it is
+/// one.
+fn metric(name: &str, subject: &Subject, bound: Option<&str>, value: Value) -> Map<String, Value> {
+    let mut parameters = Map::new();
+    parameters.insert("name".to_owned(), name.into());
+    if let Some(object) = &subject.object {
+        parameters.insert("object".to_owned(), object.as_str().into());
+    }
+    if !subject.labels.is_empty() || bound.is_some() {
+        let fields: Map<String, Value> = subject
+            .labels
+            .iter()
+            .map(|(name, value)| (name.as_str().to_owned(), value.into()))
+            .chain(bound.map(|bound| (BOUND.as_str().to_owned(), bound.into())))
+            .collect();
+        parameters.insert("fields".to_owned(), Value::Object(fields));
+    }
+    parameters.insert("value".to_owned(), value);
+    parameters
+}
+
+/// `families` as `List` answers them, one reply's parameters a metric: of
+/// a histogram, each bucket of each subject, then each subject's count,
+/// then each subject's sum.
 #[must_use]
 pub fn listed(families: &[Family]) -> Vec<Map<String, Value>> {
     let mut replies = Vec::new();
     for family in families {
-        let mut push = |subject: &Subject, value: Value| {
-            let mut parameters = Map::new();
-            parameters.insert("name".to_owned(), family.name().as_str().into());
-            if let Some(object) = &subject.object {
-                parameters.insert("object".to_owned(), object.as_str().into());
-            }
-            if !subject.labels.is_empty() {
-                let fields: Map<String, Value> = subject
-                    .labels
-                    .iter()
-                    .map(|(name, value)| (name.as_str().to_owned(), value.into()))
-                    .collect();
-                parameters.insert("fields".to_owned(), Value::Object(fields));
-            }
-            parameters.insert("value".to_owned(), value);
-            replies.push(parameters);
-        };
+        let name = family.name().as_str();
         match family.points() {
             Points::Counter(totals) => {
                 for (subject, total) in totals {
-                    push(subject, number(total.number()));
+                    replies.push(metric(name, subject, None, number(total.number())));
                 }
             }
             Points::Gauge(values) => {
                 for (subject, value) in values {
-                    push(subject, number(*value));
+                    replies.push(metric(name, subject, None, number(*value)));
                 }
             }
             Points::Text(texts) => {
                 for (subject, text) in texts {
-                    push(subject, text.as_str().into());
+                    replies.push(metric(name, subject, None, text.as_str().into()));
+                }
+            }
+            Points::Histogram(readings) => {
+                let buckets = member(family.name(), BUCKET);
+                for (subject, reading) in readings {
+                    for (limit, below) in reading.buckets() {
+                        let limit = bound(limit);
+                        replies.push(metric(&buckets, subject, Some(&limit), below.into()));
+                    }
+                }
+                let count = member(family.name(), COUNT);
+                for (subject, reading) in readings {
+                    replies.push(metric(&count, subject, None, reading.count().into()));
+                }
+                let sum = member(family.name(), SUM);
+                for (subject, reading) in readings {
+                    replies.push(metric(&sum, subject, None, number(reading.sum().number())));
                 }
             }
         }
@@ -303,11 +414,30 @@ fn name(interface: &str, name: &str) -> Result<MetricName, Problem> {
 struct Gathered {
     name: MetricName,
     description: String,
-    points: Option<Points>,
+    points: Option<Listed>,
 }
 
-/// One `List` reply's subject.
-fn subject(parameters: &Map<String, Value>, of: &str) -> Result<Subject, Problem> {
+/// The metrics of a family of one of the interface's types but `object`,
+/// as they are listed.
+enum Listed {
+    Counter(BTreeMap<Subject, Total>),
+    Gauge(BTreeMap<Subject, Number>),
+    Text(BTreeMap<Subject, String>),
+}
+
+impl From<Listed> for Points {
+    fn from(listed: Listed) -> Self {
+        match listed {
+            Listed::Counter(totals) => Self::Counter(totals),
+            Listed::Gauge(values) => Self::Gauge(values),
+            Listed::Text(texts) => Self::Text(texts),
+        }
+    }
+}
+
+/// One `List` reply's subject: where it is a histogram's bucket
+/// (`bounded`), its field `le` among its fields.
+fn subject(parameters: &Map<String, Value>, of: &str, bounded: bool) -> Result<Subject, Problem> {
     let object = match parameters.get("object") {
         None | Some(Value::Null) => None,
         Some(_) => Some(text(parameters, "object", of)?.to_owned()),
@@ -317,10 +447,14 @@ fn subject(parameters: &Map<String, Value>, of: &str) -> Result<Subject, Problem
         Some(Value::Object(fields)) => {
             let mut labels = LabelSet::new();
             for (field, value) in fields {
-                let label = LabelName::read(field).map_err(|why| Problem::Name {
-                    name: cut(field),
-                    why,
-                })?;
+                let label = if bounded && field == BOUND.as_str() {
+                    BOUND
+                } else {
+                    LabelName::read(field).map_err(|why| Problem::Name {
+                        name: cut(field),
+                        why,
+                    })?
+                };
                 let Value::String(value) = value else {
                     return Err(Problem::Mistyped {
                         field: "fields",
@@ -387,9 +521,9 @@ pub fn read(
         let found = text(parameters, "type", family.as_str())?;
         // An object's family has no points: no metric carries it.
         let points = match found {
-            "counter" => Some(Points::Counter(BTreeMap::new())),
-            "gauge" => Some(Points::Gauge(BTreeMap::new())),
-            "string" => Some(Points::Text(BTreeMap::new())),
+            "counter" => Some(Listed::Counter(BTreeMap::new())),
+            "gauge" => Some(Listed::Gauge(BTreeMap::new())),
+            "string" => Some(Listed::Text(BTreeMap::new())),
             "object" => None,
             other => {
                 return Err(Problem::Type {
@@ -411,70 +545,280 @@ pub fn read(
             points,
         });
     }
+    let mut histograms = histograms(interface, &mut gathered, &places)?;
+    // Each histogram's three families, by their places: the histogram's
+    // index and the family's among its three.
+    let parts: BTreeMap<usize, (usize, usize)> = histograms
+        .iter()
+        .enumerate()
+        .flat_map(|(index, histogram)| {
+            histogram
+                .places
+                .iter()
+                .enumerate()
+                .map(move |(part, place)| (*place, (index, part)))
+        })
+        .collect();
     for parameters in listed {
         known(parameters, &["name", "object", "fields", "value"])?;
         let family = name(interface, text(parameters, "name", "a family's name")?)?;
         let Some(&place) = places.get(&family) else {
             return Err(Problem::Undescribed(family.as_str().to_owned()));
         };
-        let of = family.as_str();
-        let subject = subject(parameters, of)?;
-        let value = parameters.get("value").ok_or(Problem::Mistyped {
-            field: "value",
-            expected: "there",
-        })?;
-        let wrong = || Problem::Value(of.to_owned());
-        let points = gathered
-            .get_mut(place)
-            .and_then(|family| family.points.as_mut());
-        let fresh = match points {
-            None => true,
-            Some(Points::Counter(totals)) => {
-                let number = read_number(value).ok_or_else(wrong)?;
-                let total = Total::new(number).ok_or_else(|| Problem::Negative(of.to_owned()))?;
-                totals.insert(subject, total).is_none()
-            }
-            Some(Points::Gauge(values)) => values
-                .insert(subject, read_number(value).ok_or_else(wrong)?)
-                .is_none(),
-            Some(Points::Text(texts)) => {
-                let Value::String(text) = value else {
-                    return Err(wrong());
-                };
-                if text.len() > TEXT {
-                    return Err(Problem::Long(of.to_owned()));
-                }
-                texts.insert(subject, text.clone()).is_none()
-            }
-        };
-        if !fresh {
-            return Err(Problem::Twice(of.to_owned()));
+        let part = parts.get(&place).copied();
+        let totals = part.and_then(|(index, part)| histograms.get_mut(index)?.parts.get_mut(part));
+        // Every place a name has is one of a family gathered.
+        let points = &mut gathered[place].points;
+        // A histogram's buckets carry their bound among their fields.
+        let bounded = part.is_some_and(|(_, part)| part == 0);
+        if !taken(parameters, family.as_str(), bounded, totals, points)? {
+            return Err(Problem::Twice(family.as_str().to_owned()));
         }
+    }
+    // Each histogram at its buckets' place; its three families gathered
+    // nothing.
+    let mut folded = BTreeMap::new();
+    for histogram in histograms {
+        folded.insert(histogram.places[0], fold(histogram)?);
     }
     Ok(Read {
         families: gathered
             .into_iter()
-            .filter_map(|family| {
-                family
-                    .points
-                    .map(|points| Family::of(family.name, family.description, points))
+            .enumerate()
+            .filter_map(|(place, family)| {
+                folded.remove(&place).or_else(|| {
+                    family
+                        .points
+                        .map(|points| Family::of(family.name, family.description, points.into()))
+                })
             })
             .collect(),
         unshipped,
     })
 }
 
+/// The metric of `parameters`, of the family `of`, taken among the
+/// metrics of its histogram's family `totals` where it is one, else among
+/// its family's `points`: whether its subject was not there before.
+fn taken(
+    parameters: &Map<String, Value>,
+    of: &str,
+    bounded: bool,
+    totals: Option<&mut BTreeMap<Subject, Total>>,
+    points: &mut Option<Listed>,
+) -> Result<bool, Problem> {
+    let subject = subject(parameters, of, bounded)?;
+    let value = parameters.get("value").ok_or(Problem::Mistyped {
+        field: "value",
+        expected: "there",
+    })?;
+    let wrong = || Problem::Value(of.to_owned());
+    if let Some(totals) = totals {
+        return counted(totals, subject, value, of);
+    }
+    Ok(match points {
+        None => true,
+        Some(Listed::Counter(totals)) => counted(totals, subject, value, of)?,
+        Some(Listed::Gauge(values)) => values
+            .insert(subject, read_number(value).ok_or_else(wrong)?)
+            .is_none(),
+        Some(Listed::Text(texts)) => {
+            let Value::String(text) = value else {
+                return Err(wrong());
+            };
+            if text.len() > TEXT {
+                return Err(Problem::Long(of.to_owned()));
+            }
+            texts.insert(subject, text.clone()).is_none()
+        }
+    })
+}
+
+/// `value`, a counter's total, taken as `subject`'s among `totals`: whether
+/// the subject was not there before.
+fn counted(
+    totals: &mut BTreeMap<Subject, Total>,
+    subject: Subject,
+    value: &Value,
+    of: &str,
+) -> Result<bool, Problem> {
+    let number = read_number(value).ok_or_else(|| Problem::Value(of.to_owned()))?;
+    let total = Total::new(number).ok_or_else(|| Problem::Negative(of.to_owned()))?;
+    Ok(totals.insert(subject, total).is_none())
+}
+
+/// A histogram among the families described, as its metrics are listed.
+struct Folding {
+    /// Its name.
+    name: MetricName,
+    /// What it is: its buckets' description.
+    description: String,
+    /// The places of its buckets', its count's and its sum's families.
+    places: [usize; 3],
+    /// Their metrics, in that order.
+    parts: [BTreeMap<Subject, Total>; 3],
+}
+
+/// The histograms among the families `gathered`, in the order of their
+/// buckets' places: every family `X.Bucket` described as a counter where
+/// `X.Count` and `X.Sum` are too. Their three families are taken out of
+/// `gathered`, which keeps their places. A histogram's name may name no
+/// other family.
+fn histograms(
+    interface: &str,
+    gathered: &mut [Gathered],
+    places: &BTreeMap<MetricName, usize>,
+) -> Result<Vec<Folding>, Problem> {
+    let counter = |gathered: &[Gathered], name: &str| {
+        let place = *places.get(&MetricName::read(interface, name).ok()?)?;
+        matches!(gathered.get(place)?.points, Some(Listed::Counter(_))).then_some(place)
+    };
+    let mut found = Vec::new();
+    for buckets in 0..gathered.len() {
+        let Some(name) = gathered[buckets]
+            .name
+            .as_str()
+            .strip_suffix(BUCKET)
+            .and_then(|name| name.strip_suffix('.'))
+            .and_then(|name| MetricName::read(interface, name).ok())
+        else {
+            continue;
+        };
+        let (Some(_), Some(count), Some(sum)) = (
+            counter(gathered, gathered[buckets].name.as_str()),
+            counter(gathered, &member(&name, COUNT)),
+            counter(gathered, &member(&name, SUM)),
+        ) else {
+            continue;
+        };
+        if places.contains_key(&name) {
+            return Err(Problem::DescribedTwice(name.as_str().to_owned()));
+        }
+        found.push(Folding {
+            name,
+            description: gathered[buckets].description.clone(),
+            places: [buckets, count, sum],
+            parts: Default::default(),
+        });
+    }
+    for histogram in &found {
+        for place in histogram.places {
+            gathered[place].points = None;
+        }
+    }
+    Ok(found)
+}
+
+/// A subject's buckets as they are read: those of a finite bound, each
+/// with the observations at or below it, and the count beyond every bound.
+#[derive(Default)]
+struct Buckets {
+    finite: Vec<(f64, u64)>,
+    beyond: Option<u64>,
+}
+
+/// A bucket's upper bound.
+#[derive(Debug, Clone, Copy)]
+enum Limit {
+    /// A finite bound.
+    At(f64),
+    /// Beyond every bound: `+Inf`.
+    Beyond,
+}
+
+/// A bucket's bound as [`listed`] writes it: `+Inf` beyond every bound; a
+/// finite number as [`float`] spells it, alone of its spellings.
+fn read_bound(text: &str) -> Option<Limit> {
+    if text == "+Inf" {
+        return Some(Limit::Beyond);
+    }
+    let bound: f64 = text.parse().ok()?;
+    (bound.is_finite() && float(bound) == text).then_some(Limit::At(bound))
+}
+
+/// A whole count of observations: a total that is an integer.
+fn whole(total: Total) -> Option<u64> {
+    u64::try_from(total.number().integer()?).ok()
+}
+
+/// The histogram `folding`, from its three families' metrics.
+fn fold(folding: Folding) -> Result<Family, Problem> {
+    let refused = |why| Problem::Histogram {
+        name: folding.name.as_str().to_owned(),
+        why,
+    };
+    let [buckets, counts, sums] = folding.parts;
+    // Each subject's buckets: those of a finite bound, by their bound, and
+    // the one beyond every bound, each with the observations at or below
+    // it.
+    let mut subjects: BTreeMap<Subject, Buckets> = BTreeMap::new();
+    for (mut subject, total) in buckets {
+        let limit = subject
+            .labels
+            .taken(&BOUND)
+            .as_deref()
+            .and_then(read_bound)
+            .ok_or_else(|| refused(Unfolded::Bound))?;
+        let below = whole(total).ok_or_else(|| refused(Unfolded::Fractional))?;
+        let buckets = subjects.entry(subject).or_default();
+        match limit {
+            Limit::At(bound) => buckets.finite.push((bound, below)),
+            Limit::Beyond => buckets.beyond = Some(below),
+        }
+    }
+    if !subjects.keys().eq(counts.keys()) || !subjects.keys().eq(sums.keys()) {
+        return Err(refused(Unfolded::Unmatched));
+    }
+    let mut readings = BTreeMap::new();
+    let totals = counts.into_values().zip(sums.into_values());
+    for ((subject, mut buckets), (count, sum)) in subjects.into_iter().zip(totals) {
+        let all = buckets.beyond.ok_or_else(|| refused(Unfolded::Beyond))?;
+        if whole(count).ok_or_else(|| refused(Unfolded::Fractional))? != all {
+            return Err(refused(Unfolded::Unsummed));
+        }
+        buckets
+            .finite
+            .sort_by(|left, right| left.0.total_cmp(&right.0));
+        let mut bounds = Vec::with_capacity(buckets.finite.len());
+        let mut counted = Vec::with_capacity(buckets.finite.len() + 1);
+        let mut below = 0_u64;
+        for (bound, at) in buckets
+            .finite
+            .into_iter()
+            .map(|(bound, at)| (Some(bound), at))
+            .chain([(None, all)])
+        {
+            counted.push(
+                at.checked_sub(below)
+                    .ok_or_else(|| refused(Unfolded::Unsummed))?,
+            );
+            below = at;
+            bounds.extend(bound);
+        }
+        let bounds = Bounds::new(bounds).map_err(|why| refused(Unfolded::Bounds(why)))?;
+        // One count a bucket, adding up to the count of an i64's total.
+        readings.insert(subject, Distribution::of(bounds, counted, sum));
+    }
+    Ok(Family::of(
+        folding.name,
+        folding.description,
+        Points::Histogram(readings),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_catalogue::runtime::Measure;
     use atomos_json::{Map, Value, json};
 
     use super::{
-        DESCRIPTION, METRICS, NO_SUCH_METRIC, Problem, Read, Replies, TEXT, described, listed,
-        read, replies,
+        DESCRIPTION, METRICS, NO_SUCH_METRIC, Problem, Read, Replies, TEXT, Unfolded, described,
+        listed, read, replies,
     };
-    use crate::family::{Family, LabelSet, Number, Subject, Total};
+    use crate::family::{Family, LabelSet, Number, Points, Subject, Total};
+    use crate::histogram::{self, Distribution, Histogram};
     use crate::name::{self, MetricName};
     use crate::{label_name, metric_name};
 
@@ -836,6 +1180,435 @@ mod tests {
         }
     }
 
+    /// A histogram of two subjects, of the bounds 0.5 and 10^6.
+    fn histogram() -> Family {
+        const SPENT: Histogram = Histogram::constant(
+            metric_name!("Example", "Spent"),
+            Measure::Seconds,
+            &[0.5, 1_000_000.0],
+        );
+        let class = label_name!("class");
+        let reading = |counts: &[u64], sum: Total| {
+            Distribution::new(SPENT.bounds(), counts, sum)
+                .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)))
+        };
+        let spent = Number::real(7.25)
+            .and_then(Total::new)
+            .unwrap_or(Total::count(0));
+        SPENT.family(
+            "Time spent",
+            BTreeMap::from([
+                (Subject::default(), reading(&[1, 0, 2], spent)),
+                (
+                    Subject {
+                        object: Some("a.service".to_owned()),
+                        labels: LabelSet::new().with(class, "b"),
+                    },
+                    reading(&[0, 0, 0], Total::count(0)),
+                ),
+            ]),
+        )
+    }
+
+    /// Verifies: REQ-OBSERVE-382. Technique: boundary. Oracle: specification
+    /// -- `histogram::BOUNDS`' arithmetic: a histogram of 20 bounds writes
+    /// 23 metrics a subject, so 712 subjects are read and 713 pass the
+    /// 16384 metrics of a reading.
+    #[test]
+    fn a_histogram_s_subjects_are_bounded_by_the_metrics_of_a_reading() {
+        const TWENTY: Histogram = Histogram::constant(
+            metric_name!("Example", "Twenty"),
+            Measure::Seconds,
+            &[
+                1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0,
+                16.0, 17.0, 18.0, 19.0, 20.0,
+            ],
+        );
+        let twenty = TWENTY;
+        let subjects = |many: u32| {
+            let route = label_name!("route");
+            let reading = Distribution::new(twenty.bounds(), &[0; 21], Total::count(0))
+                .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
+            (0..many)
+                .map(|at| {
+                    let subject = LabelSet::new().with(route.clone(), at.to_string());
+                    (Subject::from(subject), reading.clone())
+                })
+                .collect::<BTreeMap<_, _>>()
+        };
+        let interface = "de.ts13.atomos.Example";
+        let most = [twenty.family("Twenty bounds", subjects(712))];
+        assert_eq!(listed(&most).len(), 712 * 23);
+        // Read back as written, but for the measure, which the interface
+        // does not carry.
+        let read_back = read(interface, &described(&most), &listed(&most));
+        let points = read_back.map(|read| {
+            read.families
+                .iter()
+                .map(|family| family.points().clone())
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(points, Ok(vec![most[0].points().clone()]));
+        let more = [twenty.family("Twenty bounds", subjects(713))];
+        assert_eq!(
+            read(interface, &described(&more), &listed(&more)),
+            Err(Problem::Many)
+        );
+    }
+
+    /// Verifies: REQ-OBSERVE-382. Technique: partition. Oracle:
+    /// specification -- Prometheus's histogram as counters: a bucket a
+    /// bound of each subject counting what is at or below it, `+Inf`
+    /// counting all, then each count and each sum.
+    #[test]
+    fn a_histogram_is_three_counter_families_and_reads_back_as_one() {
+        let families = vec![families()[0].clone(), histogram(), families()[1].clone()];
+        let descriptions = described(&families);
+        assert_eq!(
+            descriptions[1..4].to_vec(),
+            [
+                json!({"name": "de.ts13.atomos.Example.Spent.Bucket", "description": "Time spent", "type": "counter"}),
+                json!({"name": "de.ts13.atomos.Example.Spent.Count", "description": "How many observations the histogram de.ts13.atomos.Example.Spent counted", "type": "counter"}),
+                json!({"name": "de.ts13.atomos.Example.Spent.Sum", "description": "The sum of the observations the histogram de.ts13.atomos.Example.Spent counted", "type": "counter"}),
+            ]
+            .map(object)
+        );
+        let metrics = listed(&families);
+        assert_eq!(
+            metrics[2..12].to_vec(),
+            [
+                json!({"name": "de.ts13.atomos.Example.Spent.Bucket", "fields": {"le": "0.5"}, "value": 1}),
+                json!({"name": "de.ts13.atomos.Example.Spent.Bucket", "fields": {"le": "1e+06"}, "value": 1}),
+                json!({"name": "de.ts13.atomos.Example.Spent.Bucket", "fields": {"le": "+Inf"}, "value": 3}),
+                json!({"name": "de.ts13.atomos.Example.Spent.Bucket", "object": "a.service", "fields": {"class": "b", "le": "0.5"}, "value": 0}),
+                json!({"name": "de.ts13.atomos.Example.Spent.Bucket", "object": "a.service", "fields": {"class": "b", "le": "1e+06"}, "value": 0}),
+                json!({"name": "de.ts13.atomos.Example.Spent.Bucket", "object": "a.service", "fields": {"class": "b", "le": "+Inf"}, "value": 0}),
+                json!({"name": "de.ts13.atomos.Example.Spent.Count", "value": 3}),
+                json!({"name": "de.ts13.atomos.Example.Spent.Count", "object": "a.service", "fields": {"class": "b"}, "value": 0}),
+                json!({"name": "de.ts13.atomos.Example.Spent.Sum", "value": 7.25}),
+                json!({"name": "de.ts13.atomos.Example.Spent.Sum", "object": "a.service", "fields": {"class": "b"}, "value": 0}),
+            ]
+            .map(object)
+        );
+        // Read back in its place among the others, its measure not carried.
+        let read_back = read("de.ts13.atomos.Example", &descriptions, &metrics);
+        let expected: Vec<Family> = families
+            .iter()
+            .map(|family| {
+                Family::of(
+                    family.name().clone(),
+                    family.description(),
+                    family.points().clone(),
+                )
+            })
+            .collect();
+        assert_eq!(read_back.map(|read| read.families), Ok(expected));
+        assert_eq!(histogram().measure(), Some(Measure::Seconds));
+        // A histogram with no subject is its three families with no metric.
+        let empty = Family::of(
+            metric_name!("Example", "Empty"),
+            "",
+            Points::Histogram(BTreeMap::new()),
+        );
+        let empty = vec![empty];
+        assert_eq!(listed(&empty), Vec::<Map<String, Value>>::new());
+        assert_eq!(
+            read("de.ts13.atomos.Example", &described(&empty), &[]).map(|read| read.families),
+            Ok(empty)
+        );
+    }
+
+    /// Verifies: REQ-OBSERVE-382. Technique: decision-table. Oracle:
+    /// specification -- three families are a histogram where all three are
+    /// counters named `X.Bucket`, `X.Count`, `X.Sum` and `X` is a family's
+    /// name; else they are families as described, whose `le` a provider
+    /// may not write.
+    #[test]
+    fn three_families_are_a_histogram_only_where_all_three_are_its_counters() {
+        let interface = "de.ts13.atomos.Example";
+        let family = |name: &str, kind: &str| {
+            object(json!({"name": format!("{interface}.{name}"), "description": "", "type": kind}))
+        };
+        let metric = |name: &str, value: i64| {
+            object(json!({"name": format!("{interface}.{name}"), "value": value}))
+        };
+        let names = |read: Result<Read, Problem>| {
+            read.map(|read| {
+                read.families
+                    .iter()
+                    .map(|family| {
+                        (
+                            family.name().as_str().to_owned(),
+                            family.points().type_name(),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        // A gauge among the three, or one of them missing: no histogram.
+        for kinds in [
+            ["gauge", "counter", "counter"],
+            ["counter", "gauge", "counter"],
+            ["counter", "counter", "string"],
+        ] {
+            let described = [
+                family("H.Bucket", kinds[0]),
+                family("H.Count", kinds[1]),
+                family("H.Sum", kinds[2]),
+            ];
+            assert_eq!(
+                names(read(interface, &described, &[])),
+                Ok(vec![
+                    ("de.ts13.atomos.Example.H.Bucket".to_owned(), kinds[0]),
+                    ("de.ts13.atomos.Example.H.Count".to_owned(), kinds[1]),
+                    ("de.ts13.atomos.Example.H.Sum".to_owned(), kinds[2]),
+                ]),
+                "{kinds:?}"
+            );
+        }
+        let partial = [family("H.Bucket", "counter"), family("H.Count", "counter")];
+        assert_eq!(
+            names(read(interface, &partial, &[metric("H.Bucket", 1)])),
+            Ok(vec![
+                ("de.ts13.atomos.Example.H.Bucket".to_owned(), "counter"),
+                ("de.ts13.atomos.Example.H.Count".to_owned(), "counter"),
+            ])
+        );
+        // Its bound is no field of a family that is no histogram's bucket.
+        let bounded = object(
+            json!({"name": format!("{interface}.H.Bucket"), "fields": {"le": "1"}, "value": 1}),
+        );
+        assert_eq!(
+            read(interface, &partial, &[bounded]),
+            Err(Problem::Name {
+                name: "le".to_owned(),
+                why: name::Error::Reserved("le"),
+            })
+        );
+        // `Bucket` right under the interface names no histogram.
+        let bare = [
+            family("Bucket", "counter"),
+            family("Count", "counter"),
+            family("Sum", "counter"),
+        ];
+        assert_eq!(
+            names(read(interface, &bare, &[])),
+            Ok(vec![
+                ("de.ts13.atomos.Example.Bucket".to_owned(), "counter"),
+                ("de.ts13.atomos.Example.Count".to_owned(), "counter"),
+                ("de.ts13.atomos.Example.Sum".to_owned(), "counter"),
+            ])
+        );
+        // A histogram whose name another family has.
+        let twice = [
+            family("H", "gauge"),
+            family("H.Bucket", "counter"),
+            family("H.Count", "counter"),
+            family("H.Sum", "counter"),
+        ];
+        assert_eq!(
+            read(interface, &twice, &[]),
+            Err(Problem::DescribedTwice(
+                "de.ts13.atomos.Example.H".to_owned()
+            ))
+        );
+        // The three in any order are one, at its buckets' place.
+        let shuffled = [
+            family("H.Sum", "counter"),
+            family("G", "gauge"),
+            family("H.Bucket", "counter"),
+            family("H.Count", "counter"),
+        ];
+        assert_eq!(
+            names(read(interface, &shuffled, &[])),
+            Ok(vec![
+                ("de.ts13.atomos.Example.G".to_owned(), "gauge"),
+                ("de.ts13.atomos.Example.H".to_owned(), "histogram"),
+            ])
+        );
+    }
+
+    /// Verifies: REQ-OBSERVE-382. Technique: partition, boundary. Oracle:
+    /// specification -- a histogram's three families that are no
+    /// histogram, each refused with why.
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one table of the partition of a histogram's listing, a case each"
+    )]
+    fn a_histogram_s_families_that_are_no_histogram_are_refused_with_why() {
+        let interface = "de.ts13.atomos.Example";
+        let described = ["Bucket", "Count", "Sum"].map(|member| {
+            object(json!({"name": format!("{interface}.H.{member}"), "description": "", "type": "counter"}))
+        });
+        let bucket = |le: Option<&str>, value: Value| {
+            let mut parameters =
+                object(json!({"name": format!("{interface}.H.Bucket"), "value": value}));
+            if let Some(le) = le {
+                parameters.insert("fields".to_owned(), json!({"le": le}));
+            }
+            parameters
+        };
+        let count =
+            |value: Value| object(json!({"name": format!("{interface}.H.Count"), "value": value}));
+        let sum =
+            |value: Value| object(json!({"name": format!("{interface}.H.Sum"), "value": value}));
+        let unfolded = |why| Problem::Histogram {
+            name: "de.ts13.atomos.Example.H".to_owned(),
+            why,
+        };
+        let many: Vec<Map<String, Value>> = (0..=histogram::BOUNDS)
+            .map(|bound| bucket(Some(&bound.to_string()), json!(0)))
+            .chain([
+                bucket(Some("+Inf"), json!(0)),
+                count(json!(0)),
+                sum(json!(0)),
+            ])
+            .collect();
+        let well = vec![
+            bucket(Some("1"), json!(1)),
+            bucket(Some("+Inf"), json!(2)),
+            count(json!(2)),
+            sum(json!(1.5)),
+        ];
+        let folded = read(interface, &described, &well).map(|read| read.families);
+        let Ok([family]) = folded.as_deref() else {
+            panic!("{folded:?}");
+        };
+        let total = Number::real(1.5).and_then(Total::new);
+        let reading = histogram::Bounds::new(vec![1.0]).and_then(|bounds| {
+            Distribution::new(&bounds, &[1, 1], total.unwrap_or(Total::count(0)))
+        });
+        assert_eq!(family.name().as_str(), "de.ts13.atomos.Example.H");
+        assert_eq!(
+            Ok(family.points()),
+            reading
+                .map(|reading| Points::Histogram(BTreeMap::from([(Subject::default(), reading)])))
+                .as_ref()
+        );
+        for (listed, refused) in [
+            (
+                vec![bucket(None, json!(1)), count(json!(1)), sum(json!(1))],
+                unfolded(Unfolded::Bound),
+            ),
+            (
+                vec![
+                    bucket(Some("1.0"), json!(1)),
+                    bucket(Some("+Inf"), json!(1)),
+                    count(json!(1)),
+                    sum(json!(1)),
+                ],
+                unfolded(Unfolded::Bound),
+            ),
+            (
+                vec![
+                    bucket(Some("inf"), json!(1)),
+                    count(json!(1)),
+                    sum(json!(1)),
+                ],
+                unfolded(Unfolded::Bound),
+            ),
+            (
+                vec![bucket(Some("a"), json!(1)), count(json!(1)), sum(json!(1))],
+                unfolded(Unfolded::Bound),
+            ),
+            (
+                vec![bucket(Some("1"), json!(1)), count(json!(1)), sum(json!(1))],
+                unfolded(Unfolded::Beyond),
+            ),
+            (
+                vec![
+                    bucket(Some("1"), json!(3)),
+                    bucket(Some("+Inf"), json!(2)),
+                    count(json!(2)),
+                    sum(json!(1)),
+                ],
+                unfolded(Unfolded::Unsummed),
+            ),
+            (
+                vec![
+                    bucket(Some("+Inf"), json!(2)),
+                    count(json!(3)),
+                    sum(json!(1)),
+                ],
+                unfolded(Unfolded::Unsummed),
+            ),
+            (
+                vec![
+                    bucket(Some("+Inf"), json!(1.5)),
+                    count(json!(1)),
+                    sum(json!(1)),
+                ],
+                unfolded(Unfolded::Fractional),
+            ),
+            (
+                vec![
+                    bucket(Some("+Inf"), json!(1)),
+                    count(json!(1.5)),
+                    sum(json!(1)),
+                ],
+                unfolded(Unfolded::Fractional),
+            ),
+            (
+                vec![bucket(Some("+Inf"), json!(1)), sum(json!(1))],
+                unfolded(Unfolded::Unmatched),
+            ),
+            (
+                vec![bucket(Some("+Inf"), json!(1)), count(json!(1))],
+                unfolded(Unfolded::Unmatched),
+            ),
+            (
+                vec![
+                    bucket(Some("-1"), json!(0)),
+                    bucket(Some("+Inf"), json!(0)),
+                    count(json!(0)),
+                    sum(json!(0)),
+                ],
+                unfolded(Unfolded::Bounds(histogram::Problem::Negative { at: 0 })),
+            ),
+            (
+                vec![
+                    bucket(Some("+Inf"), json!(0)),
+                    count(json!(0)),
+                    sum(json!(0)),
+                ],
+                unfolded(Unfolded::Bounds(histogram::Problem::Boundless)),
+            ),
+            (many, unfolded(Unfolded::Bounds(histogram::Problem::Many))),
+            (
+                vec![
+                    bucket(Some("+Inf"), json!(1)),
+                    bucket(Some("+Inf"), json!(1)),
+                ],
+                Problem::Twice("de.ts13.atomos.Example.H.Bucket".to_owned()),
+            ),
+            (
+                vec![bucket(Some("+Inf"), json!(-1))],
+                Problem::Negative("de.ts13.atomos.Example.H.Bucket".to_owned()),
+            ),
+            (
+                vec![bucket(Some("+Inf"), json!("1"))],
+                Problem::Value("de.ts13.atomos.Example.H.Bucket".to_owned()),
+            ),
+            (
+                vec![object(
+                    json!({"name": format!("{interface}.H.Count"), "fields": {"le": "1"}, "value": 1}),
+                )],
+                Problem::Name {
+                    name: "le".to_owned(),
+                    why: name::Error::Reserved("le"),
+                },
+            ),
+        ] {
+            assert_eq!(
+                read(interface, &described, &listed),
+                Err(refused.clone()),
+                "{refused}"
+            );
+            assert_ne!(atomos_error::said(&refused), "");
+        }
+    }
+
     /// One call's replies: each continued but the last; none -- the
     /// provider's `NoSuchMetric` -- an empty answer; another error, a reply
     /// past the last, and one past the bound refused.
@@ -887,6 +1660,7 @@ mod tests {
 
         use super::{described, listed, read};
         use crate::family::{Family, LabelSet, Number, Points, Subject, Total};
+        use crate::histogram::{BUCKET, Bounds, COUNT, Distribution, SUM};
         use crate::name::{LabelName, MetricName, RESERVED};
 
         const INTERFACE: &str = "de.ts13.atomos.Example";
@@ -1003,8 +1777,38 @@ mod tests {
                 })
         }
 
+        /// A subject's reading of a histogram: bounds whole or fractional,
+        /// counts that add up to no more than an `i64` counts.
+        fn distribution() -> impl Strategy<Value = Distribution> {
+            proptest::collection::vec(
+                prop_oneof![
+                    (0_u32..100).prop_map(f64::from),
+                    atomos_testkit::floats::within(0.0..1e12_f64)
+                ],
+                1..6,
+            )
+            .prop_filter_map("bounds", |mut bounds| {
+                bounds.sort_by(f64::total_cmp);
+                bounds.dedup();
+                Bounds::new(bounds).ok()
+            })
+            .prop_flat_map(|bounds| {
+                let buckets = bounds.buckets();
+                (
+                    Just(bounds),
+                    proptest::collection::vec(0..=u64::MAX >> 4, buckets),
+                    number(),
+                )
+            })
+            .prop_filter_map("a reading", |(bounds, counts, sum)| {
+                Distribution::new(&bounds, &counts, Total::new(sum)?).ok()
+            })
+        }
+
         fn family() -> impl Strategy<Value = Family> {
             let points = prop_oneof![
+                proptest::collection::btree_map(subject(), distribution(), 0..3)
+                    .prop_map(Points::Histogram),
                 proptest::collection::btree_map(subject(), number(), 0..4).prop_map(|values| {
                     Points::Counter(
                         values
@@ -1023,6 +1827,12 @@ mod tests {
                 points,
             )
                 .prop_filter_map("a name", |(member, description, points)| {
+                    // The members a histogram's families end in name no
+                    // other family.
+                    let last = member.rsplit('.').next().unwrap_or_default();
+                    if [BUCKET, COUNT, SUM].contains(&last) {
+                        return None;
+                    }
                     let name =
                         MetricName::read(INTERFACE, &format!("{INTERFACE}.{member}")).ok()?;
                     Some(Family::of(name, description, points))
