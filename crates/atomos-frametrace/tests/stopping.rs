@@ -18,7 +18,7 @@
 //! is the same each time.
 
 use atomos_frametrace::latency;
-use atomos_statistics::{BudgetSequence, Standing};
+use atomos_statistics::{BudgetSequence, Level, Sample, Standing};
 
 /// How a claim is judged: its budget, the samples it reads its sequence
 /// after, its most, and the two fixed counts the former rule took.
@@ -185,7 +185,6 @@ fn scenario(values: &[i64], shift_ns: i64, within: bool, rule: &Rule, draws: &mu
             }
         }
     }
-    tally.taken.sort_unstable();
     tally
 }
 
@@ -216,14 +215,19 @@ fn table(
     for (label, shift) in scenarios {
         let within = p95 + shift <= rule.budget_ns;
         let tally = scenario(values, shift, within, rule, draws);
-        let at = |share: usize| tally.taken[(tally.taken.len() * share).div_ceil(100) - 1];
+        let taken: Vec<i64> = tally
+            .taken
+            .iter()
+            .map(|&taken| i64::try_from(taken).expect("a count of samples"))
+            .collect();
+        let taken = Sample::of_integers(&taken).expect("runs");
         let [first, second] = tally.fixed;
         rows.push(format!(
             "{name}\t{label} ({} us)\t{}, {}, {}\t{}\t{}\t{}\t{}, {}, {}\t{}, {}, {}",
             (p95 + shift - rule.budget_ns) / 1_000,
-            at(50),
-            at(90),
-            at(100),
+            taken.median(),
+            taken.quantile(Level::percent::<90>()),
+            taken.most(),
             tally.right,
             tally.wrong,
             tally.undecided,

@@ -19,6 +19,7 @@ use atomos_image_viewer_model::edit::{Band, Circle, Crop, Edit};
 use atomos_image_viewer_model::picture::Rectangle;
 use atomos_image_viewer_model::pipeline::{Renderer, Source};
 use atomos_metadata::{Orientation, Record};
+use atomos_statistics::Sample;
 
 use common::photo::{PUPILS, photo};
 
@@ -30,15 +31,27 @@ const STRIPE: u32 = 256;
 
 /// The median time of `RUNS` runs of `body`.
 fn median(mut body: impl FnMut()) -> Duration {
-    let mut times: Vec<Duration> = (0..RUNS)
+    let times: Vec<Duration> = (0..RUNS)
         .map(|_| {
             let start = Instant::now();
             body();
             start.elapsed()
         })
         .collect();
-    times.sort_unstable();
-    times[RUNS / 2]
+    median_of(&times)
+}
+
+/// The median of `times`, by the one definition of a median
+/// ([`Sample::median`]), to the nanosecond.
+fn median_of(times: &[Duration]) -> Duration {
+    let nanoseconds: Vec<i64> = times
+        .iter()
+        .map(|time| i64::try_from(time.as_nanos()).expect("nanoseconds within i64"))
+        .collect();
+    let median = Sample::of_integers(&nanoseconds)
+        .expect("a time or more")
+        .median_rounded();
+    Duration::from_nanos(u64::try_from(median).expect("a time no less than nought"))
 }
 
 /// The processor time the calling thread has run, from the scheduler's
@@ -298,7 +311,8 @@ fn parts<'a>(frame: &'a mut [u8], stripes: &[Rectangle]) -> Vec<&'a mut [u8]> {
 /// its part of one frame's memory, as the program runs a drag. Each
 /// thread renders the same number of frames in each of [`BATCHES`]
 /// batches of at least [`BATCH`]; a batch's time is the mean frame's, the
-/// processor time the busiest thread's. The median batch is returned.
+/// processor time the busiest thread's. The median of the batches'
+/// processor times is returned, and the median of their wall times.
 fn drag(
     source: &Source,
     edit: &Edit,
@@ -333,7 +347,7 @@ fn drag(
     let frames = u32::try_from(BATCH.as_nanos() / started.elapsed().as_nanos().max(1))
         .expect("a count")
         .max(1);
-    let mut batches: Vec<(Duration, Duration)> = (0..BATCHES)
+    let (processor, wall): (Vec<Duration>, Vec<Duration>) = (0..BATCHES)
         .map(|_| {
             let wall = Instant::now();
             let processor = std::thread::scope(|scope| {
@@ -361,9 +375,8 @@ fn drag(
             });
             (processor / frames, wall.elapsed() / frames)
         })
-        .collect();
-    batches.sort_unstable();
-    batches[BATCHES / 2]
+        .unzip();
+    (median_of(&processor), median_of(&wall))
 }
 
 #[test]

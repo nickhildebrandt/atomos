@@ -14,7 +14,7 @@
 //! Every draw is seeded, so the table is the same each time.
 
 use atomos_ci::bench::{CONFIDENCE, scenario};
-use atomos_statistics::{BudgetSequence, Level, Standing, Verdict, compared};
+use atomos_statistics::{BudgetSequence, Level, Sample, Standing, Verdict, compared};
 
 /// A scenario's rounds: its processor time a round, before and candidate.
 struct Rounds {
@@ -155,16 +155,17 @@ fn the_rounds_the_bench_needs_by_each_rule_measured_on_its_baseline() {
             .collect();
         let (verdict, at) = sequential(&differences, 0.03);
         pairs.push(if verdict == Verdict::Slower {
-            at.unwrap_or(0)
+            i64::try_from(at.unwrap_or(0)).expect("a count of pairs")
         } else {
             99
         });
     }
-    pairs.sort_unstable();
+    let pairs = Sample::of_integers(&pairs).expect("runs");
     println!(
         "10 % slower, 5 % spread: six rounds a version find it in {fixed_found} of 400; \
          the sequential rule needs {} pairs at the median, {} at the 90th percentile \
          (99: not within 50)",
-        pairs[200], pairs[360]
+        pairs.median(),
+        pairs.quantile(Level::percent::<90>())
     );
 }

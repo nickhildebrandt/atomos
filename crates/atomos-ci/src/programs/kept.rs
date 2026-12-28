@@ -18,6 +18,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_statistics::Sample;
 use atomos_syscall_process::locked::{self, Locked};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
@@ -142,21 +143,16 @@ pub struct Measured {
 }
 
 impl Measured {
-    /// The median of its last [`MEDIAN_OF`] passing times: its place in the
-    /// order, the slowest first; none where it never passed.
+    /// The median of its last [`MEDIAN_OF`] passing times, the one median
+    /// ([`Sample::median`]): its place in the order, the slowest first;
+    /// none where it never passed.
     #[must_use]
     pub fn median(&self) -> Option<f64> {
-        let mut last: Vec<f64> = self.passed[self.passed.len().saturating_sub(MEDIAN_OF)..]
+        let last: Vec<f64> = self.passed[self.passed.len().saturating_sub(MEDIAN_OF)..]
             .iter()
             .map(|(seconds, _)| *seconds)
             .collect();
-        last.sort_by(f64::total_cmp);
-        let middle = last.len() / 2;
-        match last.len() {
-            0 => None,
-            length if length % 2 == 1 => Some(last[middle]),
-            _ => Some(f64::midpoint(last[middle - 1], last[middle])),
-        }
+        Sample::new(&last).ok().map(|sample| sample.median())
     }
 
     /// The most cores one of its last [`MEDIAN_OF`] passing runs kept busy,

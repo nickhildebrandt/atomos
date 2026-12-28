@@ -37,6 +37,9 @@ atomos-version = { workspace = true }
 [dev-dependencies]
 # A probe's failure said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one definition of a quantile a question's measured times are said
+# in (decision 0343).
+atomos-statistics = { workspace = true }
 # The error numbers a refused call answers.
 atomos-syscall-process = { workspace = true }
 # The tests' harness, with libtest's options read by the one reader of

@@ -32,12 +32,19 @@
 //! so to the tests it runs by [`RESERVED_MACHINE`]. Every absolute
 //! budget is judged this way, through [`Absolute`], and is a row of
 //! `ci/absolute-budgets.tsv`, which that stage runs.
+//!
+//! Its runs are a fixed set judged once by their point: its verdict says
+//! whether the median's or the percentile's confidence sequence over them
+//! decided that point, or that it is "undecided, judged by its point" --
+//! as the least always is, which no quantile's sequence decides (§5d rule
+//! 45, decision 0343 as amended 2026-12-28).
 
 pub mod held;
 
 use std::fmt;
 use std::time::Duration;
 
+use atomos_statistics::{BudgetSequence, DECIDED, JUDGED_BY_ITS_POINT, Level, Sample};
 use atomos_test_harness::{Failed, Trial};
 
 use self::held::{Count, Counts, Held, Measure};
@@ -83,25 +90,67 @@ pub enum Statistic {
     /// The least of the runs: the work's own cost, which whatever else the
     /// machine does only adds to.
     Least,
-    /// The given percentile, the run at that share of the runs in order,
-    /// from the least: a requirement's tail. A share of 1 to 100.
+    /// The given percentile, a requirement's tail, by the one definition
+    /// of a quantile (`atomos_statistics::Sample::quantile`, Hyndman and
+    /// Fan's eighth), to the nearest nanosecond. A share of 1 to 99.
     Percentile(usize),
 }
 
 impl Statistic {
     /// The statistic of `values`: none where there are none, or where it
-    /// is a percentile outside 1 to 100.
+    /// is a percentile outside 1 to 99.
     #[must_use]
     pub fn of(self, values: &[u64]) -> Option<u64> {
-        let mut sorted = values.to_vec();
-        sorted.sort_unstable();
+        let sample = Sample::of_integers(&integers(values)).ok()?;
+        let value = match self {
+            Self::Least => sample.least_rounded(),
+            Self::Percentile(_) => sample.quantile_rounded(self.level()?),
+        };
+        u64::try_from(value).ok()
+    }
+
+    /// Whether the confidence sequence of `values` at this statistic
+    /// decided its point against `limit`, at 99 %
+    /// ([`BudgetSequence::of_integer_set`]): never for the least, which no
+    /// quantile's sequence decides.
+    #[must_use]
+    pub fn decides(self, values: &[u64], limit: u64) -> bool {
+        self.level().is_some_and(|level| {
+            let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+            BudgetSequence::of_integer_set(level, limit, &integers(values)).decides_its_point()
+        })
+    }
+
+    /// The quantile's level: a percentile's of 1 to 99; none of the least
+    /// or of any other share.
+    fn level(self) -> Option<Level> {
         match self {
-            Self::Least => sorted.first().copied(),
-            Self::Percentile(share @ 1..=100) => {
-                sorted.get((sorted.len() * share / 100).max(1) - 1).copied()
+            Self::Least => None,
+            Self::Percentile(share) => {
+                let share = u8::try_from(share)
+                    .ok()
+                    .filter(|share| (1..=99).contains(share))?;
+                Level::new(f64::from(share) / 100.0).ok()
             }
-            Self::Percentile(_) => None,
         }
+    }
+}
+
+/// `values` as whole numbers of `i64`, one past its range at its end.
+fn integers(values: &[u64]) -> Vec<i64> {
+    values
+        .iter()
+        .map(|value| i64::try_from(*value).unwrap_or(i64::MAX))
+        .collect()
+}
+
+/// What a verdict says of how its point was judged: [`DECIDED`] or
+/// [`JUDGED_BY_ITS_POINT`].
+const fn how(decided: bool) -> &'static str {
+    if decided {
+        DECIDED
+    } else {
+        JUDGED_BY_ITS_POINT
     }
 }
 
@@ -138,7 +187,8 @@ pub enum Broken {
     /// The statistic of enough runs alone is over the limit.
     #[error(
         "{what} took {value} ns of processor time at {statistic} of {alone} runs alone on their \
-         core, over the budget of {limit} ns; the runs: {runs}"
+         core, over the budget of {limit} ns, {how}; the runs: {runs}",
+        how = how(*.decided)
     )]
     Over {
         /// What was measured.
@@ -151,6 +201,9 @@ pub enum Broken {
         alone: usize,
         /// The limit, in nanoseconds.
         limit: u64,
+        /// Whether the statistic's confidence sequence decided it
+        /// ([`Statistic::decides`]).
+        decided: bool,
         /// The runs, said one by one.
         runs: String,
     },
@@ -170,7 +223,7 @@ pub enum Broken {
         runs: String,
     },
     /// The statistic is none of the runs: there are none, or it is a
-    /// percentile outside 1 to 100.
+    /// percentile outside 1 to 99.
     #[error("{what}: {statistic} is no statistic of {of} runs")]
     NoStatistic {
         /// What was measured.
@@ -215,6 +268,10 @@ pub struct Judged {
     /// The statistic, of the runs it was judged on, or of every run where
     /// it was not judged.
     pub value: u64,
+    /// Whether the statistic's confidence sequence over those runs decided
+    /// it ([`Statistic::decides`]); where not, the verdict is said
+    /// "undecided, judged by its point".
+    pub decided: bool,
 }
 
 impl fmt::Display for Judged {
@@ -227,16 +284,18 @@ impl fmt::Display for Judged {
         } = self.budget;
         let limit = self.budget.nanoseconds();
         let (alone, of, value) = (self.alone, self.of, self.value);
+        let how = how(self.decided);
         match self.on {
             On::Alone => write!(
                 formatter,
                 "absolute budget judged on {alone} of {of} runs, those alone on their core: \
-                 {what} took {value} ns at {statistic}, within {limit} ns"
+                 {what} took {value} ns at {statistic}, within {limit} ns, {how}"
             ),
             On::Every => write!(
                 formatter,
                 "absolute budget judged on every one of {of} runs, {alone} alone on their core, \
-                 fewer than {}: {what} took {value} ns at {statistic}, within {limit} ns even so",
+                 fewer than {}: {what} took {value} ns at {statistic}, within {limit} ns even so, \
+                 {how}",
                 count.alone
             ),
             On::Elsewhere => write!(
@@ -338,12 +397,13 @@ impl Absolute {
             ..
         } = *self;
         let limit = self.nanoseconds();
-        let judged = |on, value| Judged {
+        let judged = |on, value, decided| Judged {
             budget: *self,
             on,
             alone: alone.len(),
             of: runs.len(),
             value,
+            decided,
         };
         let none = |of: usize| Broken::NoStatistic {
             what,
@@ -352,9 +412,10 @@ impl Absolute {
         };
         if alone.len() >= count.alone {
             let value = statistic.of(&alone).ok_or_else(|| none(alone.len()))?;
+            let decided = statistic.decides(&alone, limit);
             if value > limit {
                 if !reserved {
-                    return Ok(judged(On::Elsewhere, value));
+                    return Ok(judged(On::Elsewhere, value, decided));
                 }
                 return Err(Broken::Over {
                     what,
@@ -362,10 +423,11 @@ impl Absolute {
                     statistic,
                     alone: alone.len(),
                     limit,
+                    decided,
                     runs: said(),
                 });
             }
-            return Ok(judged(On::Alone, value));
+            return Ok(judged(On::Alone, value, decided));
         }
         if reserved {
             return Err(Broken::TooFew {
@@ -383,6 +445,7 @@ impl Absolute {
                 On::Elsewhere
             },
             value,
+            statistic.decides(&every, limit),
         ))
     }
 }
@@ -428,17 +491,21 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-6086. Technique: boundary. Oracle: specification --
-    /// the least, and a percentile as the run at its share in order.
+    /// the least, and a percentile by Hyndman and Fan's eighth definition
+    /// worked by hand: of forty values the 95th lies at the rank
+    /// `(40 + 1/3) 0.95 + 1/3` = 38.65, 38.65 of the values 1 to 40, said
+    /// 39; the 50th at 20.5, said 21, a half away from nought.
     #[test]
-    fn the_statistics_are_the_least_and_the_run_at_a_share() {
+    fn the_statistics_are_the_least_and_the_quantile_at_a_share() {
         let values: Vec<u64> = (1..=40).rev().collect();
         assert_eq!(Statistic::Least.of(&values), Some(1));
-        assert_eq!(Statistic::Percentile(95).of(&values), Some(38));
-        assert_eq!(Statistic::Percentile(50).of(&values), Some(20));
+        assert_eq!(Statistic::Percentile(95).of(&values), Some(39));
+        assert_eq!(Statistic::Percentile(50).of(&values), Some(21));
         assert_eq!(Statistic::Percentile(1).of(&[7]), Some(7));
         assert_eq!(Statistic::Least.of(&[]), None);
         assert_eq!(Statistic::Percentile(95).of(&[]), None);
-        assert_eq!(Statistic::Percentile(100).of(&values), Some(40));
+        assert_eq!(Statistic::Percentile(99).of(&values), Some(40));
+        assert_eq!(Statistic::Percentile(100).of(&values), None);
         assert_eq!(Statistic::Percentile(101).of(&values), None);
         assert_eq!(Statistic::Percentile(0).of(&values), None);
         assert_eq!(Statistic::Least.to_string(), "the least");
@@ -508,7 +575,7 @@ mod tests {
         assert_eq!(
             judged.to_string(),
             "absolute budget judged on 9 of 27 runs, those alone on their core: the work took \
-             100 ns at the least, within 100 ns"
+             100 ns at the least, within 100 ns, undecided, judged by its point"
         );
         assert_eq!(BUDGET.judged_where(&runs, true), Ok(judged));
         // Nine alone over the limit fail it on the reserved machine; on a
@@ -519,7 +586,8 @@ mod tests {
         assert!(
             why.starts_with(
                 "the work took 101 ns of processor time at the least of 9 runs alone on their \
-                 core, over the budget of 100 ns; the runs: [101 ns alone"
+                 core, over the budget of 100 ns, undecided, judged by its point; the runs: [101 \
+                 ns alone"
             ),
             "{why}"
         );
@@ -557,7 +625,8 @@ mod tests {
         assert_eq!(
             every.to_string(),
             "absolute budget judged on every one of 27 runs, 8 alone on their core, fewer than 9: \
-             the work took 90 ns at the least, within 100 ns even so"
+             the work took 90 ns at the least, within 100 ns even so, undecided, judged by its \
+             point"
         );
         // On a machine reserved for the budgets, too few alone fail it,
         // whatever every run says.
@@ -588,9 +657,10 @@ mod tests {
 
     /// Verifies: REQ-CI-6086. Technique: boundary (the 95th percentile of
     /// forty runs alone at the limit, and one nanosecond past it). Oracle:
-    /// specification -- a requirement's tail, the run at its share.
+    /// specification -- a requirement's tail, Hyndman and Fan's eighth
+    /// quantile: of forty runs, 0.65 of the way from the 38th to the 39th.
     #[test]
-    fn a_percentile_budget_is_held_at_the_run_at_its_share() {
+    fn a_percentile_budget_is_held_at_the_quantile_at_its_share() {
         let budget = Absolute {
             test: "the_start_keeps_its_budget",
             what: "the start",
@@ -604,18 +674,75 @@ mod tests {
         let mut runs: Vec<Held<u64>> = (0..37).map(|_| run(150_000, true)).collect();
         runs.extend([
             run(3_000_000, true),
-            run(9_000_000, true),
+            run(3_000_000, true),
             run(9_000_000, true),
         ]);
         assert_eq!(
             budget.judged_where(&runs, true).map(|judged| judged.value),
             Ok(3_000_000)
         );
-        runs[37].value = 3_000_001;
+        // 0.65 of a nanosecond more, said to the nearest: one over.
+        runs[38].value = 3_000_001;
         assert!(budget.judged_where(&runs, true).is_err());
         assert_eq!(
             budget.judged_where(&runs, false).map(|judged| judged.on),
             Ok(On::Elsewhere)
         );
+    }
+
+    /// Verifies: REQ-CI-6086, REQ-CI-619. Technique: partition (a median
+    /// its runs' sequence decides, within and over; a 95th percentile of
+    /// forty it cannot; the least, which none can). Oracle: specification
+    /// -- the coordinator's ruling of 2026-12-28 (decision 0343 as
+    /// amended): a fixed set says whether the sequence decided its point,
+    /// and is never called a pass without "undecided, judged by its point"
+    /// where it did not; ten runs on one side decide a median at 99 %, as
+    /// worked by hand at `atomos_statistics::FEWEST_RUNS`.
+    #[test]
+    fn a_verdict_says_whether_the_sequence_of_its_runs_decided_it() {
+        let median = Absolute {
+            statistic: Statistic::Percentile(50),
+            count: Count {
+                alone: 10,
+                most: 30,
+            },
+            ..BUDGET
+        };
+        let ten = vec![run(90, true); 10];
+        let judged = median.judged_where(&ten, true).expect("within");
+        assert!(judged.decided);
+        assert_eq!(
+            judged.to_string(),
+            "absolute budget judged on 10 of 10 runs, those alone on their core: the work took 90 \
+             ns at the 50th percentile, within 100 ns, decided by its 99 % confidence sequence"
+        );
+        let over = vec![run(120, true); 10];
+        let why = said(&median.judged_where(&over, true).expect_err("over"));
+        assert!(
+            why.contains("over the budget of 100 ns, decided by its 99 % confidence sequence;"),
+            "{why}"
+        );
+        // Nine are one too few to decide: the same verdict, said undecided.
+        let nine = Absolute {
+            count: Count { alone: 9, most: 27 },
+            ..median
+        };
+        let judged = nine.judged_where(&ten[..9], true).expect("within");
+        assert!(!judged.decided);
+        assert!(
+            judged
+                .to_string()
+                .ends_with("within 100 ns, undecided, judged by its point"),
+            "{judged}"
+        );
+        // Every run, too few alone, decided all the same where they decide.
+        let mut every = vec![run(90, false); 10];
+        every.push(run(90, true));
+        let judged = median.judged_where(&every, false).expect("within");
+        assert_eq!((judged.on, judged.decided), (On::Every, true));
+        assert!(Statistic::Percentile(95).decides(&[90; 160], 100));
+        assert!(!Statistic::Percentile(95).decides(&[90; 40], 100));
+        assert!(!Statistic::Least.decides(&[90; 160], 100));
+        assert!(!Statistic::Percentile(100).decides(&[90; 160], 100));
     }
 }

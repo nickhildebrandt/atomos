@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls::nonblocking::{Acceptor, Session, Step};
 use atomos_cryptography::tls::{Client, Uninterrupted};
 use atomos_reactor::{Config, Handler, Io, Phase, Reactor, Service, Verdict};
+use atomos_statistics::Sample;
 use atomos_syscall::event::epoll::{self, Event, EventFlags, Events};
 use atomos_syscall::net::{self, Waiting, sockopt};
 use atomos_syscall::time::Timespec;
@@ -343,10 +344,16 @@ fn round(served: &dyn Served, root: &str) -> (f64, f64, f64) {
     )
 }
 
-/// The median of `figures`, by requests a processor second.
-fn median(mut figures: Vec<(f64, f64, f64)>) -> (f64, f64, f64) {
-    figures.sort_by(|one, other| one.2.total_cmp(&other.2));
-    figures[figures.len() / 2]
+/// The median of each of `figures`' three, by the one definition of a
+/// median ([`Sample::median`]): of an odd count of rounds, the processor
+/// time a hundred thousand requests and the requests a processor second
+/// are the same round's.
+fn median(figures: &[(f64, f64, f64)]) -> (f64, f64, f64) {
+    let of = |figure: fn(&(f64, f64, f64)) -> f64| {
+        let values: Vec<f64> = figures.iter().map(figure).collect();
+        Sample::new(&values).expect("rounds, each finite").median()
+    };
+    (of(|one| one.0), of(|one| one.1), of(|one| one.2))
 }
 
 #[test]
@@ -370,7 +377,7 @@ fn case_a_the_reactor_serves_within_three_percent_of_a_bare_epoll_loop() {
     }
     println!("| variant | requests/s | CPU s / 100k | requests / CPU s |");
     println!("| --- | --- | --- | --- |");
-    let [bare, reactor] = figures.map(median);
+    let [bare, reactor] = figures.each_ref().map(|kept| median(kept));
     for ((name, _), (rate, spent, per)) in variants.iter().zip([bare, reactor]) {
         println!("| {name} | {rate:.0} | {spent:.4} | {per:.0} |");
     }

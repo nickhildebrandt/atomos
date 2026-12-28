@@ -32,6 +32,7 @@ use atomos_dhcp::message::{self, CLIENT_PORT, HardwareAddress, Kind, Message, SE
 use atomos_dhcp::option;
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
 use atomos_publicsuffix::SuffixList;
+use atomos_statistics::Sample;
 use atomos_syscall::net::{self, AddressFamily, SocketType, eth, sockopt};
 use atomos_syscall_process::thread::UnshareFlags;
 use atomos_testkit::timeout::Timeout;
@@ -785,19 +786,23 @@ fn time_to_an_address() {
         assert!(done.success(), "busybox's client found no lease");
         busybox.push(started.elapsed());
     }
-    for (what, mut times) in [
+    for (what, times) in [
         ("atomos-dhcp, discovered", discovered),
         ("atomos-dhcp, from its discovery sent", exchanged),
         ("atomos-dhcp, INIT-REBOOT", rebooted),
         ("busybox udhcpc, discovered and released", busybox),
     ] {
-        times.sort_unstable();
+        let milliseconds: Vec<f64> = times
+            .iter()
+            .map(|time| time.as_secs_f64() * 1_000.0)
+            .collect();
+        let sample = Sample::new(&milliseconds).expect("acquisitions");
         println!(
             "{what}: median {:.1} ms, fastest {:.1} ms, slowest {:.1} ms over {}",
-            times[times.len() / 2].as_secs_f64() * 1_000.0,
-            times[0].as_secs_f64() * 1_000.0,
-            times[times.len() - 1].as_secs_f64() * 1_000.0,
-            times.len()
+            sample.median(),
+            sample.least(),
+            sample.most(),
+            sample.count()
         );
     }
     server.kill().expect("Kea stopped, its namespace with it");

@@ -108,6 +108,21 @@ amendment sets each app's figure beside QEMU's with both conditions named.
   pass. Of up to 31
   looks, the chance that one decides wrongly is above one look's 1 in 200 a
   side and below the looks' sum, 9 % a side.
+  **Amended 2026-12-28** (block onesequentialrule, decision 0343's
+  amendment, measurement 0482): the sign test is gone, and every run
+  held to a bound is judged by one rule. A series is judged by its
+  median's 99 % confidence sequence
+  (`atomos_statistics::BudgetSequence::median_of_runs`), after each start
+  from the first: within the first time the sequence lies wholly at the
+  budget or below it, beyond the first time it lies wholly above it, each
+  wrongly in at most half a per cent of series however many starts are
+  looked at (the sign test's looks erred in 1.5 % a side at the bound,
+  worked exactly). Ten starts on one side are the fewest that decide,
+  fifteen at the latest with one on the other side; a series still
+  undecided at the most starts (forty-five, or `--samples`, which may
+  lower it no further than ten) is judged by its median, Hyndman and
+  Fan's, and said "undecided at the most starts, judged by its median".
+  The record's line says the median and the sequence's bounds.
 - **The guard:** the kernel's pressure stall information for memory
   (`/proc/pressure/memory`, its `some` total) is read before each start
   and after its reading; a start during which any task stalled on memory
@@ -129,9 +144,11 @@ amendment sets each app's figure beside QEMU's with both conditions named.
 
 rule 45's procedure decides how many starts a series takes: fifteen where
 its spread lies clear of the bound, more up to forty-five where it does
-not. The first run therefore is the dimensioning run: its record says each
-series' starts and every start's figure, so that the spread of each app
-on the GPU is read from it, and the amendment of this record sets:
+not (**amended 2026-12-28**: ten where every start lies on one side,
+measurement 0482). The first run therefore is the dimensioning run: its
+record says each series' starts and every start's figure, so that the
+spread of each app on the GPU is read from it, and the amendment of this
+record sets:
 
 - each app's regression budget: its largest decided figure over cold and
   warm plus a tenth, rounded up to the next 5 MiB, as `memory-budgets.tsv`
@@ -155,8 +172,8 @@ on the GPU is read from it, and the amendment of this record sets:
    `cargo xtask hardware run --machine root@<host> --program
    <atomos-hardware-harness> app-memory`; the controller bounds the run by
    its longest, 600 s and 30 s a start of forty-five in each of twenty
-   series (7 h 40 min), where fifteen starts a series of about 10 s each
-   take under an hour. The trend keeps
+   series (7 h 40 min), where ten to fifteen starts a series of about
+   10 s each take under an hour. The trend keeps
    both records with the image, the boot and the renderer
    (`$XDG_STATE_HOME/atomos/hardware/<host>/trend.jsonl`).
 4. The record's evidence holds each series' verdict and every start's

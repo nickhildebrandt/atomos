@@ -74,6 +74,7 @@ use std::time::{Duration, Instant};
 use atomos_config::expectations::reading::TESTD;
 use atomos_config::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
 use atomos_json::{Value, json};
+use atomos_statistics::{Level, Sample};
 use atomos_testkit::run::ended;
 use atomos_testkit::timeout::Timeout;
 
@@ -530,12 +531,20 @@ fn the_ten() -> BTreeSet<(String, bool)> {
     (1..=COUNT).map(|index| (id(index), true)).collect()
 }
 
-/// The `share`th of `samples`, sorted, by the nearest rank.
-fn percentile(samples: &[u64], share: usize) -> u64 {
-    let mut sorted = samples.to_vec();
-    sorted.sort_unstable();
-    let rank = (share * sorted.len()).div_ceil(100).max(1);
-    sorted[rank - 1]
+/// The median, the 95th percentile and the most of `samples`, in their
+/// unit, each by the one definition of a quantile ([`Sample::quantile`],
+/// Hyndman and Fan's eighth).
+fn median_tail_and_most(samples: &[u64]) -> (f64, f64, f64) {
+    let samples: Vec<i64> = samples
+        .iter()
+        .map(|&sample| i64::try_from(sample).expect("a sample within i64"))
+        .collect();
+    let sample = Sample::of_integers(&samples).expect("a sample or more");
+    (
+        sample.median(),
+        sample.quantile(Level::percent::<95>()),
+        sample.most(),
+    )
 }
 
 /// SC-2: [`SAMPLES`] listings, a second apart, each holding the ten, and
@@ -573,13 +582,13 @@ pub(crate) fn ten_scanners_are_listed(desktop: &Desktop, network: &Network) {
         );
     }
     legacy_queries_answered_by_each_scanner(network, mark);
-    let warm = &took[1..];
+    let (median, p95, most) = median_tail_and_most(&took[1..]);
     println!(
         "{MEASURED} listed first={:.6}s warm_p50={:.6}s warm_p95={:.6}s warm_max={:.6}s",
         seconds(took[0]),
-        seconds(percentile(warm, 50)),
-        seconds(percentile(warm, 95)),
-        seconds(percentile(warm, 100)),
+        median / 1e6,
+        p95 / 1e6,
+        most / 1e6,
     );
 }
 
@@ -1181,19 +1190,28 @@ fn a_process_s_listeners_are_told_by_its_own_descriptors() {
     );
 }
 
-// Requirement: the listings' 95th percentile the acceptance says (SC-2)
-// is the sample at its nearest rank. Technique: boundary -- the 1st, the
-// 50th, the 95th and the 100th of five samples, and one sample alone.
-// Oracle: specification, the nearest-rank method's ceiling of p/100 of the
-// count.
+// Requirement: the listings' median and 95th percentile the acceptance
+// says (SC-2) are Hyndman and Fan's eighth definition's, and their most
+// the most. Technique: boundary -- the nineteen warm listings, five
+// samples, an even count, one sample alone. Oracle: specification, worked
+// by hand: of n samples in order, the p quantile lies at the position
+// (n + 1/3) p + 1/3, between the samples either side, and is the most
+// beyond the nth. Of 1 to 19, the median at 9.667 + 0.333 = 10, the 10th,
+// 10; the 95th percentile at 18.367 + 0.333 = 18.7, seven tenths of the
+// way from the 18th to the 19th, 18.7. Of five, the median at 3, the
+// third, 3; the 95th percentile at 5.4, beyond the fifth, the most, 5. Of
+// four, the median at 2.5, the mean of the second and the third, 3 (the
+// nearest rank read the second, 2). One sample is each of them.
 #[test]
-fn a_percentile_is_the_sample_at_its_nearest_rank() {
-    let samples = [5, 1, 4, 2, 3];
-    assert_eq!(percentile(&samples, 50), 3);
-    assert_eq!(percentile(&samples, 95), 5);
-    assert_eq!(percentile(&samples, 100), 5);
-    assert_eq!(percentile(&samples, 1), 1);
-    assert_eq!(percentile(&[7], 95), 7);
+fn a_percentile_is_hyndman_and_fan_s_eighth() {
+    let warm: Vec<u64> = (1..=19).collect();
+    let (median, p95, most) = median_tail_and_most(&warm);
+    assert_eq!(median, 10.0);
+    assert!((p95 - 18.7).abs() < 1e-9, "{p95}");
+    assert_eq!(most, 19.0);
+    assert_eq!(median_tail_and_most(&[5, 1, 4, 2, 3]), (3.0, 5.0, 5.0));
+    assert_eq!(median_tail_and_most(&[5, 1, 4, 2]).0, 3.0);
+    assert_eq!(median_tail_and_most(&[7]), (7.0, 7.0, 7.0));
 }
 
 // Requirement: the acceptance counts as a listing's answers those the

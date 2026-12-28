@@ -12,6 +12,7 @@ use atomos_calculator_model::editor::{CursorGravity, Editor, NumberMode};
 use atomos_calculator_model::equation::{Effect, Settings};
 use atomos_calculator_model::number::{MAXIMUM_PRECISION, Number};
 use atomos_calculator_model::serialiser::{Format, Serialiser};
+use atomos_statistics::Sample;
 use proptest::prelude::*;
 
 /// An empty display in the C locale's way of writing numbers: `.` and
@@ -1309,10 +1310,11 @@ const LENGTHS: [usize; 5] = [1_000, 10_000, 30_000, 65_535, 100_000];
 /// Runs of each, the fastest and the median said.
 const RUNS: usize = 5;
 
-/// The fastest and the median of runs.
-fn summary(mut runs: Vec<Duration>) -> (Duration, Duration) {
-    runs.sort_unstable();
-    (runs[0], runs[runs.len() / 2])
+/// The fastest and the median of runs, in milliseconds.
+fn summary(runs: &[Duration]) -> (f64, f64) {
+    let milliseconds: Vec<f64> = runs.iter().map(|run| run.as_secs_f64() * 1e3).collect();
+    let sample = Sample::new(&milliseconds).expect("runs");
+    (sample.least(), sample.median())
 }
 
 /// What a paste of a long number, and a digit typed after it, cost on
@@ -1340,14 +1342,10 @@ fn a_long_paste_and_a_digit_typed_after_it() {
             typings.push(started.elapsed());
             shown = editor.display().chars().count();
         }
-        let (paste_fastest, paste_median) = summary(pastes);
-        let (digit_fastest, digit_median) = summary(typings);
+        let (paste_fastest, paste_median) = summary(&pastes);
+        let (digit_fastest, digit_median) = summary(&typings);
         println!(
-            "{length}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{shown}",
-            paste_fastest.as_secs_f64() * 1e3,
-            paste_median.as_secs_f64() * 1e3,
-            digit_fastest.as_secs_f64() * 1e3,
-            digit_median.as_secs_f64() * 1e3,
+            "{length}\t{paste_fastest:.3}\t{paste_median:.3}\t{digit_fastest:.3}\t{digit_median:.3}\t{shown}"
         );
     }
 }

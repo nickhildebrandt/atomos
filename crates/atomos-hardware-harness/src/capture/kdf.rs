@@ -35,6 +35,7 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::password::{self, Cost, Salt};
 use atomos_secret::SecretString;
+use atomos_statistics::{Level, Sample};
 
 use super::Captured;
 use super::archive::Archive;
@@ -76,11 +77,12 @@ pub struct Timed {
 pub struct Distribution {
     /// The least.
     pub least: u64,
-    /// The median, the 50th percentile by nearest rank.
+    /// The median, Hyndman and Fan's (`atomos_statistics::Sample`), to the
+    /// nearest microsecond.
     pub median: u64,
     /// The mean.
     pub mean: u64,
-    /// The 95th percentile, by nearest rank.
+    /// The 95th percentile, by the same definition.
     pub p95: u64,
     /// The most.
     pub most: u64,
@@ -92,21 +94,29 @@ impl Distribution {
     /// The distribution of `times`; none of no times.
     #[must_use]
     pub fn of(times: &[u64]) -> Option<Self> {
-        let mut sorted = times.to_vec();
-        sorted.sort_unstable();
-        let (&least, &most) = (sorted.first()?, sorted.last()?);
-        let count = u128::try_from(sorted.len()).ok()?;
-        let mean = sorted.iter().map(|&time| u128::from(time)).sum::<u128>() / count;
-        let variance = sorted
+        // A time in microseconds is far within an i64.
+        let signed: Vec<i64> = times
+            .iter()
+            .map(|&time| i64::try_from(time).unwrap_or(i64::MAX))
+            .collect();
+        let sample = Sample::of_integers(&signed).ok()?;
+        let unsigned = |value: i64| u64::try_from(value).ok();
+        let (least, most) = (
+            unsigned(sample.least_rounded())?,
+            unsigned(sample.most_rounded())?,
+        );
+        let count = u128::try_from(times.len()).ok()?;
+        let mean = times.iter().map(|&time| u128::from(time)).sum::<u128>() / count;
+        let variance = times
             .iter()
             .map(|&time| u128::from(time).abs_diff(mean).pow(2))
             .sum::<u128>()
             / count;
         Some(Self {
             least,
-            median: ranked(&sorted, 50),
+            median: unsigned(sample.median_rounded())?,
             mean: u64::try_from(mean).ok()?,
-            p95: ranked(&sorted, 95),
+            p95: unsigned(sample.quantile_rounded(Level::percent::<95>()))?,
             most,
             deviation: u64::try_from(variance.isqrt()).ok()?,
         })
@@ -120,12 +130,6 @@ impl Distribution {
             .checked_div(self.mean)
             .unwrap_or(0)
     }
-}
-
-/// The `percent`th percentile of `sorted` by nearest rank.
-fn ranked(sorted: &[u64], percent: usize) -> u64 {
-    let rank = (sorted.len() * percent).div_ceil(100).saturating_sub(1);
-    sorted.get(rank).copied().unwrap_or(0)
 }
 
 /// Argon2id timed on the machine.
@@ -478,17 +482,20 @@ mod tests {
     }
 
     #[test]
-    fn a_distribution_is_ranked_nearest_and_its_noise_is_against_the_mean() {
+    fn a_distribution_is_said_by_the_one_quantile_and_its_noise_is_against_the_mean() {
         assert_eq!(Distribution::of(&[]), None);
+        // Hyndman and Fan's eighth, worked by hand: of the twenty values 1
+        // to 20 the median is 10.5, said 11, and the 95th percentile lies
+        // at the rank (20 + 1/3) 0.95 + 1/3 = 19.65, said 20.
         let times: Vec<u64> = (1..=20).rev().collect();
         let distribution = Distribution::of(&times).expect("a distribution");
         assert_eq!(
             distribution,
             Distribution {
                 least: 1,
-                median: 10,
+                median: 11,
                 mean: 10,
-                p95: 19,
+                p95: 20,
                 most: 20,
                 deviation: 5,
             }
