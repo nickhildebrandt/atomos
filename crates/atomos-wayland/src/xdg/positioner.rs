@@ -18,7 +18,8 @@ use std::sync::Mutex;
 use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::{
     self, Anchor, ConstraintAdjustment, Gravity, XdgPositioner,
 };
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource, WEnum};
+use atomos_wayland_server::protocol::WEnum;
+use atomos_wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
 
 use crate::geometry::{Logical, Point, Rectangle, Size};
 use crate::locking::locked;

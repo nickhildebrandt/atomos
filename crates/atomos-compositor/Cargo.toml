@@ -130,6 +130,9 @@ atomos-wayland = { workspace = true }
 # The protocols' server side, generated from their XML and checked in
 # (roadmap M22.74).
 atomos-wayland-protocols = { features = ["server"], workspace = true }
+# The server's side of the wire, its connections, objects and dispatch
+# (roadmap M22.5).
+atomos-wayland-server = { workspace = true }
 # A client's new session of windows named by random bytes in hexadecimal
 # (`desktop::restore`, decision 0361): the one place bytes are written as
 # hexadecimal (decision 0053).
@@ -142,7 +145,6 @@ input = { workspace = true }
 # whole, beside the old record, renamed over it.
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
-wayland-server = { workspace = true }
 # The pointer's own image where no client sets one: an X cursor of the
 # Adwaita theme.
 xcursor = { workspace = true }
