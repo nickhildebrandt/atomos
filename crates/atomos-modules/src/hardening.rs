@@ -99,6 +99,7 @@
 //! [§12]: ../../../CONTRIBUTING.md
 
 use std::fmt::Write as _;
+use std::time::Duration;
 
 use atomos_config::expectations::{
     ADMISSION_UNIT, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, GENERATORS,
@@ -414,7 +415,7 @@ pub fn admission(seated: bool) -> Service {
     program.kind = Kind::Notify;
     program.user = User::Root(Root::Peripherals);
     program.restart = Restart::Always;
-    program.stopped = Stopped::WithinSeconds;
+    program.stopped = Stopped::Within(Duration::from_secs(5));
     program.private_devices = true;
     program.directories.runtime = vec![ADMISSION_RUNTIME.to_owned()];
     program.directories.runtime_preserved = Preserved::Yes;
