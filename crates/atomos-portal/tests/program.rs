@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `atomos-portal` does run as a program: says its version, as every
-//! atomos program does (decision 0068); ends saying why where the session's
-//! bus is not named or not there, or its name is another's; and serves its
-//! name until the bus closes the connection -- or ends saying so where the
-//! bus breaks the protocol. Its buses are scripted ones of the test's own
+//! What `atomos-portal` does run as a program: answers its command line as
+//! its tree says, `--help` and `--version` among it; ends saying why where
+//! the session's bus is not named or not there, or its name is another's;
+//! and serves its name until the bus closes the connection -- or ends
+//! saying so where the bus breaks the protocol. Its buses are scripted ones of the test's own
 //! (`atomos_testkit::bus::Scripted`), which answer the program's questions
 //! as the test's script says.
 
@@ -106,16 +106,18 @@ fn nobody_holds_dconf(peer: &mut Client) {
     peer.send(&nobody);
 }
 
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_portal::command_line::COMMAND_LINE`: the help, the version line
+/// of decision 0068, GNU's refusal with the usage status).
 #[test]
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = Run::new(env!("CARGO_BIN_EXE_atomos-portal"))
-        .args(["--version"])
-        .output()
-        .expect("the program runs");
-    assert!(out.status.success(), "{out:?}");
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-portal"))
+        atomos_testkit::command_line::unanswered(
+            std::path::Path::new(env!("CARGO_BIN_EXE_atomos-portal")),
+            &atomos_portal::command_line::COMMAND_LINE
+        ),
+        Vec::<String>::new()
     );
 }
 

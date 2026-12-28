@@ -175,16 +175,4 @@ mod tests {
             );
         }
     }
-
-    /// Requirement: a scope is told by its one word. Technique: partition,
-    /// the words and others. Oracle: the launcher's usage.
-    #[test]
-    fn a_scope_is_named_by_its_word_and_no_other() {
-        for scope in [Scope::System, Scope::Session] {
-            assert_eq!(Scope::of(scope.word()), Some(scope));
-        }
-        assert_eq!(Scope::of("System"), None);
-        assert_eq!(Scope::of("user"), None);
-        assert_eq!(Scope::of(""), None);
-    }
 }

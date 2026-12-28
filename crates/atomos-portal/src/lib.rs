@@ -44,11 +44,15 @@
 //! the person's `atomos-portal.service` in `session.slice`, the unit the
 //! compositor's privileged interfaces (roadmap M22.10) let ask for a
 //! picture of the screen.
+//!
+//! Its command line's tree, by which `main` reads its words, is
+//! [`command_line`].
 
 #![forbid(unsafe_code)]
 
 pub mod call;
 pub mod caller;
+pub mod command_line;
 pub mod dconf;
 pub mod gvariant;
 pub mod gvdb;

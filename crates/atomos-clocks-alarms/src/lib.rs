@@ -7,12 +7,14 @@
 //! The program is `src/main.rs`; this library holds what it is made of,
 //! so that its tests reach it (CONTRIBUTING §5d rule 4). The interface
 //! Clocks asks it over is `atomos-clocks-interface`'s, which both programs
-//! share.
+//! share. Its command line's tree, by which `main` reads its words before
+//! GLib starts, is [`command_line`].
 
 #![forbid(unsafe_code)]
 
 pub mod bell;
 pub mod clocks;
+pub mod command_line;
 pub mod engine;
 pub mod live;
 pub mod messages;
