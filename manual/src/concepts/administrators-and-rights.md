@@ -513,7 +513,8 @@ majority of its sites.
   An act past one of the brake's limits is still logged, as the one
   administrator holds `full`, and is said as an alert; one at half a limit
   is said as a note. `atomos publish` reads the register before every push
-  and pushes nothing to a machine it locked, wiped or revoked.
+  and pushes nothing to a machine it locked, wiped or revoked, and nothing
+  to any machine while the register is lost (below).
 - **The administrator list's changes are acts too.** `atomos admin set`,
   `atomos admin remove`, and the recovery key made by `atomos key create
   recovery` or replaced by `atomos key rotate recovery` or `atomos admin
@@ -529,9 +530,42 @@ majority of its sites.
 The log's checkpoint is signed by a key made from a seed the project's
 vault keeps, `register_checkpoint`, made by the first write and never
 printed. Its verifier is kept as `atomos.project.register/verifier`, so
-that a push reads the register without opening the vault. Whoever can
-write the project's directory can replace the register with its verifier,
-as they can take it away.
+that a push reads the register without opening the vault.
+
+The seed is the record that a register was begun (D-20261225-0413-3). A
+vault keeps the names of its entries in the clear, so a push reads it too:
+where the vault keeps `register_checkpoint` and the register's directory,
+its verifier or its log is not there, the register is lost, never read as
+none. Every push, to any machine, and every act of the register is refused
+with exit 1 until it is put back, and the error names the directory, the
+vault and the way back: put `atomos.project.register` back whole from the
+newest copy the project keeps, its version control or another copy of its
+directory. Each command that may log in the register reads it before it
+asks for anything: `atomos device` and its rehearsals, `atomos admin set`,
+`atomos admin remove` and `atomos key rotate administrator` before the
+passphrase, and `atomos key create recovery` and `atomos key rotate
+recovery` before any word of the new key is shown. An older copy undoes
+the acts logged after it, and nothing tells it apart: a push reads the
+register by its verifier, and the next act holds it to the key the vault's
+seed makes. A machine the register locked, wiped or revoked stays so, and
+no command begins a new register in its place. No command ends or resets
+a register either, and no vault command deletes, renames or overwrites
+`register_checkpoint` or `register_checkpoint_begun`: without them the
+register would read as never begun. Where the vault keeps no seed and the
+register's directory is not there, the project keeps no register yet, and
+a push says so: its first entry is written by the project's first `atomos
+device admit`.
+
+A register is begun only where the vault keeps no seed, under the vault's
+lock, in an order a command cut short leaves for the next to finish: the
+seed kept as `register_checkpoint_begun`, the directory and its first head
+made and the verifier kept, then the seed named `register_checkpoint`. Only
+then is any act logged, so that a first write cut short is never taken for
+a loss. A register directory the vault keeps no seed for, as beside a vault
+put back from before it, is read by a push and written by nobody until the
+vault that keeps its seed is back. Whoever can write the project's
+directory can still replace the register with its verifier, and with the
+vault's file take both away.
 
 ## External administrators
 
