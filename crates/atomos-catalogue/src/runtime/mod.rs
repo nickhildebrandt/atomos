@@ -26,6 +26,8 @@
 //!   a reading it does not have. The node agent and `atomos status` are to
 //!   call them (decision 0302; their rows); the power service and the
 //!   session call the battery's today, the health watch the temperature's.
+//! - [`results`] holds systemd's words for how a service's run ended, each
+//!   with its meaning, as the states of a check hold theirs.
 //! - [`health`] holds the words the health watch tells systemd its verdict
 //!   in, which the claims of a test image read back.
 //!
@@ -44,6 +46,7 @@ pub mod entries;
 pub mod evaluate;
 mod exact;
 pub mod health;
+pub mod results;
 pub mod rows;
 mod threshold;
 
@@ -51,7 +54,9 @@ use crate::Entry;
 use crate::status::Verdict;
 
 pub use exact::{Exact, Measure};
-pub use threshold::{Bound, Marked, Marks, State, States, Threshold, Worse};
+pub use threshold::{
+    Bound, Marked, Marks, Meant, State, States, Threshold, UNLISTED_MEANING, Worse,
+};
 
 /// The runtime part of an entry: what a running machine judges, and how.
 #[derive(Debug, PartialEq, Eq)]
