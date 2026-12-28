@@ -239,7 +239,7 @@ pub fn sound_units(person: &str, uid: u32) -> Vec<Service> {
             // named without the instance's `@`, which the person's bus's
             // address below it would have to escape.
             program.directories.runtime.push(name.replacen('@', "-", 1));
-            program.directories.private_runtime = true;
+            program.directories.alone.runtime = true;
             program.devices.extend_from_slice(sound.devices);
             program.persons_own = Some(PersonsOwn {
                 uid,
