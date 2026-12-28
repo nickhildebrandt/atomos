@@ -458,7 +458,9 @@ pub(crate) fn bind(
     // alone (decision 0338): NetworkManager's keyfiles, or the network plan.
     let profiles = match Subsystem::of(config) {
         Subsystem::NetworkManager => atomos_settings::profiles(&declared, &named)?,
-        Subsystem::AtomosNetworkManager => atomos_settings::plan_files(&declared, &config.vetoes(), &named)?,
+        Subsystem::AtomosNetworkManager => {
+            atomos_settings::plan_files(&declared, &config.vetoes(), &named)?
+        }
     };
     let bound = declared
         .iter()
