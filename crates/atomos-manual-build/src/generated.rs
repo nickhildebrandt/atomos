@@ -25,6 +25,9 @@
 //!   `atomos_engine::host::REQUIREMENTS`, what a build and a test machine
 //!   need;
 //! - `vocabulary`: what Vale reads of `manual/terminology.yaml`;
+//! - `outcomes`: `docs/cli/standard.md` from its mark to its end, from
+//!   `atomos_output`'s one vocabulary of outcomes, the words a person reads
+//!   of how a check, a run and a step came out;
 //! - `wayland`: the protocols' code, from the XML its pins name;
 //! - `every-construct`: the code of the protocols' crate's own protocol of
 //!   every construct, which its test `tests/every_construct.rs` compiles;
@@ -144,6 +147,10 @@ const GENERATORS: &[Generator] = &[
         writes: Writes::Files(vocabulary),
     },
     Generator {
+        name: "outcomes",
+        writes: Writes::Files(outcomes),
+    },
+    Generator {
         name: "wayland",
         writes: Writes::Code {
             made: protocols_code,
@@ -240,6 +247,25 @@ fn build_host(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
     let page = atomos_engine::host::page(&text)
         .ok_or(Error::Unmarked(BUILDING, atomos_engine::host::GENERATED))?;
     Ok(vec![(BUILDING.to_owned(), page.into_bytes())])
+}
+
+/// The command-line standard, its part before the mark as it is.
+const STANDARD: &str = "docs/cli/standard.md";
+
+/// `docs/cli/standard.md`, its generated part from the one vocabulary of
+/// outcomes (brief outcomewords, CLI-045).
+fn outcomes(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    let path = root.join(STANDARD);
+    let text = std::fs::read_to_string(&path).map_err(|source| Error::File {
+        doing: "reading",
+        path,
+        source,
+    })?;
+    let page = atomos_output::vocabulary::page(&text).ok_or(Error::Unmarked(
+        STANDARD,
+        atomos_output::vocabulary::GENERATED,
+    ))?;
+    Ok(vec![(STANDARD.to_owned(), page.into_bytes())])
 }
 
 /// What Vale reads of the manual's terminology.
@@ -465,7 +491,7 @@ pub(crate) mod tests {
     /// What the check of the repository reads, each by its path from the
     /// repository's root and the path to it: named rather than the root,
     /// so that a change to any of them runs the check (M0.27).
-    const READS: [(&str, &str); 8] = [
+    const READS: [(&str, &str); 9] = [
         (
             REGISTRY,
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/generated.tsv"),
@@ -477,6 +503,10 @@ pub(crate) mod tests {
         (
             "docs/building.md",
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/building.md"),
+        ),
+        (
+            "docs/cli/standard.md",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/cli/standard.md"),
         ),
         (
             "manual/terminology.yaml",
@@ -543,6 +573,7 @@ pub(crate) mod tests {
     const ROWS: &str = "# kind: data\n\
         docs/requirements.md\tcargo xtask generate requirements\tcrates/atomos-config/src/requirements.rs\tpart: tail\tthe table\n\
         docs/building.md\tcargo xtask generate build-host\tcrates/atomos-engine/src/host.rs\tpart: tail\tthe machine's requirements\n\
+        docs/cli/standard.md\tcargo xtask generate outcomes\tcrates/atomos-output/src/outcome.rs\tpart: tail\tthe words of outcomes\n\
         manual/styles/config/vocabularies/atomos/accept.txt\tcargo xtask generate vocabulary\tmanual/terminology.yaml\tthe vocabulary\n\
         manual/styles/atomos/Terminology.yml\tcargo xtask generate vocabulary\tmanual/terminology.yaml\tthe substitutions\n\
         crates/atomos-wayland-protocols/src/generated/\tcargo xtask generate wayland\tcrates/atomos-wayland-protocols/protocols/\tthe code\n\
@@ -558,7 +589,7 @@ pub(crate) mod tests {
     /// A workspace of a test's own at `root`: every generator's inputs,
     /// and its registry.
     pub(crate) fn workspace(root: &Path) {
-        for (name, path) in &READS[1..4] {
+        for (name, path) in &READS[1..5] {
             let to = root.join(name);
             std::fs::create_dir_all(to.parent().expect("a directory")).expect("made");
             std::fs::copy(path, to).expect("copied");
@@ -588,7 +619,7 @@ pub(crate) mod tests {
     fn every_generated_file_of_the_repository_is_what_its_generator_writes() {
         let checked = check(repository(), every());
         let generators = checked.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(generators, 7);
+        assert_eq!(generators, 8);
     }
 
     /// State transition: a workspace's files missing, written, then each
@@ -623,7 +654,7 @@ pub(crate) mod tests {
             std::fs::read_to_string(root.join("docs/warnings/journal/README.md")).expect("read"),
             atomos_journal::message::page()
         );
-        assert_eq!(check(root, every()).expect("as generated"), 7);
+        assert_eq!(check(root, every()).expect("as generated"), 8);
         assert_eq!(
             generate(root, every()).expect("nothing to do"),
             Vec::<String>::new()
@@ -656,7 +687,7 @@ pub(crate) mod tests {
             "outside"
         );
         assert!(!extra.exists());
-        assert_eq!(check(root, every()).expect("as generated"), 7);
+        assert_eq!(check(root, every()).expect("as generated"), 8);
     }
 
     /// Generators named run alone, and a name of none is refused before
@@ -687,7 +718,7 @@ pub(crate) mod tests {
         assert_eq!(
             refused.to_string(),
             "`tools` is no generator of `cargo xtask generate`: requirements, build-host, \
-             vocabulary, wayland, every-construct, s3, messages"
+             vocabulary, outcomes, wayland, every-construct, s3, messages"
         );
     }
 
@@ -725,7 +756,8 @@ pub(crate) mod tests {
     }
 
     /// A generator's failure is the command's: inputs that are gone, and a
-    /// requirements or building page without its mark.
+    /// requirements, building or command-line standard's page without its
+    /// mark.
     #[test]
     fn a_generator_that_cannot_read_its_inputs_fails_the_command() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -754,6 +786,17 @@ pub(crate) mod tests {
         assert!(matches!(
             check(root, every()),
             Err(Error::File { doing: "reading", path, .. }) if path.ends_with("docs/building.md")
+        ));
+        workspace(root);
+        std::fs::write(root.join("docs/cli/standard.md"), "# The standard\n").expect("written");
+        assert!(matches!(
+            check(root, every()),
+            Err(Error::Unmarked("docs/cli/standard.md", _))
+        ));
+        std::fs::remove_file(root.join("docs/cli/standard.md")).expect("removed");
+        assert!(matches!(
+            check(root, every()),
+            Err(Error::File { doing: "reading", path, .. }) if path.ends_with("docs/cli/standard.md")
         ));
         workspace(root);
         std::fs::remove_file(root.join("manual/terminology.yaml")).expect("removed");

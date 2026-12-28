@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use anyhow::Error;
-use atomos_output::{Output, Summary};
+use atomos_output::{Concluded, Output, Summary};
 use atomos_provider_simulator::Concentrator;
 use atomos_test_world::answer::Speaker;
 
@@ -1160,11 +1160,7 @@ fn told_where(prober: &mut dyn Asked, dialled: &[(&str, &Concentrator)]) -> Resu
 /// degraded link by its nature, which fails nothing.
 pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
     let recovered = disturbed.iter().all(Disturbed::recovered);
-    let mut summary = Summary::new(if recovered {
-        "Disturbing passed"
-    } else {
-        "Disturbing FAILED"
-    });
+    let mut summary = Summary::new(Concluded::of(!recovered).title("Disturbing"));
     summary.row(["Image", display]);
     for done in disturbed {
         let mut came: Vec<String> = done.took.iter().cloned().collect();

@@ -54,16 +54,20 @@ pub static POOL_HEALTH: Entry = Entry {
         evaluator: "pool_health",
         inputs: &["the pool's state, as ZFS says it"],
         rule: Rule::States(&States {
+            source: "ZFS",
             because: "ZFS says a pool's health itself, in its own words: a disk lost to a \
                       redundant pool leaves it degraded, and lost beyond its redundancy, faulted",
             states: &[
                 State {
                     word: "ONLINE",
+                    meaning: "online, every device of it working",
                     verdict: Fine,
                     remedy: None,
                 },
                 State {
                     word: "DEGRADED",
+                    meaning: "running without its full redundancy: a device of it is missing or \
+                              failing, and enough copies remain to go on",
                     verdict: Warning,
                     remedy: Some(
                         "The pool runs without its full redundancy: one more failure may \
@@ -76,6 +80,9 @@ pub static POOL_HEALTH: Entry = Entry {
                 },
                 State {
                     word: "FAULTED",
+                    meaning: "stopped: devices of it are missing or failing beyond its \
+                              redundancy, or what they hold does not match what it should, and \
+                              too few copies remain to go on",
                     verdict: Fault,
                     remedy: Some(
                         "The pool has lost more disks than its redundancy holds, and what it \
@@ -86,6 +93,7 @@ pub static POOL_HEALTH: Entry = Entry {
                 },
                 State {
                     word: "UNAVAIL",
+                    meaning: "its devices could not be opened",
                     verdict: Fault,
                     remedy: Some(
                         "The pool's disks cannot be opened: see whether they are connected \
@@ -94,6 +102,7 @@ pub static POOL_HEALTH: Entry = Entry {
                 },
                 State {
                     word: "OFFLINE",
+                    meaning: "taken offline on purpose, by `zpool offline`",
                     verdict: Fault,
                     remedy: Some(
                         "The pool was taken offline: nothing on it can be read or written. \
@@ -104,6 +113,7 @@ pub static POOL_HEALTH: Entry = Entry {
                 },
                 State {
                     word: "REMOVED",
+                    meaning: "its device was removed while the machine ran",
                     verdict: Fault,
                     remedy: Some(
                         "The pool's device was removed while the machine ran: connect it \
@@ -112,6 +122,9 @@ pub static POOL_HEALTH: Entry = Entry {
                 },
                 State {
                     word: "SUSPENDED",
+                    meaning: "its input and output stopped after a failure it could not get past \
+                              -- most often its disks lost: it waits until they answer again and \
+                              its errors are cleared",
                     verdict: Fault,
                     remedy: Some(
                         "ZFS stopped the pool's input and output after errors it could not \
@@ -425,45 +438,56 @@ pub static UNIT_FAILED: Entry = Entry {
         evaluator: "unit_failed",
         inputs: &["the unit's active state, as systemd says it"],
         rule: Rule::States(&States {
+            source: "systemd",
             because: "systemd says each unit's state itself, in its own words",
             states: &[
                 State {
                     word: "active",
+                    meaning: "running: started, bound or plugged in, as the unit's kind has it",
                     verdict: Fine,
                     remedy: None,
                 },
                 State {
                     word: "reloading",
+                    meaning: "running, and reloading its configuration",
                     verdict: Fine,
                     remedy: None,
                 },
                 State {
                     word: "inactive",
+                    meaning: "stopped: not started, unbound or unplugged, as the unit's kind has \
+                              it",
                     verdict: Fine,
                     remedy: None,
                 },
                 State {
                     word: "activating",
+                    meaning: "being started",
                     verdict: Fine,
                     remedy: None,
                 },
                 State {
                     word: "deactivating",
+                    meaning: "being stopped",
                     verdict: Fine,
                     remedy: None,
                 },
                 State {
                     word: "maintenance",
+                    meaning: "stopped while a maintenance operation is in progress",
                     verdict: Fine,
                     remedy: None,
                 },
                 State {
                     word: "refreshing",
+                    meaning: "running, while a new mount is activated in its namespace",
                     verdict: Fine,
                     remedy: None,
                 },
                 State {
                     word: "failed",
+                    meaning: "stopped with an error: its process exited with an error code or \
+                              crashed, an operation timed out, or it was restarted too often",
                     verdict: Fault,
                     remedy: Some(
                         "The unit's messages say why it ended: `atomos logs` shows them. What \

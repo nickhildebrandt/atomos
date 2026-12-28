@@ -176,6 +176,14 @@ CycloneDX's `severity` and the journal's priority:
 | `negligible` | low | `none` | 1 | `none` | 6 `info` |
 | `unknown` | medium | `warning` | 0 | `unknown` | 4 `warning` |
 
+A person reads `unknown` as **not rated** -- in the summary's `Found` row,
+the table's rating column and the warnings (`... not rated by its
+sources`) -- because nobody has rated the finding yet, and because
+`unknown` on the same console is a machine's status saying a source could
+not be read (decision 0302): one word, one sense (docs/cli/standard.md,
+"Outcomes"). The formats keep their word: the JSON's `rating`, SARIF,
+OCSF and CycloneDX say `unknown`.
+
 The findings are listed of the greatest severity first, those known to be
 exploited first among one severity, then the more likely to be.
 

@@ -476,7 +476,7 @@ fn heard(name: &Name, config: &Config, feeds: &[Feed], asking: &Asking, route: &
     ));
     let fetching = route.add(format!("Fetch {} now", Feed::Feodo.provider()));
     route.plan();
-    let (machine, versions) = match route.run(asking_machine, || asking.first(&at, name, Kind::A)) {
+    let (machine, versions) = match route.ask(asking_machine, || asking.first(&at, name, Kind::A)) {
         Ok(reply) => {
             let versions = feeds
                 .iter()
@@ -495,11 +495,11 @@ fn heard(name: &Name, config: &Config, feeds: &[Feed], asking: &Asking, route: &
             feeds.iter().map(|&feed| (feed, Version::Unasked)).collect(),
         ),
     };
-    let upstream = route.run(asking_upstream, || asking.first(&upstream, name, Kind::A));
+    let upstream = route.ask(asking_upstream, || asking.first(&upstream, name, Kind::A));
     let addresses = upstream
         .as_ref()
         .map_or_else(|_| Vec::new(), |reply| reply.answer.addresses.clone());
-    let listed = feodo_listed(route.run(fetching, || asking.feodo()), &addresses);
+    let listed = feodo_listed(route.ask(fetching, || asking.feodo()), &addresses);
     Heard {
         machine,
         versions,
@@ -1845,5 +1845,77 @@ mod tests {
         ] {
             assert!(said.contains(wanted), "{wanted}: {said}");
         }
+    }
+
+    /// Requirement: where the machine's resolver gives no answer, its step
+    /// ends `no answer` -- the vocabulary's ending for a step that asked
+    /// and got nothing it could use while the command goes on -- never
+    /// `failed`, and the command answers all the same, its status 0; the
+    /// resolver asked upstream that does answer ends done (clarity round
+    /// 6, O12; the line's own words and colours, drawn and in a pipe, are
+    /// atomos-output's tests). Technique:
+    /// example, the machine gone and upstream answering. Oracle: the
+    /// vocabulary's definitions (`atomos_output::StepOutcome`).
+    #[test]
+    fn a_resolver_that_gives_no_answer_ends_its_step_unanswered_and_the_command_goes_on() {
+        let directory = tempfile::tempdir().expect("a directory");
+        for file in [
+            "atomos.project.yaml",
+            "files.atomos.yaml",
+            "gw01.atomos.yaml",
+            "motd",
+        ] {
+            std::fs::copy(Path::new(OFFICE).join(file), directory.path().join(file))
+                .expect("copied");
+        }
+        let published = feodo();
+        let asking = asking(&published, "/ipblocklist_recommended.txt", router_gone);
+        let place = router(directory.path());
+        let output = Output::new(false);
+        let route = output.route("Ask why c2.example.net is refused");
+        let reading = super::Reading::on(&route);
+        let (_, read) = crate::reading::checked(&place, &route, &reading).expect("checked");
+        let name = named("c2.example.net");
+        let Standing::Asked { feeds, .. } =
+            standing(&name, atomos_config::threats::of(&read.config), None)
+        else {
+            panic!("the office's gateway asks its feeds of c2.example.net");
+        };
+        let heard = super::heard(&name, &read.config, &feeds, &asking, &route);
+        assert!(heard.machine.is_err() && heard.upstream.is_ok());
+        let ended: Vec<(String, &str)> = route
+            .timings()
+            .into_iter()
+            .filter(|timing| timing.name.starts_with("Ask "))
+            .map(|timing| {
+                let outcome = timing.outcome();
+                (timing.name, outcome)
+            })
+            .collect();
+        assert_eq!(
+            ended,
+            [
+                (
+                    "Ask gw01's resolver, at 192.168.10.1, 192.168.11.1".to_owned(),
+                    "unanswered"
+                ),
+                (
+                    "Ask a resolver gw01 asks upstream: 9.9.9.9, 149.112.112.112".to_owned(),
+                    "ran"
+                ),
+            ]
+        );
+        assert_eq!(
+            atomos_output::StepOutcome::from(atomos_output::Ended::Unanswered).to_string(),
+            "no answer"
+        );
+        // The command answers all the same: it ends well, its status 0.
+        super::why_asking(
+            "c2.example.net",
+            Some(&directory.path().join("gw01.atomos.yaml")),
+            &Output::new(false),
+            &asking,
+        )
+        .expect("answered without the machine's resolver");
     }
 }
