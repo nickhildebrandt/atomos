@@ -26,11 +26,12 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
-use atomos_desktop_testkit::wait::{completed, ran_for, until_undrained};
+use atomos_desktop_testkit::wait::{completed, ran_for, until_undrained, waited};
 use atomos_journal::Priority;
 use atomos_journal::message::text_editor::{
     TEXT_EDITOR_DRAFT_NOT_LISTED, TEXT_EDITOR_DRAFT_NOT_WRITTEN, TEXT_EDITOR_SESSION_NOT_READ,
 };
+use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::application::Windows;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;
@@ -253,6 +254,26 @@ fn quick_drafts() {
 /// The pages of every window of `windows`.
 fn pages(windows: &Windows) -> Vec<Page> {
     windows.list().iter().flat_map(Window::pages).collect()
+}
+
+/// What each page of `windows` holds, for a wait that missed: whether its
+/// document is being read or busy, how many characters it has, and whether
+/// it is a draft.
+fn pages_said(windows: &Windows) -> String {
+    pages(windows)
+        .iter()
+        .map(|page| {
+            let document = page.document();
+            format!(
+                "[loading={} busy={} characters={} draft={}]",
+                document.loading(),
+                document.busy(),
+                document.char_count(),
+                document.is_draft()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The document of `windows` whose draft is `draft_id`.
@@ -841,11 +862,24 @@ fn command() {
     assert_eq!(pages(&windows).len(), 3, "a file open already opened again");
     let piped = gio::MemoryInputStream::from_bytes(&glib::Bytes::from_static(b"piped\n"));
     windows.command(&[], false, Some(piped.upcast()));
-    until("the piped text", || {
+    // A miss says what each page held and whether the main context had
+    // work ready, so that it names its cause: alone and in twelve runs of
+    // the whole target this read took at most 1.09 s, and one red of the
+    // gate's is unexplained (measurement 0476).
+    let piped_read = || {
         pages(&windows)
             .iter()
             .any(|page| text_of(&page.document()) == "piped" && !page.document().busy())
-    });
+    };
+    if let Err(missed) = waited(Timeout::Answer, piped_read) {
+        panic!(
+            "the piped text {}; the main context had work ready: {}; the pages: {}",
+            said(&missed),
+            glib::MainContext::default().pending(),
+            pages_said(&windows)
+        );
+    }
+    drained();
     assert!(
         pages(&windows)
             .iter()
