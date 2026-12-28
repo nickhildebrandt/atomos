@@ -1,16 +1,20 @@
 # 0278 -- Every workload observed by declaration: a folder, a dashboard and data sources of its own, people's dashboards as checked files of the project, and the platform's surface completed
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22 (research
-`platformservices`, the owner's request of 2026-12-22 ~07:40): F1 by the
-owner (voice, ~20:29), wider than option (b); F2 to F6 the coordinator's as
-recommended (~20:29, "7.2 to 7.6 decided as recommended"; the evening list,
-cluster 7) (section 14); built of it: nothing on the line yet ·
-**Roadmap:** M5.167-M5.174; amends M5.97, M5.99 (the owner, 2026-12-22),
-M5.100, M7.6, M7.8, M7.23 · builds on Q-359, Q-388, Q-396, Q-401, Q-411,
-Q-461, Q-475, Q-476, Q-487, Q-497, Q-511, Q-512, Q-514, 0096, 0100, 0122,
-0154, 0160, 0230, the platform rows M5.87-M5.113 (research
+**Date:** 2026-12-22 · **Status:** amended 2026-12-28 by
+[0431](0431-an-application-s-copies-follow-its-load.md) (a section of the
+workload's copies, the owner's D-20261227-1555-10); accepted 2026-12-22
+(research `platformservices`, the owner's request of 2026-12-22 ~07:40): F1
+by the owner (voice, ~20:29), wider than option (b); F2 to F6 the
+coordinator's as recommended (~20:29, "7.2 to 7.6 decided as recommended";
+the evening list, cluster 7) (section 14); built of it: nothing on the line
+yet · **Roadmap:** M5.167-M5.174; amends M5.97, M5.99 (the owner,
+2026-12-22), M5.100, M7.6, M7.8, M7.23 · builds on Q-359, Q-388, Q-396,
+Q-401, Q-411, Q-461, Q-475, Q-476, Q-487, Q-497, Q-511, Q-512, Q-514, 0096,
+0100, 0122, 0154, 0160, 0230, the platform rows M5.87-M5.113 (research
 `platform-services`, 2026-12-18) and the monitoring rows M7.18-M7.28
-(research `grafana-dashboards`, 2026-12-16)
+(research `grafana-dashboards`, 2026-12-16) · **Amended by:**
+[0431](0431-an-application-s-copies-follow-its-load.md) (2026-12-28: a
+section of the copies, section 4)
 
 ## Context
 
@@ -220,6 +224,7 @@ hidden (grafana-dashboards §4.3).
 | Traffic: requests, errors, latency | the ingress: Traefik's `traefik_router_requests_total` and `traefik_router_request_duration_seconds`, which Traefik emits only with `metrics.prometheus.addRoutersLabels` set, as atomos sets it; the collector maps each router atomos named to its workload | the workload has `http` behind the ingress |
 | Objectives | the SLO and its error budget (M7.21), written by the plane per workload | the workload's objectives derive one |
 | Saturation | for a pod, cAdvisor and kube-state-metrics, mapped from the workload's namespace (one per workload, M5.88); for a native service, its unit's cgroup accounting read by `atomos-node`, mapped from the unit | always |
+| Copies (decision 0431) | kube-state-metrics: the workload's autoscaler's copies running and asked for, its bounds, each use it measures against its target, and its pods the scheduler cannot place | the workload's autoscaler holds its copies: it mounts no volume |
 | Restarts and crashes | the same, and systemd's restarts and coredumps (M7.4) | always |
 | Exposed metrics | section 6 | `metrics`, or the workload pushes over OTLP (M5.97) |
 | Probes | section 9, the prober's own label | the workload has public names or `http` reachable from a network |

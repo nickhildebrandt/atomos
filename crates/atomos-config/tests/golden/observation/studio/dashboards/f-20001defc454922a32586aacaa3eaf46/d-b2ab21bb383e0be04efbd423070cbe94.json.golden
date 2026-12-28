@@ -109,6 +109,104 @@
           }
         }
       },
+      "panel-10": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "s-49a24b7f868fa0ce1b9a7f68fd6144e9"
+                      },
+                      "group": "victoriametrics-logs-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "workload:=\"wiki\"",
+                        "queryType": "instant",
+                        "refId": "A"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "s-49a24b7f868fa0ce1b9a7f68fd6144e9"
+                      },
+                      "group": "victoriametrics-logs-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "_time:15m workload:=\"wiki\" | stats count() lines | math 1 - min(lines, 1) as absent | filter absent:=1 | fields absent",
+                        "queryType": "stats",
+                        "refId": "unassessable"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "unassessable"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "The newest log lines, errors first in their colour.",
+          "id": 10,
+          "links": [],
+          "title": "Newest lines",
+          "vizConfig": {
+            "group": "logs",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {},
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "unassessable"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "not assessable"
+                      },
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "options": {
+                              "1": {
+                                "color": "orange",
+                                "index": 0,
+                                "text": "not assessable: atomos-node, from the pods' output sends nothing"
+                              }
+                            },
+                            "type": "value"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {}
+            },
+            "version": ""
+          }
+        }
+      },
       "panel-2": {
         "kind": "Panel",
         "spec": {
@@ -422,8 +520,8 @@
                       "group": "prometheus",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "sum(increase(kube_pod_container_status_restarts_total{workload=\"wiki\"}[1h]))",
-                        "legendFormat": "restarts",
+                        "expr": "max(kube_horizontalpodautoscaler_status_current_replicas{workload=\"wiki\"})",
+                        "legendFormat": "running",
                         "refId": "A"
                       },
                       "version": "v0"
@@ -442,7 +540,67 @@
                       "group": "prometheus",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "absent_over_time(kube_pod_container_status_restarts_total{workload=\"wiki\"}[15m])",
+                        "expr": "max(kube_horizontalpodautoscaler_status_desired_replicas{workload=\"wiki\"})",
+                        "legendFormat": "asked for",
+                        "refId": "B"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "B"
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "s-e29fc471d8d4efb47398655392864617"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "max(kube_horizontalpodautoscaler_spec_min_replicas{workload=\"wiki\"})",
+                        "legendFormat": "fewest",
+                        "refId": "C"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "C"
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "s-e29fc471d8d4efb47398655392864617"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "max(kube_horizontalpodautoscaler_spec_max_replicas{workload=\"wiki\"})",
+                        "legendFormat": "most",
+                        "refId": "D"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "D"
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "s-e29fc471d8d4efb47398655392864617"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "absent_over_time(kube_horizontalpodautoscaler_status_current_replicas{workload=\"wiki\"}[15m])",
                         "refId": "unassessable"
                       },
                       "version": "v0"
@@ -455,10 +613,10 @@
               "transformations": []
             }
           },
-          "description": "Restarts in the last hour.",
+          "description": "How many copies run and how many its load asks for, between the fewest and the most the project writes: each change is a step.",
           "id": 5,
           "links": [],
-          "title": "Restarts",
+          "title": "Copies",
           "vizConfig": {
             "group": "timeseries",
             "kind": "VizConfig",
@@ -516,6 +674,297 @@
                     "hidden": false,
                     "query": {
                       "datasource": {
+                        "name": "s-e29fc471d8d4efb47398655392864617"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "(max(kube_horizontalpodautoscaler_status_current_replicas{workload=\"wiki\"}) >= bool max(kube_horizontalpodautoscaler_spec_max_replicas{workload=\"wiki\"})) * max(max by (metric_name, metric_target_type) (kube_horizontalpodautoscaler_status_target_metric{workload=\"wiki\"}) > bool on (metric_name, metric_target_type) (max by (metric_name, metric_target_type) (kube_horizontalpodautoscaler_spec_target_metric{workload=\"wiki\"}) * 110 / 100))",
+                        "refId": "A"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "s-e29fc471d8d4efb47398655392864617"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "absent_over_time(kube_horizontalpodautoscaler_status_target_metric{workload=\"wiki\"}[15m])",
+                        "refId": "unassessable"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "unassessable"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "1 while its `maximum_replicas` copies run and their processor or memory use is above what a copy is kept at by more than Kubernetes' tolerance of a tenth, within which the autoscaler adds no copy: the bound the project sets is reached, and the copies running carry more than they are meant to. A fixed count idling at its fewest, which is its most, is 0.",
+          "id": 6,
+          "links": [],
+          "title": "At its most",
+          "vizConfig": {
+            "group": "stat",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {},
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "unassessable"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "not assessable"
+                      },
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "options": {
+                              "1": {
+                                "color": "orange",
+                                "index": 0,
+                                "text": "not assessable: kube-state-metrics sends nothing"
+                              }
+                            },
+                            "type": "value"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {}
+            },
+            "version": ""
+          }
+        }
+      },
+      "panel-7": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "s-e29fc471d8d4efb47398655392864617"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "sum(kube_pod_status_unschedulable{workload=\"wiki\"}) or vector(0)",
+                        "refId": "A"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "s-e29fc471d8d4efb47398655392864617"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "absent_over_time(kube_pod_status_phase{workload=\"wiki\"}[15m])",
+                        "refId": "unassessable"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "unassessable"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "Copies the scheduler cannot place: no machine has room for one beside what it keeps for itself, or none it may run on is there. They wait, and take nothing from what runs; above 0 while fewer than the `maximum_replicas` run, the machines' bound is reached before the project's.",
+          "id": 7,
+          "links": [],
+          "title": "Copies without room",
+          "vizConfig": {
+            "group": "stat",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {},
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "unassessable"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "not assessable"
+                      },
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "options": {
+                              "1": {
+                                "color": "orange",
+                                "index": 0,
+                                "text": "not assessable: kube-state-metrics sends nothing"
+                              }
+                            },
+                            "type": "value"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {}
+            },
+            "version": ""
+          }
+        }
+      },
+      "panel-8": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "s-e29fc471d8d4efb47398655392864617"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "sum(increase(kube_pod_container_status_restarts_total{workload=\"wiki\"}[1h]))",
+                        "legendFormat": "restarts",
+                        "refId": "A"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "s-e29fc471d8d4efb47398655392864617"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "absent_over_time(kube_pod_container_status_restarts_total{workload=\"wiki\"}[15m])",
+                        "refId": "unassessable"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "unassessable"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "Restarts in the last hour.",
+          "id": 8,
+          "links": [],
+          "title": "Restarts",
+          "vizConfig": {
+            "group": "timeseries",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short"
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byFrameRefID",
+                      "options": "unassessable"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "not assessable"
+                      },
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "options": {
+                              "1": {
+                                "color": "orange",
+                                "index": 0,
+                                "text": "not assessable: kube-state-metrics sends nothing"
+                              }
+                            },
+                            "type": "value"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {}
+            },
+            "version": ""
+          }
+        }
+      },
+      "panel-9": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
                         "name": "s-49a24b7f868fa0ce1b9a7f68fd6144e9"
                       },
                       "group": "victoriametrics-logs-datasource",
@@ -557,7 +1006,7 @@
             }
           },
           "description": "Log lines a minute, by their level.",
-          "id": 6,
+          "id": 9,
           "links": [],
           "title": "Lines by level",
           "vizConfig": {
@@ -568,104 +1017,6 @@
                 "defaults": {
                   "unit": "short"
                 },
-                "overrides": [
-                  {
-                    "matcher": {
-                      "id": "byFrameRefID",
-                      "options": "unassessable"
-                    },
-                    "properties": [
-                      {
-                        "id": "displayName",
-                        "value": "not assessable"
-                      },
-                      {
-                        "id": "mappings",
-                        "value": [
-                          {
-                            "options": {
-                              "1": {
-                                "color": "orange",
-                                "index": 0,
-                                "text": "not assessable: atomos-node, from the pods' output sends nothing"
-                              }
-                            },
-                            "type": "value"
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
-              },
-              "options": {}
-            },
-            "version": ""
-          }
-        }
-      },
-      "panel-7": {
-        "kind": "Panel",
-        "spec": {
-          "data": {
-            "kind": "QueryGroup",
-            "spec": {
-              "queries": [
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "hidden": false,
-                    "query": {
-                      "datasource": {
-                        "name": "s-49a24b7f868fa0ce1b9a7f68fd6144e9"
-                      },
-                      "group": "victoriametrics-logs-datasource",
-                      "kind": "DataQuery",
-                      "spec": {
-                        "expr": "workload:=\"wiki\"",
-                        "queryType": "instant",
-                        "refId": "A"
-                      },
-                      "version": "v0"
-                    },
-                    "refId": "A"
-                  }
-                },
-                {
-                  "kind": "PanelQuery",
-                  "spec": {
-                    "hidden": false,
-                    "query": {
-                      "datasource": {
-                        "name": "s-49a24b7f868fa0ce1b9a7f68fd6144e9"
-                      },
-                      "group": "victoriametrics-logs-datasource",
-                      "kind": "DataQuery",
-                      "spec": {
-                        "expr": "_time:15m workload:=\"wiki\" | stats count() lines | math 1 - min(lines, 1) as absent | filter absent:=1 | fields absent",
-                        "queryType": "stats",
-                        "refId": "unassessable"
-                      },
-                      "version": "v0"
-                    },
-                    "refId": "unassessable"
-                  }
-                }
-              ],
-              "queryOptions": {},
-              "transformations": []
-            }
-          },
-          "description": "The newest log lines, errors first in their colour.",
-          "id": 7,
-          "links": [],
-          "title": "Newest lines",
-          "vizConfig": {
-            "group": "logs",
-            "kind": "VizConfig",
-            "spec": {
-              "fieldConfig": {
-                "defaults": {},
                 "overrides": [
                   {
                     "matcher": {
@@ -807,6 +1158,59 @@
                         "x": 0,
                         "y": 0
                       }
+                    },
+                    {
+                      "kind": "GridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-6"
+                        },
+                        "height": 8,
+                        "width": 6,
+                        "x": 12,
+                        "y": 0
+                      }
+                    },
+                    {
+                      "kind": "GridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-7"
+                        },
+                        "height": 8,
+                        "width": 6,
+                        "x": 18,
+                        "y": 0
+                      }
+                    }
+                  ]
+                }
+              },
+              "title": "Copies"
+            }
+          },
+          {
+            "kind": "RowsLayoutRow",
+            "spec": {
+              "collapse": false,
+              "layout": {
+                "kind": "GridLayout",
+                "spec": {
+                  "items": [
+                    {
+                      "kind": "GridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-8"
+                        },
+                        "height": 8,
+                        "width": 12,
+                        "x": 0,
+                        "y": 0
+                      }
                     }
                   ]
                 }
@@ -827,7 +1231,7 @@
                       "spec": {
                         "element": {
                           "kind": "ElementReference",
-                          "name": "panel-6"
+                          "name": "panel-9"
                         },
                         "height": 8,
                         "width": 12,
@@ -840,7 +1244,7 @@
                       "spec": {
                         "element": {
                           "kind": "ElementReference",
-                          "name": "panel-7"
+                          "name": "panel-10"
                         },
                         "height": 8,
                         "width": 24,
