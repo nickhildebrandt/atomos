@@ -331,6 +331,7 @@ dependencies = [
  "atomos-multiprecision",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-tsv",
  "thiserror",
 ]
 
@@ -1600,6 +1601,7 @@ dependencies = [
 name = "atomos-gettext"
 version = "0.1.0"
 dependencies = [
+ "atomos-tsv",
  "thiserror",
 ]
 
@@ -1628,6 +1630,7 @@ dependencies = [
 name = "atomos-graph"
 version = "0.1.0"
 dependencies = [
+ "atomos-tsv",
  "thiserror",
 ]
 
@@ -2234,6 +2237,7 @@ dependencies = [
  "atomos-graph",
  "atomos-machine-ledger",
  "atomos-modulekit",
+ "atomos-tsv",
  "thiserror",
 ]
 
@@ -2270,6 +2274,7 @@ dependencies = [
  "atomos-ingress-definition",
  "atomos-objects",
  "atomos-programs",
+ "atomos-tsv",
  "atomos-unit-file",
  "thiserror",
 ]
@@ -2462,6 +2467,7 @@ dependencies = [
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-tsv",
  "atomos-version",
  "thiserror",
 ]
@@ -3217,7 +3223,9 @@ dependencies = [
 name = "atomos-roadmap"
 version = "0.1.0"
 dependencies = [
+ "atomos-tsv",
  "jiff",
+ "thiserror",
 ]
 
 [[package]]
@@ -3711,6 +3719,7 @@ name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
  "atomos-hexadecimal",
+ "atomos-tsv",
  "thiserror",
 ]
 
@@ -3774,6 +3783,7 @@ dependencies = [
  "atomos-test-handed",
  "atomos-test-world",
  "atomos-time-record",
+ "atomos-tsv",
  "atomos-uri",
  "atomos-varlink",
  "atomos-version",
@@ -3972,6 +3982,7 @@ dependencies = [
 name = "atomos-tsv"
 version = "0.1.0"
 dependencies = [
+ "atomos-text-location",
  "thiserror",
 ]
 

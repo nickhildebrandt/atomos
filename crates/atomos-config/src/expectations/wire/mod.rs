@@ -13,7 +13,7 @@
 //! against each other. A round trip between them would prove only that this
 //! agrees with itself.
 
-use atomos_test_world::{escape, unescape};
+use atomos_tsv::escape;
 
 use super::{Breaker, Check, Expectation, Guarded, Level, Stop, Stopped, Takes};
 use crate::schema::Config;
@@ -72,7 +72,8 @@ pub fn write(claims: &[Expectation]) -> String {
 /// wire, and so not among them: a peer reaches it over the network the
 /// internet reaches into.
 ///
-/// Each line a row of [`NETWORKS`], which every reader reads it by.
+/// Each line a row of [`NETWORKS`], which writes every column in the one
+/// escape and every reader reads it by.
 ///
 /// # Errors
 ///
@@ -136,8 +137,7 @@ pub fn networks(config: &Config) -> Result<String, atomos_tsv::Unwritable> {
                 .filter(|_| network.is_way_out())
                 .map_or_else(|| "-".to_owned(), |priority| priority.value.to_string()),
         ];
-        let escaped = fields.map(|field| escape(&field));
-        out.push_str(&NETWORKS.write(escaped.each_ref().map(String::as_str))?);
+        out.push_str(&NETWORKS.write(fields.each_ref().map(String::as_str))?);
         out.push('\n');
     }
     Ok(out)
@@ -145,9 +145,15 @@ pub fn networks(config: &Config) -> Result<String, atomos_tsv::Unwritable> {
 
 /// The networks file's columns, in their order (docs/boot/testd.md, "The
 /// networks beside it"): the one form [`networks`] writes it by and every
-/// reader -- [`Network::all`], `atomos test` -- reads it by. Every column
-/// is written, `-` where a network has none of it.
-pub const NETWORKS: atomos_tsv::Form<10> = atomos_tsv::Form::new([
+/// reader -- [`bindings`], [`Network::all`], `atomos test` -- reads it by.
+/// Every column is written, `-` where a network has none of it, and in the
+/// one escape, as the claims' fields are: the form escapes and unescapes
+/// them, and refuses an unknown escape at its line and column.
+pub const NETWORKS: atomos_tsv::Escaped<10> =
+    atomos_tsv::Form::new(NETWORK_COLUMNS).with_escaped(&NETWORK_COLUMNS);
+
+/// The networks file's columns' names, in their order: every one escaped.
+const NETWORK_COLUMNS: [&str; 10] = [
     "name",
     "role",
     "address",
@@ -158,10 +164,11 @@ pub const NETWORKS: atomos_tsv::Form<10> = atomos_tsv::Form::new([
     "tagging",
     "own range",
     "priority",
-]);
+];
 
 /// A network, a row of the networks file ([`NETWORKS`]): its line and its
-/// columns, each as written -- escaped, as the claims' fields are.
+/// columns, each as written -- escaped, as the claims' fields are, and so
+/// borrowed from the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Network<'t> {
     /// Its line, counting from one.
@@ -191,7 +198,8 @@ pub struct Network<'t> {
 
 impl<'t> Network<'t> {
     /// Its columns, in [`NETWORKS`]' order, each as written: what
-    /// [`NETWORKS`] writes its line from again.
+    /// [`NETWORKS`]' columns, written as they are, write its line from
+    /// again.
     #[must_use]
     pub fn columns(&self) -> [&'t str; 10] {
         [
@@ -216,6 +224,7 @@ impl<'t> Network<'t> {
     /// [`NETWORKS`], by its number.
     pub fn all(text: &'t str) -> Result<Vec<Self>, Error> {
         NETWORKS
+            .form()
             .rows(text)
             .map(|row| -> Result<Self, Error> {
                 let row = row?;
@@ -268,7 +277,8 @@ pub struct Binding {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// A networks line that is no row of [`NETWORKS`]: a column missing,
-    /// empty or one too many.
+    /// empty, one too many, or holding an escape none of the one escape's
+    /// four, at its line and column.
     #[error(transparent)]
     Network(#[from] atomos_tsv::Refused),
     /// A networks line whose eighth field says neither way.
@@ -350,23 +360,24 @@ pub enum Error {
 /// [`Error`] for a line that is no row of [`NETWORKS`], or whose tagging
 /// says neither `tagged`, `untagged` nor `-`.
 pub fn bindings(text: &str) -> Result<Vec<Binding>, Error> {
-    Network::all(text)?
-        .into_iter()
-        .map(|network| {
-            let tagged = match unescape(network.tagging).as_str() {
+    NETWORKS
+        .rows(text)
+        .map(|row| {
+            let row = row?;
+            let [name, _, _, _, _, _, socket, tagging, _, _] = row.values;
+            let tagged = match tagging.as_ref() {
                 "tagged" => true,
                 "untagged" | "-" => false,
                 other => {
                     return Err(Error::Tagging {
-                        line: network.line,
+                        line: row.line,
                         said: other.to_owned(),
                     });
                 }
             };
-            let socket = unescape(network.socket);
             Ok(Binding {
-                network: unescape(network.name),
-                socket: (socket != "-").then_some(socket),
+                network: name.into_owned(),
+                socket: (socket != "-").then(|| socket.into_owned()),
                 tagged,
             })
         })
