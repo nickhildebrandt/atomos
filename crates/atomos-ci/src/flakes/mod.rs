@@ -2016,7 +2016,13 @@ mod tests {
         };
         let (outcome, lines) = judge(&flaky);
         let quarantined = "flakes: atomos-a test/window flaky: failed in 1 of its 7 runs; in quarantine until 2026-12-30, mended by M0.180 (00-windowflakes)";
-        assert_eq!(outcome, Outcome::Quarantined(vec![quarantined.to_owned()]));
+        assert_eq!(
+            outcome,
+            Outcome::Quarantined {
+                tests: vec![quarantined.to_owned()],
+                skips: Vec::new(),
+            }
+        );
         assert_eq!(lines[0], format!("  QUARANTINED  {quarantined}"));
         let failed = rounds::Ran {
             failures: vec![
@@ -2059,7 +2065,10 @@ mod tests {
         let (outcome, lines) = judge(&cut);
         assert_eq!(
             outcome,
-            Outcome::Quarantined(vec![quarantined.replace("of its 7", "of its 4")])
+            Outcome::Quarantined {
+                tests: vec![quarantined.replace("of its 7", "of its 4")],
+                skips: Vec::new(),
+            }
         );
         assert!(
             lines[1].starts_with(

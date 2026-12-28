@@ -8,8 +8,9 @@
 
 use std::path::{Path, PathBuf};
 
-/// What a run may use of the machine.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What a run may use of the machine: what its plan is made for, which its
+/// events open with ([`crate::evidence::Opening`]).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Machine {
     /// The cores: a token of the jobserver each.
     pub cores: usize,

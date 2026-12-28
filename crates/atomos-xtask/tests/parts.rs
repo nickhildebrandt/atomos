@@ -199,25 +199,27 @@ fn the_tests_a_part_ran_are_written_beside_its_division() {
 
 /// A run's directory under `under`, named `name`, holding `lines` as its
 /// events.
-fn run_of(under: &Path, name: &str, lines: &[String]) -> String {
+fn part_run(under: &Path, name: &str, lines: &[String]) -> String {
     let run = under.join(name).join("1798083241-1");
     std::fs::create_dir_all(&run).expect("made");
     std::fs::write(run.join("events.jsonl"), lines.join("\n") + "\n").expect("written");
     under.join(name).display().to_string()
 }
 
-/// The events of a run of part `part` of two of the tree whose index is
-/// `index`, that ended `outcome`: why, where it failed, and what it
-/// skipped, where it skipped.
-fn events(part: usize, index: &str, outcome: &str) -> Vec<String> {
-    let said = if outcome == "skipped" {
-        r#""skips":["its words"]"#
-    } else {
-        r#""why":"its words""#
+/// The events of a run of part `part` of two of the tree Git names `tree`,
+/// that ended `outcome`: why, where it failed, what it skipped, where it
+/// skipped, and which tests it classified, where it failed by them alone;
+/// and the status the driver exits with for it.
+fn events(part: usize, tree: &str, outcome: &str) -> Vec<String> {
+    let (said, status) = match outcome {
+        "passed" => (r#""why":"its words""#, 0),
+        "skipped" => (r#""skips":["its words"]"#, 4),
+        "quarantined" => (r#""classified":["t/q b: failed 2 of 5 runs"]"#, 2),
+        _ => (r#""why":"its words""#, 1),
     };
     vec![
         format!(
-            r#"{{"event":"part","part":{part},"of":2,"revision":"c1","index":"{index}","staged":true,"tier":"commit","strict":false,"jobs":["effect/legacy"]}}"#
+            r#"{{"event":"opened","tree":"{tree}","tier":"release","whole":false,"part":{part},"of":2,"revision":"c1","machine":{{"cores":64,"memory":274877906944,"key":"build3"}},"strict":false,"jobs":["effect/legacy"],"planned":["effect/legacy"]}}"#
         ),
         r#"{"event":"started","job":"effect/legacy"}"#.to_owned(),
         format!(
@@ -232,7 +234,8 @@ fn events(part: usize, index: &str, outcome: &str) -> Vec<String> {
             }
         ),
         format!(r#"{{"event":"ended","job":"effect/legacy","outcome":"{outcome}",{said}}}"#),
-        format!(r#"{{"event":"closed","index":"{index}","staged":true}}"#),
+        format!(r#"{{"event":"closed","tree":"{tree}"}}"#),
+        format!(r#"{{"event":"exited","status":{status}}}"#),
     ]
 }
 
@@ -248,42 +251,51 @@ fn verdict_in(checkout: &Path, runs: &[&str]) -> Said {
     )
 }
 
-/// A checkout of one staged file under `under`, and its index as
-/// `git ls-files --stage -z | git hash-object --stdin` names it.
+/// A checkout of one staged file under `under`, and its tree as `git
+/// write-tree` names it.
 fn checkout(under: &Path) -> (std::path::PathBuf, String) {
     let root = under.join("checkout");
     std::fs::create_dir_all(&root).expect("made");
     std::fs::write(root.join("file"), "a file\n").expect("written");
-    let git = |arguments: &[&str], input: &[u8]| {
+    (
+        root.clone(),
+        written_tree(&root, &[&["init", "--quiet"][..], &["add", "file"]]),
+    )
+}
+
+/// The tree Git names in `root` once `commands` have run there.
+fn written_tree(root: &Path, commands: &[&[&str]]) -> String {
+    let git = |arguments: &[&str]| {
         let ran = Run::new("git")
             .args(arguments)
-            .current_dir(&root)
-            .stdin(input)
+            .current_dir(root)
             .timeout(Timeout::Start)
             .output()
             .expect("git ran");
         assert!(ran.status.success(), "{ran:?}");
         ran.stdout
     };
-    git(&["init", "--quiet"], b"");
-    git(&["add", "file"], b"");
-    let listed = git(&["ls-files", "--stage", "-z"], b"");
-    let index = git(&["hash-object", "--stdin"], &listed);
-    let index = String::from_utf8_lossy(&index).trim().to_owned();
-    (root, index)
+    for command in commands {
+        git(command);
+    }
+    String::from_utf8_lossy(&git(&["write-tree"]))
+        .trim()
+        .to_owned()
 }
 
-// Requirement: M0.306, one command reads the evidence of every part and
-// gives one exit code: 0 all passed, 2 with skips, 1 otherwise, a missing
-// part or unreadable evidence among it. Technique: state over the runs
-// handed. Oracle: the CI's exit codes, and the verdict's words.
+// Requirement: M0.306 and decision 0424 point 4, one command reads the
+// evidence of every part and gives one exit code, as one run of the whole
+// stage would: 0 all passed, 2 every failure classified, 4 with skips, 1
+// otherwise, a missing part or unreadable evidence among it. Technique:
+// state over the runs handed. Oracle: the CI's exit codes, and the
+// verdict's words.
 #[test]
 fn the_verdict_over_the_parts_is_one_exit_code() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let home = directory.path();
-    let (root, index) = checkout(home);
-    let first = run_of(home, "first", &events(1, &index, "passed"));
-    let second = run_of(home, "second", &events(2, &index, "passed"));
+    let (root, tree) = checkout(home);
+    let first = part_run(home, "first", &events(1, &tree, "passed"));
+    let second = part_run(home, "second", &events(2, &tree, "passed"));
     let said = verdict_in(&root, &[&first, &second]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
@@ -293,11 +305,20 @@ fn the_verdict_over_the_parts_is_one_exit_code() {
                 .ends_with("every part passed: the stage passed\n"),
         "{said:?}"
     );
-    let skipped = run_of(home, "skipped", &events(2, &index, "skipped"));
+    let skipped = part_run(home, "skipped", &events(2, &tree, "skipped"));
     let said = verdict_in(&root, &[&first, &skipped]);
-    assert_eq!(said.code, Some(2), "{said:?}");
+    assert_eq!(said.code, Some(4), "{said:?}");
     assert!(
         said.output.contains("effect/legacy skipped: its words\n"),
+        "{said:?}"
+    );
+    let classified = part_run(home, "classified", &events(2, &tree, "quarantined"));
+    let said = verdict_in(&root, &[&first, &classified]);
+    assert_eq!(said.code, Some(2), "{said:?}");
+    assert!(
+        said.output.contains(&format!(
+            "classified: {classified}/1798083241-1: effect/legacy: t/q b: failed 2 of 5 runs\n"
+        )),
         "{said:?}"
     );
     let said = verdict_in(&root, &[&first]);
@@ -319,21 +340,16 @@ fn the_verdict_over_the_parts_is_one_exit_code() {
         said.output.contains("red: /nonexistent/atomos-run: "),
         "{said:?}"
     );
-    // The checkout's index moved on: the parts ran another tree than the
-    // one that would land.
+    // The checkout moved on: the parts ran another tree than the one that
+    // would land.
     std::fs::write(root.join("file"), "another file\n").expect("written");
-    let added = Run::new("git")
-        .args(["add", "file"])
-        .current_dir(&root)
-        .timeout(Timeout::Start)
-        .output()
-        .expect("git ran");
-    assert!(added.status.success(), "{added:?}");
+    let moved = written_tree(&root, &[&["add", "file"]]);
     let said = verdict_in(&root, &[&first, &second]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.output.contains(&format!(
-            "red: {first}/1798083241-1: it built the index {index}, where the checkout judged holds "
+            "red: {first}/1798083241-1: it ran the tree {tree}, where the checkout judged holds \
+             {moved}\n"
         )),
         "{said:?}"
     );
@@ -342,7 +358,7 @@ fn the_verdict_over_the_parts_is_one_exit_code() {
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.output.contains(
-            "red: the verdict is asked in the checkout it judges, whose index it compares the \
+            "red: the verdict is asked in the checkout it judges, whose tree it compares the \
              parts' with: "
         ),
         "{said:?}"

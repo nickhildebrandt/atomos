@@ -3739,8 +3739,10 @@ stage_bench() {
             skip "bench: $scenario not measured until $carrier: $why"
         done < <(tail -n +2 "$run/outstanding.tsv")
     fi
+    # 4: none slower and a scenario not compared, each said as a skip above
+    # (decision 0424: a skip has its own code).
     case "$status" in
-        0|2) ;;
+        0|4) ;;
         *) fail "bench: the candidate is slower than main in processor time, measured twice, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
     esac
 }
