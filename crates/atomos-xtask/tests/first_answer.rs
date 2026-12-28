@@ -207,6 +207,10 @@ impl FourCrates {
                 "ci/machine-bound.tsv",
                 "# Nothing bound.\n# kind: data\n# columns:\tcrate\ttarget\ttest\twhy\n".to_owned(),
             ),
+            (
+                "ci/forking-tests.tsv",
+                "# kind: data\n# columns:\tcrate\ttarget\ttest\tfeatures\twhy\n".to_owned(),
+            ),
             ("ci/obsolete.tsv", obsolete),
         ] {
             fixture.write(path, &text);

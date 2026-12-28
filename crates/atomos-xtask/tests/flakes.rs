@@ -630,7 +630,7 @@ fn a_program_the_tokens_do_not_cover_waits_for_the_one_running() {
     };
     let need = Pending {
         need: 2.0,
-        measured: true,
+        known: true,
     };
     let mut admission = Admission {
         drawing: Some(pool::Admission::looking(
@@ -704,7 +704,7 @@ fn a_program_never_measured_waits_for_the_one_before_it_to_settle() {
     };
     let never = Pending {
         need: 1.0,
-        measured: false,
+        known: false,
     };
     let mut admission = Admission {
         drawing: Some(pool::Admission::looking(None, || 0)),
