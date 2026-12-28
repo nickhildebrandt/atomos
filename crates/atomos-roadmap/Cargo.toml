@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace"
+description = "The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- and the one day the repository writes and a list's row's debt, read and written -- for the repository's rules and the manual's build, depending on the lists' reader alone"
 
 [package.metadata.atomos]
 # Read by the CI's rules, the manual's build and the tests of other
@@ -17,10 +17,17 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# The calendar a mark's day is held to: a day it has not closes no row.
+# The lists' reader, whose rows hand a debt's columns on unread, and the
+# keys a debt's columns are written with (decision 0279 §5).
+atomos-tsv = { workspace = true }
+# The calendar a mark's day and a debt's last day are held to: a day it has
+# not closes no row and ends no debt.
 jiff = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

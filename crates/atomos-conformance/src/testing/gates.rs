@@ -882,7 +882,8 @@ mod tests {
             ],
             vec![said(
                 "ci/oracles.tsv:0:0",
-                "declares the columns `crate programs why`, where its reader reads `crate \
+                "line 2, column 12 declares the columns `crate programs why`, where its reader \
+                 reads `crate \
                  programs [filter:] why`",
             )],
         ]

@@ -127,9 +127,9 @@ pub(crate) enum Error {
     Built {
         /// The component.
         component: &'static str,
-        /// What the facility said.
+        /// What the facility said, boxed: it is the largest of the errors.
         #[source]
-        source: standalone::Error,
+        source: Box<standalone::Error>,
     },
     /// What the facility made is a path the sysroot cannot hold.
     #[error("the facility's {component} made {path}, which is no file or link of a sysroot")]
@@ -449,7 +449,7 @@ fn built(
     standalone::build(locking, &means, |facility| (component.recipe)(facility)).map_err(|source| {
         Error::Built {
             component: component.name,
-            source,
+            source: Box::new(source),
         }
     })
 }

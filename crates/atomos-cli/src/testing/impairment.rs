@@ -355,7 +355,7 @@ pub(crate) fn beyond_the_link(claims: &str, impairment: Impairment) -> BTreeMap<
         .lines()
         .filter_map(|line| {
             let fields: Vec<&str> = line.split('\t').collect();
-            let id = atomos_test_world::unescape(fields.first()?);
+            let id = atomos_tsv::unescape(fields.first()?).ok()?.into_owned();
             if !id.starts_with("tests:") {
                 return None;
             }

@@ -709,8 +709,8 @@ mod tests {
             atomos_error::said(&failure),
             format!(
                 "ci/continuous-jobs.tsv at HEAD is out of the form this program reads; renew this \
-                 program from HEAD where the table is newer: line {}: has more columns than its 6, \
-                 from `another column` on",
+                 program from HEAD where the table is newer: line {}: has more columns than are \
+                 declared, from `another column` on: declare the column, or take it off",
                 jobs::HEADER.lines().count() + 1
             )
         );

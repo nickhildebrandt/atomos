@@ -66,7 +66,7 @@ fn rows<'t, const N: usize>(
     let mut rows = Vec::new();
     for row in form.rows(text) {
         let row = row.map_err(|refused| Misread {
-            line: refused.line,
+            line: refused.line(),
             why: atomos_error::said(&refused.misfit),
         })?;
         if row.values.iter().any(|field| {
@@ -269,7 +269,7 @@ mod tests {
         assert_eq!(read, vec![(3, ["a", "b"]), (5, ["c", "d"])]);
         assert_eq!(
             rows(&FORM, "a\tb\tc\n").expect_err("three").why,
-            "has more columns than its 2, from `c` on"
+            "has more columns than are declared, from `c` on: declare the column, or take it off"
         );
         assert_eq!(
             rows(&FORM, "a\t\n").expect_err("empty").why,
@@ -277,7 +277,7 @@ mod tests {
         );
         assert_eq!(
             rows(&FORM, "a\tb\rc").expect_err("a carriage return").why,
-            "has a carriage return in the column `two`: a column holds no line's end"
+            "has a carriage return in a column: a column holds no line's end"
         );
         for refused in ["a\u{e4}\tb", "a\tb\u{7}"] {
             assert!(

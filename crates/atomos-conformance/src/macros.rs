@@ -416,11 +416,11 @@ fn listed(tree: &Tree) -> Result<(BTreeMap<String, Row>, Vec<Finding>), Finding>
     let text = std::str::from_utf8(bytes)
         .map_err(|why| on_the_list(0, format!("is no text the rule can read ({why})")))?;
     let declaration = list::declaration(text, &COLUMNS)
-        .map_err(|undeclared| on_the_list(0, atomos_error::said(&undeclared)))?;
+        .map_err(|undeclared| Finding::undeclared(LIST, ID, &undeclared))?;
     let (read, misread) = list::rows(text, &declaration);
     let mut findings: Vec<Finding> = misread
         .into_iter()
-        .map(|(line, _)| on_the_list(line, malformed(text, line)))
+        .map(|refused| on_the_list(refused.line(), malformed(text, refused.line())))
         .collect();
     let mut rows = BTreeMap::new();
     for row in read {
@@ -690,11 +690,13 @@ mod tests {
             ),
             (
                 "a list whose header declares other columns",
-                row(
-                    0,
-                    "declares the columns `path count why`, where its reader reads `path macros \
-                     why`",
-                ),
+                vec![at(
+                    LIST,
+                    2,
+                    12,
+                    "line 2, column 12 declares the columns `path count why`, where its reader \
+                     reads `path macros why`",
+                )],
             ),
             (
                 "a row whose count is not met",

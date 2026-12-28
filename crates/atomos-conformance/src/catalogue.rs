@@ -36,7 +36,8 @@
 //!
 //! The table is read as the generator writes it: a header of comments, the
 //! state's lines and the run lines, the columns line, and the rows, every
-//! field unescaped as the generator's `unescaped` reads it, so that a
+//! field unescaped as the generator's `unescaped` reads it -- the one escape
+//! of a table's column, atomos-tsv's -- so that a
 //! program is named in the control table as its unit is named. A
 //! malformed line is one finding, and what it would make of the lines after
 //! it -- every row of a run whose line is malformed -- is not found again.
@@ -50,7 +51,7 @@ use std::borrow::Cow;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_tsv::{Fields, Form, Refused};
+use atomos_tsv::{Fields, Form};
 
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -78,10 +79,6 @@ const PLACES: &[&str] = &[CONTROLS, GENERATOR, TABLE, LOCK];
 /// What a run line holds.
 const RUN_FIELDS: &str = "a run line has 7 fields: run, id, date, archive state, settle seconds, \
                           measurement, generator";
-
-/// What a field's backslash begins.
-const ESCAPES: &str = "a field holds a backslash that begins no escape the table writes: `\\\\`, \
-                       `\\t`, `\\n` or `\\xNN`, its digits lowercase";
 
 /// What to do where the states differ.
 const GENERATE: &str = "generate it again on a build VM after the lock's raise \
@@ -304,64 +301,21 @@ fn measurement_of(text: &str) -> Option<&str> {
     Some(digits).filter(|digits| !digits.is_empty())
 }
 
-/// The value of a lowercase hexadecimal digit.
-fn hex(digit: u8) -> Option<u8> {
-    match digit {
-        b'0'..=b'9' => Some(digit - b'0'),
-        b'a'..=b'f' => Some(digit - b'a' + 10),
-        _ => None,
-    }
-}
-
 /// The text the field `field` of the table's line `line` stands for, as
-/// the generator's `unescaped` reads it: printable ASCII as itself, and
-/// `\\`, `\t`, `\n` and `\xNN` for the bytes of its UTF-8. A field no
-/// generator writes is a finding, and none.
+/// the generator's `unescaped` reads it: the one escape of a table's column
+/// (`atomos_tsv::unescape`), whose `\\`, `\t`, `\n` and `\r` it writes, and
+/// every other character as itself. A field no generator writes is a
+/// finding, and none.
 fn unescaped<'a>(field: &'a str, line: usize, found: &mut Vec<Finding>) -> Option<Field<'a>> {
-    let mut bytes = Vec::with_capacity(field.len());
-    let mut rest = field.as_bytes();
-    while let Some((&byte, after)) = rest.split_first() {
-        if byte != b'\\' {
-            if !(0x20..0x7f).contains(&byte) {
-                found.push(finding(
-                    TABLE,
-                    line,
-                    format!("a field holds a raw byte {byte:#04x} where the table escapes it"),
-                ));
-                return None;
-            }
-            bytes.push(byte);
-            rest = after;
-            continue;
-        }
-        let decoded = match after {
-            [b'\\', tail @ ..] => Some((b'\\', tail)),
-            [b't', tail @ ..] => Some((b'\t', tail)),
-            [b'n', tail @ ..] => Some((b'\n', tail)),
-            [b'x', high, low, tail @ ..] => hex(*high)
-                .zip(hex(*low))
-                .map(|(high, low)| ((high << 4) | low, tail)),
-            _ => None,
-        };
-        let Some((decoded, tail)) = decoded else {
-            found.push(finding(TABLE, line, ESCAPES.to_owned()));
-            return None;
-        };
-        bytes.push(decoded);
-        rest = tail;
-    }
-    if bytes == field.as_bytes() {
-        return Some(Cow::Borrowed(field));
-    }
-    let text = String::from_utf8(bytes).ok();
-    if text.is_none() {
-        found.push(finding(
-            TABLE,
-            line,
-            "a field holds escapes that make no UTF-8".to_owned(),
-        ));
-    }
-    text.map(Cow::Owned)
+    atomos_tsv::unescape(field)
+        .map_err(|unknown| {
+            found.push(finding(
+                TABLE,
+                line,
+                format!("a field {}", atomos_error::said(&unknown)),
+            ));
+        })
+        .ok()
 }
 
 /// The row of the fields `raw` on the line `line`, each unescaped; a row
@@ -578,10 +532,10 @@ fn read_controls<'a>(
             values: [package, program, control, evidence],
         } = match read {
             Ok(fields) => fields,
-            Err(Refused { line, .. }) => {
+            Err(refused) => {
                 found.push(finding(
                     CONTROLS,
-                    line,
+                    refused.line(),
                     "a control row has 4 fields: package, program, control, evidence".to_owned(),
                 ));
                 continue;
@@ -1104,7 +1058,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{BREAKERS, CONTROLS, ESCAPES, GENERATOR, LOCK, RULE, TABLE, unescaped};
+    use super::{BREAKERS, CONTROLS, GENERATOR, LOCK, RULE, TABLE, unescaped};
     use crate::Tree;
 
     /// What the rule says of the breaker named `name`, a line a finding.
@@ -1227,12 +1181,16 @@ mod tests {
     // table's fields as the generator's `unescaped` defines them, and
     // refuses what no generator writes. Technique: equivalence
     // partitioning over each escape and each fault, with the boundaries of
-    // printable ASCII. Oracle: the generator's `escaped` and `unescaped`
+    // the one escape. Oracle: the generator's `escaped` and `unescaped`
     // (program-behaviour.py), written out.
     #[test]
     fn a_field_is_read_as_the_generator_escapes_it() {
-        let raw =
-            |byte: &str| format!("a field holds a raw byte {byte} where the table escapes it");
+        let unknown = |escape: &str| {
+            format!(
+                "a field has the unknown escape `{escape}`: write a backslash as `\\\\`, a tab as \
+                 `\\t`, a line feed as `\\n` and a carriage return as `\\r`"
+            )
+        };
         // What the rule makes of a field on the line 7: its text, and its
         // findings.
         let read = |field: &str| -> (Option<String>, Vec<String>) {
@@ -1244,20 +1202,11 @@ mod tests {
             ("chrony.service", Ok("chrony.service")),
             (" ~", Ok(" ~")),
             ("a\\\\x2db", Ok("a\\x2db")),
-            ("a\\tb\\n", Ok("a\tb\n")),
-            ("\\x2d\\xc3\\xa4", Ok("-\u{e4}")),
-            (
-                "\\xff",
-                Err("a field holds escapes that make no UTF-8".to_owned()),
-            ),
-            ("\\xAB", Err(ESCAPES.to_owned())),
-            ("\\xg0", Err(ESCAPES.to_owned())),
-            ("\\x4", Err(ESCAPES.to_owned())),
-            ("\\q", Err(ESCAPES.to_owned())),
-            ("a\\", Err(ESCAPES.to_owned())),
-            ("\u{e4}", Err(raw("0xc3"))),
-            ("\u{7f}", Err(raw("0x7f"))),
-            ("\u{1f}", Err(raw("0x1f"))),
+            ("a\\tb\\n\\r", Ok("a\tb\n\r")),
+            ("caf\u{e9} \u{1f}", Ok("caf\u{e9} \u{1f}")),
+            ("\\x2d", Err(unknown("\\x"))),
+            ("\\q", Err(unknown("\\q"))),
+            ("a\\", Err(unknown("\\"))),
         ] {
             let said = match expected {
                 Ok(text) => (Some(text.to_owned()), Vec::new()),
@@ -1339,16 +1288,14 @@ mod tests {
         );
         assert_eq!(
             said("fields of a run line and of rows that no generator writes"),
-            [
+            ["10", "5", "8"].map(|line| {
+                let escape = if line == "8" { "\\q" } else { "\\x" };
                 format!(
-                    "{TABLE}:10:0: a field holds escapes that make no UTF-8 (C-BEHAVIOUR-1, §13)"
-                ),
-                format!("{TABLE}:5:0: {ESCAPES} (C-BEHAVIOUR-1, §13)"),
-                format!("{TABLE}:8:0: {ESCAPES} (C-BEHAVIOUR-1, §13)"),
-                format!(
-                    "{TABLE}:9:0: a field holds a raw byte 0xc3 where the table escapes it (C-BEHAVIOUR-1, §13)"
-                ),
-            ]
+                    "{TABLE}:{line}:0: a field has the unknown escape `{escape}`: write a \
+                     backslash as `\\\\`, a tab as `\\t`, a line feed as `\\n` and a carriage \
+                     return as `\\r` (C-BEHAVIOUR-1, §13)"
+                )
+            })
         );
         let mut tree = Tree::new();
         tree.insert(TABLE, b"archive \xff\n".as_slice());

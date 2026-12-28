@@ -124,9 +124,10 @@ pub enum Error {
     Columns {
         /// The table.
         file: String,
-        /// What it declares instead.
+        /// What it declares instead, boxed: a refusal's place and the two
+        /// lists of columns would make every result of this crate's large.
         #[source]
-        source: atomos_tsv::Undeclared,
+        source: Box<atomos_tsv::Undeclared>,
     },
     /// cargo audit wrote no report.
     #[error("{} is empty: cargo audit wrote no report (its error is above)", path.display())]
@@ -631,7 +632,7 @@ pub fn exemptions(text: &str) -> Result<Exemptions, Error> {
         .declared(text)
         .map_err(|undeclared| Error::Columns {
             file: EXEMPTIONS.to_owned(),
-            source: undeclared,
+            source: Box::new(undeclared),
         })?;
     Ok(rows)
 }

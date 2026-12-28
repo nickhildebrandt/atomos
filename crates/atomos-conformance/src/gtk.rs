@@ -39,7 +39,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_tsv::{Fields, Form, Refused};
+use atomos_tsv::{Fields, Form};
 use proc_macro2::{Delimiter, Group, Ident, Spacing, Span, TokenStream, TokenTree};
 
 use crate::syntax::{is_punct, is_rust, lexed, place};
@@ -527,7 +527,7 @@ fn listed(tree: &Tree) -> Result<(BTreeSet<&str>, Vec<Finding>), Finding> {
         .map_err(|why| whole(format!("is no text the rule can read ({why})")))?;
     MACROS
         .declared(text)
-        .map_err(|undeclared| whole(atomos_error::said(&undeclared)))?;
+        .map_err(|undeclared| Finding::undeclared(LIST, ID, &undeclared))?;
     let mut allowed = BTreeSet::new();
     let mut findings = Vec::new();
     for row in MACROS.rows(text) {
@@ -538,8 +538,8 @@ fn listed(tree: &Tree) -> Result<(BTreeSet<&str>, Vec<Finding>), Finding> {
             }) => {
                 allowed.insert(name);
             }
-            Err(Refused { line, .. }) => findings.push(Finding {
-                line,
+            Err(refused) => findings.push(Finding {
+                line: refused.line(),
                 ..whole("names no macro or gives no reason".to_owned())
             }),
         }
@@ -677,6 +677,7 @@ mod tests {
             )
         };
         let listed = |message: &str| vec![(LIST, 0, 0, message.to_owned())];
+        let header = |message: &str| vec![(LIST, 2, 12, message.to_owned())];
         vec![
             (
                 "a macro nobody allowed",
@@ -708,7 +709,10 @@ mod tests {
             ),
             (
                 "a list whose header declares other columns",
-                listed("declares the columns `macro why`, where its reader reads `name why`"),
+                header(
+                    "line 2, column 12 declares the columns `macro why`, where its reader \
+                     reads `name why`",
+                ),
             ),
             (
                 "no Rust file of the crates to read",

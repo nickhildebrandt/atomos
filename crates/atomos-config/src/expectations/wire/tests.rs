@@ -437,19 +437,51 @@ fn the_bindings_are_read_back_out_of_the_lines_the_document_shows() {
 fn a_networks_line_that_is_not_one_is_refused_by_its_number() {
     assert_eq!(
         super::bindings("uplink\tconsumer\n").map_err(|error| error.to_string()),
-        Err("line 1 has no column `address`: write it, a tab before it".to_owned())
+        Err("line 1, column 16 has no column `address`: write it, a tab before it".to_owned())
     );
     // A column more than the file's ten, which no reader passes over: read,
     // its networks would all be none.
     assert_eq!(
         super::bindings("a\tb\tc\td\te\tf\tg\t-\t-\t-\televenth\n")
             .map_err(|error| error.to_string()),
-        Err("line 1 has more columns than its 10, from `eleventh` on".to_owned())
+        Err(
+            "line 1, column 21 has more columns than are declared, from `eleventh` on: declare \
+             the column, or take it off"
+                .to_owned()
+        )
     );
     assert_eq!(
         super::bindings("a\tb\tc\td\te\tf\tg\tsometimes\t-\t-\n")
             .map_err(|error| error.to_string()),
         Err("line 1: \"sometimes\" is neither tagged, untagged nor -".to_owned())
+    );
+    // An escape none of the one escape's four: the field is no network's,
+    // refused at its line and column.
+    assert_eq!(
+        super::bindings("a\\qb\tb\tc\td\te\tf\tg\t-\t-\t-\n").map_err(|error| error.to_string()),
+        Err(
+            "line 1, column 2 has the unknown escape `\\q`: write a backslash as `\\\\`, a tab \
+             as `\\t`, a line feed as `\\n` and a carriage return as `\\r`"
+                .to_owned()
+        )
+    );
+    // The same line's columns as written, in the one escape, for the
+    // readers that hand them on (`atomos test`).
+    let escaped = "a\\tb\tb\tc\td\te\tf\tg\\nh\tuntagged\t-\t-\n";
+    let read = super::Network::all(escaped).expect("a network");
+    assert_eq!(
+        (read[0].line, read[0].name, read[0].socket, read[0].tagging),
+        (1, "a\\tb", "g\\nh", "untagged")
+    );
+    assert_eq!(read[0].columns().join("\t") + "\n", escaped);
+    // An escaped column read back as it was before its escape.
+    assert_eq!(
+        super::bindings("a\\tb\tb\tc\td\te\tf\tg\\nh\tuntagged\t-\t-\n"),
+        Ok(vec![super::Binding {
+            network: "a\tb".to_owned(),
+            socket: Some("g\nh".to_owned()),
+            tagged: false,
+        }])
     );
     assert_eq!(super::bindings(""), Ok(Vec::new()));
 }
@@ -457,7 +489,10 @@ fn a_networks_line_that_is_not_one_is_refused_by_its_number() {
 #[test]
 fn a_field_reads_back_as_it_was_before_it_was_escaped() {
     for field in ["plain", "a\tb", "two\nlines", "back\\slash", "\\t"] {
-        assert_eq!(super::unescape(&super::escape(field)), field);
+        assert_eq!(
+            atomos_tsv::unescape(&super::escape(field)).as_deref(),
+            Ok(field)
+        );
     }
 }
 

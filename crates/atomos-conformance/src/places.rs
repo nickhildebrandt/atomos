@@ -288,11 +288,11 @@ fn listed(tree: &Tree) -> Result<(Vec<Row>, Vec<Finding>), Finding> {
     let text = std::str::from_utf8(bytes)
         .map_err(|why| in_list(0, format!("is no text the rule can read ({why})")))?;
     let declaration = list::declaration(text, &COLUMNS)
-        .map_err(|undeclared| in_list(0, atomos_error::said(&undeclared)))?;
+        .map_err(|undeclared| Finding::undeclared(LIST, ID, &undeclared))?;
     let (written, misread) = list::rows(text, &declaration);
     let mut findings: Vec<Finding> = misread
         .into_iter()
-        .map(|(line, _)| in_list(line, NO_ROW.to_owned()))
+        .map(|refused| in_list(refused.line(), NO_ROW.to_owned()))
         .collect();
     let mut rows = Vec::new();
     let mut seen = BTreeSet::new();

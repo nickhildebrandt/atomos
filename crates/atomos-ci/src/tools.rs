@@ -340,7 +340,7 @@ pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
     let mut tools: Vec<Tool> = Vec::new();
     for row in TOOLS_FORM.rows(text) {
         let row = row.map_err(|refused| Malformed {
-            line: refused.line,
+            line: refused.line(),
             why: atomos_error::said(&refused.misfit),
         })?;
         let wrong = |why: String| Malformed {
@@ -1466,8 +1466,8 @@ mod tests {
         assert!(matches!(refused, Error::Undeclared(_)), "{refused:?}");
         assert!(
             atomos_error::said(&refused).starts_with(
-                "ci/tools.tsv does not declare the columns a row is read by: declares the \
-                 columns `kind name version why`"
+                "ci/tools.tsv does not declare the columns a row is read by: line 2, column 12 \
+                 declares the columns `kind name version why`"
             ),
             "{refused:?}"
         );

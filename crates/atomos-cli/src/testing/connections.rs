@@ -551,7 +551,8 @@ pub(crate) mod tests {
             .expect_err("eleven columns");
         assert_eq!(
             atomos_error::said(networks.as_ref()),
-            "sensor01: its networks, line 3 has more columns than its 10, from `-` on"
+            "sensor01: its networks, line 3, column 23 has more columns than are declared, from \
+             `-` on: declare the column, or take it off"
         );
     }
 

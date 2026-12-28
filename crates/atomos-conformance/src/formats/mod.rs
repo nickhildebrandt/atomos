@@ -321,10 +321,14 @@ fn keyed_text(columns: &[String], key: &str) -> Option<String> {
 /// column. A header that is no declaration is C-LISTS-1's to say.
 fn undeclared(rule: &'static str, path: &str, text: &str, columns: &[&str]) -> Option<Finding> {
     match atomos_tsv::list::declaration(text, columns) {
-        Err(atomos_tsv::Undeclared::Other { declared, read }) => Some(at(
+        Err(atomos_tsv::Undeclared::Other {
+            at: place,
+            declared,
+            read,
+        }) => Some(at(
             rule,
             path,
-            0,
+            usize::try_from(place.line()).unwrap_or_default(),
             format!(
                 "declares `{declared}`, and the rules over the formats read `{read}`: declare \
                  those columns"
@@ -1318,7 +1322,7 @@ mod tests {
                 .iter()
                 .map(|finding| (finding.path.as_str(), finding.line, finding.rule))
                 .collect::<Vec<_>>(),
-            [(TABLE, 0, OWNERSHIP)]
+            [(TABLE, 2, OWNERSHIP)]
         );
         assert!(
             findings[0].message.contains("declare those columns"),

@@ -9,6 +9,7 @@
 
 mod common;
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::kept::STOP_REFUSED;
@@ -301,8 +302,11 @@ fn no_claim_an_image_carries_stops_restarts_or_flushes_anything() {
                     return None;
                 }
                 // The id, the level and the origin, then what is asked.
-                let asked_for: Vec<String> =
-                    fields.skip(2).map(atomos_test_world::unescape).collect();
+                let asked_for: Vec<String> = fields
+                    .skip(2)
+                    .map(|field| atomos_tsv::unescape(field).map(Cow::into_owned))
+                    .collect::<Result<_, _>>()
+                    .ok()?;
                 Some((id, line, shell_words(&asked_for.join(" "))))
             })
             .collect();
@@ -337,9 +341,10 @@ fn no_claim_an_image_carries_stops_restarts_or_flushes_anything() {
 /// and alone names taken away again.
 #[test]
 fn a_claim_s_words_are_read_as_a_shell_reads_them_and_its_stops_found() {
-    let script = atomos_test_world::unescape(
+    let script = atomos_tsv::unescape(
         "a && { /usr/sbin/nft flush ruleset; }\\nsystemctl show 'nftables.service'",
-    );
+    )
+    .expect("the one escape");
     assert_eq!(
         shell_words(&script),
         [

@@ -86,8 +86,14 @@ impl Kind {
                 });
                 (!delimiter).then_some(cells)
             }
+            // A table's line by the splitting its forms read columns by
+            // (`atomos_tsv::cells`): a line with a carriage return is no
+            // row, as no form reads one.
             Self::Tabulated => {
-                (!line.is_empty() && !line.starts_with('#')).then(|| line.split('\t').collect())
+                if line.is_empty() || line.starts_with('#') {
+                    return None;
+                }
+                atomos_tsv::cells(line).map(Iterator::collect)
             }
         }
     }
@@ -888,6 +894,10 @@ mod tests {
             got,
             "# Title\n\n<<<<<<< ours\nours\n=======\ntheirs\n>>>>>>> theirs\n"
         );
+        // A table's line with a carriage return in it is no row, as no
+        // form reads one (`atomos_tsv::cells`): never merged cell by cell.
+        assert_eq!(Kind::Tabulated.cells("a\tb\rc"), None);
+        assert_eq!(Kind::Tabulated.cells("a\tb c"), Some(vec!["a", "b c"]));
     }
 
     #[test]

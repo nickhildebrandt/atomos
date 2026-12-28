@@ -678,7 +678,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let declared = FORM.declared(&text);
     let readable = unread.is_empty() && declared.is_ok();
     if let Err(undeclared) = declared {
-        findings.push(at_row(0, atomos_error::said(&undeclared)));
+        findings.push(Finding::undeclared(TABLE, ID, &undeclared));
     }
     findings.extend(unread);
     if readable {
@@ -1865,7 +1865,8 @@ mod tests {
         assert_eq!(
             said(&tree(OTHER_COLUMNS)),
             [
-                "ci/owners.tsv:0: declares the columns `kind item owners why`, where its reader \
+                "ci/owners.tsv:2: line 2, column 12 declares the columns `kind item owners why`, \
+                 where its reader \
                  reads `kind item owners resolves why`"
             ]
         );
@@ -1881,7 +1882,7 @@ mod tests {
         ]);
         assert_eq!(said_headless.len(), 1, "{said_headless:?}");
         assert!(
-            said_headless[0].starts_with("ci/owners.tsv:0: line 0 declares no kind"),
+            said_headless[0].starts_with("ci/owners.tsv:0: the table declares no kind"),
             "{said_headless:?}"
         );
     }
