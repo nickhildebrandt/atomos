@@ -249,9 +249,7 @@ links:{id}/{device}
 manuals:readable
 media:gstreamer/{}
 media:sound/clock/{setting}
-media:sound/confined/{unit}
-media:sound/not_for_system_accounts/{account}
-media:sound/starts_for_a_person
+media:sound/starts_for_a_person/{person}
 media:sound/suspended_after_silence
 memory:logins/bounded
 memory:logins/{id}

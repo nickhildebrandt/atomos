@@ -609,8 +609,7 @@ pub fn main(arguments: &[String], output: &atomos_output::Output) -> std::proces
             })
         }
         [verb, landed, now, tests @ ..] if verb == "compare" => {
-            compared(Path::new(landed), Path::new(now), tests)
-                .map(|said| output.answer(&said))
+            compared(Path::new(landed), Path::new(now), tests).map(|said| output.answer(&said))
         }
         _ => {
             crate::task::usage_error(

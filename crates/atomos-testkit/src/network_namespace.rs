@@ -605,8 +605,8 @@ mod tests {
     };
     use atomos_dns::name::Name;
     use atomos_netlink::attributes::Writer;
-    use atomos_netlink::route::{LinkMessage, RouteNetlinkMessage, address_attribute, link_flags};
     use atomos_netlink::family;
+    use atomos_netlink::route::{LinkMessage, RouteNetlinkMessage, address_attribute, link_flags};
 
     use super::{
         Error, ROOT_SERVERS, Resolver, Rtnetlink, answer, entered, on_the_loopback, taken, up,
