@@ -900,7 +900,7 @@ fn a_program_declared_the_plane_s_is_written_so_and_none_else_is() {
         assert_eq!(program.plane, plane, "{declared}");
         assert!(
             written(&programs).contains(&format!(
-                "\n    carried: true,\n    tested_on_machines: false,\n    plane: {plane},\n    profile: \"release\",\n"
+                "\n    carried: true,\n    tested_on_machines: false,\n    plane: {plane},\n    preview: None,\n    profile: \"release\",\n"
             )),
             "{declared}"
         );
