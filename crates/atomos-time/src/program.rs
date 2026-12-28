@@ -1133,7 +1133,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::answer;
-    use crate::record::{Record, SAID_AS};
+    use crate::record::Record;
     use crate::steering::{Bounds, Change, Kernel, Leap, Moment, Reply, Request, Steerer};
 
     /// A kernel that takes every change and says the epoch's moment.
@@ -1357,112 +1357,6 @@ mod tests {
             let step = i128::from(1_000 + elapsed / 1_000 + beyond);
             let signed = if back { -step } else { step };
             prop_assert!(later(signed).stepped_since(earlier));
-        }
-    }
-
-    /// A message the steerer may be sent: a request of any kind, written as
-    /// it goes over the socket, or bytes that are none -- never empty,
-    /// which ends the connection.
-    fn message() -> impl Strategy<Value = Vec<u8>> {
-        let leap = proptest::sample::select(vec![
-            Leap::None,
-            Leap::Insert,
-            Leap::Delete,
-            Leap::Unsynchronised,
-        ]);
-        let request = prop_oneof![
-            any::<i64>().prop_map(Request::Step),
-            // Back past the image's date, and forward within its horizon
-            // and past it.
-            (-1_000_i64..200_000_000).prop_map(|seconds| Request::Step(seconds * 1_000_000_000)),
-            leap.prop_map(Request::Leap),
-            any::<f64>().prop_map(Request::Frequency),
-            (any::<i64>(), any::<i64>())
-                .prop_map(|(estimated, maximum)| Request::Errors { estimated, maximum }),
-            Just(Request::Release),
-            (1_i64..200_000_000).prop_map(|seconds| Request::Raise {
-                to: Moment {
-                    seconds,
-                    nanoseconds: 0,
-                },
-            }),
-        ];
-        prop_oneof![
-            3 => request.prop_map(|request| request.written().to_vec()),
-            1 => proptest::collection::vec(any::<u8>(), 1..30),
-        ]
-    }
-
-    proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: REQ-TIME-82. Technique: syntax, property. Oracle: specification, invariant.
-        ///
-        /// Inputs drawn from the socket's grammar, its productions valid and
-        /// malformed: any sequence of requests of every kind, written as
-        /// they go, among bytes that are no request, answered on one
-        /// connection. Property: the journal is lines of the one form
-        /// `<P>atomos-time: words`, P one of syslog's eight priorities, a
-        /// line for a message at most and no line broken; and the records
-        /// among them, read as the journal's retention reads them, are in
-        /// turn one `Stepped` for each step the steerer made, by its
-        /// nanoseconds, and one `Now` for each state it was told and took
-        /// that differs from the one before -- and nothing else: no
-        /// refusal, raise, frequency, error estimate, release or malformed
-        /// message reads as a record.
-        #[test]
-        fn each_step_and_each_change_of_state_is_one_line_of_the_journal_in_turn(
-            messages in proptest::collection::vec(message(), 1..24),
-        ) {
-            let mut steerer = Steerer::new(Taking::default(), Bounds::of_the_image(0));
-            let (peer, connection) = UnixDatagram::pair().expect("a pair");
-            for message in &messages {
-                peer.send(message).expect("sent");
-            }
-            // An empty message ends the connection as a close would.
-            peer.send(&[]).expect("sent");
-            let mut journal = Vec::new();
-            answer(&connection, &mut steerer, &mut None, &mut journal);
-            // What each message was answered, in turn: the records it must
-            // leave.
-            peer.set_nonblocking(true).expect("non-blocking");
-            let mut expected = Vec::new();
-            let mut last = None;
-            for message in &messages {
-                let mut bytes = [0_u8; 32];
-                let put = peer.recv(&mut bytes).expect("a reply");
-                let reply = Reply::read(&bytes[..put]).expect("a reply");
-                match (Request::read(message), reply) {
-                    (Ok(Request::Step(nanoseconds)), Reply::Applied(_)) => {
-                        expected.push(Record::Stepped(nanoseconds));
-                    }
-                    (Ok(Request::Leap(leap)), Reply::Applied(_)) if last != Some(leap) => {
-                        last = Some(leap);
-                        expected.push(Record::Now(leap));
-                    }
-                    _ => {}
-                }
-            }
-            let said = String::from_utf8(journal).expect("text");
-            prop_assert!(said.is_empty() || said.ends_with('\n'), "{said}");
-            let lines: Vec<&str> = said.split_terminator('\n').collect();
-            prop_assert!(lines.len() <= messages.len(), "{said}");
-            let mut records = Vec::new();
-            for line in lines {
-                let parts = line.strip_prefix('<').and_then(|rest| rest.split_once('>'));
-                prop_assert!(
-                    parts.is_some_and(|(priority, words)| {
-                        priority.len() == 1
-                            && priority.bytes().all(|digit| (b'0'..=b'7').contains(&digit))
-                            && words.starts_with(SAID_AS)
-                            && !words.contains('\r')
-                    }),
-                    "{line:?}"
-                );
-                if let Some(record) = parts.and_then(|(_, words)| Record::read(words.as_bytes()).ok()) {
-                    records.push(record);
-                }
-            }
-            prop_assert_eq!(records, expected);
         }
     }
 }

@@ -431,6 +431,39 @@ messages! {
         finding: None,
     };
 
+    /// The hypervisor's clock is awaited: the kernel has not named it yet.
+    HYPERVISOR_CLOCK_AWAITED = Message {
+        id: 0x5c4d_cf05_9cb6_49c6_a06d_35ef_70c6_40d1,
+        name: "hypervisor-clock-awaited",
+        subject: "The hypervisor's clock is awaited",
+        explanation: "On a virtual machine the time service reads the \
+                      hypervisor's clock (KVM's PTP clock) once the kernel and \
+                      udev name it. It is not named yet, for the reason the \
+                      entry says, and the service waits for it, said once as \
+                      the wait begins; meanwhile the configured servers set \
+                      the clock, where there are any.",
+        remedy: "Nothing, where the clock is named soon after the boot. A wait \
+                 that never ends is a fault of the image's kernel or udev rules.",
+        finding: None,
+    };
+
+    /// A server's last request had no answer taken: it is asked again.
+    SERVER_SILENT = Message {
+        id: 0xb488_eaed_f9b5_438b_952e_e958_f5a6_59ac,
+        name: "time-server-silent",
+        subject: "A time server's last request had no answer",
+        explanation: "The time service asked the server the entry names and \
+                      took no answer of its to the last request by the time the \
+                      next was due: lost on its way either way, too late, or \
+                      not the server's. Said once as the server's silence \
+                      begins, so that a clock set a poll later says why; the \
+                      server is asked again.",
+        remedy: "Nothing, where the server answers again. A server silent for \
+                 long is unreachable or refuses this machine: see the network \
+                 between them.",
+        finding: None,
+    };
+
     /// The status record or a marker beside it could not be written.
     TIME_STATUS_UNWRITTEN = Message {
         id: 0x0ae5_1997_92b6_436d_b29d_b063_c434_95bc,

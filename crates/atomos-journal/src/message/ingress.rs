@@ -121,7 +121,11 @@ messages! {
                       the cause. The unit fails, the network's Kea, bound to \
                       it, does not serve the network, and the firewall still \
                       holds every rule. systemd starts the unit again as the \
-                      interface appears.",
+                      interface appears. Where a card of a network that runs \
+                      came back and the network could not be attached anew, \
+                      the entry says so: its Kea serves on, the firewall still \
+                      holds every rule, and a frame on a card the program is \
+                      not linked to goes unjudged.",
         remedy: "Read the cause. An interface not there is the hardware's or its \
                  wiring's; a refusal of the kernel's is a fault of the version, \
                  which the boot's assessment says.",

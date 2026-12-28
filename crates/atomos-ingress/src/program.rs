@@ -522,10 +522,9 @@ fn attach<K: Kernel>(
         Err(error) => {
             let interface = &attachment.interface;
             let what = match attaching {
-                Attaching::Started => format!(
-                    "the ingress program does not protect the network of {interface}, and its \
-                     Kea does not serve it"
-                ),
+                Attaching::Started => {
+                    format!("the ingress program does not protect the network of {interface}")
+                }
                 Attaching::Renewed => format!(
                     "the ingress program could not attach the network of {interface} anew as a \
                      card of it came back, and its Kea serves on: a frame on a card the program \
@@ -1258,30 +1257,29 @@ mod tests {
             ..Stand::default()
         };
         let (code, journal) = ran(&["reattach", "1:lan=early,storm"], &context, &mut kernel);
-        assert_eq!(code, 0, "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
+        let said = only(&journal, &NETWORK_ATTACHED, Priority::Notice);
         assert!(
-            journal.contains("protects 1:lan=early,storm on the port 3"),
-            "{journal}"
+            said.contains("protects 1:lan=early,storm on the port 3"),
+            "{said}"
         );
         assert_eq!(kernel.entries, BTreeMap::from([([3, 0], [5, 1])]));
         assert_eq!(kernel.made, [3]);
         assert_eq!(kernel.unlinked, [9]);
         // Asked again with nothing changed, it changes nothing.
         let (code, journal) = ran(&["reattach", "1:lan=early,storm"], &context, &mut kernel);
-        assert_eq!(code, 0, "{journal}");
-        assert!(journal.contains("(3, a link there already)"), "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
+        let said = only(&journal, &NETWORK_ATTACHED, Priority::Notice);
+        assert!(said.contains("(3, a link there already)"), "{said}");
         assert_eq!(kernel.made, [3]);
         // One that fails says the unit runs on and its Kea with it.
         let (code, journal) = ran(&["reattach", "1:gone=early"], &context, &mut kernel);
         assert_eq!(code, 1);
-        assert!(
-            journal.contains(
-                "<3>atomos-ingress: the ingress program could not attach the network of gone \
-                 anew as a card of it came back, and its Kea serves on: a frame on a card the \
-                 program is not linked to goes unjudged; the firewall still holds every rule: \
-                 its interface gone is not there"
-            ),
-            "{journal}"
+        assert_eq!(
+            only(&journal, &NETWORK_NOT_ATTACHED, Priority::Error),
+            "the ingress program could not attach the network of gone anew as a card of it \
+             came back, and its Kea serves on: a frame on a card the program is not linked to \
+             goes unjudged: its interface gone is not there"
         );
     }
 

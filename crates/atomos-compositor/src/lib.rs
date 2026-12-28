@@ -52,6 +52,7 @@ pub mod frame_record;
 pub mod headless;
 pub mod input;
 pub mod interfaces;
+pub mod journal;
 pub mod kiosk;
 pub mod kms;
 pub mod lock_record;

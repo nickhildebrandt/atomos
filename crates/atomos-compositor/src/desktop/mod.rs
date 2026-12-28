@@ -826,7 +826,6 @@ impl Desktop {
         // before them, which keep their places.
         let _toplevel_tag = ToplevelTagState::new::<Self>(display).global();
         let _sessions = SessionManagementState::global::<Self>(display);
-        desktop
     }
 
     /// Serves `zwp_linux_dmabuf_v1` on `display`: each format and modifier
