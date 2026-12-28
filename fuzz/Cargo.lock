@@ -1611,6 +1611,7 @@ dependencies = [
 name = "atomos-init"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-dbus",
  "atomos-error",
  "atomos-fat",
@@ -1618,6 +1619,7 @@ dependencies = [
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-layer-memory",
+ "atomos-output",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
@@ -1819,6 +1821,7 @@ dependencies = [
 name = "atomos-keyring"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-dns",
@@ -1826,6 +1829,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-pppoe",
  "atomos-secret",
@@ -2090,6 +2094,7 @@ name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-catalogue",
  "atomos-confinement",
  "atomos-cryptography",
@@ -2103,6 +2108,7 @@ dependencies = [
  "atomos-netlink",
  "atomos-network-plan",
  "atomos-network-pppoe",
+ "atomos-output",
  "atomos-peer",
  "atomos-ruleset",
  "atomos-secret",
@@ -2606,6 +2612,7 @@ version = "0.1.0"
 name = "atomos-power"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-catalogue",
  "atomos-dbus",
  "atomos-error",
@@ -2613,6 +2620,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-serving",
  "atomos-syscall",

@@ -118,12 +118,6 @@ pub(crate) fn ask(questions: &Path, message: &str) -> Result<Answer, io::Error> 
     }
 }
 
-/// The option the unit tells the keyring the keyboard layout under, before
-/// its other arguments, where it asks a person
-/// (`atomos_config::schema::vault::KEYBOARD_OPTION`, which the tests hold
-/// this to).
-pub(crate) const KEYBOARD_OPTION: &str = "--keyboard";
-
 /// `text` as one line of the question's file, which a line break would end.
 fn one_line(text: &str) -> String {
     text.replace(['\n', '\r'], " ")
@@ -141,7 +135,7 @@ pub(crate) mod tests {
     use atomos_testkit::watched::until;
     use atomos_vault::passphrase_question;
 
-    use super::{Answer, KEYBOARD_OPTION, ask, one_line};
+    use super::{Answer, ask, one_line};
 
     /// A directory of a test's own, removed after it; shallow (§5d rule
     /// 31), as the question's socket is reached by its path in it.
@@ -306,13 +300,16 @@ pub(crate) mod tests {
     }
 
     /// Verifies: REQ-VAULT-353. Technique: partition. Oracle: relation.
-    /// The option is the one the unit builder writes: one word, two copies,
-    /// held together here.
+    /// The option is the one the unit builder writes: the tree's flag
+    /// (`atomos_keyring::command_line::KEYBOARD`) and the builder's word, held
+    /// together here.
     #[test]
     fn the_keyboard_is_told_under_the_option_the_units_write() {
         assert_eq!(
-            KEYBOARD_OPTION,
-            atomos_config::schema::vault::KEYBOARD_OPTION
+            atomos_keyring::command_line::KEYBOARD
+                .long
+                .map(|name| format!("--{name}")),
+            Some(atomos_config::schema::vault::KEYBOARD_OPTION.to_owned())
         );
     }
 }
