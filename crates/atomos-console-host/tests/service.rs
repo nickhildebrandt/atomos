@@ -894,8 +894,11 @@ fn the_service_ends_when_idle_and_refuses_a_name_another_holds() {
         .join()
         .expect("the thread");
     assert!(ended.is_ok(), "idle is a normal end: {ended:?}");
-    // The name is free again; a second service where the client holds it
-    // is refused.
+    // The name is free again once the bus has taken the service's
+    // connection's end, which it does in its own time after the thread
+    // ended: as the bus says, not as soon as the thread is joined. A second
+    // service where the client holds it is refused.
+    assert!(world.let_go(PATIENCE), "the service kept its name");
     assert_eq!(
         world
             .client

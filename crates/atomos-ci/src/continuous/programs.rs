@@ -452,8 +452,15 @@ esac
     /// line after its place, or on the same line -- aborts, keeps the
     /// processor busy, waits, or passes, by what its input says. Oracle:
     /// each script's own behaviour -- a fixed count of a shell's loop,
-    /// seconds of the processor on any machine, and a sleep, which takes
-    /// none, past the budget of waiting (`ci/fuzz-seeds.py`, 250 ms).
+    /// seconds of the processor on any machine, and ten sleeps of a tenth
+    /// of a second, which take none, past the budget of waiting
+    /// (`ci/fuzz-seeds.py`, 250 ms) -- in pieces, as the measurement's own
+    /// breaker `waits` sleeps: the kernel at times counts a whole sleep as
+    /// a wait for a processor, which the measurement takes away, so that a
+    /// seed that waits in one sleep can be missed (its `run`). One sleep of
+    /// a second was missed in 9 of 8,192 measurements on a loaded build
+    /// machine, each miss its whole second counted so; ten were missed in
+    /// none of 8,192 (2026-12-27).
     #[test]
     fn the_built_programs_judge_by_how_each_run_ended() {
         let (directory, root, cargo) = checkout();
@@ -468,7 +475,7 @@ esac
              *inline*) echo \"thread 'main' panicked at x.rs:2:2: old\" >&2; exit 101 ;;\n\
              *abort*) echo 'first' >&2; echo 'killed it' >&2; kill -ABRT $$ ;;\n\
              *busy*) i=0; while [ $i -lt 1000000 ]; do i=$((i + 1)); done ;;\n\
-             *waits*) sleep 1 ;;\n\
+             *waits*) for piece in 1 2 3 4 5 6 7 8 9 10; do sleep 0.1; done ;;\n\
              esac\n",
             0o755,
         );

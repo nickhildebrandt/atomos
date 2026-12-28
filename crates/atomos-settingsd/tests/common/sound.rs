@@ -309,11 +309,15 @@ fn serve(
         }
         if accepting && let Ok((stream, _)) = listener.accept() {
             // A client that comes takes the place of the last. A flood is
-            // written as the socket takes it, never waiting.
+            // written as the socket takes it, never waiting. What the wait
+            // found the last ready for -- its end among it, as the daemon
+            // closes a session and opens the next at once -- was the last
+            // one's, and is no word of the new one's: it is waited on anew.
             *clients.lock().expect("the clients") += 1;
             stream.set_nonblocking(flooding).expect("the client's mode");
             client = Some((stream, Vec::new()));
             read_once = false;
+            continue;
         }
         if deaf && hung {
             client = None;
