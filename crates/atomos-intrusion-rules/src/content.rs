@@ -173,7 +173,7 @@ pub(crate) fn unquoted(text: &str, hex: bool) -> Result<Vec<u8>, Error> {
     }
     if in_hex {
         return Err(Error::Malformed(format!(
-            "{text}: a run of hexadecimal bytes is closed by |"
+            "the run of hexadecimal bytes at byte {run} of the value is not closed by |"
         )));
     }
     Ok(out)
@@ -378,6 +378,28 @@ mod tests {
                 "{text}"
             );
             assert!(!error.why().contains(digits), "{text}");
+        }
+    }
+
+    /// Verifies: REQ-IDS-5. Technique: partition. Oracle: specification.
+    /// A run of hexadecimal bytes not closed -- first in the value or after
+    /// text and other runs -- is refused by the place of its bar, and the
+    /// refusal says neither the value nor the digits it read.
+    #[test]
+    fn a_run_not_closed_is_refused_by_its_place_alone() {
+        for (text, run) in [(r#""|41""#, 1), (r#""ab|41|c|42""#, 8)] {
+            let error = unquoted(text, true).expect_err(text);
+            assert_eq!(
+                error.why(),
+                format!(
+                    "the run of hexadecimal bytes at byte {run} of the value is not closed by |"
+                ),
+                "{text}"
+            );
+            assert!(
+                !error.why().contains("42") && !error.why().contains("41"),
+                "{text}"
+            );
         }
     }
 

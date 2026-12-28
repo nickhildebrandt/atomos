@@ -18,6 +18,7 @@
 
 use std::collections::BTreeSet;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_ip_address::{Prefix, Scope};
 use atomos_network_plan::{Authentication, Renewal};
 use atomos_objects::NetworkControl;
@@ -763,7 +764,7 @@ impl Network {
         self.socket
             .as_ref()
             .map(|socket| socket.value.as_str())
-            .filter(|socket| atomos_network_plan::is_hardware_address(socket))
+            .filter(|socket| HardwareAddress::read_lower_case(socket).is_ok())
     }
 
     /// Whether its address is written here, rather than handed to it by DHCP

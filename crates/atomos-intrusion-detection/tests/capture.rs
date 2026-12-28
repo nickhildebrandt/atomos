@@ -50,8 +50,9 @@ use std::time::Instant;
 
 use atomos_confinement::layers::{self, Confinement};
 use atomos_confinement::runnable::Asked;
-use atomos_dhcp::message::{HardwareAddress, Kind, Message as Message4};
+use atomos_dhcp::message::{Kind, Message as Message4};
 use atomos_dhcp::option as dhcp_option;
+use atomos_hardware_address::HardwareAddress;
 use atomos_interface_name::InterfaceName;
 use atomos_intrusion_detection::capture::confinement::{allow_list, limits};
 use atomos_intrusion_detection::capture::interface::{REFUSED, capture_call};

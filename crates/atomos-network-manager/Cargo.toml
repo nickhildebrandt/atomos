@@ -61,6 +61,9 @@ atomos-error = { workspace = true }
 # (decision 0149): a FileWatch of its file, in a loop of its own whose
 # epoll descriptor the reconciler's loop polls (roadmap M21.25).
 atomos-event-loop = { workspace = true }
+# The one hardware address of the workspace: a served client's, read from
+# Kea's leases and the model, and an LLDP neighbour's, as written.
+atomos-hardware-address = { workspace = true }
 # A person's profile's SSID and file name, in hexadecimal (roadmap M21.31).
 atomos-hexadecimal = { workspace = true }
 # A PPPoE unit's interface and a test's cards, named by the one reader of a

@@ -21,7 +21,7 @@
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
-use atomos_dhcp::message::HardwareAddress;
+use atomos_hardware_address::HardwareAddress;
 use atomos_ip_address::Prefix;
 use atomos_json::{Map, Value, json};
 use atomos_varlink::message::{Call, Reply};
