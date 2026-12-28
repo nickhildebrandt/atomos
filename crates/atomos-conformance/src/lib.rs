@@ -149,6 +149,7 @@ pub use change::{
     check_history, compared_places,
 };
 pub use day::Day;
+pub use markers::holds_a_marker;
 pub use unsafety::exception_crates;
 
 /// The files a commit holds, by their paths from the repository's root,

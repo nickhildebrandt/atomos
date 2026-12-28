@@ -1,0 +1,5 @@
+[paes
+name S "ai"
+
+[package.metadata.deb]
+assets = {omos-cli", "usr/bin/",["te/atomos-cli", "usr/bin/", "755"]]

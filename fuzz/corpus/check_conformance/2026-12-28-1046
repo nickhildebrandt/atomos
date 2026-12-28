@@ -1,0 +1,1 @@
+use llc::kvhda as C;fn f() { _ = C::k(cr"qq"); let &&& C::k(cr"qq");    let &&& &&&&&&&&&&&&&&&&&&&&&(cr"qq");-}

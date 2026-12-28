@@ -1,0 +1,5 @@
+[package]
+ncne = ""
+
+[package.metadata.deb]
+assets = [["target/release/atomos-cli", "yhj+fsu/", "768"]]

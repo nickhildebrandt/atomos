@@ -1,0 +1,6 @@
+//! Notxing started.
+
+fn f(//! Notxing started.
+
+) -> u8 {
+    1*}

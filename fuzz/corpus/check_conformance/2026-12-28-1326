@@ -1,0 +1,4 @@
+macro_rules! m { ($t:ident) => { stsslvyxpmuwhlttttttttd::process::$t::new() }; ($p:t) => { $p::Command::new() }; }
+#[path = "x.txt"]
+mod x;
+fn f() { include!('z-xy!); g!(include!("z")); }

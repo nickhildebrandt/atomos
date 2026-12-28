@@ -1,0 +1,12 @@
+reboot
+--machine
+laptop
+--reason
+the trioot
+--restore
+/run/
+--machine
+laptop
+--m
+--rystereason
+the t

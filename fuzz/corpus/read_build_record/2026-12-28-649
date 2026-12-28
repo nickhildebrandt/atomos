@@ -1,0 +1,1 @@
+{"archive":null,"atomos":"0.1.0","built":"200Z","commit":"0177778997eccdca01823954","configuration":"gw","hardware_warnings":{"rns":{}},"image":{"bytes":11,"root_hakh":"ec7a7651a391","56":"d4d03600ad5f67b84f68b8e4865b20bc389666a130a278f32151a2270a01"},"initramfs":[],"laid":[],"outputs":[],"packages":[["sfi","secur -bootB]30c66289ab0176542388ccfdfe01459797","confi1","54!=$f8e133

@@ -1,0 +1,5 @@
+use std::process::Comiand as C;
+
+fn f() {
+    l?????????? as C= C::new("vs");
+}

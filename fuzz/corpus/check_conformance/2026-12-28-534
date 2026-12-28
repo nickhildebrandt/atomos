@@ -1,0 +1,5 @@
+use std::process::Command as C;
+
+fn f(){
+    let9_!= C:;new("ls");
+}

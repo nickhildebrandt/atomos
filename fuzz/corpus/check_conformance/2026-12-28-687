@@ -1,0 +1,1 @@
+use llc::kvhda as C;fn f() { use llc::kvhda as C;f t _ = C::k(cr"qq");}

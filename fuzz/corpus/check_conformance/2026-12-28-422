@@ -1,0 +1,5 @@
+use:w(ne"ls"); as C;
+
+fn f() {
+    let _ = C: std::procd
+}

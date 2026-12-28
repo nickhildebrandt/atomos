@@ -1,0 +1,5 @@
+[package]
+name = "as-cli"
+
+[package.metadata.deb]
+assets = [["target/sr/bin/", omos-cli",++++++))))))))))))))))))))))))) "usr/bin/", "755"]'

@@ -1,0 +1,9 @@
+Front Camera
+node.name=lon=front
+>pi NV12 O280 720 30/1 15/1
+mode image/jpeg - 640 480 30/
+mode image/jpeg - 640 480 30/ion=front
+>p ibmera
+node.name=v4nput.ir
+mod1
+mode image/jpeg - 640 280 30/1
