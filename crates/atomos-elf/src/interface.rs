@@ -30,8 +30,8 @@ use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 
 use super::{
-    Binding, Definition, Error, Kind, Requirement, Symbol, Version, Visibility, alignments,
-    library_read_alike, read, symbols,
+    Binding, Definition, Error, Kind, Loadable, Object, Requirement, Symbol, Version, Visibility,
+    symbols, views_agree,
 };
 
 /// A shared library's interface to a linker.
@@ -107,21 +107,30 @@ pub struct Imported {
 ///
 /// # Errors
 ///
-/// As [`read`] for what is no program for this machine, and the errors of
-/// [`symbols`] and of its section headers for tables that cannot be read;
+/// As [`read`](super::read) for what is no program for this machine, and
+/// the errors of [`symbols()`](super::symbols()) and of its section headers
+/// for tables that cannot be read;
 /// [`Error::ViewsApart`] for a library whose section headers, which a
 /// linker reads it by, place a dynamic table elsewhere than its program
 /// headers, which this reader reads it by -- held whole by a recipe's
 /// interface digest, never read as narrower than a linker reads it.
 pub fn interface(binary: &[u8]) -> Result<Option<Interface>, Error> {
-    match library_read_alike(binary)? {
-        None => return Ok(None),
-        Some(false) => return Err(Error::ViewsApart),
-        Some(true) => {}
+    let loadable = Loadable::read(binary)?;
+    let Some(dynamic) = loadable.library() else {
+        return Ok(None);
+    };
+    if !views_agree(binary, &loadable.headers, &dynamic)? {
+        return Err(Error::ViewsApart);
     }
-    let object = read(binary)?;
-    let read_symbols = symbols(binary)?;
-    let alignments = alignments(binary)?;
+    let read_symbols = symbols::read(&dynamic)?;
+    let alignments = loadable.alignments()?;
+    let Object {
+        soname,
+        needed,
+        runpath,
+        rpath,
+        ..
+    } = loadable.object;
     let defined: Vec<Exported> = read_symbols
         .defined
         .iter()
@@ -148,10 +157,10 @@ pub fn interface(binary: &[u8]) -> Result<Option<Interface>, Error> {
         })
         .collect();
     Ok(Some(Interface {
-        soname: object.soname,
-        needed: object.needed,
-        runpath: object.runpath,
-        rpath: object.rpath,
+        soname,
+        needed,
+        runpath,
+        rpath,
         definitions: read_symbols.definitions,
         requirements: read_symbols.requirements,
         aliases: aliases(&read_symbols.defined),
@@ -290,7 +299,7 @@ impl fmt::Display for Described<'_> {
 mod tests {
     use super::{Copied, Exported, Imported, Interface, copied_alignment, interface};
     use crate::symbols::tests::{glibc_requirements, zlib, zlib_definitions};
-    use crate::{Binding, Error, Kind, Symbol, Version, Visibility};
+    use crate::{Binding, Error, Kind, Loadable, Symbol, Version, Visibility};
 
     /// A version as the fixture names it.
     fn version(name: &str, hidden: bool, weak: bool) -> Version {
@@ -367,16 +376,13 @@ mod tests {
     #[test]
     fn a_library_whose_section_headers_place_a_table_elsewhere_is_refused() {
         use crate::dynamic::{
-            DT_STRSZ, DT_STRTAB, DT_SYMTAB, DT_VERDEF, DT_VERNEED, DT_VERSYM, Dynamic, PT_DYNAMIC,
-            program_headers,
+            DT_STRSZ, DT_STRTAB, DT_SYMTAB, DT_VERDEF, DT_VERNEED, DT_VERSYM, PT_DYNAMIC,
         };
         let bytes = zlib(|_, _| {});
-        let headers = program_headers(&bytes).expect("its program headers");
-        let dynamic = Dynamic::of(&bytes, &headers)
-            .expect("read")
-            .expect("a dynamic section");
+        let loadable = Loadable::read(&bytes).expect("read");
+        let dynamic = loadable.dynamic().expect("a dynamic section");
         let value = |tag| dynamic.value(tag).expect("the tag");
-        let segment = (headers.iter())
+        let segment = (loadable.headers.iter())
             .find(|header| header.kind == PT_DYNAMIC)
             .expect("its dynamic segment");
         let entries = crate::symbols::count(&dynamic).expect("counted") * 24;

@@ -195,11 +195,13 @@ fn made(bytes: &[u8], own: &Own) -> Vec<Contamination> {
                     .map(Contamination::SearchPath),
             );
         }
-        // An object file, or a core: what made it is read below, and a core
-        // ([`atomos_elf::comments`] refuses it as no object) holds nothing a
-        // compiler wrote.
+        // An object file: what made it is read below.
         Err(atomos_elf::Error::NotProgram) => {}
-        Err(atomos_elf::Error::Short | atomos_elf::Error::NotElf) => return found,
+        // No ELF file, and a core, which holds nothing a compiler wrote, or
+        // a file of another type.
+        Err(
+            atomos_elf::Error::Short | atomos_elf::Error::NotElf | atomos_elf::Error::NotObject,
+        ) => return found,
         Err(error) => {
             found.push(Contamination::Unreadable(error));
             return found;
@@ -211,7 +213,6 @@ fn made(bytes: &[u8], own: &Own) -> Vec<Contamination> {
                 .filter(|comment| !own.comments.contains(comment))
                 .map(Contamination::Comment),
         ),
-        Err(atomos_elf::Error::NotObject) => {}
         Err(error) => found.push(Contamination::Unreadable(error)),
     }
     found

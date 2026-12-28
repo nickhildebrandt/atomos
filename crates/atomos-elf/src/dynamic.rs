@@ -74,8 +74,8 @@ pub(super) struct Header {
     pub(super) align: u64,
 }
 
-/// Every program header of `binary`, which [`super::identified`] has
-/// identified as ELF64 for x86-64.
+/// Every program header of `binary`, whose file header [`super::judged`]
+/// has judged ELF64 for x86-64.
 ///
 /// # Errors
 ///
@@ -114,40 +114,50 @@ pub(super) fn program_headers(binary: &[u8]) -> Result<Vec<Header>, Error> {
         .collect()
 }
 
-/// A binary's dynamic section as the loader reads it: its tags and values
-/// up to `DT_NULL`, with the program headers that say where an address
-/// lies in the file.
+/// An entry of the dynamic section: its tag and its value.
+pub(super) type Entry = (u64, u64);
+
+/// The entries of `binary`'s dynamic section, as the loader reads them: its
+/// tags and values up to `DT_NULL`; `None` for a static program, which has
+/// none.
+///
+/// # Errors
+///
+/// [`Error::DynamicOutside`] for a section past the file.
+pub(super) fn entries(binary: &[u8], headers: &[Header]) -> Result<Option<Vec<Entry>>, Error> {
+    let Some(dynamic) = headers.iter().find(|header| header.kind == PT_DYNAMIC) else {
+        return Ok(None);
+    };
+    let section = slice(binary, dynamic.offset, dynamic.size).ok_or(Error::DynamicOutside)?;
+    let mut entries = Vec::new();
+    for entry in section.as_chunks::<16>().0 {
+        let (tag, value) = (le64(&entry[..8]), le64(&entry[8..]));
+        if tag == DT_NULL {
+            break;
+        }
+        entries.push((tag, value));
+    }
+    Ok(Some(entries))
+}
+
+/// A binary's dynamic section as the loader reads it: its entries
+/// ([`entries`]), with the program headers that say where an address lies
+/// in the file.
 pub(super) struct Dynamic<'a> {
     binary: &'a [u8],
     headers: &'a [Header],
-    entries: Vec<(u64, u64)>,
+    entries: &'a [Entry],
 }
 
 impl<'a> Dynamic<'a> {
-    /// The dynamic section of `binary`, `None` for a static program, which
-    /// has none.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::DynamicOutside`] for a section past the file.
-    pub(super) fn of(binary: &'a [u8], headers: &'a [Header]) -> Result<Option<Self>, Error> {
-        let Some(dynamic) = headers.iter().find(|header| header.kind == PT_DYNAMIC) else {
-            return Ok(None);
-        };
-        let section = slice(binary, dynamic.offset, dynamic.size).ok_or(Error::DynamicOutside)?;
-        let mut entries = Vec::new();
-        for entry in section.as_chunks::<16>().0 {
-            let (tag, value) = (le64(&entry[..8]), le64(&entry[8..]));
-            if tag == DT_NULL {
-                break;
-            }
-            entries.push((tag, value));
-        }
-        Ok(Some(Self {
+    /// The dynamic section of `binary` whose `entries` were read from it,
+    /// and whose program headers are `headers`.
+    pub(super) fn new(binary: &'a [u8], headers: &'a [Header], entries: &'a [Entry]) -> Self {
+        Self {
             binary,
             headers,
             entries,
-        }))
+        }
     }
 
     /// Every value of the tag `tag`, in the section's order.
