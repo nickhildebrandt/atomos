@@ -138,7 +138,10 @@ catalogue `docs/pdf/diagnostics.md`) in place of hayro's silent `None`,
 FxHash on keys a document chooses, checked arithmetic on every size read
 from a file, and the code base's names.
 
-Not taken within the files followed: `filter::dct`, `filter::jpx`,
+Not taken within the files followed: `content::gen_ops.py`, the script
+that generated upstream's structure per operator, which the one
+enumeration `content::Operator` replaces (no script tools, CONTRIBUTING
+section 3); `filter::dct`, `filter::jpx`,
 `filter::jbig2` and `filter::ccitt`, the image codecs, which are
 `atomos-pdf-image`'s (M22.188) behind the codec interface `filter`
 defines, so that a reader of a PDF's objects holds no image decoder --
@@ -158,7 +161,6 @@ What of its upstreams' `src/` the crate did not take, a unit each, and why
 (CONTRIBUTING §5d rule 47; the units are `ci/adopted/hayro-syntax.units`
 and `ci/adopted/hayro-postscript.units`).
 
-- `hayro-syntax:src/content/` -- the content stream's operators, their generated table and its generator: the interpreter's, M22.192
 - `hayro-syntax:src/crypto/` -- AES, MD5, RC4, SHA-256, SHA-384 and SHA-512, ported from pdf.js: deleted; PDF's security handlers are M22.189's, on the purpose-bound PDF module of `atomos-cryptography` (decision 0254 section 4)
 - `hayro-syntax:src/metadata.rs` -- the document's Info dictionary is read by the crates that show it, from the trailer this crate gives
 - `hayro-syntax:src/sync.rs` -- its lock types served the `XRef` that upstream itself made lock-free (#2177); where this crate shares state between threads, it uses the standard library's types
@@ -224,6 +226,10 @@ The Apache License, Version 2.0, is atomos's own licence, in
 - `hayro-syntax:src/data.rs` -> `src/data.rs` -- the file's bytes held once and shared
 - `hayro-syntax:src/util.rs` -> `src/scan.rs` -- the needle searches, by `memchr`'s two-way search alone; its float and byte-buffer helpers went where they are used
 - `hayro-syntax:src/page.rs` -> `src/page.rs` -- the page tree walked with a cycle check; the self-referential page cache (a `transmute` to `&'static XRef`) replaced by a page index resolved per call
+- `hayro-syntax:src/content/mod.rs` -> `src/content/mod.rs` -- the operations of a content stream, each with its bytes, for the interpreter (M22.192); a token that is no operand read as an unknown operator, operands past the most any operator takes letting the earliest go, and the stop said with its place, in place of upstream's silent end
+- `hayro-syntax:src/content/mod.rs` -> `src/content/inline.rs` -- an inline image's end in linear time (#1979), every index checked
+- `hayro-syntax:src/content/ops.rs` -> `src/content/operator.rs` -- Annex A's operators as one enumeration matched by keyword, in place of a structure per operator
+- `hayro-syntax:src/content/ops_generated.rs` -> `src/content/operator.rs` -- the table its script generated, written out once as the enumeration's keywords
 - `hayro-syntax:src/object/mod.rs` -> `src/object/mod.rs`
 - `hayro-syntax:src/object/bool.rs` -> `src/object/mod.rs` -- upstream folded it into its `object` after 0.10.0
 - `hayro-syntax:src/object/indirect.rs` -> `src/object/mod.rs` -- upstream folded it into its `object` after 0.10.0

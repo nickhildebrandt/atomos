@@ -52,6 +52,13 @@ pub enum EntryKind {
     ColourTransform,
     /// A glyph's coverage at a size.
     GlyphCoverage,
+    /// A page interpreted into its display list for one purpose: its key's
+    /// object is the page's place in the document, its part the purpose
+    /// (`atomos-pdf-interpret`).
+    DisplayList,
+    /// A Type 3 glyph's procedure interpreted into a display list: its
+    /// key's object is the font's, its part the glyph's number.
+    GlyphList,
 }
 
 /// An entry's name: its kind, the object it comes from and which part of

@@ -1,0 +1,1 @@
+ 0@{ 4 1 roll 3 index pop 2 copy add sub mul div 1 idiv 3 mod bitshift and or xor not true false eq ne gt lt le }

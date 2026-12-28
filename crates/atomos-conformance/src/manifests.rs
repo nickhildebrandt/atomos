@@ -2089,6 +2089,11 @@ mod tests {
         ),
         (
             "C-CRATES-4",
+            "the PDF interpreter linked by a crate a shipped program links before M22.402",
+            "atomos-engine links atomos-pdf-interpret under [dependencies], and a release ships it",
+        ),
+        (
+            "C-CRATES-4",
             "a release set that is not there",
             "is not in the index, so nothing says which programs a release ships",
         ),

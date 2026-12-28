@@ -187,11 +187,57 @@ pub enum Code {
     /// predefined, or a composite font names no encoding; the font's text
     /// is not drawn.
     CMapUnknown,
+    /// A content stream names an operator ISO 32000-2 Annex A does not define,
+    /// outside a compatibility section (section 7.8.2); it and its operands
+    /// were skipped (`atomos-pdf-interpret`).
+    OperatorUnknown,
+    /// An operator's operands are missing or of another kind than the operator
+    /// takes; it was skipped, or the stream ended there where it builds a
+    /// path, so that no other shape is drawn.
+    OperandsUnreadable,
+    /// An operator names a resource -- a font, an external object, a graphics
+    /// state, a pattern, a shading -- its resources do not hold; it was
+    /// skipped.
+    ResourceMissing,
+    /// A colour space could not be read; what is drawn in it is drawn in
+    /// `DeviceGray` (section 8.6.8: the space stays as it was is no choice a
+    /// colour of the new space could follow).
+    ColourSpaceUnreadable,
+    /// A form is drawn inside more forms than are read (`FORM_DEPTH`, 40); it
+    /// was left out.
+    FormTooDeep,
+    /// A form, a pattern or a Type 3 glyph draws itself, directly or through
+    /// others; the drawing of itself was left out.
+    ContentSelfInvoking,
+    /// A content stream breaks off at a token that is neither operand nor
+    /// operator, or an inline image without its end; what follows was not
+    /// drawn.
+    ContentBroken,
+    /// Clips and transparency groups nest deeper than the display list draws
+    /// (64); what lies inside the deeper ones was left out.
+    DrawingTooDeep,
+    /// The document's budget stopped a page's interpretation; what was drawn
+    /// before stands, and nothing after it.
+    InterpretationExhausted,
+    /// An image could not be decoded at all -- its codec refused it, its
+    /// colour space or its size could not be read; it was not drawn.
+    ImageRefused,
+    /// An image's data ended or broke before its last sample; the samples
+    /// decoded stand, the rest filled as its codec fills a missing row, or
+    /// with samples of nought where no codec decoded it.
+    ImageIncomplete,
+    /// A shading -- of `sh` or of a shading pattern -- cannot be read as its
+    /// type says: its dictionary, its function or its data; it was not
+    /// drawn.
+    ShadingUnreadable,
+    /// A pattern cannot be read, or its cells would be more than are
+    /// drawn; what it paints was left out.
+    PatternUnreadable,
 }
 
 impl Code {
     /// Every code, in the catalogue's order.
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 53] = [
         Self::HeaderMissing,
         Self::VersionUnknown,
         Self::SectionMissing,
@@ -232,6 +278,19 @@ impl Code {
         Self::FontTypeUnknown,
         Self::CMapBroken,
         Self::CMapUnknown,
+        Self::OperatorUnknown,
+        Self::OperandsUnreadable,
+        Self::ResourceMissing,
+        Self::ColourSpaceUnreadable,
+        Self::FormTooDeep,
+        Self::ContentSelfInvoking,
+        Self::ContentBroken,
+        Self::DrawingTooDeep,
+        Self::InterpretationExhausted,
+        Self::ImageRefused,
+        Self::ImageIncomplete,
+        Self::ShadingUnreadable,
+        Self::PatternUnreadable,
     ];
 
     /// The stable identifier, as the catalogue and the journal write it.
@@ -278,6 +337,19 @@ impl Code {
             Self::FontTypeUnknown => "pdf-font-type-unknown",
             Self::CMapBroken => "pdf-cmap-broken",
             Self::CMapUnknown => "pdf-cmap-unknown",
+            Self::OperatorUnknown => "pdf-operator-unknown",
+            Self::OperandsUnreadable => "pdf-operands-unreadable",
+            Self::ResourceMissing => "pdf-resource-missing",
+            Self::ColourSpaceUnreadable => "pdf-colour-space-unreadable",
+            Self::FormTooDeep => "pdf-form-too-deep",
+            Self::ContentSelfInvoking => "pdf-content-self-invoking",
+            Self::ContentBroken => "pdf-content-broken",
+            Self::DrawingTooDeep => "pdf-drawing-too-deep",
+            Self::InterpretationExhausted => "pdf-interpretation-exhausted",
+            Self::ImageRefused => "pdf-image-refused",
+            Self::ImageIncomplete => "pdf-image-incomplete",
+            Self::ShadingUnreadable => "pdf-shading-unreadable",
+            Self::PatternUnreadable => "pdf-pattern-unreadable",
         }
     }
 
@@ -302,7 +374,8 @@ impl Code {
             | Self::PageTreeRebuilt
             | Self::EndMarkerMissing
             | Self::FontProgramBroken
-            | Self::FontSubstituted => Class::Repaired,
+            | Self::FontSubstituted
+            | Self::ImageIncomplete => Class::Repaired,
             Self::SectionCycle
             | Self::SectionShort
             | Self::SectionBroken
@@ -317,11 +390,23 @@ impl Code {
             | Self::StreamFileIgnored
             | Self::FontTypeUnknown
             | Self::CMapBroken
-            | Self::CMapUnknown => Class::Ignored,
+            | Self::CMapUnknown
+            | Self::OperatorUnknown
+            | Self::OperandsUnreadable
+            | Self::ResourceMissing
+            | Self::ColourSpaceUnreadable
+            | Self::ContentSelfInvoking
+            | Self::ContentBroken
+            | Self::ImageRefused
+            | Self::ShadingUnreadable
+            | Self::PatternUnreadable => Class::Ignored,
             Self::SectionChainTooLong
             | Self::NestingTooDeep
             | Self::BudgetExhausted
-            | Self::DecoderMemoryRefused => Class::Exhausted,
+            | Self::DecoderMemoryRefused
+            | Self::FormTooDeep
+            | Self::DrawingTooDeep
+            | Self::InterpretationExhausted => Class::Exhausted,
             Self::FilterUnknown | Self::ImageLeftEncoded | Self::ExternalStream => {
                 Class::Unsupported
             }
@@ -330,6 +415,10 @@ impl Code {
 
     /// What the code says, in words that name nothing of the document.
     #[must_use]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm a code of the catalogue, its sentence beside it: the table read in one place"
+    )]
     pub const fn words(self) -> &'static str {
         match self {
             Self::HeaderMissing => "the file has no %PDF- header in its first kilobyte",
@@ -421,6 +510,41 @@ impl Code {
             Self::CMapBroken => "a CMap could not be read; the font goes on without it",
             Self::CMapUnknown => {
                 "an encoding names a CMap that is neither embedded nor predefined, or a composite font none"
+            }
+            Self::OperatorUnknown => {
+                "a content stream names an operator the standard does not define; it was skipped"
+            }
+            Self::OperandsUnreadable => {
+                "an operator's operands are missing or of the wrong kind; it was skipped"
+            }
+            Self::ResourceMissing => {
+                "an operator names a resource the page does not hold; it was skipped"
+            }
+            Self::ColourSpaceUnreadable => {
+                "a colour space could not be read; its colours are drawn in DeviceGray"
+            }
+            Self::FormTooDeep => "a form is drawn inside more forms than are read; it was left out",
+            Self::ContentSelfInvoking => {
+                "a form, a pattern or a glyph draws itself; that drawing was left out"
+            }
+            Self::ContentBroken => {
+                "a content stream breaks off at a token it cannot read; what follows was not drawn"
+            }
+            Self::DrawingTooDeep => {
+                "clips and groups nest deeper than is drawn; what lies inside was left out"
+            }
+            Self::InterpretationExhausted => {
+                "the document's budget stopped the page's interpretation; what was drawn before stands"
+            }
+            Self::ImageRefused => "an image could not be decoded at all; it was not drawn",
+            Self::ShadingUnreadable => {
+                "a shading could not be read as its type says; it was not drawn"
+            }
+            Self::PatternUnreadable => {
+                "a pattern could not be read, or has more cells than are drawn; it was left out"
+            }
+            Self::ImageIncomplete => {
+                "an image's data ended before its last sample; the rest was filled"
             }
         }
     }

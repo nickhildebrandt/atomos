@@ -1,0 +1,1 @@
+@ê{ 2 copy exch 1 sub mul add 0.5 ge { 1 } { 0 } ifelse }

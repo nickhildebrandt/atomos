@@ -105,3 +105,16 @@ table again from the code.
 | `pdf-font-type-unknown` | ignored | a font dictionary names no font type, or a composite font no CIDFont; its text is not drawn |
 | `pdf-cmap-broken` | ignored | a CMap could not be read; the font goes on without it |
 | `pdf-cmap-unknown` | ignored | an encoding names a CMap that is neither embedded nor predefined, or a composite font none |
+| `pdf-operator-unknown` | ignored | a content stream names an operator the standard does not define; it was skipped |
+| `pdf-operands-unreadable` | ignored | an operator's operands are missing or of the wrong kind; it was skipped |
+| `pdf-resource-missing` | ignored | an operator names a resource the page does not hold; it was skipped |
+| `pdf-colour-space-unreadable` | ignored | a colour space could not be read; its colours are drawn in DeviceGray |
+| `pdf-form-too-deep` | exhausted | a form is drawn inside more forms than are read; it was left out |
+| `pdf-content-self-invoking` | ignored | a form, a pattern or a glyph draws itself; that drawing was left out |
+| `pdf-content-broken` | ignored | a content stream breaks off at a token it cannot read; what follows was not drawn |
+| `pdf-drawing-too-deep` | exhausted | clips and groups nest deeper than is drawn; what lies inside was left out |
+| `pdf-interpretation-exhausted` | exhausted | the document's budget stopped the page's interpretation; what was drawn before stands |
+| `pdf-image-refused` | ignored | an image could not be decoded at all; it was not drawn |
+| `pdf-image-incomplete` | repaired | an image's data ended before its last sample; the rest was filled |
+| `pdf-shading-unreadable` | ignored | a shading could not be read as its type says; it was not drawn |
+| `pdf-pattern-unreadable` | ignored | a pattern could not be read, or has more cells than are drawn; it was left out |
