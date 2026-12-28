@@ -451,3 +451,32 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
         assert_eq!(enforced.len(), count, "{source}");
     }
 }
+
+/// Verifies: REQ-ARG-17. Technique: partition -- each layer, asked alone
+/// and under the walls of a program whose helpers confine themselves.
+/// Oracle: specification (the words the claims write; atomos-testd's own
+/// tests read the golden by its tree).
+#[test]
+fn each_confinement_a_claim_asks_is_started_as_held_for_the_daemon_s_tree() {
+    use crate::expectations::reading::tests::{daemon_words, daemon_words_in, held_by_the_daemon};
+    let mut starts = Vec::new();
+    let layers = super::helpers::helper_layers();
+    let confined = super::helpers::confined_helpers();
+    for (expectation, layer) in layers
+        .iter()
+        .chain(&confined)
+        .zip(["landlock", "seccomp"].into_iter().cycle())
+    {
+        let Check::CommandSucceeds { argv } = &expectation.check else {
+            panic!("{}: a command's check", expectation.id);
+        };
+        let read = if argv[0] == "sh" {
+            daemon_words_in(&argv[2], &[])
+        } else {
+            vec![daemon_words(argv)]
+        };
+        assert_eq!(read, [["confinement", layer]], "{}", expectation.id);
+        starts.extend(read);
+    }
+    held_by_the_daemon("confinement", &starts);
+}
