@@ -5,7 +5,9 @@
 //! carries (RFC 7766 section 8) and DNS over TLS inside its connection (RFC
 //! 7858 section 3.3): the dynamic DNS client's update and its zone's
 //! question, and the test world's resolvers and zone server, each read and
-//! write their messages so, by these two functions alone.
+//! write their messages so, by [`read()`] and [`write()`] alone; the intrusion
+//! detection engine, which is handed a stream's bytes as they cross a wire,
+//! splits them off what it holds by [`split()`].
 //!
 //! The functions read and write the stream they are handed and nothing
 //! else: whose socket it is, its TLS and its deadline are the caller's (the
@@ -65,6 +67,16 @@ pub fn read<R: Read>(stream: &mut R) -> Result<Option<Vec<u8>>, std::io::Error> 
     Ok(Some(message))
 }
 
+/// The first message of `held` -- the bytes of a stream held so far, by
+/// an observer that is handed them as they cross a wire, not a stream it
+/// reads -- and the bytes after it; none until the message is whole.
+#[must_use]
+pub fn split(held: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (length, rest) = held.split_first_chunk::<2>()?;
+    let length = usize::from(u16::from_be_bytes(*length));
+    (rest.len() >= length).then(|| rest.split_at(length))
+}
+
 /// `message` written to `stream` after its length, both in one write, so
 /// that neither goes out in a segment of its own (RFC 7766, 8).
 ///
@@ -95,7 +107,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{LONGEST, read, write};
+    use super::{LONGEST, read, split, write};
 
     /// A reader handing out what it holds `step` octets at a time at most,
     /// interrupted once before each: a stream as a socket delivers it.
@@ -136,6 +148,19 @@ mod tests {
             write(&mut out, message).expect("written");
         }
         out
+    }
+
+    /// Verifies: REQ-IDS-28. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_held_message_is_split_off_once_whole_and_what_follows_it_kept() {
+        // Partition: no length yet, half a length, a length and part of its
+        // message, the message whole, the message and more, an empty one.
+        assert_eq!(split(b""), None);
+        assert_eq!(split(&[0]), None);
+        assert_eq!(split(&[0, 3, 1, 2]), None);
+        assert_eq!(split(&[0, 3, 1, 2, 3]), Some((&[1, 2, 3][..], &[][..])));
+        assert_eq!(split(&[0, 1, 9, 0, 2]), Some((&[9][..], &[0, 2][..])));
+        assert_eq!(split(&[0, 0, 7]), Some((&[][..], &[7][..])));
     }
 
     #[test]
