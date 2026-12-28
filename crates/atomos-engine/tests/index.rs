@@ -292,7 +292,7 @@ fn record() -> atomos_engine::manifest::Manifest {
 /// handed out; the backup's endpoint for its hub; and a cluster's ports
 /// for two other members, over TCP and the tunnel's UDP.
 fn answered_on() -> Vec<atomos_engine::manifest::Service> {
-    use atomos_config::openings::Direction;
+    use atomos_cyclonedx_form::Flow;
     use atomos_engine::manifest::{Peer, Service};
     let lan = Service {
         name: "ssh".to_owned(),
@@ -319,7 +319,7 @@ fn answered_on() -> Vec<atomos_engine::manifest::Service> {
         }),
         ..lan.clone()
     };
-    let both = Direction::BiDirectional;
+    let both = Flow::BiDirectional;
     let (third, fourth) = ("192.168.10.3", "192.168.10.4");
     vec![
         lan.clone(),
@@ -360,7 +360,7 @@ fn answered_on() -> Vec<atomos_engine::manifest::Service> {
             "backup",
             "tcp",
             2022,
-            ("192.168.10.2", Direction::Outbound, "backups"),
+            ("192.168.10.2", Flow::Outbound, "backups"),
         ),
         peered("cluster", "tcp", 6443, (third, both, "control-plane")),
         peered("cluster", "tcp", 2379, (third, both, "control-plane")),
@@ -538,7 +538,7 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     let sbom: atomos_json::Value =
         atomos_json::from_str(&atomos_engine::sbom::cyclonedx(&record())).expect("JSON");
     assert_eq!(sbom["bomFormat"], "CycloneDX");
-    assert_eq!(sbom["specVersion"], atomos_engine::sbom::SPEC_VERSION);
+    assert_eq!(sbom["specVersion"], atomos_cyclonedx_form::VERSION);
     assert_eq!(sbom["metadata"]["timestamp"], "2026-10-07T12:00:00Z");
     assert_eq!(
         sbom["serialNumber"], "urn:uuid:abababab-abab-8bab-abab-abababababab",
@@ -1174,6 +1174,32 @@ fn a_service_is_as_proven_as_its_weakest_port_and_nothing_answered_on_is_said() 
 }
 
 #[test]
+fn the_sbom_of_a_whole_record_is_its_golden() {
+    // Requirement: M4.242 -- the image's bill is written by the one writer
+    // of CycloneDX, byte for byte as the engine's own writer wrote it before
+    // it moved there; the same record is the same bytes. Technique: worked
+    // example of every member the engine writes -- an indexed package, an
+    // unindexed one, one atomos built, what atomos laid with its crates, the
+    // tooling taken out and the services the image answers on, with their
+    // flows of data. Oracle: approved (blessed from the engine's writer
+    // before M4.242, read in review).
+    let mut record = record();
+    record.laid = laid_by_atomos();
+    record.packages.push(tooling("dpkg"));
+    record.tooling.removed = vec!["dpkg".to_owned()];
+    let path: std::path::PathBuf = [
+        env!("CARGO_MANIFEST_DIR"),
+        "tests",
+        "golden",
+        "sbom",
+        "whole.cdx.json",
+    ]
+    .iter()
+    .collect();
+    atomos_testkit::golden::held(&path, atomos_engine::sbom::cyclonedx(&record));
+}
+
+#[test]
 fn the_sbom_is_valid_cyclonedx() {
     // CycloneDX's own schema, as published and pinned, read by the checker
     // whose one job that is (decisions 0046 and 0119).
@@ -1181,7 +1207,7 @@ fn the_sbom_is_valid_cyclonedx() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         atomos_cyclonedx::VERSION,
-        atomos_engine::sbom::SPEC_VERSION,
+        atomos_cyclonedx_form::VERSION,
         "the writer and the schema name one version"
     );
     let violations = |document: &atomos_json::Value| -> Vec<String> {
