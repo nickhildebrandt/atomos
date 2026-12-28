@@ -979,3 +979,4 @@ crates/atomos-ci/src/budgets/record.rs	Duration::from_secs(60)	how long before t
 crates/atomos-ci/src/schedule.rs	Duration::from_hours(1)	how long before the check the last run of the budgets step ended, as the daily job says it
 crates/atomos-xtask/tests/schedule.rs	Duration::from_secs(1)	a second: the step's runs in the record each end at a second of their own, and a run takes it
 crates/atomos-ci/src/history.rs	Duration::from_secs(1)	a second, the unit a row's end is written in, either side of the epoch
+crates/atomos-cli/tests/acceptance/connection.rs	Duration::from_secs(2)	the allowance one new SSH connection costs at the firewall, thirty a minute, which the reckoning of its limit is held to
