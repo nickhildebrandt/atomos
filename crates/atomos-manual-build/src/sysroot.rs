@@ -393,6 +393,7 @@ pub(crate) fn lay(
         ));
         let locking = Locking {
             lock: lock.clone(),
+            at: Some(workspace.join(LOCK)),
             image: image(component),
             mode: Mode::Held,
         };
@@ -448,6 +449,7 @@ pub(crate) fn pin(
     for component in with.components {
         let locking = Locking {
             lock: lock.clone(),
+            at: Some(workspace.join(LOCK)),
             image: image(component),
             mode: Mode::Kept,
         };

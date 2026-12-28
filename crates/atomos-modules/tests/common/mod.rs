@@ -484,7 +484,9 @@ fn planned(
         &atomos_modulekit::material::Generated::default(),
     )
     .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)));
-    let mut auxiliary = asked.gather(sources).expect("what the steps read");
+    let mut auxiliary = asked
+        .gather(&registry, sources, None)
+        .expect("what the steps read");
     faces_pinned_in(&mut auxiliary);
     asked
         .derive(&registry, &auxiliary)
@@ -900,7 +902,9 @@ pub(crate) fn built_config(config: atomos_config::schema::Config, sources: &Sour
         &atomos_modulekit::material::Generated::default(),
     )
     .expect("its steps");
-    let mut auxiliary = asked.gather(sources).expect("what the steps read");
+    let mut auxiliary = asked
+        .gather(&registry, sources, None)
+        .expect("what the steps read");
     // k3s's and the faces' stand-ins, pinned as the engine would pin the
     // releases.
     auxiliary.pin(atomos_modules::k3s::BINARY_NAME, sandboxes::k3s_pinned());

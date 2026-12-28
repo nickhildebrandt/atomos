@@ -119,8 +119,8 @@ fn met(
     let mut modules = Vec::with_capacity(machines.len());
     for crate::reading::Machine { name, config, .. } in machines {
         let instances = atomos_engine::plan::Answers::of(config, registry, &generated)
-            .with_context(|| format!("{name}: working out the machine's modules"))?
-            .modules(registry);
+            .and_then(|asked| asked.modules(registry))
+            .with_context(|| format!("{name}: working out the machine's modules"))?;
         modules.push((name.as_str(), instances));
     }
     let modules: Vec<(&str, &atomos_modulekit::instances::Instances)> = modules

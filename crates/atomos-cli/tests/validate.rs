@@ -1789,9 +1789,11 @@ fn the_plan_shows_the_beginning_of_each_key() {
     )
     .expect("asked");
     let aux = asked
-        .gather(&atomos_modulekit::sources::Sources::new(
-            "../../examples/ci",
-        ))
+        .gather(
+            &registry,
+            &atomos_modulekit::sources::Sources::new("../../examples/ci"),
+            None,
+        )
         .expect("gathered");
     let plan = asked.derive(&registry, &aux).expect("a plan");
 

@@ -468,14 +468,13 @@ fn built_beside(
     )
     .expect("a sandbox of its own")
     .measured();
-    let material = material::Material::produced(
-        &material::Material::wanted(&config),
-        &material::Given::new(),
-    )
-    .expect("nothing to make");
-    let prepared = build::prepare(&config, &registry, &sources, material)
+    let wanted = material::Material::wanted(&config);
+    let material =
+        material::Material::produced(&wanted, &material::Given::new()).expect("nothing to make");
+    let prepared = build::prepare(&config, &registry, &sources, material, None)
         .expect("a plan")
         .locked(Some(Locking {
+            at: None,
             lock: asked.lock,
             image: "gw".to_owned(),
             mode: asked.mode,

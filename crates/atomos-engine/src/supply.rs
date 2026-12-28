@@ -987,6 +987,7 @@ mod tests {
         // nothing -- and one from a record ask for themselves.
         let otherwise = super::Kept::default();
         let lock = crate::lock::Locking {
+            at: None,
             lock: crate::lock::Lock::default(),
             image: "gw01".to_owned(),
             mode: crate::lock::Mode::Kept,
@@ -1052,6 +1053,7 @@ mod tests {
         // The archive's state the lock list a machine leaves names.
         let state = |(supply, _): &(super::Supply, BTreeSet<Reference>), image: &str| {
             let locking = crate::lock::Locking {
+                at: None,
                 lock: crate::lock::Lock::default(),
                 image: image.to_owned(),
                 mode: crate::lock::Mode::Kept,
