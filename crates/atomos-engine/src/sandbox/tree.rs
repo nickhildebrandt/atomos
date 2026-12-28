@@ -159,7 +159,7 @@ pub(crate) fn on_every_core<T: Sync, R: Send>(
     std::thread::scope(|scope| {
         let shares: Vec<_> = (0..cores)
             .map(|first| {
-                scope.spawn(atomos_journal::event::inherited(move || {
+                scope.spawn(crate::spent::accounted(move || {
                     (first..items.len())
                         .step_by(cores)
                         .map(|index| (index, work(&items[index])))

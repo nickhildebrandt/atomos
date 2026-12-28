@@ -795,11 +795,7 @@ pub fn read(
     let tables: Vec<Result<Table, Error>> = std::thread::scope(|scope| {
         let reading: Vec<_> = distinct
             .iter()
-            .map(|index| {
-                scope.spawn(atomos_journal::event::inherited(move || {
-                    table(index, cache, fetch)
-                }))
-            })
+            .map(|index| scope.spawn(crate::spent::accounted(move || table(index, cache, fetch))))
             .collect();
         reading
             .into_iter()
