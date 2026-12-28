@@ -4309,6 +4309,7 @@ dependencies = [
  "atomos-metadata",
  "atomos-output",
  "atomos-picture",
+ "atomos-picture-loader",
  "atomos-png",
  "atomos-resample",
  "atomos-statistics",
