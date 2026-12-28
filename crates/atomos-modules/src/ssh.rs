@@ -2,12 +2,11 @@
 
 //! `ssh` — remote access for the accounts the `ssh` block names.
 //!
-//! The block is the one way in by SSH that is built. The owner's default of
-//! 2026-12-16 -- the administrators' shell on wherever a machine provides
-//! services or serves networks, off elsewhere -- is one of the SSH CA's
-//! short-lived certificates (Q-392), and this module is rebuilt on it
-//! (roadmap M18.11). An administrator's rights make no account here
-//! (decision 0096): `sshd` lets in exactly the accounts `ssh.users` names.
+//! The block is the one way in by SSH: SSH is off unless a project
+//! configures it, also at home (the owner, D-20261225-0413-2), so a machine
+//! without the block lets nobody in. An administrator's rights make no
+//! account here (decision 0096): `sshd` lets in exactly the accounts
+//! `ssh.users` names.
 //!
 //! There are no hardening knobs here and there will not be any: the
 //! configuration from the master prompt — keys only, no root, no legacy
@@ -113,10 +112,11 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    SSH_CLIENT_CONFIGURATION, SSH_CLIENT_POLICY, SSH_HOST_CERTIFICATE, SSH_HOST_KEY,
-    SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED,
-    SSH_HOST_KEY_OPEN, SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED, SSH_KNOWN_HOSTS, SSH_POLICY,
-    SSH_REVOKED_HOSTS, SSH_SERVER_CONFIGURATION, SSH_SFTP, SshDirective,
+    SSH_CLIENT_CONFIGURATION, SSH_CLIENT_POLICY, SSH_CLIENT_TRANSPORT, SSH_HOST_CERTIFICATE,
+    SSH_HOST_KEY, SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY,
+    SSH_HOST_KEY_HANDED, SSH_HOST_KEY_OPEN, SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED,
+    SSH_KNOWN_HOSTS, SSH_POLICY, SSH_REVOKED_HOSTS, SSH_SERVER_CONFIGURATION, SSH_SFTP,
+    SshDirective,
 };
 use atomos_config::layers::Layer;
 use atomos_config::openings::SSH_PORT;
@@ -602,15 +602,19 @@ fn trusted(patterns: &str, key: &str, previous: Option<&String>) -> String {
 /// `known_hosts`' comma-separated `patterns`: every host key held to the
 /// revocation list; and a machine of the project taken as
 /// [`SSH_CLIENT_POLICY`] says -- by its certificate alone, and Ed25519
-/// alone. The `Host` block last: `ssh_config` reads this file at its start,
-/// before its own `Host *`. A host outside the project is the client's
-/// defaults' to take.
+/// alone -- and asked for the cryptography register's key exchange, cipher
+/// and MAC alone ([`SSH_CLIENT_TRANSPORT`]). The `Host` block last:
+/// `ssh_config` reads this file at its start, before its own `Host *`. A
+/// host outside the project is the client's defaults' to take, classical
+/// exchanges among them, until the highest and the middle level are its
+/// default and an older exchange a named exception (D-20261227-1555-8,
+/// D-20261227-2253-12; not built yet).
 fn client_configuration(patterns: &str) -> String {
     let mut out = format!(
         "RevokedHostKeys {SSH_REVOKED_HOSTS}\n\nHost {}\n",
         patterns.replace(',', " ")
     );
-    for (keyword, value) in SSH_CLIENT_POLICY {
+    for (keyword, value) in SSH_CLIENT_POLICY.iter().chain(SSH_CLIENT_TRANSPORT) {
         let _ = writeln!(out, "    {keyword} {value}");
     }
     out
