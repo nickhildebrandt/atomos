@@ -70,10 +70,11 @@ mod limits {
     /// read once for the interpreter it names.
     pub(super) const TOOLING: Limit = Limit::seconds(30);
     /// The tree laid out in the sandbox at the times it ships with and the
-    /// image's cache builders run over it once (CONTRIBUTING §15.18), then
-    /// the journal's catalogue files read and the stamps laid: the
-    /// desktop's builders took 3.4 s at most (measurement 0082), five times
-    /// which is under the floor.
+    /// image's cache builders run over it once (CONTRIBUTING §15.18),
+    /// systemd's two among them, then the stamps laid: the desktop's stage
+    /// took 3.4 s at most before systemd's two joined, and 4.0 s with them
+    /// as without them (measurement 0082, its line of 2026-12-27), five
+    /// times which is under the floor.
     pub(super) const CACHES: Limit = Limit::seconds(30);
     /// The tree compressed: half a gibibyte for a desktop.
     pub(super) const PACK: Limit = Limit::minutes(5);

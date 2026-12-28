@@ -319,7 +319,7 @@ disallowed-methods = [
     { path = "atomos_modulekit::recipes::XdpIngress::build", reason = "builds the XDP program's recipe in the build facility: the ingress module alone (§15.11)", allow-invalid = true },
     { path = "atomos_modulekit::recipes::ImagePrograms::run", reason = "runs the image programs' recipe in the build facility: the engine's build of them alone (§15.11)", allow-invalid = true },
     { path = "atomos_modulekit::recipes::Question::asked", reason = "runs the facility's question in an environment: the image programs' build alone (§15.11)", allow-invalid = true },
-    { path = "atomos_modulekit::sandbox::Cache::made", reason = "runs the image's seven cache builders over the tree it is given: the engine's stage that makes the image's caches alone (§15.18)", allow-invalid = true },
+    { path = "atomos_modulekit::sandbox::Cache::made", reason = "runs the image's nine cache builders over the tree it is given: the engine's stage that makes the image's caches alone (§15.18)", allow-invalid = true },
 ]
 
 disallowed-types = [

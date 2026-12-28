@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The image's caches on a booted desktop (CONTRIBUTING §15.18, Q-664,
-//! roadmap M22.390): each cache an install builds is in the image, built
-//! last over the finished tree, and names that tree -- every font, icon,
-//! schema, module, type and loader the image holds; its reader takes it;
-//! and a first start builds none of its own.
+//! D-20261227-1526-2, roadmap M22.390, M15.102): each cache an install
+//! builds is in the image, built last over the finished tree, and names
+//! that tree -- every font, icon, schema, module, type and loader the
+//! image holds, a device's vendor, every message of atomos's; its reader
+//! takes it; and a first start builds none of its own.
 //!
 //! Everything read is printed under lines that start [`READ`], so that a
 //! run is read back, not only judged.
@@ -129,11 +130,50 @@ echo "/etc/.updated: $(stat -c %Y /etc/.updated 2>&1); /var/.updated: $(stat -c 
 rm -f "$names" "$found"
 "#;
 
+/// systemd's two caches, read by systemd's own readers (D-20261227-1526-2):
+/// `systemd-hwdb` finds the Linux Foundation's USB vendor in the hardware
+/// database the build compiled, and `journalctl` explains every message
+/// of atomos's catalogue from the journal's catalogue the build made, in
+/// the catalogue's words.
+fn systemd_s_caches_are_read(port: u16, root: &Path) {
+    let hardware = as_root(port, root, "systemd-hwdb query usb:v1D6Bp0001");
+    println!("{READ} the hardware database, asked of the Linux Foundation's root hub:\n{hardware}");
+    assert!(
+        hardware
+            .lines()
+            .any(|line| line.trim() == "ID_VENDOR_FROM_DATABASE=Linux Foundation"),
+        "the hardware database lacks the Linux Foundation's USB vendor:\n{hardware}"
+    );
+    // Each entry of atomos's catalogue as the catalogue writes it, from its
+    // `-- ` and identifier on, one for each message.
+    let written = atomos_journal::message::catalogue();
+    let entries: Vec<&str> = written.split("\n-- ").skip(1).collect();
+    assert_eq!(entries.len(), atomos_journal::message::MESSAGES.len());
+    let ids: Vec<&str> = entries
+        .iter()
+        .map(|entry| entry.lines().next().unwrap_or_default())
+        .collect();
+    let explained = as_root(
+        port,
+        root,
+        &format!("journalctl --dump-catalog {}", ids.join(" ")),
+    );
+    println!("{READ} the journal's catalogue, asked of atomos's messages:\n{explained}");
+    for (id, entry) in ids.iter().zip(&entries) {
+        assert!(
+            explained.contains(&format!("-- {entry}")),
+            "the journal's catalogue does not explain {id}:\n{explained}"
+        );
+    }
+}
+
 /// Each cache of the image names what the image holds of its kind, and
 /// its reader takes it ([`EACH_CACHE`]); fontconfig's names every font
-/// ([`the_font_caches_name_every_font`]).
+/// ([`the_font_caches_name_every_font`]); systemd's two are read by
+/// systemd's readers ([`systemd_s_caches_are_read`]).
 pub(crate) fn the_image_s_caches_name_its_tree(port: u16, root: &Path) {
     the_font_caches_name_every_font(port, root);
+    systemd_s_caches_are_read(port, root);
     let said = as_root(port, root, EACH_CACHE);
     println!("{READ} each cache against the tree:\n{said}");
     let lacks: Vec<&str> = said

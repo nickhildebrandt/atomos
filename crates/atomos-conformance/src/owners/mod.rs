@@ -2476,7 +2476,7 @@ mod tests {
             rows[0].owners,
             [
                 "crates/atomos-engine/src/image_caches/mod.rs",
-                "crates/atomos-engine/tests/sandbox.rs",
+                "crates/atomos-engine/tests/sandbox/caches.rs",
                 "crates/atomos-modulekit/src/sandbox.rs",
             ]
         );

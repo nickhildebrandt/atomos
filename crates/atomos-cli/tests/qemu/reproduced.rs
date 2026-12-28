@@ -14,7 +14,7 @@ use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::building::{
     atomos_build_answered, built, built_from_record, built_with_its_desktop, flagship_in,
-    signing_keys, the_flagship_is_as_checked_out, the_keys_of,
+    say_what_was_built, signing_keys, the_flagship_is_as_checked_out, the_keys_of,
 };
 use crate::acceptance::desktop::a_desktop_project;
 use crate::acceptance::reproducible::{
@@ -135,6 +135,8 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     let held = held_by_the_lock_list(flagship.parent().expect("the project's directory"));
     let flagship = flagship.display().to_string();
     let one = built(&first, &flagship, false, None);
+    // How large the flagship's image is, said as the desktop's is.
+    say_what_was_built(&first);
     assert_eq!(
         archive_state(&record_of(&first)),
         &serde_json::json!(held),

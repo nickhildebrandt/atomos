@@ -153,3 +153,82 @@ fn journald_takes_an_entry_s_fields_and_journalctl_explains_it_from_the_catalogu
         "{explained}"
     );
 }
+
+/// `journalctl` of the machine run on a root of the test's own, `root`,
+/// with `arguments` after `--root`, in the C locale: its output.
+fn journalctl(root: &Path, arguments: &[&str]) -> std::process::Output {
+    atomos_testkit::run::Run::new("journalctl")
+        .args(["--root"])
+        .args([root])
+        .args(arguments)
+        .env("LANG", "C")
+        .output()
+        .expect("journalctl runs; the mechanism stage checks that it is installed")
+}
+
+/// Verifies: REQ-BUILD-712. Technique: scenario. Oracle: reference
+/// (systemd's `journalctl`).
+#[test]
+#[ignore = "an oracle: needs journalctl, and the mechanism stage runs it"]
+fn journalctl_makes_the_catalogue_every_message_of_atomos_is_found_in() {
+    // The catalogue as every image carries it, made into the journal's
+    // database by journalctl, as the build's end makes it (decision
+    // 0256, D-20261227-1526-2).
+    let root = tempfile::tempdir().expect("a root of the test's own");
+    let catalogues = root.path().join("usr/lib/systemd/catalog");
+    std::fs::create_dir_all(&catalogues).expect("made");
+    std::fs::write(catalogues.join("atomos.catalog"), catalogue()).expect("written");
+    let made = journalctl(root.path(), &["--update-catalog"]);
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    let database = root.path().join("var/lib/systemd/catalog/database");
+    let first = std::fs::read(&database).expect("the database");
+    // Every entry of the catalogue, one for each message, explained by the
+    // database in the catalogue's own words: each as the catalogue writes
+    // it, from its `-- ` and identifier on.
+    let written = catalogue();
+    let entries: Vec<&str> = written.split("\n-- ").skip(1).collect();
+    assert_eq!(entries.len(), atomos_journal::message::MESSAGES.len());
+    for entry in entries {
+        let id = entry.lines().next().unwrap_or_default();
+        let dumped = journalctl(root.path(), &["--dump-catalog", id]);
+        let dumped = String::from_utf8_lossy(&dumped.stdout).into_owned();
+        assert!(dumped.contains(&format!("-- {entry}")), "{id}: {dumped}");
+    }
+    // Made again from the same file, the same bytes.
+    let again = journalctl(root.path(), &["--update-catalog"]);
+    assert!(again.status.success());
+    assert_eq!(std::fs::read(&database).expect("the database"), first);
+}
+
+/// Verifies: REQ-BUILD-712. Technique: fault-injection. Oracle: reference
+/// (systemd's `journalctl`).
+#[test]
+#[ignore = "an oracle: needs journalctl, and the mechanism stage runs it"]
+fn journalctl_refuses_a_malformed_catalogue_naming_its_file_and_line() {
+    // Text before the first entry's identifier, on the third line: the
+    // build's end stops on journalctl's failure, and its log holds what
+    // journalctl said.
+    let root = tempfile::tempdir().expect("a root of the test's own");
+    let catalogues = root.path().join("usr/lib/systemd/catalog");
+    std::fs::create_dir_all(&catalogues).expect("made");
+    std::fs::write(
+        catalogues.join("malformed.catalog"),
+        format!("# A comment.\n\nSubject: no entry\n{}", catalogue()),
+    )
+    .expect("written");
+    let refused = journalctl(root.path(), &["--update-catalog"]);
+    let said = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(!refused.status.success(), "{said}");
+    assert!(said.contains("malformed.catalog:3"), "{said}");
+    assert!(
+        !root
+            .path()
+            .join("var/lib/systemd/catalog/database")
+            .exists(),
+        "a database written from a file it refused"
+    );
+}

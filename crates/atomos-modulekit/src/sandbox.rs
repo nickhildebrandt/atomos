@@ -16,7 +16,7 @@
 //! and nothing else**: §15.5 grants the one dpkg, §15.11 the other a
 //! recipe's fixed commands over a verified source, in an environment of its
 //! own ([`crate::facility`], [decision 0056]), and §15.18 the build's end
-//! the image's seven cache builders ([`Cache`]), once, over the finished
+//! the image's nine cache builders ([`Cache`]), once, over the finished
 //! tree. A module that wanted to run a program would be another exception,
 //! argued on its own. They run in sandboxes of two shapes: [`Sandbox::run`]
 //! and [`Sandbox::ask`] in the package path's, which maps a range of
@@ -40,7 +40,7 @@
 //!   atomos built, laid by the step at its own place; or an audit;
 //! - `dyn Sandbox::caches`, the image's own cache builders, the closed set
 //!   of [`Cache`], called by their step alone ([`Cache::made`]), which is
-//!   given the finished tree and names no program: each of the seven the
+//!   given the finished tree and names no program: each of the nine the
 //!   tree holds runs from its path in the tree, with the arguments the
 //!   type fixes, and a path none of those that ran declares stops the
 //!   build;
@@ -108,13 +108,14 @@ pub enum Holder {
 }
 
 /// The image's cache builders, the closed set of §15.18 (Q-664,
-/// D-20261224-1427): these seven programs and no other, each the image's
-/// own by its path, run once at the build's end over the finished tree at
-/// the times it ships with, so that every cache an install builds names
-/// the tree the image ships -- not the tree as it stood when a package's
-/// trigger ran, before later packages and atomos's own files, and not
-/// fontconfig's, which its own cleaning deleted again under the build's
-/// `SOURCE_DATE_EPOCH`. An eighth takes a new word of the owner's.
+/// D-20261224-1427, and systemd's two of D-20261227-1526-2): these nine
+/// programs and no other, each the image's own by its path, run once at
+/// the build's end over the finished tree at the times it ships with, so
+/// that every cache an install builds names the tree the image ships --
+/// not the tree as it stood when a package's trigger ran, before later
+/// packages and atomos's own files, and not fontconfig's, which its own
+/// cleaning deleted again under the build's `SOURCE_DATE_EPOCH`. A tenth
+/// takes a new word of the owner's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Cache {
     /// The dynamic linker's cache, `/etc/ld.so.cache`, by `ldconfig`: first,
@@ -136,6 +137,12 @@ pub enum Cache {
     /// gdk-pixbuf's index of its image loaders, by
     /// `gdk-pixbuf-query-loaders`.
     PixbufLoaders,
+    /// udev's hardware database, `/usr/lib/udev/hwdb.bin`, by
+    /// `systemd-hwdb`, compiled where udev's package keeps it.
+    HardwareDatabase,
+    /// The journal's catalogue of message explanations,
+    /// `/var/lib/systemd/catalog/database`, by `journalctl`.
+    JournalCatalogue,
 }
 
 /// Where GIO's modules are, in the image's one architecture's library
@@ -161,12 +168,14 @@ pub const LIBRARIES_AUXILIARY: &str = "/var/cache/ldconfig/aux-cache";
 /// as measured on 2026-12-26, that is 11 MiB in 1,100 files. The MIME
 /// database is 4.2 MiB in 960 files, the font caches 6.2 MiB in 123, and the
 /// linker's cache, the schemas and the icon caches together less than a
-/// mebibyte. The directories they are written in come on top.
-pub const CACHES_ROOM: Room = Room::mebibytes(64, 4096);
+/// mebibyte; systemd's two add 13.6 MiB in two files, the hardware database
+/// 13.4 MiB and the journal's catalogue 0.2 MiB (Debian 13's, read on
+/// 2026-12-27). The directories they are written in come on top.
+pub const CACHES_ROOM: Room = Room::mebibytes(128, 4096);
 
 impl Cache {
-    /// The seven, in the order they run.
-    pub const ALL: [Self; 7] = [
+    /// The nine, in the order they run.
+    pub const ALL: [Self; 9] = [
         Self::Libraries,
         Self::Fonts,
         Self::Icons,
@@ -174,6 +183,8 @@ impl Cache {
         Self::GioModules,
         Self::MimeTypes,
         Self::PixbufLoaders,
+        Self::HardwareDatabase,
+        Self::JournalCatalogue,
     ];
 
     /// The program, by its path in the image -- never the build machine's,
@@ -190,6 +201,8 @@ impl Cache {
             Self::PixbufLoaders => {
                 "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders"
             }
+            Self::HardwareDatabase => "/usr/bin/systemd-hwdb",
+            Self::JournalCatalogue => "/usr/bin/journalctl",
         }
     }
 
@@ -205,6 +218,8 @@ impl Cache {
             Self::GioModules => GIO_MODULES,
             Self::MimeTypes => "/usr/share/mime/packages",
             Self::PixbufLoaders => "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders",
+            Self::HardwareDatabase => "/usr/lib/udev/hwdb.d",
+            Self::JournalCatalogue => "/usr/lib/systemd/catalog",
         }
     }
 
@@ -254,6 +269,14 @@ impl Cache {
             Self::MimeTypes => vec![with(&["/usr/share/mime"])],
             // Its default directory of loaders, and its default index.
             Self::PixbufLoaders => vec![with(&["--update-cache"])],
+            // Into `/usr`, where udev reads it after `/etc`, as udev's
+            // package compiles it; a line it cannot read stops it, rather
+            // than leaving a device's entry out unsaid.
+            Self::HardwareDatabase => vec![with(&["--usr", "--strict", "update"])],
+            // From the catalogue files of `/usr/local/lib/systemd/catalog`
+            // and `/usr/lib/systemd/catalog`; a file it cannot read stops
+            // it, naming the file and the line.
+            Self::JournalCatalogue => vec![with(&["--update-catalog"])],
         }
     }
 
@@ -277,6 +300,11 @@ impl Cache {
                 path.starts_with("usr/share/mime/") && !path.starts_with("usr/share/mime/packages/")
             }
             Self::PixbufLoaders => path == format!("{}/loaders.cache", &PIXBUF_LOADERS[1..]),
+            Self::HardwareDatabase => path == "usr/lib/udev/hwdb.bin",
+            // The database, and its directory where the image has none yet.
+            Self::JournalCatalogue => {
+                path == "var/lib/systemd/catalog/database" || path == "var/lib/systemd/catalog"
+            }
         }
     }
 
@@ -286,7 +314,7 @@ impl Cache {
     /// no program -- each program's path in the tree and its arguments are this
     /// type's, and the owner table holds the step to the engine's stage that
     /// makes the image's caches (`ci/owners.tsv`, CONTRIBUTING §7a rule 17), so
-    /// that what runs is the finished image's own builders. Each of the seven
+    /// that what runs is the finished image's own builders. Each of the nine
     /// that [runs in](Cache::runs_in) the tree runs once, in order, with
     /// [`SOURCE_DATE_EPOCH`] at `epoch` where the build has one, over the tree
     /// at the times it ships with ([`Grant::at_shipped_times`]), and the tree
@@ -1146,7 +1174,7 @@ mod tests {
         }
     }
 
-    /// Verifies: the build's end runs each of the seven cache builders the
+    /// Verifies: the build's end runs each of the nine cache builders the
     /// image holds, once, in order, by its path in the image with the
     /// arguments its type fixes -- the icons' for each theme -- under the
     /// cache builders' grant, at the shipped times, dated, and nothing
@@ -1189,6 +1217,8 @@ mod tests {
                         "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders \
                          --update-cache"
                     ),
+                    words("/usr/bin/systemd-hwdb --usr --strict update"),
+                    words("/usr/bin/journalctl --update-catalog"),
                 ],
                 BTreeMap::from([(SOURCE_DATE_EPOCH.to_owned(), "1796774400".to_owned())]),
             )]
@@ -1235,13 +1265,13 @@ mod tests {
         );
     }
 
-    /// Verifies: the set is closed at exactly the seven programs the owner
+    /// Verifies: the set is closed at exactly the nine programs the owner
     /// granted, each by its path in the image, never from a `PATH`.
     /// Technique: specification-based, the whole set. Oracle: Q-664 and
     /// D-20261224-1427, the seven by name -- `gtk-update-icon-cache` as
-    /// GTK 4 names it.
+    /// GTK 4 names it -- and D-20261227-1526-2, systemd's two.
     #[test]
-    fn the_cache_builders_are_exactly_the_seven_the_owner_granted() {
+    fn the_cache_builders_are_exactly_the_nine_the_owner_granted() {
         let names: Vec<&str> = Cache::ALL
             .iter()
             .map(|cache| {
@@ -1260,6 +1290,8 @@ mod tests {
                 "gio-querymodules",
                 "update-mime-database",
                 "gdk-pixbuf-query-loaders",
+                "systemd-hwdb",
+                "journalctl",
             ]
         );
     }
@@ -1320,7 +1352,7 @@ mod tests {
     /// output as Debian's triggers name it.
     #[test]
     fn each_cache_builder_declares_the_paths_it_writes_and_no_other() {
-        let table: [(Cache, &[&str], &[&str]); 7] = [
+        let table: [(Cache, &[&str], &[&str]); 9] = [
             (
                 Cache::Libraries,
                 &["etc/ld.so.cache", "var/cache/ldconfig/aux-cache"],
@@ -1376,6 +1408,27 @@ mod tests {
                 Cache::PixbufLoaders,
                 &["usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders.cache"],
                 &["usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-svg.so"],
+            ),
+            (
+                Cache::HardwareDatabase,
+                &["usr/lib/udev/hwdb.bin"],
+                &[
+                    "etc/udev/hwdb.bin",
+                    "usr/lib/udev/hwdb.d/20-pci-vendor-model.hwdb",
+                    "usr/lib/udev/rules.d/60-a.rules",
+                ],
+            ),
+            (
+                Cache::JournalCatalogue,
+                &[
+                    "var/lib/systemd/catalog/database",
+                    "var/lib/systemd/catalog",
+                ],
+                &[
+                    "var/lib/systemd",
+                    "var/lib/systemd/catalog/database.tmp",
+                    "usr/lib/systemd/catalog/systemd.catalog",
+                ],
             ),
         ];
         for (cache, written, not) in table {

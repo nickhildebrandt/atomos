@@ -102,6 +102,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `python3-virt-firmware` | Debian 13's | tests, effect | the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47), and Microsoft's Secure Boot certificates of 2011 and 2023 it carries, which the acceptance test of PCR 7 across the 2023 update enrols (archreview-r28 R28-3) |
 | `nmap` | Debian 13's | tests | the prober's own nmap, whose arguments atomos-testd's oracle holds to what answers on a machine |
 | `ethtool` | Debian 13's | mechanism, flakes | ethtool, what a virtual card's features are held to as atomos-network-manager reads them through ethtool's netlink family |
+| `udev` | Debian 13's | mechanism, flakes | systemd-hwdb, which compiles udev's hardware database: the oracle the build's end's compiling of it is held to, made the same from its files in any order (D-20261227-1526-2); of priority important, which a minimal Debian 13 does not hold |
 | `python3-mpmath` | Debian 13's | mechanism, flakes | mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs) |
 | `protobuf-compiler` | Debian 13's | tests | protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122) |
 | `ovmf` | Debian 13's | tests, effect, measurements, readme, bench | the firmware built for Secure Boot every machine a test starts boots on (decision 0063) |

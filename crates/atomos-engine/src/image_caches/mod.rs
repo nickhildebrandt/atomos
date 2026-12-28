@@ -19,21 +19,17 @@
 //! going sets off `ldconfig`'s trigger (`DONE_AGAIN`) -- one maker for
 //! each cache, in this order:
 //!
-//! 1. the image's seven cache builders, its own programs, in the build
-//!    sandbox under the grant of their own (CONTRIBUTING §15.18, Q-664),
-//!    through the module kit's one step to them,
+//! 1. the image's nine cache builders, its own programs, in the build
+//!    sandbox under the grant of their own (CONTRIBUTING §15.18, Q-664,
+//!    D-20261227-1526-2), through the module kit's one step to them,
 //!    [`atomos_modulekit::sandbox::Cache::made`], which is given the
 //!    finished tree and names no program: the linker's cache, the fonts',
 //!    the icon themes', the compiled schemas, GIO's modules', the MIME
-//!    database and gdk-pixbuf's loaders'. The tree is compared before and
-//!    after, and a path none of them declares stops the build; `ldconfig`'s
-//!    auxiliary cache, which records the sandbox's inode numbers, is taken
-//!    out after;
-//! 2. the journal's catalogue, which none of the seven makes and no eighth
-//!    program may (an eighth takes a new word of the owner's): by atomos's
-//!    own Rust ([`catalogue`]), from a view of its input files alone,
-//!    the form an action of the build's graph takes (roadmap M15.79);
-//! 3. the two stamps `ConditionNeedsUpdate=` reads, last, as
+//!    database, gdk-pixbuf's loaders', udev's hardware database and the
+//!    journal's catalogue. The tree is compared before and after, and a
+//!    path none of them declares stops the build; `ldconfig`'s auxiliary
+//!    cache, which records the sandbox's inode numbers, is taken out after;
+//! 2. the two stamps `ConditionNeedsUpdate=` reads, last, as
 //!    `systemd-update-done` writes them at a start that made the caches.
 //!
 //! The stamps stop every unit with `ConditionNeedsUpdate=`, not only those
@@ -41,12 +37,14 @@
 //! finished tree holds, read as systemd reads its directories, is one of
 //! five this phase knows, each with why its work is in the image; any other
 //! refuses the build, naming it, before its work is silently never done.
-//! Two of the five do work this phase does not make, so it holds the image
-//! to it: every account a `sysusers.d` file names is in `/etc/passwd` and
-//! `/etc/group`, and the hardware database udev's package compiled is in
-//! `/usr` and none in `/etc`.
+//! The phase holds the image to the work of those five it does not make
+//! itself: every account a `sysusers.d` file names is in `/etc/passwd` and
+//! `/etc/group`; no hardware database or its files is in `/etc`; and where
+//! the unit that compiles the hardware database is, the image's
+//! `systemd-hwdb` compiles it here, or udev's package compiled it -- and
+//! after the builders the database is there, which `systemd-hwdb` takes
+//! away where it finds no hardware description to compile.
 
-pub mod catalogue;
 mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -95,7 +93,8 @@ const NEEDS_UPDATE: [&[u8]; 2] = [b"ConditionNeedsUpdate", b"AssertNeedsUpdate"]
 /// would compile at a start, which the stamps keep it from.
 const HARDWARE_IN_ETC: [&str; 2] = ["/etc/udev/hwdb.bin", "/etc/udev/hwdb.d"];
 
-/// The hardware database udev's package compiles.
+/// The hardware database udev reads in `/usr`: compiled by the image's
+/// `systemd-hwdb` in the build ([`Cache::HardwareDatabase`]).
 const HARDWARE: &str = "/usr/lib/udev/hwdb.bin";
 
 /// The unit that compiles the hardware database at a start where it is
@@ -129,15 +128,6 @@ pub enum Error {
         /// What it is.
         why: &'static str,
     },
-    /// A catalogue file of the journal's that does not read.
-    #[error("{path} does not read as a catalogue file of the journal's")]
-    Catalogue {
-        /// The file.
-        path: String,
-        /// Why.
-        #[source]
-        why: catalogue::Unread,
-    },
     /// A unit whose work the stamps would stop, and which atomos does not
     /// know.
     #[error(
@@ -156,8 +146,8 @@ pub enum Error {
     /// `systemd-hwdb-update` would compile at a start but for the stamps.
     #[error(
         "{path} is in the image: udev's hardware database would be compiled again at a start, \
-         which the image's stamps keep from happening. The hardware database is the one udev's \
-         package compiled into {HARDWARE}"
+         which the image's stamps keep from happening. The hardware database is the one in \
+         {HARDWARE}, which the build compiles"
     )]
     HardwareInEtc {
         /// What is there.
@@ -179,13 +169,31 @@ pub enum Error {
         account: String,
     },
     /// The unit that compiles the hardware database where it is missing,
-    /// in an image without it.
+    /// in an image without it and without what compiles it in the build.
     #[error(
         "{path} compiles udev's hardware database at a start where {HARDWARE} is missing, as it \
-         is in this image, and the image's stamps keep it from running: the database is to be \
-         compiled in the build, as udev's package does as it is installed"
+         is in this image, and the image's stamps keep it from running: the database is \
+         compiled in the build by the image's {} from {}, which this image does not hold",
+        Cache::HardwareDatabase.program(),
+        Cache::HardwareDatabase.source()
     )]
     HardwareUnmade {
+        /// The unit's file.
+        path: String,
+    },
+    /// The unit that compiles the hardware database where it is missing,
+    /// in an image the image's `systemd-hwdb` left without it: it compiles
+    /// nothing from a directory that holds no hardware description, and
+    /// takes away the database that was there.
+    #[error(
+        "{path} compiles udev's hardware database at a start where {HARDWARE} is missing, and \
+         the image's stamps keep it from running: the image's {} ran over {} in the build and \
+         left no {HARDWARE}, as it does where that directory holds no hardware description \
+         (*.hwdb)",
+        Cache::HardwareDatabase.program(),
+        Cache::HardwareDatabase.source()
+    )]
+    HardwareLeftUnmade {
         /// The unit's file.
         path: String,
     },
@@ -428,8 +436,11 @@ fn every_account_is_made(tree: &Rootfs) -> Result<(), Error> {
 
 /// Refuse a unit the stamps would stop and atomos does not know, an account
 /// `systemd-sysusers` would make at a start, and a hardware database to
-/// compile at a start: in `/etc`, or missing in `/usr`.
-fn every_update_is_done(tree: &Rootfs) -> Result<(), Error> {
+/// compile at a start: in `/etc`, or missing in `/usr` where the image's
+/// `systemd-hwdb` does not compile it in the build. The file of the unit
+/// that compiles the hardware database at a start, where the image has it:
+/// what [`the_hardware_database_is_made`] holds the builders to.
+fn every_update_is_done(tree: &Rootfs) -> Result<Option<String>, Error> {
     let needing = needing_updates(tree)?;
     if let Some((unit, path)) = needing
         .iter()
@@ -460,12 +471,31 @@ fn every_update_is_done(tree: &Rootfs) -> Result<(), Error> {
             path: path.to_owned(),
         });
     }
-    if let Some((_, path)) = needing.iter().find(|(unit, _)| unit == HARDWARE_UNIT)
+    let unit = needing
+        .into_iter()
+        .find(|(unit, _)| unit == HARDWARE_UNIT)
+        .map(|(_, path)| path);
+    if let Some(path) = &unit
         && view.is(HARDWARE) != Is::File
+        && !Cache::HardwareDatabase.runs_in(tree)
     {
         return Err(Error::HardwareUnmade { path: path.clone() });
     }
-    Ok(())
+    Ok(unit)
+}
+
+/// Refuse a tree the cache builders left without the hardware database
+/// where `unit`, the file of the unit that compiles it at a start, is in
+/// the image: `systemd-hwdb` exits 0 over a directory of no hardware
+/// description, taking the database away, and the stamps keep the unit
+/// from compiling one.
+fn the_hardware_database_is_made(tree: &Rootfs, unit: Option<String>) -> Result<(), Error> {
+    match unit {
+        Some(path) if View::of(tree, &[HARDWARE.to_owned()], &[])?.is(HARDWARE) != Is::File => {
+            Err(Error::HardwareLeftUnmade { path })
+        }
+        _ => Ok(()),
+    }
 }
 
 /// What follows the last `.` of `name` after its first byte, in its case,
@@ -476,15 +506,10 @@ fn extension(name: &str) -> Option<&str> {
         .and_then(std::ffi::OsStr::to_str)
 }
 
-/// `contents` at `path` in `tree`, everybody's to read; or no file there
-/// where there are none.
-fn laid(tree: &mut Rootfs, path: &str, contents: Option<Vec<u8>>) -> Result<(), Error> {
-    let tree_error = |error| Error::Tree(Box::new(error));
-    match contents {
-        Some(contents) => tree.write(path, &contents, 0o644).map_err(tree_error),
-        None if tree.exists(path) => tree.remove(path).map(|_| ()).map_err(tree_error),
-        None => Ok(()),
-    }
+/// `contents` at `path` in `tree`, everybody's to read.
+fn laid(tree: &mut Rootfs, path: &str, contents: &[u8]) -> Result<(), Error> {
+    tree.write(path, contents, 0o644)
+        .map_err(|error| Error::Tree(Box::new(error)))
 }
 
 /// What the phase made: the cache builders that ran, in order, and the
@@ -493,40 +518,38 @@ fn laid(tree: &mut Rootfs, path: &str, contents: Option<Vec<u8>>) -> Result<(), 
 pub struct Made {
     /// The image's cache builders that ran ([`Cache::runs_in`]).
     pub ran: Vec<Cache>,
-    /// The journal's catalogue where a file gives an entry, and the stamps.
+    /// The stamps.
     pub written: Vec<String>,
 }
 
 /// Make every cache of `tree`, the finished tree, and lay the stamps that
 /// say they are made: the refusals first, then the image's cache builders
-/// in `sandbox`, dated `epoch` where the build has one, then the journal's
-/// catalogue, then the stamps. Every path the phase changed is then asked
-/// the audit's rules a path answers by itself, as the audit, which reads
-/// dpkg's database, ran before the package tooling went.
+/// in `sandbox`, dated `epoch` where the build has one, then the stamps.
+/// Every path the phase changed is then asked the audit's rules a path
+/// answers by itself, as the audit, which reads dpkg's database, ran before
+/// the package tooling went.
 ///
 /// # Errors
 ///
 /// [`Error`], naming what it is about: a unit the stamps would stop whose
 /// work is not made, a builder that could not run or changed a path none
-/// declares, a catalogue file that does not read, or a path laid that the
+/// declares -- a catalogue file `journalctl` refuses among them, which it
+/// names with its line in what the programs said --, a hardware database
+/// the builders left unmade where its unit is, or a path laid that the
 /// audit refuses.
 pub fn built(tree: &mut Rootfs, sandbox: &dyn Sandbox, epoch: Option<u64>) -> Result<Made, Error> {
     let before = tree.mark();
-    every_update_is_done(tree)?;
+    let hardware_unit = every_update_is_done(tree)?;
     #[expect(
         clippy::disallowed_methods,
         reason = "the engine's stage that makes the image's caches alone runs the image's cache builders, once, over the finished tree (§15.18, §7a rule 17)"
     )]
     let ran = Cache::made(sandbox, tree, epoch);
     let ran = ran.map_err(Error::Builders)?;
+    the_hardware_database_is_made(tree, hardware_unit)?;
     let mut written = Vec::new();
-    let catalogue = catalogue::made(&catalogue::view(tree)?)?;
-    if catalogue.is_some() {
-        written.push(catalogue::DATABASE.to_owned());
-    }
-    laid(tree, catalogue::DATABASE, catalogue)?;
     for stamp in STAMPS {
-        laid(tree, stamp, Some(STAMP.to_vec()))?;
+        laid(tree, stamp, STAMP)?;
         written.push(stamp.to_owned());
     }
     crate::audit::laid_after_fits(tree, &tree.since(before).unwrap_or_default())?;
@@ -534,8 +557,7 @@ pub fn built(tree: &mut Rootfs, sandbox: &dyn Sandbox, epoch: Option<u64>) -> Re
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
-    use std::path::Path;
+mod tests {
     use std::sync::Mutex;
 
     use atomos_modulekit::rootfs::{Owner, Rootfs};
@@ -543,39 +565,10 @@ pub(crate) mod tests {
         Cache, Grant, Holder, LIBRARIES_AUXILIARY, Refusal, Refusing, SOURCE_DATE_EPOCH, Sandbox,
     };
 
-    use super::{Error, Made, STAMP, STAMPS, UPDATED_IN_THE_BUILD, built, laid};
+    use super::{Error, HARDWARE, Made, STAMP, STAMPS, UPDATED_IN_THE_BUILD, built, laid};
 
-    /// The directory `root` of this machine as the build holds a tree: each
-    /// directory, file and link below it by its path, an oracle's input read
-    /// as the build reads the image's.
-    pub(crate) fn rooted(root: &Path) -> Rootfs {
-        let mut tree = Rootfs::new();
-        let mut left = vec![root.to_path_buf()];
-        while let Some(directory) = left.pop() {
-            let mut entries: Vec<_> = std::fs::read_dir(&directory)
-                .expect("read")
-                .map(|entry| entry.expect("an entry").path())
-                .collect();
-            entries.sort();
-            for path in entries {
-                let below = path.strip_prefix(root).expect("below the root");
-                let key = format!("/{}", below.to_str().expect("UTF-8"));
-                let kind = std::fs::symlink_metadata(&path).expect("stat").file_type();
-                if kind.is_symlink() {
-                    let target = std::fs::read_link(&path).expect("a link");
-                    tree.link(&key, target.to_str().expect("UTF-8"))
-                        .expect("linked");
-                } else if kind.is_dir() {
-                    tree.directory(&key, 0o755, Owner::ROOT).expect("made");
-                    left.push(path);
-                } else {
-                    let bytes = std::fs::read(&path).expect("read");
-                    tree.write(&key, &bytes, 0o644).expect("written");
-                }
-            }
-        }
-        tree
-    }
+    /// Where `journalctl` writes the journal's catalogue.
+    const CATALOGUE: &str = "/var/lib/systemd/catalog/database";
 
     /// What the stand-in for the build sandbox saw when it ran the builders:
     /// the grant's holder, its commands and its variables, and the journal's
@@ -590,10 +583,12 @@ pub(crate) mod tests {
 
     /// The build sandbox, standing in: each builder's command writes the
     /// paths its program writes -- `ldconfig` its cache and its auxiliary
-    /// one, the icon cache's builder the cache of the theme it is given --
-    /// each saying which program wrote it; writable by anybody where
-    /// `careless`, and with a path no builder declares beside them where
-    /// `stray` names one.
+    /// one, the icon cache's builder the cache of the theme it is given,
+    /// `systemd-hwdb` the hardware database, or takes it away where
+    /// `hwdb.d` holds no hardware description, and `journalctl` the
+    /// journal's catalogue -- each saying which program wrote it; writable
+    /// by anybody where `careless`, and with a path no builder declares
+    /// beside them where `stray` names one.
     #[derive(Default)]
     struct Building {
         seen: Mutex<Vec<Seen>>,
@@ -611,19 +606,35 @@ pub(crate) mod tests {
                     .iter()
                     .map(|(name, value)| (name.clone(), value.clone()))
                     .collect(),
-                image.read(super::catalogue::DATABASE).map(<[u8]>::to_vec),
+                image.read(CATALOGUE).map(<[u8]>::to_vec),
                 image.exists(STAMPS[0]),
             ));
             let mode = if self.careless { 0o666 } else { 0o644 };
             for command in grant.commands() {
-                // The fixture's builders are ldconfig and the icon cache's.
-                let mut paths = if command[0] == "/usr/sbin/ldconfig" {
-                    vec![
+                // systemd-hwdb over a directory of no hardware description:
+                // it compiles nothing and takes the database away, as
+                // systemd 257's `hwdb_update` does, and exits 0.
+                if command[0] == "/usr/bin/systemd-hwdb"
+                    && !image.entries().keys().any(|path| {
+                        path.starts_with("usr/lib/udev/hwdb.d/")
+                            && super::extension(path) == Some("hwdb")
+                    })
+                {
+                    if image.exists(HARDWARE) {
+                        image.remove(HARDWARE).expect("removed");
+                    }
+                    continue;
+                }
+                // The fixture's builders: ldconfig, the icon cache's,
+                // systemd-hwdb and journalctl.
+                let mut paths = match command[0].as_str() {
+                    "/usr/sbin/ldconfig" => vec![
                         "/etc/ld.so.cache".to_owned(),
                         LIBRARIES_AUXILIARY.to_owned(),
-                    ]
-                } else {
-                    vec![format!("{}/icon-theme.cache", command[command.len() - 1])]
+                    ],
+                    "/usr/bin/systemd-hwdb" => vec![HARDWARE.to_owned()],
+                    "/usr/bin/journalctl" => vec![CATALOGUE.to_owned()],
+                    _ => vec![format!("{}/icon-theme.cache", command[command.len() - 1])],
                 };
                 paths.extend(self.stray.map(str::to_owned));
                 for path in paths {
@@ -638,15 +649,17 @@ pub(crate) mod tests {
 
     /// The paths the phase wrote itself in `tree`, with the builders the
     /// stand-in ran: the phase as the build runs it.
-    pub(crate) fn made(tree: &mut Rootfs) -> Result<Vec<String>, Error> {
+    fn made(tree: &mut Rootfs) -> Result<Vec<String>, Error> {
         built(tree, &Building::default(), None).map(|made| made.written)
     }
 
     /// A finished tree with the linker's configuration and `ldconfig`, one
-    /// catalogue entry, one theme with one icon and the icon cache's
-    /// builder, the units of Debian's systemd that ask for an update, and
-    /// the caches Debian's triggers left: the icon theme's naming none of its
-    /// icons, a catalogue of an entry no file gives.
+    /// catalogue entry and `journalctl`, one hardware description and
+    /// `systemd-hwdb`, one theme with one icon and the icon cache's builder,
+    /// the units of Debian's systemd that ask for an update, and the caches
+    /// Debian's triggers left: the icon theme's naming none of its icons, a
+    /// catalogue of an entry no file gives, the hardware database udev's
+    /// package compiled.
     fn finished() -> Rootfs {
         let mut tree = Rootfs::new();
         let write = |tree: &mut Rootfs, path: &str, bytes: &[u8]| {
@@ -662,6 +675,13 @@ pub(crate) mod tests {
             b"include /etc/ld.so.conf.d/*.conf\n",
         );
         write(&mut tree, "/usr/bin/gtk4-update-icon-cache", b"a program");
+        write(&mut tree, "/usr/bin/journalctl", b"a program");
+        write(&mut tree, "/usr/bin/systemd-hwdb", b"a program");
+        write(
+            &mut tree,
+            "/usr/lib/udev/hwdb.d/20-usb-vendor-model.hwdb",
+            b"usb:v1D6B*\n ID_VENDOR_FROM_DATABASE=Linux Foundation\n",
+        );
         write(
             &mut tree,
             "/usr/lib/systemd/catalog/systemd.catalog",
@@ -682,7 +702,7 @@ pub(crate) mod tests {
             "/usr/share/icons/hicolor/icon-theme.cache",
             b"stale",
         );
-        write(&mut tree, "/var/lib/systemd/catalog/database", b"stale");
+        write(&mut tree, CATALOGUE, b"stale");
         for (unit, _) in UPDATED_IN_THE_BUILD {
             write(
                 &mut tree,
@@ -690,7 +710,7 @@ pub(crate) mod tests {
                 b"[Unit]\nConditionNeedsUpdate=/etc\n",
             );
         }
-        write(&mut tree, "/usr/lib/udev/hwdb.bin", b"KSLPHHRH");
+        write(&mut tree, HARDWARE, b"stale");
         tree
     }
 
@@ -704,12 +724,13 @@ pub(crate) mod tests {
         assert_eq!(
             made,
             Made {
-                ran: vec![Cache::Libraries, Cache::Icons],
-                written: vec![
-                    "/var/lib/systemd/catalog/database".to_owned(),
-                    "/etc/.updated".to_owned(),
-                    "/var/.updated".to_owned(),
+                ran: vec![
+                    Cache::Libraries,
+                    Cache::Icons,
+                    Cache::HardwareDatabase,
+                    Cache::JournalCatalogue,
                 ],
+                written: vec!["/etc/.updated".to_owned(), "/var/.updated".to_owned()],
             }
         );
         // The builders ran once, first, under their own grant and dated:
@@ -724,6 +745,8 @@ pub(crate) mod tests {
                     words(
                         "/usr/bin/gtk4-update-icon-cache --force --quiet /usr/share/icons/hicolor"
                     ),
+                    words("/usr/bin/systemd-hwdb --usr --strict update"),
+                    words("/usr/bin/journalctl --update-catalog"),
                 ],
                 vec![(SOURCE_DATE_EPOCH.to_owned(), "1796774400".to_owned())],
                 Some(b"stale".to_vec()),
@@ -731,7 +754,8 @@ pub(crate) mod tests {
             )]
         );
         // Each program's cache is the program's, the linker's auxiliary
-        // one taken out; the catalogue atomos's, of the file's entry.
+        // one taken out: the hardware database systemd-hwdb's and the
+        // journal's catalogue journalctl's, over what Debian's triggers left.
         assert_eq!(
             tree.read("/etc/ld.so.cache"),
             Some(&b"/usr/sbin/ldconfig"[..])
@@ -741,13 +765,8 @@ pub(crate) mod tests {
             tree.read("/usr/share/icons/hicolor/icon-theme.cache"),
             Some(&b"/usr/bin/gtk4-update-icon-cache"[..])
         );
-        let catalogue = tree
-            .read("/var/lib/systemd/catalog/database")
-            .expect("written");
-        assert_eq!(
-            super::catalogue::tests::entries(catalogue)[0].text,
-            b"Subject: core\n"
-        );
+        assert_eq!(tree.read(HARDWARE), Some(&b"/usr/bin/systemd-hwdb"[..]));
+        assert_eq!(tree.read(CATALOGUE), Some(&b"/usr/bin/journalctl"[..]));
         for stamp in STAMPS {
             let entry = tree.entries().get(&stamp[1..]).expect("laid");
             assert_eq!((tree.read(stamp), entry.mode), (Some(STAMP), 0o644));
@@ -758,6 +777,109 @@ pub(crate) mod tests {
         assert_eq!(again.entries(), tree.entries());
     }
 
+    /// Each file of the machine's directory `from` laid into `into` -- in
+    /// the order of their names, or the reverse where `reversed` -- so
+    /// that a directory that keeps the order files came in lists them in
+    /// two orders ([`listed`]).
+    fn copied(from: &str, into: &std::path::Path, reversed: bool) {
+        std::fs::create_dir_all(into).expect("made");
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(from)
+            .expect("read")
+            .map(|entry| entry.expect("an entry").path())
+            .collect();
+        files.sort();
+        if reversed {
+            files.reverse();
+        }
+        for file in files {
+            std::fs::copy(&file, into.join(file.file_name().expect("a name"))).expect("copied");
+        }
+    }
+
+    /// The bytes of the cache `cache` makes by the machine's own program in
+    /// a root of the test's own, `root`, from the machine's files it reads
+    /// laid there first in the order of their names, or reversed; made
+    /// `times` times over, every time the same bytes.
+    fn cache_made(cache: Cache, root: &std::path::Path, reversed: bool, times: usize) -> Vec<u8> {
+        // The arguments the builders' type fixes, `--root` before them.
+        let (made, arguments): (&str, &[&str]) = if cache == Cache::HardwareDatabase {
+            (HARDWARE, &["--usr", "--strict", "update"])
+        } else {
+            (CATALOGUE, &["--update-catalog"])
+        };
+        let source = cache.source();
+        copied(source, &root.join(&source[1..]), reversed);
+        let mut bytes: Option<Vec<u8>> = None;
+        for _ in 0..times {
+            let ran =
+                atomos_testkit::run::Run::new(cache.program().rsplit('/').next().expect("a name"))
+                    .args(["--root"])
+                    .args([root])
+                    .args(arguments)
+                    .env("LANG", "C")
+                    .output()
+                    .expect("it runs; the mechanism stage checks that it is installed");
+            assert!(
+                ran.status.success(),
+                "{cache:?}: {}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+            let now = std::fs::read(root.join(&made[1..])).expect("made");
+            if let Some(before) = &bytes {
+                assert!(before == &now, "{cache:?} made other bytes again");
+            }
+            bytes = Some(now);
+        }
+        bytes.expect("made once at least")
+    }
+
+    /// Verifies: REQ-BUILD-712. Technique: metamorphic -- the files one
+    /// cache is made from laid in two orders, and the cache made twice.
+    /// Oracle: relation (equal bytes; the decision on reproducible builds).
+    #[test]
+    #[ignore = "an oracle: needs journalctl and systemd-hwdb, and the mechanism stage runs it"]
+    fn systemd_s_cache_makers_make_the_same_bytes_from_the_same_files_in_any_order() {
+        // systemd's own catalogue files and udev's hardware descriptions,
+        // as this machine's packages install them, in one root each time:
+        // the hardware database names the file each entry came from, as
+        // `--root` gives it, so the root's own path is part of its bytes,
+        // where the build's sandbox always gives `/`.
+        // The two orders are those the file system lists the files in, as
+        // the program reads its directory: laid in reverse, they are listed
+        // in reverse where the directory keeps the order files came in,
+        // as tmpfs does, and a directory that lists them by a hash of their
+        // names whatever the order -- ext4's -- would compare nothing, so
+        // the test asks that the orders differ before it compares.
+        for cache in [Cache::JournalCatalogue, Cache::HardwareDatabase] {
+            let root = tempfile::tempdir().expect("a root");
+            let source = root.path().join(&cache.source()[1..]);
+            let made = cache_made(cache, root.path(), false, 2);
+            assert!(made.len() > 4096, "{cache:?}: {} bytes", made.len());
+            let first = listed(&source);
+            std::fs::remove_dir_all(&source).expect("taken away");
+            let again = cache_made(cache, root.path(), true, 1);
+            assert_ne!(
+                first,
+                listed(&source),
+                "{cache:?}: {} lists the files in one order however they were laid, and the \
+                 test would compare nothing",
+                source.display()
+            );
+            assert!(
+                made == again,
+                "{cache:?}: other bytes from the files listed in another order"
+            );
+        }
+    }
+
+    /// The names in `directory` in the order the file system lists them.
+    fn listed(directory: &std::path::Path) -> Vec<std::ffi::OsString> {
+        std::fs::read_dir(directory)
+            .expect("read")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect()
+    }
+
     /// The phase over `tree` once more, dated as the first.
     fn made_again(tree: &mut Rootfs) {
         built(tree, &Building::default(), Some(1_796_774_400)).expect("made");
@@ -766,18 +888,24 @@ pub(crate) mod tests {
     /// Verifies: REQ-BUILD-711. Technique: partition. Oracle: specification.
     #[test]
     fn where_no_builder_runs_the_sandbox_is_not_asked_and_the_auxiliary_cache_stays() {
-        // No program of the seven in the image: nothing is run, and a build
-        // without a sandbox makes the rest; what is in the auxiliary
-        // cache's place is no ldconfig's of this build, and stays.
+        // No program of the nine in the image: nothing is run, and a build
+        // without a sandbox lays the stamps; what is in the auxiliary
+        // cache's place is no ldconfig's of this build, and stays, and so
+        // do the caches Debian's triggers left.
         let mut tree = finished();
-        tree.remove("/usr/sbin/ldconfig").expect("removed");
-        tree.remove("/usr/bin/gtk4-update-icon-cache")
-            .expect("removed");
+        for program in [
+            "/usr/sbin/ldconfig",
+            "/usr/bin/gtk4-update-icon-cache",
+            "/usr/bin/systemd-hwdb",
+            "/usr/bin/journalctl",
+        ] {
+            tree.remove(program).expect("removed");
+        }
         tree.write(LIBRARIES_AUXILIARY, b"inodes", 0o644)
             .expect("written");
         let made = built(&mut tree, &Refusing, None).expect("made");
         assert_eq!(made.ran, []);
-        assert_eq!(made.written.len(), 3);
+        assert_eq!(made.written, STAMPS);
         assert!(tree.exists(LIBRARIES_AUXILIARY));
         assert_eq!(
             tree.read("/usr/share/icons/hicolor/icon-theme.cache"),
@@ -796,10 +924,7 @@ pub(crate) mod tests {
             said.contains("cache builders") && said.contains("/usr/sbin/ldconfig"),
             "{said}"
         );
-        assert_eq!(
-            tree.read("/var/lib/systemd/catalog/database"),
-            Some(&b"stale"[..])
-        );
+        assert_eq!(tree.read(CATALOGUE), Some(&b"stale"[..]));
         assert!(!tree.exists(STAMPS[0]));
     }
 
@@ -853,16 +978,6 @@ pub(crate) mod tests {
             building.seen.into_inner().expect("nothing else holds it"),
             []
         );
-    }
-
-    /// Verifies: REQ-BUILD-712. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_catalogue_with_nothing_to_name_is_taken_out_rather_than_left_stale() {
-        let mut tree = finished();
-        tree.remove("/usr/lib/systemd/catalog").expect("removed");
-        let written = made(&mut tree).expect("made");
-        assert_eq!(written, ["/etc/.updated", "/var/.updated"]);
-        assert_eq!(tree.read("/var/lib/systemd/catalog/database"), None);
     }
 
     /// Verifies: REQ-BUILD-713. Technique: partition. Oracle: specification.
@@ -1088,25 +1203,51 @@ pub(crate) mod tests {
         let mut tree = Rootfs::new();
         tree.write("/etc", b"a file, not a directory", 0o644)
             .expect("written");
-        let refused =
-            laid(&mut tree, "/etc/.updated", Some(b"stamp".to_vec())).expect_err("refused");
+        let refused = laid(&mut tree, "/etc/.updated", b"stamp").expect_err("refused");
         assert!(matches!(refused, Error::Tree(_)), "{refused:?}");
-        laid(&mut tree, "/var/.updated", None).expect("nothing to remove");
-        assert!(!tree.exists("/var/.updated"));
+        laid(&mut tree, "/var/.updated", b"stamp").expect("laid");
+        assert_eq!(tree.read("/var/.updated"), Some(&b"stamp"[..]));
     }
 
     /// Verifies: REQ-BUILD-713. Technique: partition. Oracle: specification.
     #[test]
     fn a_hardware_database_to_compile_at_a_start_refuses_the_build() {
         // The unit that compiles it, without the database udev's package
-        // compiled.
+        // compiled: the image's systemd-hwdb compiles it in the build.
         let mut tree = finished();
-        tree.remove("/usr/lib/udev/hwdb.bin").expect("removed");
-        assert!(matches!(
-            made(&mut tree).expect_err("refused"),
-            Error::HardwareUnmade { path }
-                if path == "/usr/lib/systemd/system/systemd-hwdb-update.service"
-        ));
+        tree.remove(HARDWARE).expect("removed");
+        made(&mut tree).expect("made");
+        assert_eq!(tree.read(HARDWARE), Some(&b"/usr/bin/systemd-hwdb"[..]));
+        // And without the program, or without what it compiles from, the
+        // unit would compile it at a start: refused, naming both.
+        for taken in ["/usr/bin/systemd-hwdb", "/usr/lib/udev/hwdb.d"] {
+            let mut tree = finished();
+            tree.remove(HARDWARE).expect("removed");
+            tree.remove(taken).expect("removed");
+            let building = Building::default();
+            let refused = built(&mut tree, &building, None).expect_err("refused");
+            assert!(
+                matches!(&refused, Error::HardwareUnmade { path }
+                    if path == "/usr/lib/systemd/system/systemd-hwdb-update.service"),
+                "{refused:?}"
+            );
+            let said = atomos_error::said(&refused);
+            assert!(
+                said.contains("by the image's /usr/bin/systemd-hwdb from /usr/lib/udev/hwdb.d"),
+                "{said}"
+            );
+            assert_eq!(
+                building.seen.into_inner().expect("nothing else holds it"),
+                [],
+                "refused before any builder ran"
+            );
+        }
+        // The database udev's package compiled, where the program is not:
+        // kept as it is.
+        let mut tree = finished();
+        tree.remove("/usr/bin/systemd-hwdb").expect("removed");
+        made(&mut tree).expect("made");
+        assert_eq!(tree.read(HARDWARE), Some(&b"stale"[..]));
         for path in ["/etc/udev/hwdb.bin", "/etc/udev/hwdb.d/60-local.hwdb"] {
             let mut tree = finished();
             tree.write(path, b"data", 0o644).expect("written");
@@ -1125,5 +1266,54 @@ pub(crate) mod tests {
         )
         .expect("made");
         made(&mut tree).expect("made");
+    }
+
+    /// Verifies: REQ-BUILD-713. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_hardware_database_the_builder_left_unmade_stops_the_build() {
+        // udev's directory kept without any of its hardware descriptions:
+        // the image's systemd-hwdb compiles nothing, takes away the
+        // database udev's package compiled and exits 0. The build stops
+        // after the builders, naming the unit, and lays no stamp.
+        let without_descriptions = || {
+            let mut tree = finished();
+            tree.remove("/usr/lib/udev/hwdb.d/20-usb-vendor-model.hwdb")
+                .expect("removed");
+            tree
+        };
+        let mut tree = without_descriptions();
+        let building = Building::default();
+        let refused = built(&mut tree, &building, None).expect_err("refused");
+        assert!(
+            matches!(&refused, Error::HardwareLeftUnmade { path }
+                if path == "/usr/lib/systemd/system/systemd-hwdb-update.service"),
+            "{refused:?}"
+        );
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.contains(
+                "the image's /usr/bin/systemd-hwdb ran over /usr/lib/udev/hwdb.d in the build and \
+                 left no /usr/lib/udev/hwdb.bin"
+            ),
+            "{said}"
+        );
+        assert_eq!(
+            building
+                .seen
+                .into_inner()
+                .expect("nothing else holds it")
+                .len(),
+            1,
+            "refused after the builders ran"
+        );
+        assert!(!tree.exists(HARDWARE));
+        assert!(!tree.exists(STAMPS[0]));
+        // Without the unit, nothing would compile it at a start: the image
+        // has no hardware database, and nothing waits for one.
+        let mut tree = without_descriptions();
+        tree.remove("/usr/lib/systemd/system/systemd-hwdb-update.service")
+            .expect("removed");
+        made(&mut tree).expect("made");
+        assert!(!tree.exists(HARDWARE));
     }
 }

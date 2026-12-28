@@ -1324,7 +1324,8 @@ fn the_caches_follow_the_tooling(said: &str) {
 
 /// Says how large what the build made is, each file the build wrote beside
 /// its image and how many packages its record lists: how large a kiosk's
-/// image is against a desktop's, said by the tests that boot each.
+/// image is against a desktop's, said by the tests that boot each, and the
+/// flagship server's, said by the test that builds it twice.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"

@@ -643,10 +643,10 @@ calls. There are three:
   that makes the image's caches (`atomos_engine::image_caches`), which
   calls it once, over the finished tree, and to the tests that go through
   it. It is given the sandbox, the tree and the moment, and names no
-  program: each of the seven the tree holds runs from its path in the tree
+  program: each of the nine the tree holds runs from its path in the tree
   with the arguments the closed type `Cache` fixes, a path changed that
   none of those that ran declares stops the build, and `ldconfig`'s
-  auxiliary cache is taken out again. An eighth builder is a change to
+  auxiliary cache is taken out again. A tenth builder is a change to
   that type and to §15.18.
 
 A sandbox that passes on the grant it is given passes on its commands and
@@ -6114,7 +6114,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | The one append-only log engine, `atomos-ledger` (decision 0307), and nothing else | `ledger` | for the CI's share of the machine `ledger` (it is the `allotment`), for the archive manager's marks of half-written files `ledger` (they are its `register`) |
 | The one log of signed acts on whether a subject is admitted (decision 0379), and its crate | the admission `register`, `atomos-register` | `approval list` and `device directory` for its acts, which the register replaced (decision 0379 item 1); the archive manager's marks of half-written files keep their own `register` inside that crate |
 | A log's signed head (decision 0307), and a secret bound to a machine's TPM | `checkpoint`, `seal` -- two things, two words | `seal` for a checkpoint, `sealing` for a journal's checkpoints |
-| The files the build makes over the finished image for its programs to read -- by the image's seven cache builders (`sandbox::Cache`, one of them) and by atomos (the journal's catalogue) -- and the build's own store of what it fetched and made (`store::Cache`) | `image_caches` for the phase that makes the image's, and `Cache` qualified by its module: `sandbox::Cache`, `store::Cache` | `image_caches` for the build's store; a bare `Cache` where both modules are in reach |
+| The files the build makes over the finished image for its programs to read -- by the image's nine cache builders (`sandbox::Cache`, one of them) -- and the build's own store of what it fetched and made (`store::Cache`) | `image_caches` for the phase that makes the image's, and `Cache` qualified by its module: `sandbox::Cache`, `store::Cache` | `image_caches` for the build's store; a bare `Cache` where both modules are in reach |
 | A machine's actual state apart from its plan (§11e) | `deviation` (the owner's word, 04:23); §11e's prose keeps his verb, "departs" | `departure`, `drift` -- the network's records keep `drift` until 47-netreconciler |
 | Whoever supplies a piece of software, as CycloneDX, NTIA and CISA say it (decision 0281) | `supplier` | `maker` |
 | A Debian userland a person develops and runs foreign programs in ([decision 0298](docs/decisions/0298-development-environments.md)) | `environment` (development environment in prose); every other sense is qualified: environment variables, a test environment, a build environment | `container`, `toolbox`, `box`, `devenv` |
@@ -12976,23 +12976,27 @@ and the fifth narrowed to dpkg when apt left:
     again: the compositor ends with it, and its unit decides what follows.
     01-greeterunit makes the greeter a unit, its role granted by its unit,
     and ends this exception.
-18. **The build may run the image's seven cache builders, last**
+18. **The build may run the image's nine cache builders, last**
     ([Q-664](docs/QUESTIONS.md), granted by the owner on 2026-12-24,
-    D-20261224-1427; roadmap M22.390). Exactly these seven programs, each
-    the image's own, never the host's: `fc-cache`, the icon cache's
-    builder of the GTK the image ships (`gtk-update-icon-cache`, which
-    GTK 4 names `gtk4-update-icon-cache`: one program under its two
-    names), `glib-compile-schemas`, `gio-querymodules`,
-    `update-mime-database`, `gdk-pixbuf-query-loaders` and `ldconfig`.
+    D-20261224-1427, and systemd's two on 2026-12-27, D-20261227-1526-2;
+    roadmap M22.390, M15.102). Exactly these nine programs, each the
+    image's own, never the host's: `fc-cache`, the icon cache's builder of
+    the GTK the image ships (`gtk-update-icon-cache`, which GTK 4 names
+    `gtk4-update-icon-cache`: one program under its two names),
+    `glib-compile-schemas`, `gio-querymodules`, `update-mime-database`,
+    `gdk-pixbuf-query-loaders`, `ldconfig`, and systemd's
+    `systemd-hwdb` (`--usr --strict update`, udev's hardware database) and
+    `journalctl` (`--update-catalog`, the journal's catalogue, in place of
+    the catalogue writer atomos had of its own).
     Each is called by its absolute path in the image, with the arguments a
-    closed type of these seven fixes, in the build sandbox (§14): no shell,
+    closed type of these nine fixes, in the build sandbox (§14): no shell,
     no `PATH`, no network. They run once, after every step and after
     atomos's own files are laid, over the finished tree at the times it
     ships with, each only where the image holds its program's package and
     the data it reads. The tree is compared before and after: a change
     outside the caches' declared paths stops the build, naming it. Two
-    builds of one state make the same bytes. The seven are the whole of
-    it: an eighth program takes a new word of the owner's, and neither the
+    builds of one state make the same bytes. The nine are the whole of
+    it: a tenth program takes a new word of the owner's, and neither the
     type nor this text admits one. It replaces the caches dpkg's triggers
     make during the steps, which fontconfig deletes again under the
     build's `SOURCE_DATE_EPOCH` and which name the tree as it stood before

@@ -1213,12 +1213,12 @@ fn made_to_ship(
 
 /// The image's caches made over the finished tree, once the package
 /// tooling is out ([`crate::image_caches`]): the image's own cache builders
-/// in `sandbox`, the journal's catalogue, the stamps. The record does not
-/// name them among what atomos laid: they are made from the image's own
-/// packages, so two images of one project hold two of each, where that list
-/// holds one build of every thing (decision 0318). A plan that installs
-/// nothing has no package's cache, and no unit the stamps would stop: no
-/// phase.
+/// in `sandbox`, the journal's catalogue among them, then the stamps. The
+/// record does not name them among what atomos laid: they are made from the
+/// image's own packages, so two images of one project hold two of each,
+/// where that list holds one build of every thing (decision 0318). A plan
+/// that installs nothing has no package's cache, and no unit the stamps
+/// would stop: no phase.
 fn caches_built(
     sandbox: &dyn Sandbox,
     (rootfs, epoch): (&mut Rootfs, Option<u64>),
@@ -1991,7 +1991,7 @@ mod tests {
         super::caches_built(&Refusing, (&mut none, None), None, &crate::progress::Silent)
             .expect("no stage");
         assert!(none.is_empty());
-        // In its stage, over a tree that holds none of the seven builders,
+        // In its stage, over a tree that holds none of the nine builders,
         // the stamps are laid and no sandbox is asked.
         let mut tree = Rootfs::new();
         super::caches_built(

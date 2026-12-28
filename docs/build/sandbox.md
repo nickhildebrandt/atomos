@@ -715,8 +715,9 @@ about nine seconds of a fifty-second rebuild there, and a byte-identical image.
 
 Every cache an install builds -- fontconfig's, each icon theme's, the
 compiled GSettings schemas, GIO's index of its modules, the MIME
-database, gdk-pixbuf's index of its loaders, the dynamic linker's -- is
-written by a package's trigger when that package is installed. It then
+database, gdk-pixbuf's index of its loaders, the dynamic linker's, udev's
+hardware database, the journal's catalogue -- is written by a package's
+trigger when that package is installed. It then
 names the tree as it stood at that moment, before later packages and
 before atomos's own files. fontconfig's was never shipped at all:
 `fc-cache` ran under the build's `SOURCE_DATE_EPOCH`, recorded it as each
@@ -725,7 +726,7 @@ invalid against the build tree's real times (fontconfig 2.15.0,
 `FcCacheTimeValid`). So every process that draws text scanned the image's
 fonts at its start.
 
-§15.18 grants the build's end the image's own seven builders, and no other
+§15.18 grants the build's end the image's own nine builders, and no other
 program ([`Cache`](../../crates/atomos-modulekit/src/sandbox.rs), its
 door `caches`, the module kit's own, which its one step `Cache::made`
 alone calls, given the finished tree and naming no program). They run
@@ -743,6 +744,8 @@ where the image holds its program and what it builds from:
 | `gio-querymodules` | GIO's modules directory | its `giomodule.cache` |
 | `update-mime-database` | `/usr/share/mime` | the database, not `packages/` |
 | `gdk-pixbuf-query-loaders` | `--update-cache` | its `loaders.cache` |
+| `systemd-hwdb` | `--usr --strict update`: into `/usr`, a line it cannot read a failure | `/usr/lib/udev/hwdb.bin` |
+| `journalctl` | `--update-catalog`: a file it cannot read a failure, named with its line | `/var/lib/systemd/catalog/database`, and its directory where there is none |
 
 Their programs see the tree **at the times it ships with**: before they
 run, the inside of the sandbox sets every path's access and modification
@@ -751,7 +754,9 @@ sees the times the files were laid out. fontconfig records a directory's
 time in its cache and takes a cache only where it matches; built over the
 tree at 0, the cache is the one a reader of the booted image finds valid.
 The tree is compared before and after: a path changed that none of the
-builders that ran declares stops the build, naming it. The linker's
+builders that ran declares stops the build, naming it. The builders reach
+no network: they run in the package path's shape, whose network namespace
+holds the loopback alone. The linker's
 auxiliary cache records the inode numbers of this sandbox's tree, which
 will not exist again, so it is taken out, as the package module empties
 `/var/cache/ldconfig` after an install; a file or a link in the place of
