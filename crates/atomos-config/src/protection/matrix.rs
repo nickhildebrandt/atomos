@@ -1121,7 +1121,10 @@ fn lists(config: &Config, claims: &Held<'_, '_>, flow: &Flow, at: &At) -> Found 
     if let At::Opening(opening) = at
         && flow.class == Class::ProviderOpening
     {
-        if !matches!(opening.of(), Of::Resolver | Of::ResolverOverTcp) {
+        if !matches!(
+            opening.of(),
+            Of::Resolver | Of::ResolverOverTcp | Of::ResolverOverTls
+        ) {
             return Found::Cell(Cell::AbsentByDesign(NOT_A_LIST_S));
         }
         if config.forwards_to().is_none() {

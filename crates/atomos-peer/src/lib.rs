@@ -75,6 +75,13 @@
 //! The users a process runs as -- its real, effective, saved and file
 //! system user IDs -- are read from its `/proc/<pid>/status` by
 //! [`status::read`], the one reader of that file's `Uid:` line.
+//!
+//! And who holds the other end of a TCP connection of this machine's
+//! ([`tcp`]): TCP has no `SO_PEERCRED`, so the kernel's sockets'
+//! diagnostics say the account of the other end's socket, asked by the
+//! connection's exact four-tuple -- a second way of the one question, for
+//! that transport alone. What it proves is its own type, never a
+//! [`Caller`] or a [`User`], and no [`Rule`] admits by it.
 
 #![forbid(unsafe_code)]
 
@@ -86,6 +93,7 @@ pub mod members;
 pub mod peak;
 pub mod session;
 pub mod status;
+pub mod tcp;
 pub mod unit;
 
 use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};

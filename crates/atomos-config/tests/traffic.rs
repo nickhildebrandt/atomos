@@ -202,8 +202,6 @@ fn declared_router(names: NamesAsked) -> Declared {
         ],
         names,
         provides: vec![(Ipv4Addr::from(OFFICE), 24)],
-        project_resolvers: vec![Ipv4Addr::from(PROJECT_ROUTER)],
-        project_zones: vec!["office.example.com".to_owned()],
     }
 }
 
@@ -780,183 +778,60 @@ fn a_joined_network_s_resolver_is_asked_in_the_clear_only_where_the_network_name
 }
 
 #[test]
-fn a_resolver_of_the_project_is_asked_in_the_clear_alone_and_as_its_debt() {
+fn every_packet_a_machine_sends_its_project_s_resolver_is_tls_on_853() {
     // Verifies: STD-SEC-59
     // Class: P.
-    // The `dns-project` row (Q-634, M5.132): until the project's router
-    // offers DNS over TLS, a machine asks it on port 53 -- a client its
-    // project's router serves, and a router asking the project's names of
-    // another that runs a network it joins. The row passes a question to
-    // an address the configuration names as its project's resolver, and to
-    // no other. Technique: decision table over the address asked -- the
-    // project's resolver, a foreign one, a router the configuration does
-    // not name as its project's -- x the port x the way names are asked
-    // (oracle: the declaration, and RFC 1035's port 53 over UDP and TCP).
-    let question = b"\x12\x34\x01\x00";
-    let of = |to: [u8; 4], protocol: Protocol, port: u16, declared: &Declared| {
-        let frames = [frame(
-            MACHINE,
-            protocol,
-            ((UPLINK, 41000), (to, port)),
-            true,
-            question,
-        )];
-        let mut all = vec![arp(MACHINE, OFFICE), arp(MACHINE, UPLINK)];
-        all.extend(frames);
-        let verdicts = classified(
-            &read(&capture(&all)).expect("read"),
-            &[Card(MACHINE)],
-            declared,
-        );
-        verdicts
-            .into_iter()
-            .filter(|verdict| !matches!(verdict, Verdict::Clear(Clear::Arp)))
-            .collect::<Vec<_>>()
-    };
-    for names in [NamesAsked::OverTls, NamesAsked::OfTheNetwork] {
-        let declared = declared_router(names);
-        // Any question of a machine that runs no resolver; one that runs
-        // its own asks there for the project's names alone, which a
-        // question with no name it can read is not (below).
-        for protocol in [Protocol::Udp, Protocol::Tcp] {
-            let expected = if names == NamesAsked::OfTheNetwork {
-                Verdict::Clear(Clear::DnsProject)
-            } else {
-                Verdict::Finding(format!(
-                    "{}/53 at 198.18.0.1 asked in the clear: .4..",
-                    protocol.word()
-                ))
-            };
-            assert_eq!(
-                of(PROJECT_ROUTER, protocol, 53, &declared),
-                [expected],
-                "{names:?} {protocol:?}"
-            );
-        }
-        // Another port of the project's router is no question for a name.
-        assert_eq!(
-            of(PROJECT_ROUTER, Protocol::Tcp, 80, &declared),
-            [Verdict::Finding(
-                "tcp/80 at 198.18.0.1 asked in the clear: .4..".to_owned()
-            )],
-            "{names:?}"
-        );
-        // Breaker: a foreign resolver stays a finding beside the project's.
-        assert_eq!(
-            of(WORLD, Protocol::Udp, 53, &declared),
-            [Verdict::Finding(
-                "udp/53 at 203.0.113.80 asked in the clear: .4..".to_owned()
-            )],
-            "{names:?}"
-        );
-        // Breaker: a router on the uplink that the configuration does not
-        // name as its project's -- another project's -- is a foreign one.
-        let elsewhere = Declared {
-            project_resolvers: Vec::new(),
-            ..declared_router(names)
-        };
-        assert_eq!(
-            of(PROJECT_ROUTER, Protocol::Udp, 53, &elsewhere),
-            [Verdict::Finding(
-                "udp/53 at 198.18.0.1 asked in the clear: .4..".to_owned()
-            )],
-            "{names:?}"
-        );
-    }
-    // A resolver both the project names and a network hands out is the
-    // project's: its debt ends with M5.132, not with M3.196.
-    let handed = [
-        dhcp_reply_naming(CLIENT, &[6, 4, 198, 18, 0, 1, 255]),
-        frame(
-            MACHINE,
-            Protocol::Udp,
-            ((UPLINK, 41000), (PROJECT_ROUTER, 53)),
-            false,
-            question,
-        ),
-    ];
-    let mut all = vec![arp(MACHINE, OFFICE), arp(MACHINE, UPLINK)];
-    all.extend(handed);
-    assert!(
-        classified(
-            &read(&capture(&all)).expect("read"),
-            &[Card(MACHINE)],
-            &declared_router(NamesAsked::OfTheNetwork),
-        )
-        .contains(&Verdict::Clear(Clear::DnsProject))
-    );
-}
-
-#[test]
-fn a_machine_that_runs_its_own_resolver_asks_the_project_s_router_for_its_zones_alone() {
-    // Verifies: STD-SEC-59
-    // Class: P.
-    // The `dns-project` row for a machine that runs its own resolver: it
-    // asks the project's for the project's names alone, and a name of the
-    // world asked there in the clear is a finding. Technique: boundary
-    // values of the name -- the zone itself, a name below it in another
-    // case, a name that ends in its last label alone, the root -- over UDP
-    // and TCP, and a question too short to read (oracle: RFC 1035's
-    // question section, and its message length over TCP).
-    let question_for = |name: &[u8], protocol: Protocol| {
-        let mut message = vec![0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0];
-        message.extend(name);
-        message.extend([0, 1, 0, 1]);
-        if protocol == Protocol::Tcp {
-            let mut framed = u16::try_from(message.len())
-                .expect("short")
-                .to_be_bytes()
-                .to_vec();
-            framed.extend(message);
-            framed
-        } else {
-            message
-        }
-    };
-    let asked_for = |name: &[u8], protocol: Protocol| {
+    // Q-634 and D-20261224-0545 (from 2027-01-15 always encrypted): a
+    // machine of the project asks its router's resolver over TLS on port
+    // 853 and nothing else, whichever way it asks names -- a TLS record to
+    // 853 is encrypted, and a question to its port 53 over UDP or TCP is a
+    // finding, as a question to any resolver in the clear is: no row lets
+    // it pass, and none names the project's resolvers. Technique: decision
+    // table over the port -- 853, 53 -- x the transport x the way names are
+    // asked (oracle: RFC 7858 section 3.1, TLS's record header of RFC 8446
+    // section 5.1, and RFC 1035's port 53 over UDP and TCP).
+    let of = |protocol: Protocol, port: u16, said: &[u8], names: NamesAsked| {
         let mut all = vec![arp(MACHINE, OFFICE), arp(MACHINE, UPLINK)];
         all.push(frame(
             MACHINE,
             protocol,
-            ((UPLINK, 41000), (PROJECT_ROUTER, 53)),
+            ((UPLINK, 41000), (PROJECT_ROUTER, port)),
             true,
-            &question_for(name, protocol),
+            said,
         ));
         classified(
             &read(&capture(&all)).expect("read"),
             &[Card(MACHINE)],
-            &declared_router(NamesAsked::OverTls),
+            &declared_router(names),
         )
         .into_iter()
         .filter(|verdict| !matches!(verdict, Verdict::Clear(Clear::Arp)))
         .collect::<Vec<_>>()
     };
-    for protocol in [Protocol::Udp, Protocol::Tcp] {
-        for within in [
-            &b"\x06office\x07example\x03com\x00"[..],
-            b"\x04desk\x06OFFICE\x07Example\x03COM\x00",
-        ] {
+    let hello = [0x16, 0x03, 0x01, 0x02, 0x00];
+    for names in [NamesAsked::OverTls, NamesAsked::OfTheNetwork] {
+        assert_eq!(
+            of(Protocol::Tcp, 853, &hello, names),
+            [Verdict::Encrypted("TLS")],
+            "{names:?}"
+        );
+        for protocol in [Protocol::Udp, Protocol::Tcp] {
             assert_eq!(
-                asked_for(within, protocol),
-                [Verdict::Clear(Clear::DnsProject)],
-                "{protocol:?} {within:?}"
-            );
-        }
-        for beyond in [
-            &b"\x07example\x03com\x00"[..],
-            b"\x0abackoffice\x07example\x03com\x00",
-            b"\x00",
-            b"\x06office",
-        ] {
-            assert!(
-                matches!(
-                    asked_for(beyond, protocol).as_slice(),
-                    [Verdict::Finding(why)] if why.contains(" at 198.18.0.1 asked in the clear: ")
-                ),
-                "{protocol:?} {beyond:?}"
+                of(protocol, 53, b"\x12\x34\x01\x00", names),
+                [Verdict::Finding(format!(
+                    "{}/53 at 198.18.0.1 asked in the clear: .4..",
+                    protocol.word()
+                ))],
+                "{names:?} {protocol:?}"
             );
         }
     }
+    // And the rows that pass DNS in the clear are the resolver's answers
+    // and a joined network's resolver alone.
+    assert_eq!(
+        Clear::EXEMPT.map(|clear| clear.row().id),
+        ["dns-served", "dns-joined", "ntp-served"]
+    );
 }
 
 #[test]
@@ -965,7 +840,7 @@ fn a_debt_row_names_its_question_and_its_roadmap_row_and_lapses_at_its_day() {
     // Class: B.
     // The owner's rule of 2026-12-22: exceptions expire and cannot be
     // forgotten. A row that is no fact of its protocol but an open question
-    // (`dns-joined`, `dns-project`) carries its question, the roadmap row that ends it --
+    // (`dns-joined`) carries its question, the roadmap row that ends it --
     // not yet built -- and its last day, which passed fails this test.
     // Technique: property over every row (oracle: the roadmap's table and
     // the calendar).
@@ -981,7 +856,7 @@ fn a_debt_row_names_its_question_and_its_roadmap_row_and_lapses_at_its_day() {
         .chain(Clear::EXEMPT)
         .filter(|clear| clear.row().debt.is_some())
         .collect();
-    assert_eq!(indebted, [Clear::DnsJoined, Clear::DnsProject]);
+    assert_eq!(indebted, [Clear::DnsJoined]);
     for clear in indebted {
         let debt = clear.row().debt.expect("a debt");
         assert_ne!(debt.question, "");
@@ -1085,14 +960,6 @@ fn of_every_row() -> Vec<Vec<u8>> {
             ((UPLINK, 41000), (WORLD, 53)),
             false,
             b"\x12\x34\x01\x00",
-        ),
-        // Asked of the resolver of its project's router on the uplink.
-        frame(
-            MACHINE,
-            Protocol::Udp,
-            ((UPLINK, 41001), (PROJECT_ROUTER, 53)),
-            false,
-            b"\x12\x35\x01\x00",
         ),
         // Answered by its resolver and its clock, the time alone.
         frame(
@@ -2116,9 +1983,7 @@ fn every_row_is_the_verdict_of_a_frame_and_each_verdict_is_said_as_its_row() {
         | Clear::Ssdp
         | Clear::Igmp
         | Clear::Layer2Update => Clear::LINK.contains(&clear),
-        Clear::DnsServed | Clear::DnsJoined | Clear::DnsProject | Clear::NtpServed => {
-            Clear::EXEMPT.contains(&clear)
-        }
+        Clear::DnsServed | Clear::DnsJoined | Clear::NtpServed => Clear::EXEMPT.contains(&clear),
     };
     let mut all: Vec<Clear> = Clear::LINK.into_iter().chain(Clear::EXEMPT).collect();
     assert!(all.iter().all(|clear| placed(*clear)), "{all:?}");
@@ -2271,72 +2136,45 @@ fn a_declaration_is_written_and_read_back_as_it_was() {
     let declared = declared_router(NamesAsked::OverTls);
     let written = declared.written();
     assert!(written.starts_with("tcp/22=ssh,udp/53=dns,"), "{written}");
-    assert!(
-        written.ends_with(";over-tls;192.168.10.1/24;198.18.0.1;office.example.com"),
-        "{written}"
-    );
+    assert!(written.ends_with(";over-tls;192.168.10.1/24"), "{written}");
     assert_eq!(Declared::read(&written), Ok(declared));
     let nothing = Declared {
         answers: Vec::new(),
         names: NamesAsked::OfTheNetwork,
         provides: Vec::new(),
-        project_resolvers: Vec::new(),
-        project_zones: Vec::new(),
     };
-    assert_eq!(nothing.written(), "-;of-the-network;-;-;-");
+    assert_eq!(nothing.written(), "-;of-the-network;-");
     assert_eq!(Declared::read(&nothing.written()), Ok(nothing));
     let edges = Declared {
         provides: vec![
             (Ipv4Addr::new(10, 9, 0, 1), 0),
             (Ipv4Addr::new(192, 0, 2, 1), 32),
         ],
-        project_resolvers: vec![Ipv4Addr::new(10, 9, 0, 1), Ipv4Addr::new(192, 0, 2, 1)],
-        project_zones: vec![
-            "office.example.com".to_owned(),
-            "9.10.in-addr.arpa.".to_owned(),
-        ],
         ..declared_router(NamesAsked::OverTls)
     };
     assert!(
-        edges.written().ends_with(
-            ";10.9.0.1/0,192.0.2.1/32;10.9.0.1,192.0.2.1;office.example.com,9.10.in-addr.arpa."
-        ),
+        edges.written().ends_with(";10.9.0.1/0,192.0.2.1/32"),
         "{}",
         edges.written()
     );
     assert_eq!(Declared::read(&edges.written()), Ok(edges));
     for wrong in [
-        "tcp/22=ssh;loud;-;-;-",
-        "tcp/22=ssh;in-the-clear;-;-;-",
+        "tcp/22=ssh;loud;-",
+        "tcp/22=ssh;in-the-clear;-",
         "tcp/22=ssh",
         "tcp/22=ssh;over-tls",
-        "tcp/22=ssh;over-tls;-",
+        "tcp/22;over-tls;-",
+        "tcp/22=telnet;over-tls;-",
+        "sctp/22=ssh;over-tls;-",
+        "tcp/22=ssh;over-tls;10.0.0.1/33",
+        "tcp/22=ssh;over-tls;10.0.0.1/+24",
+        "tcp/22=ssh;over-tls;10.0.0.1/024",
+        "tcp/22=ssh;over-tls;10.0.0.1/x",
+        "tcp/22=ssh;over-tls;10.0.0.1/",
+        "tcp/22=ssh;over-tls;10.0.0.1",
+        "tcp/22=ssh;over-tls;lab-router/24",
+        // A fourth field: three, and no more.
         "tcp/22=ssh;over-tls;-;-",
-        "tcp/22;over-tls;-;-;-",
-        "tcp/22=telnet;over-tls;-;-;-",
-        "sctp/22=ssh;over-tls;-;-;-",
-        "tcp/22=ssh;over-tls;10.0.0.1/33;-;-",
-        "tcp/22=ssh;over-tls;10.0.0.1/+24;-;-",
-        "tcp/22=ssh;over-tls;10.0.0.1/024;-;-",
-        "tcp/22=ssh;over-tls;10.0.0.1/x;-;-",
-        "tcp/22=ssh;over-tls;10.0.0.1/;-;-",
-        "tcp/22=ssh;over-tls;10.0.0.1;-;-",
-        "tcp/22=ssh;over-tls;lab-router/24;-;-",
-        // A resolver that is no address as written, or none at all.
-        "tcp/22=ssh;over-tls;-;;-",
-        "tcp/22=ssh;over-tls;-;10.0.0;-",
-        "tcp/22=ssh;over-tls;-;010.0.0.1;-",
-        "tcp/22=ssh;over-tls;-;+10.0.0.1;-",
-        "tcp/22=ssh;over-tls;-;10.0.0.1/24;-",
-        "tcp/22=ssh;over-tls;-;lab-router;-",
-        "tcp/22=ssh;over-tls;-;10.0.0.1,;-",
-        // A zone that is no name, none at all, or the root, which holds
-        // every name.
-        "tcp/22=ssh;over-tls;-;-;",
-        "tcp/22=ssh;over-tls;-;-;office..example.com",
-        "tcp/22=ssh;over-tls;-;-;office.example.com,",
-        "tcp/22=ssh;over-tls;-;-;.",
-        "tcp/22=ssh;over-tls;-;-;-;-",
     ] {
         assert!(
             matches!(Declared::read(wrong), Err(Error::Declared(_))),

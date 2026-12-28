@@ -15,10 +15,13 @@ decided once, here. Addresses are [`kea`](kea.md)'s.
 
 | File | Written when | What it says |
 | --- | --- | --- |
-| `/etc/unbound/unbound.conf` | The machine asks its own resolver ([`networks`](networks.md), who the machine asks): a `dns` block exists, or the machine provides a network and has no way out | The machine's part, whole ([below](#why-the-configuration-is-written-whole)): the loopback, `ip-freebind`, no IPv6, no user to switch to (its unit's is the one it starts as) and no chroot, nothing said about itself, EDNS answers of 1232 bytes; the root's keys from `dns-root-data` (or, with `dns.dnssec: false`, the validator left out); every `harden-*` option said ([below](#hardening)); rebinding refused where every resolver is on the internet; the control socket `/run/unbound/control`; one `forward-zone` for `.` with `forward-first: no` and a `forward-addr` per resolver -- or, with no way out, `local-zone: "." refuse` and none (Q-268); on a machine on networks the project's machines run, a `forward-zone` per zone of the project's names -- the instance's domain and those networks' reverse zones, past a `/24` each address's own name, as the `/24`'s zone holds a neighbour's names too -- to the resolver of the machine that runs them, on port 53, each zone `transparent` (above any default zone, a private network's reverse zone, and above the refusal of `.`), `domain-insecure` and, where rebinding is refused, a `private-domain` (the owner's answer of 2026-12-22, item 11.8); and what it reads after: `/etc/unbound/atomos.d/*.conf`, root's, and nothing else |
+| `/etc/unbound/unbound.conf` | The machine asks its own resolver ([`networks`](networks.md), who the machine asks): a `dns` block exists, the machine provides a network, or it is on a network a machine of its project runs and names no resolvers | The machine's part, whole ([below](#why-the-configuration-is-written-whole)): the loopback, `ip-freebind`, no IPv6, no user to switch to (its unit's is the one it starts as) and no chroot, nothing said about itself, EDNS answers of 1232 bytes; the root's keys from `dns-root-data` (or, with `dns.dnssec: false`, the validator left out); every `harden-*` option said ([below](#hardening)); rebinding refused where every resolver is on the internet; the control socket `/run/unbound/control`; one `forward-zone` for `.` with `forward-first: no` and a `forward-addr` per resolver -- or, with no way out, `local-zone: "." refuse` and none (Q-268), or, on a machine that names none and runs no network and whose every network that tells it a resolver is the project's, the project's resolvers over TLS ([below](#dns-over-tls-for-the-projects-machines)); on a machine on networks the project's machines run, a `forward-zone` per zone of the project's names -- the instance's domain and those networks' reverse zones, past a `/24` each address's own name, as the `/24`'s zone holds a neighbour's names too -- to the resolver of the machine that runs them, over TLS on port 853 under its name there (`forward-tls-upstream: yes`, `forward-addr: <address>@853#<name>`), each zone `transparent` (above any default zone, a private network's reverse zone, and above the refusal of `.`), `domain-insecure` and, where rebinding is refused, a `private-domain` (the owner's answer of 2026-12-22, item 11.8); on a machine that serves DNS over TLS, `interface: 127.0.0.1@8853`, `proxy-protocol-port: 8853` and `incoming-num-tcp: 256`, the loopback port `atomos-resolver-tls.service` hands it each query on, its client's address before it (PROXY v2; [below](#dns-over-tls-for-the-projects-machines)); and what it reads after: `/etc/unbound/atomos.d/*.conf`, root's, and nothing else |
 | `/etc/unbound/atomos.d/10-<network>.conf` | Once per `provider` network | `interface: <address>` and `access-control: <subnet> allow`; the subdomain as a `static` zone where it has one -- the declared one, or its name where it has a pool; this machine's name, whole name and name under the subdomain as its address there, and its address in reverse; the project's other machines with an address of their own ([below](#the-projects-other-machines)); and a view of the same records, which a client of the network is answered from first |
-| `/etc/systemd/system/unbound.service` | With `unbound.conf` | Unbound's unit, atomos's own, written by the [unit module](systemd-unit.md) ([below](#hardening)): `Type=notify`, `/usr/sbin/unbound -d -p` as the `unbound` account from its first instruction, `CAP_NET_BIND_SERVICE` alone, reloaded by `unbound-control reload`; `OPENSSL_CONF` where the resolvers are asked over TLS |
-| `/etc/unbound/openssl.cnf` | the resolvers are asked over TLS: every machine that asks upstream but one whose `dns.tls_name` is `none` | OpenSSL's part of the TLS the resolvers are asked over ([below](#over-tls)) |
+| `/etc/systemd/system/unbound.service` | With `unbound.conf` | Unbound's unit, atomos's own, written by the [unit module](systemd-unit.md) ([below](#hardening)): `Type=notify`, `/usr/sbin/unbound -d -p` as the `unbound` account from its first instruction, `CAP_NET_BIND_SERVICE` alone, reloaded by `unbound-control reload`; `OPENSSL_CONF` where it asks anything over TLS; never anything of the keyring's, and never port 853: DNS over TLS is served by the unit below, so that a vault that waits, or a keyring that cannot issue, costs the networks DNS over TLS alone and never port 53 (decision 0152 §7) |
+| `/etc/systemd/system/atomos-resolver-tls.socket` | It serves DNS over TLS: a machine that runs networks under the instance's domain | For each address it serves on -- each `provider` network's own address, and a router pair's shared one -- a stream socket on 853, bound by systemd at boot whether the machine holds the address yet or not (`FreeBind=yes`), open to the served networks alone (`IPAddressAllow=`, every other address refused), and whether the keyring has opened or not: a client that connects before the service below starts waits in the socket's backlog, never in the clear ([below](#dns-over-tls-for-the-projects-machines)) |
+| `/etc/systemd/system/atomos-resolver-tls.service` | The same | The **front** ([below](#the-front-atomos-resolver-tls)), `/usr/lib/atomos/atomos-resolver-tls 127.0.0.1:8853 unbound 256 <network>...`, Unbound's account by its name and each network it serves by its prefix: its own account, `atomos-resolver-tls`, with no capability, its own `/dev` of pseudo devices alone, the loopback its one reach, and netlink to ask the kernel whose a socket is; `Requires=` and `After=` the keyring, `After=` Unbound, wanted by `multi-user.target`; given the certificate and key as its credentials `dns.pem` and `dns.key` (`LoadCredential=` from the keyring), and started again by the keyring's watch when it issues them anew. It takes the sockets above, and hands each query to Unbound on the loopback |
+| `/etc/unbound/openssl.cnf` | It asks anything over TLS: every machine that asks upstream but one whose `dns.tls_name` is `none` and asks no resolver of the project's | OpenSSL's part of the TLS Unbound asks with ([below](#over-tls)) |
+| `/etc/atomos/credentials.d/atomos-resolver-tls` | It serves DNS over TLS: a machine that runs networks under the instance's domain | The keyring's table, named for the unit it issues to, as every table is, its one `issue` line: `atomos-resolver-tls.service` is issued, at every start, a certificate from the instance's CA for this machine's names on the networks it runs, and its key, given as `dns.pem` and `dns.key` -- written by the one writer of an `issue` line, which the clock's server's is written by too |
 
 The call that writes `unbound.conf` also installs `unbound`, `dns-root-data`
 and `bind9-dnsutils` through [`apt`](apt.md) and enables its own
@@ -134,6 +137,362 @@ over the unit. An image that ships carries neither.
 One name for all the resolvers, because a public resolver's addresses all prove
 the same one (`dns.quad9.net`, `cloudflare-dns.com`); a list of resolvers of
 different operators over TLS is not a shape the schema has yet.
+
+### DNS over TLS for the project's machines
+
+A machine that runs networks serves DNS over TLS (RFC 7858) on port 853 of
+its address on every network it runs, beside port 53, under its own name
+there -- the pair's on a member of a pair, on the virtual address too
+(Q-634, on by default; roadmap M5.132). Its certificate is the internal CA's
+for its names on those networks, and names alone, never an address (Q-365:
+the authority certifies none), issued by the keyring at every start through
+the table `/etc/atomos/credentials.d/atomos-resolver-tls` and given
+`atomos-resolver-tls.service` as its credentials `dns.pem` and `dns.key`.
+One certificate carries every name.
+
+Unbound itself never serves port 853. Port 853 is the front's,
+`atomos-resolver-tls` ([below](#the-front-atomos-resolver-tls)), a service
+of its own which alone waits for the keyring; it hands each query to Unbound
+on the loopback, `127.0.0.1@8853`, over a connection that begins with the
+client's address (PROXY v2, `proxy-protocol-port: 8853`), so that Unbound
+answers it from the same access control and the same view as the same
+client on port 53. Nothing of Unbound waits for the keyring: a vault still
+shut costs the networks DNS over TLS alone, never port 53 (decision 0152
+§7). Systemd binds port 853 at boot, the vault shut or not, so a client
+that connects before the front has its certificate waits in the socket's
+backlog -- answered over TLS once the vault is opened, where it waits that
+long, and asking again by itself where it gave up (the machine test
+`served_over_tls`); it is never answered in the clear. A port 53 stays for the network's clients that speak
+nothing else.
+
+Why a front of atomos's own, and not Unbound's own `tls-port` -- measured
+on Unbound 1.26.3, 2026-12-28:
+
+- **Unbound binds its ports only when it starts.** Neither `unbound-control
+  reload` nor `fast_reload +p` binds a port a fragment read since names, so
+  Unbound could serve 853 only if it waited for the certificate before it
+  started -- which would hold port 53 behind the vault.
+- **A `tls-port` without its key answers in the clear.** Port 853 read
+  before `tls-service-key` is there is plain DNS over TCP (a `dig +tcp -p
+  853` answered), which a client of DNS over TLS must never be offered.
+- **A second Unbound for port 853 alone** (the coordinator's form (e),
+  forwarding to the first for its cache) **answers otherwise:** a lease's
+  name told the first at run time (`unbound-control local_data`, as the
+  DHCP server's hook tells it) is answered `192.168.10.50` by the first and
+  `NXDOMAIN` by the second. Its memory was not measured, as its answers
+  already rule it out.
+- **Unbound's `proxy-protocol-port` takes the PROXY v2 address for the
+  client's,** in its access control and its views: a stranger's address is
+  `REFUSED`, the lan's is answered from the lan's view and the guest
+  network's from the guest network's. So the front, form (d), is what was
+  built. A reload reads a certificate given anew (measured the same day),
+  which no longer matters: the front reads its own.
+- **The same over IPv6, and in its log** (measured again the same day,
+  `log-queries: yes`): a header naming `fd00:10::7` is answered from the
+  view of `fd00:10::/64` and one naming `2001:db8::9`, which no
+  `access-control` line allows, is `REFUSED`, as the IPv4 ones are, and
+  through the front over IPv6 alike; each log line names the header's
+  address, never the loopback's. An IPv4 address mapped into IPv6
+  (`::ffff:192.168.10.7`) is judged as an IPv6 one and refused, so the
+  front writes an IPv4 client's header as IPv4, as both its ends are. A
+  connection to the port without the header is reset unanswered (`could
+  not parse PROXYv2 header`), and a header sent to port 53 is answered
+  nothing.
+- **Unbound takes the header from whoever connects to the port.** A process
+  of the machine's own other than the front, connecting to
+  `127.0.0.1:8853` with a header that names a lan or a guest address, was
+  answered as that client, from its view, and logged as it: the port is on
+  the loopback alone, which no network reaches, and Unbound has no way of
+  its own to tell the front from another process there -- so the firewall
+  tells them apart, by account ([below](#the-front-atomos-resolver-tls)).
+
+The project's machines ask it over TLS alone, under its name on the network
+they share, its certificate checked against the project's root (from
+2027-01-15 DNS to the project's router is always encrypted,
+D-20261224-0545):
+
+- **A machine with its own resolver** (a `dns` block, or one that runs
+  networks) asks the project's zones so: `forward-tls-upstream: yes`,
+  `forward-addr: <address>@853#<name>`.
+- **A machine that names no resolvers and runs no network** but is on a
+  network a machine of its project runs -- at a fixed address or by DHCP --
+  and whose every network that tells it a resolver (by DHCP, or a fixed
+  address the project's machine names) is the project's, runs a resolver
+  of its own too (Q-053 as amended by the owner's answer of
+  2026-12-22 to item 11.8; roadmap M3.196's first sentence), which forwards
+  `.` and the project's zones to the project's resolvers so, and nothing
+  else (`Forwarding::Project`). Its profiles name no resolver, and
+  NetworkManager is told to write none. Every answer of the world's is
+  checked against the root's keys there as on every machine. A machine a
+  network of somebody else's hands a resolver -- a DHCP uplink beside a
+  network of the project's -- asks that one, as it is told.
+- **Nothing falls back:** `forward-first: no`, and no zone that names TLS
+  holds an address of port 53. A handshake that fails -- another name, no
+  listener on port 853, an authority it does not trust -- is a failed
+  answer, SERVFAIL, and nothing is asked in the clear: a client that finds
+  no TLS says so, and never falls back. Unbound counts each failed try of
+  the resolver in its infrastructure cache (`unbound-control dump_infra`,
+  the line of `<address>@853`), and that count is what the runtime
+  catalogue's
+  [`project-resolver-unreached`](../warnings/runtime/project-resolver-unreached.md)
+  judges -- Unbound offers no event of its own for a server it cannot
+  reach, beyond its log lines, which are words for a person: its count is
+  its own account, read when the machine's status is asked, never polled.
+  Once the resolver answers on port 853 again, Unbound asks it by itself
+  when its own backoff has passed (14 s after a few failed questions, two
+  minutes at most), with no restart.
+- **What it checks a certificate against:** the project's root alone
+  (`/usr/local/share/ca-certificates/atomos-instance.crt`, which the
+  [`trust`](trust.md) module puts in) where every resolver it asks over TLS
+  is the project's; the machine's trust store where it asks resolvers on
+  the internet over TLS as well, since Unbound holds one `tls-cert-bundle`.
+  **Said openly:** there, a public authority's certificate for a name of
+  the project's domain that is delegated publicly would be taken for the
+  project's resolver too; atomos's own resolver ends that with a root for
+  each zone (roadmap M5.132, 01-dnsservice2's addendum). An image built
+  before the project's root was made (the configuration warns of it) holds
+  no root to check against; its Unbound checks against the trust store,
+  which holds no authority the project's resolver is certified by, so every
+  handshake with it fails and Unbound still starts and answers its own
+  names.
+- **Said openly:** no revocation is checked on this path, as nowhere in
+  atomos yet (D-20261227-1555-6); the one check of the project's own
+  certificates (05-privaterevocation) takes this path when it lands. No
+  session ticket is resumed: a connection is kept open, not resumed (0261's
+  amendment).
+- **A certificate issued anew** is given the front by the keyring, whose
+  watch starts it again; it reads its credentials at its start, and the
+  oracle
+  `the_router_answers_over_tls_under_its_name_as_it_answers_the_same_client_on_53`
+  (atomos-resolver-tls) starts it with a second certificate and is shown
+  that one.
+- **The issuer:** the keyring's `issue` row, on develop from the instance's
+  root. The router's own issuing intermediate (06-issuingkey, roadmap
+  M4.207, the coordinator's ruling R2 of 2026-12-28) is what this block is
+  laid above; its validity begins no later than the oldest image's clock
+  epoch, so that a machine whose clock stands at its image's epoch (Q-277)
+  is never shown a certificate "not yet valid". Until then, and wherever a
+  clock is wrong, the machine's time service asks the router for its
+  servers' names over TLS itself, judging the chain by the image's date
+  while its clock is not set ([decision
+  0207](../decisions/0207-the-time-service.md), "names over TLS"). Past
+  the intermediate's end the router issues no leaf, and its DNS over TLS
+  stops: nothing falls
+  back to port 53, and the keyring says it as critical after its 30 days of
+  warnings (D-20261224-0545; the border, which 06-issuingkey's policy sets).
+
+### The front, `atomos-resolver-tls`
+
+`atomos-resolver-tls` is a program of atomos's own (crate
+`atomos-resolver-tls`), carried in `/usr/lib/atomos` of an image that
+serves DNS over TLS, and run by `atomos-resolver-tls.service` as
+`atomos-resolver-tls 127.0.0.1:8853 unbound 256 <network>...` --
+Unbound's loopback port, the only address it reaches, the account Unbound
+runs as, how many connections it carries at once, and the prefixes of the
+networks it serves, which share them.
+
+- **Each connection to Unbound reaches Unbound's account, or is sent
+  nothing:** before the PROXY header's first byte, the front asks
+  atomos-peer which account holds the connection's other end
+  (`atomos_peer::tcp`, the one owner of who is at the other end; coretech-r66
+  E-2), and goes on only where it is Unbound's, read by name from the
+  account database as the front starts -- never root's. atomos-peer asks
+  the kernel's sockets' diagnostics (`sock_diag(7)`) for the exact
+  four-tuple -- the one TCP socket whose local address is `127.0.0.1:8853`
+  and whose remote one is the front's own -- and refuses ends that are not
+  both of this machine, no socket, more than one, one not established,
+  and one no file holds: the kernel says a socket's account by its file, so
+  an end waiting in its listener's queue reads as root's until a process
+  accepts it, then as the accepting account's (measured on Linux 6.12,
+  2026-12-29, SYN cookies or not, log
+  `~/tcc/offload-logs/foldtrainr4-cli-measure-peer-uid.log`), and
+  atomos-peer says it as accepted by nobody. The front asks again -- 1 ms
+  after, the wait doubled up to 128 ms by atomos-serving's one backoff,
+  waiting on the connection itself -- until the end is Unbound's, within
+  the 5 s the connection is given, then closes it with no byte sent and
+  the client's query unanswered. An end another account holds, one nobody
+  accepted, or none the kernel finds, is waited for alike and never
+  taken; any other refusal ends the question at once: a holder of the connection
+  can delay, never read, as the front sends no query to an end that is not
+  Unbound's. One question a connection,
+  none a query: a question and its answer took 7.2 µs, the program
+  framing them included (measured the same day, 20,000 asked); where
+  Unbound accepted at once, the first question found its account. The
+  unit grants `AF_NETLINK` for it, which `RestrictAddressFamilies=` holds
+  by family, not by protocol: with no capability the process may read
+  over it -- the sockets of the machine's network namespace with their
+  accounts, its interfaces, addresses and routes, the uevents anybody may
+  hear -- and change nothing, nor close another's socket (`SOCK_DESTROY`),
+  which want `CAP_NET_ADMIN`. Claimed by `dns:proxied_to_unbound_alone`.
+- **Its sockets are systemd's** (`atomos-resolver-tls.socket`, `LISTEN_FDS`):
+  it binds nothing, and holds no capability. Started without one, it says
+  so and ends.
+- **The handshake** is atomos-cryptography's `ResolverServer`: TLS 1.3
+  alone under the server profile -- its hybrid groups, X25519MLKEM768 first
+  ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)), and its
+  256-bit suites -- showing `dns.pem` and the chain above it, with the key
+  `dns.key`, both read from systemd's credentials at its start. ALPN's `dot`
+  is agreed with a client that offers it; a client that offers other
+  protocols alone is refused with the fatal `no_application_protocol`
+  (RFC 7301 section 3.2), and one that offers none -- Unbound's own client
+  offers none -- is served without a protocol, as RFC 7301 has it.
+- **Each connection to Unbound begins with the client's address** in a
+  PROXY v2 header (an IPv4-mapped address as IPv4), and then carries the
+  client's queries and Unbound's answers, framed as DNS over TCP, one by
+  one until either side closes (`atomos_dns::tcp`, the one framing reader).
+- **Its port of Unbound is its own.** Unbound believes the header of
+  whoever connects to `127.0.0.1:8853` (measured, above), and of whoever
+  sends it a datagram there: it listens on the port over UDP as well, and
+  answered a datagram from another account whose header named a lan
+  client as that client (measured on Unbound 1.26.3, 2026-12-29, `ss -ulnp`
+  and `dig +notcp +proxy=` on the configuration this module writes, in the
+  oracle's environment). It cannot be told to take the port over TCP
+  alone: `do-udp` is the whole server's, port 53's datagrams among them,
+  and no option of an interface's says it. So the front runs as an account
+  of its own, `atomos-resolver-tls`, and the firewall's output chain lets
+  that account's datagrams and connections alone reach the port:
+  `oifname "lo" meta l4proto { tcp, udp } th dport 8853 meta skuid
+  "atomos-resolver-tls" accept`, then the same port's
+  `tcp flags & (syn|ack) == syn reject with tcp reset` for every other
+  account's connection, and `udp dport 8853 meta skuid !=
+  "atomos-resolver-tls" ct direction original drop` for every other
+  account's datagram, root's among them, over IPv4 and IPv6 alike. A
+  connection is reset at its first packet, so that what the machine sends
+  on a connection it did not open there, sshd's answer to an administrator
+  whose own port is 8853, is no connection to the port; a datagram is
+  dropped only the way its exchange began, so that an answer to a client
+  of the machine's own whose port is 8853 passes; and a datagram no socket
+  sent, the kernel's own, has no account, and passes. **What leaves the
+  port is Unbound's alone:** `oifname "lo" tcp sport 8853 meta skuid !=
+  "unbound" drop` and its `udp` twin, first, so that another account
+  that binds the port while Unbound is stopped answers nobody. Measured on
+  Linux 6.12 (2026-12-29, the oracle's nftables, log
+  `~/tcc/offload-logs/foldtrainr4-cli-measure-answer-wall.log` on the
+  workstation the lane ran on): the kernel gives a handshake's SYN-ACK the
+  account of the listening socket's, so Unbound's passes and another
+  account's is dropped, and the front's connection is never made; that
+  account's datagrams are dropped too; the kernel's reset for the port
+  closed has no account and passes, so the front is refused at once, as
+  is a datagram by the kernel's ICMP. Where the kernel answers with SYN
+  cookies -- always set, or under a flood of SYNs -- a SYN-ACK has no
+  socket and passes the wall, and the other account's handshake completes
+  (measured: what it wrote then left once it closed its socket, 3.5 s
+  late): the front's own question stops it there, and it is sent nothing.
+  The wall, claimed by `dns:answered_by_unbound_alone`, is the second
+  layer beside that question. What is left: a
+  process of Unbound's own account, which is Unbound's to the kernel; and
+  an account bound to the port while Unbound is down holds each of the
+  front's connections to it for 5 s at most, sent nothing, while no
+  client is answered anyway. The front treats a connection refused, one
+  never made within 5 s, and one whose other end is not Unbound's, as a
+  query unanswered: the client's connection ends with no answer, and
+  nothing else is asked, in the clear or otherwise. The port and the
+  account are named once, in atomos-config's `dns` schema (`SERVED_PROXIED`,
+  `SERVED_ACCOUNT`), and the firewall module writes the rules from the
+  resolver's declaration of them (`atomos_modules::unbound::FRONT_ONLY`) --
+  the account by its name, which nftables reads as a uid from the image's
+  account database as the ruleset loads, not by the unit's control group,
+  whose path it would resolve then too, before the unit has one. **The
+  rules stand before Unbound opens the port:** `nftables.service` loads the
+  ruleset `Before=network-pre.target`; NetworkManager, which brings every
+  network up, `Requires=` and is `After=nftables.service` (the firewall
+  module's drop-in) and is `Before=network.target`; and Unbound, which
+  binds its ports as it starts, is `After=network.target`. **Who can still forge the
+  header:** root, which can take the rules away, as it can read Unbound's
+  memory; and root or any account holding `CAP_NET_RAW` -- Kea's, `_kea`,
+  today, by its unit's `AmbientCapabilities=CAP_NET_RAW` -- can write a
+  frame on the loopback by a packet socket, which passes no output hook
+  and so no wall of it. **The guarantee against such a frame is two of
+  the kernel's settings, `accept_local` and `route_localnet`, 0 on every
+  interface** -- `all`, `default` and each the kernel holds, claimed by
+  `dns:proxied_frames_martian` and broken by both set on the loopback:
+  with both 0, a frame for `127.0.0.1` that did not come from the
+  loopback's own output is a martian, dropped before input. Measured on
+  Linux 6.12 (2026-12-29, log
+  `~/tcc/offload-logs/foldtrainr4-cli-measure-packet-socket-lo.log`), such
+  a frame from `127.0.0.1` to `127.0.0.1` passed the netdev hooks of the
+  loopback and prerouting, its sender's account known at the egress hook,
+  and the kernel dropped it as a martian unless `route_localnet` and
+  `accept_local` were both on; so no chain at the loopback's egress is
+  written, which would only repeat what the settings already decide.
+  The wall is against every other account of the machine's.
+- **Bounded:** 256 connections at once -- the number Unbound takes on each
+  of its ports of TCP, `incoming-num-tcp: 256`, both written from one
+  constant (`SERVED_CONNECTIONS`), so that the front never holds more than
+  Unbound takes -- and 16 of one client's address, of IPv4 or of IPv6; one
+  more is closed at once. A client of IPv6 is its whole address, not its
+  /64: a network the machine serves is one /64 its clients all share, so
+  the /64 that counts a stranger from outside as one host would count the
+  whole network as one client here. One device of many addresses --
+  privacy addresses, or thousands made up -- is held by the next bound,
+  its network's share. That Unbound is never asked for more than it takes rests
+  on three proofs: the front never opens more connections to Unbound than
+  its shares' places, tested at each share's bound
+  (`atomos-resolver-tls`'s tests of its slots); Unbound's
+  `incoming-num-tcp` is the same constant, which the golden of the
+  module's files shows; and Unbound enforces it, measured on Unbound
+  1.26.3 with idle connections held to it (2026-12-29, log
+  `~/tcc/offload-logs/foldtrainr4-cli-measure-unbound-idle-shrink.log`).
+- **Each network its share:** the 256 are shared among the networks the
+  machine serves, by their prefixes its unit names, so that one network's
+  clients -- a guest network's -- can never take every place: each network
+  `256 / n` of them for `n` networks, as equal as whole connections make
+  them, the first networks in the unit's order one more where they do not
+  divide evenly (three networks: 86, 85 and 85). The shares add up to the
+  256, so each is guaranteed whatever the other networks' clients do; a
+  client of no served network is closed at once. A network's share full,
+  its connection that has waited longest -- for its handshake and first
+  query, counted from its start, or for its client's next query, never one
+  that carries a query -- is closed to give a new one its place, and said
+  in the journal; none waiting, the new one is closed at once. So one
+  device of many addresses that opens connection after connection takes
+  no more than its network's share and leaves its neighbours a place: each
+  new connection of the network takes the place of the one that has waited
+  longest, the device's own idle or half-open ones first. Only while every
+  connection of the share carries a query is a neighbour refused, until
+  the first of them is answered and waits again (tested in
+  `atomos-resolver-tls`'s tests of its slots). A client silent for 30 s -- within a step of its
+  handshake or between two queries -- is closed, Unbound's own
+  `tcp-idle-timeout`. However its bytes trickle in, its whole handshake
+  ends at 30 s, and so does every frame from its first byte to its last --
+  a query and an answer alike, read or written, on the client's side and
+  on Unbound's -- so that a side that sends a byte just inside each step
+  holds a frame no longer than a silent one holds the connection. An
+  answer Unbound has not begun within 120 s ends the connection; a
+  connection to Unbound not made within 5 s ends it too.
+- **Asked once more:** Unbound closes a connection that waits for a query
+  after a fraction of its `tcp-idle-timeout` once more than half its
+  connections are in use -- 1 % (0.3 s) of it past half, 0.2 % past about
+  two thirds, never under 0.2 s, for the connections it accepts then
+  (measured on Unbound 1.26.3, 2026-12-29, the oracle's environment, log
+  `~/tcc/offload-logs/foldtrainr4-cli-measure-unbound-idle-shrink.log` on
+  the workstation the lane ran on). The front's connection of a client
+  that paused between two queries may be gone when the next comes: a
+  query whose connection Unbound closed or reset before any byte of its
+  answer came is asked once more, on a new connection begun as the first;
+  never a second time, and never once a byte of the answer came. The firewall's
+  limit of new connections per source on port 853 is the one rate limit.
+- **What the 256 cost:** `incoming-num-tcp` is Unbound's for every port of
+  TCP it listens on -- port 53 of the loopback and of every network it
+  serves among them, not the front's alone -- and Unbound reserves a buffer
+  of its message size for each connection, which it touches only as a
+  connection uses it. Measured on Unbound 1.26.3 (2026-12-29, the oracle's
+  environment on a build machine): 256 on each of three ports holds about
+  4 MB more resident at rest than Unbound's default of 10 (17.3 MB against
+  21.2 MB); its address space grows by the buffers' whole size, about
+  48 MB more. The measurement's log is
+  `~/tcc/offload-logs/foldtrainr4-cli-measure-unbound-rss.log` on the
+  workstation the lane ran on.
+
+The oracle
+`the_router_answers_over_tls_under_its_name_as_it_answers_the_same_client_on_53`
+runs Unbound on the configuration and the served networks' files this
+module writes and the front before it on sockets `systemd-socket-activate`
+hands it, and holds that `dig +tls`, checking the certificate against the
+authority and the name, is answered as `dig` is on port 53 from the same
+address: the lan's view, the guest network's view, a lease told at run time,
+a reverse name, and a stranger refused; and that another name is refused
+the handshake.
 
 ### Response policy zones
 
@@ -286,6 +645,7 @@ Unbound declares nothing itself; [`firewall`](firewall.md) derives these from
 | --- | --- | --- | --- |
 | 53/udp | The resolver | The interface of each `provider` network | 200 a second, by source address, every packet counted |
 | 53/tcp | The resolver, for an answer too long for one packet | The same | 200 a second, by source address |
+| 853/tcp | The resolver over TLS (RFC 7858), which the project's machines ask it by (Q-634) | The same | 200 new connections a second, by source address |
 
 The machine reaching its own resolver on `127.0.0.1` needs no opening. None of
 these faces outward: the check step refuses a `provider` network the internet
@@ -323,9 +683,10 @@ writes `/etc/systemd/system/unbound.service` from the module's one description
   that names the leases and the loader of the threat feeds reach it as
   members of the group, and nobody else does. The directory goes with each
   run (no `RuntimeDirectoryPreserve=`): Unbound makes the socket anew at
-  every start and leaves nothing else in it, and the unit module keeps a
-  runtime directory only for a oneshot whose last word is read after it
-  ended.
+  every start, and the unit module keeps a runtime directory only for a
+  oneshot whose last word is read after it ended. Nothing of DNS over TLS
+  lies there: the front reads its certificate and key from its own
+  credentials.
 - **Started again after every failure**, a second after the first and up
   to a minute apart after, for as long as it fails, and never given up
   (`Restart=on-failure`, `RestartSteps=`, `StartLimitIntervalSec=0`): a
@@ -415,6 +776,14 @@ What the files apply:
   clears the caches under a flood of forged replies; `aggressive-nsec`, which
   answers from a signed denial without asking again.
 
+**The front runs as an account of its own**, `atomos-resolver-tls` -- the
+one the firewall lets reach Unbound's port of it -- with no capability at all, a `/dev` of the pseudo devices alone and the loopback its
+one reach (Unbound's port there); its sockets are systemd's, open to the
+served networks alone. Its `systemd-analyze security` exposure is held to
+the ceiling its unit says, which the unit builder derives from its walls
+([the exposure each unit says](systemd-unit.md#the-exposure-each-unit-says);
+Q-634).
+
 What it does not do: ship Debian's `unbound.service`, its
 `unbound-resolvconf.service`, its `unbound-helper` or its
 `/etc/init.d/unbound` beside its own -- dpkg does not unpack them, which is
@@ -471,7 +840,12 @@ battery, an image weeks old -- refuses signed answers until the clock is set;
 the time service asks the names of its servers with checking disabled (RFC
 4035 section 3.2.2), which its key exchange's TLS makes harmless, so the
 clock is set all the same ([decision
-0207](../decisions/0207-the-time-service.md)). dnsmasq was no
+0207](../decisions/0207-the-time-service.md)). A machine whose resolver
+asks every name of the project's resolvers over TLS cannot have even
+those names answered while its clock is behind the router's certificate:
+its time service asks the project's resolvers itself, over TLS, their
+chain judged by the image's date until the clock is set (*Names over TLS*
+in the same decision). dnsmasq was no
 different: its `dnssec-timestamp` file began at 2015, behind every clock an
 image starts from (Q-244), so it checked times from the start too. Unbound can
 be told to ignore signatures' times (`val-override-date: -1`) until the clock
@@ -537,6 +911,22 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
   its own refusal ([Response policy
   zones](#response-policy-zones)). Before the cover, 67 packets left for the
   root's servers.
+- `a_machine_s_own_resolver_asks_the_project_s_over_tls_under_its_name_and_nothing_in_the_clear`
+  (atomos-testd, an oracle and a property): over the lab's machines with a
+  resolver of their own, the project's names asked of the project's
+  resolver over TLS under its name and nothing to its port 53 -- counted by
+  nftables as TLS by its record type, the first byte of a segment to port
+  853 a handshake's (`0x16`, RFC 8446 section 5.1), so that DNS in the clear
+  on port 853 is never taken for TLS. Its breakers -- a certificate for
+  another name, no listener on port 853, the project's root missing -- are
+  each a SERVFAIL with nothing asked in the clear, and Unbound's
+  infrastructure cache, read by the runtime entry's own reader
+  (`infra_failures`), judged a fault, and fine once mended.
+- `the_router_answers_over_tls_under_its_name_as_it_answers_the_same_client_on_53`
+  (atomos-resolver-tls, an oracle): the front before Unbound
+  ([above](#the-front-atomos-resolver-tls)), each answer over TLS the same
+  as on port 53 from the same address, and a second certificate read at
+  its next start.
 - `cut_off::a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_clear`
   (QEMU, `atomos-cli`): the wired router, its feeds Feodo Tracker's and
   Spamhaus DROP's, booted with the prober as its world, whose resolvers
@@ -582,11 +972,19 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | --- | --- | --- |
 | `networks:served/<network>` | L1 | `10-<network>.conf` says `interface: <address>` |
 | `networks:subdomain/<network>` | L1 | `10-<network>.conf` says `local-zone: "<subdomain>.<domain>." static`, the subdomain the declared one or the network's name where it has a pool |
-| `dns:upstream/<address>` | L1 | `unbound.conf` says `forward-addr: <address>`, with `@853#<name>` over TLS |
+| `dns:upstream/<address>` | L1 | `unbound.conf` says `forward-addr: <address>`, with `@853#<name>` over TLS -- on a machine that asks the project's resolvers alone, each of them so under its name on the network it shares |
 | `dns:asks_nowhere_else` | L1 | `unbound.conf` says `forward-first: no` |
-| `dns:asks_the_project/<zone>` | L1 | Where the machine runs its own resolver and is on networks the project's machines run: `unbound.conf` forwards `<zone>` -- the instance's domain, or a reverse zone of such a network -- to exactly the resolvers of those machines that answer it, `forward-first: no` |
+| `dns:asks_the_project/<zone>` | L1 | Where the machine runs its own resolver and is on networks the project's machines run: `unbound.conf` forwards `<zone>` -- the instance's domain, or a reverse zone of such a network -- to exactly the resolvers of those machines that answer it, `forward-first: no`, `forward-tls-upstream: yes`, each `forward-addr: <address>@853#<name>` under its name on the network the two share (M5.132) |
+| `dns:served_over_tls/<network>` | L4 | Where the machine runs networks under the instance's domain: on port 853 of its address on `<network>`, a TLS handshake answered with a certificate that chains to the project's root and is for the machine's name there -- the pair's on a pair -- checked by the prober with the root alone (`tls`, [the daemon](../boot/testd.md#as-the-prober)). Broken by the port refused on its way in |
+| `dns:served_over_tls_audited/<network>` | L4 | And what port 853 shows a client there, audited by the daemon's own TLS checker as every TLS server of the machine's is (Q-249), met as a client of DNS over TLS meets it, `dot` offered by ALPN: TLS 1.3 alone, the key agreed in the hybrid X25519MLKEM768 with a client that offers atomos's groups ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)), a client without the hybrid still served, `dot` agreed, no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime and of a key strong enough, chained to the instance's root where the test was handed it (`tls-audited`, [the checks](../boot/testd.md#a-tls-server-audited)). Broken by the port refused on its way in |
+| `dns:proxied_for_the_front_alone` | L3 | Unbound's port of the front, `127.0.0.1:8853`, reached by the front's account alone: `nobody`'s connection (`setpriv`, `dig +tcp`) is refused at once, `atomos-resolver-tls`'s is not, and `localhost` asked over TLS of the machine's address on the first network it runs, through the front, is answered `127.0.0.1`. Broken by the firewall's rule for the port's connections (`tcp dport 8853`) taken out of the output chain by its handle; mended by atomos's table put back |
+| `dns:proxied_datagrams_for_the_front_alone` | L3 | And its datagrams, which Unbound takes on the port too and whose PROXY header it believes alike (measured on Unbound 1.26.3, 2026-12-29): `nobody`'s datagram (`setpriv`, `dig +notcp +proxy=`), its header naming the machine's address on the first network it runs as the client, gets no answer, `atomos-resolver-tls`'s same datagram is answered. Broken by the firewall's rule for the port's datagrams (`udp dport 8853`) taken out of the output chain by its handle; mended by atomos's table put back |
+| `dns:answered_by_unbound_alone` | L3 | And what leaves the port, Unbound's alone, by the firewall -- the second layer: with Unbound stopped and `nobody` bound to `127.0.0.1:8853` (`systemd-run`, `systemd-socket-activate --accept --inetd`), writing every connection a whole answer, `atomos-resolver-tls`'s own connection there (`setpriv`, bash's `/dev/tcp`) is given not a byte in 5 s; Unbound started again, a name asked over TLS of the machine's address on the first network it runs is answered. Broken by the firewall's rules for the port's answers (`sport 8853`) taken away |
+| `dns:proxied_to_unbound_alone` | L3 | And the front sends nothing on a connection whose other end is not Unbound's account's -- the first layer: with Unbound stopped, `nobody` bound to the port as above, and every handshake answered with a SYN cookie for the claim's moment (`net.ipv4.tcp_syncookies` 2, put back after) -- whose SYN-ACK has no socket and passes the wall, as does the impostor's answer its orphaned socket sends again once `printf` has gone (measured on Linux 6.12, 2026-12-29) -- a query sent over TLS to the machine's address on the first network it runs (`openssl s_client`) is given back not a byte through the front; Unbound started again, a name asked there over TLS is answered. No breaker: the question is the front's program's, in the verified image; its unit tests show it refusing another account's end and root's, with an asker of their own and against the kernel |
+| `dns:proxied_frames_martian` | L2 | Neither `accept_local` nor `route_localnet` is set on any interface -- `all`, `default` and each the kernel holds -- so that a frame a packet socket writes for `127.0.0.1`, past every output hook, is a martian (measured on Linux 6.12, 2026-12-29). Broken by both set on the loopback |
+| `dns:served_over_tls_given` | L1 | The keyring's table `/etc/atomos/credentials.d/atomos-resolver-tls` holds the line that issues `atomos-resolver-tls.service` its certificate, `dns.pem`, and key, `dns.key` |
 | `dns:over_tls`, `dns:tls_protocol` | L1 | Asked over TLS: `forward-tls-upstream: yes`, `tls-protocols: "TLSv1.3"` |
-| `dns:nothing_in_the_clear` | L4 | Asked over TLS: for the claim's moment, what leaves for port 853 refused at once (a reset) and what would leave for port 53 counted and kept from the wire, in a table of nftables' of its own -- but what goes to the project's resolvers, which it asks for the project's zones in the clear by design and neither cuts nor counts; Unbound started again under the cut (`systemctl restart`), the time its start took said beside the count; a name it does not hold asked beneath every zone `unbound-control list_auth_zones` names, and one of the world's, each answered; nothing counted; the table taken away, Unbound read again and its infrastructure cache flushed (`unbound-control flush_infra all`: a reload keeps it, and with it both resolvers out of reach for 900 s) on every way out, two minutes at most. Broken by a zone of a policy's told it without its cover |
+| `dns:nothing_in_the_clear` | L4 | Asked over TLS: for the claim's moment, what leaves for port 853 refused at once (a reset) and what would leave for port 53 counted and kept from the wire, in a table of nftables' of its own -- the project's resolvers' as any other's, since it asks them over TLS too; Unbound started again under the cut (`systemctl restart`), the time its start took said beside the count; a name it does not hold asked beneath every zone `unbound-control list_auth_zones` names, and one of the world's, each answered; nothing counted; the table taken away, Unbound read again and its infrastructure cache flushed (`unbound-control flush_infra all`: a reload keeps it, and with it both resolvers out of reach for 900 s) on every way out, two minutes at most. Broken by a zone of a policy's told it without its cover |
 | `dns:the_machine_asks_itself` | L1 | `/etc/resolv.conf` says `nameserver 127.0.0.1` |
 | `dns:answers_on_the_loopback` | L1 | `unbound.conf` says `interface: 127.0.0.1` |
 | `dns:answers_its_own_name` | L3 | With no way out: its own name answered (Q-268). Broken by stopping Unbound |
@@ -594,7 +992,8 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `dns:resolves_through_itself` | L3 | `dig localhost` through `/etc/resolv.conf`: `status: NOERROR`. Broken by stopping Unbound |
 | `hardening:confined/unbound.service`, `hardening:running/unbound.service` | L3 | Under 1.9, and active |
 | `hardening:own_unit/unbound.service` | L3 | systemd reads the unit from `/etc/systemd/system/unbound.service`, as `unbound`, reloaded by `unbound-control reload`, nothing run before its start or after its stop; none of Debian's units, its helper or its System V script on the machine. Broken by a command run before its start, laid over the unit by a drop-in |
-| `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` -- over TLS with the name checked, but where `dns.tls_name` is `none` -- answers `198.41.0.4`. Broken by dropping port 53, or 853, to it |
+| `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` -- over TLS with the name checked, but where `dns.tls_name` is `none` -- answers `198.41.0.4`; of a project's resolver a machine asks alone, its own name, answered with its address on a line of its own (`dig +short`, `grep -x`: `dig`'s own words where nothing answers name the address too), over TLS with its name checked against the project's root (`+tls-ca`) -- answered whether or not it has a way out (Q-268). Broken by dropping port 53, or 853, to it |
+| `dns:resolves_by_the_project` | L4 | On a machine that asks the project's resolvers alone: the first one's own name, asked as every program on the machine asks it -- of its own resolver, which asks the project's over TLS for every name -- answered with the address of one of the project's resolvers (`dig +short`, every line an address): the whole chain at once, which `dns:reaches/<address>`, `dig` straight to the resolver, passes by. Broken by the machine's resolver stopped |
 | `dns:answers_for_the_world` | L4 | The same through this machine's resolver |
 | `dns:validates`, `dns:refuses_forgeries` | L4 | `ad` on an answer; for `bogus.example`, its forged address with checking disabled (the CD bit, RFC 4035, section 3.2.2) and `SERVFAIL` without -- a `SERVFAIL` alone is said by a resolver that reaches nothing as well. Broken by leaving the validator out, for a moment, `module-config: "respip iterator"`: the response policy zones need `respip`, and without it Unbound refuses its configuration |
 | `dns:explains_refusals` | L4 | Where it validates: `bogus.example`, asked as a client asks it, is refused with its reason in the answer, `; EDE: 6 (DNSSEC Bogus)` (RFC 8914, roadmap M5.199) -- which only a resolver that reached the world's forgery and refused it for its signature says. Broken by telling Unbound `ede: no`, its validation kept |
@@ -602,6 +1001,7 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `dns:refuses_rebinding` | L4 | `rebinding.example` answered -- NOERROR or NXDOMAIN -- with nothing of `192.168.1.5`. Asked with checking disabled (`dig +cd`, RFC 4035, 3.2.2): Unbound strips the address before it validates, and a signed answer stripped of its record is bogus, which a validating resolver says as SERVFAIL, the same as a resolver that reached nothing. Broken by declaring it a private domain, for a moment |
 | `networks:answers/…`, `networks:named/<network>`, `networks:apart/<network>` | L4 | The project's names, as [the networks page](networks.md) has them. A name is the lease's that asked for it first, while it lasts; a project machine's on DHCP is its card's alone ([`kea`](kea.md#the-names-of-the-leases)) |
 | `services:resolver/<network>`, `services:resolver_closed/…` | L4 | Port 53 reachable from the network served, and not from another |
+| `services:resolver_tls/<network>`, `services:resolver_tls_closed/…` | L4 | Port 853 the same |
 
 Breakers that tell the resolver something write
 `/etc/unbound/atomos.d/zz-atomos-broken.conf`, readable by all, and reload

@@ -298,9 +298,9 @@ pub struct Walled<'c> {
     /// interfaces the resolver's questions to port 53 are held on.
     pub ways_out: Vec<&'c crate::schema::networks::Network>,
     /// The servers it asks on port 53 there, by their addresses, each once
-    /// and in order: the project's resolvers, for the project's zones
-    /// ([`Config::project_zones`]), and the resolvers of `dns.upstream`
-    /// where `dns.tls_name: none` asks them in the clear.
+    /// and in order: the resolvers of `dns.upstream` where `dns.tls_name:
+    /// none` asks them in the clear. The project's resolvers are asked over
+    /// TLS alone, on port 853 (roadmap M5.132), and are none of them.
     pub named: Vec<String>,
 }
 
@@ -326,11 +326,15 @@ pub fn walled(config: &Config) -> Option<Walled<'_>> {
     if ways_out.is_empty() {
         return None;
     }
-    let mut named: Vec<String> = config
-        .project_zones()
-        .into_iter()
-        .flat_map(|zone| zone.resolvers)
-        .collect();
+    // The project's resolvers are asked over TLS alone, on port 853
+    // (roadmap M5.132): none of them is named here. Nothing asks them in the
+    // clear any more: a machine a network of somebody else's hands a
+    // resolver runs none of its own (`Resolution::Assigned`), and no wall
+    // is written for it; and a machine whose clock is not yet right is
+    // shown a certificate whose issuer begins no later than its image's
+    // epoch, nothing falling back to port 53 (docs/modules/unbound.md,
+    // D-20261224-0545).
+    let mut named: Vec<String> = Vec::new();
     if let Some(block) = config.forwards_to()
         && block.value.proven_name().is_none()
     {

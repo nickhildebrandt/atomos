@@ -199,6 +199,21 @@ instead.
 - Unbound forwards what it cannot answer to the resolvers the project
   names, each over DNS over TLS on port 853 and proven by its certificate,
   and never walks the tree by itself to servers nobody named.
+- The same resolver answers DNS over TLS on port 853 beside port 53, under
+  the router's name on each network, with a certificate of the project's own
+  authority. The project's other machines run a small resolver of their own
+  that asks the router over TLS alone and checks its name against the
+  project's root: a failed handshake is a failed answer, never a question
+  asked in the clear instead.
+- Over TLS the router carries 256 connections at once, as many as Unbound
+  takes, shared among the networks it serves, so that a guest network can
+  never take every place, and 16 of one client's address. A device of many
+  addresses -- an IPv6 network's clients choose theirs freely -- is held
+  by its network's share: each new connection takes the place of the one
+  that has waited longest, a half-open or idle one first, so its
+  neighbours still find a place. Only while every connection of a full
+  share carries a query is a new one refused, until the first of them is
+  answered.
 - The names of a network's clients come from their DHCP leases and are
   answered under the network's own subdomain, so that a client cannot take
   a machine's name or shadow a public one, as [DHCP](dhcp.md) describes.

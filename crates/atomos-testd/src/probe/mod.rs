@@ -736,7 +736,7 @@ impl Prober {
                 Ok((directory, target)) => kept(directory, domain, *target),
                 Err(why) => unasked(why.clone()),
             },
-            ("tls-audited", [network, name, on, port, how @ "nts", excepted]) => {
+            ("tls-audited", [network, name, on, port, how @ ("nts" | "dot"), excepted]) => {
                 self.as_an_auditor((network, on), name, port, (how, excepted))
             }
             // A neighbour, asked for on the wire: answered by the machine,

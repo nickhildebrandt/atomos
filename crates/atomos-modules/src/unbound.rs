@@ -53,6 +53,9 @@ use core::net::IpAddr;
 use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;
+use atomos_config::schema::dns::{
+    Forwarding, ProjectResolver, Resolution, SERVED_CERTIFICATE, SERVED_KEY, TLS_PORT,
+};
 use atomos_config::threats;
 use atomos_ip_address::{
     Family, IPV4_MAPPED, IPV6_SITE_LOCAL, LOCAL_NETWORK, Prefix, Reach, Scope,
@@ -112,8 +115,8 @@ const CLIENT: &str = "bind9-dnsutils";
 /// All [`resolve`] installs: the resolver, its anchors and what asks it.
 pub(crate) const PACKAGES: &[&str] = &[PACKAGE, ANCHORS, CLIENT];
 
-/// Its unit, atomos's own ([`unit`]): the name the claims ask it by.
-pub(crate) const UNIT: &str = atomos_config::schema::dns::RESOLVER_UNIT;
+/// Its unit, atomos's own ([`unit()`]): the name the claims ask it by.
+pub const UNIT: &str = atomos_config::schema::dns::RESOLVER_UNIT;
 
 /// The resolver itself, which its unit starts.
 const PROGRAM: &str = "/usr/sbin/unbound";
@@ -181,15 +184,21 @@ const RECOVERY: Recovery = Recovery {
 ///   0750): Unbound makes the socket its own and its group's to write
 ///   (0660), whatever the umask, and the names of the leases and the feeds'
 ///   loader reach it as members of the group. The directory goes with each
-///   run: Unbound makes the socket anew at every start and leaves nothing
-///   else in it, and a runtime directory is kept only for a oneshot whose
-///   last word is read after it ended.
+///   run: Unbound makes the socket anew at every start, and a runtime
+///   directory is kept only for a oneshot whose last word is read after it
+///   ended.
 /// - **IPv4 and the local sockets, and netlink**, over which it lists the
 ///   machine's addresses (`getifaddrs`) before it binds the ones its
 ///   configuration names, and refuses to start where it cannot.
 /// - It writes nothing: what it keeps across a start is read from its
-///   configuration; and where it asks over TLS, `OpenSSL` reads the policy
-///   [`TLS_POLICY`] names (decision 0066, O10).
+///   configuration; and where it asks or answers over TLS, `OpenSSL` reads
+///   the policy [`TLS_POLICY`] names (decision 0066, O10).
+/// - **It never waits for the keyring.** Where the machine serves DNS over
+///   TLS (Q-634), [`FRONT_UNIT`] does, and waits for the keyring alone: a
+///   vault that waits for its passphrase, or a keyring that cannot issue,
+///   costs the networks DNS over TLS alone, never the resolver on port 53
+///   they are up by (decision 0152 §7). Unbound takes the front's
+///   connections on the loopback ([`PROXIED`]).
 ///
 /// The one unit of Unbound's in an image: Debian's, and the helper it ran as
 /// root around every start, are not unpacked ([`apt`]'s `NOT_UNPACKED`).
@@ -211,10 +220,9 @@ pub fn unit(upstream: &Upstream) -> systemd::Service {
             ..Directories::default()
         },
         environment: upstream
-            .resolvers
-            .tls
-            .iter()
-            .map(|_| ("OPENSSL_CONF".to_owned(), TLS_POLICY.to_owned()))
+            .speaks_tls()
+            .then(|| ("OPENSSL_CONF".to_owned(), TLS_POLICY.to_owned()))
+            .into_iter()
             .collect(),
         ..ProgramManifest::new(
             UNIT.trim_end_matches(".service"),
@@ -243,9 +251,8 @@ pub fn unit(upstream: &Upstream) -> systemd::Service {
 /// by one Unbound do not get to disagree about it (§11c).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Upstream {
-    /// The resolvers, and how they are asked: none on a machine with no
-    /// way out.
-    pub resolvers: Resolvers,
+    /// Where every name it does not answer itself is asked.
+    pub root: Root,
     /// Whether an answer naming an address of a private network is refused:
     /// where every resolver is on the internet, which never answers with one
     /// honestly (`atomos_config::schema::dns::Dns::asks_only_the_internet`).
@@ -260,6 +267,265 @@ pub struct Upstream {
     /// The zones of the project's names, asked of the project's resolvers
     /// rather than upstream (`atomos_config::schema::Config::project_zones`).
     pub project: Vec<Zone>,
+    /// Where the machine serves DNS over TLS on the networks it runs
+    /// (Q-634), through [`FRONT_UNIT`]: which Unbound takes the front's
+    /// connections for ([`PROXIED`]). None where it runs none.
+    pub served: Option<Listener>,
+    /// Where the image holds the project's root, which the trust module
+    /// puts at `atomos_config::project::Trust::FILE`: the one authority the
+    /// project's resolvers are checked against where they are the only ones
+    /// it asks over TLS. None in an image built before the root was made,
+    /// which the configuration warns of.
+    pub project_root: Option<String>,
+}
+
+impl Upstream {
+    /// Whether it asks anything over TLS: what has `OpenSSL` read the
+    /// policy [`TLS_POLICY`] says. It answers nothing over TLS itself
+    /// ([`Listener`]).
+    #[must_use]
+    pub fn speaks_tls(&self) -> bool {
+        !self.project.is_empty()
+            || match &self.root {
+                Root::Refused => false,
+                Root::Upstream(resolvers) => resolvers.tls.is_some(),
+                Root::Project(_) => true,
+            }
+    }
+}
+
+/// Where a resolver asks every name it does not answer itself: the root's
+/// zone, forwarded -- never resolved from the root's servers by itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Root {
+    /// Nobody: a machine with no way out (Q-268), which refuses every name
+    /// it does not serve at once.
+    Refused,
+    /// The resolvers its `dns` block names, never none.
+    Upstream(Resolvers),
+    /// The project's resolvers that run the networks it is on, over TLS
+    /// under each one's name there, never none: a machine that names no
+    /// resolvers and runs no network (Q-634, roadmap M3.196's first
+    /// sentence).
+    Project(Vec<ProjectResolver>),
+}
+
+impl Root {
+    /// As the resolvers `resolvers` say: nobody where they name none.
+    #[must_use]
+    pub fn of(resolvers: Resolvers) -> Self {
+        if resolvers.addresses.is_empty() {
+            Self::Refused
+        } else {
+            Self::Upstream(resolvers)
+        }
+    }
+}
+
+/// DNS over TLS (RFC 7858) as a machine that runs networks serves it, on
+/// port 853 beside 53 on every network it runs (Q-634): the one listener,
+/// [`FRONT_UNIT`]'s, said in one place -- the addresses it is bound to, the
+/// networks it is open to, its port, the names its certificate is issued
+/// for and the credentials the keyring gives it as.
+///
+/// Unbound itself never serves port 853: it binds its ports only when it
+/// starts, and a port of TLS without its key answers in the clear
+/// (measured on Unbound 1.26.3, 2026-12-28), while the certificate comes
+/// from the keyring, which Unbound must never wait for (decision 0152 §7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listener {
+    /// This machine's names on the networks it runs, under the instance's
+    /// domain: each a name, never an address (Q-365).
+    pub names: Vec<String>,
+    /// The addresses it is bound to: on every network it runs, its own
+    /// address there, and a pair's virtual address
+    /// (`atomos_config::schema::time::served_addresses`).
+    pub addresses: Vec<String>,
+    /// The networks it takes connections from, as subnets.
+    pub networks: Vec<String>,
+    /// Its port, DNS over TLS's.
+    pub port: u16,
+    /// The credential its certificate is, and the one its key is.
+    pub credentials: (&'static str, &'static str),
+}
+
+impl Listener {
+    /// The listener for `names` on `addresses`, open to `networks`: on
+    /// [`TLS_PORT`], under [`SERVED_CERTIFICATE`] and [`SERVED_KEY`].
+    #[must_use]
+    pub fn new(names: Vec<String>, addresses: Vec<String>, networks: Vec<String>) -> Self {
+        Self {
+            names,
+            addresses,
+            networks,
+            port: TLS_PORT,
+            credentials: (SERVED_CERTIFICATE, SERVED_KEY),
+        }
+    }
+}
+
+/// The service that serves DNS over TLS for Unbound (Q-634):
+/// `atomos-resolver-tls`.
+pub const FRONT_UNIT: &str = atomos_config::schema::dns::SERVED_UNIT;
+
+/// The port of the loopback Unbound takes [`FRONT_UNIT`]'s connections on,
+/// each begun with PROXY v2's header, which says the client's address:
+/// Unbound's access control and views answer that client as on port 53
+/// (`proxy-protocol-port`, measured on Unbound 1.26.3, 2026-12-28). On
+/// the loopback alone, which no network reaches -- and Unbound takes the
+/// header from whoever connects there (measured the same day), and from
+/// whoever sends it a datagram there too: it listens on the port over UDP
+/// as well, and answers a datagram whose header names a client of a
+/// network as that client (measured 2026-12-29). So the firewall lets
+/// [`FRONT_ACCOUNT`]'s datagrams and connections alone reach it
+/// ([`FRONT_ONLY`]). Unbound cannot be told to take the port over TCP
+/// alone: `do-udp` is the whole server's, port 53's datagrams among them,
+/// and none of Unbound 1.26.3's options of an interface says it
+/// (`interface-action`, `-view`, `-tag` and the automatic ones).
+pub const PROXIED: u16 = atomos_config::schema::dns::SERVED_PROXIED;
+
+/// How many connections [`FRONT_UNIT`] carries at once, and Unbound takes
+/// on each of its ports of TCP (`incoming-num-tcp`): one number, so that
+/// the front never holds more than Unbound takes.
+pub const FRONT_CONNECTIONS: usize = atomos_config::schema::dns::SERVED_CONNECTIONS;
+
+/// The account [`FRONT_UNIT`] runs as: a service account of its own.
+pub const FRONT_ACCOUNT: &str = atomos_config::schema::dns::SERVED_ACCOUNT;
+
+/// Who may reach a port of the loopback: the datagrams and connections of
+/// one account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reserved {
+    /// The port, over TCP and UDP.
+    pub port: u16,
+    /// The account whose datagrams and connections alone reach it.
+    pub account: &'static str,
+    /// The account whose answers alone leave it: its server's.
+    pub server: &'static str,
+}
+
+/// [`PROXIED`], [`FRONT_ACCOUNT`]'s alone, and Unbound's answers there
+/// its own: what the firewall module writes into the output chain of a
+/// machine that serves DNS over TLS, which refuses every other account's
+/// datagram and connection to it, root's among them, and drops what
+/// another account bound to the port while Unbound is down sends from it.
+/// Root can still take the rules away, or read what it wants of Unbound's
+/// memory; and root or an account holding `CAP_NET_RAW` -- Kea's, `_kea`,
+/// today -- can write a frame by a packet socket, which passes no output
+/// hook. Such a frame for `127.0.0.1` is a martian, dropped before input,
+/// while `accept_local` and `route_localnet` are 0 on every interface --
+/// the guarantee, claimed (`dns:proxied_frames_martian`) -- and reaches
+/// the port only where both are 1 (measured on Linux 6.12, 2026-12-29):
+/// the wall is against every other account of the machine's.
+pub const FRONT_ONLY: Reserved = Reserved {
+    port: PROXIED,
+    account: FRONT_ACCOUNT,
+    server: ACCOUNT,
+};
+
+/// What the time service asks its servers' names of over TLS itself
+/// (decision 0207, "names over TLS"): where this machine's resolver
+/// forwards every name to the project's resolvers ([`Root::Project`]) and
+/// the image holds the project's root, which it proves them by
+/// (`trusted`), those resolvers, each by its address and the name it
+/// proves, and that root's file -- the same resolvers, under the same
+/// names, proven by the same root, judged by a clock that may not be set
+/// yet. None elsewhere, where the time service asks the machine's
+/// resolver.
+#[must_use]
+pub fn names_over_tls(
+    config: &atomos_config::schema::Config,
+) -> Option<(Vec<ProjectResolver>, &'static str)> {
+    let project = matches!(config.resolution(), Resolution::Local(Forwarding::Project));
+    let rooted = config
+        .trust
+        .as_ref()
+        .is_some_and(|trust| trust.root.is_some());
+    (project && rooted).then(|| {
+        (
+            config.project_resolvers(),
+            atomos_config::project::Trust::FILE,
+        )
+    })
+}
+
+/// [`FRONT_ONLY`] where `config`'s machine serves DNS over TLS -- it serves
+/// networks under certified names -- and nothing elsewhere: what the
+/// firewall module writes, and where the networks module runs the front.
+#[must_use]
+pub fn reserved(config: &atomos_config::schema::Config) -> Option<Reserved> {
+    atomos_config::schema::time::certified_names(config).map(|_| FRONT_ONLY)
+}
+
+/// [`FRONT_UNIT`] for `listener`: on the sockets systemd binds on its port
+/// of each of its addresses, bound whether the machine holds the address
+/// yet or not and open to its networks alone (`FreeBind=yes`, as the
+/// clock's server's), under the certificate and key the keyring issues at
+/// its every start -- it requires the keyring, as the clock's server does,
+/// and the keyring's watch starts it again when it issues them anew -- each
+/// query handed to Unbound at [`PROXIED`] of the loopback, the only address
+/// it reaches, [`FRONT_CONNECTIONS`] at once, shared among the listener's
+/// networks. Its own account, [`FRONT_ACCOUNT`], with no capability: it
+/// binds nothing, and the firewall names the account ([`FRONT_ONLY`]).
+#[must_use]
+pub fn front_unit(listener: &Listener) -> systemd::Service {
+    let (certificate, key) = listener.credentials;
+    let (unbound, connections) = (
+        format!("127.0.0.1:{PROXIED}"),
+        FRONT_CONNECTIONS.to_string(),
+    );
+    // Where Unbound takes its connections, the account whose end of one
+    // alone is sent a byte (`atomos_resolver_tls::peer`), how many at once,
+    // and the networks that share them, each its share
+    // (`atomos_resolver_tls`'s `serve::shares`).
+    let arguments: Vec<&str> = [unbound.as_str(), ACCOUNT, connections.as_str()]
+        .into_iter()
+        .chain(listener.networks.iter().map(String::as_str))
+        .collect();
+    let mut service = systemd::Service::declared(ProgramManifest {
+        kind: Kind::Exec,
+        user: User::Fixed(FRONT_ACCOUNT.to_owned()),
+        private_devices: true,
+        // The kernel's sockets' diagnostics (`NETLINK_SOCK_DIAG`), asked
+        // whose the other end of each connection to Unbound is before a
+        // byte of it is sent. `AF_NETLINK` opens every netlink family to
+        // `socket(2)`, as systemd holds families and not their protocols;
+        // with no capability, what the process may do over it is read: the
+        // sockets of the machine's network namespace with their users and
+        // inodes, its interfaces, addresses and routes, and the uevents
+        // anybody may hear -- changing any, or closing a socket
+        // (`SOCK_DESTROY`), wants `CAP_NET_ADMIN`, which it does not hold.
+        netlink: true,
+        credentials: [certificate, key]
+            .map(|name| {
+                (
+                    name.to_owned(),
+                    atomos_config::schema::vault::GIVE.to_owned(),
+                )
+            })
+            .to_vec(),
+        ..ProgramManifest::new(
+            FRONT_UNIT.trim_end_matches(".service"),
+            "Serve the resolver over TLS to the networks this machine runs",
+        )
+        .program(&atomos_programs::RESOLVER_TLS, &arguments)
+        .reaching(Network::Loopback)
+    })
+    .in_layer(Layer::Network)
+    .at_boot(
+        Stage::MultiUser,
+        "the resolver is served over TLS to the networks from the start",
+    );
+    service.serving = Some(systemd::Serving {
+        addresses: listener.addresses.clone(),
+        datagrams: Vec::new(),
+        streams: vec![listener.port],
+        from: listener.networks.clone(),
+    });
+    let keyring = atomos_config::schema::vault::KEYRING_UNIT.to_owned();
+    service.requires = vec![keyring.clone()];
+    service.after = vec![keyring, UNIT.to_owned()];
+    service
 }
 
 /// The resolvers every name this machine does not answer itself is asked
@@ -307,6 +573,20 @@ impl Resolvers {
         }
     }
 
+    /// How a zone forwarded to them asks them: over TLS under their name,
+    /// or in the clear where `tls_name: none` says so.
+    fn asked(&self) -> Asked<'_> {
+        match &self.tls {
+            Some(name) => Asked::Tls(
+                self.addresses
+                    .iter()
+                    .map(|address| (address.as_str(), name.as_str()))
+                    .collect(),
+            ),
+            None => Asked::Clear(&self.addresses),
+        }
+    }
+
     /// As [`Resolvers::told`] told `step` them; none where it was not.
     #[must_use]
     pub fn of_step(step: &Step) -> Option<Self> {
@@ -327,9 +607,9 @@ impl Resolvers {
 pub struct Zone {
     /// Its name, without the final dot.
     pub name: String,
-    /// The resolvers that answer it, on port 53, in the clear: the project's
-    /// own, on its own networks.
-    pub resolvers: Vec<String>,
+    /// The resolvers that answer it: the project's own, on its own
+    /// networks, over TLS under each one's name there (Q-634).
+    pub resolvers: Vec<ProjectResolver>,
 }
 
 /// What no answer from the internet names honestly: an address at which a
@@ -387,19 +667,48 @@ pub fn resolve(
     systemd::install(build.image, crate::networks::ID, &unit(upstream))?;
     // Every name the machine and its networks resolve (Q-383).
     systemd::boot_check(build.image, crate::networks::ID, &CHECKED, failed)?;
-    if let Some(name) = &upstream.resolvers.tls {
-        tls(build, name)?;
+    if upstream.speaks_tls() {
+        tls(build)?;
+    }
+    // DNS over TLS, served by a service of its own, which the keyring
+    // issues a certificate for this machine's names on the networks it runs
+    // at its every start.
+    if let Some(served) = &upstream.served {
+        crate::account::install(
+            build.image,
+            &crate::account::Account::service(&atomos_config::accounts::RESOLVER_FRONT),
+        )?;
+        systemd::install(build.image, crate::networks::ID, &front_unit(served))?;
+        let (certificate, key) = served.credentials;
+        crate::keyring::issue(
+            build.image,
+            crate::networks::ID,
+            &crate::keyring::Issue {
+                table: &atomos_config::schema::dns::served_table(),
+                unit: FRONT_UNIT,
+                certificate,
+                key,
+                names: &served.names,
+                why: "the resolver's service of DNS over TLS is issued a certificate for this \
+                      machine's names, and its key, from the instance's CA at every start \
+                      (Q-634)",
+            },
+        )?;
     }
     systemfile::install(
         build.image,
         &SystemFile {
             path: CONFIGURATION.to_owned(),
             contents: configuration(upstream),
-            because: if upstream.resolvers.addresses.is_empty() {
-                "a machine with no way out asks nobody (Q-268)".to_owned()
-            } else {
-                "dns.upstream, which is the operator's decision".to_owned()
-            },
+            because: match &upstream.root {
+                Root::Refused => "a machine with no way out asks nobody (Q-268)",
+                Root::Upstream(_) => "dns.upstream, which is the operator's decision",
+                Root::Project(_) => {
+                    "the networks this machine is on, which machines of its project run, and \
+                     whose resolvers it asks over TLS (Q-634)"
+                }
+            }
+            .to_owned(),
         },
     )
 }
@@ -483,7 +792,7 @@ pub fn configuration(upstream: &Upstream) -> String {
              \x20   module-config: \"iterator\"\n",
         );
     }
-    if upstream.resolvers.addresses.is_empty() {
+    if upstream.root == Root::Refused {
         out.push_str(
             "    # No way out, and so no resolver to ask (Q-268): a name this machine does\n\
              \x20   # not serve is refused at once rather than waited for.\n\
@@ -505,16 +814,8 @@ pub fn configuration(upstream: &Upstream) -> String {
         );
     }
     project_held(&mut out, upstream);
-    if upstream.resolvers.tls.is_some() {
-        let _ = writeln!(
-            out,
-            "    # The resolvers are asked over TLS 1.3 alone, each proving its name against\n\
-             \x20   # the machine's trust store; the groups are {TLS_POLICY}'s.\n\
-             \x20   tls-cert-bundle: \"{TRUST_STORE}\"\n\
-             \x20   tls-protocols: \"TLSv1.3\"\n\
-             \x20   tls-ciphersuites: \"{SUITES}\""
-        );
-    }
+    trusted(&mut out, upstream);
+    over_tls(&mut out, upstream);
     let _ = writeln!(
         out,
         "\n\
@@ -524,14 +825,23 @@ pub fn configuration(upstream: &Upstream) -> String {
          \x20   control-interface: {}",
         atomos_unbound_control::SOCKET
     );
-    if !upstream.resolvers.addresses.is_empty() {
-        forwarded(
+    match &upstream.root {
+        Root::Refused => {}
+        Root::Upstream(resolvers) => forwarded(
             &mut out,
             ".",
             "These resolvers and nothing else: never the root's servers, when they\n\
              do not answer.",
-            &upstream.resolvers,
-        );
+            &resolvers.asked(),
+        ),
+        Root::Project(resolvers) => forwarded(
+            &mut out,
+            ".",
+            "The project's resolvers that run this machine's networks, over TLS under\n\
+             their names there, and nothing else: never the root's servers, when they\n\
+             do not answer, and never in the clear.",
+            &Asked::project(resolvers),
+        ),
     }
     project_asked(&mut out, upstream);
     // Nothing anybody but root writes: the names of DHCP's leases are told
@@ -570,24 +880,114 @@ fn project_held(out: &mut String, upstream: &Upstream) {
     }
 }
 
-/// A zone forwarded to `resolvers` and nothing else, `name` with its final
-/// dot, and why, a comment line for each of `why`'s: the root's, and each
-/// zone of a policy's ([`Policies::zone`]).
-fn forwarded(out: &mut String, name: &str, why: &str, resolvers: &Resolvers) {
+/// Where it serves the networks it runs over TLS (Q-634), the port of the
+/// loopback it takes [`FRONT_UNIT`]'s connections on ([`PROXIED`]), as
+/// many at once as the front carries ([`FRONT_CONNECTIONS`]); and the TLS
+/// it asks with, wherever it asks anything over TLS.
+fn over_tls(out: &mut String, upstream: &Upstream) {
+    if upstream.served.is_some() {
+        let _ = writeln!(
+            out,
+            "    # DNS over TLS on port {TLS_PORT} of every network this machine runs is\n\
+             \x20   # {FRONT_UNIT}'s (Q-634): it hands each query\n\
+             \x20   # here, the client's address before it (PROXY v2), which is answered\n\
+             \x20   # as that client is on port 53; as many connections at once on each\n\
+             \x20   # port of TCP as the service carries.\n\
+             \x20   interface: 127.0.0.1@{PROXIED}\n\
+             \x20   proxy-protocol-port: {PROXIED}\n\
+             \x20   incoming-num-tcp: {FRONT_CONNECTIONS}"
+        );
+    }
+    if upstream.speaks_tls() {
+        let _ = writeln!(
+            out,
+            "    # TLS 1.3 alone, its 256-bit suites; the groups are {TLS_POLICY}'s.\n\
+             \x20   tls-protocols: \"TLSv1.3\"\n\
+             \x20   tls-ciphersuites: \"{SUITES}\""
+        );
+    }
+}
+
+/// What its TLS to a resolver is checked against, where it asks one over
+/// TLS: the machine's trust store where it asks resolvers on the internet
+/// over TLS -- the distribution's roots and the project's, one bundle, so
+/// that a public authority's certificate for a name the project's domain
+/// delegates publicly would be taken for a zone of the project's too, which
+/// atomos's own resolver ends with a root for each zone (roadmap M5.132,
+/// queue/04-zoneroots) -- and the project's root alone where every
+/// resolver it asks over TLS is the project's and the image holds the
+/// root: its authority is the only one that may speak for them.
+fn trusted(out: &mut String, upstream: &Upstream) {
+    let project_alone = match &upstream.root {
+        Root::Upstream(Resolvers { tls: Some(_), .. }) => false,
+        Root::Project(_) => true,
+        Root::Refused | Root::Upstream(Resolvers { tls: None, .. }) => {
+            if upstream.project.is_empty() {
+                return;
+            }
+            true
+        }
+    };
+    // An image without the project's root checks against the machine's
+    // trust store, which holds no authority a resolver of the project's is
+    // certified by: every handshake with one fails, and the resolver still
+    // starts and answers its own names -- where a file that is not there
+    // would keep it from starting at all.
+    let bundle = match &upstream.project_root {
+        Some(root) if project_alone => root.as_str(),
+        Some(_) | None => TRUST_STORE,
+    };
+    let _ = writeln!(
+        out,
+        "    # Every resolver asked over TLS proves its name against\n\
+         \x20   # {bundle}.\n\
+         \x20   tls-cert-bundle: \"{bundle}\""
+    );
+}
+
+/// How a zone forwarded asks its resolvers: over TLS on port 853, each by
+/// its address and the name it proves there, or in the clear on port 53.
+/// One way for the whole zone, as Unbound's `forward-tls-upstream` is the
+/// zone's.
+enum Asked<'a> {
+    /// Over TLS: each resolver's address, and its name.
+    Tls(Vec<(&'a str, &'a str)>),
+    /// In the clear, where `tls_name: none` says so: each resolver's
+    /// address.
+    Clear(&'a [String]),
+}
+
+impl<'a> Asked<'a> {
+    /// The project's `resolvers`, over TLS under their names (Q-634).
+    fn project(resolvers: &'a [ProjectResolver]) -> Self {
+        Self::Tls(
+            resolvers
+                .iter()
+                .map(|resolver| (resolver.address.as_str(), resolver.name.as_str()))
+                .collect(),
+        )
+    }
+}
+
+/// A zone forwarded to `asked` and nothing else, `name` with its final
+/// dot, and why, a comment line for each of `why`'s: the root's, each zone
+/// of a policy's ([`Policies::zone`]) and each of the project's
+/// ([`project_asked`]).
+fn forwarded(out: &mut String, name: &str, why: &str, asked: &Asked<'_>) {
     let _ = writeln!(out, "\nforward-zone:\n    name: \"{name}\"");
     for line in why.lines() {
         let _ = writeln!(out, "    # {line}");
     }
     out.push_str("    forward-first: no\n");
-    if resolvers.tls.is_some() {
-        out.push_str("    forward-tls-upstream: yes\n");
-    }
-    for address in &resolvers.addresses {
-        match &resolvers.tls {
-            Some(name) => {
-                let _ = writeln!(out, "    forward-addr: {address}@853#{name}");
+    match asked {
+        Asked::Tls(resolvers) => {
+            out.push_str("    forward-tls-upstream: yes\n");
+            for (address, proven) in resolvers {
+                let _ = writeln!(out, "    forward-addr: {address}@{TLS_PORT}#{proven}");
             }
-            None => {
+        }
+        Asked::Clear(addresses) => {
+            for address in *addresses {
                 let _ = writeln!(out, "    forward-addr: {address}");
             }
         }
@@ -595,21 +995,21 @@ fn forwarded(out: &mut String, name: &str, why: &str, resolvers: &Resolvers) {
 }
 
 /// Where the project's zones are asked: of the project's resolvers, on its
-/// own networks, in the clear, as their clients ask them.
+/// own networks, over TLS under their names there, and never in the clear
+/// (Q-634, D-20261224-0545): a failed handshake is a failed answer.
 fn project_asked(out: &mut String, upstream: &Upstream) {
     for zone in &upstream.project {
-        let _ = writeln!(
+        let _ = write!(
             out,
-            "\n\
-             # The project's names under {name}, of its machines that run them.\n\
-             forward-zone:\n\
-             \x20   name: \"{name}.\"\n\
-             \x20   forward-first: no",
-            name = zone.name
+            "\n# The project's names under {}, of its machines that run them.",
+            zone.name
         );
-        for resolver in &zone.resolvers {
-            let _ = writeln!(out, "    forward-addr: {resolver}");
-        }
+        forwarded(
+            out,
+            &format!("{}.", zone.name),
+            "",
+            &Asked::project(&zone.resolvers),
+        );
     }
 }
 
@@ -639,18 +1039,17 @@ pub fn tls_policy() -> String {
 /// Unbound's TLS, said rather than left to `OpenSSL`'s defaults: TLS 1.3, its
 /// 256-bit suites and the groups every client of atomos's offers -- which
 /// Unbound has no option for, and `OpenSSL` reads from the configuration
-/// `OPENSSL_CONF` names for every context it makes, which its unit sets
-/// ([`unit`]).
-fn tls(build: &mut Build<'_>, name: &str) -> Result<(), Error> {
+/// `OPENSSL_CONF` names for every context it makes, asking and answering
+/// alike, which its unit sets ([`unit`]).
+fn tls(build: &mut Build<'_>) -> Result<(), Error> {
     systemfile::install(
         build.image,
         &SystemFile {
             path: TLS_POLICY.to_owned(),
             contents: tls_policy(),
-            because: format!(
-                "the TLS Unbound asks {name} with: TLS 1.3, its 256-bit suites, the hybrid \
-                 group first (decision 0066)"
-            ),
+            because: "the TLS Unbound asks and answers with: TLS 1.3, its 256-bit suites, the \
+                      hybrid group first (decision 0066)"
+                .to_owned(),
         },
     )
 }
@@ -713,7 +1112,7 @@ pub struct Neighbour {
 /// that a machine renumbered is found again within a coffee.
 pub const TTL: u32 = 300;
 
-/// Serve a network's names.
+/// Serve a network's names: [`served`] written as its file.
 ///
 /// The interface other modules call (§5a).
 ///
@@ -721,6 +1120,22 @@ pub const TTL: u32 = 300;
 ///
 /// [`Error::Tree`] naming the file.
 pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: served_file(&served.network),
+            contents: self::served(served),
+            because: format!("networks.{}, which this machine serves", served.network),
+        },
+    )?;
+    Ok(())
+}
+
+/// A served network's file, as [`serve`] writes it: said here, rather than
+/// only written, for the tests that run Unbound on it beside the program of
+/// another crate's (`atomos-testd`'s world).
+#[must_use]
+pub fn served(served: &Served) -> String {
     let Served {
         network,
         address,
@@ -815,15 +1230,7 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
     for (name, address) in &records {
         let _ = writeln!(out, "    local-data: \"{name}. {TTL} IN A {address}\"");
     }
-
-    systemfile::install(
-        build.image,
-        &SystemFile {
-            path: served_file(network),
-            contents: out,
-            because: format!("networks.{network}, which this machine serves"),
-        },
-    )
+    out
 }
 
 /// The fragment that answers a member of a cluster's pods (roadmap M5.245).
@@ -1068,7 +1475,7 @@ impl Policies<'_> {
             &format!("{origin}."),
             "Beneath the zone above, what reaches a resolution is asked of the\n\
              machine's resolvers, as every name: never the root's servers.",
-            self.resolvers,
+            &self.resolvers.asked(),
         );
         self.origins.push(origin.to_owned());
     }

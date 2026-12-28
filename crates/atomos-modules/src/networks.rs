@@ -31,13 +31,13 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_objects::KernelDirectory;
 
 use crate::kea::{self, Member, Pooled};
 use crate::systemfile::{self, SystemFile, SystemLink};
-use crate::unbound::{self, Neighbour, Resolvers, Served, Upstream};
+use crate::unbound::{self, Listener, Neighbour, Resolvers, Root, Served, Upstream};
 use crate::{apt, networkmanager, systemd};
 
 /// The name the configuration and the build log use.
@@ -266,14 +266,112 @@ fn alone() -> Step {
     )
 }
 
+/// The same step on a machine that names no resolvers and runs no network,
+/// on networks machines of its project run (Q-634): every name asked of
+/// their resolvers, over TLS under their names, each answer checked.
+fn of_the_projects_resolvers(config: &Config) -> Step {
+    let resolvers = config.project_resolvers();
+    Resolvers::default().told(
+        apt::installing(
+            Step::new(
+                ID,
+                format!(
+                    "Configure DNS forwarding (Unbound) over TLS to the project's resolvers: {}",
+                    resolvers
+                        .iter()
+                        .map(|resolver| resolver.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                crate::limits::INSTALLS,
+            ),
+            unbound::PACKAGES.iter().copied(),
+        )
+        .with(ROOTS_OF_THE_PROJECT, asked(&resolvers))
+        .with("rebinding", "allowed")
+        .with("dnssec", "checked"),
+    )
+}
+
 /// The input of the resolver's step that names the project's zones, a line
-/// each: the zone, then the resolvers that answer it, apart by spaces.
+/// each: the zone, then the resolvers that answer it, each its address and
+/// its name apart by a space ([`asked`]), apart by spaces.
 const PROJECT: &str = "project";
+
+/// The input of the resolver's step that names the project's resolvers it
+/// asks every name of ([`of_the_projects_resolvers`]), as [`asked`] says
+/// them.
+const ROOTS_OF_THE_PROJECT: &str = "project_resolvers";
+
+/// The input of the resolver's step that names the names its certificate
+/// for DNS over TLS is issued for, apart by commas, where it serves it.
+const SERVED_OVER_TLS: &str = "served_over_tls";
+
+/// The input of the resolver's step that names the addresses DNS over TLS
+/// is served on, apart by spaces, where it is served.
+const SERVED_ON: &str = "served_on";
+
+/// The input of the resolver's step that names the networks DNS over TLS
+/// is served to, as subnets apart by spaces, where it is served.
+const SERVED_TO: &str = "served_to";
+
+/// The input of the resolver's step that says the image holds the
+/// project's root, which the trust module puts in.
+const PROJECT_ROOT: &str = "project_root";
+
+/// `resolvers`, each its address and its name apart by a space, apart by
+/// spaces: `192.168.10.1 gw.lan.example.com`.
+fn asked(resolvers: &[atomos_config::schema::dns::ProjectResolver]) -> String {
+    resolvers
+        .iter()
+        .map(|resolver| format!("{} {}", resolver.address, resolver.name))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The resolvers [`asked`] said, read back; none where a resolver's name
+/// is missing, which no step the planner writes lacks.
+fn read_asked(said: &str) -> Option<Vec<atomos_config::schema::dns::ProjectResolver>> {
+    let words: Vec<&str> = said.split(' ').filter(|word| !word.is_empty()).collect();
+    words
+        .chunks(2)
+        .map(|pair| match pair {
+            [address, name] => Some(atomos_config::schema::dns::ProjectResolver {
+                address: (*address).to_owned(),
+                name: (*name).to_owned(),
+            }),
+            _ => None,
+        })
+        .collect()
+}
 
 /// The resolver's `step`, told the zones of the project's names it asks
 /// the project's resolvers for ([`Config::project_zones`]), where it asks
-/// any.
+/// any; and, where it serves networks, the names it serves DNS over TLS
+/// under (Q-634).
 fn of_the_project(step: Step, config: &Config) -> Step {
+    let step = match atomos_config::schema::time::certified_names(config) {
+        Some(names) => step
+            .with(SERVED_OVER_TLS, names.join(","))
+            .with(
+                SERVED_ON,
+                atomos_config::schema::time::served_addresses(config).join(" "),
+            )
+            .with(
+                SERVED_TO,
+                atomos_config::schema::time::served_networks(config).join(" "),
+            ),
+        None => step,
+    };
+    let step = if config
+        .trust
+        .as_ref()
+        .is_some_and(|trust| trust.root.is_some())
+    {
+        step.with(PROJECT_ROOT, atomos_config::project::Trust::FILE)
+    } else {
+        step
+    };
     let zones = config.project_zones();
     if zones.is_empty() {
         return step;
@@ -282,7 +380,7 @@ fn of_the_project(step: Step, config: &Config) -> Step {
         PROJECT,
         zones
             .iter()
-            .map(|zone| format!("{} {}", zone.zone, zone.resolvers.join(" ")))
+            .map(|zone| format!("{} {}", zone.zone, asked(&zone.resolvers)))
             .collect::<Vec<_>>()
             .join("\n"),
     )
@@ -841,27 +939,61 @@ fn members(leasing: &Leasing<'_>, before: &[&str], domain: &str, instance: &str)
 
 /// Where the machine asks about names it does not serve, as the step that
 /// says so carries it.
-fn upstream(step: &Step, resolvers: Resolvers) -> Upstream {
-    Upstream {
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a resolver of the project's said without its
+/// name, which the planner does not produce.
+fn upstream(step: &Step, resolvers: Resolvers) -> Result<Upstream, Error> {
+    let unnamed = || Error::Unsupported {
+        module: ID,
+        problem: "a resolver of the project's without the name it proves over TLS, which the \
+                  planner does not produce"
+            .to_owned(),
+    };
+    let root = match step.inputs.get(ROOTS_OF_THE_PROJECT) {
+        Some(said) => Root::Project(read_asked(said).ok_or_else(unnamed)?),
+        None => Root::of(resolvers),
+    };
+    let project = step
+        .inputs
+        .get(PROJECT)
+        .map_or_default(|lines| lines.lines().collect::<Vec<_>>())
+        .into_iter()
+        .map(|line| {
+            let (name, said) = line.split_once(' ').ok_or_else(unnamed)?;
+            Ok(unbound::Zone {
+                name: name.to_owned(),
+                resolvers: read_asked(said).ok_or_else(unnamed)?,
+            })
+        })
+        .collect::<Result<_, Error>>()?;
+    Ok(Upstream {
         // A machine that asks upstream holds answers to the threat feeds'
-        // zones, which the threats module writes (decision 0089).
-        protected: !resolvers.addresses.is_empty(),
-        resolvers,
+        // zones, which the threats module writes (decision 0089); one
+        // that asks the project's resolvers is held to them there.
+        protected: matches!(root, Root::Upstream(_)),
+        root,
         refuse_rebinding: step.inputs.get("rebinding").map(String::as_str) == Some("refused"),
         validate: step.inputs.get("dnssec").map(String::as_str) != Some("off"),
-        project: step.inputs.get(PROJECT).map_or_default(|lines| {
-            lines
-                .lines()
-                .filter_map(|line| {
-                    let mut words = line.split(' ');
-                    Some(unbound::Zone {
-                        name: words.next()?.to_owned(),
-                        resolvers: words.map(str::to_owned).collect(),
-                    })
+        project,
+        served: step.inputs.get(SERVED_OVER_TLS).map(|names| {
+            let words = |input: &str| -> Vec<String> {
+                step.inputs.get(input).map_or_else(Vec::new, |said| {
+                    said.split(' ')
+                        .filter(|word| !word.is_empty())
+                        .map(str::to_owned)
+                        .collect()
                 })
-                .collect()
+            };
+            Listener::new(
+                names.split(',').map(str::to_owned).collect(),
+                words(SERVED_ON),
+                words(SERVED_TO),
+            )
         }),
-    }
+        project_root: step.inputs.get(PROJECT_ROOT).cloned(),
+    })
 }
 
 impl Module for Networks {
@@ -888,6 +1020,20 @@ impl Module for Networks {
     /// (Q-398).
     fn package_units(&self) -> &'static [&'static str] {
         &UNITS
+    }
+
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::RESOLVER_TLS,
+            mode: 0o755,
+        }]
+    }
+
+    /// Where the machine serves networks under certified names: the
+    /// resolver's step then writes the service of DNS over TLS (Q-634),
+    /// the condition its units are written on.
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        unbound::reserved(config).is_some()
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -919,6 +1065,10 @@ impl Legacy for Networks {
             )),
             Resolution::Local(Forwarding::Alone) => steps.push(systemd::Failed::carried(
                 of_the_project(alone(), config),
+                config,
+            )),
+            Resolution::Local(Forwarding::Project) => steps.push(systemd::Failed::carried(
+                of_the_project(of_the_projects_resolvers(config), config),
                 config,
             )),
             Resolution::Assigned | Resolution::Absent => {}
@@ -1047,7 +1197,7 @@ impl Legacy for Networks {
         if let Some(resolvers) = Resolvers::of_step(step) {
             return unbound::resolve(
                 build,
-                &upstream(step, resolvers),
+                &upstream(step, resolvers)?,
                 systemd::Failed::declared(step)?,
             );
         }

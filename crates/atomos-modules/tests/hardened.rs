@@ -962,7 +962,7 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
     );
     let script = format!(
         "mount -t tmpfs tmpfs /run && ip link set lo up\n\
-         install -d -o {account} -g {account} -m {mode} /run/{runtime}\n\
+         install -d -o {account} -g {account} -m {mode} {runtime}\n\
          umask {umask}\n\
          {as_its_unit} {start} > /run/resolver.log 2>&1 & resolver=$!\n\
          i=0; until [ -S /run/unbound/control ]; do i=$((i + 1)); [ $i -lt 100 ] || \
@@ -977,7 +977,12 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
          kill $resolver; wait $resolver || :\n\
          cat /run/resolver.log",
         mode = directive("RuntimeDirectoryMode"),
-        runtime = directive("RuntimeDirectory"),
+        // Each directory it names, beneath /run as systemd makes them.
+        runtime = directive("RuntimeDirectory")
+            .split_whitespace()
+            .map(|directory| format!("/run/{directory}"))
+            .collect::<Vec<_>>()
+            .join(" "),
         umask = directive("UMask"),
         start = directive("ExecStart"),
         reload = directive("ExecReload"),
@@ -1041,6 +1046,83 @@ fn systemd_verifies_the_resolver_s_unit() {
     )
     .expect("the unit");
     let argv = atomos_testkit::systemd::verify(&[&file]);
+    let out = atomos_testkit::run::command(&argv[0])
+        .args(&argv[1..])
+        .output()
+        .expect("systemd-analyze runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        out.status.success() && said.trim().is_empty(),
+        "systemd-analyze verify:\n{said}"
+    );
+}
+
+/// Requirement: the resolver's service of DNS over TLS (Q-634) is one
+/// systemd reads whole, its socket beside it, and scores at the ceiling the
+/// unit says, which its walls derive, and it never makes
+/// the resolver wait for the keyring (decision 0152 §7). Technique: the
+/// gateway that serves its network over TLS, one representative. Oracle:
+/// the pinned `systemd-analyze` -- `verify`, its program a program of the
+/// build machine's, which it asks to be there, and `security --offline`.
+#[test]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+fn systemd_verifies_and_scores_the_resolver_s_service_of_dns_over_tls() {
+    use atomos_modules::systemd::exposure::said;
+    use atomos_modules::unbound::FRONT_UNIT;
+    let image = common::build_on(
+        PROJECT,
+        &GATEWAY.replace("hardware: [wifi]\n", ""),
+        &Nothing,
+    );
+    let resolver = text(&image, &resolver_unit_file());
+    assert!(
+        !resolver.contains("keyring") && !resolver.contains("LoadCredential="),
+        "the resolver waits for nothing of the keyring's:\n{resolver}"
+    );
+    let unit = text(&image, &format!("/etc/systemd/system/{FRONT_UNIT}"));
+    let socket_name = FRONT_UNIT.replace(".service", ".socket");
+    let socket = text(&image, &format!("/etc/systemd/system/{socket_name}"));
+    let ceiling = said(&unit).expect("a ceiling").0;
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-hardened-tls-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = temporary.path();
+    let units = root.join("etc/systemd/system");
+    std::fs::create_dir_all(&units).expect("made");
+    std::fs::write(units.join(FRONT_UNIT), &unit).expect("the unit");
+    let (passes, score, said) = analysed(root, FRONT_UNIT, ceiling);
+    assert!(
+        !said.contains("System call deny list defined"),
+        "{FRONT_UNIT} runs on a deny list:\n{said}"
+    );
+    assert!(
+        passes,
+        "{FRONT_UNIT} is over its ceiling of {ceiling}: {score}"
+    );
+    eprintln!("{FRONT_UNIT}: {score}");
+    let file = temporary.path().join(FRONT_UNIT);
+    std::fs::write(
+        &file,
+        unit.replace(
+            &format!("ExecStart={}", atomos_programs::RESOLVER_TLS.path),
+            "ExecStart=/usr/bin/env",
+        ),
+    )
+    .expect("the unit");
+    let socket_file = temporary.path().join(&socket_name);
+    std::fs::write(&socket_file, &socket).expect("the socket");
+    // The keyring's unit it requires, a stand-in: what verify reads of it is
+    // that it is there.
+    let keyring = temporary
+        .path()
+        .join(atomos_config::schema::vault::KEYRING_UNIT);
+    std::fs::write(&keyring, "[Service]\nExecStart=/usr/bin/env\n").expect("the stand-in");
+    let argv = atomos_testkit::systemd::verify(&[&file, &socket_file, &keyring]);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()

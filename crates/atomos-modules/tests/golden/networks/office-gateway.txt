@@ -49,6 +49,11 @@ ignore-carrier=yes
 # No network here is a WLAN, so no radio is NetworkManager's: it neither scans
 # nor connects with one, and a card with a radio in the machine is left down.
 unmanaged-devices=type:wifi
+== /etc/atomos/credentials.d/atomos-resolver-tls  file, 0600, 0:0
+# Written by atomos: the resolver's service of DNS over TLS is issued a
+# certificate for this machine's names, and its key, from the instance's CA at
+# every start (Q-634).
+issue	atomos-resolver-tls.service	dns.pem	dns.key	gw01.lan.office.example.com,gw01.office.example.com
 == /etc/atomos/lease-names/private.conf  file, 0644, 0:0
 # Written by atomos: what a lease on private may be named (decision 0076).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -64,6 +69,40 @@ refused localhost
 # A name the network publishes already, which no lease takes.
 taken files.lan.office.example.com
 taken gw01.lan.office.example.com
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+kvm:x:993:
+nogroup:x:65534:
+atomos-time:x:823:
+atomos-time-steer:x:469:
+atomos-time-serve:x:382:
+atomos-resolver-tls:x:594:
+atomos-feeds:x:149:
+atomos-feeds-sets:x:215:
+atomos-ingress:x:487:
+nick:x:40907:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+kvm:*::
+nogroup:*::
+atomos-time:!::
+atomos-time-steer:!::
+atomos-time-serve:!::
+atomos-resolver-tls:!::
+atomos-feeds:!::
+atomos-feeds-sets:!::
+atomos-ingress:!::
+nick:!::
 == /etc/kea/kea-dhcp4-private.conf  file, 0644, 0:0
 # Written by atomos: networks.private.dhcp, which this machine hands out.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -133,6 +172,19 @@ taken gw01.lan.office.example.com
 # Written by atomos: a bond is made when a network declares one, never when the bonding driver loads.
 # Changes here are replaced on the next build; change the configuration instead.
 options bonding max_bonds=0
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
+atomos-time-serve:x:382:382:atomos-time-serve:/nonexistent:/usr/sbin/nologin
+atomos-resolver-tls:x:594:594:atomos-resolver-tls:/nonexistent:/usr/sbin/nologin
+atomos-feeds:x:149:149:atomos-feeds:/nonexistent:/usr/sbin/nologin
+atomos-feeds-sets:x:215:215:atomos-feeds-sets:/nonexistent:/usr/sbin/nologin
+atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+nick:x:40907:40907:nick:/home/nick:/bin/bash
 == /etc/resolv.conf  file, 0644, 0:0
 # Written by atomos: this machine runs its own resolver, and asks it (Q-053).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -141,6 +193,19 @@ options bonding max_bonds=0
 # of the networks this machine serves, where it serves any, are known there
 # and nowhere upstream.
 nameserver 127.0.0.1
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
+atomos-time-steer:!:::::::
+atomos-time-serve:!:::::::
+atomos-resolver-tls:!:::::::
+atomos-feeds:!:::::::
+atomos-feeds-sets:!:::::::
+atomos-ingress:!:::::::
+nick:!:::::::
 == /etc/systemd/system/NetworkManager-wait-online.service.d/40-atomos-layer.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of NetworkManager-wait-online.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -327,11 +392,89 @@ X-AtomosExposure=0.8
 [Install]
 WantedBy=unbound.service
 X-AtomosStartedBecause=the resolver forgets every name it was told when it stops, and is told them again
+== /etc/systemd/system/atomos-resolver-tls.service  file, 0644, 0:0
+# Written by atomos: the atomos-resolver-tls service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Serve the resolver over TLS to the networks this machine runs
+Requires=atomos-keyring.service
+After=atomos-keyring.service unbound.service
+Requires=atomos-resolver-tls.socket
+After=atomos-resolver-tls.socket
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
+
+[Service]
+Type=exec
+Slice=base-network.slice
+ExecStart=/usr/lib/atomos/atomos-resolver-tls 127.0.0.1:8853 unbound 256 192.168.10.0/24 192.168.11.0/28
+Restart=on-failure
+User=atomos-resolver-tls
+Group=atomos-resolver-tls
+LoadCredential=dns.pem:/run/atomos-keyring/give
+LoadCredential=dns.key:/run/atomos-keyring/give
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+IPAddressAllow=127.0.0.0/8
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+IPAddressAllow=192.168.10.0/24 192.168.11.0/28
+IPAddressDeny=any
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.4
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=the resolver is served over TLS to the networks from the start
+== /etc/systemd/system/atomos-resolver-tls.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-resolver-tls service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The sockets of: Serve the resolver over TLS to the networks this machine runs
+
+[Socket]
+ListenStream=192.168.10.1:853
+ListenStream=192.168.11.1:853
+FreeBind=yes
+IPAddressAllow=192.168.10.0/24 192.168.11.0/28
+IPAddressDeny=any
+Accept=no
+
+[Install]
+WantedBy=sockets.target
 == /etc/systemd/system/boot-complete.target.requires/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
 == /etc/systemd/system/boot-complete.target.requires/unbound.service  link to ../unbound.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-resolver-tls.service  link to ../atomos-resolver-tls.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/unbound.service  link to ../unbound.service, 0777, 0:0
 == /etc/systemd/system/network-online.target.wants/NetworkManager-wait-online.service  link to /usr/lib/systemd/system/NetworkManager-wait-online.service, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-resolver-tls.socket  link to ../atomos-resolver-tls.socket, 0777, 0:0
 == /etc/systemd/system/unbound.service  file, 0644, 0:0
 # Written by atomos: the unbound service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -446,7 +589,7 @@ view:
     local-data: "files. 300 IN A 192.168.10.5"
     local-data: "files.office.example.com. 300 IN A 192.168.10.5"
 == /etc/unbound/openssl.cnf  file, 0644, 0:0
-# Written by atomos: the TLS Unbound asks dns.quad9.net with: TLS 1.3, its 256-bit suites, the hybrid group first (decision 0066).
+# Written by atomos: the TLS Unbound asks and answers with: TLS 1.3, its 256-bit suites, the hybrid group first (decision 0066).
 # Changes here are replaced on the next build; change the configuration instead.
 openssl_conf = atomos
 
@@ -540,9 +683,18 @@ server:
     private-address: fe80::/10
     private-address: ::ffff:0.0.0.0/96
     private-address: fec0::/10
-    # The resolvers are asked over TLS 1.3 alone, each proving its name against
-    # the machine's trust store; the groups are /etc/unbound/openssl.cnf's.
+    # Every resolver asked over TLS proves its name against
+    # /etc/ssl/certs/ca-certificates.crt.
     tls-cert-bundle: "/etc/ssl/certs/ca-certificates.crt"
+    # DNS over TLS on port 853 of every network this machine runs is
+    # atomos-resolver-tls.service's (Q-634): it hands each query
+    # here, the client's address before it (PROXY v2), which is answered
+    # as that client is on port 53; as many connections at once on each
+    # port of TCP as the service carries.
+    interface: 127.0.0.1@8853
+    proxy-protocol-port: 8853
+    incoming-num-tcp: 256
+    # TLS 1.3 alone, its 256-bit suites; the groups are /etc/unbound/openssl.cnf's.
     tls-protocols: "TLSv1.3"
     tls-ciphersuites: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256"
 
@@ -780,6 +932,8 @@ enable atomos-vault-opened.service
 enable NetworkManager-wait-online.service
 # NetworkManager.service starts because every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383)
 enable NetworkManager.service
+enable atomos-resolver-tls.service
+enable atomos-resolver-tls.socket
 enable unbound.service
 
 # The units the setup module runs:

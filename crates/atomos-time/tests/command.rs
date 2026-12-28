@@ -110,6 +110,7 @@ fn a_configuration_file_named_is_checked() {
         }],
         hypervisor: None,
         epoch: 0,
+        names_over_tls: None,
     };
     std::fs::write(&file, configuration.written()).expect("written");
     let output = called(&["check", file.to_str().expect("a path of text")]);

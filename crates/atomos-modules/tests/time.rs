@@ -21,7 +21,9 @@ use atomos_modulekit::packages::Packages;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
-use atomos_time::configuration::{Configuration, Hypervisor, Server};
+use atomos_time::configuration::{
+    Configuration, Hypervisor, NamesOverTls, ResolverOverTls, Server,
+};
 use atomos_time::hypervisor::KVM_CLOCK;
 
 use common::files::text;
@@ -477,6 +479,7 @@ fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
     } else {
         serving.networks[0].named_by = Some(atomos_config::project::NamedBy {
             resolver: "10.0.0.1".to_owned(),
+            name: "gw.lan.office.example.com".to_owned(),
             entered: atomos_config::error::Location { line: 1, column: 1 },
             also: Vec::new(),
 
@@ -492,6 +495,66 @@ fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
             nearby: true
         }
     );
+}
+
+/// Verifies: REQ-TIME-259. Technique: partition. Oracle: specification.
+///
+/// Decision 0207, "names over TLS" (the coordinator's ruling of
+/// 2026-12-29): a machine whose own resolver asks every name of the
+/// project's resolvers over TLS, its image holding the project's root,
+/// tells its time service those resolvers -- each its address and the name
+/// it proves -- and that root, which the synchronising process does not
+/// start without. Nothing where the image holds no root yet, and nothing on
+/// the router, which asks no project's resolver.
+#[test]
+fn a_client_of_the_project_s_resolvers_asks_its_servers_names_of_them_over_tls() {
+    let root =
+        atomos_cryptography::tls::Server::self_certified("Office Test Root").expect("a root");
+    let mut desk = common::the_router_s_neighbour();
+    desk.trust.as_mut().expect("the project's trust").root = Some(root.certificate().to_owned());
+    let resolvers: Vec<ResolverOverTls> = desk
+        .project_resolvers()
+        .into_iter()
+        .map(|resolver| ResolverOverTls {
+            address: resolver.address,
+            name: resolver.name,
+        })
+        .collect();
+    assert_ne!(
+        resolvers,
+        Vec::new(),
+        "the router is the project's resolver"
+    );
+    let built = common::built_assembled(desk);
+    let read = Configuration::read(&text(&built.image, TIME_SERVICE_FILE)).expect("its file");
+    assert_eq!(
+        read.names_over_tls,
+        Some(NamesOverTls {
+            root: atomos_config::project::Trust::FILE.to_owned(),
+            resolvers,
+        })
+    );
+    let synchronising = text(&built.image, &unit(SYNCHRONISER_UNIT));
+    assert!(
+        synchronising.contains(&format!(
+            "\nReadOnlyPaths=/etc/atomos/time.yaml /usr/share/publicsuffix/public_suffix_list.dat \
+             {}\n",
+            atomos_config::project::Trust::FILE
+        )),
+        "{synchronising}"
+    );
+    // No root in the image yet: the machine's resolver is asked, as before.
+    let unrooted = common::built_assembled(common::the_router_s_neighbour());
+    let read = Configuration::read(&text(&unrooted.image, TIME_SERVICE_FILE)).expect("its file");
+    assert_eq!(read.names_over_tls, None);
+    // The router answers its own names, and asks no project's resolver.
+    let mut router = common::neighbouring_router();
+    if let Some(trust) = router.trust.as_mut() {
+        trust.root = Some(root.certificate().to_owned());
+    }
+    let built = common::built_assembled(router);
+    let read = Configuration::read(&text(&built.image, TIME_SERVICE_FILE)).expect("its file");
+    assert_eq!(read.names_over_tls, None);
 }
 
 // --- a virtual machine -------------------------------------------------

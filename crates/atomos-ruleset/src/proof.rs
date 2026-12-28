@@ -34,7 +34,7 @@
 
 use std::fmt;
 
-use crate::evaluation::{Evaluation, Fate, Included, Load, Unmodelled};
+use crate::evaluation::{Evaluation, Fate, Included, Load, Outcome, Unmodelled};
 use crate::reach::{self, Answer, Question};
 use crate::rules::{Interval, Ruleset, families, protocols, states};
 use crate::space::{
@@ -752,7 +752,7 @@ impl Prover<'_> {
                 ),
             None => back,
         };
-        let flags: &[(u128, &str)] = if way.protocol == protocols::TCP {
+        let answers: &[(u128, &str)] = if way.protocol == protocols::TCP {
             &[
                 (SYN_ACK, "the answer to its first packet"),
                 (ACK, "an answer on its connection"),
@@ -760,26 +760,29 @@ impl Prover<'_> {
         } else {
             &[(0, "an answer on its connection")]
         };
-        for (flags, what) in flags {
-            let class = back
-                .clone()
-                .narrowed(Dimension::Flags, &point(Dimension::Flags, *flags));
-            let outcomes = self.evaluation.sending(&class, Load::Within);
-            *classes += outcomes.len();
-            if let Some(refused) = outcomes
-                .iter()
-                .find(|outcome| outcome.fate != Fate::Accepted)
-            {
-                return Some(Finding {
-                    property: Property::WayIn,
-                    what: format!("{what} of {} does not leave", way.because),
-                    packet: refused.class.packet(self.space).to_string(),
-                    decided: self.evaluation.decision(refused).to_string(),
-                    assumed: self.evaluation.assumed(&refused.trail),
-                });
-            }
-        }
-        None
+        // Every answer in one class, walked once: a rule that tells the
+        // answer to the first packet from those on its connection -- a
+        // flag's match -- splits it where it does, and nowhere else.
+        let parts: Vec<Atoms> = answers
+            .iter()
+            .map(|(flags, _)| point(Dimension::Flags, *flags))
+            .collect();
+        let flags: Vec<Interval> = answers
+            .iter()
+            .map(|(flags, _)| Interval::of(*flags))
+            .collect();
+        let class = back.narrowed(Dimension::Flags, &self.covering(Dimension::Flags, &flags));
+        let outcomes = self.evaluation.sending(&class, Load::Within);
+        *classes += outcomes.len();
+        let (index, refused, held) = first_refused(&outcomes, Dimension::Flags, &parts)?;
+        let (_, what) = answers.get(index)?;
+        Some(Finding {
+            property: Property::WayIn,
+            what: format!("{what} of {} does not leave", way.because),
+            packet: held.packet(self.space).to_string(),
+            decided: self.evaluation.decision(refused).to_string(),
+            assumed: self.evaluation.assumed(&refused.trail),
+        })
     }
 
     /// Every pair of interfaces a class crosses between, in order.
@@ -792,6 +795,29 @@ impl Prover<'_> {
         }
         pairs
     }
+}
+
+/// The first of `parts` -- atoms of `dimension`, in their order -- that a
+/// refused outcome of `outcomes` holds packets of: its index, the first
+/// such outcome, and that outcome's packets held to it. How V2's way back
+/// names the answer that does not leave after walking every answer in one
+/// class: the same finding, and the same packet, as walking each part alone
+/// in order and taking its first refusal (decision 0309).
+#[must_use]
+pub fn first_refused<'o>(
+    outcomes: &'o [Outcome],
+    dimension: Dimension,
+    parts: &[Atoms],
+) -> Option<(usize, &'o Outcome, Class)> {
+    parts.iter().enumerate().find_map(|(index, part)| {
+        outcomes
+            .iter()
+            .filter(|outcome| outcome.fate != Fate::Accepted)
+            .find_map(|refused| {
+                let held = refused.class.clone().narrowed(dimension, part);
+                (!held.is_empty()).then_some((index, refused, held))
+            })
+    })
 }
 
 /// `class` narrowed to what is new from its point of view on: IPv4, its

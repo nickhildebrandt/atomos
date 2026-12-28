@@ -279,7 +279,7 @@ pub(super) fn certified(
 }
 
 #[cfg(test)]
-mod tests {
+pub(in crate::tls) mod tests {
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
     use std::thread::JoinHandle;
@@ -292,14 +292,23 @@ mod tests {
     use super::super::{Certified, Client, Error, Uninterrupted, unmet};
     use super::Server;
 
-    /// `server` on a port of the loopback's, bound to port 0 and held by
-    /// the listener (§5d rule 37), taking one connection: what it read up
-    /// to the first line's end answered with `answer`, and closed as TLS
-    /// closes one -- or why the handshake failed. The port and the thread.
+    /// The next connection `listener` takes, each of its reads and writes
+    /// bounded by [`Timeout::Answer`]: a test's own server taking its own
+    /// client -- this module's, and every server of `crate::tls`'s tests
+    /// that is not a file's own.
     #[expect(
         clippy::disallowed_methods,
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
+    pub(in crate::tls) fn accepted(listener: &TcpListener) -> Uninterrupted<TcpStream> {
+        let (accepted, _) = listener.accept().expect("a connection");
+        Uninterrupted::new(accepted, Timeout::Answer.duration())
+    }
+
+    /// `server` on a port of the loopback's, bound to port 0 and held by
+    /// the listener (§5d rule 37), taking one connection: what it read up
+    /// to the first line's end answered with `answer`, and closed as TLS
+    /// closes one -- or why the handshake failed. The port and the thread.
     fn serving_once(
         server: Server,
         answer: &'static [u8],
@@ -307,9 +316,8 @@ mod tests {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
         let port = listener.local_addr().expect("its address").port();
         let serving = std::thread::spawn(move || {
-            let (accepted, _) = listener.accept().expect("a connection");
             let mut tls = server
-                .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
+                .accept(accepted(&listener))
                 .map_err(|error| atomos_error::said(&error))?;
             let mut asked = [0_u8; 64];
             let _ = tls.read(&mut asked);
@@ -325,20 +333,13 @@ mod tests {
     /// connections in turn, each answered as [`serving_once`] answers its
     /// one: the port, and whether each connection's handshake resumed a
     /// session.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test's own server accepts its own client (decision 0381)"
-    )]
     fn serving_resumed(server: Server, connections: usize) -> (u16, JoinHandle<Vec<bool>>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
         let port = listener.local_addr().expect("its address").port();
         let serving = std::thread::spawn(move || {
             (0..connections)
                 .map(|_| {
-                    let (accepted, _) = listener.accept().expect("a connection");
-                    let mut tls = server
-                        .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
-                        .expect("a handshake");
+                    let mut tls = server.accept(accepted(&listener)).expect("a handshake");
                     let mut asked = [0_u8; 64];
                     let _ = tls.read(&mut asked);
                     tls.write_all(b"answered").expect("answered");

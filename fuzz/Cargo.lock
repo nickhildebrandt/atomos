@@ -2276,6 +2276,7 @@ name = "atomos-peer"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",

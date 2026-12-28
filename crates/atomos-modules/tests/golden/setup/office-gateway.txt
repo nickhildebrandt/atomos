@@ -190,6 +190,8 @@ enable atomos-vault-opened.service
 enable NetworkManager-wait-online.service
 # NetworkManager.service starts because every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383)
 enable NetworkManager.service
+enable atomos-resolver-tls.service
+enable atomos-resolver-tls.socket
 enable unbound.service
 
 # The units the setup module runs:

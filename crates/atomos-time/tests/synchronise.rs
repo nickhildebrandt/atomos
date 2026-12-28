@@ -28,6 +28,7 @@ use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_testkit::timeout::Timeout;
 use atomos_time::configuration::{self, Configuration};
 use atomos_time::hypervisor::{Reads, Unread};
+use atomos_time::lookup::Asked;
 use atomos_time::program::{self, Context};
 use atomos_time::synchronise::{Resolvers, Synchroniser, timestamp};
 use atomos_time_record::State;
@@ -146,6 +147,7 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         }],
         hypervisor: None,
         epoch: 0,
+        names_over_tls: None,
     };
     let suffixes = program::suffixes(&context.suffixes)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -338,6 +340,7 @@ fn a_server_is_asked_only_over_the_keys_an_nts_exchange_agreed() {
             }],
             hypervisor: None,
             epoch: 0,
+            names_over_tls: None,
         };
         let suffixes = program::suffixes(&context.suffixes)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -398,7 +401,7 @@ fn an_answer_that_names_no_server_is_asked_at_the_exchange_s_own_address() {
         &client,
         "localhost",
         false,
-        &[naming_the_loopback()],
+        &Asked::Machine(vec![naming_the_loopback()]),
         key_exchange,
         atomos_cryptography::tls::Dates {
             epoch: 0,

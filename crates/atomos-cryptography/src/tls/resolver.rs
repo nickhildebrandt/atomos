@@ -1,0 +1,611 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The server of DNS over TLS (RFC 7858), `atomos-resolver-tls`'s: TLS 1.3
+//! alone under the profile atomos's servers speak to the outside
+//! ([`policy::TLS_SERVING`]) -- its groups and its suites, in the server's
+//! order -- showing one certificate and the chain above it, as the keyring
+//! issues `dns.pem`.
+//! ALPN's `dot` (RFC 7858 section 3.1's registration, the IANA's TLS
+//! Application-Layer Protocol Negotiation registry) is agreed with a
+//! client that offers it; a client that offers other protocols alone gets
+//! the fatal `no_application_protocol` alert (RFC 7301 section 3.2), and
+//! one that offers none -- Unbound's own client offers none -- is served
+//! as RFC 7301 has it, without a protocol.
+//!
+//! And its client, [`ResolverClient`], the time service's (decision 0207,
+//! "names over TLS"): TLS 1.3 alone under the suites of atomos's clients
+//! towards a server ([`policy::TLS_FOREIGN`]), `dot` offered, the server's
+//! certificate checked against the roots it is given alone -- the
+//! project's, never the machine's store -- and the name asked for, its
+//! dates judged by the rule of [`Dates`] as an [`super::NtsClient`]'s are.
+
+use std::fmt;
+use std::io::{Read, Write};
+
+use atomos_openssl::pkey::PKey;
+use atomos_openssl::ssl::{
+    SslAcceptor, SslConnector, SslConnectorBuilder, SslMethod, SslVersion, Unagreed,
+    select_next_proto,
+};
+use atomos_openssl::x509::X509;
+
+use super::{Dates, Error, GROUPS, Stream, Validity, failed, nts, roots, server, unmade, unmet};
+use crate::policy::{self, Peer};
+
+/// The protocol DNS over TLS is asked for by ALPN.
+pub const DOT_PROTOCOL: &[u8] = b"dot";
+
+/// [`DOT_PROTOCOL`] as ALPN's list writes it, after the byte of its
+/// length (RFC 7301 section 3.1): what the server agrees among a client's
+/// offer.
+const AGREED: &[u8] = b"\x03dot";
+
+/// A server of DNS over TLS, showing one certificate and its chain.
+pub struct ResolverServer {
+    acceptor: SslAcceptor,
+}
+
+impl fmt::Debug for ResolverServer {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ResolverServer")
+            .finish_non_exhaustive()
+    }
+}
+
+impl ResolverServer {
+    /// A server showing `certificate` -- PEM, its own first and the chain
+    /// above it after, as `dns.pem` holds it -- under `key`, PEM.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where OpenSSL reads no certificate or key, or the
+    /// key is not the certificate's.
+    pub fn presenting(certificate: &[u8], key: &[u8]) -> Result<Self, Error> {
+        let made = (|| {
+            let own = X509::from_pem(certificate)?;
+            let key = PKey::private_key_from_pem(key)?;
+            let mut acceptor = server::acceptor(&own, &key, Peer::Visitor(None))?;
+            for above in X509::stack_from_pem(certificate)?.into_iter().skip(1) {
+                acceptor.add_extra_chain_cert(above)?;
+            }
+            acceptor.set_alpn_select_callback(|_, offered| {
+                agreed(offered).ok_or(Unagreed::ALERT_FATAL)
+            });
+            Ok(Self {
+                acceptor: acceptor.build(),
+            })
+        })();
+        made.map_err(unmade)
+    }
+
+    /// The handshake of a client over `stream`: the connection, or why
+    /// there is none. How long each step may take is the stream's to say.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unaccepted`] where the handshake failed -- a client that
+    /// offered other protocols than `dot` alone among them.
+    pub fn accept<S: Read + Write>(&self, stream: S) -> Result<Stream<S>, Error> {
+        self.acceptor
+            .accept(stream)
+            .map(Stream)
+            .map_err(|error| Error::Unaccepted { why: unmet(error) })
+    }
+}
+
+/// [`DOT_PROTOCOL`] among the protocols a client `offered` by ALPN, as its
+/// list writes them: the entry in the list, or none where it is not there
+/// -- nor after an entry the list cuts short.
+fn agreed(offered: &[u8]) -> Option<&[u8]> {
+    select_next_proto(AGREED, offered)
+}
+
+/// A client of DNS over TLS (RFC 7858): TLS 1.3 alone under the server
+/// profile's 256-bit suites -- what [`ResolverServer`] speaks, and what
+/// Unbound asks the project's resolvers with -- the key agreed in every
+/// client's [`GROUPS`], [`DOT_PROTOCOL`] offered by ALPN, and the server's
+/// certificate checked against the roots it was made with alone and the
+/// name it is asked for, its dates by the rule of [`Dates`] (decision 0207,
+/// "names over TLS").
+pub struct ResolverClient {
+    connector: SslConnector,
+}
+
+impl fmt::Debug for ResolverClient {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ResolverClient")
+            .finish_non_exhaustive()
+    }
+}
+
+impl ResolverClient {
+    /// A client that trusts the roots `pem` holds, and only them: the
+    /// project's root, which alone certifies its resolvers -- never the
+    /// machine's store of the world's authorities.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Rootless`] where `pem` holds no certificate, and
+    /// [`Error::Unmade`] where OpenSSL cannot read it, or would not make
+    /// the client.
+    pub fn trusting_only(pem: &[u8]) -> Result<Self, Error> {
+        let store = roots(pem)?;
+        let mut builder = builder()?;
+        builder.set_verify_cert_store(store).map_err(unmade)?;
+        Ok(Self {
+            connector: builder.build(),
+        })
+    }
+
+    /// The handshake for the resolver `host` over `stream`, its certificate
+    /// judged by `dates`: the connection, and how its certificate was
+    /// taken -- or why there is none. How long each step may take is the
+    /// stream's to say.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where OpenSSL would not configure the connection,
+    /// [`Error::Transport`] where the stream failed inside the handshake,
+    /// and [`Error::Unmet`] where the handshake was refused -- the
+    /// certificate's verdict among them.
+    pub fn connect<S: Read + Write>(
+        &self,
+        host: &str,
+        stream: S,
+        dates: Dates,
+    ) -> Result<(Stream<S>, Validity), Error> {
+        self.connect_at(host, stream, dates, nts::now())
+    }
+
+    /// [`ResolverClient::connect`], the machine's clock reading `now`.
+    fn connect_at<S: Read + Write>(
+        &self,
+        host: &str,
+        stream: S,
+        dates: Dates,
+        now: i64,
+    ) -> Result<(Stream<S>, Validity), Error> {
+        nts::dated(&self.connector, (host, stream), (dates, now), |error| {
+            failed(host, error)
+        })
+    }
+}
+
+/// OpenSSL's client of DNS over TLS: TLS 1.3 alone, [`policy::TLS_FOREIGN`]'s
+/// suites, every client's [`GROUPS`], and [`DOT_PROTOCOL`] offered.
+fn builder() -> Result<SslConnectorBuilder, Error> {
+    let made = (|| {
+        let mut builder = SslConnector::builder(SslMethod::tls_client())?;
+        builder.set_min_proto_version(Some(SslVersion::TLS1_3))?;
+        builder.set_ciphersuites(policy::TLS_FOREIGN.tls13_suites)?;
+        builder.set_groups_list(GROUPS)?;
+        builder.set_alpn_protos(AGREED)?;
+        Ok(builder)
+    })();
+    made.map_err(unmade)
+}
+
+#[cfg(test)]
+mod tests {
+    //! The server held to RFC 7858 and RFC 7301 by OpenSSL's own client of
+    //! TLS 1.3 (technique: equivalence partitioning over what a client
+    //! offers by ALPN -- `dot`, another protocol alone, none -- and over the
+    //! credentials -- read and matching, unread, of another key).
+
+    use std::io::Read as _;
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+
+    use atomos_openssl::ec::EcGroup;
+    use atomos_openssl::nid::Nid;
+    use atomos_openssl::pkey::{PKey, Private};
+    use atomos_openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode};
+    use atomos_openssl::x509::X509;
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{AGREED, DOT_PROTOCOL, ResolverClient, ResolverServer, agreed};
+    use crate::tls::nts::tests::{DAY, certified, issued};
+    use crate::tls::server::tests::accepted;
+    use crate::tls::tests::connected;
+    use crate::tls::{Dates, Error, Validity, Window, nts, server};
+
+    /// A certificate for `gw.test` its own P-384 key signs, and the key,
+    /// both PEM.
+    fn credentials() -> (Vec<u8>, Vec<u8>) {
+        let curve = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
+        let key = PKey::generate_ec(&curve).expect("a key");
+        let certificate = server::certified("gw.test", &key).expect("a certificate");
+        (
+            certificate.to_pem().expect("its PEM"),
+            key.private_key_to_pem_pkcs8()
+                .expect("its PEM")
+                .expose_secret()
+                .to_vec(),
+        )
+    }
+
+    /// What the server said of a handshake: the protocol it agreed, where
+    /// it agreed one, or why the handshake failed.
+    type Served = Result<Option<Vec<u8>>, String>;
+
+    /// What the client said of it: the group and the version the session
+    /// agreed, or why it was refused.
+    type Met = Result<(String, String), String>;
+
+    /// `server` taking one connection on a port of the loopback's, bound to
+    /// port 0 and held (§5d rule 37), and saying what it made of it.
+    fn serving(server: ResolverServer) -> (u16, mpsc::Receiver<Served>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let (said, heard) = mpsc::channel();
+        std::thread::spawn(move || {
+            let answered = server.accept(accepted(&listener)).map_or_else(
+                |error| Err(atomos_error::said(&error)),
+                |stream| {
+                    let agreed = stream.protocol().map(<[u8]>::to_vec);
+                    stream.close();
+                    Ok(agreed)
+                },
+            );
+            let _ = said.send(answered);
+        });
+        (port, heard)
+    }
+
+    /// OpenSSL's own client of TLS 1.3, `configure`d, asking a server of
+    /// [`credentials`]: the group and the version the session agreed, or
+    /// why the client was refused -- and the server's word on it.
+    fn asked(configure: impl FnOnce(&mut SslConnectorBuilder)) -> (Met, Served) {
+        let (certificate, key) = credentials();
+        let (port, server) =
+            serving(ResolverServer::presenting(&certificate, &key).expect("a server"));
+        let mut builder = SslConnector::builder(SslMethod::tls_client()).expect("a client");
+        builder.set_verify(SslVerifyMode::NONE);
+        configure(&mut builder);
+        let client = builder
+            .build()
+            .connect("gw.test", connected(port))
+            .map_err(crate::tls::unmet)
+            .map(|mut tls| {
+                let _ = tls.read(&mut [0; 1]);
+                (
+                    tls.ssl().group_name().unwrap_or_default().to_owned(),
+                    tls.ssl().version_str().to_owned(),
+                )
+            });
+        let heard = server
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("the server's word");
+        (client, heard)
+    }
+
+    #[test]
+    fn a_client_offering_dot_is_agreed_it_over_tls_1_3_in_the_hybrid_group() {
+        let (client, server) = asked(|builder| {
+            builder.set_alpn_protos(AGREED).expect("ALPN");
+        });
+        assert_eq!(
+            client,
+            Ok(("X25519MLKEM768".to_owned(), "TLSv1.3".to_owned()))
+        );
+        assert_eq!(server, Ok(Some(DOT_PROTOCOL.to_vec())));
+    }
+
+    #[test]
+    fn a_client_offering_no_protocol_is_served_without_one() {
+        // Unbound's client of DNS over TLS offers none (RFC 7301: served
+        // all the same).
+        let (client, server) = asked(|_| {});
+        assert!(client.is_ok(), "{client:?}");
+        assert_eq!(server, Ok(None));
+    }
+
+    #[test]
+    fn a_client_offering_another_protocol_alone_is_refused_with_no_application_protocol() {
+        let (client, server) = asked(|builder| {
+            builder.set_alpn_protos(b"\x02h2").expect("ALPN");
+        });
+        let why = client.expect_err("refused");
+        assert!(why.contains("no application protocol"), "{why}");
+        assert!(
+            server
+                .expect_err("refused")
+                .starts_with("TLS with a client: "),
+        );
+    }
+
+    #[test]
+    fn a_client_of_tls_1_2_or_of_classical_groups_alone_is_refused() {
+        let (client, server) = asked(|builder| {
+            builder
+                .set_max_proto_version(Some(atomos_openssl::ssl::SslVersion::TLS1_2))
+                .expect("TLS 1.2");
+        });
+        assert!(client.is_err(), "{client:?}");
+        assert!(server.is_err(), "{server:?}");
+        let (client, server) = asked(|builder| {
+            builder.set_groups_list("X25519").expect("groups");
+        });
+        assert!(client.is_err(), "{client:?}");
+        assert!(server.is_err(), "{server:?}");
+    }
+
+    #[test]
+    fn a_list_that_cuts_dot_short_agrees_nothing() {
+        assert_eq!(agreed(b"\x03dot"), Some(DOT_PROTOCOL));
+        assert_eq!(agreed(b"\x02h2\x03dot"), Some(DOT_PROTOCOL));
+        assert_eq!(agreed(b"\x03do"), None);
+        assert_eq!(agreed(b"\x02h2"), None);
+        assert_eq!(agreed(b""), None);
+    }
+
+    #[test]
+    fn a_certificate_or_key_that_does_not_read_or_match_makes_no_server() {
+        let (certificate, key) = credentials();
+        let (_, other) = credentials();
+        assert_eq!(
+            format!(
+                "{:?}",
+                ResolverServer::presenting(&certificate, &key).expect("a server")
+            ),
+            "ResolverServer { .. }"
+        );
+        for (certificate, key) in [
+            (&b"no certificate"[..], &key[..]),
+            (&certificate[..], &b"no key"[..]),
+            (&certificate[..], &other[..]),
+        ] {
+            let error = ResolverServer::presenting(certificate, key)
+                .map(drop)
+                .expect_err("refused");
+            assert!(
+                matches!(error, Error::Unmade { .. }),
+                "{}",
+                atomos_error::said(&error)
+            );
+        }
+    }
+
+    // The client the time service asks the router's resolver with for its
+    // servers' names (decision 0207, "names over TLS"), held to the rule
+    // its key exchange's chains are judged by, at a clock standing at its
+    // image's date as at one that is set.
+
+    /// The project's root, valid for years either side of `today`.
+    fn project_root(today: i64) -> (X509, PKey<Private>) {
+        certified("Project Test Root", today - 900 * DAY, today + 900 * DAY)
+    }
+
+    /// The resolver's front, presenting a certificate for `name` valid from
+    /// `from` to `until` that `root` issued, for one connection on a port
+    /// of the loopback's: the port, and the front's word on the handshake.
+    fn front(
+        name: &str,
+        (from, until): (i64, i64),
+        root: &(X509, PKey<Private>),
+    ) -> (u16, mpsc::Receiver<Served>) {
+        let (leaf, key) = issued(&[name], (from, until), (&root.0, &root.1), false);
+        let server = ResolverServer::presenting(
+            &leaf.to_pem().expect("its PEM"),
+            key.private_key_to_pem_pkcs8()
+                .expect("its PEM")
+                .expose_secret(),
+        )
+        .expect("a server");
+        serving(server)
+    }
+
+    /// A client trusting `root` alone.
+    fn trusting(root: &X509) -> ResolverClient {
+        ResolverClient::trusting_only(&root.to_pem().expect("its PEM")).expect("a client")
+    }
+
+    /// The image's date, and the two clocks a chain is judged by: one that
+    /// stands at that date and is not set, and one that is set and reads
+    /// `today`.
+    fn clocks(image: i64, today: i64) -> [(Dates, i64); 2] {
+        [
+            (
+                Dates {
+                    epoch: image,
+                    unsynchronised: true,
+                },
+                image,
+            ),
+            (
+                Dates {
+                    epoch: image,
+                    unsynchronised: false,
+                },
+                today,
+            ),
+        ]
+    }
+
+    /// What a client trusting `root` made of a front for `named` with a
+    /// certificate valid `valid`, issued by `issuer`, asked for `asked` by
+    /// a clock `clock`: how the chain was taken, or why it was refused.
+    fn judged(
+        (root, issuer): (&X509, &(X509, PKey<Private>)),
+        (named, valid): (&str, (i64, i64)),
+        asked: &str,
+        (dates, now): (Dates, i64),
+    ) -> Result<Validity, String> {
+        let (port, _front) = front(named, valid, issuer);
+        trusting(root)
+            .connect_at(asked, connected(port), dates, now)
+            .map(|(stream, validity)| {
+                stream.close();
+                validity
+            })
+            .map_err(|error| atomos_error::said(&error))
+    }
+
+    /// Verifies: REQ-TIME-257. Technique: partition. Oracle: specification.
+    ///
+    /// A front whose certificate a root of somebody else's issued -- valid
+    /// by its dates, named right -- is refused, by a clock at the image's
+    /// date as by one that is set: no date rule excuses a chain that does
+    /// not end in the project's root.
+    #[test]
+    fn a_front_certified_by_a_foreign_root_is_refused_by_either_clock() {
+        let today = nts::now();
+        let image = today - 30 * DAY;
+        let ours = project_root(today);
+        let foreign = certified("Foreign Test Root", today - 900 * DAY, today + 900 * DAY);
+        for clock in clocks(image, today) {
+            let why = judged(
+                (&ours.0, &foreign),
+                ("gw.test", (image - DAY, today + 90 * DAY)),
+                "gw.test",
+                clock,
+            )
+            .expect_err("a foreign root");
+            assert!(why.contains("certificate verify failed"), "{why}");
+        }
+        // The same front under the project's root is taken: the root alone
+        // made the difference.
+        assert_eq!(
+            judged(
+                (&ours.0, &ours),
+                ("gw.test", (image - DAY, today + 90 * DAY)),
+                "gw.test",
+                clocks(image, today)[1],
+            ),
+            Ok(Validity::Current)
+        );
+    }
+
+    /// Verifies: REQ-TIME-257. Technique: partition. Oracle: specification.
+    ///
+    /// A front of the project's root whose certificate names another
+    /// machine is refused for the router's name, by either clock.
+    #[test]
+    fn a_front_certified_for_another_name_is_refused_by_either_clock() {
+        let today = nts::now();
+        let image = today - 30 * DAY;
+        let ours = project_root(today);
+        for clock in clocks(image, today) {
+            let why = judged(
+                (&ours.0, &ours),
+                ("other.test", (image - DAY, today + 90 * DAY)),
+                "gw.test",
+                clock,
+            )
+            .expect_err("another name");
+            assert!(why.contains("certificate verify failed"), "{why}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-256. Technique: boundary. Oracle: specification.
+    ///
+    /// A front whose certificate ended before the image's date is refused
+    /// by a clock at that date as by one that is set: no clock of the
+    /// image's was ever at a time it was valid (decision 0207). Ended on
+    /// the image's date itself, it is lapsed and taken by the unset clock
+    /// alone.
+    #[test]
+    fn a_front_whose_certificate_ended_before_the_image_is_refused_by_either_clock() {
+        let today = nts::now();
+        let image = today - 30 * DAY;
+        let ours = project_root(today);
+        for clock in clocks(image, today) {
+            let why = judged(
+                (&ours.0, &ours),
+                ("gw.test", (image - 90 * DAY, image - 1)),
+                "gw.test",
+                clock,
+            )
+            .expect_err("ended before the image");
+            assert!(why.contains("certificate has expired"), "{why}");
+        }
+        let [unset, set] = clocks(image, today);
+        let (unset_dates, _) = unset;
+        assert_eq!(
+            judged(
+                (&ours.0, &ours),
+                ("gw.test", (image - 90 * DAY, image)),
+                "gw.test",
+                (unset_dates, image + 1),
+            ),
+            Ok(Validity::Lapsed {
+                window: Window {
+                    begins: image - 90 * DAY,
+                    ends: image
+                }
+            })
+        );
+        assert!(
+            judged(
+                (&ours.0, &ours),
+                ("gw.test", (image - 90 * DAY, image)),
+                "gw.test",
+                set,
+            )
+            .is_err()
+        );
+    }
+
+    /// Verifies: REQ-TIME-256. Technique: state-transition. Oracle: specification.
+    ///
+    /// The router's certificate, issued after the client's image was built
+    /// and so not valid yet by a clock that stands at the image's date, is
+    /// taken while that clock is not set -- within its window, for the
+    /// caller to judge again once it is -- and refused by the same reading
+    /// once the clock counts as set: the excuse is the unset clock's alone.
+    #[test]
+    fn a_front_certified_after_the_image_is_taken_while_the_clock_is_unset_and_refused_once_set() {
+        let today = nts::now();
+        let image = today - 30 * DAY;
+        let ours = project_root(today);
+        let valid = (today - DAY, today + 90 * DAY);
+        let unset = Dates {
+            epoch: image,
+            unsynchronised: true,
+        };
+        assert_eq!(
+            judged(
+                (&ours.0, &ours),
+                ("gw.test", valid),
+                "gw.test",
+                (unset, image)
+            ),
+            Ok(Validity::Within {
+                window: Window {
+                    begins: today - DAY,
+                    ends: today + 90 * DAY
+                }
+            })
+        );
+        let set = Dates {
+            epoch: image,
+            unsynchronised: false,
+        };
+        let why = judged(
+            (&ours.0, &ours),
+            ("gw.test", valid),
+            "gw.test",
+            (set, image),
+        )
+        .expect_err("not valid yet by a clock that is set");
+        assert!(why.contains("certificate is not yet valid"), "{why}");
+        // By the true time it is current.
+        assert_eq!(
+            judged(
+                (&ours.0, &ours),
+                ("gw.test", valid),
+                "gw.test",
+                (set, today)
+            ),
+            Ok(Validity::Current)
+        );
+        // A client trusting no root is no client.
+        assert!(matches!(
+            ResolverClient::trusting_only(b""),
+            Err(Error::Rootless)
+        ));
+        assert_eq!(format!("{:?}", trusting(&ours.0)), "ResolverClient { .. }");
+    }
+}

@@ -20,12 +20,24 @@
 //! `atomos-dns`'s message (decision 0271); the program sends it over UDP to
 //! each `nameserver` of `/etc/resolv.conf` in turn, and over TCP where an
 //! answer comes truncated.
+//!
+//! **Names over TLS** (decision 0207, the coordinator's ruling of
+//! 2026-12-29). A machine whose own resolver forwards every name to the
+//! project's resolvers over TLS -- a client of a router -- cannot have them
+//! answered while its clock stands far behind: its resolver judges the
+//! router's certificate by that clock, finds it not valid yet, and answers
+//! SERVFAIL. There the program asks those resolvers itself, over TLS on
+//! port 853 under each one's name ([`over_tls`], [`OverTls`]): its chain
+//! proven against the project's root alone and named for the resolver, its
+//! dates judged as the key exchange's are while the clock is not set
+//! (`atomos_cryptography::tls::Dates`) -- and nothing asked in the clear.
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, UdpSocket};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use atomos_cryptography::tls::Uninterrupted;
+use atomos_cryptography::tls::{self, Dates, ResolverClient, Uninterrupted, Validity};
 use atomos_dns::message::{self, Data, Flag, Flags, Message, Question};
 use atomos_dns::name::Name;
 
@@ -191,6 +203,166 @@ pub enum Error {
         /// The name asked.
         name: String,
     },
+    /// A resolver over TLS took no connection, or did not answer in time.
+    #[error("the resolver {name} at {address} did not answer over TLS")]
+    Unreached {
+        /// The name it proves.
+        name: String,
+        /// Where it was asked.
+        address: SocketAddr,
+        /// What the system said.
+        source: std::io::Error,
+    },
+    /// A resolver over TLS was refused: its chain -- by its root, its name
+    /// or its dates -- or its handshake.
+    #[error("the resolver {name} at {address} was refused over TLS")]
+    Unproven {
+        /// The name it was to prove.
+        name: String,
+        /// Where it was asked.
+        address: SocketAddr,
+        /// Why, boxed: a TLS refusal is many times the size of every other
+        /// way a name goes unanswered.
+        source: Box<tls::Error>,
+    },
+}
+
+/// The resolvers a machine's names are asked of over TLS, and the client
+/// they are asked with (decision 0207, "names over TLS"): each its address
+/// on port 853 and the name its certificate proves, in the order they are
+/// asked, and a client that trusts the project's root alone.
+#[derive(Debug)]
+pub struct OverTls {
+    /// Each resolver's address, and its name.
+    resolvers: Vec<(SocketAddr, String)>,
+    /// The client.
+    client: ResolverClient,
+}
+
+impl OverTls {
+    /// The resolvers `resolvers`, each its address and its name, asked with
+    /// `client`.
+    #[must_use]
+    pub const fn new(resolvers: Vec<(SocketAddr, String)>, client: ResolverClient) -> Self {
+        Self { resolvers, client }
+    }
+}
+
+/// Whom a server's name is asked of: the machine's resolvers, in the clear
+/// on the machine's own loopback or its network, or the project's over TLS.
+#[derive(Debug, Clone)]
+pub enum Asked {
+    /// The machine's resolvers, as `/etc/resolv.conf` names them.
+    Machine(Vec<SocketAddr>),
+    /// The project's, over TLS.
+    OverTls(Arc<OverTls>),
+}
+
+/// `name`'s addresses as [`addresses`] finds them of the machine's
+/// resolvers, or as [`over_tls`] does of the project's, their chain judged
+/// by `dates`. How that chain was taken is the caller's key exchange's
+/// too: both are judged by the same `dates`, and a key exchange made while
+/// the clock is not set is made again once it is -- its names asked again
+/// then, over a connection judged by the clock (decision 0207).
+///
+/// # Errors
+///
+/// [`Error`], as each says.
+pub fn found(
+    name: &str,
+    asked: &Asked,
+    dates: Dates,
+    within: Duration,
+    identifiers: &mut dyn FnMut() -> u16,
+) -> Result<Vec<IpAddr>, Error> {
+    match asked {
+        Asked::Machine(resolvers) => addresses(name, resolvers, within, identifiers),
+        Asked::OverTls(over) => {
+            over_tls(name, over, dates, within, identifiers).map(|(found, _)| found)
+        }
+    }
+}
+
+/// `name`'s addresses, IPv4's then IPv6's, asked of each of `over`'s
+/// resolvers in turn until one answers with any -- over TLS (RFC 7858),
+/// each question within `within`, with checking disabled -- and how the
+/// resolver's chain was taken, judged by `dates`; an address as `name` is
+/// itself, taken as current.
+///
+/// # Errors
+///
+/// [`Error`]: a name DNS cannot carry, a resolver that took no connection
+/// or did not answer ([`Error::Unreached`]), one refused over TLS
+/// ([`Error::Unproven`]), or no answer with an address -- the last
+/// resolver's reason.
+pub fn over_tls(
+    name: &str,
+    over: &OverTls,
+    dates: Dates,
+    within: Duration,
+    identifiers: &mut dyn FnMut() -> u16,
+) -> Result<(Vec<IpAddr>, Validity), Error> {
+    if let Ok(address) = name.parse::<IpAddr>() {
+        return Ok((vec![address], Validity::Current));
+    }
+    let mut last = None;
+    for (address, proven) in &over.resolvers {
+        // Both written before anybody is asked: a name DNS cannot carry is
+        // refused before a connection is made.
+        let questions = [
+            query(name, Family::Ipv4, identifiers())?,
+            query(name, Family::Ipv6, identifiers())?,
+        ];
+        let unreached = |source| Error::Unreached {
+            name: proven.clone(),
+            address: *address,
+            source,
+        };
+        let stream = match TcpStream::connect_timeout(address, within) {
+            Ok(stream) => stream,
+            Err(source) => {
+                last = Some(unreached(source));
+                continue;
+            }
+        };
+        let mut bounded = Uninterrupted::new(stream, within);
+        bounded.set_deadline(Some(Instant::now() + within));
+        let (mut stream, validity) = match over.client.connect(proven, bounded, dates) {
+            Ok(connected) => connected,
+            Err(tls::Error::Transport { source, .. }) => {
+                last = Some(unreached(source));
+                continue;
+            }
+            Err(source) => {
+                last = Some(Error::Unproven {
+                    name: proven.clone(),
+                    address: *address,
+                    source: Box::new(source),
+                });
+                continue;
+            }
+        };
+        let (mut found, mut failed) = (Vec::new(), None);
+        for asked in &questions {
+            stream.get_mut().set_deadline(Some(Instant::now() + within));
+            match framed(&mut stream, asked) {
+                Ok(given) => found.extend(given),
+                Err(Error::Unasked(source)) => {
+                    failed = Some(unreached(source));
+                    break;
+                }
+                Err(error) => failed = Some(error),
+            }
+        }
+        stream.close();
+        if !found.is_empty() {
+            return Ok((found, validity));
+        }
+        last = Some(failed.unwrap_or_else(|| Error::Addressless {
+            name: name.to_owned(),
+        }));
+    }
+    Err(last.unwrap_or(Error::Unnamed))
 }
 
 /// `name`'s addresses, IPv4's then IPv6's, asked of each of `resolvers` in
@@ -258,12 +430,17 @@ fn answered(asked: &Query, resolver: SocketAddr, within: Duration) -> Result<Vec
     }
 }
 
-/// The answer to `asked` over TCP (RFC 7766), each message after its
-/// length.
+/// The answer to `asked` over TCP (RFC 7766).
 fn over_tcp(asked: &Query, resolver: SocketAddr, within: Duration) -> Result<Vec<IpAddr>, Error> {
     let stream = TcpStream::connect_timeout(&resolver, within)?;
     let mut stream = Uninterrupted::new(stream, within);
     stream.set_deadline(Some(Instant::now() + within));
+    framed(&mut stream, asked)
+}
+
+/// The answer to `asked` over `stream`, TCP's or TLS's, each message after
+/// its length (RFC 7766 section 8, RFC 7858 section 3.3).
+fn framed(stream: &mut (impl Read + Write), asked: &Query) -> Result<Vec<IpAddr>, Error> {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a query of one name is far shorter than the 65,535 bytes a length says"
@@ -272,6 +449,7 @@ fn over_tcp(asked: &Query, resolver: SocketAddr, within: Duration) -> Result<Vec
     let mut framed = length.to_be_bytes().to_vec();
     framed.extend_from_slice(asked.bytes());
     stream.write_all(&framed)?;
+    stream.flush()?;
     let mut length = [0_u8; 2];
     stream.read_exact(&mut length)?;
     let mut answer = vec![0_u8; usize::from(u16::from_be_bytes(length))];

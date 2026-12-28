@@ -1,6 +1,6 @@
 apt	Lay the root filesystem: Debian's essential and required packages
 bus	Install the system bus (dbus)
-firewall	Configure firewall (nftables): deny by default, 26 openings, 4 forwarding routes
+firewall	Configure firewall (nftables): deny by default, 30 openings, 4 forwarding routes
 hardening	Harden kernel settings, and enable IP forwarding
 health	Watch the hardware's health (smartmontools)
 kernel	Install Linux kernel, microcode and firmware

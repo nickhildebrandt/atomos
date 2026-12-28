@@ -244,6 +244,32 @@ fn a_construct_on_the_way_out_the_evaluation_does_not_follow_is_refused() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-2. Technique: partition, a refusal with a reset
+/// of what the machine sends, to itself and elsewhere, beside the same in
+/// a chain of type nat. Oracle: specification (netfilter: `reject with tcp
+/// reset` ends the packet as a drop does, and answers its sender).
+#[test]
+fn a_refusal_with_a_reset_is_modelled_as_a_drop_is() {
+    let text = chain(
+        "output",
+        "0",
+        "oifname \"lo\" tcp dport 8853 meta skuid \"a\" accept\n\
+         oifname \"lo\" tcp dport 8853 reject with tcp reset\n\
+         oifname != \"lo\" tcp dport 8853 reject with tcp reset",
+    );
+    assert!(evaluated(&text, &[]).is_ok(), "{text}");
+    assert_eq!(
+        refused(
+            &table(
+                "chain c {\ntype nat hook postrouting priority srcnat; policy accept;\n\
+                 tcp dport 8853 reject with tcp reset\n}"
+            ),
+            &[]
+        ),
+        "line 4: a drop in a chain of type nat, which the evaluation does not model"
+    );
+}
+
 /// Verifies: REQ-FIREWALL-2. Technique: partition, each way a file is
 /// included and said. Oracle: specification (nftables reads an included
 /// file in its place).

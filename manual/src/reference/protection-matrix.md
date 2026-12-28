@@ -9,11 +9,11 @@ Every protection layer, for every topology the reference projects build, and the
 
 | Topology | Admission | Isolation | Firewall | Threat lists | Ingress program | Intrusion detection | Decoys | Rate limits | Destination host | Encryption | DNS validation | NTS | Mandatory access control |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A machine on a network it joins | planned, M5.72 | does not apply | 4 claims | does not apply | 2 claims | planned, M5.58 | planned, M5.128 | 9 claims | does not apply | 1 claim | does not apply | 1 claim | planned, M4.9 |
-| A router with networks, the internet reaching in | planned, M5.72 | 3 claims | 25 claims | 9 claims | 7 claims | planned, M5.58 | planned, M5.128 | 42 claims | 3 claims | 10 claims | 3 claims | 8 claims | planned, M4.9 |
-| A router going out by several ways | planned, M5.72 | 1 claim | 17 claims | 9 claims | 5 claims | planned, M5.58 | planned, M5.128 | 23 claims | 1 claim | 9 claims | 3 claims | 4 claims | planned, M4.9 |
+| A machine on a network it joins | planned, M5.72 | does not apply | 4 claims | does not apply | 2 claims | planned, M5.58 | planned, M5.128 | 9 claims | does not apply | 4 claims | does not apply | 1 claim | planned, M4.9 |
+| A router with networks, the internet reaching in | planned, M5.72 | 3 claims | 25 claims | 9 claims | 7 claims | planned, M5.58 | planned, M5.128 | 45 claims | 3 claims | 10 claims | 3 claims | 8 claims | planned, M4.9 |
+| A router going out by several ways | planned, M5.72 | 1 claim | 17 claims | 9 claims | 5 claims | planned, M5.58 | planned, M5.128 | 24 claims | 1 claim | 9 claims | 3 claims | 4 claims | planned, M4.9 |
 | A machine dialling its provider (PPPoE) | planned, M5.72 | does not apply | 4 claims | does not apply | does not apply | planned, M5.58 | planned, M5.128 | 3 claims | does not apply | 1 claim | does not apply | 1 claim | planned, M4.9 |
-| Three sites, one router the hub of two WireGuard links | 2 claims | 1 claim | 11 claims | 5 claims | 3 claims | planned, M5.58 | planned, M5.128 | 19 claims | does not apply | 6 claims | 3 claims | 4 claims | planned, M4.9 |
+| Three sites, one router the hub of two WireGuard links | 2 claims | 1 claim | 11 claims | 5 claims | 3 claims | planned, M5.58 | planned, M5.128 | 20 claims | does not apply | 6 claims | 3 claims | 4 claims | planned, M4.9 |
 | A router pair | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 |
 | A cluster | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 |
 
@@ -32,7 +32,7 @@ The machine of `crates/atomos-cli/data/machines/neighbours/desk.atomos.yaml`, bo
 | Decoys | planned, roadmap row M5.128 |
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `ingress:kept_on` (3), `ingress:kept_through_isolation` (3) |
 | Destination host | does not apply: every flow it is the end of meets its own input chain, the firewall's cell, and it runs no service that refuses beyond it by itself: the destination is this machine |
-| Encryption | `traffic:encrypted` |
+| Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `traffic:encrypted` |
 | DNS validation | does not apply: it runs no resolver; the one of the network it joins validates, which is its router's cell |
 | NTS | `time:steerer_alone` |
 | Mandatory access control | planned, roadmap row M4.9 |
@@ -50,7 +50,7 @@ The machine of `crates/atomos-cli/data/machines/gateway/gateway.atomos.yaml`, bo
 | Ingress program | `ingress:attached` (4), `ingress:dhcp_flood` (2), `ingress:verdicts` |
 | Intrusion detection | planned, roadmap row M5.58 |
 | Decoys | planned, roadmap row M5.128 |
-| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (23), `ingress:judged` (3), `ingress:kept_on` (6), `ingress:kept_through_isolation` (6), `reflect:rate` |
+| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (26), `ingress:judged` (3), `ingress:kept_on` (6), `ingress:kept_through_isolation` (6), `reflect:rate` |
 | Destination host | `ssh:unreachable` (3) |
 | Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `firewall:resolver_walled`, `ssh:audited`, `ssh:policy`, `time:nts_audited` (3), `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
@@ -70,7 +70,7 @@ The machine of `crates/atomos-cli/data/machines/uplinks/router.atomos.yaml`, boo
 | Ingress program | `ingress:attached` (3), `ingress:dhcp_flood`, `ingress:verdicts` |
 | Intrusion detection | planned, roadmap row M5.58 |
 | Decoys | planned, roadmap row M5.128 |
-| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:handshake_thresholds`, `firewall:limit` (8), `ingress:judged`, `ingress:kept_on` (5), `ingress:kept_through_isolation` (5) |
+| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:handshake_thresholds`, `firewall:limit` (9), `ingress:judged`, `ingress:kept_on` (5), `ingress:kept_through_isolation` (5) |
 | Destination host | `ssh:unreachable` |
 | Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `firewall:resolver_walled`, `ssh:audited` (2), `ssh:policy`, `time:nts_audited`, `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
@@ -110,7 +110,7 @@ The machine of `crates/atomos-cli/data/machines/linked/gw-berlin.atomos.yaml`, b
 | Ingress program | `ingress:attached` (2), `ingress:verdicts` |
 | Intrusion detection | planned, roadmap row M5.58 |
 | Decoys | planned, roadmap row M5.128 |
-| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (7), `ingress:judged`, `ingress:kept_on` (4), `ingress:kept_through_isolation` (4) |
+| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (8), `ingress:judged`, `ingress:kept_on` (4), `ingress:kept_through_isolation` (4) |
 | Destination host | does not apply: every flow it is the end of meets its own input chain, the firewall's cell, and it runs no service that refuses beyond it by itself: the destination is this machine |
 | Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `firewall:resolver_walled`, `time:nts_audited`, `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
@@ -145,5 +145,4 @@ The encryption layer's claim, `traffic:encrypted`, classifies every frame and co
 | `layer2-update` | link | the layer 2 update: an IEEE 802.2 XID frame of six bytes, null, to the broadcast address, with a station's address as its source -- the practice of IEEE 802.11F, withdrawn in 2006, as Linux's mac80211 sends it (ieee80211_send_layer2_update) | the access point of a WLAN says it in a station's name the moment it lets the station in, so that the link's switches learn where it is; the machine never sends it, and it carries nothing but the address every frame of the station shows |
 | `dns-served` | exempt | DNS (RFC 1035), answered on a port an opening of the resolver names | the resolver a client is handed by DHCP, every answer validated by DNSSEC before it is passed on (§12, Q-183) |
 | `dns-joined` | debt, M3.196, until 2027-01-31 | DNS (RFC 1035), asked of a resolver the capture shows DHCP (option 6) or the provider's IPCP (options 129 and 131) naming | a machine running no resolver of its own asks the one the network it joins hands it (Q-053), which usually speaks no TLS; the owner's answer asks it over TLS where it offers that, by DNR, then DDR, and plain only with a finding, once that is built |
-| `dns-project` | debt, M5.132, until 2027-01-15 | DNS (RFC 1035), asked of a resolver the configuration names that is the address of a machine of the same project running a network the two share (`networks.named_by`) | the project's router answers its clients, and the project's names to the machines that run a resolver of their own, on port 53 alone until it offers DNS over TLS with the project's authority (Q-634); no warning of the configuration says so yet, which the owner's answer to item 11.8 asks of a resolver asked in the clear |
 | `ntp-served` | exempt | NTP (RFC 5905), answered on a port an opening of the clock names | a client that asks the time without NTS is answered the time alone; the machine's own clock is never set by it (§12, Q-263) |
