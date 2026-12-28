@@ -34,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::net::IpAddr;
 
-use atomos_netlink::NeighbourState;
+use atomos_netlink::route::NeighbourState;
 use atomos_netlink::route::KernelNeighbour;
 
 use super::settings::Kept;
@@ -250,7 +250,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-    use atomos_netlink::NeighbourState;
+    use atomos_netlink::route::NeighbourState;
     use atomos_netlink::route::KernelNeighbour;
     use proptest::prelude::{Just, Strategy, prop, prop_oneof, proptest};
 
