@@ -2385,6 +2385,7 @@ impl<S: Screen> Session<S> {
                 // for already.
                 self.heads[index].dirty = false;
                 self.latched_unchanged(index, detail, locking, true, presented_us, now_us);
+                self.ask_recoloured(now_us);
                 return Ok(());
             }
             Err(Error::Away) => {
@@ -2438,8 +2439,22 @@ impl<S: Screen> Session<S> {
         if self.screen.take_heads_changed() {
             self.lay_out(now_us);
         }
+        self.ask_recoloured(now_us);
         self.follow_damage(now_us);
         Ok(())
+    }
+
+    /// Asks a frame of each head the screen came to map the colours of
+    /// another way than its frame on the screen was drawn by
+    /// ([`Screen::take_recoloured`]), at a mode set of the frame just asked
+    /// of it, whether that frame drew anything or not: drawn whole, though
+    /// nothing on it changed.
+    fn ask_recoloured(&mut self, now_us: i64) {
+        for recoloured in self.screen.take_recoloured() {
+            if recoloured < self.heads.len() {
+                self.want_drawn(recoloured, now_us);
+            }
+        }
     }
 
     /// What the frame just drawn on the head at `index`, of `output`

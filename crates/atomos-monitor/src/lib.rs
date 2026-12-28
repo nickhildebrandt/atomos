@@ -294,7 +294,7 @@ pub fn primary(connected: &[bool]) -> Option<usize> {
 mod tests {
     use proptest::prelude::{any, prop, proptest};
 
-    use super::edid::{Edid, Timing};
+    use super::edid::{Edid, Timing, Unread};
     use super::{
         Candidate, Identity, Scale, choose_mode, choose_scale, density, offered_scales, primary,
     };
@@ -569,6 +569,7 @@ mod tests {
             name: Some(String::from("DELL U2720Q")),
             size_millimetres: None,
             preferred: None,
+            colour: Err(Unread::Missing { named: 1, held: 0 }),
         };
         let numbered = Identity::of("DP-1", Some(&edid));
         assert_eq!(numbered.serial.as_deref(), Some("808"));
