@@ -41,6 +41,16 @@
 //! kind, never by how many fields it has, which [`read`] has held to the
 //! kind already.
 //!
+//! ## The networks, the wires and the breakers
+//!
+//! Three files more beside the world, each written on one side and read
+//! on the other: the networks a configuration declares, which the build
+//! writes into a test image and the prober reads ([`networks`]); which of
+//! the prober's cards is on which network, which `atomos test` hands it
+//! ([`wires`]); and how each claim is broken where its kind does not say,
+//! which the build writes and the test daemon reads ([`breakers`]). Each
+//! file's form is held here once, its fields escaped as the world's are.
+//!
 //! ## The world's clock
 //!
 //! On the virtual clock the prober asks the world's time a line at a time,
@@ -112,15 +122,21 @@
 use std::borrow::Cow;
 
 pub mod answer;
+pub mod breakers;
 pub mod clock;
 pub mod console;
 pub mod coverage;
 pub mod early;
+pub mod measured;
+pub mod network_state;
+pub mod networks;
 pub mod patience;
 pub mod refusal;
+pub mod said;
 pub mod selection;
 pub mod steps;
 pub mod transcript;
+pub mod wires;
 
 /// A kind of line the world holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

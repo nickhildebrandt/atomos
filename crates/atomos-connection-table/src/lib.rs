@@ -7,10 +7,10 @@
 //! by whatever loads the ruleset.
 //!
 //! The build carries the share of the memory the table may take were every
-//! entry used, at [`SHARE`]; how much memory that is, only the machine
-//! knows. So the program works the size out of the memory the kernel says
-//! the machine has (`atomos_hardware::memory`): the share of the memory in
-//! bytes, divided by what one entry takes, [`ENTRY`] bytes -- never below
+//! entry used, at [`CONNECTION_SHARE`]; how much memory that is, only the
+//! machine knows. So the program works the size out of the memory the kernel
+//! says the machine has (`atomos_hardware::memory`): the share of the memory
+//! in bytes, divided by what one entry takes, [`ENTRY`] bytes -- never below
 //! [`LEAST`], the size every client's ceiling is a sixteenth of, nor above
 //! [`MOST`]. Any size will do as `nf_conntrack_max`: the kernel spreads
 //! entries over its buckets by `reciprocal_scale`, not by masking bits. The
@@ -46,14 +46,10 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use atomos_hardware::memory::{Share, Unshared};
+use atomos_hardware::memory::{CONNECTION_SHARE, Share, Unshared};
 use atomos_journal::message::connection_table::CONNECTION_TABLE_LEAST;
 use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::replacement;
-
-/// Where the image carries the table's share of the memory: a line of
-/// comment or a number from 1 to 100, the one number the file holds.
-pub const SHARE: &str = "/etc/atomos/connection-share";
 
 /// Where the size this start worked out is written for `systemd-sysctl`:
 /// in `/run/sysctl.d`, read beside `/etc/sysctl.d`, and named after the
@@ -202,11 +198,11 @@ impl Table {
 }
 
 /// Where the program reads the share and the limits' names and writes the
-/// size and the thresholds: [`SHARE`], [`LEAST_HANDSHAKES`], [`SETTINGS`]
-/// and [`HANDSHAKES`] on a machine.
+/// size and the thresholds: [`CONNECTION_SHARE`], [`LEAST_HANDSHAKES`],
+/// [`SETTINGS`] and [`HANDSHAKES`] on a machine.
 #[derive(Debug, Clone)]
 pub struct Places {
-    /// [`SHARE`].
+    /// [`CONNECTION_SHARE`].
     pub share: PathBuf,
     /// [`LEAST_HANDSHAKES`].
     pub least_handshakes: PathBuf,
@@ -221,7 +217,7 @@ impl Places {
     #[must_use]
     pub fn this() -> Self {
         Self {
-            share: PathBuf::from(SHARE),
+            share: PathBuf::from(CONNECTION_SHARE),
             least_handshakes: PathBuf::from(LEAST_HANDSHAKES),
             settings: PathBuf::from(SETTINGS),
             handshakes: PathBuf::from(HANDSHAKES),
