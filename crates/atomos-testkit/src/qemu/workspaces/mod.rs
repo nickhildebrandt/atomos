@@ -4,9 +4,11 @@
 //! images and pools are made in, named by the test, locked while it holds
 //! it and taken away when it passes.
 
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 
-use atomos_crc::fnv;
+use atomos_syscall::fs::{Mode, OFlags};
+use atomos_test_workspaces::{CHECKOUT, named_for, path_for, users};
 
 /// [`workspace`](super::workspace) in the directory `under`.
 ///
@@ -35,21 +37,10 @@ pub(super) fn workspace_in(under: &Path) -> Workspace {
     // name holds no `-`: the crate's name, which no change of a dependency
     // or of the compiler renames.
     let program = program.split('-').next().unwrap_or_default();
-    // The prefix is written here, never by `named_for`: whatever name a
-    // changed `named_for` made, the path is a directory of `under`'s own,
-    // never `under` itself, which the emptying would take away.
-    let path = under.join(format!(
-        "atomos-qemu-{}",
-        named_for(CHECKOUT, caller, program, test)
-    ));
-    if let Err(error) = std::fs::create_dir_all(&path) {
-        panic!(
-            "{} could not be made for the test: {}",
-            path.display(),
-            atomos_error::said(&error)
-        );
-    }
-    let held = held(&path);
+    let user = atomos_syscall::process::geteuid().as_raw();
+    let own = own_directory(under, user);
+    let path = path_for(under, user, (CHECKOUT, caller, program, test));
+    let held = held(&own, &named_for(CHECKOUT, caller, program, test), &path);
     emptied_within(&path);
     let mut named = path.clone().into_os_string();
     named.push(".test");
@@ -64,14 +55,14 @@ pub(super) fn workspace_in(under: &Path) -> Workspace {
 
 /// `said` written into a file made for it at `path`, whatever an earlier
 /// run left there taken away first. Made, never opened: the name is
-/// predictable in a directory every user may write to, where a link left
-/// in its place would lead the write into a file of another's choosing, and
-/// a file made here is this user's own, as the workspace beside it is.
+/// predictable, and a link left in its place -- in the user's own
+/// directory only the user or the superuser can leave one -- would lead
+/// the write into a file of its choosing.
 ///
 /// # Panics
 ///
-/// If what is there cannot be taken away -- another user's, in a directory
-/// that keeps each user's own -- or the file cannot be made, naming it.
+/// If what is there cannot be taken away -- a directory in its place --
+/// or the file cannot be made, naming it.
 fn written_anew(path: &Path, said: &str) {
     use std::io::Write as _;
     let written = match std::fs::remove_file(path) {
@@ -91,17 +82,121 @@ fn written_anew(path: &Path, said: &str) {
     }
 }
 
-/// The lock on the directory `path`, taken for this holder alone.
+/// What a directory is opened with: never through a link, never a file --
+/// and closed in every program the test starts, as `atomos_syscall::fs`
+/// opens every descriptor (`O_CLOEXEC`).
+const A_DIRECTORY: OFlags = OFlags::DIRECTORY.union(OFlags::NOFOLLOW);
+
+/// The workspace `name` in the user's directory `own`, made there where it
+/// is missing and locked for this holder alone, both through the
+/// directory's descriptor: made in the directory judged
+/// ([`own_directory`]) and in no other. `path` is the workspace's path,
+/// which the test is given and which names the same directory: the user's
+/// directory, in one that keeps each user's own, only the user or the
+/// superuser can replace once it is theirs.
+///
+/// # Panics
+///
+/// If it cannot be made or opened -- a file or a link in its place, which
+/// is never followed -- if another holds it -- another run of the test, or
+/// this test already -- or if another user owns it, naming it.
+pub(super) fn held(
+    own: &OwnedFd,
+    name: &str,
+    path: &Path,
+) -> atomos_syscall_process::locked::Locked {
+    held_after(own, name, path, || {})
+}
+
+/// [`held`], `meanwhile` run each time between the workspace opened and
+/// locked: where a test plays another run's doing then.
+///
+/// # Panics
+///
+/// As [`held`], and where the workspace was taken away as it was locked
+/// each of [`TRIES`] times.
+pub(super) fn held_after(
+    own: &OwnedFd,
+    name: &str,
+    path: &Path,
+    mut meanwhile: impl FnMut(),
+) -> atomos_syscall_process::locked::Locked {
+    use std::os::unix::fs::MetadataExt as _;
+    // Again where the workspace was taken away between opened and locked --
+    // by another run of the test that passed and took its own away as it
+    // let it go: the lock held is then of a directory no name leads to any
+    // more (its links none), and the workspace is made anew. A few times:
+    // a file system that said no links of a directory there is would
+    // otherwise be tried for ever.
+    let held = std::iter::repeat_with(|| {
+        let directory = opened(own, name, path);
+        meanwhile();
+        let held = locked(directory, path);
+        let links = held
+            .file()
+            .metadata()
+            .expect("the locked directory")
+            .nlink();
+        (links > 0).then_some(held)
+    })
+    .take(TRIES)
+    .flatten()
+    .next()
+    .unwrap_or_else(|| {
+        panic!(
+            "{} was taken away as it was locked, each of {TRIES} times it was made: another \
+             run of the test takes it away as fast, or its file system says no links of a \
+             directory that is there",
+            path.display()
+        )
+    });
+    // Never a test's files in another's directory: in the user's own
+    // directory only the superuser can make one of another's.
+    assert_eq!(
+        held.file().metadata().expect("the locked directory").uid(),
+        atomos_syscall::process::geteuid().as_raw(),
+        "{} is another user's",
+        path.display()
+    );
+    held
+}
+
+/// How often [`held_after`] makes and locks a workspace taken away as it
+/// was locked before it gives up.
+const TRIES: usize = 3;
+
+/// The workspace `name` in `own`, made where it is missing, and opened.
+///
+/// # Panics
+///
+/// If it cannot be made or opened -- a file or a link in its place, which
+/// is never followed -- naming `path`.
+fn opened(own: &OwnedFd, name: &str, path: &Path) -> std::fs::File {
+    let opened = match atomos_syscall::fs::mkdirat(own, name, Mode::from_bits_truncate(0o777)) {
+        Err(errno) if errno != atomos_syscall_process::Errno::EXIST => Err(errno),
+        // Read, as a lock (`flock(2)`) is only taken on what is open.
+        _ => {
+            atomos_syscall::fs::openat(own, name, A_DIRECTORY.union(OFlags::RDONLY), Mode::empty())
+        }
+    };
+    match opened {
+        Ok(directory) => std::fs::File::from(directory),
+        Err(errno) => panic!(
+            "{} could not be made for the test: {}",
+            path.display(),
+            atomos_error::said(&std::io::Error::from(errno))
+        ),
+    }
+}
+
+/// The open workspace `directory` locked for this holder alone.
 ///
 /// # Panics
 ///
 /// If another holds it -- another run of the test, or this test already --
-/// if the directory was taken away between its opening and its lock, which
-/// leaves a lock on a directory no path names, or if another user owns it.
-fn held(path: &Path) -> atomos_syscall_process::locked::Locked {
-    use std::os::unix::fs::MetadataExt as _;
-    let directory = std::fs::File::open(path).expect("an opened workspace");
-    let held = match atomos_syscall_process::locked::Locked::try_exclusive(directory) {
+/// naming `path`.
+fn locked(directory: std::fs::File, path: &Path) -> atomos_syscall_process::locked::Locked {
+    match atomos_syscall_process::locked::Locked::try_exclusive(directory) {
         Ok(held) => held,
         Err(untaken) => panic!(
             "{} could not be locked for the test -- another run of the test holds it, or this \
@@ -110,23 +205,74 @@ fn held(path: &Path) -> atomos_syscall_process::locked::Locked {
             path.display(),
             atomos_error::said(&std::io::Error::from(untaken))
         ),
-    };
-    let locked = held.file().metadata().expect("the locked directory");
-    let named = std::fs::symlink_metadata(path).ok();
-    assert!(
-        named.is_some_and(|named| (named.dev(), named.ino()) == (locked.dev(), locked.ino())),
-        "{} was taken away by another run as this one locked it",
-        path.display()
-    );
-    // In a directory every user may write to, a name anyone may take first:
-    // never a test's files in another's directory.
+    }
+}
+
+/// The directory of `user`'s workspaces in `under` ([`users`]), made
+/// where it is missing, opened, and judged by what is open to be theirs
+/// alone: the descriptor the workspace is made through.
+///
+/// Two users who test one checkout on one machine -- two slots of a build
+/// machine, each a user of its own, on one checkout's directory -- name
+/// each test's workspace alike, as both name it for the checkout and the
+/// test; with one directory of workspaces for every user, the second to
+/// take one found the first's under its name and was refused, "is another
+/// user's" (clocktwomodes, 2026-12-25). A directory of each user's own ends
+/// that by construction: no workspace's path is the same for two users.
+/// And it ends the sharing of a directory every user may write to, where
+/// any name a test uses is one another user may take first: in a directory
+/// that keeps each user's own (`/var/tmp`, its sticky bit, `chmod(2)`),
+/// nobody but the user and the superuser can replace or remove this one
+/// once it is theirs, and in it nobody else can make, enter or read
+/// anything.
+///
+/// # Panics
+///
+/// If it cannot be made or opened, or what is at its name is not a
+/// directory of the user's own -- a link, which is never followed, a file,
+/// another's, taken first, or one other users may enter, read or write --
+/// naming it. Never mended: a directory made so by somebody else is theirs
+/// to look at.
+fn own_directory(under: &Path, user: u32) -> OwnedFd {
+    use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
+    let path = users(under, user);
+    if let Err(error) = std::fs::DirBuilder::new().mode(0o700).create(&path)
+        && error.kind() != std::io::ErrorKind::AlreadyExists
+    {
+        panic!(
+            "{} could not be made for the test: {}",
+            path.display(),
+            atomos_error::said(&error)
+        );
+    }
+    // Opened as a place alone (`O_PATH`, `open(2)`): what it is judged by,
+    // and what the workspace is made and opened through, need no right to
+    // read it -- which another's, taken first, withholds.
+    let opened =
+        match atomos_syscall::fs::open(&path, A_DIRECTORY.union(OFlags::PATH), Mode::empty()) {
+            Ok(opened) => std::fs::File::from(opened),
+            Err(errno) => panic!(
+                "{} is no directory of the user's workspaces -- a link or a file in its place, \
+                 which is never followed: {}",
+                path.display(),
+                atomos_error::said(&std::io::Error::from(errno))
+            ),
+        };
+    let found = opened.metadata().expect("an open directory's status");
     assert_eq!(
-        locked.uid(),
-        atomos_syscall::process::geteuid().as_raw(),
-        "{} is another user's",
+        found.uid(),
+        user,
+        "{} is another user's, who took the name first",
         path.display()
     );
-    held
+    assert_eq!(
+        found.mode() & 0o077,
+        0,
+        "{} is open to other users (mode {:o}): a user's workspaces are theirs alone, mode 700",
+        path.display(),
+        found.mode() & 0o7777
+    );
+    OwnedFd::from(opened)
 }
 
 /// Everything in the directory `path` taken away, the directory kept.
@@ -214,44 +360,6 @@ pub(super) fn emptied_by(path: &Path, atomos: &Path) {
     );
 }
 
-/// Where tests' directories are: on a disk, not in a temporary directory
-/// that is memory (§10). How long its path is matters to no socket: each
-/// is named in its machine's directory (`atomos_qemu::directory`).
-pub(super) const WORKSPACES: &str = "/var/tmp";
-
-/// The checkout this crate was built in: what tells two checkouts' tests
-/// apart.
-pub(super) const CHECKOUT: &str = env!("CARGO_MANIFEST_DIR");
-
-/// A test's directory's name after `atomos-qemu-`: six hexadecimal digits
-/// of the checkout's path, which every directory of one checkout begins
-/// with, and twelve of the test's identity -- the source file that asks,
-/// which tells two packages' test programs of one name apart, the test
-/// program's crate and the test's name within it. Digits rather than the
-/// names: a test's name is up to a hundred characters, and a path that
-/// long is wider than the frame a command's summary sets a file's path in
-/// (`atomos-cli`'s `tests/common/summary.rs`). Forty-eight bits: three
-/// hundred tests of a checkout are 44,850 pairs, so two of them share a
-/// name with a chance of 44,850 / 2^48, about 1.6e-10 -- once in some six
-/// billion checkouts -- and where they did, the lock refuses the second
-/// rather than sharing it.
-pub(super) fn named_for(checkout: &str, caller: &str, program: &str, test: &str) -> String {
-    format!(
-        "{:06x}-{:012x}",
-        fnv1a([checkout]) & 0xff_ffff,
-        fnv1a([caller, program, test]) & 0xffff_ffff_ffff
-    )
-}
-
-/// FNV-1a over `parts`, a NUL after each, which none holds: an identity
-/// told apart by its parts, never by where one ends. The workspace's one
-/// FNV-1a, atomos-crc's.
-fn fnv1a<const N: usize>(parts: [&str; N]) -> u64 {
-    parts.iter().fold(fnv::START, |carried, part| {
-        fnv::hash(&[0], fnv::hash(part.as_bytes(), carried))
-    })
-}
-
 /// A test's directory, taken away when the test passes and kept when it
 /// fails -- which is when somebody looks at what is in it. A gigabyte a test
 /// left behind on every passing run filled a temporary directory that is
@@ -316,3 +424,6 @@ impl Drop for Workspace {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

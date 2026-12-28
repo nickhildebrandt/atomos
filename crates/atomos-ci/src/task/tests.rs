@@ -12,8 +12,8 @@ use atomos_output::Output;
 
 use super::{
     Command, Error, Misused, NO_BUS, bound_of, failures_of, fix, fixed, how, outcome_said,
-    read_command, read_setup, summarised, summary_of, unread_by_either, whole, withheld_into,
-    withhold,
+    read_command, read_setup, read_workspaces, summarised, summary_of, unread_by_either, whole,
+    withheld_into, withhold,
 };
 use crate::machine::Machine;
 use crate::model::{Stage, Tier};
@@ -147,6 +147,48 @@ fn a_display_handed_the_harness_s_task_shows_it_as_no_task() {
         kept.status()
     );
     assert_eq!(kept.answered(), "");
+}
+
+/// Verifies: REQ-CI-6120. Technique: partition -- one user ID, none, two,
+/// a word that is no number, a signed one, and one past a user ID's 32
+/// bits. Oracle: specification -- the user's directory and this checkout's
+/// prefix the harness makes its workspaces by, and the usage error and its
+/// status otherwise.
+#[test]
+fn the_workspaces_task_says_the_user_s_directory_and_the_checkout_s_prefix() {
+    let said = read_workspaces(&["1044".to_owned()]).expect("one user ID");
+    assert_eq!(
+        said,
+        format!(
+            "/var/tmp/atomos-qemu-1044\t{}\n",
+            atomos_test_workspaces::checkout_prefix(atomos_test_workspaces::CHECKOUT)
+        )
+    );
+    for misused in [
+        vec![],
+        vec!["1044", "1045"],
+        vec!["lane44"],
+        vec!["-1"],
+        vec!["+1044"],
+        vec!["4294967296"],
+    ] {
+        let misused: Vec<String> = misused.into_iter().map(str::to_owned).collect();
+        assert_eq!(
+            read_workspaces(&misused),
+            Err(Misused::Workspaces(misused.clone()))
+        );
+    }
+    let task = |arguments: &[&str]| {
+        super::main(
+            ["xtask", "workspaces"]
+                .iter()
+                .chain(arguments)
+                .map(super::OsString::from)
+                .collect(),
+        )
+    };
+    assert_eq!(task(&["0"]), std::process::ExitCode::SUCCESS);
+    assert_eq!(task(&[]), std::process::ExitCode::from(super::USAGE));
 }
 
 #[test]
