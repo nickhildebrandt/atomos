@@ -352,6 +352,17 @@ impl Run {
         self
     }
 
+    /// With `input` handed over on standard input, which is closed after
+    /// it -- a file's bytes, a script, a program -- that its caller says is
+    /// no secret: nothing of it withheld from the test's record, whatever
+    /// its lines, where [`Run::stdin`] withholds what may be a typed
+    /// passphrase.
+    #[must_use]
+    pub fn input(mut self, input: impl Into<Vec<u8>>) -> Self {
+        self.input = input.into();
+        self
+    }
+
     /// With standard input kept open after what [`Run::stdin`] typed, and
     /// `answerer` asked -- before the program says anything, and each time
     /// it said more on standard output -- with all it said there so far:
