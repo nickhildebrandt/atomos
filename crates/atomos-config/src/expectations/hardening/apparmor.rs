@@ -59,6 +59,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-ingress-card@*.service"),
     unprofiled("atomos-ingress-clients.service"),
     unprofiled("atomos-dyndns.service"),
+    unprofiled(crate::expectations::SLEEP_RESIDENT_UNIT),
     unprofiled("atomos-node-journal.service"),
     unprofiled("atomos-node-metrics.service"),
     unprofiled("atomos-brake-metrics@*.service"),

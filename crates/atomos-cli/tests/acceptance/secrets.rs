@@ -21,6 +21,7 @@
 
 use std::path::Path;
 
+use atomos_config::schema::Target;
 use atomos_qemu::machine;
 use atomos_testkit::timeout::Timeout;
 
@@ -45,6 +46,7 @@ pub(crate) fn a_desktop_with_a_client_of_its_secrets(at: &Path) -> Desktop {
             ..its_hardware(at, network)
         },
         |_, _| {},
+        Target::Vm,
     )
 }
 
