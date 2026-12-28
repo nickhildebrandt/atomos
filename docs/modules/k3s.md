@@ -47,8 +47,13 @@ What the build writes for a member:
 - **The keyring's table** for it: the authorities' unit given the site's
   entry `k3s_<site>`, and nothing else.
 - **The workloads' objects**, `/etc/rancher/k3s/workloads.yaml`: a
-  namespace and a Deployment for each workload the cluster runs, derived
-  from its lines (roadmap M5.87; [the workloads](../../manual/src/concepts/workloads.md)),
+  namespace, a Deployment with no count of its own and a
+  `HorizontalPodAutoscaler` between its fewest and its most copies for each
+  workload the cluster runs ([decision 0431](../decisions/0431-an-application-s-copies-follow-its-load.md):
+  by the copies' processor and memory use once k3s's metrics server runs,
+  which comes with the cluster's images, roadmap M5.9, and until then
+  within the bounds alone),
+  derived from its lines (roadmap M5.87; [the workloads](../../manual/src/concepts/workloads.md)),
   the file with no object where the project declares none; laid by
   `atomos-node cluster-join` at every start as
   `server/manifests/atomos-workloads.yaml`, beside the policy.
@@ -196,7 +201,8 @@ roadmap M5.157.
   deploy controller, `system:k3s-supervisor`), the controller manager's
   controllers (`system:serviceaccounts:kube-system`, with a credential no
   pod holds) and the scheduler (`system:kube-scheduler`) refused, the
-  requester and the object named; every other subresource (`scale`,
+  requester and the object named; every other subresource (`scale`, by
+  which an autoscaler sets its Deployment's copies,
   a controller's `status`, `eviction`, `ephemeralcontainers`, `exec`,
   `log`) and every other kind -- what controllers derive, and a Pod or a
   Job written by hand too -- are never asked; an administrator's
@@ -258,6 +264,7 @@ Claims of every member (`atomos_config::expectations::k3s`):
 | `k3s:tls/etcd`, `k3s:tls/etcd_peers` | 3 | etcd's clients' and peers' ports speak TLS 1.3 by `X25519MLKEM768`, verified by etcd's own authorities, and refuse TLS 1.2 to a client that shows its certificate |
 | `k3s:pod_security_labels` | 3 | A namespace labelled `privileged` refused by the policy, one named `kubevirt` labelled so refused too, an unlabelled one admitted, a privileged pod refused in `default` as `restricted:latest`; asked with `--dry-run=server`. Broken by binding the policy to warn alone, k3s kept from applying it again (`.skip`) and started again first |
 | `k3s:workload_objects` | 3 | In a namespace of the member's own the applier makes (as by impersonation) and takes away however the claim ends: refused, each naming `system:admin`, the object and the policy's reason -- an administrator's namespace labelled as a workload's, an administrator's Deployment into one, the applier's Deployment deleted by an administrator, the label taken away by a label and through `status`, the namespace's delete, a workload's own service account's ConfigMap; admitted -- the applier's namespace and Deployment of no copies, the ReplicaSet its controller makes, an administrator's scale of it, a `kube-system` controller's ConfigMap, and an administrator's Deployment into `default`, no workload's. Every request but the applier's asked with `--dry-run=server`. Broken by binding the policy to warn alone, k3s kept from applying it again (`.skip`) and started again first |
+| `k3s:workload_bounds` | 3 | A workload's autoscaler ([decision 0431](../decisions/0431-an-application-s-copies-follow-its-load.md)), in a namespace of the member's own the applier makes (as by impersonation) and takes away however the claim ends: an administrator's autoscaler refused there by the policy of a workload's objects, naming `system:admin`, the object and the policy's reason; the applier's Deployment, which writes no count, and its autoscaler -- atomos's own derivation, between two and three copies -- admitted; the Deployment raised to its fewest by k3s's controller, and brought back to its most after an administrator's scale to five, the autoscaler's two steps before it asks for any metric, which hold while no pod runs. Asked with a member gone too. Broken by a policy that refuses every scale of a Deployment in the claim's namespace but the administrator's, bound once the API server has checked it; mended by its delete |
 | `k3s:pods_resolver` | 3 | The kubelet reads atomos's resolver file, as it says its configuration (`configz`, through the API server), and the file names the member's own resolver alone, which answers there an asker the member is -- or no name server, where the member runs none. Broken by taking `resolv-conf` out of k3s's configuration and starting k3s again: the kubelet then reads the machine's own `/etc/resolv.conf` where that names a resolver other than the loopback, and otherwise a file k3s's agent writes, naming Google's resolvers. Mended by putting the configuration back, taking the agent's file away where it wrote one, and starting k3s again |
 | `k3s:pod_sources` | 3 | The firewall's set `pods_own`, which a frame from a pod's interface is held to, holds this member's subnet alone, as the cluster gave it to its node (`.spec.podCIDR`). Broken by emptying the set, mended by loading the unit's file again |
 | `k3s:granted_devices` | 3 | A device granted to a running container as KubeVirt's `virt-handler` grants a virtual machine's hotplugged volume -- a zvol of the member's pool, its node made in the container's `/dev`, the container's device program replaced by one that allows it (`atomos-testd grant-device`) -- is refused before the grant and opened after it, after a reload of systemd, a property set on the container's own unit where it is one, its resources updated by runc (`runc update`, as containerd's shim does for a resize), a property of the workload's slice set again, a unit run in that slice and a restart of k3s; the container placed where the kubelet places a best-effort pod's, by the driver and root it says. Broken by putting k3s back on systemd's driver (its unit handed `INVOCATION_ID` again, its kubelet's root a slice), under which the container is a scope of systemd's and a property set on it loses the grant -- the cluster's test holds it to failing there, by what the claim prints; mended by taking that away ([measurement 0408](../measurements/0408-a-granted-device-across-systemd-s-reapplying.md)) |

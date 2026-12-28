@@ -24,12 +24,13 @@ use super::{IMAGE, line_of, platform, project_of_machines, refusal_of_project, t
 /// neither.
 fn shop_and_search(order: [&str; 2]) -> String {
     let shop = format!(
-        "  - name: shop\n    image: {IMAGE}\n    replicas: 2\n    memory: 512MiB\n    \
+        "  - name: shop\n    image: {IMAGE}\n    minimum_replicas: 2\n    maximum_replicas: 6\n    memory: 512MiB\n    \
          command: [/app/bin/serve, --port, '8080']\n    database: shop\n    migrations: {{ \
          command: [/app/bin/migrate] }}\n    buckets: [shop-media]\n"
     );
-    let search =
-        format!("  - name: search\n    image: {IMAGE}\n    replicas: 1\n    memory: 1GiB\n");
+    let search = format!(
+        "  - name: search\n    image: {IMAGE}\n    minimum_replicas: 1\n    maximum_replicas: 1\n    memory: 1GiB\n"
+    );
     let workloads: String = order
         .iter()
         .map(|name| {
@@ -78,8 +79,30 @@ fn the_objects_of_the_workloads_are_the_golden_copy() {
     ] {
         assert!(file.contains(expected), "{why}: {expected}\n{file}");
     }
-    assert_eq!(file.matches("\"kind\": \"Namespace\"").count(), 2);
-    assert_eq!(file.matches("\"kind\": \"Deployment\"").count(), 2);
+    // Each workload's namespace, Deployment and autoscaler; the shop's
+    // copies follow its load, the search's are fixed.
+    let kinds: Vec<String> = file
+        .split("---\n")
+        .filter(|document| !document.is_empty())
+        .map(|document| {
+            let read: atomos_json::Value = atomos_json::from_str(document).expect("JSON");
+            read.pointer("/kind")
+                .and_then(atomos_json::Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "Namespace",
+            "Deployment",
+            "HorizontalPodAutoscaler",
+            "Namespace",
+            "Deployment",
+            "HorizontalPodAutoscaler"
+        ]
+    );
     for absent in [
         "PersistentVolumeClaim",
         "Cluster\"",
@@ -92,6 +115,182 @@ fn the_objects_of_the_workloads_are_the_golden_copy() {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/workloads/objects.txt"),
         file,
     );
+}
+
+/// The objects of `project`'s workload `name`, as JSON, by kind.
+fn objects_of(project: &Project, name: &str) -> Vec<(String, atomos_json::Value)> {
+    let platform = platform(project);
+    let running = platform
+        .workload(name)
+        .unwrap_or_else(|| panic!("no workload {name}"));
+    objects::of(running)
+        .expect("derived")
+        .iter()
+        .map(|object| {
+            (
+                object.kind().to_owned(),
+                atomos_json::to_value(object).expect("JSON"),
+            )
+        })
+        .collect()
+}
+
+/// Technique: equivalence partitioning of the bounds -- the most above the
+/// fewest, and equal. Oracle: decision 0431 and Kubernetes' API reference
+/// of `autoscaling/v2` -- a workload whose load decides its copies is given
+/// a `HorizontalPodAutoscaler` of its Deployment, in its own namespace,
+/// between the two bounds as written, by its copies' processor time as an
+/// amount (a copy asks for none) and their memory as a share of what each
+/// asks for, its Deployment saying no count of its own (the autoscaler's
+/// is the one count, which the applier never sets back); one of a fixed
+/// count is given the same autoscaler, its fewest its most.
+#[test]
+fn a_workload_whose_load_decides_its_copies_is_given_an_autoscaler_within_its_bounds() {
+    let project = taken_as_valid(&shop_and_search(["shop", "search"]));
+    let shop = objects_of(&project, "shop");
+    let kinds: Vec<&str> = shop.iter().map(|(kind, _)| kind.as_str()).collect();
+    assert_eq!(
+        kinds,
+        ["Namespace", "Deployment", "HorizontalPodAutoscaler"]
+    );
+    let autoscaler = &shop[2].1;
+    assert_eq!(
+        autoscaler.pointer("/apiVersion"),
+        Some(&atomos_json::json!("autoscaling/v2"))
+    );
+    assert_eq!(
+        autoscaler.pointer("/metadata"),
+        shop[1].1.pointer("/metadata"),
+        "named, placed and labelled as its Deployment"
+    );
+    assert_eq!(
+        autoscaler.pointer("/spec/scaleTargetRef"),
+        Some(&atomos_json::json!({
+            "apiVersion": "apps/v1",
+            "kind": "Deployment",
+            "name": "shop",
+        }))
+    );
+    assert_eq!(
+        (
+            autoscaler.pointer("/spec/minReplicas"),
+            autoscaler.pointer("/spec/maxReplicas")
+        ),
+        (Some(&atomos_json::json!(2)), Some(&atomos_json::json!(6)))
+    );
+    assert_eq!(
+        autoscaler.pointer("/spec/metrics"),
+        Some(&atomos_json::json!([
+            {
+                "type": "Resource",
+                "resource": {
+                    "name": "cpu",
+                    "target": { "type": "AverageValue", "averageValue": "600m" },
+                },
+            },
+            {
+                "type": "Resource",
+                "resource": {
+                    "name": "memory",
+                    "target": { "type": "Utilization", "averageUtilization": 80 },
+                },
+            },
+        ]))
+    );
+    let search = objects_of(&project, "search");
+    let kinds: Vec<&str> = search.iter().map(|(kind, _)| kind.as_str()).collect();
+    assert_eq!(
+        kinds,
+        ["Namespace", "Deployment", "HorizontalPodAutoscaler"]
+    );
+    assert_eq!(
+        (
+            search[2].1.pointer("/spec/minReplicas"),
+            search[2].1.pointer("/spec/maxReplicas")
+        ),
+        (Some(&atomos_json::json!(1)), Some(&atomos_json::json!(1)))
+    );
+}
+
+/// Technique: state transition -- a fixed count, then the same workload
+/// let follow its load, then fixed again. Oracle: decision 0431 point 3
+/// and Kubernetes' guide to moving a Deployment under an autoscaler: an
+/// apply against the record of what it laid before sets a count it laid
+/// then and lays no more to the default, one copy. So the Deployment is the
+/// same object in each state, byte for byte, and only the autoscaler's
+/// most changes: no apply between them touches the copies running.
+#[test]
+fn a_fixed_count_that_comes_to_follow_its_load_keeps_its_copies() {
+    let fixed = taken_as_valid(&shop_and_search(["shop", "search"]).replace(
+        "minimum_replicas: 2\n    maximum_replicas: 6",
+        "minimum_replicas: 4\n    maximum_replicas: 4",
+    ));
+    let following = taken_as_valid(&shop_and_search(["shop", "search"]).replace(
+        "minimum_replicas: 2\n    maximum_replicas: 6",
+        "minimum_replicas: 4\n    maximum_replicas: 8",
+    ));
+    let before = objects_of(&fixed, "shop");
+    let after = objects_of(&following, "shop");
+    assert_eq!(before[..2], after[..2], "the namespace and the Deployment");
+    let bounds = |objects: &[(String, atomos_json::Value)]| {
+        (
+            objects[2].1.pointer("/spec/minReplicas").cloned(),
+            objects[2].1.pointer("/spec/maxReplicas").cloned(),
+        )
+    };
+    assert_eq!(
+        bounds(&before),
+        (Some(atomos_json::json!(4)), Some(atomos_json::json!(4)))
+    );
+    assert_eq!(
+        bounds(&after),
+        (Some(atomos_json::json!(4)), Some(atomos_json::json!(8)))
+    );
+}
+
+/// Technique: equivalence partitioning of the two directions. Oracle:
+/// decision 0431's "no flapping" and Kubernetes' API reference of the
+/// autoscaler's `behavior` -- copies are given back more slowly than they
+/// are added: the window going down is longer than going up, each the
+/// highest or lowest recommendation in it as Kubernetes weighs them, and a
+/// minute gives back at most half the copies, where a period going up may
+/// double them.
+#[test]
+fn copies_are_given_back_more_slowly_than_they_are_added() {
+    let project = taken_as_valid(&shop_and_search(["shop", "search"]));
+    let shop = objects_of(&project, "shop");
+    let behaviour = shop[2].1.pointer("/spec/behavior").expect("a behaviour");
+    let seconds = |path: &str| {
+        behaviour
+            .pointer(path)
+            .and_then(atomos_json::Value::as_u64)
+            .unwrap_or_else(|| panic!("{path}: {behaviour}"))
+    };
+    assert!(
+        seconds("/scaleDown/stabilizationWindowSeconds")
+            > seconds("/scaleUp/stabilizationWindowSeconds"),
+        "{behaviour}"
+    );
+    assert_eq!(seconds("/scaleDown/stabilizationWindowSeconds"), 300);
+    assert_eq!(
+        behaviour.pointer("/scaleDown/policies"),
+        Some(&atomos_json::json!([
+            { "type": "Percent", "value": 50, "periodSeconds": 60 },
+        ]))
+    );
+    assert_eq!(
+        behaviour.pointer("/scaleUp/policies"),
+        Some(&atomos_json::json!([
+            { "type": "Percent", "value": 100, "periodSeconds": 15 },
+            { "type": "Pods", "value": 4, "periodSeconds": 15 },
+        ]))
+    );
+    for direction in ["scaleUp", "scaleDown"] {
+        assert_eq!(
+            behaviour.pointer(&format!("/{direction}/selectPolicy")),
+            Some(&atomos_json::json!("Max"))
+        );
+    }
 }
 
 /// Technique: metamorphic. Oracle: Q-396 and the derivation's one input --
@@ -134,7 +333,7 @@ fn a_workload_taken_out_takes_no_entry_and_an_entry_taken_out_is_one_kept_no_lon
     );
     // The shop taken out: its objects go, every entry stays.
     let source = shop_and_search(["search", "search"]).replacen(
-        &format!("  - name: search\n    image: {IMAGE}\n    replicas: 1\n    memory: 1GiB\n"),
+        &format!("  - name: search\n    image: {IMAGE}\n    minimum_replicas: 1\n    maximum_replicas: 1\n    memory: 1GiB\n"),
         "",
         1,
     );
@@ -236,7 +435,7 @@ fn a_name_is_as_long_as_its_namespace_allows_and_no_longer() {
         project_of_machines(
             1,
             &format!(
-                "workloads:\n  - name: {name}\n    image: {IMAGE}\n    replicas: 1\n    memory: 64MiB\n"
+                "workloads:\n  - name: {name}\n    image: {IMAGE}\n    minimum_replicas: 1\n    maximum_replicas: 1\n    memory: 64MiB\n"
             ),
         )
     };
@@ -262,7 +461,7 @@ fn identity(extra: &str) -> Constructed {
         if extra.is_empty() { 1 } else { 2 },
         &format!(
             "database_clusters:\n  - name: directory-db\n    memory: 1GiB\n{extra}    databases:\n      \
-             - name: directory\nworkloads:\n  - name: directory\n    image: {IMAGE}\n    replicas: 2\n    \
+             - name: directory\nworkloads:\n  - name: directory\n    image: {IMAGE}\n    minimum_replicas: 2\n    maximum_replicas: 2\n    \
              memory: 256MiB\n    database: directory\n    migrations: {{ command: [/directory/migrate] }}\n"
         ),
     ));
@@ -311,7 +510,15 @@ fn the_plane_s_workload_and_its_database_cluster_stand_on_the_plane_s_machine() 
     assert_eq!(platform.workloads[0].declaration.trust, Trust::Plane);
     let derived = objects::all(&platform).expect("derived");
     let named: Vec<String> = derived.iter().map(Object::named).collect();
-    assert_eq!(named, ["plane-directory", "plane-directory/directory"]);
+    // Its namespace, its Deployment and its autoscaler, named as it.
+    assert_eq!(
+        named,
+        [
+            "plane-directory",
+            "plane-directory/directory",
+            "plane-directory/directory"
+        ]
+    );
     // Its pods bound to the plane's machine, the node k3s names by it.
     let deployment = atomos_json::to_value(&derived[1]).expect("JSON");
     assert_eq!(
@@ -382,37 +589,53 @@ fn the_plane_s_state_is_written_by_nobody() {
 }
 
 /// Technique: equivalence partitioning. Oracle: the derivation's one input
-/// -- a module's workload whose copies or memory it does not write has no
-/// objects, and is refused at its name rather than given a default.
+/// -- a module's workload whose memory, fewest or most copies it does not
+/// write has no objects, and is refused at its name rather than given a
+/// default.
 #[test]
 fn a_module_s_workload_without_its_choices_has_no_objects() {
     let project = plane_on_beta();
-    let read = taken_as_valid(&project_of_machines(
-        1,
-        &format!(
-            "workloads:\n  - name: relay\n    image: {IMAGE}\n    replicas: 1\n    memory: 64MiB\n"
-        ),
-    ));
-    let mut constructed = Constructed {
-        workloads: read.workloads,
-        ..Constructed::default()
-    };
-    constructed.workloads[0].memory = None;
-    let platform = Platform::of(
-        &Context::of(&project, &[]),
-        &[Declared::by_the_plane(&constructed, "the mail module")],
-    )
-    .expect("checked");
-    let refused = objects::all(&platform).expect_err("no memory");
-    assert_eq!(refused.field(), "workloads.memory");
-    constructed.workloads[0].replicas = None;
-    let platform = Platform::of(
-        &Context::of(&project, &[]),
-        &[Declared::by_the_plane(&constructed, "the mail module")],
-    )
-    .expect("checked");
-    let refused = objects::all(&platform).expect_err("no copies");
-    assert_eq!(refused.field(), "workloads.replicas");
+    for (field, unwritten) in [
+        ("workloads.memory", Unchosen::Memory),
+        ("workloads.maximum_replicas", Unchosen::Most),
+        ("workloads.minimum_replicas", Unchosen::Fewest),
+    ] {
+        let read = taken_as_valid(&project_of_machines(
+            1,
+            &format!(
+                "workloads:\n  - name: relay\n    image: {IMAGE}\n    minimum_replicas: 1\n    \
+                 maximum_replicas: 1\n    memory: 64MiB\n"
+            ),
+        ));
+        let mut constructed = Constructed {
+            workloads: read.workloads,
+            ..Constructed::default()
+        };
+        let relay = &mut constructed.workloads[0];
+        match unwritten {
+            Unchosen::Memory => relay.memory = None,
+            Unchosen::Most => relay.maximum_replicas = None,
+            Unchosen::Fewest => relay.minimum_replicas = None,
+        }
+        let platform = Platform::of(
+            &Context::of(&project, &[]),
+            &[Declared::by_the_plane(&constructed, "the mail module")],
+        )
+        .expect("checked");
+        let refused = objects::all(&platform).expect_err("a choice unwritten");
+        assert_eq!(refused.field(), field);
+    }
+}
+
+/// Which choice of a module's workload a test leaves out.
+#[derive(Clone, Copy)]
+enum Unchosen {
+    /// `memory`.
+    Memory,
+    /// `maximum_replicas`.
+    Most,
+    /// `minimum_replicas`.
+    Fewest,
 }
 
 /// Technique: equivalence partitioning of the entries' kinds. Oracle: the
@@ -443,7 +666,7 @@ fn the_file_holds_each_object_a_document_and_nothing_where_there_is_none() {
     assert_eq!(objects::file(&[]), "");
     let project = taken_as_valid(&shop_and_search(["shop", "search"]));
     let file = objects_file_of(&project);
-    assert_eq!(file.matches("---\n").count(), 4);
+    assert_eq!(file.matches("---\n").count(), 6);
     for document in file.split("---\n").filter(|document| !document.is_empty()) {
         let read: atomos_json::Value = atomos_json::from_str(document).expect("JSON");
         assert!(read.get("apiVersion").is_some(), "{document}");
@@ -521,7 +744,7 @@ fn no_workload_reaches_the_other_trust_class_s_database() {
         project_of_machines(
             3,
             &format!(
-                "workloads:\n  - name: shop\n    image: {IMAGE}\n    replicas: 2\n    memory: \
+                "workloads:\n  - name: shop\n    image: {IMAGE}\n    minimum_replicas: 2\n    maximum_replicas: 2\n    memory: \
                  64MiB\n    database: directory\n    migrations: {{ command: [/app/migrate] }}\n"
             ),
         )
@@ -535,7 +758,7 @@ fn no_workload_reaches_the_other_trust_class_s_database() {
     let module = taken_as_valid(&project_of_machines(
         2,
         &format!(
-            "{shop}workloads:\n  - name: directory\n    image: {IMAGE}\n    replicas: 2\n    \
+            "{shop}workloads:\n  - name: directory\n    image: {IMAGE}\n    minimum_replicas: 2\n    maximum_replicas: 2\n    \
              memory: 256MiB\n    database: shop\n    migrations: {{ command: [/directory/migrate] }}\n"
         ),
     ));
@@ -565,7 +788,7 @@ fn workloads_named(names: &[String]) -> String {
     for name in names {
         write!(
             workloads,
-            "  - name: {name}\n    image: {IMAGE}\n    replicas: 1\n    memory: 64MiB\n"
+            "  - name: {name}\n    image: {IMAGE}\n    minimum_replicas: 1\n    maximum_replicas: 1\n    memory: 64MiB\n"
         )
         .expect("written to a string");
     }
@@ -643,6 +866,45 @@ proptest! {
             kept::of(&platform).text(),
             "database_cluster directory-db\ndatabase directory-db/directory\n"
         );
+    }
+
+    /// Technique: property. Oracle: decision 0431 point 3 -- for any
+    /// fewest and most copies, the most no fewer: an autoscaler between
+    /// the two as written, a fixed count's too; and the Deployment the same
+    /// whatever the bounds, with no count of its own.
+    #[test]
+    fn the_autoscaler_holds_the_bounds_as_written(
+        least in 1u32..40,
+        more in 0u32..40,
+    ) {
+        let most = least + more;
+        let project = taken_as_valid(&project_of_machines(
+            2,
+            &format!(
+                "workloads:\n  - name: web\n    image: {IMAGE}\n    minimum_replicas: {least}\n    \
+                 maximum_replicas: {most}\n    memory: 64MiB\n"
+            ),
+        ));
+        let objects = objects_of(&project, "web");
+        prop_assert_eq!(objects.len(), 3);
+        let autoscaler = &objects[2].1;
+        prop_assert_eq!(objects[2].0.as_str(), "HorizontalPodAutoscaler");
+        prop_assert_eq!(
+            autoscaler.pointer("/spec/minReplicas"),
+            Some(&atomos_json::json!(least))
+        );
+        prop_assert_eq!(
+            autoscaler.pointer("/spec/maxReplicas"),
+            Some(&atomos_json::json!(most))
+        );
+        let fixed = taken_as_valid(&project_of_machines(
+            2,
+            &format!(
+                "workloads:\n  - name: web\n    image: {IMAGE}\n    minimum_replicas: 1\n    \
+                 maximum_replicas: 1\n    memory: 64MiB\n"
+            ),
+        ));
+        prop_assert_eq!(&objects[1], &objects_of(&fixed, "web")[1]);
     }
 
     /// Technique: property. Oracle: §3.3's trust table and DDS-006 -- a

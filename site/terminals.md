@@ -318,10 +318,14 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ router  WireGuard into remote on udp/51820, and nothing else                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Workloads and the entries that keep their data ─────────────────────────────────────────────────┐
-│ workload wiki             runs                   2 copies (line 148)                             │
+│ workload wiki             runs                   2 to 6 copies, as their processor and memory    │
+│                                                  use ask, never more than the machines carry     │
+│                                                  beside what each keeps for itself (decision     │
+│                                                  0431) (line 149)                                │
 │ workload wiki             cluster                none: no site writes one (sites.cluster), and   │
 │                                                  nothing runs it (line 146)                      │
 │ workload wiki             objects                Namespace workload-wiki, Deployment             │
+│                                                  workload-wiki/wiki, HorizontalPodAutoscaler     │
 │                                                  workload-wiki/wiki; its image by its digest,    │
 │                                                  never pulled; its memory its request and its    │
 │                                                  limit (line 146)                                │
@@ -333,8 +337,8 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 ...
 │ bucket wiki-attachments   placement              across the object storage's servers             │
 ...
-│ the scheduler             memory                 1GiB spread over the machines that may run it:  │
-│                                                  wiki                                            │
+│ the scheduler             memory                 3GiB at the most copies, spread over the        │
+│                                                  machines that may run it: wiki                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Observation of the workloads ───────────────────────────────────────────────────────────────────┐
 ...

@@ -13,7 +13,8 @@
 //! | `key_value_stores.memory` | always | 256MiB |
 //! | `key_value_stores.machines` | it does not evict, and several machines hold data | its workload's |
 //! | `volumes.machines` | several machines hold data | its workload's |
-//! | `workloads.replicas` | it mounts no volume | 2 |
+//! | `workloads.minimum_replicas` | it mounts no volume | 2 |
+//! | `workloads.maximum_replicas` | it mounts no volume | nothing |
 //! | `workloads.memory` | always | nothing |
 //! | `workloads.uses.restore` | both keep data that is backed up | `together` |
 
@@ -22,7 +23,7 @@ use std::num::NonZeroU64;
 use atomos_yaml::Spanned;
 
 use super::placement::Placement;
-use super::{Context, Copies, Declared, Platform};
+use super::{Context, Declared, Platform};
 use crate::choices::Missing;
 use crate::error::Error;
 use crate::project::{Entry, ImageFile, Project};
@@ -43,10 +44,11 @@ pub const STORE_MEMORY: NonZeroU64 = match NonZeroU64::new(256 << 20) {
     None => panic!("a recommended memory is more than none"),
 };
 
-/// The copies recommended for a workload: two, so that one serves while the
-/// other restarts or its machine is maintained (the owner, 2026-12-20: what
-/// runs twice is updated and maintained with no error anybody sees).
-pub const REPLICAS: u32 = 2;
+/// The fewest copies recommended for a workload: two, so that one serves
+/// while the other restarts or its machine is maintained (the owner,
+/// 2026-12-20: what runs twice is updated and maintained with no error
+/// anybody sees).
+pub const MINIMUM_REPLICAS: u32 = 2;
 
 /// Where a missing choice of an entry or a workload is filled, and with
 /// what: each entry by its index in the project's list
@@ -66,8 +68,10 @@ pub enum Fill {
     StoreMachines(usize, Vec<String>),
     /// A volume's `machines`.
     VolumeMachines(usize, Vec<String>),
-    /// A workload's `replicas`.
-    Replicas(usize, u32),
+    /// A workload's `minimum_replicas`.
+    MinimumReplicas(usize, u32),
+    /// A workload's `maximum_replicas`, which nothing recommends.
+    MaximumReplicas(usize),
     /// A workload's `memory`, which nothing recommends.
     WorkloadMemory(usize),
     /// The `restore` of a workload's use.
@@ -310,16 +314,46 @@ fn workloads(asked: &mut Asked<'_>, platform: &Platform<'_>) {
     for (index, running) in platform.workloads.iter().enumerate() {
         let workload = running.declaration.declared;
         let named = ("workloads", &workload.name);
-        if running.copies == Copies::Unwritten {
+        let unmounted = workload.mounts.is_empty();
+        if unmounted && workload.minimum_replicas.is_none() {
+            let (least, why) = match &workload.maximum_replicas {
+                Some(most) if most.value < MINIMUM_REPLICAS => (
+                    most.value,
+                    "as many as the `maximum_replicas` written, fewer than the two recommended \
+                     at the fewest: the fewest are never more than the most (decision 0431)",
+                ),
+                _ => (
+                    MINIMUM_REPLICAS,
+                    "two copies at the fewest, spread over the machines that may run them: \
+                     one serves while the other restarts or its machine is maintained (the \
+                     owner, 2026-12-20)",
+                ),
+            };
             asked.field(
                 named,
-                "replicas",
-                &format!("replicas: {REPLICAS}  # how many copies run"),
-                Some(REPLICAS.to_string()),
-                "two copies, spread over the machines that may run them: one serves while the \
-                 other restarts or its machine is maintained (the owner, 2026-12-20)",
-                &format!("replicas={REPLICAS}"),
-                Fill::Replicas(index, REPLICAS),
+                "minimum_replicas",
+                &format!("minimum_replicas: {least}  # the fewest copies that run"),
+                Some(least.to_string()),
+                why,
+                &format!("minimum_replicas={least}"),
+                Fill::MinimumReplicas(index, least),
+            );
+        }
+        if unmounted && workload.maximum_replicas.is_none() {
+            asked.field(
+                named,
+                "maximum_replicas",
+                &format!(
+                    "maximum_replicas: {}  # the most copies that run under load",
+                    crate::choices::COUNT
+                ),
+                None,
+                "the bound the operator sets: atomos adds copies as the workload's processor \
+                 and memory use rise and gives them back as they fall, never more than this \
+                 nor than the machines carry; written equal to `minimum_replicas`, it runs \
+                 that many always (the owner, 2026-12-27; decision 0431)",
+                &format!("maximum_replicas={}", crate::choices::COUNT),
+                Fill::MaximumReplicas(index),
             );
         }
         if workload.memory.is_none() {

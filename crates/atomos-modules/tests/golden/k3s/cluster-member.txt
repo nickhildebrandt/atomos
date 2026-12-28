@@ -151,9 +151,9 @@ configs: {}
 # A workload's namespace is one labelled app.kubernetes.io/managed-by: atomos.
 # Such a namespace -- its status and finalize too -- and every
 # object of these kinds in one:
-#   Namespace, Deployment, StatefulSet, Service, ConfigMap, Secret,
-#   PersistentVolumeClaim, ServiceAccount, Role, RoleBinding,
-#   NetworkPolicy
+#   Namespace, Deployment, StatefulSet, HorizontalPodAutoscaler,
+#   Service, ConfigMap, Secret, PersistentVolumeClaim, ServiceAccount,
+#   Role, RoleBinding, NetworkPolicy
 # is created, updated and deleted by these alone:
 #   system:k3s-supervisor: atomos's applier, k3s's deploy controller, applying the manifests atomos-node cluster-join lays.
 #   every member of system:serviceaccounts:kube-system: the controller manager's controllers, each as a service account of kube-system with a credential no pod holds: the namespace controller emptying a namespace the applier withdrew, the root certificate's publisher, the service account controller, the garbage collector, the volume binder and protection and the StatefulSet controller's claims.
@@ -177,6 +177,10 @@ spec:
         apiVersions: ["*"]
         operations: [CREATE, UPDATE, DELETE]
         resources: [deployments, statefulsets]
+      - apiGroups: ["autoscaling"]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [horizontalpodautoscalers]
       - apiGroups: ["rbac.authorization.k8s.io"]
         apiVersions: ["*"]
         operations: [CREATE, UPDATE, DELETE]
