@@ -1071,7 +1071,7 @@ mod tests {
         );
     }
 
-    /// `Stopped::WithinSeconds`' bound, as the looks' units say it
+    /// The looks' bound of `Stopped::Within`, as their units say it
     /// (`TimeoutStopSec=5s`, atomos-modules' tests of the storage module).
     const STOPPED_WITHIN: u64 = 5;
 
