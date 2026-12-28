@@ -19,9 +19,10 @@ messages! {
         explanation: "atomos-printd is started by systemd for its socket, \
                       atomos-printd.socket, which it is handed as its standard \
                       input, with the state directory systemd makes for it, and \
-                      takes no argument but --version. It ended at once, for \
-                      the reason the entry says: it was given an argument, \
-                      systemd's socket was not there, systemd named no state \
+                      takes no word of its own (a refused one is said as \
+                      command-line-refused). It ended at once, for the reason \
+                      the entry says: systemd's socket was not there, systemd \
+                      named no state \
                       directory, or the directory of its jobs' documents could \
                       not be made there. No print job is taken until it starts.",
         remedy: "Where a person started it by hand, nothing: it is started by \
