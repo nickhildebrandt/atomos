@@ -94,7 +94,8 @@ J.
 chapters, the chapters to the full tables (Appendix C). Every chapter
 opens with its verdict (word and drawn shape), then its overview figure,
 then the details, then its sources. Every number on the first page is a
-link.
+link. A chapter that describes and judges nothing carries "Stated", and
+no chapter with a judgement may.
 
 ### 3.1 Front matter
 
@@ -548,7 +549,7 @@ rendered there.
 | --- | --- | --- |
 | Reproducible | The same model renders the same bytes twice, and on a second machine with other locales and time zone | Read the clock in the renderer → differs |
 | Self-reproducing | `atomos doc verify` re-renders every corpus document byte for byte | A stale model in the archive → differs |
-| Conformant | Every corpus page parses as HTML without error, meets atomos's structure rules, and opens in Chromium headless in light and dark with no policy violation and no request, readable with scripts off and as a lone copy (M14.34) | Drop a figure's caption → fails |
+| Conformant | Every corpus page parses as HTML without error, meets atomos's structure rules, and opens in Chromium headless in light and dark with no policy violation and no request, readable with scripts off and as a lone copy (M14.34); no WCAG criteria are checked (D-20261226-1638, decision 0314 amended 2026-12-28) | Drop a table's header row → fails |
 | Signed and anchored | `verify` passes; one flipped byte fails; a signer without the right at that position fails; a missing inclusion proof gives exit 3 (incomplete); an archive that cannot be read gives exit 1 | each named |
 | Verifiable without atomos | The OpenSSL 3.5 recipe verifies every release's archive | A wrong public key → fails |
 | Complete (M14.25) | Every built feature has its section; every register row, matrix cell and acknowledgement appears; every mapped identifier exists in its pinned catalogue | Remove a section → fails |
