@@ -339,10 +339,9 @@ mod tests {
         .expect("a root");
         let project = directory.path().join("atomos.project.yaml");
         let mut text = std::fs::read_to_string(&project).expect("the project");
-        text.push_str(&format!(
-            "\nauthorities:\n  - |\n    {}\n",
-            root.trim_end().replace('\n', "\n    ")
-        ));
+        text.push_str("\nauthorities:\n  - |\n    ");
+        text.push_str(&root.trim_end().replace('\n', "\n    "));
+        text.push('\n');
         std::fs::write(&project, text).expect("the project written");
         let read_again = || {
             let route = atomos_output::Output::new(false).route("Read gateway");
@@ -381,7 +380,7 @@ mod tests {
         // the build claimed.
         let (display, mut shown) = read_again();
         let (by_a_show, ()) = bound(&display, &mut shown, &binding, |_| Ok(())).expect("it binds");
-        assert!(shown.unanchored.is_empty());
+        assert_eq!(shown.unanchored, Vec::<String>::new());
         assert_eq!(
             shown.config.authorities[0].constrained.as_deref(),
             Some(pair.as_str())

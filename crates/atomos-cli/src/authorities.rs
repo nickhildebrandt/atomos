@@ -454,7 +454,7 @@ mod tests {
         let made = made(&mut config, second.path()).expect("made");
         let text = std::fs::read_to_string(&made[0]).expect("kept");
         config.authorities[0].constrained = None;
-        assert!(bound(&mut config, &places).expect("bound").is_empty());
+        assert_eq!(bound(&mut config, &places).expect("bound"), Vec::<String>::new());
         assert_eq!(
             config.authorities[0].constrained.as_deref(),
             Some(text.as_str())
