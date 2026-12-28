@@ -28,8 +28,10 @@ use atomos_wayland_protocols::commit_timing::server::wp_commit_timing_manager_v1
     self, WpCommitTimingManagerV1,
 };
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::compositor::{is_alive, with_inner};
 
@@ -88,6 +90,7 @@ impl<D> GlobalDispatch<WpCommitTimingManagerV1, (), D> for CommitTimingState
 where
     D: GlobalDispatch<WpCommitTimingManagerV1, ()>
         + Dispatch<WpCommitTimingManagerV1, ()>
+        + Make<WpCommitTimingManagerV1, ()>
         + 'static,
 {
     fn bind(
@@ -97,42 +100,62 @@ where
         resource: New<WpCommitTimingManagerV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
 impl<D> Dispatch<WpCommitTimingManagerV1, (), D> for CommitTimingState
 where
-    D: Dispatch<WpCommitTimingManagerV1, ()> + Dispatch<WpCommitTimerV1, TimerData> + 'static,
+    D: Dispatch<WpCommitTimingManagerV1, ()> + 'static,
 {
     fn request(
         _state: &mut D,
         _client: &Client,
-        manager: &WpCommitTimingManagerV1,
+        _manager: &WpCommitTimingManagerV1,
         request: wp_commit_timing_manager_v1::Request,
         _data: &(),
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        if let wp_commit_timing_manager_v1::Request::GetTimer { id, surface } = request {
-            let exists = with_inner(&surface, |inner| inner.queue.objects.timer).unwrap_or(false);
-            if exists {
-                manager.post_error(
-                    wp_commit_timing_manager_v1::Error::CommitTimerExists,
-                    "the surface has a commit timer already",
-                );
-                return;
-            }
-            data_init.init(
-                id,
-                TimerData {
-                    surface: surface.clone(),
-                },
-            );
-            with_inner(&surface, |inner| inner.queue.objects.timer = true);
+        match request {
+            // Destroy: the timers it made live on.
+            wp_commit_timing_manager_v1::Request::Destroy => {}
         }
-        // Destroy: the timers it made live on.
+    }
+}
+
+impl<D> Make<WpCommitTimingManagerV1, (), D> for CommitTimingState
+where
+    D: Dispatch<WpCommitTimerV1, TimerData> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        manager: &WpCommitTimingManagerV1,
+        making: wp_commit_timing_manager_v1::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let wp_commit_timing_manager_v1::Making::GetTimer { id, surface } = making;
+        let exists = with_inner(&surface, |inner| inner.queue.objects.timer).unwrap_or(false);
+        if exists {
+            return data_init.refuse_on(
+                id,
+                &manager.id(),
+                wp_commit_timing_manager_v1::Error::CommitTimerExists,
+                "the surface has a commit timer already",
+            );
+        }
+        let (_, taken) = data_init.init(
+            id,
+            TimerData {
+                surface: surface.clone(),
+            },
+        );
+        with_inner(&surface, |inner| inner.queue.objects.timer = true);
+        taken
     }
 }
 
@@ -199,9 +222,10 @@ where
 #[macro_export]
 macro_rules! delegate_commit_timing {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::commit_timing::server::wp_commit_timing_manager_v1::WpCommitTimingManagerV1: ()] => $crate::commit_timing::CommitTimingState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::commit_timing::server::wp_commit_timing_manager_v1::WpCommitTimingManagerV1: ()] => $crate::commit_timing::CommitTimingState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::commit_timing::server::wp_commit_timer_v1::WpCommitTimerV1: $crate::commit_timing::TimerData] => $crate::commit_timing::CommitTimingState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::commit_timing::server::wp_commit_timing_manager_v1::WpCommitTimingManagerV1: ()] => $crate::commit_timing::CommitTimingState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::commit_timing::server::wp_commit_timing_manager_v1::WpCommitTimingManagerV1: ()] => $crate::commit_timing::CommitTimingState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::commit_timing::server::wp_commit_timing_manager_v1::WpCommitTimingManagerV1: ()] => $crate::commit_timing::CommitTimingState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::commit_timing::server::wp_commit_timer_v1::WpCommitTimerV1: $crate::commit_timing::TimerData] => $crate::commit_timing::CommitTimingState);
     };
 }
 
