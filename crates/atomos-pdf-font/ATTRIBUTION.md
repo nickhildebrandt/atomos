@@ -496,6 +496,7 @@ What of its upstreams' `src/` the crate did not take, a unit each, and why
 - `hayro-cmap:src/bcmap/huffman.rs` -> `src/cmap/binary/huffman.rs`
 - `hayro-cmap:src/bcmap/reader.rs` -> `src/cmap/binary/reader.rs`
 - `hayro-cmap:src/bcmap/embedded.rs` -> `src/cmap/binary/predefined.rs` -- each predefined `CMap` read once a process
+- own -> `src/substitute/drawn.rs` -- the face of each script and letterform on the desktop image
 - own -> `src/substitute/mod.rs` -- a font a document does not embed drawn from the machine's faces
 - own -> `src/substitute/script.rs`
 - own -> `src/substitute/sfnt.rs`
