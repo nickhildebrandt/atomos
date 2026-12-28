@@ -1204,6 +1204,7 @@ dependencies = [
  "atomos-oscal",
  "atomos-paint",
  "atomos-password-policy",
+ "atomos-patterns",
  "atomos-pdf-font",
  "atomos-pdf-image",
  "atomos-pdf-lab",
@@ -2168,6 +2169,15 @@ dependencies = [
  "atomos-syscall-process",
  "thiserror",
  "unicode-normalization",
+]
+
+[[package]]
+name = "atomos-patterns"
+version = "0.1.0"
+dependencies = [
+ "regex-automata",
+ "regex-syntax",
+ "thiserror",
 ]
 
 [[package]]
