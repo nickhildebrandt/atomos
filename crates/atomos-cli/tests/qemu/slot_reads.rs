@@ -53,7 +53,7 @@ use crate::acceptance::building::{
 };
 use crate::acceptance::login::{BOUNDED_CONFIGURATION, SLEEPS};
 use crate::acceptance::vaulted::PASSPHRASE;
-use crate::acceptance::vm::{changed_in_its_project, looked_up_by_nobody};
+use crate::acceptance::vm::{changed_in_its_project, looked_up_as_recommended};
 
 /// What begins each line `read-cost` says: the daemon's
 /// `read_cost::MARK`, which this crate may not name.
@@ -203,7 +203,7 @@ impl Reference {
                 let file = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
                     format!("{fixture}\ndesktop:\n  users: [ada]\n{SLEEPS}{operator_test}")
                 });
-                looked_up_by_nobody(at);
+                looked_up_as_recommended(at);
                 file
             }
         };

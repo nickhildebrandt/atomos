@@ -16,10 +16,8 @@
 //! application would be told a place the machine is not. None of them
 //! reaches the service.
 //!
-//! The ranking is asked only where the project chose a service to look
-//! positions up with: where it chose none, nothing can ever measure where
-//! the machine is, and the service refuses a session at once
-//! ([`crate::service::Unwatched::NoSource`]).
+//! The settings always name a service to look positions up with: no
+//! project chooses that nobody is asked (decision 0274, D-20261222-2231).
 //!
 //! **A precise grant** (the application asked above a city):
 //! 1. a fix from the access points around, looked up and still held
