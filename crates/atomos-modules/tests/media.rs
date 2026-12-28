@@ -32,10 +32,15 @@ fn sound_unit_files(uid: u32) -> Vec<String> {
         .collect()
 }
 
-/// The user ID `ada` is planned with on a machine of `source`.
+/// The user ID `ada` has on a machine of `source`: her entry's own.
 fn ada(source: &str) -> u32 {
     let config = common::on("", source);
-    atomos_config::accounts::planned(&config.users)["ada"]
+    let ada = config
+        .users
+        .iter()
+        .find(|user| user.name.value == "ada")
+        .expect("ada is a person of the machine");
+    atomos_config::accounts::id(ada)
 }
 
 /// A person, and a desktop session for her.

@@ -347,7 +347,14 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
 
     let source = "hardware: [audio]\nusers:\n  - name: ada\n    service: false\n";
     let image = common::build(source, &Nothing);
-    let uid = atomos_config::accounts::planned(&common::on("", source).users)["ada"];
+    let config = common::on("", source);
+    let uid = atomos_config::accounts::id(
+        config
+            .users
+            .iter()
+            .find(|user| user.name.value == "ada")
+            .expect("ada is a person of the machine"),
+    );
     for (service, unit) in SOUND_UNITS
         .map(atomos_peer::unit::SessionService::word)
         .into_iter()
