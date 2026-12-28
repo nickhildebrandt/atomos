@@ -10,7 +10,8 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
@@ -30,11 +31,12 @@ use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::keys;
-use atomos_text_editor::messages::{self, translated};
+use atomos_text_editor::messages::{self, DELETE_DRAFT_FROM_LIST, REMOVE_FROM_LIST, translated};
 use atomos_text_editor::open_popover::OpenPopover;
 use atomos_text_editor::page::Page;
+use atomos_text_editor::recent::Recent;
+use atomos_text_editor::recent_row::RecentRow;
 use atomos_text_editor::save_changes;
-use atomos_text_editor::session::Session;
 use atomos_text_editor::settings::SCHEMA;
 use atomos_text_editor::statusbar::Statusbar;
 use atomos_text_editor::window::{ADMINISTRATOR_ICON, MODIFIED_ICON, Window};
@@ -43,8 +45,9 @@ use atomos_text_editor_model::session as model;
 
 use super::announcement::{Announcements, HeldHello};
 use super::{
-    activate, closed_all, descendants, drained, fresh_settings, half_read, named, opened, page,
-    registered, said, scratch, session, text_of, until, until_within, window, windows,
+    activate, closed_all, descendants, draft_at, draft_held, draft_string, drafts_of, drained,
+    fresh_settings, half_read, opened, page, registered, said, scratch, seeded, session, text_of,
+    until, until_within, window, windows,
 };
 
 /// The tests of this part.
@@ -98,6 +101,7 @@ pub(super) fn shell_tests() -> Vec<Test> {
     ]
     .into_iter()
     .chain(closing_tests())
+    .chain(drafts_tests())
     .chain([
         Test::new("a_destroyed_window_frees_its_pages_and_documents", freed),
         Test::new(
@@ -141,6 +145,21 @@ pub(super) fn shell_tests() -> Vec<Test> {
         ),
     ])
     .collect()
+}
+
+/// The tests of the program's place for drafts and of its drafts outliving
+/// it.
+fn drafts_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "the_program_without_a_place_for_drafts_says_so",
+            without_state_directory,
+        ),
+        Test::new(
+            "a_program_killed_restores_its_drafts_when_started_again",
+            killed,
+        ),
+    ]
 }
 
 /// The tests of the questions before modified pages close, and of where a
@@ -268,13 +287,17 @@ fn save_unchecking(heading: Message, title: &str) {
 
 /// The alert dialog of `heading` shown anywhere, once it is shown.
 fn alert_headed(heading: Message) -> adw::AlertDialog {
-    let heading = translated(heading);
+    alert_saying(&translated(heading))
+}
+
+/// The alert dialog shown whose heading is `heading`, once one is.
+fn alert_saying(heading: &str) -> adw::AlertDialog {
     let shown = || {
         gtk::Window::list_toplevels()
             .into_iter()
             .filter(WidgetExt::is_visible)
             .flat_map(|window| all::<adw::AlertDialog>(&window))
-            .find(|dialog| dialog.heading().as_deref() == Some(heading.as_str()))
+            .find(|dialog| dialog.heading().as_deref() == Some(heading))
     };
     until("an alert", || shown().is_some());
     shown().unwrap_or_else(|| panic!("no alert"))
@@ -1332,10 +1355,7 @@ fn unchecked_kept_while_save_fails() {
     );
     let document = unchecked.document();
     document.insert_at_cursor("more ");
-    let draft = document
-        .draft_file()
-        .path()
-        .unwrap_or_else(|| panic!("the draft has no path"));
+    let draft = draft_at(document.drafts().directory(), &document.draft_id());
     let writing = document.clone();
     glib::spawn_future_local(async move {
         writing
@@ -1580,7 +1600,7 @@ fn inhibited() {
     application
         .register(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let session = Session::new(&fresh_settings(), scratch.path());
+    let session = super::session_under(&fresh_settings(), scratch.path());
     session.set_application(&application);
     let own = application::Windows::new(&session, &crate::fixture("file-actions"));
     own.new_window();
@@ -1842,8 +1862,12 @@ fn handed() {
     closed_all();
 }
 
-/// `app.remove-recent` forgets a document of the history; `app.clear-history`
-/// asks, and a cancel keeps the history, a clear empties it.
+/// `app.remove-recent` forgets a document of the history, and deletes an
+/// entry that holds a draft only as the person agrees, asked first with
+/// what is lost, a cancel keeping the draft (D-20261224-1434-7);
+/// `app.clear-history` asks, and a cancel keeps the history, a clear
+/// empties it. A file's row says its button removes it from the list, a
+/// draft's that it deletes the draft, in its tooltip and as its name.
 fn forgotten_and_cleared() {
     let application = registered();
     let scratch = scratch();
@@ -1853,8 +1877,42 @@ fn forgotten_and_cleared() {
     until("the page closing", || window.pages().is_empty());
     let uri = file.uri().to_string();
     until("the closed file listed", || key_listed(&uri));
+    let row = RecentRow::default();
+    assert_eq!(removal_said(&row), REMOVE_FROM_LIST);
+    row.set_item(Some(&Recent::new(&file, None)));
+    assert_eq!(removal_said(&row), REMOVE_FROM_LIST);
     application.activate_action("remove-recent", Some(&uri.to_variant()));
     until("the file forgotten", || !key_listed(&uri));
+    let drafting = super::window();
+    let document = page(&drafting).document();
+    document.insert_at_cursor("notes");
+    let writing = document.clone();
+    completed("the draft", async move { writing.write_draft().await })
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let id = document.draft_id();
+    let drafts = drafts_of(&super::session_directory());
+    // Taken away without its question: the draft stays, listed once the
+    // window is gone.
+    drafting.destroy();
+    drop((drafting, document));
+    until("the draft listed", || key_listed(&id));
+    row.set_item(Some(&Recent::draft(&id, "notes")));
+    assert_eq!(removal_said(&row), DELETE_DRAFT_FROM_LIST);
+    let asked = messages::filled(messages::DELETE_DRAFT_ASKED, &["notes"]);
+    application.activate_action("remove-recent", Some(&id.to_variant()));
+    let dialog = alert_saying(&asked);
+    assert_eq!(dialog.body(), translated(messages::DRAFT_TEXT_LOST));
+    respond_with(&dialog, messages::CANCEL);
+    drained();
+    assert!(
+        key_listed(&id) && draft_held(&drafts, &id),
+        "a cancel deleted the draft"
+    );
+    application.activate_action("remove-recent", Some(&id.to_variant()));
+    respond_with(&alert_saying(&asked), messages::DELETE_DRAFT);
+    until("the draft deleted", || {
+        !key_listed(&id) && !draft_held(&drafts, &id)
+    });
     let (_, other) = opened(&window, scratch.path(), "history.txt", b"history\n");
     activate(&window, "win.close-current-page");
     let other = other.uri().to_string();
@@ -1871,6 +1929,24 @@ fn forgotten_and_cleared() {
     respond_with(&alert_headed(messages::CLEAR_HISTORY), messages::CLEAR_ALL);
     until("the history cleared", || !key_listed(&other));
     window.destroy();
+}
+
+/// What the remove button of `row` says, its tooltip, once it is named:
+/// [`REMOVE_FROM_LIST`] or [`DELETE_DRAFT_FROM_LIST`].
+fn removal_said(row: &RecentRow) -> Label {
+    let button = descendants(row.upcast_ref())
+        .into_iter()
+        .find_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .unwrap_or_else(|| panic!("the row has no button"));
+    assert!(
+        gtk::test_accessible_has_property(&button, gtk::AccessibleProperty::Label),
+        "the remove button has no name"
+    );
+    let tooltip = button.tooltip_text().unwrap_or_default();
+    [REMOVE_FROM_LIST, DELETE_DRAFT_FROM_LIST]
+        .into_iter()
+        .find(|label| translated(label.message()) == tooltip)
+        .unwrap_or_else(|| panic!("the remove button says {tooltip:?}"))
 }
 
 /// A directory the C library cannot take leaves the messages as written.
@@ -1991,6 +2067,49 @@ fn without_schema() {
     );
 }
 
+/// Verifies: R22.13; D-20261224-1434-7; the coordinator's ruling of
+/// 2026-12-28, one rule for an app with no state directory. Technique:
+/// fault injection -- a person with no state directory: a home and an
+/// `XDG_STATE_HOME` that are no absolute paths, and a page whose store has
+/// no place. Oracle: specification -- `--version` and `--help` answer as
+/// ever, needing none; the page says over its text that its unsaved
+/// changes are not kept, and why, in the store's words.
+fn without_state_directory() {
+    for (asked, said_first) in [
+        ("--version", "atomos-text-editor "),
+        ("--help", "--standalone"),
+    ] {
+        let output = Run::new(PROGRAM)
+            .args(["--standalone", asked])
+            .env("HOME", "relative")
+            .env("XDG_STATE_HOME", "relative")
+            .output()
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        assert_eq!(output.status.code(), Some(0), "{asked}: {output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains(said_first),
+            "{asked}: {output:?}"
+        );
+    }
+    let window = window();
+    let document = Document::new(atomos_drafts::Store::nowhere().directory());
+    let page = Page::new(&document, &session().settings());
+    window.add_page(&page, false);
+    document.insert_at_cursor("unkept");
+    let writing = document.clone();
+    let failed = completed("the draft", async move { writing.write_draft().await })
+        .map(|()| "written")
+        .expect_err("a draft of no place was written");
+    let why = said(&atomos_drafts::Error::Unplaced);
+    assert!(failed.message().contains(&why), "{}", said(&failed));
+    let unkept = messages::filled(messages::DRAFT_UNKEPT, &[&document.title(), &said(&failed)]);
+    until("the banner that says why", || {
+        super::revealed_banners(&page).contains(&unkept)
+    });
+    document.set_modified(false);
+    window.destroy();
+}
+
 /// The test's own connection to the bus.
 fn bus() -> gio::DBusConnection {
     gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
@@ -2088,14 +2207,15 @@ fn shows_a_window(name: &str) -> bool {
     )
 }
 
-/// A launch of the program from `directory`, its data under `home`, its
-/// standard error into `error`.
+/// A launch of the program from `directory`, its data and its state --
+/// its drafts -- under `home`, its standard error into `error`.
 fn launch(directory: &Path, home: &Path, error: &Path, arguments: &[&str]) -> Command {
     let mut command = atomos_testkit::run::command(PROGRAM);
     command
         .args(arguments)
         .current_dir(directory)
         .env("XDG_DATA_HOME", home)
+        .env("XDG_STATE_HOME", home)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(std::fs::File::create(error).unwrap_or_else(|error| panic!("{}", said(&error))));
@@ -2289,10 +2409,12 @@ fn served() {
     let kept = read(&state);
     assert!(kept.contains(&uri("first.txt")), "{kept}");
     assert!(kept.contains(&uri("second.txt")), "{kept}");
-    let drafts = std::fs::read_dir(home.join(SCHEMA.word()).join(model::DRAFTS_DIRECTORY))
+    let store = home.join("atomos/text-editor/drafts");
+    let drafts = atomos_drafts::Store::in_directory(store.clone())
+        .listed()
         .unwrap_or_else(|error| panic!("{}", said(&error)))
-        .filter_map(Result::ok)
-        .map(|entry| read(&entry.path()))
+        .iter()
+        .filter_map(|listed| draft_string(&store, listed.draft.word()))
         .collect::<Vec<_>>();
     assert!(
         drafts.iter().any(|draft| draft.starts_with("piped text")),
@@ -2301,6 +2423,140 @@ fn served() {
     for name in ["primary", "second", "third"] {
         quiet(name, &read(&errors(name)));
     }
+}
+
+/// Verifies: R22.13; D-20261224-1434-7. Technique: state transition -- a
+/// program killed by SIGKILL once its page's draft is written and its
+/// session names it, then started again. Oracle: specification -- the
+/// draft reads whole after the kill, and the program started again
+/// restores its page: the session it writes as it quits names the draft,
+/// which still holds the text.
+fn killed() {
+    let scratch = scratch();
+    let home = scratch.path().join("data");
+    std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let store = home.join("atomos/text-editor/drafts");
+    let state = home.join(SCHEMA.word()).join(model::FILE_NAME);
+    let name = drafted_and_killed(scratch.path(), &home);
+    assert!(
+        draft_string(&store, &name).is_some_and(|text| text.starts_with("killed text")),
+        "the draft did not read whole after the kill"
+    );
+    // The session the program started again writes is a file of its own:
+    // a replacement is never written in place.
+    let killed_session = std::fs::metadata(&state)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .ino();
+    let session_watched = watched(&state);
+    let owned = Rc::new(std::cell::Cell::new(false));
+    let _subscription = bus().subscribe_to_signal(
+        Some("org.freedesktop.DBus"),
+        Some("org.freedesktop.DBus"),
+        Some("NameOwnerChanged"),
+        None,
+        Some(SCHEMA.word()),
+        gio::DBusSignalFlags::NONE,
+        {
+            let owned = owned.clone();
+            move |_| owned.set(true)
+        },
+    );
+    let errors = scratch.path().join("again.errors");
+    let again = Launched::start(&mut launch(scratch.path(), &home, &errors, &[]), &errors);
+    until_within(
+        "the program started again owning its name",
+        Timeout::Start,
+        || {
+            again.running();
+            owned.get()
+        },
+    );
+    until_within("the restored session written", Timeout::Start, || {
+        again.running();
+        std::fs::metadata(&state).is_ok_and(|found| found.ino() != killed_session)
+            && session_page_s_draft(&state).as_deref() == Some(name.as_str())
+    });
+    drop(session_watched);
+    activate_remotely(SCHEMA.word(), "quit");
+    assert_eq!(again.ended("the program started again"), Some(0));
+    let kept =
+        model::read(read(&state).as_bytes()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(kept.shutdown, "the session was not written as ended");
+    assert!(
+        kept.windows
+            .iter()
+            .flat_map(|window| &window.pages)
+            .any(|page| page.draft.as_str() == name),
+        "the killed program's page was not restored"
+    );
+    assert!(
+        draft_string(&store, &name).is_some_and(|text| text.starts_with("killed text")),
+        "the restored draft lost its text"
+    );
+    quiet("started again", &read(&errors));
+}
+
+/// The program launched from `directory`, its data and state under `home`,
+/// a page of piped text, killed by SIGKILL once that page's draft is
+/// written and its session names it; the draft's name.
+fn drafted_and_killed(directory: &Path, home: &Path) -> String {
+    let store = home.join("atomos/text-editor/drafts");
+    let state = home.join(SCHEMA.word()).join(model::FILE_NAME);
+    let errors = directory.join("killed.errors");
+    let first = Launched::start(
+        launch(directory, home, &errors, &["-"]).stdin(Stdio::piped()),
+        &errors,
+    );
+    let input = first.child.borrow_mut().stdin.take();
+    if let Some(mut input) = input {
+        std::io::Write::write_all(&mut input, b"killed text\n")
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    // The test is woken by the files it waits for: the session's, then the
+    // draft's index.
+    let session_watched = watched(&state);
+    until_within("the session naming the piped page", Timeout::Start, || {
+        first.running();
+        session_page_s_draft(&state).is_some()
+    });
+    let name = session_page_s_draft(&state).unwrap_or_else(|| panic!("no page in the session"));
+    let index_watched = watched(&store.join(&name).join("index"));
+    until_within("the piped text drafted", Timeout::Start, || {
+        first.running();
+        draft_string(&store, &name).is_some_and(|text| text.starts_with("killed text"))
+    });
+    drop((session_watched, index_watched));
+    first
+        .child
+        .borrow_mut()
+        .kill()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let status = first
+        .child
+        .borrow_mut()
+        .wait()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(status.signal(), Some(9), "{status:?}");
+    name
+}
+
+/// A watch on the file at `path`, there or not yet, whose changes wake the
+/// main context a test waits on.
+fn watched(path: &Path) -> gio::FileMonitor {
+    gio::File::for_path(path)
+        .monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// The draft of the first page the session file at `state` names.
+fn session_page_s_draft(state: &Path) -> Option<String> {
+    model::read(read(state).as_bytes()).ok().and_then(|kept| {
+        kept.windows
+            .iter()
+            .flat_map(|window| &window.pages)
+            .map(|page| page.draft.as_str().to_owned())
+            .next()
+    })
 }
 
 /// Verifies: R22.63. Technique: partition. Oracle: observation, the
@@ -2328,7 +2584,9 @@ fn started_by_the_bus() {
         std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
         let served =
             activation::started_by_the_bus(Path::new(PROGRAM), SCHEMA.word(), request, |command| {
-                command.env("XDG_DATA_HOME", &home);
+                command
+                    .env("XDG_DATA_HOME", &home)
+                    .env("XDG_STATE_HOME", &home);
             });
         assert_eq!(served.windows, ["1"], "{request:?}: {}", served.errors);
         assert_eq!(served.exit, Some(0), "{request:?}: {}", served.errors);
@@ -2355,7 +2613,9 @@ fn started_by_the_bus() {
     std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
     let unasked =
         activation::started_by_the_bus_unasked(Path::new(PROGRAM), SCHEMA.word(), |command| {
-            command.env("XDG_DATA_HOME", &home);
+            command
+                .env("XDG_DATA_HOME", &home)
+                .env("XDG_STATE_HOME", &home);
         });
     assert_eq!(unasked.exit, Some(0), "asked nothing: {}", unasked.errors);
     quiet("started by the bus, asked nothing", &unasked.errors);
@@ -2582,9 +2842,8 @@ fn reservation_replaced() {
 /// A page of a document restored from a draft of `text`, of `file` where
 /// given: added to `window`, read, and shown with its info bar revealed.
 fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::File>) -> Page {
-    std::fs::create_dir_all(drafts).unwrap_or_else(|error| panic!("{}", said(&error)));
     let id = glib::uuid_string_random().to_string();
-    std::fs::write(drafts.join(&id), text).unwrap_or_else(|error| panic!("{}", said(&error)));
+    seeded(drafts, &id, text.as_bytes());
     let document = Document::restored(drafts, &id, file);
     let page = Page::new(&document, &session().settings());
     window.add_page(&page, false);
@@ -2607,15 +2866,26 @@ fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::
     page
 }
 
-/// The info bar of a restored draft, and that of a file's restored
-/// changes, name every control they show: the button that closes each is
+/// Verifies: R22.13; clarity round 2, item 2 (one word for kept work, and
+/// its time). Technique: scenario -- a restored draft, and a file's
+/// restored changes. Oracle: specification -- each bar is headed "Draft
+/// Restored" and names when its draft was last changed, the draft's index's
+/// modification time in the person's zone as the locale writes it (`%c`);
+/// each names every control it shows: the button that closes each is
 /// named, not merely given a tooltip, which names nothing.
 fn info_bar_named() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");
     let window = window();
     let draft = restored_page(&window, &drafts, "kept words\n", None);
-    named(&draft, "restored-draft");
+    let at = last_changed(&drafts, &draft);
+    let said_at = messages::filled(messages::RESTORED_DRAFT_CHANGED, &[&at]);
+    assert!(texts(&draft).contains(&said_at), "{:?}", texts(&draft));
+    // The time masked: the golden holds in every zone the gate runs in.
+    let tree = accessibility::tree(&draft).replace(&at, "<last change>");
+    accessibility::compare(&tree, &super::golden("restored-draft", "tree.txt"))
+        .unwrap_or_else(|error| panic!("restored-draft: {}", said(&error)));
+    assert_eq!(accessibility::unnamed(&draft), Vec::<String>::new());
     let path = scratch.path().join("kept.txt");
     std::fs::write(&path, "on disk\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let changes = restored_page(
@@ -2624,11 +2894,39 @@ fn info_bar_named() {
         "draft text\n",
         Some(&gio::File::for_path(&path)),
     );
+    let said_from = messages::filled(
+        messages::RESTORED_CHANGES_FROM,
+        &[&last_changed(&drafts, &changes)],
+    );
+    assert!(
+        texts(&changes).contains(&said_from),
+        "{:?}",
+        texts(&changes)
+    );
     assert_eq!(accessibility::unnamed(&changes), Vec::<String>::new());
     for page in [draft, changes] {
         page.document().set_modified(false);
     }
     window.destroy();
+}
+
+/// When the draft of `page`'s document in `drafts` was last changed, in
+/// the person's zone as the locale writes a date and a time: its index's
+/// modification time, read from the file system.
+fn last_changed(drafts: &Path, page: &Page) -> String {
+    let index = drafts
+        .join(page.document().draft_id())
+        .join(atomos_drafts::INDEX);
+    let seconds = std::fs::metadata(&index)
+        .and_then(|found| found.modified())
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .as_secs();
+    glib::DateTime::from_unix_local(i64::try_from(seconds).unwrap_or(i64::MAX))
+        .and_then(|at| at.format("%c"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .to_string()
 }
 
 /// The text a tab's tooltip shows for `page`, its markup read as GTK

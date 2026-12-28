@@ -1925,6 +1925,7 @@ can test.
 | `atomos-oscal` | NIST's Open Security Controls Assessment Language (OSCAL) 1.x, the one reader of its documents: a catalogue's metadata and every control of it, its groups' and its enhancements' among them, with each control's identifier, class, title and properties (decision 0088, roadmap M14.30) |
 | `atomos-compliance` | The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest -- mapped once to the decisions and claims that carry it, the gap and the row that closes it, or what the operator answers |
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
+| `atomos-drafts` | The one store of unsaved work for every app of the atomos Desktop, without a toolkit: each draft a directory of parts written once and never replaced, named by an index that is replaced last, each file on the disk before it is named, kept until its app ends it, and read whole by the app or by another program of the person's |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -3409,6 +3410,17 @@ inherited from the workspace, each by the crate it is:
   the file. A leaf, so that a service, the command line, a model without a
   screen and a GTK program find a person's places by the same rules, and
   none writes them a second time.
+- `atomos-drafts` depends on `atomos-cbor`, the encoding of its index
+  (decision 0322), on `atomos-directories`, the person's state directory
+  it lies in, on `atomos-removal`, which takes a draft away whole (§5d rule
+  41), and on `atomos-syscall` and `atomos-syscall-process`, which open a
+  draft's files without waiting, write each file of a version by the one
+  replacement (§5d rule 52) and hold the store's and the drafts' locks
+  (§5d rule 42);
+  on no toolkit, so that every app of the desktop, a model without a
+  screen and another program of the person's -- the operations service
+  exporting what a draft holds -- read and write drafts by the same rules
+  (D-20261224-1434-7).
 - `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
   for it, on `atomos-graph`, the one engine its closures are made by
   (decision 0159), on `atomos-cryptography`, whose one framed SHA-256 an

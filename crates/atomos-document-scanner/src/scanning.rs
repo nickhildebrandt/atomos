@@ -24,7 +24,7 @@ use atomos_document_scanner_model::scanner::{Capabilities, Request, Scanner};
 use atomos_scanner_interface::service::{self, Scan, Scanned, Service, Stopper};
 use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
 
-use crate::drafting::{self, Drafted, Drafts};
+use crate::drafting::{self, Drafts};
 use crate::jpeg::Pixbuf;
 use crate::page_item::PREVIEW_PIXELS;
 
@@ -63,11 +63,11 @@ impl Scanning {
         }
     }
 
-    /// The same, the document kept in a draft in `directory`.
+    /// The same, the document kept in a draft in `store`.
     #[must_use]
-    pub fn drafting_in(self, directory: PathBuf) -> Self {
+    pub fn drafting_in(self, store: atomos_drafts::Store) -> Self {
         Self {
-            drafts: Some(Drafts::in_directory(directory)),
+            drafts: Some(Drafts::in_store(store)),
             ..self
         }
     }
@@ -79,7 +79,7 @@ impl Scanning {
     }
 
     /// The draft's pages read back; none where there is no draft.
-    pub async fn restored(&self) -> Option<Result<Vec<Drafted>, drafting::Error>> {
+    pub async fn restored(&self) -> Option<Result<Vec<Page>, drafting::Error>> {
         self.drafts.as_ref()?.restored().await
     }
 

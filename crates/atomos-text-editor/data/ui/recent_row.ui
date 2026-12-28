@@ -120,7 +120,8 @@
             <property name="valign">center</property>
             <property name="halign">end</property>
             <property name="icon-name">window-close-symbolic</property>
-            <property name="tooltip-text" translatable="yes">Remove</property>
+            <!-- Its tooltip and its name say what it does to the row's
+                 document: set in code (RecentRow::name_removal). -->
             <property name="action-name">app.remove-recent</property>
             <!-- The action takes a string: a row of no item names none,
                  where a target left unset is refused by GTK with a
@@ -133,9 +134,6 @@
                 </lookup>
               </closure>
             </binding>
-            <accessibility>
-              <property name="label" translatable="yes">Remove</property>
-            </accessibility>
             <style>
               <class name="circular"/>
               <class name="flat"/>

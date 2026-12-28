@@ -441,18 +441,41 @@ impl Windows {
         });
     }
 
+    /// The last window closing, where the session is kept: what writes
+    /// the session before it goes ([`Session::closing_last`]); none where
+    /// `window` is not the last, or the session is not kept.
+    #[must_use = "the closing writes nothing until it is awaited"]
+    pub fn closing_last(
+        &self,
+        window: &Window,
+    ) -> Option<impl std::future::Future<Output = Result<(), Unkept>> + use<>> {
+        let state = self
+            .0
+            .windows
+            .borrow()
+            .iter()
+            .find(|(known, _)| known.upgrade().as_ref() == Some(window))
+            .map(|(_, state)| state.clone())?;
+        self.0.session.closing_last(&state)
+    }
+
     /// Says in an alert over the current window what a quit could not
     /// keep; without a window, the journal has said it alone.
     fn say_unkept(&self, unkept: &Unkept) {
-        let Some(window) = self.current() else {
-            return;
-        };
+        if let Some(window) = self.current() {
+            self.say_unkept_over(&window, unkept);
+        }
+    }
+
+    /// Says in an alert over `window` what a quit, or its closing, could
+    /// not keep.
+    pub fn say_unkept_over(&self, window: &Window, unkept: &Unkept) {
         let dialog = adw::AlertDialog::new(
             Some(&translated(messages::SESSION_UNSAVED)),
             Some(&unkept.told()),
         );
         label::add_responses(&dialog, &[("close", messages::CLOSE)], translated);
-        dialog.present(Some(&window));
+        dialog.present(Some(window));
     }
 }
 

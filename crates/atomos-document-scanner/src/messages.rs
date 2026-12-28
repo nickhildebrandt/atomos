@@ -112,6 +112,10 @@ pub const REVERSE: Label = Label::new("Reverse");
 /// the port, SC-11).
 pub const LOSSY_ONLY: Message =
     Message::new("This scanner sends compressed pages only: fine detail may be lost");
+/// The banner of a document kept in no draft, its store of no place, `%s`
+/// why (new in the port: the store's one rule for every app).
+pub const PAGES_UNKEPT: Message =
+    Message::new("Scanned pages are not kept until they are saved: %s");
 /// The key confirmation's heading (new in the port, decision 0224).
 pub const CONFIRM_HEADING: Message = Message::new("Confirm the Scanner");
 /// Its body: `%1$s` the scanner's name, `%2$s` the certificate's
@@ -220,6 +224,7 @@ pub fn all() -> Vec<Message> {
         FLIP_EVEN.message(),
         REVERSE.message(),
         LOSSY_ONLY,
+        PAGES_UNKEPT,
         CONFIRM_HEADING,
         CONFIRM_BODY,
         CONFIRM.message(),
@@ -275,6 +280,9 @@ pub fn note(message: Message) -> Option<&'static str> {
             "Preferences dialog: Label for resolution value in resolution list (dpi = dots per inch)",
         ),
         REPLACE_HEADING => Some("Translators: %s is the name of the file that would be replaced."),
+        PAGES_UNKEPT => Some(
+            "Translators: %s is why the scanned pages cannot be kept, such as that there is no state directory to keep drafts in.",
+        ),
         CONFIRM_BODY => Some(
             "Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.",
         ),

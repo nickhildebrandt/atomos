@@ -91,23 +91,14 @@ msgstr "Il file al è stât modificât di un altri program."
 msgid "_Discard Changes and Reload"
 msgstr "_Scarte lis modifichis e torne cjame"
 
-msgid "Document Restored"
-msgstr "Document ripristinât"
-
-msgid "Unsaved document has been restored."
-msgstr "Il document no salvât al è stât ripristinât."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "S_alve Come"
 
 msgid "Close"
 msgstr ""
-
-msgid "Draft Changes Restored"
-msgstr "Modifichis dal stampon ripristinadis"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Lis modifichis al document no salvadis a son stadis ripristinadis."
 
 msgid "_Discard"
 msgstr "_Scarte"
@@ -198,8 +189,8 @@ msgstr ""
 msgid "_Restore Session"
 msgstr "_Ripristine session"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Torne ae session precedente cuant che al ven inviât l'editôr di test"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Nete la cronologjie"
@@ -239,9 +230,6 @@ msgstr "Caratars (cence spazis)"
 
 msgid "All Characters"
 msgstr "Ducj i caratars"
-
-msgid "Remove"
-msgstr "Gjave"
 
 msgid "Replace"
 msgstr "Sostituìs"
@@ -508,6 +496,10 @@ msgstr "Cirche un an indaûr"
 msgid "An hour ago"
 msgstr "Une ore indaûr"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Netâ la cronologjie dai files?"
 
@@ -516,6 +508,13 @@ msgstr ""
 
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
+msgstr ""
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -551,8 +550,15 @@ msgstr ""
 msgid "Highlighting is off for this large document"
 msgstr ""
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Propite cumò"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -568,6 +574,9 @@ msgid "New Document"
 msgstr "Gnûf document"
 
 msgid "Next Page"
+msgstr ""
+
+msgid "Not saved yet"
 msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
@@ -598,6 +607,12 @@ msgid "Print Preview"
 msgstr ""
 
 msgid "Print settings not kept"
+msgstr ""
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
 msgstr ""
 
 msgid "Reset Zoom"
@@ -655,9 +670,6 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "A son documents no salvâts"
 
-msgid "This action cannot be undone"
-msgstr "Nol è pussibil tornâ indaûr di cheste azion"
-
 msgid "Today"
 msgstr ""
 
@@ -696,6 +708,9 @@ msgstr "_Anule"
 
 msgid "_Clear All"
 msgstr "_Nete dut"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "Scarte _dut"

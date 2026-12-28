@@ -2,8 +2,10 @@
 
 //! A row of the open popover: a recent document's title and directory, how
 //! long ago it was used, a dot where it has unsaved changes, and a button
-//! that forgets it (GNOME Text Editor 51.0's `EditorSidebarRow`,
-//! `src/editor-sidebar-row.c`).
+//! that forgets it -- "Remove From List" -- or, for a draft without a file,
+//! deletes the draft once the person agrees -- "Delete Draft" (GNOME Text
+//! Editor 51.0's `EditorSidebarRow`, `src/editor-sidebar-row.c`, whose
+//! button said "Remove" for both and deleted a draft unasked).
 //!
 //! What the row shows is bound to its [`Recent`] in the template; the
 //! remove button names `app.remove-recent` with the item's key as its
@@ -19,6 +21,7 @@ use atomos_text_editor_model::search;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
+use crate::messages::{self, translated};
 use crate::recent::Recent;
 
 glib::wrapper! {
@@ -82,6 +85,31 @@ impl RecentRow {
         });
         imp.title.set_attributes(title.as_ref());
         imp.subtitle.set_attributes(directory.as_ref());
+    }
+
+    /// Gives the remove button its tooltip and its name, the same words:
+    /// "Delete Draft" where the row's document is a draft without a file,
+    /// whose removal deletes its text; "Remove From List" for a file, and
+    /// for a row of no document.
+    //
+    // A mirror function (R4.5): an accessible name is no property a
+    // binding sets.
+    fn name_removal(&self) {
+        let imp = self.imp();
+        let draft = imp
+            .item
+            .borrow()
+            .as_ref()
+            .is_some_and(|item| item.file().is_none());
+        let label = if draft {
+            messages::DELETE_DRAFT_FROM_LIST
+        } else {
+            messages::REMOVE_FROM_LIST
+        };
+        let words = translated(label.message());
+        imp.remove.set_tooltip_text(Some(&words));
+        imp.remove
+            .update_property(&[gtk::accessible::Property::Label(&words)]);
     }
 
     /// The child of the row's mark that shows whether the document has

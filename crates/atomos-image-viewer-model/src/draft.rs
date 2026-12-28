@@ -27,6 +27,11 @@
 //! after `style-` (the notation of [`crate::style`]), so that a draft
 //! renders the same pixels whatever becomes of the style it was made with.
 //!
+//! No code keeps it yet: the Image Viewer has no window, and so writes no
+//! draft. Its window, once built, is to keep it as a part of its draft in
+//! the one store of unsaved work of every app (`atomos-drafts`,
+//! D-20261224-1434-7); until then the move waits in roadmap row M22.384.
+//!
 //! The file is the person's to read and anyone's to write, so [`read`]
 //! bounds it: [`crate::notation::LONGEST`] bytes, UTF-8, each word once
 //! but `red-eye`, every value in its range, and the whole edit checked.

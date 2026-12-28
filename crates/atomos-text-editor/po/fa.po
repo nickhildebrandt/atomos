@@ -91,23 +91,14 @@ msgstr "پرونده به دست برنامه‌ای دیگر تغییر کرد�
 msgid "_Discard Changes and Reload"
 msgstr "_دور انداختن تغییرات و بازآوری"
 
-msgid "Document Restored"
-msgstr "سند بازیابی شد"
-
-msgid "Unsaved document has been restored."
-msgstr "سند ذخیره نشده بازیابی شد."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "ذخیره به _شکل"
 
 msgid "Close"
 msgstr ""
-
-msgid "Draft Changes Restored"
-msgstr "تغییرات پیش‌نویس بازیابی شد"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "تغییرات ذخیره نشده روی سند بازیابی شد."
 
 msgid "_Discard"
 msgstr "_دور انداختن"
@@ -198,8 +189,8 @@ msgstr ""
 msgid "_Restore Session"
 msgstr "_بازگردانی نشست"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "بازگشت به نشست پیشینتان هنگام آغاز ویرایشگر متن"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_پاک‌سازی تاریخچه"
@@ -239,9 +230,6 @@ msgstr "نویسه، بدون فاصله"
 
 msgid "All Characters"
 msgstr "کل نویسه‌ها"
-
-msgid "Remove"
-msgstr "برداشتن"
 
 msgid "Replace"
 msgstr "جایگزینی"
@@ -508,6 +496,10 @@ msgstr "حدود یک سال پیش"
 msgid "An hour ago"
 msgstr "ساعتی پیش"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "پاک‌سازی تاریخچهٔ پرونده؟"
 
@@ -516,6 +508,13 @@ msgstr ""
 
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
+msgstr ""
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -551,8 +550,15 @@ msgstr ""
 msgid "Highlighting is off for this large document"
 msgstr ""
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "هم‌اکنون"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -568,6 +574,9 @@ msgid "New Document"
 msgstr "سند جدید"
 
 msgid "Next Page"
+msgstr ""
+
+msgid "Not saved yet"
 msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
@@ -598,6 +607,12 @@ msgid "Print Preview"
 msgstr ""
 
 msgid "Print settings not kept"
+msgstr ""
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
 msgstr ""
 
 msgid "Reset Zoom"
@@ -655,9 +670,6 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "سندهای ذخیره نشده‌ای وجود دارند"
 
-msgid "This action cannot be undone"
-msgstr "این کنش بازگشت‌پذیر نیست"
-
 msgid "Today"
 msgstr ""
 
@@ -696,6 +708,9 @@ msgstr "_لغو"
 
 msgid "_Clear All"
 msgstr "_‌پاک کردن همه"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "_دور انداختن همه"

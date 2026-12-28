@@ -60,6 +60,9 @@ pub struct Document {
     /// Whether the text came from a draft rather than the file.
     #[property(get, explicit_notify)]
     pub(super) was_restored: Cell<bool>,
+    /// When the draft the text was last read from was last changed: what
+    /// the restored bar names.
+    pub(super) draft_changed: Cell<Option<std::time::SystemTime>>,
     /// Whether the file was changed by another program since it was read.
     #[property(get, explicit_notify)]
     pub(super) externally_modified: Cell<bool>,
@@ -101,6 +104,10 @@ pub struct Document {
     /// after a discard deletes what it wrote, rather than bring the draft
     /// back.
     pub(super) discards: Cell<u64>,
+    /// What the last discard's draft was superseded by, `None` where the
+    /// person agreed to lose it: a write that ends after the discard ends
+    /// what it wrote the same way.
+    pub(super) discarded_for: RefCell<Option<atomos_drafts::Newer>>,
     /// Why the last write of the draft failed, until one succeeds or the
     /// draft is discarded: the page says it.
     #[property(name = "draft-failed", get = |imp: &Self| imp.draft_failure.borrow().is_some(), type = bool)]
@@ -138,6 +145,7 @@ impl Default for Document {
             needs_draft: Cell::new(false),
             reads: Cell::new(0),
             was_restored: Cell::new(false),
+            draft_changed: Cell::new(None),
             externally_modified: Cell::new(false),
             remnant: Cell::new(false),
             failure: RefCell::new(None),
@@ -153,6 +161,7 @@ impl Default for Document {
             drafting: Cell::new(false),
             draft_again: Cell::new(false),
             discards: Cell::new(0),
+            discarded_for: RefCell::new(None),
             draft_failure: RefCell::new(None),
             user_action: Cell::new(false),
             drafts: RefCell::new(std::path::PathBuf::new()),

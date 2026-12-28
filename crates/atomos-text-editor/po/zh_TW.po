@@ -91,23 +91,14 @@ msgstr "檔案已被其他程式更動過。"
 msgid "_Discard Changes and Reload"
 msgstr "捨棄更動並重新載入(_D)"
 
-msgid "Document Restored"
-msgstr "已還原文件"
-
-msgid "Unsaved document has been restored."
-msgstr "已還原尚未儲存的文件。"
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "另存為(_A)"
 
 msgid "Close"
 msgstr ""
-
-msgid "Draft Changes Restored"
-msgstr "已還原更動的草稿"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "已還原更動過但尚未儲存的文件。"
 
 msgid "_Discard"
 msgstr "捨棄(_D)"
@@ -198,8 +189,8 @@ msgstr ""
 msgid "_Restore Session"
 msgstr "還原作業階段(_R)"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "《文字編輯器》啟動時還原上個作業階段"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "清除紀錄(_C)"
@@ -239,9 +230,6 @@ msgstr "字元數（不含空格）"
 
 msgid "All Characters"
 msgstr "字元數（包含空格）"
-
-msgid "Remove"
-msgstr "移除"
 
 msgid "Replace"
 msgstr "取代為"
@@ -506,6 +494,10 @@ msgstr "約 1 年前"
 msgid "An hour ago"
 msgstr "1 小時前"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "清除檔案歷史紀錄？"
 
@@ -514,6 +506,13 @@ msgstr ""
 
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
+msgstr ""
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -549,8 +548,15 @@ msgstr ""
 msgid "Highlighting is off for this large document"
 msgstr ""
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "剛剛"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -566,6 +572,9 @@ msgid "New Document"
 msgstr "新文件"
 
 msgid "Next Page"
+msgstr ""
+
+msgid "Not saved yet"
 msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
@@ -596,6 +605,12 @@ msgid "Print Preview"
 msgstr ""
 
 msgid "Print settings not kept"
+msgstr ""
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
 msgstr ""
 
 msgid "Reset Zoom"
@@ -653,9 +668,6 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "仍有文件尚未儲存"
 
-msgid "This action cannot be undone"
-msgstr "此動作無法取消"
-
 msgid "Today"
 msgstr ""
 
@@ -694,6 +706,9 @@ msgstr "取消(_C)"
 
 msgid "_Clear All"
 msgstr "全部清除(_C)"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "捨棄全部(_D)"

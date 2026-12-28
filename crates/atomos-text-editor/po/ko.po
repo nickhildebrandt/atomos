@@ -91,23 +91,14 @@ msgstr "다른 프로그램에서 파일의 내용을 바꾸었습니다."
 msgid "_Discard Changes and Reload"
 msgstr "바뀐 내용을 버리고 다시 불러오기(_D)"
 
-msgid "Document Restored"
-msgstr "문서 복원함"
-
-msgid "Unsaved document has been restored."
-msgstr "저장하지 않은 문서를 복원했습니다."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "다른 이름으로 저장(_A)"
 
 msgid "Close"
 msgstr ""
-
-msgid "Draft Changes Restored"
-msgstr "바뀐 초안 복원함"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "저장하지 않은 문서의 바뀐 내용을 복원했습니다."
 
 msgid "_Discard"
 msgstr "버리기(_D)"
@@ -198,8 +189,8 @@ msgstr ""
 msgid "_Restore Session"
 msgstr "세션 복원(_R)"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "텍스트 편집기를 시작할 때 이전 세션으로 돌아갑니다"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "기록 지우기(_C)"
@@ -239,9 +230,6 @@ msgstr "문자, 공백제외"
 
 msgid "All Characters"
 msgstr "모든 문자"
-
-msgid "Remove"
-msgstr "제거"
 
 msgid "Replace"
 msgstr "바꾸기"
@@ -505,6 +493,10 @@ msgstr "1년 전"
 msgid "An hour ago"
 msgstr "1시간 전"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "파일 기록을 지우겠습니까?"
 
@@ -513,6 +505,13 @@ msgstr ""
 
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
+msgstr ""
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -548,8 +547,15 @@ msgstr ""
 msgid "Highlighting is off for this large document"
 msgstr ""
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "지금"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -565,6 +571,9 @@ msgid "New Document"
 msgstr "새 문서"
 
 msgid "Next Page"
+msgstr ""
+
+msgid "Not saved yet"
 msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
@@ -595,6 +604,12 @@ msgid "Print Preview"
 msgstr ""
 
 msgid "Print settings not kept"
+msgstr ""
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
 msgstr ""
 
 msgid "Reset Zoom"
@@ -652,9 +667,6 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "저장하지 않은 문서가 있습니다"
 
-msgid "This action cannot be undone"
-msgstr "이 작업은 취소할 수 없습니다"
-
 msgid "Today"
 msgstr ""
 
@@ -693,6 +705,9 @@ msgstr "취소(_C)"
 
 msgid "_Clear All"
 msgstr "모두 버리기(_C)"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "모두 버리기(_D)"

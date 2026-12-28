@@ -91,23 +91,14 @@ msgstr "ファイルの内容が別のプログラムによって書き換えら
 msgid "_Discard Changes and Reload"
 msgstr "変更を破棄して再読み込み(_D)"
 
-msgid "Document Restored"
-msgstr "文書を復元しました"
-
-msgid "Unsaved document has been restored."
-msgstr "未保存の文書を復元しました。"
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "名前を付けて保存(_A)"
 
 msgid "Close"
 msgstr ""
-
-msgid "Draft Changes Restored"
-msgstr "下書きの変更を復元しました"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "未保存の文書の変更を復元しました。"
 
 msgid "_Discard"
 msgstr "破棄(_D)"
@@ -198,8 +189,8 @@ msgstr ""
 msgid "_Restore Session"
 msgstr "セッションを復元(_R)"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "テキストエディター起動時に以前のセッションを再開します"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "履歴を消去(_C)"
@@ -239,9 +230,6 @@ msgstr "文字 (スペースを除く)"
 
 msgid "All Characters"
 msgstr "すべての文字"
-
-msgid "Remove"
-msgstr "削除"
 
 msgid "Replace"
 msgstr "置換"
@@ -509,6 +497,10 @@ msgstr "およそ 1 年前"
 msgid "An hour ago"
 msgstr "1 時間前"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "履歴を消去"
 
@@ -517,6 +509,13 @@ msgstr ""
 
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
+msgstr ""
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -552,8 +551,15 @@ msgstr ""
 msgid "Highlighting is off for this large document"
 msgstr ""
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "たった今"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -569,6 +575,9 @@ msgid "New Document"
 msgstr "新しい文書"
 
 msgid "Next Page"
+msgstr ""
+
+msgid "Not saved yet"
 msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
@@ -599,6 +608,12 @@ msgid "Print Preview"
 msgstr ""
 
 msgid "Print settings not kept"
+msgstr ""
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
 msgstr ""
 
 msgid "Reset Zoom"
@@ -656,9 +671,6 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "保存されていない文書があります"
 
-msgid "This action cannot be undone"
-msgstr "この操作は元に戻せません"
-
 msgid "Today"
 msgstr ""
 
@@ -697,6 +709,9 @@ msgstr "キャンセル(_C)"
 
 msgid "_Clear All"
 msgstr "すべてクリア(_C)"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "すべて破棄(_D)"

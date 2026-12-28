@@ -91,23 +91,14 @@ msgstr "Berkas telah diubah oleh program lain."
 msgid "_Discard Changes and Reload"
 msgstr "_Buang Perubahan dan Muat Ulang"
 
-msgid "Document Restored"
-msgstr "Dokumen Dipulihkan"
-
-msgid "Unsaved document has been restored."
-msgstr "Dokumen yang belum disimpan telah dipulihkan."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "Simp_an Sebagai"
 
 msgid "Close"
 msgstr ""
-
-msgid "Draft Changes Restored"
-msgstr "Perubahan Draf Dipulihkan"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Perubahan yang belum disimpan ke dokumen telah dipulihkan."
 
 msgid "_Discard"
 msgstr "_Buang"
@@ -198,8 +189,8 @@ msgstr ""
 msgid "_Restore Session"
 msgstr "_Pulihkan Sesi"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Kembali ke sesi sebelumnya saat Penyunting Teks dimulai"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Hapus Riwayat"
@@ -239,9 +230,6 @@ msgstr "Karakter, Tanpa Spasi"
 
 msgid "All Characters"
 msgstr "Semua Karakter"
-
-msgid "Remove"
-msgstr "Hapus"
 
 msgid "Replace"
 msgstr "Ganti"
@@ -506,6 +494,10 @@ msgstr "Sekitar setahun lalu"
 msgid "An hour ago"
 msgstr "Satu jam yang lalu"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Hapus Riwayat Berkas?"
 
@@ -514,6 +506,13 @@ msgstr ""
 
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
+msgstr ""
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -549,8 +548,15 @@ msgstr ""
 msgid "Highlighting is off for this large document"
 msgstr ""
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Baru saja"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -566,6 +572,9 @@ msgid "New Document"
 msgstr "Dokumen Baru"
 
 msgid "Next Page"
+msgstr ""
+
+msgid "Not saved yet"
 msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
@@ -596,6 +605,12 @@ msgid "Print Preview"
 msgstr ""
 
 msgid "Print settings not kept"
+msgstr ""
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
 msgstr ""
 
 msgid "Reset Zoom"
@@ -653,9 +668,6 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "Ada dokumen yang belum disimpan"
 
-msgid "This action cannot be undone"
-msgstr "Tindakan ini tidak dapat dibatalkan"
-
 msgid "Today"
 msgstr ""
 
@@ -694,6 +706,9 @@ msgstr "_Batal"
 
 msgid "_Clear All"
 msgstr "_Bersihkan Semua"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "_Buang Semua"

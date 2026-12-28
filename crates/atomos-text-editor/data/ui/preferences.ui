@@ -214,7 +214,7 @@
               <object class="AdwSwitchRow" id="restore_session">
                 <property name="title" translatable="yes">_Restore Session</property>
                 <property name="use-underline">true</property>
-                <property name="subtitle" translatable="yes">Return to your previous session when Text Editor is started</property>
+                <property name="subtitle" translatable="yes">Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open</property>
               </object>
             </child>
           </object>

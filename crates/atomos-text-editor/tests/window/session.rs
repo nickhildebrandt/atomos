@@ -38,9 +38,8 @@ fn draft_restored() {
     let window = window();
     let document = page(&window).document();
     document.insert_at_cursor("kept text");
-    let draft = session_directory()
-        .join(model::DRAFTS_DIRECTORY)
-        .join(document.draft_id());
+    let drafts = super::drafts_of(&session_directory());
+    let draft = super::draft_at(&drafts, &document.draft_id());
     let state_file = session_directory().join(model::FILE_NAME);
     let listed = || {
         std::fs::read(&state_file)
@@ -59,21 +58,22 @@ fn draft_restored() {
             !written || listed(),
             "the draft was written before its session lists it"
         );
-        std::fs::read_to_string(&draft).is_ok_and(|text| text == "kept text\n")
+        draft.string().is_some_and(|text| text == "kept text\n")
     });
-    let mode = std::fs::metadata(&draft)
+    let directory = drafts.join(document.draft_id());
+    let mode = std::fs::metadata(directory.join(atomos_drafts::INDEX))
         .unwrap_or_else(|error| panic!("{}", said(&error)))
         .permissions()
         .mode();
     assert_eq!(mode & 0o077, 0, "the draft is readable by others: {mode:o}");
-    let directory_mode = std::fs::metadata(draft.parent().unwrap_or_else(|| panic!("no parent")))
+    let directory_mode = std::fs::metadata(&directory)
         .unwrap_or_else(|error| panic!("{}", said(&error)))
         .permissions()
         .mode();
     assert_eq!(
         directory_mode & 0o077,
         0,
-        "the drafts directory is open to others: {directory_mode:o}"
+        "the draft's directory is open to others: {directory_mode:o}"
     );
     until("the session written", || {
         std::fs::read(&state_file)
@@ -87,7 +87,11 @@ fn draft_restored() {
                     .any(|kept| kept.draft.as_str() == document.draft_id())
             })
     });
-    let restoring = Session::new(&settings, &session_directory());
+    let restoring = Session::new(
+        &settings,
+        &session_directory(),
+        &super::drafts_of(&session_directory()),
+    );
     restoring.set_application(&registered());
     restoring.set_kept(true);
     restoring.set_restore_pages(true);

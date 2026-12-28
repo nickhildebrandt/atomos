@@ -91,23 +91,14 @@ msgstr "Сторонньою програмою було внесено змін
 msgid "_Discard Changes and Reload"
 msgstr "Від_кинути зміни і перезавантажити"
 
-msgid "Document Restored"
-msgstr "Відновлено документ"
-
-msgid "Unsaved document has been restored."
-msgstr "Відновлено незбережений документ."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "Зберегти _як"
 
 msgid "Close"
 msgstr ""
-
-msgid "Draft Changes Restored"
-msgstr "Відновлено зміни з чернетки"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Відновлено незбережені зміни, які було внесено до документа."
 
 msgid "_Discard"
 msgstr "_Відкинути"
@@ -198,8 +189,8 @@ msgstr ""
 msgid "_Restore Session"
 msgstr "Від_новлювати сеанс"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Повертатися до попереднього сеансу після запуску «Текстового редактора»"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "О_чистити журнал"
@@ -239,9 +230,6 @@ msgstr "Символи (без пробілів)"
 
 msgid "All Characters"
 msgstr "Всі символи"
-
-msgid "Remove"
-msgstr "Вилучити"
 
 msgid "Replace"
 msgstr "Замінити"
@@ -518,6 +506,10 @@ msgstr "Близько року тому"
 msgid "An hour ago"
 msgstr "Годину тому"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Очистити журнал файлів?"
 
@@ -526,6 +518,13 @@ msgstr ""
 
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
+msgstr ""
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -561,8 +560,15 @@ msgstr ""
 msgid "Highlighting is off for this large document"
 msgstr ""
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Зараз"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -578,6 +584,9 @@ msgid "New Document"
 msgstr "Новий документ"
 
 msgid "Next Page"
+msgstr ""
+
+msgid "Not saved yet"
 msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
@@ -608,6 +617,12 @@ msgid "Print Preview"
 msgstr ""
 
 msgid "Print settings not kept"
+msgstr ""
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
 msgstr ""
 
 msgid "Reset Zoom"
@@ -665,9 +680,6 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "Є незбережені документи"
 
-msgid "This action cannot be undone"
-msgstr "Цю дію не можна скасувати"
-
 msgid "Today"
 msgstr ""
 
@@ -706,6 +718,9 @@ msgstr "_Скасувати"
 
 msgid "_Clear All"
 msgstr "_Очистити все"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "Від_кинути усе"

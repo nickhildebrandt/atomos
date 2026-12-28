@@ -22,6 +22,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_desktop_kit::utility_pane::UtilityPane;
+use atomos_drafts::{Confirmation, Ending};
 use sourceview5::prelude::BufferExt as _;
 
 use crate::application::Windows;
@@ -640,7 +641,9 @@ impl Window {
         };
         if close && !saved {
             page.document().set_modified(false);
-            page.document().discard_draft();
+            // The person answered Discard: the question was the asking.
+            page.document()
+                .discard_draft(Ending::Confirmed(Confirmation::given()));
         }
         if let (Some(window), Some(tab)) = (window.upgrade(), tab.upgrade()) {
             if close {
@@ -790,7 +793,8 @@ impl Window {
             let document = page.document();
             if document.revision() == revision {
                 document.set_modified(false);
-                document.discard_draft();
+                // Left unchecked: the question said its changes go.
+                document.discard_draft(Ending::Confirmed(Confirmation::given()));
             }
         }
         true
@@ -802,6 +806,52 @@ impl Window {
         if let Some(window) = window.upgrade() {
             window.imp().tab_view.set_sensitive(editable);
         }
+    }
+
+    /// Where the window is the last of a kept session, has the session
+    /// written as ended, the drafts of its pages first, before the window
+    /// goes, and closes it once both are kept; where either cannot be, the
+    /// window stays and an alert in it says what was not kept -- nothing of
+    /// the person's goes unkept with the window. A page changed while the
+    /// session was written is asked about as any closing asks. Whether the
+    /// window stays for it; not where it was written already, nor for a
+    /// window of no kept session, nor one not its last.
+    fn writes_before_closing(&self) -> bool {
+        let imp = self.imp();
+        if imp.written.replace(false) {
+            return false;
+        }
+        let Some(windows) = self.windows() else {
+            return false;
+        };
+        let Some(writing) = windows.closing_last(self) else {
+            return false;
+        };
+        imp.answering.set(true);
+        // Held until its session is written: the last window stays so long.
+        let window = self.clone();
+        glib::spawn_future_local(async move {
+            let kept = writing.await;
+            window.imp().answering.set(false);
+            match kept {
+                Ok(()) if window.pages().iter().any(Page::is_modified) => {
+                    // The answer given before stands for the text as it was
+                    // then: the closing asks again.
+                    window.imp().closing.set(false);
+                    windows.session().closing_undone();
+                    window.close();
+                }
+                Ok(()) => {
+                    window.imp().written.set(true);
+                    window.close();
+                }
+                Err(unkept) => {
+                    window.imp().closing.set(false);
+                    windows.say_unkept_over(&window, &unkept);
+                }
+            }
+        });
+        true
     }
 
     /// The window closes: the application's windows, and the session, let

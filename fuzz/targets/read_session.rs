@@ -11,14 +11,14 @@
 //!   its visits and each file in it once;
 //! - a session read is written, and what is written reads back to the same
 //!   session and is written again byte for byte;
-//! - what a start restores of it, which files of the drafts directory it
-//!   leaves unused, and what the open popover lists of it are answered
-//!   without a panic, the popover's entries newest first.
+//! - what a start restores of it, which drafts of the store it does not
+//!   name, and what the open popover lists of it are answered without a
+//!   panic, the popover's entries newest first.
 //!
 //! Checksums: none.
 
 use atomos_text_editor_model::session::{
-    self, DRAFT_STAGING, LARGEST_FILE, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, State,
+    self, LARGEST_FILE, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, State,
 };
 
 /// The bounds and the order a session read holds to.
@@ -52,8 +52,8 @@ fn decide(state: &State) {
             "no window is made up"
         );
     }
-    // A draft's name the session may or may not list, a write a crash cut
-    // short, and a file of no draft's name.
+    // A draft's name the session may or may not list, and names of no
+    // draft's form.
     const STRAY: &str = "ffffffff-ffff-4fff-8fff-ffffffffffff";
     let listed = state.drafts.iter().map(|draft| draft.id.to_string()).chain(
         state
@@ -63,27 +63,23 @@ fn decide(state: &State) {
             .map(|page| page.draft.to_string()),
     );
     let listed: Vec<String> = listed.collect();
-    // A draft's write a crash cut short, and another writer's.
-    let staged = format!("{DRAFT_STAGING}{:016x}", 0x5eed_u64);
     let names: Vec<String> = listed
         .iter()
         .cloned()
         .chain([
             STRAY.to_owned(),
-            staged.clone(),
-            ".replacing-x".to_owned(),
+            ".writing-x".to_owned(),
             "notes.txt".to_owned(),
         ])
         .collect();
-    let unused = state.unused_drafts(names.iter().map(String::as_str));
+    let unnamed = state.unnamed_drafts(names.iter().map(String::as_str));
     let mut expected = Vec::new();
     if !listed.iter().any(|name| name == STRAY) {
         expected.push(STRAY);
     }
-    expected.push(staged.as_str());
     assert_eq!(
-        unused, expected,
-        "a listed draft and a file of no draft's name are never unused"
+        unnamed, expected,
+        "a listed draft and a name of no draft's form are never offered"
     );
     let items = state.items(&[], &[]);
     assert!(

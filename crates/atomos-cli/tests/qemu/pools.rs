@@ -12,7 +12,8 @@
 //! read and freed (Q-510, as amended on 2026-12-24). And the server's
 //! attack round, on a start of its own (decision 0152). And, measured on
 //! demand, OpenZFS's open defects met by the loads that reproduce them
-//! (measurement 0250), and what a copy costs with cloning off (0348).
+//! (measurement 0250), what a copy costs with cloning off (0348), and how
+//! long an app's draft takes to be kept beside a large copy (0494).
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, plain, workspace};
@@ -29,7 +30,7 @@ use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, vault_secret, wi
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use crate::acceptance::pooled::{
-    answers_the_backup_s_calls_as_openzfs_was_recorded, copies_measured,
+    answers_the_backup_s_calls_as_openzfs_was_recorded, copies_measured, draft_writes_measured,
     journal_at_its_largest_measured, journal_rooms_measured,
     keeps_its_journal_on_the_pool_across_a_restart,
     keeps_its_journal_through_a_flood_on_a_full_pool,
@@ -245,6 +246,16 @@ fn what_a_copy_costs_with_block_cloning_on_and_off_is_measured_on_a_machine_with
     // off, five rounds each, its time and the room it takes, printed as
     // `MEASURED cloning`.
     copies_measured(&workspace());
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when how an app's draft is made durable changes, or its time beside a large copy is asked again (measurement 0494)"]
+fn a_draft_s_write_beside_a_large_copy_is_measured_on_a_machine_with_a_pool() {
+    // Measurement 0494: forty versions of a draft written into a store on
+    // the pool, quiet and while a file of 384 MiB is copied again and
+    // again into the same dataset, each write's time printed as
+    // `MEASURED quiet` and `MEASURED beside`.
+    draft_writes_measured(&workspace());
 }
 
 #[test]

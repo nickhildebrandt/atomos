@@ -91,23 +91,14 @@ msgstr "The file has been changed by another program."
 msgid "_Discard Changes and Reload"
 msgstr "_Discard Changes and Reload"
 
-msgid "Document Restored"
-msgstr "Document Restored"
-
-msgid "Unsaved document has been restored."
-msgstr "Unsaved document has been restored."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "Save _As"
 
 msgid "Close"
 msgstr ""
-
-msgid "Draft Changes Restored"
-msgstr "Draft Changes Restored"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Unsaved changes to the document have been restored."
 
 msgid "_Discard"
 msgstr "_Discard"
@@ -198,8 +189,8 @@ msgstr ""
 msgid "_Restore Session"
 msgstr "_Restore Session"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Return to your previous session when Text Editor is started"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Clear History"
@@ -239,9 +230,6 @@ msgstr "Characters, No Spaces"
 
 msgid "All Characters"
 msgstr "All Characters"
-
-msgid "Remove"
-msgstr "Remove"
 
 msgid "Replace"
 msgstr "Replace"
@@ -510,6 +498,10 @@ msgstr "About a year ago"
 msgid "An hour ago"
 msgstr "An hour ago"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Clear File History?"
 
@@ -518,6 +510,13 @@ msgstr ""
 
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
+msgstr ""
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -553,8 +552,15 @@ msgstr ""
 msgid "Highlighting is off for this large document"
 msgstr ""
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Just now"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -570,6 +576,9 @@ msgid "New Document"
 msgstr "New Document"
 
 msgid "Next Page"
+msgstr ""
+
+msgid "Not saved yet"
 msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
@@ -600,6 +609,12 @@ msgid "Print Preview"
 msgstr ""
 
 msgid "Print settings not kept"
+msgstr ""
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
 msgstr ""
 
 msgid "Reset Zoom"
@@ -657,9 +672,6 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr "There are unsaved documents"
 
-msgid "This action cannot be undone"
-msgstr "This action cannot be undone"
-
 msgid "Today"
 msgstr ""
 
@@ -698,6 +710,9 @@ msgstr "_Cancel"
 
 msgid "_Clear All"
 msgstr "_Clear All"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "_Discard All"

@@ -20,6 +20,7 @@
 
 pub mod application;
 pub mod document;
+pub mod drafts;
 pub mod encoding_dialog;
 pub mod file_actions;
 pub mod folder_pane;
