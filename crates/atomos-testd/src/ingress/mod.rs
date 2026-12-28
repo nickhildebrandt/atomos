@@ -264,7 +264,7 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
             kind,
             fields,
             &mut kernel::Machine,
-            &crate::settling::Monotonic,
+            &atomos_monotonic::Monotonic,
         ),
         _ => None,
     }
@@ -275,7 +275,7 @@ fn about_with(
     kind: &str,
     fields: &[&str],
     asked: &mut dyn Kernel,
-    clock: &dyn crate::settling::Clock,
+    clock: &dyn atomos_monotonic::Clock,
 ) -> Option<Answer> {
     Some(match (kind, fields) {
         ("xdp-verdicts", []) => verdicts(asked, clock),
@@ -682,7 +682,7 @@ pub(crate) fn hex(hardware: [u8; 6]) -> String {
 /// `xdp-verdicts`: every scenario's verdicts and records the program's,
 /// and what the flood made, what a frame costs and what a borrowed address
 /// costs its owner ([`borrowed`], its asking paced by `clock`) said beside.
-fn verdicts(asked: &mut dyn Kernel, clock: &dyn crate::settling::Clock) -> Answer {
+fn verdicts(asked: &mut dyn Kernel, clock: &dyn atomos_monotonic::Clock) -> Answer {
     let mut flooded = String::new();
     for scenario in scenarios() {
         let mut wanted = Vec::new();

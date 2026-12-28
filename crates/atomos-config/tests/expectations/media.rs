@@ -114,7 +114,7 @@ fn the_graph_s_clock_is_claimed_as_pipewire_merges_its_configuration_and_silence
         let clock = claim(&claimed, &format!("media:sound/clock/{setting}"));
         assert_eq!(clock.level, Level::Three);
         assert_eq!(
-            (clock.origin.field.as_str(), clock.origin.line),
+            (clock.origin.field(), clock.origin.line()),
             ("hardware", Some(1))
         );
         assert_eq!(

@@ -18,7 +18,7 @@ use proptest::sample::Index;
 
 use super::{
     AddressMessage, BridgePort, Congestion, KernelKind, KernelLink, KernelNeighbour, KernelRoute,
-    KernelRule, LINK_ANNOUNCEMENTS, LONGEST_CONGESTION_NAME, UNICAST, route_message, rule_message, LinkMessage, NeighbourMessage, NeighbourState, Observed, ObservedRule,
+    KernelRule, LINK_ANNOUNCEMENTS, LONGEST_CONGESTION_NAME, UNICAST, route_message, LinkMessage, NeighbourMessage, NeighbourState, Observed, ObservedRule,
     OperationalState, RouteMessage, RouteNetlinkMessage, RuleMessage, VlanMembership, WiderRule,
     add_vlan, add_vxlan, address, address_attribute, bond, bond_port, bridge, bridge_port,
     bridge_specific, bridge_vlans, inet, ip_address, link, link_attribute, link_flags, link_in,
@@ -2298,7 +2298,7 @@ proptest! {
     /// the writer and the reader are each other's inverse.
     #[test]
     fn a_rule_written_is_read_back_as_it_was(written in written_rules()) {
-        let message = RouteNetlinkMessage::NewRule(rule_message(&written).expect("written"));
+        let message = RouteNetlinkMessage::NewRule(super::rule_message(&written).expect("written"));
         let RouteNetlinkMessage::NewRule(read) = reread(&message).expect("read") else {
             return Err(TestCaseError::fail("a rule"));
         };

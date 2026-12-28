@@ -265,7 +265,7 @@ impl Accepting {
     /// seconds (the booted tests of 2026-12-26). Nothing waits for it there:
     /// a connection starts each instance, and the device starts the socket.
     /// It starts after the firewall's rule set is loaded
-    /// ([`atomos_config::protection::RULESET`]), by an order of its own:
+    /// ([`atomos_config::schema::firewall::RULESET_UNIT`]), by an order of its own:
     /// that unit is wanted by `sysinit.target` without being ordered before
     /// it, so following `sysinit.target` never promised it.
     pub(super) fn units(&self, name: &str, description: &str) -> Vec<super::SocketUnit> {
@@ -297,7 +297,7 @@ impl Accepting {
                          NoDelay=yes\n\
                          KeepAlive=yes\n",
                         self.connections,
-                        firewall = atomos_config::protection::RULESET,
+                        firewall = atomos_config::schema::firewall::RULESET_UNIT,
                     ),
                     upheld_by: Some(atomos_ingress_definition::units::device(interface)),
                 })
