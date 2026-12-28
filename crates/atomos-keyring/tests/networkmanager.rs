@@ -33,8 +33,9 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{BUS, BUS_PATH, INTROSPECTABLE, MONITORING, PEER};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::message::keyring::{
-    KEYRING_AGENT_BUS_ENDED, KEYRING_AGENT_NOT_TAKEN, KEYRING_BUS_MESSAGES_LET_GO,
-    KEYRING_DIAL_LET, KEYRING_DIAL_NOT_LET, KEYRING_NETWORK_SECRET_GIVEN,
+    KEYRING_AGENT_BUS_ENDED, KEYRING_AGENT_NOT_TAKEN, KEYRING_AGENT_TAKEN,
+    KEYRING_AGENT_WAITS_FOR_BUS, KEYRING_BUS_MESSAGES_LET_GO, KEYRING_DIAL_LET,
+    KEYRING_DIAL_NOT_LET, KEYRING_NETWORK_SECRET_GIVEN,
 };
 use atomos_journal::notify::Told;
 use atomos_journal::{Journal, Priority, Recorded, Recording, Sending};
@@ -585,6 +586,7 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     assert_eq!(
         said.said(),
         [
+            KEYRING_AGENT_TAKEN.name,
             KEYRING_DIAL_NOT_LET.name,
             KEYRING_DIAL_NOT_LET.name,
             KEYRING_DIAL_LET.name,
@@ -1219,12 +1221,14 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 
     drop(bus);
-    // Ended by the bus's end in order, said once, at notice: no error line.
+    // Taken, said at info; then ended by the bus's end in order, said once,
+    // at notice: no error line.
     let ended = "the bus ended its connection, and NetworkManager is no longer answered";
     let said = agent.join().expect("the agent's thread");
     assert_eq!(
         said.said(),
         [
+            KEYRING_AGENT_TAKEN.name,
             KEYRING_DIAL_NOT_LET.name,
             KEYRING_DIAL_NOT_LET.name,
             KEYRING_DIAL_LET.name,
@@ -1253,4 +1257,94 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
     // The vault the agent answered from still gives on the keyring's own
     // socket.
     assert_eq!(credential_given(&socket), b"the ISP's password");
+}
+
+/// What the agent says each time NetworkManager took the keyring.
+const TAKEN: &str = "NetworkManager took the keyring, and asks it for its networks' secrets";
+
+/// Verifies: REQ-BUS-153, REQ-VAULT-325. Technique: scenario -- the agent
+/// started before the system bus's socket and its directory are there, as
+/// where the TPM opens the vault before `sysinit.target` and `dbus.socket`
+/// listens after it (decision 0032 as amended 2026-12-28), the bus and
+/// NetworkManager coming later. Oracle: decision 0032 as amended
+/// 2026-12-28 -- that it waits said once at info, the bus asked once it is
+/// there, the keyring registered and answering, and that said at info --
+/// and connect(2)'s `ENOENT` for the socket not there.
+#[test]
+fn an_agent_started_before_its_bus_waits_for_it_says_so_once_and_answers_once_it_is_there() {
+    // Shallow (§5d rule 31): the agent is given the bus's socket by its
+    // path, and watches the way to it by that path, where the bus binds it.
+    let directory = atomos_testkit::shallow::directory("keyring-early").expect("a directory");
+    let socket = directory.path().join("dbus/bus");
+    let address = atomos_dbus::address::Address::of_socket(&socket).to_string();
+    let told = Told::default();
+    let mut telling = told.clone();
+    let (spoke, said) = mpsc::channel::<Recorded>();
+    let agent = std::thread::spawn(move || {
+        networkmanager::agent(
+            Some(&address),
+            Secrets::Open(vault_of_secrets()),
+            secrets_table(),
+            "The vault is open, 3 entries",
+            &mut telling,
+            &mut Sending(spoke),
+        );
+    });
+    let waiting = said.recv_timeout(PATIENCE).expect("that it waits, said");
+    assert_eq!(
+        (waiting.priority, waiting.message),
+        (Priority::Info, Some(&KEYRING_AGENT_WAITS_FOR_BUS))
+    );
+    assert!(
+        waiting.text.starts_with(
+            "the keyring answers NetworkManager once the system bus listens, and waits for it: \
+             the bus at unix:path="
+        ) && waiting
+            .text
+            .ends_with("could not be connected to: No such file or directory (os error 2)"),
+        "{waiting:?}"
+    );
+    // The bus, later, where it was named; NetworkManager on it.
+    std::fs::create_dir(socket.parent().expect("its directory")).expect("made");
+    let bus = Bus::at(
+        &socket,
+        Configuration::system()
+            .owning(NETWORK_MANAGER)
+            .policy(SECRET_AGENTS)
+            .monitored(),
+    );
+    let mut nm = NetworkManager::start(&bus);
+    let (agent_name, _) = nm.registration();
+    let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe").expect("answered");
+    assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
+    let taken = said.recv_timeout(PATIENCE).expect("taken, said");
+    assert_eq!(
+        (taken.priority, taken.message, taken.text.as_str()),
+        (Priority::Info, Some(&KEYRING_AGENT_TAKEN), TAKEN)
+    );
+    let status =
+        "STATUS=The vault is open, 3 entries; NetworkManager asks it for its networks' secrets";
+    told.awaited(status, PATIENCE).expect("the unit's status");
+    // Said once that it waited: every word after it is the taking, the
+    // secrets given, and the end, once the bus has gone.
+    drop(bus);
+    agent.join().expect("the agent's thread");
+    let after: Vec<Recorded> = said.try_iter().collect();
+    let end = after.last().expect("the end, said");
+    assert_eq!(
+        (end.priority, end.message, end.text.as_str()),
+        (
+            Priority::Notice,
+            Some(&KEYRING_AGENT_BUS_ENDED),
+            "the bus ended its connection, and NetworkManager is no longer answered until the \
+             keyring starts anew"
+        ),
+        "{after:?}"
+    );
+    assert!(
+        !after
+            .iter()
+            .any(|entry| entry.message == Some(&KEYRING_AGENT_WAITS_FOR_BUS)),
+        "{after:?}"
+    );
 }

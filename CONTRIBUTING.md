@@ -13993,7 +13993,11 @@ On a running machine the keyring speaks D-Bus with NetworkManager — and with
 systemd, where its expiry watch restarts a unit — through atomos's own
 client, `atomos-dbus`, synchronous, each on a thread of its own, every wait
 bounded ([decision 0150](docs/decisions/0150-atomos-dbus.md), amending
-[decision 0041](docs/decisions/0041-libdbus.md), Q-152, Q-552): outside the
+[decision 0041](docs/decisions/0041-libdbus.md), Q-152, Q-552) but one: the
+agent's wait for the system bus's socket to listen, which an inotify event
+alone ends, as sd-bus's "watch bind" waits ([decision
+0032](docs/decisions/0032-networkmanager-asks-the-keyring.md) as amended
+2026-12-28; a clock there would give up on a bus that comes): outside the
 desktop, no executor runs anywhere: `atomos-oci` is synchronous too, and
 cargo-deny refuses every runtime crate in every crate (`ci/owners.tsv`).
 
