@@ -753,7 +753,10 @@ pub fn holding_back(interface: &str) -> String {
         super::unit_files::Section::Service,
         "ExecStart=\nExecStart=/usr/bin/sleep infinity\nTimeoutStartSec=infinity\n",
     )]);
-    format!("{laid} && {}", super::restarted(&unit, super::Restart::Queued))
+    format!(
+        "{laid} && {}",
+        super::restarted(&unit, super::Restart::Queued)
+    )
 }
 
 /// The script that releases the program again over `interface`: the
