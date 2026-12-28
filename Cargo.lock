@@ -5128,11 +5128,15 @@ dependencies = [
 name = "atomos-xml"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive",
+ "atomos-archive-decoder",
+ "atomos-archive-read",
+ "atomos-cryptography",
  "atomos-error",
  "atomos-testkit",
  "atomos-text-location",
+ "memchr",
  "proptest",
- "quick-xml",
  "thiserror",
 ]
 
