@@ -38,12 +38,13 @@ mod common;
 use std::path::Path;
 
 use atomos_config::project;
+use atomos_terminal_text::transcript::Status;
 use atomos_testkit::timeout::Timeout;
 
 use common::manual::{
     Block, LANGUAGES, MANUAL, STAGE_3, blocks, blocks_of, listing_fault, pages, prepared, reader,
 };
-use common::transcript::{SAID_LINES, Shown, Status, held, said_on, shown};
+use common::transcript::{SAID_LINES, Shown, held, said_on, shown};
 
 /// The programs a transcript run in stage 3 may run: atomos, and how its
 /// reader makes and enters the project's directory.
