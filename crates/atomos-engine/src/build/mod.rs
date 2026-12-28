@@ -19,6 +19,7 @@
 pub mod accounts;
 pub mod consent;
 pub(crate) mod copied;
+mod dated;
 pub(crate) mod laid;
 pub mod udisks;
 
@@ -181,6 +182,12 @@ pub enum Error {
     /// another for it (REQ-PERM-184, REQ-PERM-185) -- said at its line.
     #[error(transparent)]
     Accounts(Box<atomos_config::error::Error>),
+
+    /// The configuration does not hold on the day the build is made on,
+    /// its recorded moment: the day raised detail ends is not after it, or
+    /// further off than raised detail lasts (decision 0352).
+    #[error(transparent)]
+    Dated(Box<atomos_config::error::Error>),
 
     /// A step failed.
     #[error(transparent)]
@@ -672,6 +679,7 @@ pub fn build(
     delivery: Delivery<'_>,
     outputs: &mut dyn crate::outputs::Outputs,
 ) -> Result<Built, Error> {
+    let moment = dated::dated(config, delivery.file)?;
     let stages = prepared.stages(config);
     let waits = prepared.waits();
     let (built, overran) = crate::watchdog::within(
@@ -686,7 +694,7 @@ pub fn build(
             held(
                 (config, registry, sources),
                 (sandbox, cache),
-                (prepared, stages.at()),
+                (prepared, stages.at(), moment),
                 &delivery,
                 outputs,
             )
@@ -747,17 +755,15 @@ fn stamped(
     Ok(version)
 }
 
-/// The build's moment, for its record, and with the `version` the boot
-/// loader that starts the system from its slot, signed as the UKI is
-/// (decision 0061).
+/// With the `version`, the boot loader that starts the system from its
+/// slot, signed as the UKI is (decision 0061).
 fn booting(
     delivery: &Delivery<'_>,
     ingredients: &deliver::Ingredients,
     version: String,
-) -> Result<(std::time::SystemTime, (String, Vec<u8>)), Error> {
-    let moment = std::time::SystemTime::now();
+) -> Result<(String, Vec<u8>), Error> {
     let loader = signed(delivery, ingredients.loader().to_vec())?;
-    Ok((moment, (version, loader)))
+    Ok((version, loader))
 }
 
 /// `bytes` signed with the build's db key (Q-137).
@@ -770,7 +776,7 @@ fn signed(delivery: &Delivery<'_>, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
 fn held(
     (config, registry, sources): (&Config, &Registry, &Sources),
     (sandbox, cache): (&dyn Sandbox, &Cache),
-    (prepared, at): (Prepared, &At),
+    (prepared, at, moment): (Prepared, &At, std::time::SystemTime),
     delivery: &Delivery<'_>,
     outputs: &mut dyn crate::outputs::Outputs,
 ) -> Result<Built, Error> {
@@ -844,7 +850,7 @@ fn held(
     // at every start, whatever the memory: refused before the tree is packed.
     starts_within_their_tasks(config, delivery.file, &assembled.rootfs)?;
 
-    let (moment, booting) = booting(delivery, &ingredients, version)?;
+    let booting = booting(delivery, &ingredients, version)?;
     let (root, system) = progress::stage(watching, at.pack, || {
         packed(config, &mut assembled, cache, booting)
     })?;
