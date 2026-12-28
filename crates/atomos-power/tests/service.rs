@@ -21,11 +21,10 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::Told;
 use atomos_json::{Map, Value, json};
 use atomos_power::interface::State;
 use atomos_power::interface::{LONGEST, NOT_HELD, NOT_OFFERED};
@@ -45,19 +44,6 @@ use tempfile::TempDir;
 
 use common::manager::{Answer, Called, JOB, Manager, NEXT, REFUSAL};
 
-/// systemd, as the test hears what it is told, and its watchdog's time.
-struct Told(Sender<String>, Option<Duration>);
-
-impl Supervisor for Told {
-    fn tell(&mut self, state: &str) {
-        let _ = self.0.send(state.to_owned());
-    }
-
-    fn watchdog(&self) -> Option<Duration> {
-        self.1
-    }
-}
-
 /// A service started on a test's directories.
 struct Service {
     /// The machine's directory: its sysfs, its seat, its kept profile.
@@ -67,7 +53,8 @@ struct Service {
     announce: UnixStream,
     /// systemd's word to stop, said by writing to it.
     stop: UnixStream,
-    told: Receiver<String>,
+    /// systemd, as the service tells it.
+    told: Told,
     running: JoinHandle<(u8, String)>,
 }
 
@@ -178,24 +165,27 @@ fn supervised(
     let socket = listening(run.path());
     let (announce, heard) = pair();
     let (stop, stopping) = pair();
-    let (sender, told) = channel();
+    let told = watchdog.map_or_else(Told::default, Told::watched);
+    let mut telling = told.clone();
     let running = std::thread::spawn(move || {
         let mut journal = Vec::new();
         let kernel = kernel(heard, stopping);
         let code = serve(
             &places,
             Ok(socket),
-            &mut Told(sender, watchdog),
+            &mut telling,
             Ok(kernel),
             &mut journal,
             pace,
         );
         (code, String::from_utf8_lossy(&journal).into_owned())
     });
-    let ready = told
-        .recv_timeout(Timeout::Start.duration())
+    let first = told
+        .awaited_where("a first state", Timeout::Start.duration(), |states| {
+            !states.is_empty()
+        })
         .unwrap_or_else(|error| panic!("the service said nothing: {}", atomos_error::said(&error)));
-    assert_eq!(ready, "READY=1");
+    assert_eq!(first[0], "READY=1");
     Service {
         root,
         run,
@@ -237,7 +227,7 @@ impl Service {
             .running
             .join()
             .unwrap_or_else(|_| panic!("the service's thread panicked"));
-        assert!(self.told.try_recv().is_err());
+        assert_eq!(self.told.states(), ["READY=1"]);
         said
     }
 }
@@ -883,17 +873,17 @@ fn refused(socket: Result<OwnedFd, std::io::Error>) -> (u8, String) {
     let places = places(root.path(), nowhere());
     let (_announce, heard) = pair();
     let (_stop, stopping) = pair();
-    let (sender, told) = channel();
+    let mut told = Told::default();
     let mut journal = Vec::new();
     let code = serve(
         &places,
         socket,
-        &mut Told(sender, None),
+        &mut told,
         Ok(kernel(heard, stopping)),
         &mut journal,
         slow(Timeout::Answer.duration()),
     );
-    assert!(told.try_recv().is_err());
+    assert_eq!(told.states(), Vec::<String>::new());
     let journal = String::from_utf8_lossy(&journal).into_owned();
     // The boot's row comes first, whatever it was handed.
     assert!(journal.contains("it offers no profile"), "{journal}");
@@ -968,9 +958,13 @@ fn systemd_s_word_to_stop_ends_the_service_said() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let told = service
         .told
-        .recv_timeout(Timeout::Answer.duration())
+        .awaited_where(
+            "a state after READY",
+            Timeout::Answer.duration(),
+            |states| states.len() > 1,
+        )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(told, "STOPPING=1");
+    assert_eq!(told, ["READY=1", "STOPPING=1"]);
     let (code, journal) = service
         .running
         .join()
@@ -992,18 +986,18 @@ fn a_machine_whose_announcements_cannot_be_heard_keeps_its_boot_row() {
     // its path (section 5d rule 31).
     let run = atomos_testkit::shallow::directory("power-unheard")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let (sender, told) = channel();
+    let mut told = Told::default();
     let mut journal = Vec::new();
     let code = serve(
         &places,
         Ok(listening(run.path())),
-        &mut Told(sender, None),
+        &mut told,
         Err::<Kernel, _>(Error::Listen(atomos_syscall_process::Errno::ACCESS)),
         &mut journal,
         slow(Timeout::Answer.duration()),
     );
     assert_eq!(code, 1);
-    assert!(told.try_recv().is_err());
+    assert_eq!(told.states(), Vec::<String>::new());
     assert_eq!(preference(&places.sysfs), "performance");
     let journal = String::from_utf8_lossy(&journal);
     assert!(
@@ -1882,22 +1876,25 @@ fn systemd_s_watchdog_hears_the_service_each_round_on_mains_too() {
         nowhere(),
         Some(watchdog),
     );
-    let beat = || {
+    // The `count`th beat, READY=1 told before the first.
+    let beat = |count: usize| {
         let told = service
             .told
-            .recv_timeout(Timeout::Answer.duration())
+            .awaited_where("a beat", Timeout::Answer.duration(), |states| {
+                states.len() > count
+            })
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(told, "WATCHDOG=1");
+        assert_eq!(told[count], "WATCHDOG=1");
         Instant::now()
     };
     // Told after each half of the watchdog's time, and no sooner: three
     // waits of 100 ms between the first beat and the fourth, against a
     // bound of 200 ms -- the first beat may be heard late by as much as
     // the third wait, and a loop that spins is heard four times at once.
-    let first = beat();
-    beat();
-    beat();
-    let fourth = beat();
+    let first = beat(1);
+    beat(2);
+    beat(3);
+    let fourth = beat(4);
     assert!(
         fourth.duration_since(first) >= watchdog,
         "{:?}",
@@ -1914,7 +1911,7 @@ fn systemd_s_watchdog_hears_the_service_each_round_on_mains_too() {
         .join()
         .unwrap_or_else(|_| panic!("the service's thread panicked"));
     assert_eq!(code, 1, "{journal}");
-    assert!(told.try_iter().all(|told| told == "WATCHDOG=1"));
+    assert!(told.states()[1..].iter().all(|state| state == "WATCHDOG=1"));
 }
 
 #[test]

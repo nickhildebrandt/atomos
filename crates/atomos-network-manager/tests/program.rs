@@ -21,6 +21,7 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use atomos_ip_address::Family;
+use atomos_journal::notify::Told;
 use atomos_json::{Value, json};
 use atomos_network_manager::control::REFUSED;
 use atomos_network_manager::hosting::{Engines, FIRST_RESTART, PACE};
@@ -44,8 +45,8 @@ use atomos_varlink::message::Call;
 
 use common::persons::wireless_home;
 use common::{
-    CARDS, EVERYTHING, Fake, Heard, Hosting, Keeping, Told, call, called, engine_reply, gateway,
-    lineage, name, server, switch_port,
+    CARDS, EVERYTHING, Fake, Heard, Hosting, Keeping, call, called, engine_reply, gateway, lineage,
+    name, server, switch_port,
 };
 
 /// udev as a test makes it: whether coldplug is over at each question, the
@@ -158,7 +159,7 @@ fn the_service_is_ready_once_and_alive_at_every_half_of_its_watchdog() {
     let (code, journal) = ran(&mut fake, &mut heard, &mut told, 3);
     assert_eq!(code, 0);
     assert_eq!(
-        told.states,
+        told.states(),
         [
             "READY=1\nSTATUS=the kernel holds the network plan",
             "WATCHDOG=1",
@@ -196,14 +197,14 @@ fn a_pass_that_does_not_converge_is_made_again_ever_later() {
     );
     // Never whole: never ready, and the state said once.
     assert_eq!(
-        around.told.states,
+        around.told.states(),
         ["STATUS=1 writes refused, 0 conflicts, 0 waiting"]
     );
     // Taken at last: whole, ready, and waiting for an announcement alone.
     fake.refusing.clear();
     around.ran(&mut fake, 2);
     assert_eq!(
-        around.told.states[1],
+        around.told.states()[1],
         "READY=1\nSTATUS=the kernel holds the network plan"
     );
     assert_eq!(
@@ -231,7 +232,7 @@ fn a_card_not_there_is_said_and_keeps_nothing_else_from_being_ready() {
     let (code, journal) = ran(&mut fake, &mut heard, &mut told, 3);
     assert_eq!(code, 0);
     assert_eq!(
-        told.states,
+        told.states(),
         ["READY=1\nSTATUS=the kernel holds the network plan but for 1 things not there"]
     );
     // The lab, a network the machine serves, is on it: the hardware's
@@ -270,7 +271,7 @@ fn a_card_not_there_is_waited_for_while_udev_may_name_it() {
     // Not ready while udev may still name the card, looked for every
     // second; ready once coldplug is over.
     assert_eq!(
-        around.told.states,
+        around.told.states(),
         [
             "STATUS=waiting for udev to name 1 cards",
             "READY=1\nSTATUS=the kernel holds the network plan but for 1 things not there",
@@ -315,7 +316,7 @@ fn the_watchdog_s_time_passing_makes_no_pass() {
     let mut told = Told::watched(Duration::from_secs(10));
     ran(&mut fake, &mut Heard::quiet(), &mut told, 4);
     assert_eq!(
-        told.states,
+        told.states(),
         [
             "READY=1\nSTATUS=the kernel holds the network plan",
             "WATCHDOG=1",
@@ -348,7 +349,7 @@ fn an_unreadable_answer_refuses_the_look_and_is_counted() {
             "{journal}"
         );
     }
-    assert!(told.states.iter().all(|state| !state.contains("READY")));
+    assert!(told.states().iter().all(|state| !state.contains("READY")));
 }
 
 #[test]
@@ -393,7 +394,7 @@ fn a_refusal_and_a_conflict_are_said_once_each() {
         "{journal}"
     );
     assert_eq!(
-        told.states,
+        told.states(),
         ["STATUS=1 writes refused, 1 conflicts, 1 waiting"]
     );
 }
@@ -1049,7 +1050,7 @@ fn a_change_by_hand_is_said_once_at_warning_its_end_at_notice_and_nothing_is_wri
     let mut around = Around::default();
     around.ran(&mut fake, 3);
     assert_eq!(
-        around.told.states,
+        around.told.states(),
         ["READY=1\nSTATUS=the kernel holds the network plan"]
     );
     // Another sets the bridge down: the kernel takes its route with it.
@@ -1085,7 +1086,7 @@ fn a_change_by_hand_is_said_once_at_warning_its_end_at_notice_and_nothing_is_wri
     // Each run of the test's loop begins as a start does, ready at its
     // first pass: the departure keeps nothing from being ready.
     assert_eq!(
-        around.told.states[1..],
+        around.told.states()[1..],
         [
             "READY=1\nSTATUS=the kernel holds the network plan but for 1 departure by \
              another's hand"
@@ -1103,7 +1104,7 @@ fn a_change_by_hand_is_said_once_at_warning_its_end_at_notice_and_nothing_is_wri
          holds it as planned again\n"
     );
     assert_eq!(
-        around.told.states[2..],
+        around.told.states()[2..],
         ["READY=1\nSTATUS=the kernel holds the network plan"]
     );
     assert_eq!(fake.asked.len(), asked);
@@ -1125,7 +1126,7 @@ fn a_link_heard_down_and_found_up_again_gets_what_its_down_took_written_again() 
         .retain(|route| !(route.link == Some(lan) && route.metric == 10));
     around.ran(&mut fake, 1);
     assert_eq!(
-        around.told.states.last().map(String::as_str),
+        around.told.states().last().map(String::as_str),
         Some(
             "READY=1\nSTATUS=the kernel holds the network plan but for 2 departures by \
              another's hand"
@@ -1161,7 +1162,7 @@ fn a_link_heard_down_and_found_up_again_gets_what_its_down_took_written_again() 
         ]
     );
     assert_eq!(
-        around.told.states.last().map(String::as_str),
+        around.told.states().last().map(String::as_str),
         Some(
             "READY=1\nSTATUS=the kernel holds the network plan but for 2 departures by \
              another's hand"
