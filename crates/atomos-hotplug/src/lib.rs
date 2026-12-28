@@ -12,10 +12,13 @@
 //! - [`service`]: the rounds that bring the bus into line;
 //! - [`opening`]: every gate opened where the service cannot run;
 //! - [`program`]: the run, round after round;
-//! - [`journal`]: the messages more than one place says.
+//! - [`journal`]: the messages more than one place says;
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod journal;
 pub mod kernel;
 pub mod opening;

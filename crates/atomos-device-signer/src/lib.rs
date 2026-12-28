@@ -14,9 +14,13 @@
 //! and what came of it, said to the journal. Typed operations only, never
 //! "sign these bytes": the message the TPM signs the signer builds itself
 //! ([`atomos_signer::message`]).
+//!
+//! It takes no word of its own; its command line's tree, by which `main`
+//! reads its words before it takes its socket, is [`command_line`].
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 mod journal;
 pub mod operations;
 pub mod program;

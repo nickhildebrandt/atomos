@@ -34,11 +34,17 @@
 //! root's end said loudly from sixty days before, the intermediate issued
 //! again before it ends.
 //!
-//! `atomos-keyring keep <entry> <file>` is the other end of the last: what a
+//! Its command line is read by its tree ([`atomos_keyring::command_line`]):
+//! it answers `--help` and `--version`, and refuses any other line with
+//! status 2. `atomos-keyring [--keyboard=LAYOUT] tpm|passphrase|hypervisor
+//! [KEPT-IN]` is the keyring itself, the vault opened the way its command
+//! names.
+//!
+//! `atomos-keyring keep ENTRY FILE` is the other end of the last: what a
 //! unit runs to hand a file over, which is taken from where it was once the
 //! keyring has kept it.
 //!
-//! `atomos-keyring early <way>` runs before all of it, as a unit of its own,
+//! `atomos-keyring early WAY` runs before all of it, as a unit of its own,
 //! on a machine whose first pool is encrypted (Q-399): it opens the vault
 //! the way the vault opens, derives the early key from the unlock key that
 //! opened it, and gives the key to the unit that loads it into the device
@@ -71,11 +77,13 @@ mod gate;
 mod hypervisor;
 
 use std::convert::Infallible;
+use std::ops::ControlFlow;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
+use atomos_arguments::Invocation;
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::message::keyring::{
     KEYRING_DEVICE_KEY_FROM_WRAPS, KEYRING_DEVICE_KEY_WRAP_LACKING, KEYRING_DEVICE_VAULT_IN_MEMORY,
@@ -86,6 +94,7 @@ use atomos_journal::message::keyring::{
 };
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::{Journal, Priority};
+use atomos_keyring::command_line::{COMMAND_LINE, Role, Way, keyboard, role};
 use atomos_keyring::configuration::{self, Configuration};
 use atomos_keyring::credentials;
 use atomos_keyring::device_vault::{self, Kept, MARKS, Place, Refusal};
@@ -125,12 +134,6 @@ enum Failure {
     /// The keyring's configuration cannot be read, or is not its.
     #[error(transparent)]
     Configuration(#[from] configuration::Error),
-    /// The unit names no way, or one this keyring does not know.
-    #[error(
-        "the unit says to open the vault by {0:?}; the ways are `tpm`, `passphrase` and \
-         `hypervisor`"
-    )]
-    Way(String),
     /// The image carries no vault, or one that cannot be read.
     #[error("the vault at {VAULT} cannot be read")]
     Unreadable(#[source] std::io::Error),
@@ -235,8 +238,7 @@ impl Failure {
             | Self::Credential(hypervisor::Missing::Unreadable(_))
             | Self::Vault(_)
             | Self::Early(early::Unopened::Vault(_)) => Cause::Unreadable(atomos_error::said(self)),
-            Self::Way(_)
-            | Self::Configuration(_)
+            Self::Configuration(_)
             | Self::Table(_)
             | Self::Malformed(_)
             | Self::NotHeld(_)
@@ -259,44 +261,54 @@ enum Opening {
 }
 
 fn main() -> ExitCode {
-    let journal: &mut dyn Journal = &mut atomos_journal::Process;
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
-        return ExitCode::from(status);
-    }
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    let invocation = match atomos_output::invoked_with_refusals(
+        &COMMAND_LINE,
+        &identity,
+        &mut atomos_journal::command_line_refusals(
+            &mut atomos_journal::Process,
+            Priority::Critical,
+        ),
+    ) {
+        ControlFlow::Continue(invocation) => invocation,
+        ControlFlow::Break(status) => return ExitCode::from(status),
+    };
+    run(&invocation, &mut atomos_journal::Process)
+}
+
+/// Runs the role `invocation` asks for, saying what it does in `journal`;
+/// its exit code. An invocation that plays no role -- which the tree's
+/// reading never gives -- ends with the usage status before anything is
+/// opened.
+fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
+    let Some(role) = role(invocation) else {
+        return ExitCode::from(COMMAND_LINE.usage);
+    };
+    let (way, kept_in) = match role {
+        Role::Keep { entry, file } => {
+            return hand_over(Path::new(keep::SOCKET), &entry, &file, journal);
+        }
+        Role::Opened => {
+            return opened(Path::new(give::SOCKET), Path::new(state::MEASURED), journal);
+        }
+        Role::Kept => return gate::kept_said(Path::new(decided::SOCKET), journal),
+        Role::Early { way } => (way, None),
+        Role::Hold { way, kept_in } => (way, Some(kept_in)),
+    };
     // What a person is asked, by the early unit or the keyring -- the one
     // passphrase the vault's unlock key, and so the early key, come from:
     // where the unit names the layout it is typed in.
-    let (keyboard, arguments) = told(&arguments);
-    let question = keyboard.map(|keyboard| {
+    let question = keyboard(invocation).map(|keyboard| {
         ask::question(
-            keyboard,
+            &keyboard,
             &machine(atomos_syscall::system::nodename(), &mut *journal),
         )
     });
-    if let [command, entry, file] = arguments
-        && command == "keep"
-    {
-        return hand_over(Path::new(keep::SOCKET), entry, Path::new(file), journal);
-    }
-    if let [command] = arguments
-        && command == "opened"
-    {
-        return opened(Path::new(give::SOCKET), Path::new(state::MEASURED), journal);
-    }
-    if let [command] = arguments
-        && command == decided::KEPT
-    {
-        return gate::kept_said(Path::new(decided::SOCKET), journal);
-    }
     // systemd as the unit names it: told through this one value alone.
     let mut systemd = Systemd::of_the_process();
-    if let [command, way] = arguments
-        && command == "early"
-    {
+    let Some(kept_in) = kept_in else {
         return early_at_boot(way, question.as_deref(), &mut systemd, journal);
-    }
-    let kept_in = arguments.get(1).map(PathBuf::from);
+    };
     let credentials = atomos_secret::credential::directory();
     let ways = Ways {
         credentials: credentials.as_deref(),
@@ -308,7 +320,7 @@ fn main() -> ExitCode {
     let answering = (Path::new(TABLE), SYSTEM_BUS);
     let held = configured(Path::new(configuration::FILE), journal).and_then(|periods| {
         open(
-            arguments.first().map(String::as_str),
+            way,
             (Path::new(VAULT), &ways),
             (Path::new(ask::QUESTIONS), question.as_deref()),
             &mut systemd,
@@ -475,18 +487,6 @@ fn configured(file: &Path, journal: &mut dyn Journal) -> Result<Periods, Failure
     Ok(periods)
 }
 
-/// What `arguments` tell before the command: the layout a person types the
-/// passphrase in, where the keyring asks one ([`ask::KEYBOARD_OPTION`]), and
-/// the arguments after it.
-fn told(arguments: &[String]) -> (Option<&str>, &[String]) {
-    match arguments {
-        [option, keyboard, rest @ ..] if option == ask::KEYBOARD_OPTION => {
-            (Some(keyboard.as_str()), rest)
-        }
-        _ => (None, arguments),
-    }
-}
-
 /// The machine's name, as the kernel has it -- `named`, `uname(2)`'s node
 /// name: what the question names the vault by. "this machine" where it
 /// cannot be read, which is said in `journal`.
@@ -512,7 +512,7 @@ fn machine(
 /// agents' `questions` to `question`: the vault, and how many entries it
 /// holds -- or why it did not open. What it says is said in `journal`.
 fn open(
-    way: Option<&str>,
+    way: Way,
     (vault, ways): (&Path, &Ways<'_>),
     (questions, question): (&Path, Option<&str>),
     systemd: &mut dyn Supervisor,
@@ -602,7 +602,7 @@ struct Ways<'a> {
 /// The vault `written`, opened `way`, by what `ways` finds -- and, asked,
 /// by what `next` asks a person for.
 fn opened_by(
-    way: Option<&str>,
+    way: Way,
     written: &str,
     ways: &Ways<'_>,
     next: impl FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
@@ -610,7 +610,7 @@ fn opened_by(
     journal: &mut dyn Journal,
 ) -> Result<Vault, Failure> {
     Ok(match way {
-        Some("hypervisor") => {
+        Way::Hypervisor => {
             let kept = from_the_wraps(ways.wrapped, journal);
             // Where the early unit reached the device's key with the
             // credential already, the start derives it once.
@@ -630,7 +630,7 @@ fn opened_by(
                 on_this_device_by_passphrase(written, &passphrase, &kept, journal)?
             }
         }
-        Some("passphrase") => {
+        Way::Passphrase => {
             status("Asking for the vault's passphrase");
             let kept = from_the_wraps(ways.wrapped, journal);
             by_passphrase(
@@ -641,11 +641,10 @@ fn opened_by(
                 journal,
             )?
         }
-        Some("tpm") => {
+        Way::Tpm => {
             status("Opening the vault with the unlock key its TPM keeps");
             by_the_tpm(written, ways.tpm, journal)?
         }
-        other => return Err(Failure::Way(other.unwrap_or_default().to_owned())),
     })
 }
 
@@ -844,7 +843,7 @@ fn by_the_handed(
 /// [`early::PATIENCE`] from now -- a person asked `question`, where the way
 /// asks one. What it does is said in `journal`.
 fn early_at_boot(
-    way: &str,
+    way: Way,
     question: Option<&str>,
     systemd: &mut dyn Supervisor,
     journal: &mut dyn Journal,
@@ -873,7 +872,7 @@ fn early_at_boot(
 /// where the machine's measured state changed, and failed for every other
 /// cause. What it does is said in `journal`.
 fn early_unlocked(
-    (way, carried): (&str, &Path),
+    (way, carried): (Way, &Path),
     (tpm, wrapped): (FromTheTpm<'_>, Wrapped<'_>),
     systemd: &mut dyn Supervisor,
     (credentials, question): (Option<&Path>, Option<&str>),
@@ -926,7 +925,7 @@ fn early_unlocked(
 /// at every start, and at the first, where the pool is new (Q-370):
 /// nothing of it is kept.
 fn early_giving(
-    (way, carried): (&str, &Path),
+    (way, carried): (Way, &Path),
     (credentials, tpm, wrapped): (Option<&Path>, FromTheTpm<'_>, Wrapped<'_>),
     next: impl FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
     journal: &mut dyn Journal,
@@ -935,31 +934,30 @@ fn early_giving(
     let vault = match way {
         // Opened by the TPM here, by this unit itself, as the keyring opens
         // it.
-        "tpm" => {
+        Way::Tpm => {
             let opened = from_the_tpm(tpm, journal)?;
             Vault::open_on_device(&written()?, &opened.master, opened.unlock)
                 .map_err(early::Unopened::Vault)?
         }
         // Handed over once, and never asked again: a credential that does
         // not open it leaves the key shut (Q-499).
-        "hypervisor" => {
+        Way::Hypervisor => {
             let passphrase = hypervisor::passphrase(credentials)?;
             let kept = from_the_wraps(wrapped, journal);
             on_this_device_by_passphrase(&written()?, &passphrase, &kept, journal)
                 .map_err(early::Unopened::Vault)?
         }
-        "passphrase" => {
+        Way::Passphrase => {
             let kept = from_the_wraps(wrapped, journal);
             let (vault, at) = early::opened(&written()?, &kept, next, journal)?;
             said_opened(&vault, kept.places.get(at), journal).map_err(early::Unopened::Vault)?;
             vault
         }
-        other => return Err(Failure::Way(other.to_owned())),
     };
     let key = vault.early_key().map_err(early::Unopened::Vault)?;
     // Held for the keyring on the ways the keyring's unit is shown this
     // unit's socket on: the one answer both read.
-    let handed = atomos_vault::hands_on_the_unlock_key(way);
+    let handed = atomos_vault::hands_on_the_unlock_key(way.word());
     Ok(early::Giving {
         key: Some(key),
         unlock: handed.then(|| vault.into_unlock_key()),
@@ -1192,12 +1190,27 @@ mod tests {
 
     use super::gate::kept_said;
     use super::{
-        Configuration, Failure, NO_KEYBOARD, Opening, Periods, Systemd, Ways, asked, by_passphrase,
-        by_the_handed, configured, degraded, early_at_boot, early_given, early_giving,
-        early_unlocked, hand_over, hold, machine, open, opened, opened_by, outcome, place, tables,
-        told,
+        Configuration, Failure, NO_KEYBOARD, Opening, Periods, Systemd, Way, Ways, asked,
+        by_passphrase, by_the_handed, configured, degraded, early_given, early_giving,
+        early_unlocked, hand_over, hold, machine, open, opened, opened_by, outcome, place, run,
+        tables,
     };
 
+    /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of the
+    /// root, which only a hand-made invocation is. Oracle: specification
+    /// (the tree's usage status; nothing opened before it, nothing said).
+    #[test]
+    fn an_invocation_of_no_role_ends_with_the_usage_status() {
+        let invocation = atomos_arguments::Invocation {
+            path: vec![atomos_keyring::command_line::COMMAND_LINE.root],
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        let mut heard = Recording::default();
+        assert_eq!(run(&invocation, &mut heard), ExitCode::from(2));
+        assert!(heard.entries.is_empty(), "{heard:?}");
+    }
     /// A directory of the test's own, shallow (§5d rule 31): the program's
     /// sockets are reached by their paths in it.
     fn directory() -> tempfile::TempDir {
@@ -1741,7 +1754,7 @@ mod tests {
         };
         let right = tpm_opening(Some(installed(&written, &unlock)));
         opened_by(
-            Some("tpm"),
+            Way::Tpm,
             &written,
             &ways(&right),
             || panic!("asked"),
@@ -1751,7 +1764,7 @@ mod tests {
         .expect("opened");
         let none = tpm_opening(None);
         let refused = opened_by(
-            Some("tpm"),
+            Way::Tpm,
             &written,
             &ways(&none),
             || panic!("asked"),
@@ -1777,7 +1790,7 @@ mod tests {
         )));
         assert!(matches!(
             opened_by(
-                Some("tpm"),
+                Way::Tpm,
                 &written,
                 &ways(&other),
                 || panic!("asked"),
@@ -1790,7 +1803,7 @@ mod tests {
         let (anew, _) = written_with("right");
         assert!(matches!(
             opened_by(
-                Some("tpm"),
+                Way::Tpm,
                 &anew,
                 &ways(&right),
                 || panic!("asked"),
@@ -1915,12 +1928,12 @@ mod tests {
         // Each way a passphrase opens: the device's own key, never the
         // image's (D-20261224-0120).
         for (way, answered) in [
-            ("hypervisor", answers(&[])),
-            ("passphrase", answers(&["right"])),
+            (Way::Hypervisor, answers(&[])),
+            (Way::Passphrase, answers(&["right"])),
         ] {
-            let opened = opened_by(Some(way), &written, &ways, answered, &status, &mut heard)
-                .expect("opened");
-            assert_eq!(bytes(opened.unlock_key()), bytes(&device), "{way}");
+            let opened =
+                opened_by(way, &written, &ways, answered, &status, &mut heard).expect("opened");
+            assert_eq!(bytes(opened.unlock_key()), bytes(&device), "{way:?}");
         }
         // The hypervisor's, where the early unit reached the device's key
         // with the credential already: opened with it, and no credential
@@ -1939,7 +1952,7 @@ mod tests {
             wrapped: &wrapped,
         };
         opened_by(
-            Some("hypervisor"),
+            Way::Hypervisor,
             &written,
             &handed,
             answers(&[]),
@@ -1950,7 +1963,7 @@ mod tests {
         served.join().expect("served");
         assert!(matches!(
             opened_by(
-                Some("hypervisor"),
+                Way::Hypervisor,
                 &written,
                 &handed,
                 answers(&[]),
@@ -1974,7 +1987,7 @@ mod tests {
             ..handed
         };
         opened_by(
-            Some("hypervisor"),
+            Way::Hypervisor,
             &written,
             &both,
             answers(&[]),
@@ -1983,15 +1996,9 @@ mod tests {
         )
         .expect("opened by the credential");
         served.join().expect("served");
-        for way in [Some("pin"), None] {
-            assert!(matches!(
-                opened_by(way, &written, &ways, answers(&[]), &status, &mut heard),
-                Err(Failure::Way(_))
-            ));
-        }
         assert!(matches!(
             opened_by(
-                Some("hypervisor"),
+                Way::Hypervisor,
                 "not a vault",
                 &ways,
                 answers(&[]),
@@ -2063,7 +2070,7 @@ mod tests {
             wrapped: &wrapped,
         };
         let opened = open(
-            Some("hypervisor"),
+            Way::Hypervisor,
             (&vault, &ways),
             (&nowhere, None),
             &mut Systemd::default(),
@@ -2076,7 +2083,7 @@ mod tests {
         );
         assert!(matches!(
             open(
-                Some("tpm"),
+                Way::Tpm,
                 (&vault, &ways),
                 (&nowhere, None),
                 &mut Systemd::default(),
@@ -2086,7 +2093,7 @@ mod tests {
         ));
         assert!(matches!(
             open(
-                Some("hypervisor"),
+                Way::Hypervisor,
                 (&nowhere, &ways),
                 (&nowhere, None),
                 &mut Systemd::default(),
@@ -2103,23 +2110,13 @@ mod tests {
         };
         assert!(matches!(
             open(
-                Some("hypervisor"),
+                Way::Hypervisor,
                 (&vault, &unwrapped),
                 (&nowhere, None),
                 &mut Systemd::default(),
                 &mut Recording::default()
             ),
             Ok(Opening::Degraded(Cause::Unwrapped(_)))
-        ));
-        assert!(matches!(
-            open(
-                Some("pin"),
-                (&vault, &ways),
-                (&nowhere, None),
-                &mut Systemd::default(),
-                &mut Recording::default()
-            ),
-            Err(Failure::Way(_))
         ));
     }
 
@@ -2166,9 +2163,9 @@ mod tests {
         assert_ne!(own.expose_secret(), image.expose_secret());
         assert_ne!(by_passphrase_own.expose_secret(), image.expose_secret());
         for (way, answered, handed) in [
-            ("hypervisor", answers(&[]), true),
-            ("passphrase", answers(&["wrong", "right"]), true),
-            ("tpm", answers(&[]), false),
+            (Way::Hypervisor, answers(&[]), true),
+            (Way::Passphrase, answers(&["wrong", "right"]), true),
+            (Way::Tpm, answers(&[]), false),
         ] {
             let giving = early_giving(
                 (way, &vault),
@@ -2180,24 +2177,28 @@ mod tests {
             assert_eq!(
                 giving.key.as_ref().map(EarlyKey::expose_secret),
                 Some(
-                    if way == "tpm" {
+                    if way == Way::Tpm {
                         &own
                     } else {
                         &by_passphrase_own
                     }
                     .expose_secret()
                 ),
-                "{way}"
+                "{way:?}"
             );
             // A passphrase is derived once: the device's key it reached is
             // handed to the keyring. The TPM's the keyring takes itself.
             // The ways are the ones the keyring's unit is shown this unit's
             // socket on, by the one answer both read.
-            assert_eq!(handed, atomos_vault::hands_on_the_unlock_key(way), "{way}");
+            assert_eq!(
+                handed,
+                atomos_vault::hands_on_the_unlock_key(way.word()),
+                "{way:?}"
+            );
             assert_eq!(
                 giving.unlock.as_ref().map(bytes),
                 handed.then(|| bytes(&by_passphrase_device)),
-                "{way}"
+                "{way:?}"
             );
             assert_eq!(giving.user, 0);
         }
@@ -2239,8 +2240,8 @@ mod tests {
         // The image's passphrase, and no wrap of the device's: nothing is
         // derived, and nobody is asked again.
         for (way, answered) in [
-            ("hypervisor", answers(&[])),
-            ("passphrase", answers(&["right", "never"])),
+            (Way::Hypervisor, answers(&[])),
+            (Way::Passphrase, answers(&["right", "never"])),
         ] {
             assert!(matches!(
                 early_giving(
@@ -2259,7 +2260,7 @@ mod tests {
         std::fs::write(credentials.join("atomos.vault"), "wrong").expect("written");
         assert!(matches!(
             early_giving(
-                ("hypervisor", &vault),
+                (Way::Hypervisor, &vault),
                 (Some(&credentials), &none, &wrapped),
                 answers(&["right"]),
                 &mut heard
@@ -2270,7 +2271,7 @@ mod tests {
         ));
         assert!(matches!(
             early_giving(
-                ("hypervisor", &vault),
+                (Way::Hypervisor, &vault),
                 (None, &none, &wrapped),
                 answers(&[]),
                 &mut heard
@@ -2279,7 +2280,7 @@ mod tests {
         ));
         assert!(matches!(
             early_giving(
-                ("passphrase", &vault),
+                (Way::Passphrase, &vault),
                 (None, &none, &wrapped),
                 answers(&[]),
                 &mut heard
@@ -2291,7 +2292,7 @@ mod tests {
         // another key derives nothing.
         assert!(matches!(
             early_giving(
-                ("tpm", &vault),
+                (Way::Tpm, &vault),
                 (None, &none, &wrapped),
                 || panic!("asked"),
                 &mut heard
@@ -2304,7 +2305,7 @@ mod tests {
         )));
         assert!(matches!(
             early_giving(
-                ("tpm", &vault),
+                (Way::Tpm, &vault),
                 (None, &other, &wrapped),
                 answers(&[]),
                 &mut heard
@@ -2313,14 +2314,10 @@ mod tests {
                 atomos_vault::Error::DeviceMaster
             )))
         ));
-        // A way it does not know, and no vault carried.
-        assert!(matches!(
-            early_giving(("pin", &vault), (None, &none, &wrapped), answers(&[]), &mut heard),
-            Err(Failure::Way(way)) if way == "pin"
-        ));
+        // No vault carried.
         assert!(matches!(
             early_giving(
-                ("passphrase", &at.path().join("absent")),
+                (Way::Passphrase, &at.path().join("absent")),
                 (None, &none, &wrapped),
                 answers(&["right"]),
                 &mut heard
@@ -2386,39 +2383,6 @@ mod tests {
         assert_eq!(heard.said(), [KEYRING_MACHINE_UNNAMED.id], "{heard:?}");
     }
 
-    /// Verifies: REQ-VAULT-353. Technique: partition. Oracle: specification.
-    /// S9 of the clarity review's fifth round -- the unit tells
-    /// the keyring the layout before its other arguments, which are read as
-    /// they were without it. Technique: equivalence partitioning over the
-    /// keyring's commands, with and without the option, and the option
-    /// without its value. Oracle: the units the unit builder writes
-    /// (`atomos-keyring --keyboard de passphrase`, `... early passphrase`).
-    #[test]
-    fn the_layout_is_told_before_the_command_and_the_command_read_as_ever() {
-        let words = |line: &str| line.split(' ').map(str::to_owned).collect::<Vec<_>>();
-        for (line, keyboard, rest) in [
-            ("--keyboard de passphrase", Some("de"), "passphrase"),
-            (
-                "--keyboard ch passphrase /var/lib/atomos-keyring/vault",
-                Some("ch"),
-                "passphrase /var/lib/atomos-keyring/vault",
-            ),
-            (
-                "--keyboard de early passphrase",
-                Some("de"),
-                "early passphrase",
-            ),
-            ("tpm", None, "tpm"),
-            ("keep ssh /etc/ssh/key", None, "keep ssh /etc/ssh/key"),
-            ("--keyboard", None, "--keyboard"),
-        ] {
-            let arguments = words(line);
-            let (told_keyboard, after) = told(&arguments);
-            assert_eq!(told_keyboard, keyboard, "{line}");
-            assert_eq!(after, words(rest).as_slice(), "{line}");
-        }
-    }
-
     #[test]
     fn the_early_unit_ends_once_its_time_is_up_and_fails_where_the_key_does_not_open() {
         let mut heard = Recording::default();
@@ -2435,7 +2399,7 @@ mod tests {
         let now = std::time::Instant::now();
         assert_eq!(
             early_unlocked(
-                ("hypervisor", &vault),
+                (Way::Hypervisor, &vault),
                 (&none, &wrapped),
                 &mut Systemd::default(),
                 (Some(&credentials), None),
@@ -2449,7 +2413,7 @@ mod tests {
         let socket = at.path().join("give-tpm");
         assert_eq!(
             early_unlocked(
-                ("tpm", &vault),
+                (Way::Tpm, &vault),
                 (&opened, &wrapped),
                 &mut Systemd::default(),
                 (None, None),
@@ -2460,7 +2424,7 @@ mod tests {
         );
         assert_eq!(
             early_unlocked(
-                ("tpm", &vault),
+                (Way::Tpm, &vault),
                 (&none, &wrapped),
                 &mut Systemd::default(),
                 (None, None),
@@ -2475,7 +2439,7 @@ mod tests {
         let socket = at.path().join("give-measured");
         assert_eq!(
             early_unlocked(
-                ("tpm", &vault),
+                (Way::Tpm, &vault),
                 (&measured, &wrapped),
                 &mut Systemd::default(),
                 (None, None),
@@ -2485,24 +2449,6 @@ mod tests {
             ExitCode::from(atomos_keyring::state::MEASURED_STATE_CHANGED)
         );
         assert!(!socket.exists());
-        // A way it does not know is said, and fails.
-        assert_eq!(
-            early_unlocked(
-                ("pin", &vault),
-                (&opened, &wrapped),
-                &mut Systemd::default(),
-                (Some(&credentials), None),
-                (&at.path().join("give-pin"), now),
-                &mut heard
-            ),
-            ExitCode::FAILURE
-        );
-        // As systemd starts it: a way it does not know fails before any
-        // socket is made.
-        assert_eq!(
-            early_at_boot("pin", None, &mut Systemd::default(), &mut heard),
-            ExitCode::FAILURE
-        );
         // Said, in turn: what was given to nobody once its time was up, the
         // TPM's opening of the unlock key, and each failure critical.
         assert_eq!(
@@ -2516,9 +2462,7 @@ mod tests {
                 KEYRING_VAULT_OPENED_BY_TPM.id,
                 KEYRING_EARLY_NOT_ASKED_FOR.id,
                 KEYRING_EARLY_KEY_NOT_OPENED.id,
-                KEYRING_EARLY_KEY_NOT_OPENED.id,
-                KEYRING_EARLY_KEY_FAILED.id,
-                KEYRING_EARLY_KEY_FAILED.id
+                KEYRING_EARLY_KEY_NOT_OPENED.id
             ],
             "{heard:?}"
         );
@@ -2768,7 +2712,6 @@ mod tests {
                 Some(Cause::NotAsked),
             ),
             (Failure::Unreadable(io()), unread()),
-            (Failure::Way("pin".to_owned()), None),
             (Failure::Table(io()), None),
             (Failure::NotHeld("isp".to_owned()), None),
             (Failure::Tables(io()), None),
@@ -2850,8 +2793,8 @@ mod tests {
             Ok(Opening::Degraded(Cause::MeasuredStateChanged(_)))
         ));
         assert!(matches!(
-            outcome(Err(Failure::Way("pin".to_owned()))),
-            Err(Failure::Way(_))
+            outcome(Err(Failure::Table(std::io::Error::other("refused")))),
+            Err(Failure::Table(_))
         ));
     }
 

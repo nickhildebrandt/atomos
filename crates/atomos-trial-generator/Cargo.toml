@@ -19,12 +19,19 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 atomos-error = { workspace = true }
 # The names of the boot loader's variables, the ESP's places and a UKI's
 # count, Setup's line, and which unit stops the machine: what PID 1 reads
 # the same boot by.
 atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
