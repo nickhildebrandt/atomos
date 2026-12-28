@@ -87,6 +87,7 @@ use std::sync::LazyLock;
 use atomos_config::expectations::blocklist;
 use atomos_config::schema::Config;
 use atomos_debian::status;
+use atomos_fnmatch::Flags;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -1397,7 +1398,8 @@ fn taken_away(image: &mut Rootfs, mut paths: Vec<&String>, why: &str) -> Result<
 /// Whether dpkg, under the filters this module writes
 /// (`/etc/dpkg/dpkg.cfg.d/99-atomos`), leaves `path` -- absolute, as dpkg
 /// names one -- out of a package it unpacks: the last of its filters that
-/// matches decides, and a path none matches is kept (`dpkg(1)`,
+/// matches decides, by `fnmatch(3)` with no flags (`atomos_fnmatch`), whose
+/// `*` takes a `/` too, and a path none matches is kept (`dpkg(1)`,
 /// `--path-exclude`). What `dpkg --verify` says is missing from a root this
 /// module laid is such a path, and only such a one.
 #[must_use]
@@ -1409,24 +1411,10 @@ pub fn left_out(path: &str) -> bool {
                 .map(|glob| (glob, true))
                 .or_else(|| line.strip_prefix("path-include ").map(|glob| (glob, false)))
         })
-        .rfind(|(glob, _)| matches(glob.as_bytes(), path.as_bytes()))
+        .rfind(|(glob, _)| {
+            atomos_fnmatch::matches_bytes(glob.as_bytes(), path.as_bytes(), Flags::NONE)
+        })
         .is_some_and(|(_, excluded)| excluded)
-}
-
-/// `fnmatch(3)` with no flags, as dpkg matches its filters, for the globs
-/// [`DPKG_SETTINGS`] writes: `*` any run of characters, a `/` among them,
-/// and `?` any one.
-fn matches(glob: &[u8], path: &[u8]) -> bool {
-    match glob.split_first() {
-        None => path.is_empty(),
-        Some((b'*', rest)) => (0..=path.len()).any(|at| matches(rest, &path[at..])),
-        Some((b'?', rest)) => path
-            .split_first()
-            .is_some_and(|(_, path)| matches(rest, path)),
-        Some((one, rest)) => path
-            .split_first()
-            .is_some_and(|(first, path)| first == one && matches(rest, path)),
-    }
 }
 
 /// Take away what the extractor laid and no package's list names once dpkg
@@ -2509,20 +2497,6 @@ mod tests {
             said.contains("is not the one the units were looked at in"),
             "{said}"
         );
-    }
-
-    #[test]
-    fn the_globs_dpkg_is_given_are_ones_this_matcher_reads() {
-        // A bracket or a backslash means more to fnmatch than to `matches`.
-        for line in super::dpkg_settings().lines() {
-            if line.starts_with("path-") {
-                assert!(!line.contains(['[', '\\']), "{line}");
-            }
-        }
-        assert!(super::matches(b"a*c", b"a/b/c"));
-        assert!(super::matches(b"a?c", b"abc"));
-        assert!(!super::matches(b"a?c", b"ac"));
-        assert!(!super::matches(b"abc", b"abcd"));
     }
 
     /// The paths the extractor laid, as the tree keys them.

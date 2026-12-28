@@ -997,28 +997,13 @@ pub fn holding(config: &Config, unit: &str) -> UnitHolding {
         .map_or(UnitHolding::Written, |(_, why)| UnitHolding::AsShipped(why))
 }
 
-/// Whether `unit` is matched by `pattern`, a `case` pattern whose one
-/// special character is `*`, any run of characters -- the patterns of
-/// [`AS_SHIPPED`] and [`UNPROFILED`], which the running machine reads as
-/// `sh` does.
+/// Whether `unit` is matched by `pattern`, a `case` pattern -- the
+/// patterns of [`AS_SHIPPED`] and [`UNPROFILED`], which the running machine
+/// reads as `sh` does: `fnmatch(3)` with no flags, the one matcher's
+/// (`atomos_fnmatch`).
 #[must_use]
 pub fn pattern_matches(pattern: &str, unit: &str) -> bool {
-    let mut pieces = pattern.split('*');
-    let first = pieces.next().unwrap_or_default();
-    let Some(mut rest) = unit.strip_prefix(first) else {
-        return false;
-    };
-    let pieces: Vec<&str> = pieces.collect();
-    let Some((last, middle)) = pieces.split_last() else {
-        return rest.is_empty();
-    };
-    for piece in middle {
-        match rest.find(piece) {
-            Some(at) => rest = &rest[at + piece.len()..],
-            None => return false,
-        }
-    }
-    rest.len() >= last.len() && rest.ends_with(last)
+    atomos_fnmatch::matches(pattern, unit, atomos_fnmatch::Flags::NONE)
 }
 
 /// Every service unit of the machine held under the exposure ceiling it
