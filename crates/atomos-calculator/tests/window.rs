@@ -337,6 +337,10 @@ fn form_tests() -> Vec<Test> {
             "a_result_s_forms_are_drawn_in_every_style",
             forms::drawn_in_every_style,
         ),
+        Test::new(
+            "a_continued_fraction_a_best_fraction_and_a_recurring_decimal_are_shown",
+            forms::continued_best_and_recurring_drawn,
+        ),
     ]
 }
 

@@ -32,6 +32,7 @@
 
 pub(crate) mod bits;
 pub(crate) mod factor;
+pub mod fraction;
 pub mod literal;
 pub mod logarithm;
 pub(crate) mod stats;

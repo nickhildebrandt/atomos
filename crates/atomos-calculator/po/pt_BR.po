@@ -675,6 +675,9 @@ msgstr "Menu principal"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr "Uma planilha contém no máximo %s funções: exclua uma primeiro"
@@ -708,6 +711,12 @@ msgstr "Constante de Avogadro"
 
 msgid "Bars"
 msgstr "Bars"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "Bits"
@@ -780,6 +789,12 @@ msgstr "Comparação (Kronecker Delta)"
 
 msgid "Complex"
 msgstr "Complexo"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "Metros cúbicos"
@@ -892,6 +907,9 @@ msgstr "O chão é definido somente para números reais"
 
 msgid "Foot-Pounds"
 msgstr "Pés-libras"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "Frequência"
@@ -1416,6 +1434,9 @@ msgstr "A raiz de zero de um número é indefinida"
 msgid "Thermodynamics"
 msgstr "Termodinâmica"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "Toneladas"
 
@@ -1448,6 +1469,9 @@ msgstr "Unidade “%s” é desconhecida"
 
 msgid "Unknown variable “%s”"
 msgstr "A variável “%s” é desconhecida"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "Volume"
@@ -2492,6 +2516,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

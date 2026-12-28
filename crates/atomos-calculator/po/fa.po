@@ -674,6 +674,9 @@ msgstr "فهرست اصلی"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr "هر کاربرگ حداکثر %s تابع در خود جای می‌دهد: نخست یکی را حذف کنید"
@@ -707,6 +710,12 @@ msgstr "عدد آووگادرو"
 
 msgid "Bars"
 msgstr "نوشخانه‌ها"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "بیت"
@@ -779,6 +788,12 @@ msgstr "مقایسه (دلتای کرونکر)"
 
 msgid "Complex"
 msgstr "مختلط"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "متر مکعب"
@@ -891,6 +906,9 @@ msgstr "کف تنها برای اعداد حقیقی تعریف شده"
 
 msgid "Foot-Pounds"
 msgstr "پا-پوند"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "بسامد"
@@ -1415,6 +1433,9 @@ msgstr "ریشهٔ صفرِ یک عدد تعریف نشده است"
 msgid "Thermodynamics"
 msgstr "ترمودینامیک"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "تُن"
 
@@ -1447,6 +1468,9 @@ msgstr "یکای ناشناخته «%s»"
 
 msgid "Unknown variable “%s”"
 msgstr "متغیر ناشناس «%s»"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "حجم"
@@ -2476,6 +2500,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

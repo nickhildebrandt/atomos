@@ -676,6 +676,9 @@ msgstr "Главное меню"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr "Рабочий лист может содержать не более %s функций: сначала удалите одну из них"
@@ -709,6 +712,12 @@ msgstr "Число Авогадро"
 
 msgid "Bars"
 msgstr "Бары"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "Биты"
@@ -781,6 +790,12 @@ msgstr "Сравнение (дельта Кронекера)"
 
 msgid "Complex"
 msgstr "Комплекс"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "Кубические метры"
@@ -893,6 +908,9 @@ msgstr "Нижнее округление определённо только д
 
 msgid "Foot-Pounds"
 msgstr "Фут-Фунты"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "Частота"
@@ -1418,6 +1436,9 @@ msgstr "Корень нулевой степени из числа не опре
 msgid "Thermodynamics"
 msgstr "Термодинамика"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "Тонны"
 
@@ -1450,6 +1471,9 @@ msgstr "Неизвестная единица «%s»"
 
 msgid "Unknown variable “%s”"
 msgstr "Неизвестная переменная «%s»"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "Объём"
@@ -2482,6 +2506,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

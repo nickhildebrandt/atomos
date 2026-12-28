@@ -83,6 +83,14 @@ pub fn messages() -> Vec<Message> {
 
 /// `arg 0`.
 pub const ARGUMENT_OF_ZERO: Message = Message::new("Argument not defined for zero");
+/// The best fraction of a complex number, or within a bound that is no
+/// positive integer.
+pub const BEST_FRACTION_ARGUMENTS: Message =
+    Message::new("Best fraction needs a real number and a positive integer bound");
+/// The best fraction of a float within a bound past what its precision
+/// determines; the largest it determines.
+pub const BEST_FRACTION_PRECISION: Message =
+    Message::new("This number determines its best fraction only up to a denominator of %s");
 /// A bitwise AND of what is no natural number.
 pub(crate) const BITWISE_AND_NATURAL: Message =
     Message::new("Bitwise AND is only defined for non-negative integers");
@@ -112,6 +120,13 @@ pub(crate) const COMBINATION_NATURAL: Message =
 /// `ncr` with `n < r`.
 pub(crate) const COMBINATION_ORDER: Message =
     Message::new("Combination is undefined if n is less than r");
+/// The continued fraction of a complex number.
+pub const CONTINUED_FRACTION_REAL: Message =
+    Message::new("Continued fraction is only defined for real numbers");
+/// A continued fraction's term that is no integer, or a later term that is
+/// not positive.
+pub const CONTINUED_FRACTION_TERMS: Message =
+    Message::new("A continued fraction\u{2019}s terms are integers, positive after the first");
 /// A division by zero.
 pub const DIVISION_BY_ZERO: Message = Message::new("Division by zero is undefined");
 /// An exponent beyond the budget's bound.
@@ -322,6 +337,8 @@ pub const OPERAND_TOO_LARGE: Message = Message::new("Operand is too large");
 /// Every message of this module, in the order written.
 const ENGINE: &[Message] = &[
     ARGUMENT_OF_ZERO,
+    BEST_FRACTION_ARGUMENTS,
+    BEST_FRACTION_PRECISION,
     BITWISE_AND_NATURAL,
     BITWISE_NAND_NATURAL,
     BITWISE_NOR_NATURAL,
@@ -332,6 +349,8 @@ const ENGINE: &[Message] = &[
     CEILING_REAL,
     COMBINATION_NATURAL,
     COMBINATION_ORDER,
+    CONTINUED_FRACTION_REAL,
+    CONTINUED_FRACTION_TERMS,
     DIVISION_BY_ZERO,
     EXPONENT_TOO_LARGE,
     FACTORIAL_TOO_LARGE,

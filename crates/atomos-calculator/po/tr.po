@@ -676,6 +676,9 @@ msgstr "Ana Menü"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr "Bir çalışma sayfası en çok %s fonksiyon içerebilir: önce birini silin"
@@ -709,6 +712,12 @@ msgstr "Avogadro Sayısı"
 
 msgid "Bars"
 msgstr "Bar"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "Bit"
@@ -781,6 +790,12 @@ msgstr "Karşılaştırma (Kronecker Deltası)"
 
 msgid "Complex"
 msgstr "Karmaşık"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "Metreküp"
@@ -893,6 +908,9 @@ msgstr "Aşağı Yuvarla yalnızca gerçek sayılar için tanımlıdır"
 
 msgid "Foot-Pounds"
 msgstr "Fit-Pound"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "Frekans"
@@ -1416,6 +1434,9 @@ msgstr "Sayıların sıfırıncı kökleri tanımsızdır"
 msgid "Thermodynamics"
 msgstr "Termodinamik"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "Ton"
 
@@ -1448,6 +1469,9 @@ msgstr "Bilinmeyen birim “%s”"
 
 msgid "Unknown variable “%s”"
 msgstr "Bilinmeyen “%s” değişkeni"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "Hacim"
@@ -2472,6 +2496,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

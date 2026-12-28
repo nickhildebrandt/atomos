@@ -83,6 +83,33 @@ calculation in progress too.
 A percentage after a sum or a difference is a share of what it is added
 to: `200 + 10%` is 220, and `200 - 10%` is 180.
 
+## Fractions and exact results
+
+A result that is a fraction is kept exact, and shown first as a decimal.
+The button beside the result, or Shift+Ctrl+F, switches it to its
+fraction, `7⁄4`, to its mixed number, `1 3⁄4`, and, where its digits
+recur, to its recurring decimal, whose repeating digits carry a line
+over them: `1/6` is `0.16̅`, `1/7` is `0.1̅4̅2̅8̅5̅7̅`. A period longer than
+1000 digits is not written out. A result whose text is not exactly its
+value, such as a rounded decimal, is marked `≈`. Fractions and recurring
+decimals you copy are written as Unicode writes them, so that pasted
+back, or typed, they are the same exact number.
+
+{{#picture calculator-fractions}}
+
+The Fractions functions show more:
+
+| Function | What it gives |
+| --- | --- |
+| `cfrac(x)` | The continued fraction of `x`, `[a₀; a₁, a₂, …]`: all its terms for an exact fraction, `cfrac(7/4)` is `[1; 1, 3]`, up to 1000 terms; for a value such as `π` the terms until they agree with it to the number of decimals set in Preferences, then `…` and the `≈` mark: `[3; 7, 15, 1, 292, …]` |
+| `fromcfrac(a₀; a₁; …)` | The fraction a continued fraction's terms make: `fromcfrac(1; 1; 3)` is `7⁄4` |
+| `bestfrac(x; n)` | The fraction nearest `x` whose denominator is at most `n`: `bestfrac(π; 1000)` is `355⁄113`. For a value such as `π`, which Calculator holds to a fixed number of digits, a bound larger than those digits determine is refused, and the message says the largest they do |
+
+A calculation that is one of these functions alone is shown in its form;
+inside a longer expression its value is an ordinary number. A continued
+fraction from the history goes back into the display as the
+`fromcfrac` of its terms, since brackets round a number.
+
 ## Use the history
 
 The history is a pane at the side of the window. It lists each
@@ -226,6 +253,7 @@ through degrees, radians and gradians.
 | Alt+Right | Shows the next expression |
 | Escape | Clears the display, and stops a calculation in progress |
 | Ctrl+F | Factorises the number in the display |
+| Shift+Ctrl+F | Switches the result between its decimal, its fractions and its recurring decimal |
 
 Holding Shift shows the inverse functions on the buttons, such as the
 inverse sine in place of the sine.

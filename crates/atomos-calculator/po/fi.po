@@ -676,6 +676,9 @@ msgstr "Päävalikko"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr "Työarkissa voi olla enintään %s funktiota: poista ensin yksi"
@@ -709,6 +712,12 @@ msgstr "Avogadron vakio"
 
 msgid "Bars"
 msgstr "Baarit"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "Bitti"
@@ -781,6 +790,12 @@ msgstr "Vertailu (Kroneckerin delta)"
 
 msgid "Complex"
 msgstr "Kompeleksi"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "Kuutiometri"
@@ -893,6 +908,9 @@ msgstr "Lattia on määritelty vain reaaliluvuille"
 
 msgid "Foot-Pounds"
 msgstr "Jalkapaunat"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "Taajuus"
@@ -1417,6 +1435,9 @@ msgstr "Numeron nollatta juurta ei ole määritelty"
 msgid "Thermodynamics"
 msgstr "Termodynamiikka"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "Tonni"
 
@@ -1449,6 +1470,9 @@ msgstr "Tuntematon yksikkö “%s”"
 
 msgid "Unknown variable “%s”"
 msgstr "Tuntematon muuttuja “%s”"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "Tilavuus"
@@ -2491,6 +2515,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

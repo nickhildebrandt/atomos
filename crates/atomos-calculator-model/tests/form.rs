@@ -12,11 +12,14 @@
 mod common;
 
 use std::convert::Infallible;
+use std::ops::Range;
 
 use atomos_calculator_model::budget::{Budget, Limits};
 use atomos_calculator_model::editor::Editor;
 use atomos_calculator_model::equation::{self, ENGLISH_KEYWORDS, Environment, Settings};
-use atomos_calculator_model::form::{FRACTION_SLASH, Form, Shown, WHOLE_SEPARATOR};
+use atomos_calculator_model::form::{
+    self, FRACTION_SLASH, Form, OVERLINE, PERIOD_BOUND, Shown, TERM_BOUND, WHOLE_SEPARATOR,
+};
 use atomos_calculator_model::functions::Functions;
 use atomos_calculator_model::number::{
     DEFAULT_PRECISION, EXACT_BITS, Number, RandomStream, literal,
@@ -28,7 +31,7 @@ use atomos_calculator_model::variables::Variables;
 use atomos_multiprecision::{Float, Integer, Rational};
 use proptest::prelude::*;
 
-use common::exact;
+use common::{display_budget, exact};
 
 /// The formats of the preferences' result format row (roadmap M12.53).
 const FORMATS: [Format; 4] = [
@@ -38,16 +41,15 @@ const FORMATS: [Format; 4] = [
     Format::Engineering,
 ];
 
+/// The forms of an exact rational beyond one whose decimal digits end,
+/// `7/4`: the three of the owner's decision, no recurring decimal.
+const ENDING_BEYOND_ONE: [Form; 3] = [Form::Decimal, Form::ImproperFraction, Form::MixedNumber];
+
 /// The superscript digits an exponent is written in, zero to nine.
 const SUPERSCRIPTS: [char; 10] = [
     '\u{2070}', '\u{b9}', '\u{b2}', '\u{b3}', '\u{2074}', '\u{2075}', '\u{2076}', '\u{2077}',
     '\u{2078}', '\u{2079}',
 ];
-
-/// A budget as the display has.
-fn display_budget() -> Budget {
-    Budget::new(Limits::interactive())
-}
 
 /// A serialiser of a format, nine digits, the C locale's radix and no
 /// grouping.
@@ -280,13 +282,13 @@ fn the_forms_offered_follow_the_value() {
     );
     assert_eq!(mixed.text, "\u{2212}3\u{2044}4");
     let improper = exact(DEFAULT_PRECISION, 7, 4);
-    assert_eq!(serialiser.forms(&improper, &budget), Form::ALL);
-    let texts: Vec<String> = Form::ALL
+    assert_eq!(serialiser.forms(&improper, &budget), ENDING_BEYOND_ONE);
+    let texts: Vec<String> = ENDING_BEYOND_ONE
         .into_iter()
         .map(|form| shown_in(&serialiser, &improper, form).text)
         .collect();
     assert_eq!(texts, ["1.75", "7\u{2044}4", "1\u{2009}3\u{2044}4"]);
-    let negative: Vec<String> = Form::ALL
+    let negative: Vec<String> = ENDING_BEYOND_ONE
         .into_iter()
         .map(|form| shown_in(&serialiser, &exact(DEFAULT_PRECISION, -7, 4), form).text)
         .collect();
@@ -464,7 +466,7 @@ fn exact_operations_keep_the_rational_and_show_unmarked() {
     let absolute = value_of("|\u{2212}7\u{f7}4|").unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(
         serialiser.forms(&absolute, &display_budget()),
-        Form::ALL,
+        ENDING_BEYOND_ONE,
         "a fraction made exactly offers its fractions"
     );
     for inexact in [
@@ -617,7 +619,7 @@ fn display(session: &Session) -> (String, Form, bool) {
 fn the_toggle_cycles_the_forms_and_a_new_result_starts_as_a_decimal() {
     let mut session = empty_session();
     solved(&mut session, "7\u{f7}4");
-    assert_eq!(session.editor().forms(), Form::ALL);
+    assert_eq!(session.editor().forms(), ENDING_BEYOND_ONE);
     let mut seen = vec![display(&session)];
     for _ in 0..3 {
         session.editor_mut().switch_form();
@@ -810,7 +812,7 @@ proptest! {
 fn an_answer_is_shown_in_its_base_or_as_zero() {
     let editor = Editor::new(Settings::default(), serialiser_in(Format::Automatic));
     let fraction = exact(DEFAULT_PRECISION, 7, 4);
-    assert_eq!(editor.forms_in_base(&fraction, 10), Form::ALL);
+    assert_eq!(editor.forms_in_base(&fraction, 10), ENDING_BEYOND_ONE);
     assert_eq!(
         editor.shown_in_base(&fraction, 10, Form::ImproperFraction),
         Shown {
@@ -836,4 +838,714 @@ fn an_answer_is_shown_in_its_base_or_as_zero() {
             approximate: false,
         }
     );
+}
+
+/// The digits of a recurring decimal as the serialiser writes it, in the
+/// C locale: the integer digits, the digits before the period and the
+/// period's, each period digit followed by U+0305; nothing for other text.
+fn recurring_parts(text: &str) -> Option<(String, String, String)> {
+    let unsigned = text.strip_prefix('\u{2212}').unwrap_or(text);
+    let (whole, fraction) = unsigned.split_once('.')?;
+    let characters: Vec<char> = fraction.chars().collect();
+    let first = characters
+        .iter()
+        .position(|character| *character == OVERLINE)?;
+    let before: String = characters[..first - 1].iter().collect();
+    let period: String = characters[first - 1..].iter().step_by(2).collect();
+    let marks = characters[first - 1..].iter().skip(1).step_by(2);
+    marks
+        .clone()
+        .all(|character| *character == OVERLINE)
+        .then(|| (whole.to_owned(), before, period))
+        .filter(|_| marks.count() * 2 == characters.len() - (first - 1))
+}
+
+/// The value of a recurring decimal's parts by rational arithmetic, the
+/// period summed as a geometric series: `w + b/10^m + r/(10^m (10^k - 1))`.
+fn recurring_value(whole: &str, before: &str, period: &str) -> Option<Rational> {
+    let integer = |digits: &str| {
+        if digits.is_empty() {
+            Some(Integer::new())
+        } else {
+            Integer::read(digits, 10).ok()
+        }
+    };
+    let power = |digits: &str| Integer::natural_power(10, u32::try_from(digits.len()).ok()?);
+    let scale = power(before)?;
+    let repeat = power(period)? - Integer::from(1);
+    Some(
+        Rational::from(integer(whole)?)
+            + Rational::fraction(integer(before)?, scale.clone())
+            + Rational::fraction(integer(period)?, scale * repeat),
+    )
+}
+
+/// The value of a continued fraction as the serialiser writes it, its
+/// terms folded from the last by rational arithmetic; nothing for a text
+/// cut short or no such text.
+fn continued_value(text: &str) -> Option<Rational> {
+    let inner = text.strip_prefix('[')?.strip_suffix(']')?;
+    let (first, rest) = inner.split_once("; ").unwrap_or((inner, ""));
+    let integer = |term: &str| match term.strip_prefix('\u{2212}') {
+        Some(digits) => Integer::read(digits, 10).ok().map(|value| -value),
+        None => Integer::read(term, 10).ok(),
+    };
+    let mut terms = vec![integer(first)?];
+    for term in rest.split(", ").filter(|term| !term.is_empty()) {
+        terms.push(integer(term)?);
+    }
+    let last = Rational::from(terms.pop()?);
+    Some(terms.into_iter().rev().fold(last, |value, term| {
+        Rational::from(term) + value.reciprocal()
+    }))
+}
+
+/// The digits before a rational's period and the period's length, where
+/// its digits recur, by the definition rather than the module's search:
+/// the reduced denominator without its factors 2 and 5 is `m`, the period
+/// the least `k` with `m` dividing `10^k - 1`, found by trying every `k`
+/// up to `m` (a period is shorter than its modulus), of a small `m`.
+fn period_by_powers(value: &Rational) -> Option<(u64, u32)> {
+    let mut rest = value.denominator().clone();
+    let twos = rest.remove_factor(&Integer::from(2));
+    let fives = rest.remove_factor(&Integer::from(5));
+    let modulus = rest.to_u64().filter(|modulus| *modulus > 1)?;
+    let mut power = 10 % modulus;
+    let mut period = 1u32;
+    while power != 1 {
+        power = power * 10 % modulus;
+        period += 1;
+    }
+    Some((twos.max(fives), period))
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: M12.83 (the recurring decimal, written and read). Technique:
+    /// metamorphic -- the written form read back, by the literal reader and
+    /// as an expression -- and property, over rationals of an `i64`
+    /// numerator and a denominator `2^a 5^b m`, `m` below 1,500. Oracle:
+    /// rational arithmetic on the text's digits ([`recurring_value`]) and
+    /// number theory ([`period_by_powers`]): the period's length is the
+    /// order of 10 modulo the reduced denominator without its factors 2
+    /// and 5, the digits before it the larger exponent of those; the form
+    /// is exact and unmarked.
+    #[test]
+    fn a_recurring_decimal_is_its_value_and_reads_back_as_it(
+        numerator in any::<i64>(),
+        twos in 0u32..40,
+        fives in 0u32..20,
+        rest in 1u32..1500,
+    ) {
+        let denominator = Integer::natural_power(2, twos).unwrap_or_default()
+            * Integer::natural_power(5, fives).unwrap_or_default()
+            * Integer::from(rest);
+        let value = Rational::fraction(numerator, denominator);
+        let number = Number::of_rational(DEFAULT_PRECISION, value.clone());
+        let serialiser = serialiser_in(Format::Automatic);
+        let offered = serialiser.forms(&number, &display_budget());
+        let Some((pre_period, period)) = period_by_powers(&value)
+            .filter(|(_, period)| *period <= PERIOD_BOUND)
+        else {
+            prop_assert!(!offered.contains(&Form::RecurringDecimal));
+            return Ok(());
+        };
+        prop_assert!(offered.contains(&Form::RecurringDecimal));
+        let shown = shown_in(&serialiser, &number, Form::RecurringDecimal);
+        prop_assert!(!shown.approximate);
+        let (whole, before, digits) = recurring_parts(&shown.text)
+            .unwrap_or_else(|| panic!("{:?} is a recurring decimal", shown.text));
+        prop_assert_eq!(
+            (u64::try_from(before.len()).unwrap_or(u64::MAX), u32::try_from(digits.len()).unwrap_or(u32::MAX)),
+            (pre_period, period)
+        );
+        let read = recurring_value(&whole, &before, &digits)
+            .map(|magnitude| if *value.numerator() < 0 { -magnitude } else { magnitude });
+        prop_assert_eq!(read.as_ref(), Some(&value));
+        prop_assert_eq!(fraction_value(&shown.text), value);
+    }
+
+    /// Verifies: M12.83 (the continued fraction, exact for a rational).
+    /// Technique: property, over every exact rational. Oracle: rational
+    /// arithmetic -- the written terms folded from the last
+    /// ([`continued_value`]) are the value; the text is never cut nor
+    /// marked.
+    #[test]
+    fn an_exact_continued_fraction_is_written_whole(value in any_fraction()) {
+        let number = Number::of_rational(DEFAULT_PRECISION, value.clone());
+        let shown = shown_in(&serialiser_in(Format::Scientific), &number, Form::ContinuedFraction);
+        prop_assert_eq!(shown.form, Form::ContinuedFraction);
+        let cut = shown.text.contains('\u{2026}');
+        prop_assert!(!shown.approximate && !cut, "{} is whole", shown.text);
+        prop_assert_eq!(continued_value(&shown.text), Some(value));
+    }
+}
+
+/// Verifies: M12.83 (recurring decimals at their boundaries). Technique:
+/// boundary -- 1/7 (period 6), 1/6 and -1/6 (a pre-period, a sign), 22/7
+/// (an integer part), 1/97 (period 96), a period at the bound and one past
+/// it, an ending decimal, an integer, a grouped integer part and the
+/// German radix. Oracle: number theory and the form's documentation; past
+/// the bound the decimal is shown, marked.
+#[test]
+fn recurring_decimals_at_their_boundaries() {
+    let serialiser = serialiser_in(Format::Automatic);
+    let recurring = |numerator: i64, denominator: i64| {
+        shown_in(
+            &serialiser,
+            &exact(DEFAULT_PRECISION, numerator, denominator),
+            Form::RecurringDecimal,
+        )
+    };
+    let overlined =
+        |digits: &str| -> String { digits.chars().flat_map(|digit| [digit, OVERLINE]).collect() };
+    assert_eq!(recurring(1, 7).text, format!("0.{}", overlined("142857")));
+    assert_eq!(recurring(1, 6).text, format!("0.1{}", overlined("6")));
+    assert_eq!(
+        recurring(-1, 6).text,
+        format!("\u{2212}0.1{}", overlined("6"))
+    );
+    assert_eq!(recurring(22, 7).text, format!("3.{}", overlined("142857")));
+    assert_eq!(
+        recurring(1, 97).text.matches(OVERLINE).count(),
+        96,
+        "1/97's period"
+    );
+    for ending in [(7, 4), (5, 1), (-3, 8)] {
+        let shown = recurring(ending.0, ending.1);
+        assert_eq!(shown.form, Form::Decimal, "{ending:?} ends");
+    }
+    let nines = |digits: u32| {
+        Number::of_rational(
+            DEFAULT_PRECISION,
+            Rational::fraction(
+                1,
+                Integer::natural_power(10, digits).unwrap_or_default() - Integer::from(1),
+            ),
+        )
+    };
+    let at = shown_in(&serialiser, &nines(PERIOD_BOUND), Form::RecurringDecimal);
+    assert_eq!(
+        (at.form, at.text.matches(OVERLINE).count()),
+        (Form::RecurringDecimal, 1000)
+    );
+    let past = shown_in(
+        &serialiser,
+        &nines(PERIOD_BOUND + 1),
+        Form::RecurringDecimal,
+    );
+    assert_eq!((past.form, past.approximate), (Form::Decimal, true));
+    assert!(
+        !serialiser
+            .forms(&nines(PERIOD_BOUND + 1), &display_budget())
+            .contains(&Form::RecurringDecimal)
+    );
+    let mut german = serialiser_in(Format::Automatic);
+    german.radix = ',';
+    german.separator = '.';
+    german.show_separators = true;
+    assert_eq!(
+        shown_in(
+            &german,
+            &exact(DEFAULT_PRECISION, 1_234_567, 3),
+            Form::RecurringDecimal
+        )
+        .text,
+        format!("411.522,{}", overlined("3"))
+    );
+}
+
+/// Verifies: M12.83 (the continued fraction written). Technique: partition
+/// -- an exact proper and improper fraction, a negative one, an integer,
+/// zero, a float of \u{3c0} at nine digits and at none, a float that is a
+/// short binary fraction, a complex value, a value in hexadecimal, a
+/// fraction at the budget's digits and one past them. Oracle:
+/// the form's documentation: an exact value's terms whole and unmarked; a
+/// float's terms until the convergent is within the accuracy, then
+/// U+2026, marked; neither complex values nor other bases have one, nor a
+/// value whose fraction has more digits than the budget's (the bound the
+/// fractions keep, `fraction_digits`: 355 and 113 are three digits each).
+#[test]
+fn a_continued_fraction_is_written_whole_or_cut_at_the_accuracy() {
+    let serialiser = serialiser_in(Format::Automatic);
+    let continued = |serialiser: &Serialiser, number: &Number| {
+        let shown = shown_in(serialiser, number, Form::ContinuedFraction);
+        (shown.text, shown.form, shown.approximate)
+    };
+    let of = |numerator: i64, denominator: i64| exact(DEFAULT_PRECISION, numerator, denominator);
+    let whole = |text: &str| (text.to_owned(), Form::ContinuedFraction, false);
+    assert_eq!(continued(&serialiser, &of(7, 4)), whole("[1; 1, 3]"));
+    assert_eq!(continued(&serialiser, &of(3, 7)), whole("[0; 2, 3]"));
+    assert_eq!(continued(&serialiser, &of(-7, 4)), whole("[\u{2212}2; 4]"));
+    assert_eq!(continued(&serialiser, &of(5, 1)), whole("[5]"));
+    assert_eq!(continued(&serialiser, &of(0, 1)), whole("[0]"));
+    let pi = Number::pi(DEFAULT_PRECISION);
+    assert_eq!(
+        continued(&serialiser, &pi),
+        (
+            "[3; 7, 15, 1, 292, \u{2026}]".to_owned(),
+            Form::ContinuedFraction,
+            true
+        )
+    );
+    assert_eq!(
+        continued(&Serialiser::new(Format::Automatic, 10, 0), &pi),
+        ("[3; \u{2026}]".to_owned(), Form::ContinuedFraction, true)
+    );
+    let half = Number::of_real(Float::from(0.5));
+    assert_eq!(
+        continued(&serialiser, &half),
+        ("[0; 2]".to_owned(), Form::ContinuedFraction, true),
+        "a float's terms end, and it is marked as every float is"
+    );
+    let complex = Number::complex(&of(1, 2), &of(1, 1));
+    assert_eq!(continued(&serialiser, &complex).1, Form::Decimal);
+    assert_eq!(
+        continued(&Serialiser::new(Format::Automatic, 16, 9), &of(7, 4)).1,
+        Form::Decimal
+    );
+    let digits = |output_digits: usize| {
+        Budget::new(Limits {
+            output_digits,
+            ..Limits::interactive()
+        })
+    };
+    let shown_within = |output_digits: usize| {
+        serialiser
+            .show(
+                &of(355, 113),
+                Form::ContinuedFraction,
+                &mut digits(output_digits),
+            )
+            .map(|shown| shown.form)
+            .map_err(|error| atomos_error::said(&error))
+    };
+    assert_eq!(
+        shown_within(6),
+        Ok(Form::ContinuedFraction),
+        "at the budget"
+    );
+    assert_eq!(
+        shown_within(5),
+        Ok(Form::Decimal),
+        "past the budget's digits the decimal stands, as for a fraction"
+    );
+}
+
+/// The evaluation of an expression: the form it asks its value to be shown
+/// in, and its exact value.
+fn evaluated_form(expression: &str) -> (Form, Option<Rational>) {
+    let variables = Variables::new();
+    let functions = Functions::new();
+    let units = Units::english();
+    let environment = Environment {
+        settings: Settings::default(),
+        variables: &variables,
+        functions: &functions,
+        units: &units,
+        answer: None,
+        keywords: ENGLISH_KEYWORDS,
+    };
+    let evaluation = equation::evaluate(expression, &environment, None, &mut display_budget())
+        .unwrap_or_else(|error| panic!("{expression}: {}", atomos_error::said(&error)));
+    (evaluation.form, evaluation.value.exact().cloned())
+}
+
+/// Verifies: M12.83 (a function about a form names it). Technique:
+/// partition -- one call of `cfrac`, `fromcfrac` and `bestfrac`, each
+/// inside a longer expression, raised to a power, and another function's
+/// call. Oracle: the function table's documentation: one call is shown in
+/// the function's form, its value unchanged; inside a longer expression
+/// the value is an ordinary number, shown as a decimal first.
+#[test]
+fn a_calculation_that_is_one_call_shows_the_function_s_form() {
+    let fraction =
+        |numerator: i64, denominator: i64| Some(Rational::fraction(numerator, denominator));
+    assert_eq!(
+        evaluated_form("cfrac(7\u{f7}4)"),
+        (Form::ContinuedFraction, fraction(7, 4))
+    );
+    assert_eq!(
+        evaluated_form("CFRAC(7\u{f7}4)"),
+        (Form::ContinuedFraction, fraction(7, 4))
+    );
+    assert_eq!(
+        evaluated_form("cfrac(7\u{f7}4)+1"),
+        (Form::Decimal, fraction(11, 4))
+    );
+    assert_eq!(
+        evaluated_form("cfrac(7\u{f7}4)\u{b2}"),
+        (Form::Decimal, fraction(49, 16))
+    );
+    assert_eq!(
+        evaluated_form("fromcfrac(1;1;3)"),
+        (Form::ImproperFraction, fraction(7, 4))
+    );
+    assert_eq!(
+        evaluated_form("fromcfrac(\u{2212}2;4)"),
+        (Form::ImproperFraction, fraction(-7, 4))
+    );
+    assert_eq!(
+        evaluated_form("bestfrac(\u{3c0};1000)"),
+        (Form::ImproperFraction, fraction(355, 113))
+    );
+    assert_eq!(
+        evaluated_form("abs(\u{2212}7\u{f7}4)"),
+        (Form::Decimal, fraction(7, 4))
+    );
+}
+
+/// Verifies: M12.83 (the recurring decimal is read as it is written).
+/// Technique: partition -- a period alone, after digits, of two digits, of
+/// nines, inside an expression, and malformed texts: a plain digit after
+/// the period, an overline on the integer part, one with no digit, a
+/// doubled one, one alone; and the brackets other countries write a period
+/// with, which already say "times". Oracle: rational arithmetic and the
+/// literal reader's documentation; every refusal is an error.
+#[test]
+fn a_recurring_decimal_is_read_as_it_is_written() {
+    for (text, numerator, denominator) in [
+        ("0.3\u{305}", 1, 3),
+        ("0.16\u{305}", 1, 6),
+        ("1.2\u{305}3\u{305}", 122, 99),
+        ("0.9\u{305}", 1, 1),
+        (
+            "\u{2212}0.1\u{305}4\u{305}2\u{305}8\u{305}5\u{305}7\u{305}",
+            -1,
+            7,
+        ),
+    ] {
+        assert_eq!(
+            fraction_value(text),
+            Rational::fraction(numerator, denominator),
+            "{text:?}"
+        );
+    }
+    let tripled = value_of("0.3\u{305}\u{d7}3").unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(tripled.exact(), Some(&Rational::from(1)));
+    let bracketed = value_of("0.1(6)").unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(
+        bracketed.exact(),
+        Some(&Rational::fraction(3, 5)),
+        "brackets multiply"
+    );
+    for malformed in [
+        "0.3\u{305}2",
+        "3\u{305}",
+        "3\u{305}.5",
+        "0.\u{305}",
+        "0.3\u{305}\u{305}",
+        "\u{305}",
+        "\u{305}1",
+    ] {
+        assert!(
+            literal::read(malformed, 10, DEFAULT_PRECISION).is_err(),
+            "{malformed:?} is no literal"
+        );
+        assert!(value_of(malformed).is_err(), "{malformed:?} is no number");
+    }
+}
+
+/// Verifies: M12.83 (the switch and a form only a function asks for).
+/// Technique: state transition -- a continued fraction shown, the switch
+/// away from it and on round the forms, and 1/6 round its four forms.
+/// Oracle: the editor's documentation: the form shown is offered last
+/// while shown and left by the switch; a recurring decimal is the fourth
+/// form, after the three of Q-601.
+#[test]
+fn the_switch_leaves_a_continued_fraction_and_reaches_the_recurring_decimal() {
+    let mut session = empty_session();
+    solved(&mut session, "cfrac(7\u{f7}4)");
+    assert_eq!(
+        display(&session),
+        ("[1; 1, 3]".to_owned(), Form::ContinuedFraction, false)
+    );
+    assert_eq!(
+        session.editor().forms(),
+        [
+            Form::Decimal,
+            Form::ImproperFraction,
+            Form::MixedNumber,
+            Form::ContinuedFraction
+        ]
+    );
+    session.editor_mut().switch_form();
+    assert_eq!(display(&session), ("1.75".to_owned(), Form::Decimal, false));
+    assert_eq!(session.editor().forms(), ENDING_BEYOND_ONE);
+    solved(&mut session, "1\u{f7}6");
+    let mut seen = vec![display(&session)];
+    for _ in 0..3 {
+        session.editor_mut().switch_form();
+        seen.push(display(&session));
+    }
+    assert_eq!(
+        seen,
+        [
+            ("0.166666667".to_owned(), Form::Decimal, true),
+            ("1\u{2044}6".to_owned(), Form::ImproperFraction, false),
+            ("0.16\u{305}".to_owned(), Form::RecurringDecimal, false),
+            ("0.166666667".to_owned(), Form::Decimal, true),
+        ]
+    );
+}
+
+/// Verifies: M12.83 (a period drawn by a line of the view's own face).
+/// Technique: partition -- no period, a period alone, a period after a
+/// sign of three bytes and digits, a period of one digit. Oracle: the
+/// form's documentation: the text without its overlines, each run of
+/// overlined digits one byte range of that text.
+#[test]
+fn a_period_is_drawn_as_one_run_of_digits() {
+    assert_eq!(
+        form::overlined_digits("1.75"),
+        ("1.75".to_owned(), Vec::new())
+    );
+    assert_eq!(
+        form::overlined_digits("0.1\u{305}4\u{305}2\u{305}8\u{305}5\u{305}7\u{305}"),
+        ("0.142857".to_owned(), vec![Range { start: 2, end: 8 }])
+    );
+    assert_eq!(
+        form::overlined_digits("\u{2212}0.16\u{305}"),
+        ("\u{2212}0.16".to_owned(), vec![Range { start: 6, end: 7 }])
+    );
+}
+
+/// A cut continued fraction's text without its U+2026, as the terms it
+/// shows.
+fn uncut(text: &str) -> String {
+    text.replace(", \u{2026}", "").replace("; \u{2026}", "")
+}
+
+/// The text without its last term, as the terms before it.
+fn shorter(text: &str) -> Option<String> {
+    let inner = text.strip_suffix(']')?;
+    let cut = inner.rfind([',', ';'])?;
+    let head = &inner[..cut];
+    Some(format!("{head}]"))
+}
+
+/// Verifies: M12.83 (a value without its rational cut at the decimals of
+/// the accuracy). Technique: boundary and partition -- floats of \u{3c0}
+/// times 10^-6, 1 and 10^6 at nine decimals, so that the cut is at the
+/// same distance however large the value. Oracle: the form's
+/// documentation: the convergent of the terms shown is within 10^-9 of the
+/// value, the one before it is not; MPFR's difference, at the value's
+/// precision, measures it.
+#[test]
+fn a_float_s_continued_fraction_is_cut_at_the_decimals_shown() {
+    let serialiser = serialiser_in(Format::Automatic);
+    let tolerance = 1e-9;
+    for scale in [-6_i32, 0, 6] {
+        let factor = if scale < 0 {
+            exact(DEFAULT_PRECISION, 1, 1_000_000)
+        } else {
+            exact(DEFAULT_PRECISION, 10_i64.pow(scale.unsigned_abs()), 1)
+        };
+        let value = Number::pi(DEFAULT_PRECISION).multiply(&factor);
+        assert!(value.exact().is_none(), "a float");
+        let shown = shown_in(&serialiser, &value, Form::ContinuedFraction);
+        assert!(
+            shown.approximate && shown.text.contains('\u{2026}'),
+            "{}",
+            shown.text
+        );
+        let distance = |text: &str| {
+            let fold =
+                continued_value(text).unwrap_or_else(|| panic!("{text} is a continued fraction"));
+            Float::with_rational(DEFAULT_PRECISION, &fold)
+                .difference(value.real(), DEFAULT_PRECISION)
+                .absolute(DEFAULT_PRECISION)
+                .to_f64()
+        };
+        let terms = uncut(&shown.text);
+        assert!(
+            distance(&terms) <= tolerance,
+            "{} at 10^{scale}",
+            shown.text
+        );
+        let before = shorter(&terms).unwrap_or_else(|| panic!("{terms} has two terms"));
+        assert!(
+            distance(&before) > tolerance,
+            "{} at 10^{scale}",
+            shown.text
+        );
+    }
+}
+
+/// Verifies: M12.83 (an exact continued fraction written up to its bound).
+/// Technique: boundary -- a rational of [`TERM_BOUND`] terms, and one of a
+/// term more. Oracle: the form's documentation: all terms of the first,
+/// unmarked; the second cut after `TERM_BOUND` terms with U+2026, marked.
+#[test]
+fn an_exact_continued_fraction_is_cut_past_its_bound() {
+    let serialiser = serialiser_in(Format::Automatic);
+    let of_terms = |count: usize| {
+        let mut terms = vec![exact(DEFAULT_PRECISION, 1, 1); count - 1];
+        terms.push(exact(DEFAULT_PRECISION, 2, 1));
+        Number::of_continued_fraction(&terms, &mut display_budget())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let at = shown_in(&serialiser, &of_terms(TERM_BOUND), Form::ContinuedFraction);
+    assert!(!at.approximate);
+    assert_eq!(
+        at.text.split([';', ',']).count(),
+        TERM_BOUND,
+        "every term at the bound"
+    );
+    assert!(at.text.ends_with(", 2]"));
+    let past = shown_in(
+        &serialiser,
+        &of_terms(TERM_BOUND + 1),
+        Form::ContinuedFraction,
+    );
+    assert!(past.approximate);
+    assert!(past.text.ends_with(", 1, \u{2026}]"), "cut after the bound");
+    assert_eq!(
+        past.text.split([';', ',']).count(),
+        TERM_BOUND + 1,
+        "the bound and U+2026"
+    );
+}
+
+/// Verifies: M12.83 (a shown answer put back into a calculation, as a
+/// history row puts it). Technique: partition -- each form, an exact
+/// continued fraction, a cut one, one of a single term, a negative one --
+/// and metamorphic: the text put back, evaluated. Oracle: the
+/// documentation of `form::insertable`: every form but the continued
+/// fraction is put back as written; a continued fraction as the call of
+/// `fromcfrac` on its terms, which is its value, or a cut one's last
+/// convergent.
+#[test]
+fn a_shown_answer_goes_back_as_a_calculation_takes_it() {
+    let serialiser = serialiser_in(Format::Automatic);
+    let seven_quarters = exact(DEFAULT_PRECISION, 7, 4);
+    for form in [Form::Decimal, Form::ImproperFraction, Form::MixedNumber] {
+        let shown = shown_in(&serialiser, &seven_quarters, form);
+        assert_eq!(form::insertable(&shown.text, shown.form), shown.text);
+    }
+    let sixth = shown_in(
+        &serialiser,
+        &exact(DEFAULT_PRECISION, 1, 6),
+        Form::RecurringDecimal,
+    );
+    assert_eq!(form::insertable(&sixth.text, sixth.form), "0.16\u{305}");
+    for (number, inserted, value) in [
+        (
+            seven_quarters,
+            "fromcfrac(1; 1; 3)",
+            Rational::fraction(7, 4),
+        ),
+        (
+            exact(DEFAULT_PRECISION, 5, 1),
+            "fromcfrac(5)",
+            Rational::from(5),
+        ),
+        (
+            exact(DEFAULT_PRECISION, -7, 4),
+            "fromcfrac(\u{2212}2; 4)",
+            Rational::fraction(-7, 4),
+        ),
+        (
+            Number::pi(DEFAULT_PRECISION),
+            "fromcfrac(3; 7; 15; 1; 292)",
+            Rational::fraction(103_993, 33_102),
+        ),
+    ] {
+        let shown = shown_in(&serialiser, &number, Form::ContinuedFraction);
+        let text = form::insertable(&shown.text, shown.form);
+        assert_eq!(text, inserted);
+        let read = value_of(&text).map(|number| number.exact().cloned());
+        assert_eq!(read, Ok(Some(value)), "{text}");
+    }
+}
+
+/// Verifies: M12.83 (a period's digit edited). Technique: state
+/// transition -- a recurring decimal shown, Backspace at its end, Delete
+/// before a period's digit. Oracle: the editor's documentation: a digit of
+/// the period goes with the line over it, so that no line is left alone
+/// and no digit without its line.
+#[test]
+fn a_period_s_digit_is_deleted_with_its_line() {
+    let mut session = empty_session();
+    solved(&mut session, "1\u{f7}7");
+    session.editor_mut().switch_form();
+    session.editor_mut().switch_form();
+    let seventh = "0.1\u{305}4\u{305}2\u{305}8\u{305}5\u{305}7\u{305}";
+    assert_eq!(session.editor().display(), seventh);
+    let length = seventh.chars().count();
+    session.editor_mut().place_cursor(length);
+    session.editor_mut().backspace();
+    assert_eq!(
+        session.editor().display(),
+        "0.1\u{305}4\u{305}2\u{305}8\u{305}5\u{305}"
+    );
+    session.editor_mut().place_cursor(2);
+    session.editor_mut().delete_next();
+    assert_eq!(
+        session.editor().display(),
+        "0.4\u{305}2\u{305}8\u{305}5\u{305}"
+    );
+    session.editor_mut().place_cursor(1);
+    session.editor_mut().delete_next();
+    assert_eq!(
+        session.editor().display(),
+        "04\u{305}2\u{305}8\u{305}5\u{305}",
+        "a character without a line goes alone"
+    );
+}
+
+/// Measures: a continued fraction written at its bound -- an exact
+/// rational `2^b / 3^t` of about 10,000, 100,000 and 880,000 digits (the
+/// last near the display's bound of a million), whose terms go on past
+/// [`TERM_BOUND`], so that every step is taken on numbers as long as the
+/// rational; the time of one `show`. The figures stand in the
+/// Calculator's port record, section 15, beside `TERM_BOUND`.
+#[test]
+#[ignore = "a measurement: run it with --ignored when TERM_BOUND or the continued fraction's writing changes, alone, in a release build, with --nocapture"]
+fn the_continued_fraction_at_its_bound_is_measured() {
+    let serialiser = serialiser_in(Format::Automatic);
+    for (twos, threes) in [
+        (17_000u32, 10_000u32),
+        (170_000, 100_000),
+        (1_500_000, 900_000),
+    ] {
+        let value = Rational::fraction(
+            Integer::power_of_two(twos),
+            Integer::natural_power(3, threes).unwrap_or_default(),
+        );
+        let number = Number::of_rational(DEFAULT_PRECISION, value);
+        assert!(number.exact().is_some());
+        let started = std::time::Instant::now();
+        let shown = serialiser
+            .show(&number, Form::ContinuedFraction, &mut display_budget())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let taken = started.elapsed();
+        assert!(shown.approximate && shown.form == Form::ContinuedFraction);
+        println!(
+            "bits {} terms {TERM_BOUND}: {taken:?}",
+            twos + threes * 1585 / 1000
+        );
+    }
+}
+
+/// Verifies: M12.83, the review's finding 1 (a continued fraction shown
+/// and copied as written). Technique: partition -- a continued fraction
+/// where the group separator is the comma, and a grouped decimal after it.
+/// Oracle: the form's documentation: no locale's separator reads as the
+/// comma between a continued fraction's terms, so that the display keeps
+/// them as the serialiser wrote them and the copy keeps them too, and the
+/// decimal's separators alone go.
+#[test]
+fn a_continued_fraction_is_copied_with_its_commas() {
+    let mut serialiser = Serialiser::new(Format::Automatic, 10, 9);
+    serialiser.separator = ',';
+    serialiser.show_separators = true;
+    let mut session = Session::new(Editor::new(Settings::default(), serialiser));
+    solved(&mut session, "cfrac(355\u{f7}113)");
+    assert_eq!(session.editor().display(), "[3; 7, 16]");
+    assert_eq!(session.editor().copy_text(), "[3; 7, 16]");
+    solved(&mut session, "1234567");
+    assert_eq!(session.editor().display(), "1,234,567");
+    assert_eq!(session.editor().copy_text(), "1234567");
 }

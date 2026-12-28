@@ -739,6 +739,12 @@ fn copying_takes_the_selection_without_separators() {
     assert_eq!(editor.display(), "12,345+6");
     editor.select(0, 6);
     assert_eq!(editor.copy_text(), "12345");
+    editor.select(1, 3);
+    assert_eq!(
+        editor.copy_text(),
+        "2",
+        "a separator between two digits goes at the edge too"
+    );
 }
 
 #[test]

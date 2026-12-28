@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 
+use atomos_calculator_model::form;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
@@ -56,6 +57,35 @@ impl ObjectImpl for HistoryEntry {
     fn constructed(&self) {
         self.parent_constructed();
         let entry = self.obj();
+        let answer = gtk::PropertyExpression::new(
+            super::HistoryEntry::static_type(),
+            None::<&gtk::Expression>,
+            "item",
+        )
+        .chain_property::<HistoryItem>("answer");
+        // The answer drawn as the display draws it: a recurring decimal's
+        // period under a line of the label's own face (Q-601).
+        gtk::ClosureExpression::new::<String>(
+            [answer.clone()],
+            glib::closure_local!(|_: Option<glib::Object>, answer: Option<&str>| {
+                form::overlined_digits(answer.unwrap_or_default()).0
+            }),
+        )
+        .bind(&*self.answer_label, "label", Some(&*entry));
+        gtk::ClosureExpression::new::<gtk::pango::AttrList>(
+            [answer],
+            glib::closure_local!(|_: Option<glib::Object>, answer: Option<&str>| {
+                let attributes = gtk::pango::AttrList::new();
+                for run in form::overlined_digits(answer.unwrap_or_default()).1 {
+                    let mut line = gtk::pango::AttrInt::new_overline(gtk::pango::Overline::Single);
+                    line.set_start_index(u32::try_from(run.start).unwrap_or(u32::MAX));
+                    line.set_end_index(u32::try_from(run.end).unwrap_or(u32::MAX));
+                    attributes.insert(line);
+                }
+                attributes
+            }),
+        )
+        .bind(&*self.answer_label, "attributes", Some(&*entry));
         // An equation and its answer read left to right in every language,
         // as upstream's rows.
         for widget in [

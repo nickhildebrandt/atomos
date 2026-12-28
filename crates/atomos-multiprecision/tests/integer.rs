@@ -326,6 +326,9 @@ fn a_sized_operation_answers_none_beyond_its_bound() {
     assert_eq!(two.power(100), Some(Integer::from(1u128 << 100)));
     assert!(Integer::factorial(1000).is_some_and(|factorial| factorial.significant_bits() == 8530));
     assert_eq!(Integer::new().power(u32::MAX), Some(Integer::new()));
+    // 2 is of two bits: shifted by 2^32 - 1 it is of 2^32 + 1.
+    assert_eq!(two.shifted_left(u32::MAX), None);
+    assert_eq!(two.shifted_left(98), Some(Integer::from(1u128 << 99)));
 }
 
 /// Verifies: REQ-NUM-5. Technique: boundary. Oracle: specification.

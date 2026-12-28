@@ -15,6 +15,7 @@
 use crate::budget::Budget;
 use crate::error::Error;
 use crate::evaluation::{self, Scope};
+use crate::form::Form;
 use crate::functions::Functions;
 use crate::functions::user::{Definition, UserFunction};
 use crate::lexer::{self, Lexed};
@@ -104,6 +105,10 @@ pub struct Evaluation {
     /// The base the value is to be shown in: the settings' base, unless
     /// the expression converts to another (`x in hex`).
     pub representation_base: u32,
+    /// The form the value is first shown in: the decimal, unless the
+    /// expression is one call of a function about another form
+    /// (`cfrac(\u{3c0})`, `bestfrac(\u{3c0}; 1000)`).
+    pub form: Form,
     /// What the expression asks to change.
     pub effect: Option<Effect>,
     /// The operation `=` repeats, where the expression ends in one that may
@@ -139,6 +144,7 @@ pub fn evaluate(
         representation_base: outcome
             .representation_base
             .unwrap_or(environment.settings.base),
+        form: outcome.form,
         effect: outcome.effect,
         last_operation: outcome.last_operation,
     })
