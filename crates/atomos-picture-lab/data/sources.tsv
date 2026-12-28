@@ -1,0 +1,23 @@
+# The sources of the picture corpus's files (roadmap M22.685), each pinned
+# at a commit, a release or a date, in the order a file two of them give is
+# kept under the first: read by atomos_picture_lab::manifest; the survey
+# writes corpus.tsv from them (`cargo xtask picture-lab survey`). A
+# source whose terms are not stated is not taken: unstated terms allow
+# nothing (the coordinator, 2026-12-28) -- so not libwebp's test vectors,
+# libtiff's pictures outside depth/, nor the Kodak set, whose classes the
+# CC0 photos' crops and their WebP files cover in the run (record 0486).
+# kind: data
+# columns:	source	terms	version	home	listing	purposes	about
+pngsuite	pngsuite	6f79aaacd121e63c31290917a93052df807c29ac	https://github.com/image-rs/image-png	tree tests/pngsuite	conformance	PngSuite, Willem van Schaik's PNG test suite, as image-png's tests/pngsuite carries it
+libjpeg-turbo	libjpeg-turbo-testimages	3.2.2	https://github.com/libjpeg-turbo/libjpeg-turbo	tree testimages	conformance,colour	libjpeg-turbo's test pictures and profiles, testimages/ of its release 3.2.2
+libtiff-pics	libtiff-depth-pd	3.8.0	https://libtiff.gitlab.io/libtiff/images.html	archive https://download.osgeo.org/libtiff/pics-3.8.0.tar.gz libtiffpic/depth	conformance	libtiff's sample pictures of depth/ in pics-3.8.0, placed in the public domain by their author; the others, whose terms are not stated, not taken
+jxl-conformance	testing-only	b1d0f990b03e57bf6d137c365cd5dc8b470b9191	https://github.com/libjxl/conformance	tree testcases	conformance	JPEG XL's conformance test cases, each bitstream with its reference picture
+avif-link-u	cc-by-sa-4.0	bf4c18d1f3971069b75e87d6ee469790589f4f09	https://github.com/AOMediaCodec/av1-avif	tree testFiles/Link-U	conformance	AVIF test files contributed by Link-U to av1-avif
+avif-apple	cc-by-sa-4.0	bf4c18d1f3971069b75e87d6ee469790589f4f09	https://github.com/AOMediaCodec/av1-avif	tree testFiles/Apple	conformance	AVIF and HEIF test files contributed by Apple to av1-avif
+avif-xiph	cc-by-sa-3.0	bf4c18d1f3971069b75e87d6ee469790589f4f09	https://github.com/AOMediaCodec/av1-avif	tree testFiles/Xiph	conformance	AVIF test files contributed by Xiph.Org to av1-avif
+raw-pixls	cc0	2026-12-28	https://raw.pixls.us	files	conformance	ten camera raw files of ten makers from raw.pixls.us, each CC0
+icc	icc-profile	2026-12-28	https://registry.color.org	files	colour	the ICC's sRGB profiles, v2 and v4
+icc-probe-v2	icc-profile	2026-12-28	https://registry.color.org/profile-library/probe-profile	archive https://registry.color.org/profile-library/profiles/Probev1_ICCv2.zip	colour	the ICC's probe profile, version 2 of the profile format
+icc-probe-v4	icc-profile	2026-12-28	https://registry.color.org/profile-library/probe-profile	archive https://registry.color.org/profile-library/profiles/Probev1_ICCv4.zip	colour	the ICC's probe profile, version 4 of the profile format
+commons	cc0	2026-12-28	https://commons.wikimedia.org	files	speed,colour	photos of Wikimedia Commons under CC0: two of 24 megapixels and two of about 12, each with its camera's EXIF
+commons-pd	public-domain	2026-12-28	https://commons.wikimedia.org	files	speed	a photo of a painting in the public domain on Wikimedia Commons, 37 megapixels
