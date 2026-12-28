@@ -21,8 +21,19 @@ const LOCK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock");
 /// The fuzz targets' lock.
 const FUZZ_LOCK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fuzz/Cargo.lock");
 
-/// The workspace's folder.
-const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+/// The folder of the members, every one of which is beneath it (§5d rule
+/// 2), named rather than the repository's root, so that a change to a
+/// member's manifest tests this (M0.27).
+const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
+
+/// The workspace's folder, the members' folder's parent: the root the
+/// members are read from, beneath which nothing but the files named above
+/// is read.
+fn root() -> &'static Path {
+    Path::new(CRATES)
+        .parent()
+        .expect("the members' folder is beneath the root")
+}
 
 /// The file at `path`.
 fn file(path: &Path) -> String {
@@ -53,7 +64,7 @@ fn manifest_at(path: &Path) -> Manifest {
 #[test]
 fn the_repository_s_manifests_and_locks_read_whole_and_agree() {
     let workspace = manifest_at(Path::new(ROOT_MANIFEST));
-    let members = members::found(Path::new(ROOT), &workspace)
+    let members = members::found(root(), &workspace)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         members.contains(&PathBuf::from("crates/atomos-cargo")),
@@ -68,7 +79,7 @@ fn the_repository_s_manifests_and_locks_read_whole_and_agree() {
             "{} is no folder of crates/",
             folder.display()
         );
-        let path = Path::new(ROOT).join(folder).join("Cargo.toml");
+        let path = root().join(folder).join("Cargo.toml");
         let member = manifest_at(&path);
         let name = member
             .name
