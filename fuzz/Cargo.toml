@@ -996,6 +996,10 @@ atomos-resample = { path = "../crates/atomos-resample" }
 # manifest, read and written again by its survey (`read_pdf_lab_manifest`).
 atomos-pdf-lab = { path = "../crates/atomos-pdf-lab" }
 
+# The one PDF writer (decision 0254 section 6): an overlay of operations
+# saved by an incremental update and read back (`apply_pdf_overlay`).
+atomos-pdf-write = { path = "../crates/atomos-pdf-write" }
+
 # The PDF engine's fonts (decision 0254): a font dictionary and its
 # embedded program, a CMap, and a Type 1 program read through skrifa
 # (`read_pdf_font`, `read_cmap`, `read_type1`).
@@ -3135,6 +3139,10 @@ path = "targets/read_pdf_object_stream.rs"
 [[bin]]
 name = "read_pdf_revisions"
 path = "targets/read_pdf_revisions.rs"
+
+[[bin]]
+name = "apply_pdf_overlay"
+path = "targets/apply_pdf_overlay.rs"
 
 [[bin]]
 name = "decode_pdf_filter"
