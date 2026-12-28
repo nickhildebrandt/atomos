@@ -116,13 +116,13 @@ impl Jwk {
     /// by its private half and its point.
     pub(super) fn admitted(members: Members, under: Option<Exception>) -> Result<Self, Unusable> {
         if members.kty != "EC" {
-            return Err(Unusable::Type(members.kty));
+            return Err(Unusable::Type);
         }
         let crv = members.crv.ok_or(Unusable::Members)?;
         let scheme = SignatureScheme::ALL
             .into_iter()
             .find(|scheme| curve_word(*scheme) == crv)
-            .ok_or(Unusable::Curve(crv))?;
+            .ok_or(Unusable::Curve)?;
         if members.usage.is_some_and(|usage| usage != "sig")
             || members
                 .key_ops
@@ -133,7 +133,7 @@ impl Jwk {
         if let Some(alg) = members.alg
             && alg != Algorithm::of(scheme).word()
         {
-            return Err(Unusable::Algorithm(alg));
+            return Err(Unusable::Algorithm);
         }
         if !scheme.granted(under) {
             return Err(Unusable::Scheme(scheme));
@@ -373,10 +373,10 @@ impl JwkSet {
             match Jwk::admitted(members, None) {
                 Ok(key) => keys.push(IdentifiedKey { id, key }),
                 Err(
-                    Unusable::Type(_)
-                    | Unusable::Curve(_)
+                    Unusable::Type
+                    | Unusable::Curve
                     | Unusable::Use
-                    | Unusable::Algorithm(_)
+                    | Unusable::Algorithm
                     | Unusable::Scheme(_),
                 ) => ignored += 1,
                 Err(refusal) => return Err(Error::Key(refusal)),
@@ -569,21 +569,21 @@ pub(crate) mod tests {
                     kty: "RSA".to_owned(),
                     ..base()
                 },
-                Unusable::Type("RSA".to_owned()),
+                Unusable::Type,
             ),
             (
                 Members {
                     crv: Some("P-521".to_owned()),
                     ..base()
                 },
-                Unusable::Curve("P-521".to_owned()),
+                Unusable::Curve,
             ),
             (
                 Members {
                     alg: Some("ES384".to_owned()),
                     ..base()
                 },
-                Unusable::Algorithm("ES384".to_owned()),
+                Unusable::Algorithm,
             ),
             (
                 Members {
@@ -634,7 +634,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             Jwk::read(br#"{"kty":"RSA","n":"AQAB","e":"AQAB"}"#),
-            Err(Error::Key(Unusable::Type("RSA".to_owned())))
+            Err(Error::Key(Unusable::Type))
         );
         let Err(Error::Json(malformed)) = Jwk::read(b"{\"kty\": 1}") else {
             panic!("a member of another type is no JWK");
@@ -668,7 +668,7 @@ pub(crate) mod tests {
                     d: true,
                     ..base()
                 },
-                Unusable::Algorithm("ECDH-ES".to_owned()),
+                Unusable::Algorithm,
             ),
             (
                 Members {
@@ -677,7 +677,7 @@ pub(crate) mod tests {
                     crv: None,
                     ..base()
                 },
-                Unusable::Type("RSA".to_owned()),
+                Unusable::Type,
             ),
             (
                 Members {
