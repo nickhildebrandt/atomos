@@ -397,6 +397,13 @@ mod tests {
             read(Some("[::1]:9000"), "/bkt/k", &domains),
             Ok(object("bkt", "k"))
         );
+        // An IPv4 address, as a backup target given by address names the
+        // service: no host name (`Domain` reads the configured domains
+        // alone, never a request's host), so path-style.
+        assert_eq!(
+            read(Some("192.0.2.10:9000"), "/bkt/k", &domains),
+            Ok(object("bkt", "k"))
+        );
         assert_eq!(
             read(Some("xs3.example.org"), "/bkt/k", &domains),
             Ok(object("bkt", "k"))
@@ -529,7 +536,18 @@ mod tests {
             "S3.Example.ORG".parse(),
             Ok(Domain("s3.example.org".to_owned()))
         );
-        for refused in ["", "a..b", ".a", "a.", "a:80", "a_b", "-s3.example.org"] {
+        for refused in [
+            "",
+            "a..b",
+            ".a",
+            "a.",
+            "a:80",
+            "a_b",
+            "-s3.example.org",
+            // An address's text: a number last.
+            "127.1",
+            "192.0.2.1",
+        ] {
             assert_eq!(refused.parse::<Domain>(), Err(Error::Domain), "{refused:?}");
         }
     }
