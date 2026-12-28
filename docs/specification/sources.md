@@ -264,7 +264,7 @@ entered by the block that adds it.
 | [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md) | - | in force | REQ-DEVICEPLUGIN-1, REQ-DEVICEPLUGIN-2, REQ-DEVICEPLUGIN-3, REQ-DEVICEPLUGIN-4, REQ-NAMESPACE-15 |
 | [0357](../decisions/0357-the-archive-mirror-is-the-build-machine-s.md) | - | in force | none: no page states the archive mirror's requirements yet; owed to the build's and the documentation's pages (mirrorrace, M15.58) |
 | [0359](../decisions/0359-the-wave-plan-as-data.md) | - | in force | REQ-UPDATE-215, REQ-UPDATE-216, REQ-UPDATE-217, REQ-UPDATE-224, REQ-UPDATE-225 |
-| [0389](../decisions/0389-one-client-of-kubernetes-api.md) | - | in force | REQ-KUBERNETES-1, REQ-KUBERNETES-2, REQ-KUBERNETES-3, REQ-KUBERNETES-4, REQ-KUBERNETES-6, REQ-KUBERNETES-7 |
+| [0389](../decisions/0389-one-client-of-kubernetes-api.md) | - | in force | REQ-KUBERNETES-1, REQ-KUBERNETES-2, REQ-KUBERNETES-3, REQ-KUBERNETES-4, REQ-KUBERNETES-6, REQ-KUBERNETES-7, REQ-KUBERNETES-8, REQ-KUBERNETES-9 |
 | [0376](../decisions/0376-high-availability-in-the-application-one-replication-path-per-data-class.md) | amended 2026-12-26 | in force | none: no requirement of the CLUSTER, STORAGE or BACKUP pages names it yet |
 | [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | amended 2026-12-26 | in force | none: no requirement of the VM, CLUSTER or IDENTITY pages names it yet |
 | [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | none: no requirement of the CLUSTER, CONFIG or STORAGE pages names it yet |
@@ -1437,7 +1437,7 @@ entered by the block that adds it.
 | M5.34 | amended 2026-12-27 | superseded by [0311](../decisions/0311-no-plugins-and-no-webassembly.md), Q-709 | REQ-BUILD-429, REQ-CONTAINER-25, REQ-CONTAINER-28, REQ-MODULE-46, REQ-MODULE-119, REQ-SIGN-43 |
 | M5.35 | amended 2026-12-27 | in force | REQ-CONTAINER-26, REQ-CONTAINER-27, REQ-CONTAINER-29, REQ-DEP-199, REQ-DEP-200, REQ-DEP-201, REQ-SIGN-41 |
 | M5.36 | 2026-12-25 | in force | REQ-CLUSTER-133, REQ-CLUSTER-134, REQ-CLUSTER-135, REQ-CLUSTER-136, REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10 |
-| M5.37 | amended 2026-12-20 | in force | REQ-CLUSTER-137, REQ-CLUSTER-138, REQ-CLUSTER-139, REQ-CLUSTER-140, REQ-CLUSTER-141, REQ-CLUSTER-154 |
+| M5.37 | amended 2026-12-20 | in force | REQ-CLUSTER-137, REQ-CLUSTER-138, REQ-CLUSTER-139, REQ-CLUSTER-140, REQ-CLUSTER-141, REQ-CLUSTER-154, REQ-KUBERNETES-8 |
 | M5.38 | amended 2026-12-20 | in force | REQ-BACKUP-39, REQ-CLUSTER-142, REQ-CLUSTER-143, REQ-OBSERVE-226 |
 | M5.39 | amended 2026-12-20 | superseded by [0084](../decisions/0084-the-continuity-model.md) | REQ-CLUSTER-20, REQ-CLUSTER-144 |
 | M5.40 | amended 2026-12-20 | superseded by [0063](../decisions/0063-one-machine-type.md) | REQ-CLUSTER-21, REQ-STORAGE-136, REQ-STORAGE-137 |
