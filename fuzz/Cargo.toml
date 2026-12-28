@@ -671,12 +671,12 @@ atomos-archive-reader = { path = "../crates/atomos-archive-reader" }
 # imports them (`check_dmabuf_layout`): the graphics crate's pure checks.
 atomos-graphics = { path = "../crates/atomos-graphics" }
 # A client's shared-memory buffer, checked against its pool before the
-# compositor reads it (`check_shm_buffer`); a client's and an input
-# method's text, checked before it is kept (`check_text_input`); the
-# DMA-BUF buffer a client asks for, as the protocol checks it
-# (`check_dmabuf_params`); and each protocol driven from a client's side
-# against the crate's reference compositor (`drive_*`, the `harness`
-# feature).
+# compositor reads it (`check_shm_buffer`); the actions a field's client
+# offers, checked before they are taken (`check_text_input`); the DMA-BUF
+# buffer a client asks for, as the protocol checks it
+# (`check_dmabuf_params`); and each protocol
+# driven from a client's side against the crate's reference compositor
+# (`drive_*`, the `harness` feature).
 atomos-wayland = { path = "../crates/atomos-wayland", features = ["harness"] }
 # The machine's keyboard layout, its input devices' keys, the theme's
 # pointer image and the firmware's logo, as the compositor reads them

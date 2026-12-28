@@ -1,30 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `zwp_text_input_manager_v3` and `zwp_text_input_v3`: a client's text
-//! field as the input method sees it, and the text the input method sends
-//! back (decision 0222).
+//! field, and whether it holds what no one but its client may read
+//! (decision 0303, item 7).
 //!
 //! A client makes one text input for the seat and, while one of its
 //! surfaces has the keyboard's focus, enables it on the field the person
-//! types in: it says the text around the cursor, why that text changed,
-//! what kind of text the field takes and where its cursor is, each state
-//! double-buffered until a `commit`. The compositor answers with text to
-//! show as not yet entered (the preedit), text to enter, text to delete
-//! around the cursor, and a `done` that names how many commits it has seen,
-//! so that a client can tell an answer to an old state from one to its
-//! newest.
+//! types in, saying what kind of text the field takes, each state
+//! double-buffered until a `commit`. The desktop serves no input method
+//! (D-20261227-2016, decision 0222 as amended): no text is ever sent to a
+//! field, so the compositor answers with nothing but the focus -- `enter`
+//! and `leave` -- and of what a field says keeps only whether it is enabled
+//! and its content type. The text around its cursor, why that text
+//! changed and where its cursor is are an input method's to read, and are
+//! taken and kept nowhere.
 //!
 //! A text input takes text only on the surface it was told it entered:
 //! told it left, its state is the initial one again, and every request
-//! before the next entry is passed over, a commit only counted. One text
-//! input of the seat takes text at a time: one enabled while another is
-//! stays disabled. A change's cause holds for the one commit it was said
-//! for. Each is the protocol's own rule.
+//! before the next entry is passed over. One text input of the seat is
+//! enabled at a time: one enabled while another is stays disabled. Each is
+//! the protocol's own rule.
 //!
 //! This module is the protocol alone, as [`crate::seat`] is: which text
-//! input is the active one and what reaches the input method is the
-//! compositor's, which reads each committed state ([`TextInputData::current`])
-//! and sends text with [`TextInputState::send`].
+//! input is the active one is the compositor's to ask
+//! ([`TextInputState::active`]), and what it said its last commit
+//! ([`TextInputData::current`]).
 //!
 //! **Version 2 is served** ([`TEXT_INPUT_VERSION`], decision 0222 as
 //! amended by 0393's plan): a client binds version 1 or 2, and a text
@@ -36,56 +36,37 @@
 //!   ([`available_actions`]: a whole number of actions, each one version 2
 //!   names, none of them `none`, none twice; anything else is the
 //!   protocol's `invalid_action`) and not kept: only a person's on-screen
-//!   panel performs an action, and sends the `action` event -- the input
-//!   method cannot, as its own protocol (`zwp_input_method_v2`,
-//!   [`crate::input_method`]) has none -- and there is no panel yet (its
-//!   on-screen keyboard is the owner's open question, roadmap M22.13). Its
-//!   carrier keeps the actions with the reader that needs them.
+//!   panel performs an action, and sends the `action` event, and there is
+//!   none (no screen keyboard in 1.0, D-20261227-2253-8).
 //! - **The input panel's show and hide** are hints a compositor may pass
 //!   over, the protocol says, and are passed over: there is no panel to
-//!   show, and the input method's protocol carries none either.
-//! - **The cursor rectangle takes two steps** at version 2, as the
-//!   protocol says: a `commit` holds it aside, and the next commit of the
-//!   focused surface ([`TextInputState::surface_committed`]) applies it, so
-//!   that the input method's popup moves in the frame that moves the text.
-//!   A committed `enable` or `disable`, and a move of the focus, drop both
-//!   the rectangle held and the one applied. At version 1 a `commit`
-//!   applies it, as before.
-//! - **The language and the preedit's hints** are the input method's to
-//!   say, which `zwp_input_method_v2` cannot: its preedit carries a cursor
-//!   and no style, and it names no language. The compositor knows neither
-//!   -- a keyboard's layout is not the language typed -- so neither event
-//!   is sent; a client shows a preedit without hints in the plain style,
-//!   as the protocol says.
+//!   show.
+//! - **The cursor rectangle, the language and the preedit's hints** are an
+//!   input method's to read or say, and so are taken and kept nowhere, nor
+//!   sent; a client shows no preedit, as none is sent.
 //! - **The content hints `on_screen_input_provided`, `no_emoji` and
-//!   `preedit_shown`** are kept with the others, and the input method told
-//!   them as every hint (`zwp_input_method_v2.content_type` takes the same
-//!   enumeration).
+//!   `preedit_shown`** are kept with the others.
 //!
 //! The protocol's code is generated at version 2 (its pin's `version`), so
 //! a version 3 of the XML adds no request this module would leave
 //! unanswered.
 //!
-//! **Every bound of [`crate::quota`] holds.** A client makes at most
-//! [`quota::TEXT_INPUTS`] text inputs. Surrounding text longer than the
-//! protocol's 4000 bytes ([`quota::SURROUNDING_TEXT_BYTES`]), or whose
-//! cursor or anchor is outside it or inside a character, is not kept: the
-//! input method is told no surrounding text rather than a wrong one.
+//! **A client makes at most [`quota::TEXT_INPUTS`] text inputs**, each
+//! told of every move of the focus.
 //!
 //! **A field says whether it is sensitive** ([`TextState::is_sensitive`]):
 //! a password or a PIN, hidden text, sensitive data -- or a purpose this
 //! version does not know, which is taken as sensitive, so that a field the
-//! compositor cannot read is withheld rather than shown (desktop-quality
-//! SE-31).
+//! compositor cannot read is treated as a secret's (desktop-quality SE-31).
+//! What is copied from such a field never enters the clipboard history.
 
 use std::sync::{Arc, Mutex};
 
-use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::text_input::server::zwp_text_input_manager_v3::{
     self, ZwpTextInputManagerV3,
 };
 use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::{
-    self, Action, ChangeCause, ContentHint, ContentPurpose, ZwpTextInputV3,
+    self, Action, ContentHint, ContentPurpose, ZwpTextInputV3,
 };
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::protocol::WEnum;
@@ -95,13 +76,12 @@ use atomos_wayland_server::{
 use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::compositor::exhausted;
-use crate::geometry::{Logical, Point, Rectangle, Size};
 use crate::locking::locked;
 use crate::quota;
 
 /// The version of `zwp_text_input_manager_v3` and `zwp_text_input_v3`
-/// served: 2, the newest (the module's documentation says what of it
-/// reaches the input method).
+/// served: 2, the newest (the module's documentation says what of it is
+/// kept, and what passed over).
 pub const TEXT_INPUT_VERSION: u32 = 2;
 
 /// Why a client's list of the actions its field offers
@@ -151,120 +131,36 @@ pub fn available_actions(array: &[u8]) -> Result<Vec<Action>, ActionRefused> {
     Ok(offered)
 }
 
-/// The text around a field's cursor, as its client said it: the cursor and
-/// the anchor of the selection are byte offsets into the text, each at a
-/// character's boundary.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Surrounding {
-    text: WireString,
-    cursor: u32,
-    anchor: u32,
-}
-
-impl Surrounding {
-    /// The text.
-    #[must_use]
-    pub fn text(&self) -> &str {
-        self.text.as_str()
-    }
-
-    /// The text, as the input method is told it.
-    #[must_use]
-    pub fn told(&self) -> &WireString {
-        &self.text
-    }
-
-    /// The cursor's offset.
-    #[must_use]
-    pub const fn cursor(&self) -> u32 {
-        self.cursor
-    }
-
-    /// The anchor's offset; the cursor's where nothing is selected.
-    #[must_use]
-    pub const fn anchor(&self) -> u32 {
-        self.anchor
-    }
-
-    /// The surrounding text a client said, where it holds to the protocol:
-    /// no longer than [`quota::SURROUNDING_TEXT_BYTES`], the cursor and the
-    /// anchor inside it, each at a character's boundary.
-    #[must_use]
-    pub fn checked(text: WireString, cursor: i32, anchor: i32) -> Option<Self> {
-        if text.as_str().len() > quota::SURROUNDING_TEXT_BYTES {
-            return None;
-        }
-        let offset = |at: i32| {
-            usize::try_from(at)
-                .ok()
-                .filter(|at| text.as_str().is_char_boundary(*at))
-                .and_then(|at| u32::try_from(at).ok())
-        };
-        let cursor = offset(cursor)?;
-        let anchor = offset(anchor)?;
-        Some(Self {
-            text,
-            cursor,
-            anchor,
-        })
-    }
-}
-
-/// A text input's state, as its client committed it: a record of what the
-/// protocol's requests set.
+/// A text input's state, as its client committed it: what the compositor
+/// reads of what the protocol's requests set.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextState {
-    /// Whether the field takes text from the input method.
+    /// Whether the field takes text.
     pub enabled: bool,
-    /// The text around the cursor, where the client said it and it held to
-    /// the protocol.
-    pub surrounding: Option<Surrounding>,
-    /// Why the surrounding text changed: the input method's doing, or
-    /// another's.
-    pub change_cause: ChangeCause,
     /// The hints on the text the field takes, bits this version does not
     /// name kept.
     pub hint: ContentHint,
     /// The kind of text the field takes, or the number of one this version
     /// does not name.
     pub purpose: WEnum<ContentPurpose>,
-    /// Where the cursor is, in the coordinates of the surface with the
-    /// focus, exactly as the client said it; none where it said none, or a
-    /// rectangle of a negative width or height ([`cursor_rectangle`]).
-    pub cursor_rectangle: Option<Rectangle<Logical>>,
 }
 
 impl Default for TextState {
-    /// The protocol's initial state: disabled, no surrounding text, a
-    /// change of the input method's, no hint, a normal field, no cursor.
+    /// The protocol's initial state: disabled, no hint, a normal field.
     fn default() -> Self {
         Self {
             enabled: false,
-            surrounding: None,
-            change_cause: ChangeCause::InputMethod,
             hint: ContentHint::NONE,
             purpose: WEnum::Value(ContentPurpose::Normal),
-            cursor_rectangle: None,
         }
     }
-}
-
-/// The cursor's rectangle a client said with `set_cursor_rectangle`, in
-/// its surface's coordinates, unchanged; none where its width or height is
-/// negative, which no rectangle has.
-#[must_use]
-pub fn cursor_rectangle(x: i32, y: i32, width: i32, height: i32) -> Option<Rectangle<Logical>> {
-    (width >= 0 && height >= 0).then(|| Rectangle {
-        location: Point::new(x, y),
-        size: Size::new(width, height),
-    })
 }
 
 impl TextState {
     /// Whether the field holds what no one but its client may read: a
     /// password or a PIN, hidden text or sensitive data -- or a purpose the
     /// protocol's version served does not know, taken as sensitive, so that
-    /// a field the compositor cannot read is withheld.
+    /// a field the compositor cannot read is treated as a secret's.
     #[must_use]
     pub fn is_sensitive(&self) -> bool {
         self.hint
@@ -289,96 +185,13 @@ impl TextState {
     }
 }
 
-/// Text sent to a client's field in one `done`: what the protocol's
-/// events carry, applied by the client in the protocol's order -- the old
-/// preedit replaced, the text around the cursor deleted, the commit
-/// inserted, the new preedit shown.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Sent {
-    /// The text shown as not yet entered, with the byte range of its
-    /// cursor; `None` for none.
-    pub preedit: Option<Preedit>,
-    /// The text entered.
-    pub commit: Option<WireString>,
-    /// Bytes deleted before and after the cursor.
-    pub delete: Option<(u32, u32)>,
-}
-
-/// Text shown at the cursor as not yet entered, and where in it the cursor
-/// is: byte offsets, or -1 for a cursor not shown.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Preedit {
-    text: WireString,
-    cursor_begin: i32,
-    cursor_end: i32,
-}
-
-impl Preedit {
-    /// The text.
-    #[must_use]
-    pub fn text(&self) -> &str {
-        self.text.as_str()
-    }
-
-    /// Where the cursor begins.
-    #[must_use]
-    pub const fn cursor_begin(&self) -> i32 {
-        self.cursor_begin
-    }
-
-    /// Where it ends.
-    #[must_use]
-    pub const fn cursor_end(&self) -> i32 {
-        self.cursor_end
-    }
-
-    /// A preedit as an input method set it, held to its bound: its text
-    /// cut at a character's boundary past
-    /// [`quota::INPUT_METHOD_TEXT_BYTES`], a cursor outside the text or
-    /// inside a character not shown.
-    #[must_use]
-    pub fn checked(text: WireString, cursor_begin: i32, cursor_end: i32) -> Self {
-        let text = text.truncated(quota::INPUT_METHOD_TEXT_BYTES);
-        let inside =
-            |at: i32| usize::try_from(at).is_ok_and(|at| text.as_str().is_char_boundary(at));
-        let (cursor_begin, cursor_end) = if inside(cursor_begin) && inside(cursor_end) {
-            (cursor_begin, cursor_end)
-        } else {
-            (-1, -1)
-        };
-        Self {
-            text,
-            cursor_begin,
-            cursor_end,
-        }
-    }
-}
-
 /// One text input's state: what its client set and not yet committed,
-/// what it committed last, how many commits it made, and the surface it
-/// was told it entered.
+/// what it committed last, and the surface it was told it entered.
 #[derive(Debug, Default)]
 struct Instance {
     pending: TextState,
     current: TextState,
-    commits: u32,
     entered: Option<WlSurface>,
-    /// At version 2, the cursor rectangle committed and not yet applied:
-    /// the next commit of the focused surface applies it.
-    staged: Staged,
-    /// Whether an `enable` or a `disable` came since the last commit.
-    toggled: bool,
-}
-
-/// What a text input of version 2 holds aside of its cursor for the next
-/// commit of its surface.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum Staged {
-    /// Nothing: the surface's commit applies nothing.
-    #[default]
-    Nothing,
-    /// The rectangle its last commit said, or that it said none.
-    Cursor(Option<Rectangle<Logical>>),
 }
 
 /// What a `zwp_text_input_v3` carries: its state, and the module's it is
@@ -417,15 +230,6 @@ impl Inner {
             }
         })
     }
-}
-
-/// What the compositor is told by this module.
-pub trait TextInputHandler {
-    /// A client committed the state of `text_input`.
-    fn text_input_committed(&mut self, text_input: &ZwpTextInputV3);
-
-    /// `text_input` was destroyed.
-    fn text_input_destroyed(&mut self, text_input: &ZwpTextInputV3);
 }
 
 /// The `zwp_text_input_manager_v3` global and the text inputs made of it.
@@ -488,8 +292,6 @@ impl TextInputState {
                 // it.
                 instance.current = TextState::default();
                 instance.pending = TextState::default();
-                instance.staged = Staged::Nothing;
-                instance.toggled = false;
                 if old.is_alive() {
                     input.leave(&old);
                 }
@@ -519,62 +321,6 @@ impl TextInputState {
                 instance.current.enabled && instance.entered.as_ref() == Some(focus)
             })
             .map(|(input, _)| input.clone())
-    }
-
-    /// `surface` committed: where it has the focus, each text input of
-    /// version 2 that entered it applies the cursor rectangle its last
-    /// commit held aside. Returns whether a rectangle applied changed. Every
-    /// client's every commit comes here, and only the focused surface's can
-    /// apply anything: any other is answered at once, no text input looked
-    /// at.
-    #[must_use = "a cursor that moved is the input method's popups' to be told"]
-    pub fn surface_committed(&self, surface: &WlSurface) -> bool {
-        let inner = locked(&self.inner);
-        if inner.focus.as_ref() != Some(surface) {
-            return false;
-        }
-        let mut moved = false;
-        for (_, instance) in &inner.inputs {
-            let mut instance = locked(instance);
-            if instance.entered.as_ref() != Some(surface) {
-                continue;
-            }
-            if let Staged::Cursor(cursor) = std::mem::take(&mut instance.staged) {
-                moved |= instance.current.cursor_rectangle != cursor;
-                instance.current.cursor_rectangle = cursor;
-            }
-        }
-        moved
-    }
-
-    /// Sends `sent` to `field`, then a `done` naming the commits it made:
-    /// one answer, which its client applies whole. Nothing is sent where
-    /// there is no field, or it was destroyed.
-    pub fn send(&self, field: Option<&ZwpTextInputV3>, sent: &Sent) {
-        let inner = locked(&self.inner);
-        let Some((text_input, commits)) = inner
-            .inputs
-            .iter()
-            .find(|(input, _)| field.is_some_and(|field| field.id() == input.id()))
-            .map(|(input, instance)| (input.clone(), locked(instance).commits))
-        else {
-            return;
-        };
-        drop(inner);
-        if let Some(preedit) = &sent.preedit {
-            text_input.preedit_string(
-                Some(preedit.text.clone()),
-                preedit.cursor_begin,
-                preedit.cursor_end,
-            );
-        }
-        if let Some((before, after)) = sent.delete {
-            text_input.delete_surrounding_text(before, after);
-        }
-        if let Some(commit) = &sent.commit {
-            text_input.commit_string(Some(commit.clone()));
-        }
-        text_input.done(commits);
     }
 }
 
@@ -679,10 +425,10 @@ where
 
 impl<D> Dispatch<ZwpTextInputV3, TextInputData, D> for TextInputState
 where
-    D: Dispatch<ZwpTextInputV3, TextInputData> + TextInputHandler + 'static,
+    D: Dispatch<ZwpTextInputV3, TextInputData> + 'static,
 {
     fn request(
-        state: &mut D,
+        _state: &mut D,
         _client: &Client,
         input: &ZwpTextInputV3,
         request: zwp_text_input_v3::Request,
@@ -691,12 +437,8 @@ where
         _data_init: &mut DataInit<'_, D>,
     ) {
         let mut instance = locked(&data.instance);
-        // Off any surface, a request is passed over, as the protocol says,
-        // and a commit only counted: `done` names it.
+        // Off any surface, a request is passed over, as the protocol says.
         if instance.entered.is_none() {
-            if matches!(request, zwp_text_input_v3::Request::Commit) {
-                instance.commits = instance.commits.wrapping_add(1);
-            }
             return;
         }
         match request {
@@ -706,34 +448,12 @@ where
                     enabled: true,
                     ..TextState::default()
                 };
-                instance.toggled = true;
             }
-            zwp_text_input_v3::Request::Disable => {
-                instance.pending.enabled = false;
-                instance.toggled = true;
-            }
-            zwp_text_input_v3::Request::SetSurroundingText {
-                text,
-                cursor,
-                anchor,
-            } => instance.pending.surrounding = Surrounding::checked(text, cursor, anchor),
-            zwp_text_input_v3::Request::SetTextChangeCause { cause } => {
-                // A cause the version does not know is another's doing.
-                instance.pending.change_cause = match cause {
-                    WEnum::Value(cause) => cause,
-                    WEnum::Unknown(_) => ChangeCause::Other,
-                };
-            }
+            zwp_text_input_v3::Request::Disable => instance.pending.enabled = false,
             zwp_text_input_v3::Request::SetContentType { hint, purpose } => {
                 instance.pending.hint = ContentHint::from_bits_retain(u32::from(hint));
                 instance.pending.purpose = purpose;
             }
-            zwp_text_input_v3::Request::SetCursorRectangle {
-                x,
-                y,
-                width,
-                height,
-            } => instance.pending.cursor_rectangle = cursor_rectangle(x, y, width, height),
             // Checked and not kept (the module's documentation): a list the
             // protocol refuses is its error.
             zwp_text_input_v3::Request::SetAvailableActions {
@@ -748,25 +468,7 @@ where
                 }
             }
             zwp_text_input_v3::Request::Commit => {
-                instance.commits = instance.commits.wrapping_add(1);
                 let mut committed = instance.pending.clone();
-                // At version 2 the cursor waits for the surface's commit; a
-                // committed enable or disable drops the one applied, and a
-                // disable the one held too.
-                if input.version() >= 2 {
-                    let applied = if instance.toggled {
-                        None
-                    } else {
-                        instance.current.cursor_rectangle
-                    };
-                    instance.staged = if committed.enabled {
-                        Staged::Cursor(committed.cursor_rectangle)
-                    } else {
-                        Staged::Nothing
-                    };
-                    committed.cursor_rectangle = applied;
-                }
-                instance.toggled = false;
                 // A text input enabled while another of the seat is stays
                 // disabled: the protocol has the enable passed over.
                 if committed.enabled && !instance.current.enabled {
@@ -776,26 +478,24 @@ where
                     committed.enabled &= !refused;
                 }
                 instance.current = committed;
-                // The cause holds for one commit, as the protocol says.
-                instance.pending.change_cause = ChangeCause::InputMethod;
-                drop(instance);
-                state.text_input_committed(input);
             }
             // The input panel's show and hide, hints the protocol lets a
             // compositor pass over: there is no panel (the module's
-            // documentation). The destructor: the instance is forgotten
-            // below.
+            // documentation). What only an input method reads, and the
+            // destructor: the instance is forgotten below.
             zwp_text_input_v3::Request::ShowInputPanel
             | zwp_text_input_v3::Request::HideInputPanel
+            | zwp_text_input_v3::Request::SetSurroundingText { .. }
+            | zwp_text_input_v3::Request::SetTextChangeCause { .. }
+            | zwp_text_input_v3::Request::SetCursorRectangle { .. }
             | zwp_text_input_v3::Request::Destroy => {}
         }
     }
 
-    fn destroyed(state: &mut D, _client: ClientId, input: &ZwpTextInputV3, data: &TextInputData) {
+    fn destroyed(_state: &mut D, _client: ClientId, input: &ZwpTextInputV3, data: &TextInputData) {
         locked(&data.inner)
             .inputs
             .retain(|(held, _)| held.id() != input.id());
-        state.text_input_destroyed(input);
     }
 }
 
@@ -813,20 +513,12 @@ macro_rules! delegate_text_input {
 
 #[cfg(test)]
 mod tests {
-    use atomos_wayland_protocols::WireString;
     use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::{
         Action, ContentHint, ContentPurpose,
     };
     use atomos_wayland_server::protocol::WEnum;
 
-    use super::{
-        ActionRefused, Preedit, Surrounding, TextState, available_actions, cursor_rectangle,
-    };
-
-    /// `text` as the wire carries it.
-    fn wire(text: &str) -> WireString {
-        WireString::new(text).expect("no NUL")
-    }
+    use super::{ActionRefused, TextState, available_actions};
 
     /// `numbers` as an array on the wire: each in this machine's order.
     fn array(numbers: &[u32]) -> Vec<u8> {
@@ -879,88 +571,6 @@ mod tests {
     }
 
     #[test]
-    fn a_cursor_rectangle_is_kept_exactly_and_one_of_a_negative_size_is_none() {
-        let kept = cursor_rectangle(-3, 7, 0, 16).expect("a rectangle");
-        assert_eq!(
-            (
-                kept.location.x,
-                kept.location.y,
-                kept.size.width,
-                kept.size.height
-            ),
-            (-3, 7, 0, 16)
-        );
-        assert_eq!(cursor_rectangle(0, 0, -1, 16), None);
-        assert_eq!(cursor_rectangle(0, 0, 2, -1), None);
-    }
-
-    #[test]
-    fn a_preedit_keeps_a_cursor_inside_its_text() {
-        assert_eq!(
-            Preedit::checked(wire("nihao"), 2, 5),
-            Preedit {
-                text: wire("nihao"),
-                cursor_begin: 2,
-                cursor_end: 5,
-            }
-        );
-        // A cursor at the end of a whole character is shown.
-        let shown = Preedit::checked(wire("\u{65e5}"), 3, 3);
-        assert_eq!(
-            (shown.text(), shown.cursor_begin(), shown.cursor_end()),
-            ("\u{65e5}", 3, 3)
-        );
-    }
-
-    #[test]
-    fn a_preedit_s_cursor_outside_or_inside_a_character_is_not_shown() {
-        for (begin, end) in [(-1, 0), (0, 7), (1, 3), (7, 7)] {
-            assert_eq!(
-                Preedit::checked(wire("\u{65e5}\u{672c}"), begin, end),
-                Preedit {
-                    text: wire("\u{65e5}\u{672c}"),
-                    cursor_begin: -1,
-                    cursor_end: -1,
-                },
-                "{begin}..{end}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_preedit_past_its_bound_is_cut_at_a_character() {
-        let long = "\u{e4}".repeat(crate::quota::INPUT_METHOD_TEXT_BYTES);
-        let cut = Preedit::checked(wire(&long), 0, 0);
-        assert_eq!(cut.text().len(), crate::quota::INPUT_METHOD_TEXT_BYTES);
-        assert!(cut.text().chars().all(|character| character == '\u{e4}'));
-    }
-
-    #[test]
-    fn surrounding_text_is_kept_where_it_holds_to_the_protocol() {
-        assert_eq!(
-            Surrounding::checked(wire("a\u{e4}b"), 3, 0),
-            Some(Surrounding {
-                text: wire("a\u{e4}b"),
-                cursor: 3,
-                anchor: 0,
-            })
-        );
-        // At the end is inside.
-        assert!(Surrounding::checked(wire("ab"), 2, 2).is_some());
-        // Outside, negative, or inside the two bytes of the umlaut.
-        for (cursor, anchor) in [(5, 0), (0, 5), (-1, 0), (0, -1), (2, 0), (0, 2)] {
-            assert_eq!(
-                Surrounding::checked(wire("a\u{e4}b"), cursor, anchor),
-                None,
-                "{cursor}, {anchor}"
-            );
-        }
-        let longest = "x".repeat(crate::quota::SURROUNDING_TEXT_BYTES);
-        assert!(Surrounding::checked(wire(&longest), 0, 0).is_some());
-        assert_eq!(Surrounding::checked(wire(&(longest + "x")), 0, 0), None);
-    }
-
-    #[test]
     fn a_password_a_pin_hidden_or_sensitive_text_and_an_unnamed_purpose_are_sensitive() {
         let field = |hint: ContentHint, purpose: WEnum<ContentPurpose>| TextState {
             hint,
@@ -1003,34 +613,16 @@ mod tests {
     }
 
     mod properties {
-        //! Whatever a client says, surrounding text kept lies inside its
-        //! bound, with its offsets at characters' boundaries.
+        //! Whatever a client offers, an action list is taken exactly as
+        //! version 2 allows.
 
-        use atomos_wayland_protocols::WireString;
         use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::Action;
         use proptest::prelude::*;
 
-        use crate::text_input::{Surrounding, available_actions};
+        use crate::text_input::available_actions;
 
         proptest! {
             #![proptest_config(atomos_testkit::properties::configuration())]
-            #[test]
-            fn kept_surrounding_text_has_its_offsets_at_boundaries(
-                text in "\\PC{0,40}",
-                cursor in -4i32..200,
-                anchor in -4i32..200,
-            ) {
-                let told = WireString::new(&text).expect("no NUL");
-                if let Some(kept) = Surrounding::checked(told, cursor, anchor) {
-                    prop_assert_eq!(kept.text(), text.as_str());
-                    prop_assert!(kept.text().is_char_boundary(kept.cursor() as usize));
-                    prop_assert!(kept.text().is_char_boundary(kept.anchor() as usize));
-                } else {
-                    let inside = |at: i32| usize::try_from(at).is_ok_and(|at| text.is_char_boundary(at));
-                    prop_assert!(!(inside(cursor) && inside(anchor)));
-                }
-            }
-
             #[test]
             fn an_action_list_taken_is_submit_alone_or_none_as_the_client_said(
                 numbers in proptest::collection::vec(0u32..4, 0..6),

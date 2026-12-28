@@ -57,8 +57,6 @@ pub enum HandedRole {
     Greeter,
     /// [`ShellRole::Launcher`].
     Launcher,
-    /// [`ShellRole::InputMethod`].
-    InputMethod,
 }
 
 impl HandedRole {
@@ -76,7 +74,6 @@ impl HandedRole {
             ShellRole::Lock => Some(Self::Lock),
             ShellRole::Greeter => Some(Self::Greeter),
             ShellRole::Launcher => Some(Self::Launcher),
-            ShellRole::InputMethod => Some(Self::InputMethod),
             ShellRole::Prompt => None,
         }
     }
@@ -94,7 +91,6 @@ impl HandedRole {
             Self::Lock => ShellRole::Lock,
             Self::Greeter => ShellRole::Greeter,
             Self::Launcher => ShellRole::Launcher,
-            Self::InputMethod => ShellRole::InputMethod,
         }
     }
 

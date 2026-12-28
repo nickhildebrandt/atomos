@@ -21,17 +21,13 @@
 //! follows carries the key's serial, its time and whether it went down or
 //! up, and this protocol's event what the key means. Every
 //! wl_keyboard.key of a wl_keyboard that has an atomos_keyboard_v1 is so
-//! preceded, the keys an input method types back through its virtual
-//! keyboard included. Keys the compositor keeps for itself and keys an
-//! input method's keyboard grab takes reach the client in neither
-//! protocol.
+//! preceded. Keys the compositor keeps for itself reach the client in
+//! neither protocol.
 //!
 //! The compositor composes keys once, for the seat: never twice, never
-//! in two places. While an input method holds the keyboard for the
-//! field with the focus, the keys go to it uncomposed, and the keys it
-//! types back pass the composer untouched; a password field, or any
-//! field the text input protocol marks hidden or sensitive, is never
-//! handed to an input method and is composed by the compositor alone.
+//! in two places. No input method is served: a password field, or any
+//! field the text input protocol marks hidden or sensitive, is composed
+//! by the compositor alone, as every field is.
 //!
 //! The protocol sends keys to clients and takes none from them: no
 //! request carries more than an object.

@@ -62,7 +62,6 @@ mod copies;
 mod expose;
 mod focus;
 pub mod handover;
-mod input_method;
 mod liveness;
 mod lock;
 mod motion;
@@ -93,7 +92,7 @@ use std::sync::Arc;
 use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Texture};
 use atomos_journal::Priority;
-use atomos_wayland::access::{self, ClientAccess, Privilege};
+use atomos_wayland::access::{self, ClientAccess};
 use atomos_wayland::activation::ActivationState;
 use atomos_wayland::alpha_modifier::{self, AlphaModifierState};
 use atomos_wayland::clients::connections::Holder;
@@ -106,7 +105,6 @@ use atomos_wayland::data_control::DataControlState;
 use atomos_wayland::data_device::DataDeviceState;
 use atomos_wayland::fractional_scale::{self, FractionalScaleState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
-use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, FormatTable};
 use atomos_wayland::motion::{MotionHandler, MotionState};
 use atomos_wayland::output::Output;
@@ -124,21 +122,19 @@ use atomos_wayland::shm::{self, ShmState};
 use atomos_wayland::single_pixel_buffer::{SinglePixel, SinglePixelBufferState};
 use atomos_wayland::text_input::TextInputState;
 use atomos_wayland::viewporter::{self, ViewporterState};
-use atomos_wayland::virtual_keyboard::VirtualKeyboardManagerState;
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
 use atomos_wayland::{
     delegate_activation, delegate_alpha_modifier, delegate_clipboard_history, delegate_compositor,
-    delegate_data_control, delegate_data_device, delegate_fractional_scale, delegate_input_method,
-    delegate_linux_dmabuf, delegate_motion, delegate_output, delegate_pointer_gestures,
-    delegate_presentation, delegate_primary_selection, delegate_seat, delegate_security_context,
-    delegate_session_lock, delegate_shm, delegate_single_pixel_buffer, delegate_text_input,
-    delegate_viewporter, delegate_virtual_keyboard, delegate_xdg_shell,
+    delegate_data_control, delegate_data_device, delegate_fractional_scale, delegate_linux_dmabuf,
+    delegate_motion, delegate_output, delegate_pointer_gestures, delegate_presentation,
+    delegate_primary_selection, delegate_seat, delegate_security_context, delegate_session_lock,
+    delegate_shm, delegate_single_pixel_buffer, delegate_text_input, delegate_viewporter,
+    delegate_xdg_shell,
 };
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
-use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ZwpTextInputV3;
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
@@ -149,14 +145,12 @@ use atomos_wayland_server::{ClientId, GlobalId, ObjectId};
 use crate::attribution::Attribution;
 use crate::cursor;
 use crate::input::composition::TextComposer;
-use crate::input::keyboard::TypedBack;
 use crate::scene::Opaque;
 use crate::scene::region::Region as Covered;
 use overview::{between, close_place, miniature, scaled};
 use pointer::Pointer;
 
 pub use bar::BAR_AWAITED_US;
-pub use input_method::{INPUT_METHOD_ANSWER_BOUND_US, INPUT_METHOD_MISSES_PASSED_OVER};
 pub use liveness::{ANSWER_BOUND_US, DIMMED, dimming};
 pub use occlusion::{SUSPEND_AFTER_US, ShownAgain, Suspension};
 pub use outputs::RETIRED_FOR;
@@ -523,23 +517,14 @@ pub struct Desktop {
     handover: handover::Screen,
     /// The top bar's room in the work area, and the windows held for it.
     bar: bar::Room,
+    /// The text inputs: the focus they are told, and whether the field
+    /// that takes text holds a secret (decision 0303, item 7).
     text_input: TextInputState,
-    input_method: InputMethodState,
-    /// The text input the input method is active for.
-    serving: Option<ZwpTextInputV3>,
-    /// The keys whose presses went to the input method: their releases go
-    /// there too.
-    input_method_keys: Vec<u32>,
     /// The modifiers the keyboard holds, as XKB read them last.
     modifiers: Modifiers,
     /// The seat's one composer: dead keys, compose sequences and Unicode
     /// entry, for every client's keys.
     text_composer: TextComposer,
-    /// The keys the input method types back, resolved with the modifiers
-    /// it says.
-    typed_back: TypedBack,
-    /// The watchdog over the input method's answers.
-    input_method_watch: input_method::Watch,
     /// When the clients' requests now read were read, in microseconds of
     /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
     pub(crate) dispatched_us: i64,
@@ -556,10 +541,6 @@ pub struct Desktop {
     /// Whom the frames are for, counted while the attribution is switched
     /// on ([`Desktop::set_attributing`]).
     attribution: Option<Attribution<ObjectId>>,
-    /// When the session took the input event it hands on now, in
-    /// microseconds of its screen's clock: when a key is handed to the
-    /// input method, from which its answer is waited for.
-    pub(crate) input_us: i64,
     /// `zwp_linux_dmabuf_v1`, once served, and the importer of clients'
     /// DMA-BUFs it is served with: the one never without the other, so a
     /// client's buffer is only ever made while the importer is held.
@@ -681,8 +662,7 @@ pub enum Drawn<'a> {
 impl Desktop {
     /// The globals made on `display`, `outputs` shown to clients, the
     /// primary first, and a seat whose keyboard has `keymap`, its keys
-    /// composed by `composer` and those an input method types back
-    /// resolved by `typed_back`, both of the same keymap. The pointer
+    /// composed by `text_composer`, of the same keymap. The pointer
     /// starts in the middle of the primary output and shows `cursor`, the
     /// theme's cursor as [`cursor::load`] read it: the caller reads it,
     /// once for as many desktops as it makes; where it could not be had,
@@ -692,7 +672,7 @@ impl Desktop {
         display: &DisplayHandle,
         outputs: Vec<Output>,
         keymap: KeymapFile,
-        (text_composer, typed_back): (TextComposer, TypedBack),
+        text_composer: TextComposer,
         cursor: Result<cursor::Theme, cursor::Error>,
     ) -> Self {
         let serials = Arc::new(SerialCounter::new());
@@ -731,18 +711,13 @@ impl Desktop {
             .ok();
         let middle = outputs::centred(primary, Size::default());
         let seat = SeatState::new::<Self>(display, SEAT, keymap, REPEAT, Arc::clone(&serials));
-        let input_method = Self::typing_globals(display, &seat, &serials);
+        let _keys = seat.serve_keys::<Self>(display);
         let desktop = Self {
             xdg: XdgShellState::new::<Self>(display, Arc::clone(&serials)),
             seat,
             text_input: TextInputState::new::<Self>(display),
-            input_method,
-            serving: None,
-            input_method_keys: Vec::new(),
             modifiers: Modifiers::default(),
             text_composer,
-            typed_back,
-            input_method_watch: input_method::Watch::default(),
             session_lock: SessionLockState::new::<Self>(display, Arc::clone(&serials)),
             lock: lock::Lock::default(),
             activation: ActivationState::new::<Self>(display),
@@ -783,7 +758,6 @@ impl Desktop {
             destroyed: Vec::new(),
             retained: Retained::new(),
             attribution: None,
-            input_us: 0,
             dmabuf: None,
             imported: HashMap::new(),
             close_button: chrome::CloseButton::default(),
@@ -819,33 +793,6 @@ impl Desktop {
         // told to the client under it alone. Made last, so that every
         // global before it is announced at the place it had.
         let _pointer_gestures = PointerGesturesState::new::<Self>(display, seat).global();
-    }
-
-    /// The globals of typing beside `seat`, made on `display` in this
-    /// order, and the input method's state: keys resolved and composed
-    /// once, for every client that reads them so (`atomos_keys_v1`) --
-    /// public, as a client learns of its own keys alone --; and the input
-    /// method's globals, seen by the client served in the input method's
-    /// role alone (`access::ROLES`, desktop-quality SE-16, SE-17).
-    fn typing_globals(
-        display: &DisplayHandle,
-        seat: &SeatState,
-        serials: &Arc<SerialCounter>,
-    ) -> InputMethodState {
-        let _keys = seat.serve_keys::<Self>(display);
-        let input_method = InputMethodState::new::<Self>(
-            display,
-            seat.keymap(),
-            seat.repeat(),
-            Arc::clone(serials),
-            Box::new(|client| access::permits(client, Privilege::InputMethod)),
-        );
-        let _virtual_keyboard = VirtualKeyboardManagerState::new::<Self>(
-            display,
-            seat.keymap(),
-            Box::new(|client| access::permits(client, Privilege::VirtualKeyboard)),
-        );
-        input_method
     }
 
     /// A layer of one colour, the factor a surface is drawn at, and the
@@ -2559,9 +2506,6 @@ impl Desktop {
 
 impl CompositorHandler for Desktop {
     fn commit(&mut self, surface: &WlSurface) {
-        // A cursor rectangle a field held aside for this commit applies
-        // with it (text-input version 2).
-        self.text_surface_committed(surface);
         // A surface is always the compositor's own here: the module calls
         // this for its own surfaces alone.
         let (buffer, releases, damage, scale, callbacks, feedback) = with_state(surface, |state| {
@@ -2943,8 +2887,6 @@ delegate_clipboard_history!(Desktop);
 delegate_seat!(Desktop);
 delegate_pointer_gestures!(Desktop);
 delegate_text_input!(Desktop);
-delegate_input_method!(Desktop);
-delegate_virtual_keyboard!(Desktop);
 delegate_session_lock!(Desktop);
 delegate_activation!(Desktop);
 delegate_security_context!(Desktop);
