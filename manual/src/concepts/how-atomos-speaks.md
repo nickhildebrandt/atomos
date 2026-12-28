@@ -25,8 +25,8 @@ The command line is held to one written standard. A command is to be
 nouns, and a flag that two commands share is to mean the same thing on
 both. Some commands still depart from it: `--at`, for example, is a
 moment on `atomos restore` and a host on `atomos publish`. The help, the
-manual pages and the shell completion are all made from the grammar the
-program parses its arguments with, so none of them can offer an option
+command reference and the shell completion are all made from the grammar
+the program parses its arguments with, so none of them can offer an option
 the program does not take. [Commands](../reference/commands.md) lists
 every command and option.
 
@@ -319,7 +319,7 @@ included, says the same line under its own name when asked with
 writes it as the first line in the journal at every boot. The build record
 of every image names the commit of the atomos that built it as well.
 
-## Shell completion and manual pages
+## Shell completion
 
 `atomos completion <shell>` prints the script a shell needs to complete
 every command, option and value, for bash, zsh, fish, Elvish and
@@ -327,9 +327,9 @@ PowerShell. It is made from the same grammar the program parses with, so
 it never offers what the program would refuse.
 
 The release's package installs the scripts for bash, zsh and fish where
-those shells look for them, and a manual page for every command, such as
-`man atomos` and `man atomos-build`, made from the grammar in the same way.
-Where atomos is installed otherwise, put the script where your shell looks:
+those shells look for them. atomos has no manual pages: `--help` is its
+help at a terminal, and this manual its documentation. Where atomos is
+installed otherwise, put the script where your shell looks:
 
 | Shell | Where the script goes |
 | --- | --- |

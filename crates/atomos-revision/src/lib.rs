@@ -56,9 +56,6 @@ pub const STATED: &str = "ATOMOS_VERSION_STATED";
 /// What `atomos-version` is compiled with: the commit, or nothing.
 pub const STATED_COMMIT: &str = "ATOMOS_VERSION_COMMIT";
 
-/// What `atomos-version` is compiled with: the commit's day, or nothing.
-pub const STATED_DAY: &str = "ATOMOS_VERSION_DAY";
-
 /// The variable that states the compiler a build is made with: its release
 /// and its commit.
 pub const TOOLCHAIN: &str = "ATOMOS_TOOLCHAIN";
@@ -274,16 +271,6 @@ impl BuiltFrom {
             Self::Unknown => None,
         }
     }
-
-    /// The day the commit was made, where it is stated: what a manual page
-    /// made from the build is dated by.
-    #[must_use]
-    pub fn date(&self) -> Option<&Date> {
-        match self {
-            Self::Revision(revision) => Some(&revision.date),
-            Self::Unknown => None,
-        }
-    }
 }
 
 impl std::fmt::Display for BuiltFrom {
@@ -321,13 +308,12 @@ impl Stated {
     /// What the build script of `atomos-version` says to Cargo, a line each:
     /// the variables it compiles the crate with -- [`STATED`], `version`
     /// and the revision in brackets, never empty; [`STATED_COMMIT`],
-    /// [`STATED_DAY`], [`STATED_TOOLCHAIN_RELEASE`] and
-    /// [`STATED_TOOLCHAIN_COMMIT`], each empty where nothing is stated.
+    /// [`STATED_TOOLCHAIN_RELEASE`] and [`STATED_TOOLCHAIN_COMMIT`], each
+    /// empty where nothing is stated.
     #[must_use]
-    pub fn directives(&self, version: &str) -> [String; 5] {
+    pub fn directives(&self, version: &str) -> [String; 4] {
         let built_from = &self.built_from;
         let commit = built_from.commit().map_or_default(Commit::to_string);
-        let day = built_from.date().map_or_default(Date::to_string);
         let (release, compiler) = self
             .toolchain
             .as_ref()
@@ -335,7 +321,6 @@ impl Stated {
         [
             format!("cargo:rustc-env={STATED}={version} ({built_from})"),
             format!("cargo:rustc-env={STATED_COMMIT}={commit}"),
-            format!("cargo:rustc-env={STATED_DAY}={day}"),
             format!("cargo:rustc-env={STATED_TOOLCHAIN_RELEASE}={release}"),
             format!("cargo:rustc-env={STATED_TOOLCHAIN_COMMIT}={compiler}"),
         ]

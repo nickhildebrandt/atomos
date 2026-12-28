@@ -3,7 +3,7 @@
 //! What the build script of atomos-version says to Cargo of a revision
 //! stated (decision 0068, Q-328): `ATOMOS_COMMIT`, `ATOMOS_COMMIT_DATE` and
 //! `ATOMOS_TOOLCHAIN`, as whoever starts a build sets them, each set or
-//! not. Whatever they hold, they are refused, or said as five lines of
+//! not. Whatever they hold, they are refused, or said as four lines of
 //! Cargo's, none with a control character in it, and what they
 //! state is said as written.
 //!
@@ -54,8 +54,8 @@ fn exercise(data: &[u8]) {
             .unwrap_or_else(|| panic!("{line:?} sets no {name}"))
             .to_owned()
     };
-    let release = said(&lines[3], atomos_revision::STATED_TOOLCHAIN_RELEASE);
-    let compiler = said(&lines[4], atomos_revision::STATED_TOOLCHAIN_COMMIT);
+    let release = said(&lines[2], atomos_revision::STATED_TOOLCHAIN_RELEASE);
+    let compiler = said(&lines[3], atomos_revision::STATED_TOOLCHAIN_COMMIT);
     match statement.toolchain {
         Some(toolchain) => assert_eq!(format!("{release} {compiler}"), toolchain),
         None => assert!(release.is_empty() && compiler.is_empty(), "{lines:?}"),

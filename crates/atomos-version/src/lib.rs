@@ -53,14 +53,6 @@ pub const COMMIT: Option<&str> = {
     }
 };
 
-/// The day the commit was made, `YYYY-MM-DD` at UTC, where it is known: the
-/// date of the manual pages `atomos __manual` writes, so that the pages of a
-/// build carry its commit's day and no moment of their own.
-pub const DAY: Option<&str> = {
-    let day = env!("ATOMOS_VERSION_DAY");
-    if day.is_empty() { None } else { Some(day) }
-};
-
 /// The compiler a build is made with, as `rustc -vV` says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Toolchain {
@@ -135,7 +127,7 @@ impl std::fmt::Display for Identity {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMMIT, DAY, Identity, STATED, VERSION, answered, asked, said};
+    use super::{COMMIT, Identity, STATED, VERSION, answered, asked, said};
 
     /// Whether `commit` is one as a program says it: forty hexadecimal
     /// digits in lower case, and `-dirty` after them or nothing.
@@ -159,15 +151,11 @@ mod tests {
             .and_then(|rest| rest.strip_suffix(')'))
             .expect("the commit in brackets");
         match COMMIT {
-            None => {
-                assert_eq!(inside, "unknown");
-                assert_eq!(DAY, None, "no day without its commit");
-            }
+            None => assert_eq!(inside, "unknown"),
             Some(commit) => {
                 assert!(a_commit(commit), "{commit}");
                 let (said, day) = inside.split_once(' ').expect("a commit and its day");
                 assert_eq!(said, commit);
-                assert_eq!(DAY, Some(day), "the day stated is the day said");
                 let shaped = day.len() == 10
                     && day.bytes().enumerate().all(|(at, byte)| {
                         if at == 4 || at == 7 {

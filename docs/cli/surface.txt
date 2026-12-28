@@ -7,9 +7,6 @@ atomos
     -v, --verbose  global
     -y, --yes[=<NAME>]  global
 
-atomos __manual  hidden
-    <DIRECTORY>
-
 atomos __sandbox  hidden
     <WORK>
     [COMMAND]...
