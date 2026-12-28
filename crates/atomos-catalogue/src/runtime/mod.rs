@@ -47,7 +47,7 @@ mod threshold;
 use crate::Entry;
 use crate::status::Verdict;
 
-pub use exact::{Exact, Measure};
+pub use exact::{Bytes, Exact, Measure};
 pub use threshold::{Bound, Marked, Marks, State, States, Threshold, Worse};
 
 /// The runtime part of an entry: what a running machine judges, and how.

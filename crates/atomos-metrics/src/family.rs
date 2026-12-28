@@ -4,21 +4,30 @@
 //! `Describe`): a name, a description and a type -- and its metrics, as
 //! `List` gives them: each an object and fields, unique within the family,
 //! and its value. Three of the interface's four types are read and
-//! written, each in a form that cannot hold what the type refuses:
+//! written, and a histogram, which the interface carries as three counter
+//! families (`crate::wire`), each in a form that cannot hold what the type
+//! refuses:
 //!
 //! | Type | Its values | Held by |
 //! | --- | --- | --- |
 //! | counter | a total, never negative | [`Total`] |
 //! | gauge | any finite number | [`Number`] |
 //! | string | a text | `String` |
+//! | histogram | a count a bucket, and the observations' sum | [`crate::histogram::Distribution`] |
 //!
 //! The fourth, `object` -- an arbitrary JSON object -- has no metric
 //! OpenTelemetry carries, and is read as unshipped (`crate::wire`). A
 //! family's metrics are a map from their [`Subject`]: two metrics of one
-//! subject cannot be written down.
+//! subject cannot be written down. A family of numbers says what they
+//! measure, where its declaration names it: a [`Measure`], which
+//! `io.systemd.Metrics` does not carry -- the shipper writes it as the
+//! metric's unit where it knows the family's.
 
 use std::collections::BTreeMap;
 
+use atomos_catalogue::runtime::Measure;
+
+use crate::histogram::Distribution;
 use crate::name::{LabelName, MetricName};
 
 /// A value: an integer of 64 bits, or a finite floating-point number --
@@ -108,6 +117,20 @@ impl Number {
         }
     }
 
+    /// The number as a double: an integer of 2^53 or more to the nearest
+    /// one, as OpenTelemetry's sum of a histogram is a double.
+    #[must_use]
+    pub fn nearest(self) -> f64 {
+        match self.0 {
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a double is what the number is carried as"
+            )]
+            Repr::Integer(value) => value as f64,
+            Repr::Real(value) => value,
+        }
+    }
+
     /// Whether it is below zero.
     #[must_use]
     pub fn is_negative(self) -> bool {
@@ -170,6 +193,11 @@ impl LabelSet {
         self
     }
 
+    /// The value of `name`, taken out of the set, where it is there.
+    pub(crate) fn taken(&mut self, name: &LabelName) -> Option<String> {
+        self.0.remove(name)
+    }
+
     /// Its fields, in the order of their names.
     pub fn iter(&self) -> impl Iterator<Item = (&LabelName, &str)> {
         self.0.iter().map(|(name, value)| (name, value.as_str()))
@@ -218,27 +246,32 @@ pub enum Points {
     Gauge(BTreeMap<Subject, Number>),
     /// A string's texts.
     Text(BTreeMap<Subject, String>),
+    /// A histogram's readings.
+    Histogram(BTreeMap<Subject, Distribution>),
 }
 
 impl Points {
     /// The type's name, as `io.systemd.Metrics` says it
-    /// (`MetricFamilyType`).
+    /// (`MetricFamilyType`), and `histogram` for a histogram, which the
+    /// interface carries as counters.
     #[must_use]
     pub fn type_name(&self) -> &'static str {
         match self {
             Self::Counter(_) => "counter",
             Self::Gauge(_) => "gauge",
             Self::Text(_) => "string",
+            Self::Histogram(_) => "histogram",
         }
     }
 
-    /// How many metrics the family has.
+    /// How many metrics the family has: of a histogram, how many subjects.
     #[must_use]
     pub fn len(&self) -> usize {
         match self {
             Self::Counter(points) => points.len(),
             Self::Gauge(points) => points.len(),
             Self::Text(points) => points.len(),
+            Self::Histogram(points) => points.len(),
         }
     }
 
@@ -249,11 +282,13 @@ impl Points {
     }
 }
 
-/// A metric family: its name, what it is, and its metrics.
+/// A metric family: its name, what it is, what its numbers measure where
+/// that is known, and its metrics.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Family {
     name: MetricName,
     description: String,
+    measure: Option<Measure>,
     points: Points,
 }
 
@@ -288,14 +323,29 @@ impl Family {
         Self::of(name, description, Points::Text(texts))
     }
 
-    /// A family of `points`.
+    /// A family of `points`, of which a histogram's are made by its
+    /// declaration ([`crate::histogram::Histogram::family`]) and by the
+    /// reader of its families.
     #[must_use]
-    pub fn of(name: MetricName, description: impl Into<String>, points: Points) -> Self {
+    pub(crate) fn of(name: MetricName, description: impl Into<String>, points: Points) -> Self {
         Self {
             name,
             description: description.into(),
+            measure: None,
             points,
         }
+    }
+
+    /// The family, its numbers of `measure`: a count of events, seconds,
+    /// bytes. A string's family keeps none: its points are texts, shipped
+    /// as a gauge of 1, and measure nothing.
+    #[must_use]
+    pub fn measured(self, measure: Measure) -> Self {
+        let measure = match self.points {
+            Points::Text(_) => None,
+            Points::Counter(_) | Points::Gauge(_) | Points::Histogram(_) => Some(measure),
+        };
+        Self { measure, ..self }
     }
 
     /// Its name.
@@ -310,6 +360,12 @@ impl Family {
         &self.description
     }
 
+    /// What its numbers measure, where that is known.
+    #[must_use]
+    pub fn measure(&self) -> Option<Measure> {
+        self.measure
+    }
+
     /// Its metrics.
     #[must_use]
     pub fn points(&self) -> &Points {
@@ -320,6 +376,8 @@ impl Family {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+
+    use atomos_catalogue::runtime::{Bytes, Measure};
 
     use super::{Family, LabelSet, Number, Points, Subject, Total};
     use crate::{label_name, metric_name};
@@ -346,6 +404,32 @@ mod tests {
         );
         assert_eq!(Number::from(true), Number::from(1_u32));
         assert_eq!(Number::from(false).integer(), Some(0));
+    }
+
+    /// Verifies: REQ-OBSERVE-380. Technique: partition. Oracle:
+    /// specification -- a family says no measure until its declaration
+    /// names one, and a string's family none at all; a number is a double,
+    /// an integer to the nearest one.
+    #[test]
+    fn a_family_says_the_measure_its_declaration_names() {
+        let family = Family::gauge(metric_name!("Example", "Size"), "", BTreeMap::new());
+        assert_eq!(family.measure(), None);
+        let measured = family.measured(Measure::Bytes(Bytes::Memory));
+        assert_eq!(measured.measure(), Some(Measure::Bytes(Bytes::Memory)));
+        assert_eq!(measured.name().as_str(), "de.ts13.atomos.Example.Size");
+        let counted = Family::counter(metric_name!("Example", "Pushes"), "", BTreeMap::new());
+        assert_eq!(
+            counted.measured(Measure::Count).measure(),
+            Some(Measure::Count)
+        );
+        let text = Family::text(metric_name!("Example", "State"), "", BTreeMap::new());
+        assert_eq!(text.measured(Measure::Count).measure(), None);
+        assert_eq!(Number::from(3_i64).nearest().to_bits(), 3.0_f64.to_bits());
+        assert_eq!(
+            Number::from(i64::MAX).nearest().to_bits(),
+            9.223_372_036_854_776e18_f64.to_bits()
+        );
+        assert_eq!(Number::real(-0.5).map(Number::nearest), Some(-0.5));
     }
 
     /// Partition of a total: zero and above; below zero, not.

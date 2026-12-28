@@ -1547,7 +1547,7 @@ entered by the block that adds it.
 | M6.29 | - | in force | REQ-LOGIN-22, REQ-LOGIN-23, REQ-LOGIN-24, REQ-LOGIN-29, REQ-LOGIN-31, REQ-LOGIN-34, REQ-LOGIN-137 |
 | M6.30 | - | in force | REQ-CI-607, REQ-LOGIN-28; owed: CRYPTO |
 | M7.1 | amended 2026-12-20 | in force | owed: OBSERVE |
-| M7.2 | - | in force | owed: OBSERVE |
+| M7.2 | - | in force | REQ-OBSERVE-380, REQ-OBSERVE-381, REQ-OBSERVE-382; owed: OBSERVE |
 | M7.3 | amended 2026-12-22 | in force | owed: OBSERVE |
 | M7.4 | - | in force | owed: OBSERVE |
 | M7.5 | amended 2026-12-20 | in force | REQ-TESTIMAGE-4; owed: OBSERVE, CRYPTO |
@@ -1599,6 +1599,7 @@ entered by the block that adds it.
 | M7.51 | - | in force | owed: OBSERVE, CONFIG |
 | M7.52 | - | in force | owed: OBSERVE, IMAGE |
 | M7.53 | - | in force | owed: OBSERVE |
+| M7.101 | - | in force | REQ-OBSERVE-380, REQ-OBSERVE-381, REQ-OBSERVE-382 |
 | M8.1 | amended 2026-12-12 | superseded by Q-367 | owed: INSTALL, STORAGE |
 | M8.2 | amended 2026-12-20 | in force | REQ-BOOT-143, REQ-BOOT-144; owed: INSTALL |
 | M8.3 | amended 2026-12-22 | superseded by M8.24 | owed: INSTALL |

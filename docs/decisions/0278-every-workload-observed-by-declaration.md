@@ -1,10 +1,13 @@
 # 0278 -- Every workload observed by declaration: a folder, a dashboard and data sources of its own, people's dashboards as checked files of the project, and the platform's surface completed
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22 (research
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22 (research
 `platformservices`, the owner's request of 2026-12-22 ~07:40): F1 by the
 owner (voice, ~20:29), wider than option (b); F2 to F6 the coordinator's as
 recommended (~20:29, "7.2 to 7.6 decided as recommended"; the evening list,
 cluster 7) (section 14); built of it: nothing on the line yet ·
+**Amended by:** the coordinator's ruling of 2026-12-28 03:12
+(D-20261228-0312-2, on the review of block metrichistogram: atomos's own
+families typed and measured by the one table of metric names; section 6) ·
 **Roadmap:** M5.167-M5.174; amends M5.97, M5.99 (the owner, 2026-12-22),
 M5.100, M7.6, M7.8, M7.23 · builds on Q-359, Q-388, Q-396, Q-401, Q-411,
 Q-461, Q-475, Q-476, Q-487, Q-497, Q-511, Q-512, Q-514, 0096, 0100, 0122,
@@ -313,7 +316,14 @@ families the workload's series carry, read through the plane's own access
 to the store with the workload's filter (label values of `__name__` and the
 series counts under `{workload="<name>"}`):
 
-- **The type of a family** is taken from the `# TYPE` line of the
+- **The type of a family** of atomos's own -- a program of atomos's that
+  runs in the workload's pods and writes its families through
+  `atomos_metrics::text` (decision 0324 as amended on 2026-12-27) -- and
+  its measure are those the one table of atomos's metric names gives it
+  (roadmap M7.57), whose names carry neither `_total` nor a unit's suffix:
+  one family is one series, named alike on a host and in a pod (amended
+  2026-12-28, D-20261228-0312-2). The type of every other family, a
+  foreign workload's, is taken from the `# TYPE` line of the
   exposition where the store keeps it for a name only this workload serves,
   and otherwise from the naming conventions of Prometheus and OpenMetrics:
   `_bucket`, `_count` and `_sum` of one name a histogram, shown as its 50th,
@@ -322,7 +332,8 @@ series counts under `{workload="<name>"}`):
   `_info` family a table; every other a gauge, shown as its value. The
   store's metadata is global and kept in memory alone, so it is a hint and
   never the source.
-- **Units from the name's suffix** -- Prometheus's base units (`_seconds`,
+- **Units**, of a foreign workload's family, **from the name's suffix**
+  -- Prometheus's base units (`_seconds`,
   `_bytes`, `_ratio`, `_celsius`, `_volts`, `_watts`, `_joules`) and the
   lower-case unit symbols applications write in their place (`_w`, `_kwh`,
   `_percent`) -- mapped to Grafana's units; an unknown suffix is shown
