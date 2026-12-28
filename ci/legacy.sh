@@ -2027,9 +2027,14 @@ stage_clippy() {
     # more fails as in the workspace. It lints the configuration AFL builds
     # (`--cfg fuzzing`, as `cargo afl build` sets it), where AFL's loop is
     # compiled: the owner table refuses it outside the harness (C-FUZZ-1).
+    # The configuration is given by --config, which Cargo joins to
+    # .cargo/config.toml's rustflags; RUSTFLAGS would be taken alone, and
+    # the targets linted for the oldest x86-64, not the baseline (decision
+    # 0301; atomos-hardware refuses such a build, C-PROCESSOR-2).
     if [ -f "$REPO_ROOT/fuzz/Cargo.toml" ]; then
         cargo_step "cargo clippy (fuzz)" cargo \
-            env RUSTFLAGS="--cfg fuzzing" cargo clippy --keep-going --locked --manifest-path "$REPO_ROOT/fuzz/Cargo.toml" --all-targets \
+            cargo clippy --keep-going --locked --manifest-path "$REPO_ROOT/fuzz/Cargo.toml" --all-targets \
+            --config 'target.x86_64-unknown-linux-gnu.rustflags=["--cfg", "fuzzing"]' \
             -- -A clippy::all -A clippy::pedantic "${refusals[@]}" \
             -D unfulfilled_lint_expectations
     fi
@@ -2293,7 +2298,12 @@ stage_docbuild() {
     check_version_identity
     check_manual
 
-    RUSTDOCFLAGS=-Dwarnings cargo_step "cargo doc" cargo cargo doc --workspace --no-deps
+    # Warnings denied by --config, which Cargo joins to the configuration's
+    # rustdocflags, not by RUSTDOCFLAGS, which Cargo would take alone: rustdoc
+    # would then compile for the oldest x86-64, not the baseline (decision
+    # 0301; atomos-hardware refuses such a build, C-PROCESSOR-2).
+    cargo_step "cargo doc" cargo cargo doc --workspace --no-deps \
+        --config 'target.x86_64-unknown-linux-gnu.rustdocflags=["-Dwarnings"]'
 }
 
 # §8a: the manual's diagrams drawn by Graphviz (decision 0087); then the
@@ -5659,7 +5669,14 @@ stage_fuzz() {
 
     # Instrumented, into a target directory of its own: the same binary built
     # two ways in one place would have the two builds overwriting each other.
+    # For the baseline (decision 0301): cargo-afl (0.18.2) sets RUSTFLAGS
+    # itself, which makes Cargo leave .cargo/config.toml's out, with -C
+    # target-cpu=native -- the build machine's processor -- and the
+    # environment's RUSTFLAGS after it; the later -C target-cpu is the one
+    # rustc takes (measured on a build VM, 2026-12-27). A build for the
+    # machine's own processor is refused by atomos-hardware (C-PROCESSOR-2).
     if ! cargo_step "fuzz targets build (instrumented)" cargo \
+         env RUSTFLAGS="-C target-cpu=x86-64-v3" \
          cargo afl build --manifest-path "$fuzz_dir/Cargo.toml" \
                          --target-dir "$fuzz_dir/target-afl"; then
         return

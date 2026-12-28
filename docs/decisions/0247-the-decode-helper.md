@@ -1,8 +1,12 @@
 # 0247 -- The decode helper: a picture decoded, sized and colour-managed in a confined process of its own
 
-**Date:** 2026-12-21 · **Status:** proposed (roadmap M22.112, the image
-editor research's E1; libjpeg-turbo stays out under decision 0235, ruled
-2026-12-22) · **Paragraphs:** §3, §4, §5, §7 · **Builds on:**
+**Date:** 2026-12-21 · **Status:** amended; accepted 2026-12-27 as
+amended by 0421 (the coordinator's intake of the study imagelibrary);
+proposed from 2026-12-21 (roadmap M22.112, the image editor research's
+E1; libjpeg-turbo stays out under decision 0235, ruled 2026-12-22) ·
+**Amended by:** [0421](0421-one-picture-library-of-atomos-s-own.md) (its
+decoders and `moxcms` adopted, the protocol's raster, region and planes,
+the open point carried) · **Paragraphs:** §3, §4, §5, §7 · **Builds on:**
 [0139](0139-the-desktop-s-helpers-confine-themselves.md) (the confined
 helper), [0233](0233-one-metadata-reader.md) (one metadata reader, run in
 the decode helper), [0235](0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md)
@@ -395,3 +399,43 @@ loaders, adopted and started through the confinement helper.
   of the orientation": its reading of the orientation is now this helper's
   (decision 0235 as amended 2026-12-24); its decoding moves onto this helper
   as a request of it in a later block.
+
+### 2026-12-27: accepted, as decision 0421 amends it
+
+Decision 0421 (the owner's words of 2026-12-27 19:53 and 20:12, read by
+the study imagelibrary) puts this decision in force, changed where it
+says; each earlier sentence stays above with its reason, which held for
+foreign crates:
+
+- §1, "its loaders' dispatch through `image-rs` by the two decoders it
+  would call, `zune-jpeg` and `png`, called directly": the two decoders
+  become atomos's own code, adopted into `atomos-jpeg` (04-jpegadopt) and
+  `atomos-png` (04-pngadopt), and the helper calls those owners; every
+  other format of 0421 point 2 is decoded here by its owner, those of 0421
+  point 3 in atomos Media's worker.
+- §2 and §4: the protocol takes `atomos-raster`'s types, a region of the
+  picture beside the box, and a `Planes` answer -- the planes as the
+  decoder made them, at the codec's reduced scale, for a program that
+  finishes them on the graphics card (02-pictureraster).
+- §6 and §8: the helper never resizes (0421 point 7): its answer is at the
+  codec's nearest reduced scale at or above the box, and scaling is
+  drawing, on the card; `atomos-resample` stays the processor scaler of
+  machines without one.
+- §7, colours managed in the helper "after the resize at the frame's
+  size": the helper still reads the profile, by `atomos-colour`, and
+  converts what only a profile describes -- CMYK and table-based profiles
+  into RGB at sixteen bits -- but hands every other picture with its
+  colour as `atomos-raster`'s description (H.273's code points or the
+  closed form), and the transfer, the primaries and the panel's step run
+  on the graphics card where the program shows it (0421 points 6 and 7);
+  with no resize in the helper, nothing comes "after" it. A program that
+  asks for finished pixels gets them converted into the space it asks for,
+  as §7 says.
+- §10, "One new direct dependency: `moxcms` 0.9.3": `moxcms` (with
+  `pxfm`) is adopted into `atomos-colour` (03-colouradopt), no longer a
+  dependency, and so is no row of `ci/dependencies.tsv` once that block
+  lands; its row's end of 2027-01-07, written while this decision was
+  proposed, is replaced by the adoption's roadmap row.
+- Open, "`zune-jpeg`'s reduced decode on its fast loop ... for its authors
+  or a later row": the later row is 04-jpegadopt (roadmap M22.690), whose
+  target is a half-scale decode in at most half the whole decode's time.

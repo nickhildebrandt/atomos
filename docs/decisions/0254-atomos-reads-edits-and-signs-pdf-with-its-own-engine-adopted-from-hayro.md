@@ -1,6 +1,6 @@
 # 0254 -- atomos reads, edits and signs PDF with an engine of its own in safe Rust, its reader adopted from hayro, its pages drawn on the CPU in a confined helper
 
-**Date:** 2026-12-22 · **Status:** amended; accepted -- the owner by voice on 2026-12-22 (~05:00, Q-555: an engine of atomos's own, entirely in Rust, no Poppler, no `unsafe` for it; ~05:10, the editing he wants; ~23:50, hayro taken over and improved in everything; ~23:55, Q12 and the signatures; just after midnight, Q1), the coordinator for Q2-Q11 and Q13-Q15 within that, and on 2026-12-23 for the briefs' architecture review: helper threads as decision 0247 has them (one model), the standard 14 from the adopted Foxit faces, one feature set of zune-jpeg for the workspace; the owner by voice on 2026-12-23 06:40 (D-20261223-0640, Q16): documents with a password open, old ciphers included, for decryption alone, and PDF's own key derivations are a named, bounded exception; the coordinator on 2026-12-23 for the old ciphers' one home (archreview-r32 R32-8, §4). · **Open:** Q12's reach (whether removing content -- redaction, deleting a page -- falls under "no editing of a document's own content"), on which M22.209 waits. · **Research:** `research/pdf-engine.md` and its five strands (block pdfengine, 2026-12-22), and the briefs' architecture review (block pdfbriefs, 2026-12-22) · **Paragraphs:** §3, §4, §5, §5d rule 4, §6a, §7, §7a, §11 · **Rows:** M22.187 to M22.212, M22.226 · **Supersedes:** nothing on develop. The Document Viewer's draft records of the pdf1 lane (its reader through poppler-glib, and the binding `atomos-poppler`) never landed; the viewer's confinement record (0221, as rewritten in that lane) lands with M22.197 and names this engine as its reader. · **Amends:** [0139](0139-the-desktop-s-helpers-confine-themselves.md) by the renderer helper's threads, made after it confines itself, by `clone` with a thread's flags alone, as the decode helper makes its own (§4 below); CONTRIBUTING §4 and [0074](0074-the-cryptography-crate.md) by one standing exception for PDF signatures (§7), written by M22.207; the image editor's research rows E5, E9 and E10; roadmap M22.26, M22.51, M22.25, M22.115, M22.120, M14.1 (dated notes). · **Builds on:** [0247](0247-the-decode-helper.md), whose amendment of 0139 the renderer helper's threads follow · **Amended by:** [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md), 2026-12-26: the kit's canvas a component of `atomos-components`
+**Date:** 2026-12-22 · **Status:** amended; accepted -- the owner by voice on 2026-12-22 (~05:00, Q-555: an engine of atomos's own, entirely in Rust, no Poppler, no `unsafe` for it; ~05:10, the editing he wants; ~23:50, hayro taken over and improved in everything; ~23:55, Q12 and the signatures; just after midnight, Q1), the coordinator for Q2-Q11 and Q13-Q15 within that, and on 2026-12-23 for the briefs' architecture review: helper threads as decision 0247 has them (one model), the standard 14 from the adopted Foxit faces, one feature set of zune-jpeg for the workspace; the owner by voice on 2026-12-23 06:40 (D-20261223-0640, Q16): documents with a password open, old ciphers included, for decryption alone, and PDF's own key derivations are a named, bounded exception; the coordinator on 2026-12-23 for the old ciphers' one home (archreview-r32 R32-8, §4). · **Open:** Q12's reach (whether removing content -- redaction, deleting a page -- falls under "no editing of a document's own content"), on which M22.209 waits. · **Research:** `research/pdf-engine.md` and its five strands (block pdfengine, 2026-12-22), and the briefs' architecture review (block pdfbriefs, 2026-12-22) · **Paragraphs:** §3, §4, §5, §5d rule 4, §6a, §7, §7a, §11 · **Rows:** M22.187 to M22.212, M22.226 · **Supersedes:** nothing on develop. The Document Viewer's draft records of the pdf1 lane (its reader through poppler-glib, and the binding `atomos-poppler`) never landed; the viewer's confinement record (0221, as rewritten in that lane) lands with M22.197 and names this engine as its reader. · **Amends:** [0139](0139-the-desktop-s-helpers-confine-themselves.md) by the renderer helper's threads, made after it confines itself, by `clone` with a thread's flags alone, as the decode helper makes its own (§4 below); CONTRIBUTING §4 and [0074](0074-the-cryptography-crate.md) by one standing exception for PDF signatures (§7), written by M22.207; the image editor's research rows E5, E9 and E10; roadmap M22.26, M22.51, M22.25, M22.115, M22.120, M14.1 (dated notes). · **Builds on:** [0247](0247-the-decode-helper.md), whose amendment of 0139 the renderer helper's threads follow · **Amended by:** [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md), 2026-12-26: the kit's canvas a component of `atomos-components`; [0421](0421-one-picture-library-of-atomos-s-own.md), 2026-12-27: `zune-jpeg` and `moxcms` adopted, zlib-rs the one inflater
 
 > **Amended 2026-12-26** by
 > [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
@@ -16,6 +16,25 @@
 > processor stay outside the owner's "no processor rendering in anything
 > atomos ships" (D-20261226-1715-2) is the reading 0393 puts to him (F2),
 > open.
+
+> **Amended 2026-12-27** by
+> [0421](0421-one-picture-library-of-atomos-s-own.md) (the owner,
+> 2026-12-27 19:53, D-20261227-1953-3: `png`, `zune-jpeg` and `moxcms`
+> taken over): the paragraphs below that take `zune-jpeg` (the DCT
+> filter) and `moxcms` (an `ICCBased` colour, through `atomos-colour`) as
+> dependencies stand for the code, no longer for its origin -- both are
+> adopted as atomos's own code, `zune-jpeg` with `zune-core` into
+> `atomos-jpeg` (04-jpegadopt) and `moxcms` with `pxfm` into
+> `atomos-colour` (03-colouradopt), and leave the dependency lists. The
+> one inflater M22.198 was to choose is zlib-rs, decision 0300 point 3's
+> one zlib for Rust crates and C programs, through flate2 (01-compressionports);
+> measurement 0217 found it as fast as fdeflate on this engine's corpus
+> (969.8 against 963.0 MB/s), and the study imagelibrary's pilot on PNG
+> data (zlib-rs 1.55 and fdeflate 1.59 to 1.63 times the time of the
+> better of libdeflate and zlib-ng). The JPEG, PNG-predictor
+> (`atomos-png`'s, the one, for predictors 10 to 15) and colour paths the
+> engine calls stay without `unsafe` of atomos's own (Q-555), every
+> adopted crate forbidding it (decision 0421 point 5).
 
 ## Context
 

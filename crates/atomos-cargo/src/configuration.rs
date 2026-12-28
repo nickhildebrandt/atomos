@@ -34,6 +34,9 @@
 //!
 //! - `[target.x86_64-unknown-linux-gnu] rustflags`, as pairs of `-C` and a
 //!   `target-cpu` setting;
+//! - `[target.x86_64-unknown-linux-gnu] rustdocflags`, of the same form:
+//!   rustdoc reads its own flags, never rustc's, so that without them
+//!   `cargo doc` and every doctest compile for the oldest x86-64;
 //! - `[env] CFLAGS_x86_64_unknown_linux_gnu`, of `-march` and `-mtune`
 //!   flags, which the `cc` crate passes to the C it compiles;
 //! - `[alias] xtask`, the workspace's own tasks (decision 0045), and as
@@ -84,6 +87,10 @@ const XTASK: &str = "xtask";
 /// (decision 0200), and nothing else.
 const XTASK_COMMAND: &str = "run --quiet --profile tooling --package atomos-xtask --";
 
+/// The setting of rustdoc's flags for the target: `cargo doc` and every
+/// doctest, which never read rustc's.
+const RUSTDOCFLAGS: &str = "rustdocflags";
+
 /// The variable of the flags the `cc` crate compiles C for the target with.
 const CFLAGS: &str = "CFLAGS_x86_64_unknown_linux_gnu";
 
@@ -129,6 +136,9 @@ pub enum Processor {
 pub struct Settings {
     /// The flags rustc is given for the target, in their order.
     pub rustflags: Vec<String>,
+    /// The flags rustdoc is given for the target, in their order: none
+    /// where the file names none.
+    pub rustdocflags: Vec<String>,
     /// The flags the `cc` crate compiles C for the target with, where the
     /// file names any.
     pub cflags: Option<String>,
@@ -141,9 +151,10 @@ pub enum Malformed {
     /// A line that is none of the keys the repository uses.
     #[error(
         "line {line}, {text:?}, is no setting of Cargo's configuration the repository uses: only \
-         [target.x86_64-unknown-linux-gnu] rustflags and [env] CFLAGS_x86_64_unknown_linux_gnu, \
-         which choose the processor, and [alias] xtask, each as the repository writes it; anything \
-         else could take a crate from elsewhere or run a program unread"
+         [target.x86_64-unknown-linux-gnu] rustflags and rustdocflags and [env] \
+         CFLAGS_x86_64_unknown_linux_gnu, which choose the processor, and [alias] xtask, each as \
+         the repository writes it; anything else could take a crate from elsewhere or run a \
+         program unread"
     )]
     Unpassed {
         /// The line.
@@ -154,7 +165,7 @@ pub enum Malformed {
     /// A flag that chooses more than the processor.
     #[error(
         "line {line}: {flag:?} is no flag that chooses the processor -- -C target-cpu= for \
-         rustc, -march= or -mtune= for C"
+         rustc and rustdoc, -march= or -mtune= for C"
     )]
     Flag {
         /// The line.
@@ -221,8 +232,10 @@ enum Table {
 /// [`Malformed`]: a line that is no comment, no table this reads, and no
 /// setting of it; a flag that chooses more than the processor; a table or
 /// a setting said twice; and held to [`Processor::Baseline`], a processor
-/// other than the baseline, a target feature, or no processor named for
-/// one of the compilers.
+/// other than the baseline, a target feature, no processor named for rustc
+/// or C, or rustdoc's flags that name none. A file without rustdoc's flags
+/// is read: the image programs' build runs no rustdoc, and the workspace's
+/// own file is held to name them by its rule (C-PROCESSOR-1).
 pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
     let mut settings = Settings::default();
     let mut table = Table::Top;
@@ -256,6 +269,11 @@ pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
                 settings.rustflags = strings(value).ok_or_else(unpassed)?;
                 rustflags(&settings.rustflags, number, processor)?;
                 "rustflags"
+            }
+            (Table::Target, Some((RUSTDOCFLAGS, value))) => {
+                settings.rustdocflags = strings(value).ok_or_else(unpassed)?;
+                rustflags(&settings.rustdocflags, number, processor)?;
+                RUSTDOCFLAGS
             }
             (Table::Env, Some((CFLAGS, value))) => {
                 let flags = basic_string(value).ok_or_else(unpassed)?;
@@ -298,6 +316,18 @@ pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
             baseline,
         });
     }
+    if seen.contains(&RUSTDOCFLAGS)
+        && !settings
+            .rustdocflags
+            .iter()
+            .any(|flag| flag.starts_with(PROCESSOR[0]))
+    {
+        return Err(Malformed::NoProcessor {
+            compiler: "rustdoc, in [target.x86_64-unknown-linux-gnu] rustdocflags",
+            flag: "-C target-cpu=",
+            baseline,
+        });
+    }
     Ok(settings)
 }
 
@@ -330,17 +360,21 @@ impl Settings {
              \"{crates}\"\n\n[net]\noffline = true\n"
         );
         // Writing into a String cannot fail.
-        if !self.rustflags.is_empty() {
-            let flags: Vec<String> = self
-                .rustflags
+        let array = |flags: &[String]| {
+            flags
                 .iter()
                 .map(|flag| format!("\"{flag}\""))
-                .collect();
-            let _ = write!(
-                config,
-                "\n{TARGET_TABLE}\nrustflags = [{}]\n",
-                flags.join(", ")
-            );
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        if !self.rustflags.is_empty() || !self.rustdocflags.is_empty() {
+            let _ = write!(config, "\n{TARGET_TABLE}\n");
+        }
+        if !self.rustflags.is_empty() {
+            let _ = writeln!(config, "rustflags = [{}]", array(&self.rustflags));
+        }
+        if !self.rustdocflags.is_empty() {
+            let _ = writeln!(config, "{RUSTDOCFLAGS} = [{}]", array(&self.rustdocflags));
         }
         if let Some(cflags) = &self.cflags {
             let _ = write!(config, "\n{ENV_TABLE}\n{CFLAGS} = \"{cflags}\"\n");
@@ -349,8 +383,8 @@ impl Settings {
     }
 }
 
-/// The flags of `flags`, rustc's for the target, line `line`: each a `-C`
-/// and a setting of [`CODEGEN`], held to `processor`.
+/// The flags of `flags`, rustc's or rustdoc's for the target, line
+/// `line`: each a `-C` and a setting of [`CODEGEN`], held to `processor`.
 fn rustflags(flags: &[String], line: usize, processor: Processor) -> Result<(), Malformed> {
     flags.chunks(2).try_for_each(|pair| match pair {
         [option, setting] if option == "-C" => held(setting, &CODEGEN, line, processor),
@@ -455,15 +489,92 @@ mod tests {
             settings.rustflags,
             ["-C".to_owned(), on_the_baseline("target-cpu=BASELINE")]
         );
+        assert_eq!(settings.rustdocflags, settings.rustflags);
         assert_eq!(settings.cflags, Some(on_the_baseline("-march=BASELINE")));
         assert_eq!(
             settings.written("/cargo/registry/src/index"),
             on_the_baseline(
                 "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
              \"/cargo/registry/src/index\"\n\n[net]\noffline = true\n\n\
-             [target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\n\
+             [target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\
+             rustdocflags = [\"-C\", \"target-cpu=BASELINE\"]\n\n\
              [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n"
             )
+        );
+    }
+
+    /// Verifies: REQ-DEP-2, decision 0301. Technique: equivalence
+    /// partitioning -- rustdoc's flags there with the processor, there with
+    /// none, there alone, and not there. Oracle: specification -- read and
+    /// written back where they name the baseline, refused naming rustdoc
+    /// where they name none, and a file without them read.
+    #[test]
+    fn rustdoc_s_flags_name_the_processor_where_the_file_gives_them() {
+        let processor = on_the_baseline(
+            "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\
+             [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n",
+        );
+        let without = read(&processor).expect("a file without rustdoc's flags reads");
+        assert_eq!(without.rustdocflags, Vec::<String>::new());
+        let given = read(&format!(
+            "{processor}[target.x86_64-unknown-linux-gnu]\n{}",
+            on_the_baseline("rustdocflags = [\"-C\", \"target-cpu=BASELINE\"]\n")
+        ));
+        // The target's table said twice is refused, as any table is.
+        assert_eq!(given, Err(Malformed::Twice(5)));
+        let text = on_the_baseline(
+            "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\
+             rustdocflags = [\"-C\", \"target-cpu=BASELINE\"]\n\
+             [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n",
+        );
+        let settings = read(&text).expect("it reads");
+        assert_eq!(
+            settings.rustdocflags,
+            ["-C".to_owned(), on_the_baseline("target-cpu=BASELINE")]
+        );
+        let none = text.replace(
+            &on_the_baseline("rustdocflags = [\"-C\", \"target-cpu=BASELINE\"]"),
+            "rustdocflags = []",
+        );
+        let refused = read(&none).expect_err(&none);
+        assert_eq!(
+            refused,
+            Malformed::NoProcessor {
+                compiler: "rustdoc, in [target.x86_64-unknown-linux-gnu] rustdocflags",
+                flag: "-C target-cpu=",
+                baseline: BASELINE.word(),
+            }
+        );
+        assert!(
+            refused
+                .to_string()
+                .contains("names no processor for rustdoc"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        let newer = text.replace(
+            &on_the_baseline("rustdocflags = [\"-C\", \"target-cpu=BASELINE\"]"),
+            "rustdocflags = [\"-C\", \"target-cpu=x86-64-v4\"]",
+        );
+        assert_eq!(
+            read(&newer),
+            Err(Malformed::NotTheBaseline {
+                line: 3,
+                flag: "target-cpu=x86-64-v4".to_owned(),
+                baseline: BASELINE.word(),
+            })
+        );
+        assert_eq!(keys(&none).map(|read| read.rustdocflags), Ok(Vec::new()));
+        // rustdoc's flags alone are written in the target's table.
+        let alone = Settings {
+            rustdocflags: vec!["-C".to_owned(), "target-cpu=x".to_owned()],
+            ..Settings::default()
+        };
+        assert_eq!(
+            alone.written("/c"),
+            "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
+             \"/c\"\n\n[net]\noffline = true\n\n[target.x86_64-unknown-linux-gnu]\n\
+             rustdocflags = [\"-C\", \"target-cpu=x\"]\n"
         );
     }
 
@@ -833,6 +944,7 @@ mod tests {
                 keys(text),
                 Ok(Settings {
                     rustflags: rustflags.into_iter().map(str::to_owned).collect(),
+                    rustdocflags: Vec::new(),
                     cflags: cflags.map(str::to_owned),
                 }),
                 "{text}"
@@ -907,6 +1019,7 @@ mod tests {
         "CFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"",
         "[alias]",
         "xtask = \"run --quiet --profile tooling --package atomos-xtask --\"",
+        "rustdocflags = [\"-C\", \"target-cpu=BASELINE\"]",
         "# a comment",
         "",
         "rustflags = [\"-C\", \"target-feature=+avx2\"]",
@@ -930,7 +1043,7 @@ mod tests {
     ];
 
     /// How many of [`LINES`] are the repository's own.
-    const OURS_LINES: usize = 8;
+    const OURS_LINES: usize = 9;
 
     /// [`LINES`], each `BASELINE` the baseline's name.
     fn lines() -> Vec<String> {
