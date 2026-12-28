@@ -1,0 +1,15 @@
+[Device]
+Name=Two Rings
+DeviceMatch=usb|056a|00f4;usb|256c|006d|Tablet|HUION_T21j;
+Styli=@generic-with-eraser;
+
+[Features]
+NumRings=2
+StatusLEDs=Ring2;Ring
+
+[Buttons]
+Left=A;B;C;D
+Right=E;F;G;H
+Ring=A;B;C
+Ring2=E;F;G
+OLEDs=D;H
