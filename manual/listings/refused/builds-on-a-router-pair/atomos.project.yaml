@@ -34,8 +34,8 @@ retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 
 # Whom a desktop's applications have the machine's position looked up
-# with, as a person grants it: beacondb, free and keyless; google, with
-# the project's key; none asks nobody. A project with a desktop chooses.
+# with, as a person grants it: beacondb, free and keyless, or google,
+# with the project's key. A project with a desktop chooses.
 # location:
 #   lookup: beacondb
 

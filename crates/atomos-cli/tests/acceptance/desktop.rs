@@ -46,7 +46,7 @@ use super::desktop_served::{SERVING, serves_the_screen};
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in, logged_in_as};
 use super::memory_budgets;
-use super::vm::{changed_in_its_project, looked_up_by_nobody};
+use super::vm::{changed_in_its_project, looked_up_as_recommended};
 use crate::common::fixtures::edited;
 
 /// The longest the screen may be black at the compositor's mode set, on
@@ -329,7 +329,7 @@ fn a_desktop_project_with(
             packages.join(", ")
         )
     });
-    looked_up_by_nobody(at);
+    looked_up_as_recommended(at);
     configuration
 }
 

@@ -1,4 +1,4 @@
 1766400000 1 app:org.gnome.Maps location approximate
-1766400000 2 program:/usr/bin/ffmpeg microphone allowed
+1766400000 2 terminal:0123456789abcdef0123456789abcdef microphone allowed
 1766400060 3 app:org.example.Mail secrets allowed app:org.example.Wallet
-1766400060 1 unlinked:/memfd:rec\x20(deleted) microphone allowed
+1766400060 1 session:c4 microphone allowed

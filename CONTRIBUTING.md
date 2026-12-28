@@ -1789,7 +1789,7 @@ can test.
 | `atomos-tpm` | atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; over `atomos-cryptography`'s module `tpm`, the one binding |
 | `atomos-signer` | The device signer's protocol, pure and linking no TPM (roadmap M4.69): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never "sign these bytes" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, and a caller's client |
 | `atomos-device-signer` | The one program of an image that uses a key in the TPM (roadmap M4.69), so that no networked process opens `/dev/tpmrm0`: socket-activated before `sysinit.target`, without a network, as its own user in the group `tss`; each caller judged by its pidfd and unit against the image's admissions, its typed operation done, and who asked for what said to the journal |
-| `atomos-permissions` | The one permission model of atomos (decision 0274): which app, service or program of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image --, in one vocabulary, one table format, one decision and one access history |
+| `atomos-permissions` | The one permission model of atomos (decision 0274): which app, service, unit or command of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image, never of a person's privacy --, in one vocabulary, one table format, one decision on the verdict every asker shares and one access history |
 | `atomos-access` | What every asker of atomos shares (decision 0297): whether the person is present to be asked, one ordered verdict whose every error is a refusal, and the access record each decision writes to the journal -- facts handed in, no input or output |
 | `atomos-authority-model` | atomos's own polkit, its decisions without a bus (decision 0297): the image's polkit actions and its packages' declarative rules compiled at build into one table, the rules decided elsewhere and the signed list's administrators beside them, polkit's subjects and details read bounded, who may check for whom, temporary authorisations, and every check decided fail closed |
 | `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, the machine powered off at an empty one, and the profiles served over Varlink as de.ts13.atomos.Power |
@@ -2649,9 +2649,16 @@ inherited from the workspace, each by the crate it is:
   which runs no JavaScript and refuses any other. It runs
   no program and opens no file: the build compiles the table with it, and
   `atomos-authority` (M4.125) answers by it.
-- `atomos-permissions` depends on `atomos-peer` alone, whose reading of a
+- `atomos-permissions` depends on `atomos-peer`, whose reading of a
   unit's name as an app's or a terminal's it refuses a unit of the
-  person's by, so that no second spelling of an app's unit exists. It is
+  person's by and names a terminal's tab by, so that no second spelling of
+  an app's or a terminal's unit exists, on `atomos-systemd-client`, whose
+  one judgement of a unit the image installed it remembers an app by, and
+  on `atomos-access`, whose
+  presence, ordered verdict and access record's sources its decision's
+  outcome is made a verdict by, so that no asker has a second set, and on
+  `atomos-error`, which says a refusal and an absence whole in the
+  verdict's reason. It is
   the permission model's one definition -- its resources and subjects, the
   table of grants and the access history with their readers and writers,
   and the decision (decision 0274) -- which the build writes the project's
