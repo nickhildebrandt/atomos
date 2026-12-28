@@ -868,6 +868,10 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     );
     let answer = answered(&keeping, b"\xff\xfe\nthe host key");
     assert!(answer.contains("a name that is no text"), "{answer}");
+    // A name past the vault's longest: refused, never kept cut short.
+    let long = format!("{}\nthe host key", "e".repeat(atomos_vault::LONGEST_NAME + 1));
+    let answer = answered(&keeping, long.as_bytes());
+    assert!(answer.contains("a name longer than"), "{answer}");
     // From a process in no unit: refused before anything it hands over is
     // read -- so asked with nothing, which leaves nothing unread to reset
     // the connection before the answer.
@@ -901,7 +905,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     let said = Recording {
         entries: heard.try_iter().collect(),
     };
-    assert_eq!(said.said(), [KEYRING_ENTRY_NOT_KEPT.name; 4], "{said:?}");
+    assert_eq!(said.said(), [KEYRING_ENTRY_NOT_KEPT.name; 5], "{said:?}");
     assert!(
         said.entries
             .iter()
