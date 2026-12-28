@@ -30,6 +30,12 @@ atomos-kernel-modules = { workspace = true }
 # which a booted machine's inventory says its sockets in too (decision 0275
 # point 5, as amended 2026-12-25; roadmap M3.170).
 atomos-objects = { workspace = true }
+# The forms the systemd every image ships reads a unit's directives in
+# (its own `systemd --dump-configuration-items`, `facts::systemd_form`)
+# and the directives a program's compiled walls say, which a unit's and a
+# drop-in's claims are made of (roadmap M3.142). A leaf but for the table
+# of atomos's programs, both pure.
+atomos-program-manifest = { workspace = true }
 # Where a refusal of a term is -- its line and column -- and the kind of
 # what it found there, said in place of the value, which may be a secret
 # (C-REFUSALS-1, C-SECRET-1; REQ-RESOURCE-85).
