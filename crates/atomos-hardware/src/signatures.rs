@@ -18,6 +18,8 @@
 //! [`read`] takes any bytes, and the fuzz target `read_hardware_parts`
 //! holds it to that.
 
+use atomos_uuid::Uuid;
+
 /// One signature of a list: its kind, the GUID of its owner, and its data
 /// -- a certificate in DER, or a SHA-256 digest of an image.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,15 +45,19 @@ pub enum Kind {
 }
 
 /// `EFI_CERT_X509_GUID`, `a5c059a1-94e4-4aa7-87b5-ab155c2bf072`, as it is
-/// stored: its first three fields little-endian.
-pub(crate) const CERTIFICATE: [u8; 16] = [
-    0xa1, 0x59, 0xc0, 0xa5, 0xe4, 0x94, 0xa7, 0x4a, 0x87, 0xb5, 0xab, 0x15, 0x5c, 0x2b, 0xf0, 0x72,
-];
+/// stored: its first three fields little-endian, by the one UUID's
+/// conversion.
+pub(crate) const CERTIFICATE: [u8; 16] = Uuid::from_bytes([
+    0xa5, 0xc0, 0x59, 0xa1, 0x94, 0xe4, 0x4a, 0xa7, 0x87, 0xb5, 0xab, 0x15, 0x5c, 0x2b, 0xf0, 0x72,
+])
+.gpt_bytes();
 
-/// `EFI_CERT_SHA256_GUID`, `c1c41626-504c-4092-aca9-41f936934328`.
-pub(crate) const DIGEST: [u8; 16] = [
-    0x26, 0x16, 0xc4, 0xc1, 0x4c, 0x50, 0x92, 0x40, 0xac, 0xa9, 0x41, 0xf9, 0x36, 0x93, 0x43, 0x28,
-];
+/// `EFI_CERT_SHA256_GUID`, `c1c41626-504c-4092-aca9-41f936934328`, as it is
+/// stored.
+pub(crate) const DIGEST: [u8; 16] = Uuid::from_bytes([
+    0xc1, 0xc4, 0x16, 0x26, 0x50, 0x4c, 0x40, 0x92, 0xac, 0xa9, 0x41, 0xf9, 0x36, 0x93, 0x43, 0x28,
+])
+.gpt_bytes();
 
 /// A list's header: its type, its size, its header's size and each
 /// signature's size.

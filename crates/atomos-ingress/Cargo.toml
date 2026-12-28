@@ -24,6 +24,9 @@ kind = "own"
 # and programs from them (decision 0086).
 atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
+# The one hardware address of the workspace: a client the program keys by
+# it, and a bond's card found by the address its binding names.
+atomos-hardware-address = { workspace = true }
 # What the build, the units and the test daemon share of the program -- its
 # attachments, budgets, layout, Kea's leases, each network's statement --
 # read here as they read it (decision 0086).

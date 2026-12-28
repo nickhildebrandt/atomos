@@ -27,6 +27,9 @@ atomos-hexadecimal = { workspace = true }
 # The register's log: its entries, its tiles, its checkpoint (decision
 # 0307).
 atomos-ledger = { workspace = true }
+# A device's machine ID, read by the one reader of a machine's ID, which
+# refuses all noughts (roadmap M3.339): a leaf.
+atomos-uuid = { workspace = true }
 # The administrators' keys, their signatures in a namespace and the
 # catalogue of rights, as every signature of an administrator is read
 # (decisions 0060 and 0096).

@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_config::expectations::traffic::{self, Sent};
 use atomos_config::schema::firewall::Protocol;
+use atomos_hardware_address::HardwareAddress;
 use atomos_qemu::machine::{self, Capture, Card, Display, Network};
 use atomos_testkit::qemu::{
     Machine, NETWORK_CARD, asked, booted_from, card, described_with_a_harness_line, enclosing,
@@ -160,7 +161,7 @@ pub(crate) fn sent_to_the_host_alone(at: &Path, of_the_test: OfTheTest<'_>) {
     let file = the_intranet_s_capture(at);
     let read = traffic::read(&std::fs::read(&file).expect("the intranet's capture"))
         .unwrap_or_else(|why| panic!("{}: {why}", file.display()));
-    let card: traffic::Card = INTRANET_CARD.parse().expect("a test's card");
+    let card = HardwareAddress::read_lower_case(INTRANET_CARD).expect("a test's card");
     let sent = traffic::sent(&read, card);
     eprintln!("the kiosk sent on its intranet, each kind once: {sent:?}");
     assert!(
