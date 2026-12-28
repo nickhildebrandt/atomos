@@ -46,7 +46,7 @@ const REACHING_THE_RECORD: &str = "\
     second=$(XDG_SESSION_ID=$session RUNTIME_DIRECTORY=$runtime timeout 60 \
         /usr/lib/atomos/atomos-compositor --device /dev/dri/card0 2>&1); \
     echo \"second $? $(printf '%s\\n' \"$second\" | grep '^<3>' | tail -n 1)\"; \
-    printf '%s\\n' \"$second\" | grep -c '^<6>serving ' | sed 's/^/served /'; \
+    printf '%s\\n' \"$second\" | grep -c '^<6>\\[[a-z-]*\\] serving ' | sed 's/^/served /'; \
     rm -r \"$runtime\"; \
     for asked in restart reset-failed start; do \
         told=$(systemctl --no-ask-password \"$asked\" atomos-desktop.service 2>&1); \
