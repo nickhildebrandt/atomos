@@ -1949,7 +1949,9 @@ pub(crate) fn apps_leave_nothing(machine: &Machine, port: u16, (key, root): (&Pa
 mod tests {
     use atomos_hardware_harness::claims::memory::{Process, Rollup};
 
-    use super::{CompositorHeld, Device, UNNAMED, every_process, grown_per_round, held_of, processes};
+    use super::{
+        CompositorHeld, Device, UNNAMED, every_process, grown_per_round, held_of, processes,
+    };
 
     #[test]
     fn every_process_s_line_reads_its_rollup_and_keeps_a_name_with_spaces_and_colons() {
@@ -2023,7 +2025,6 @@ mod tests {
         assert_eq!(read[0].name, "Pss:0\\nevery 1 0");
         assert_eq!(read[0].rollup.proportional, 900);
     }
-
 
     /// Verifies: REQ-COMPOSITOR-10. Technique: partition. Oracle: specification.
     #[test]
