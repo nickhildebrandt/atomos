@@ -1163,6 +1163,72 @@ fn a_build_that_cannot_be_laid_ends_first() {
     );
 }
 
+/// Requirement: a meson build's hold holds what meson says the build was
+/// given, in its log and its build.ninja, to the build's places -- the
+/// toolchain's root its closure lies over, the run inputs', the toolchain's
+/// and its own --, so that a build given the host's files in its inputs'
+/// stead ends (the glib block's fix round, the coordinator's ruling of
+/// 2026-12-28). Technique: example-based, an input's library in the
+/// closure kept and the host's refused, and a graph not written.
+/// Oracle: the library's path by hand, and the cause.
+#[test]
+fn what_a_meson_build_found_is_held_to_its_places() {
+    use atomos_recipe::checks::Log;
+    use atomos_recipe::effective::{Format, Requested};
+    use atomos_recipe::plan::Logged;
+    let record = "CONFIG_A=y\n";
+    let cause_of = |ended: Result<(), Failed>| match ended {
+        Err(Failed::Step {
+            index: 1, cause, ..
+        }) => cause,
+        other => panic!("{other:?}"),
+    };
+    let graphed = |graph: Option<&str>| {
+        let root = root(&[]);
+        std::fs::create_dir_all(below(root.path(), "/build")).expect("the build directory");
+        std::fs::write(below(root.path(), "/build/.config"), record).expect("the record");
+        std::fs::write(below(root.path(), "/build/meson-log.txt"), "").expect("the log");
+        if let Some(graph) = graph {
+            std::fs::write(below(root.path(), "/build/build.ninja"), graph).expect("the graph");
+        }
+        let steps = [Step::Hold {
+            record: "/build/.config".to_owned(),
+            format: Format::Kconfig,
+            log: Some(Logged {
+                path: "/build/meson-log.txt".to_owned(),
+                log: Log::Meson,
+                graph: Some("/build/build.ninja".to_owned()),
+            }),
+            symbols: Vec::new(),
+            linked: None,
+            asked: vec![Requested {
+                switch: "CONFIG_A".to_owned(),
+                key: "A".to_owned(),
+                value: Some("CONFIG_A=y".to_owned()),
+            }],
+        }];
+        let (_, ended) = carried(root.path(), &order(None, &steps), succeeded);
+        ended
+    };
+    graphed(Some(" LINK_ARGS = /sysroot/usr/lib/libmount.so\n"))
+        .expect("an input's library, in the closure laid over the root, holds");
+    match cause_of(graphed(Some(
+        " LINK_ARGS = /usr/lib/x86_64-linux-gnu/libmount.so\n",
+    ))) {
+        Cause::Found(refused) => assert_eq!(
+            refused
+                .0
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            ["/usr/lib/x86_64-linux-gnu/libmount.so (build.ninja, line 1)"]
+        ),
+        other => panic!("{other:?}"),
+    }
+    assert!(matches!(cause_of(graphed(None)), Cause::Io { path, .. }
+            if path.ends_with("build/build.ninja")));
+}
+
 /// Requirement: a hold step holds the build system's record to every
 /// switch asked and keeps what it took as the build's switches, and holds
 /// the configuration's log to every run-check having run its program; a
@@ -1195,6 +1261,7 @@ fn a_record_is_held_to_the_switches_asked() {
             log: Some(Logged {
                 path: "/build/meson-log.txt".to_owned(),
                 log: Log::Meson,
+                graph: None,
             }),
             symbols: Vec::new(),
             linked: None,

@@ -467,6 +467,57 @@ without its closing quote on its line -- refuses the log at its line, and
 so does a program autoconf ran whose `$? = <status>` never comes: neither
 is read by a guess (REQ-BUILD-719).
 
+**What a meson build found.** A meson build that ends 0 may have
+compiled and linked against what the build host holds instead of its
+inputs: meson looks a library up in the directories pkg-config names and
+the compiler's own, and, before the line laid a build's inputs as one
+root, an input's pkg-config file named `/usr`, the prefix it was built
+for, while the input lay elsewhere ([GLib](#glib)). So the hold step of
+every meson plan compiled against the toolchain's root also reads what
+meson said it was given -- in its log, pkg-config's answers, the
+compiler's lines it ran, and a CMake dependency's `Include Dirs`,
+`Compiler Options` and `Libraries`; in `/build/build.ninja`, every `ARGS`
+and `LINK_ARGS` and every custom target's `COMMAND` -- and refuses every
+directory the compiler or the linker is told to search (`-I`, `-isystem`,
+`-idirafter`, `-iquote`, `-L`, `-B`, a run path but its `$ORIGIN`
+entries; joined to its flag or the next word, through `-Wl,`, `-Xlinker`
+or rustc's `-C link-arg` too) and every library or object file given by
+its path (`*.so`, `*.so.<n>`, `*.a`, `*.o`) outside the toolchain's root
+its closure lies over (`/sysroot`), the run inputs' places (`/inputs`),
+the line's compiler's (`/opt/llvm`) and the build's own (`/source`,
+`/build`), each path made absolute against `/build` and its `..` taken
+out first (`atomos_recipe::found`), each by its record and line:
+
+```text
+the build was given what it compiles or links against outside its closure's root, its run inputs' places and the toolchain -- /usr/lib/x86_64-linux-gnu/libmount.so (build.ninja, line 1): the build environment's own files were found there
+```
+
+A part of the line, built by the environment's compilers, has its
+closure laid over the environment's own paths, where this hold could not
+tell the two apart: its plan reads no `build.ninja`, and the line's door
+refuses an environment that holds a package or a library where the
+closure's lies ([Its inputs](#its-inputs)).
+
+A shared library of the toolchain's root's names that a build is linked with
+by its whole path -- the C library's, libc++'s, `libgcc_s`'s, libunwind's
+and the others the root's passes install (`found::TOOLCHAIN`, held to the
+toolchain's outputs by a test) -- is taken as the toolchain's wherever it
+lies. What no record names by its path is not held: a library the linker
+finds by `-l<name>` in its own directories, a header the compiler finds
+in its own. In the Debian environment recipes are built in today, those
+directories, and the files of the toolchain's names, may be the
+environment's; the hermetic sandbox (M24.72), whose build root holds
+nothing else, closes them. Meson finds a dependency through CMake as well, which looks
+in the host's own directories unless told otherwise: every meson plan
+writes `/build/atomos-machine.ini` first and configures with it as its
+native machine file, whose `[cmake]` section sets
+`CMAKE_FIND_USE_CMAKE_SYSTEM_PATH = 'OFF'`, which meson writes into the
+toolchain file of each CMake it runs (on a build VM, 2026-12-28, meson
+1.7.0: a dependency `zlib` asked of CMake was found at the host's `/usr`
+without it and not found with it), as a CMake build is configured.
+GLib's kept log and systemd's, both recorded before the line laid its
+inputs as one root, are refused by this hold (their tests, below).
+
 The kernel's Kconfig, OpenSSL's `Configure` and cargo's resolver run no
 program the plan can read; `CMake`'s `try_run` is logged in
 `CMakeFiles/CMakeConfigureLog.yaml`, which the first `CMake` recipe that
@@ -1566,7 +1617,9 @@ of the environment's, the empty list for a recipe without inputs; CMake
 is given the line's prefix below the root (`CMAKE_PREFIX_PATH=/sysroot/usr`
 for an image's recipe, `/usr` for a part's) -- a CMake package finds its
 own prefix from where its file lies -- and configured with
-`CMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF`. The compile
+`CMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF`; meson's own CMake lookups are told
+the same by the plan's machine file ([What a meson build
+found](#the-effective-switches)). The compile
 and link lines name no `link` input: the root's own directories are the
 compiler's; the link line names the line's libraries below the root as
 where GNU ld looks for what a library it links needs
@@ -2184,7 +2237,10 @@ recipes outside the line:
   /usr/bin/pkg-config`, `checked: for /usr/bin/pkg-config library
   directory`), so the facility's pkg-config must be found as
   `/usr/bin/pkg-config` or those labels say another path and the build
-  is refused. gperf is not on the build VMs, so the evidence built it
+  is refused. GLib's build runs Python 3 (its code generators,
+  `gdbus-codegen`, `glib-mkenums` and `glib-genmarshal`, at build time),
+  gettext's `msgfmt` and `xgettext` (its translations) and CMake (meson's
+  FindZLIB). gperf is not on the build VMs, so the evidence built it
   from its release; all of them belong to M24.5's toolchain.
 
 libgpg-error 1.62 waits for its owner: its release ends
@@ -3495,6 +3551,89 @@ picture; the interlaced source, field-coded (`--source-scan-type tff` or
 picture, which no decoder opens: the corpus generator names a GOP for its
 field-coded files.
 
+## GLib
+
+Roadmap M24.22 builds GLib 2.90.3, the newest release, on its own: no
+program of atomos's own is to link it once the own interface library
+replaces GTK (D-20261226-1736), but foreign programs of an image do
+(the glibexit study, 2026-12-26). BlueZ and PipeWire's Bluetooth plugin
+bluez5 keep it for good in the images with Bluetooth ([decision
+0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md),
+M22.20; [decision
+0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md);
+glibexit keeps BlueZ); the others until each leaves -- NetworkManager
+until M21.27, fcitx5's Wayland module, Chromium's portal client for
+screen sharing, and the GTK programs until their ports. Who holds it in
+each image is for 05-imagelibraries' table, which is still to be written.
+It ships libglib, libgobject, libgio,
+libgmodule and libgthread, GIO's desktop-file launcher and its
+translations; libgirepository and the tools that compile schemas,
+resources and marshallers are its development part, and the other tools,
+GIO's module directory, the debugger's auto-load hooks and the shell
+completions are left out, each with its reason.
+
+**The source is GNOME's tarball, pinned by atomos's own checksum.** GNOME
+signs no release file -- beside the tarball is a SHA-256 list on the same
+server -- so the recipe's source is `unsigned`. Its project's word is the
+signed tag 2.90.3, which `git verify-tag` found good (2026-12-28); the
+tarball is that tag's tree with `subprojects/gvdb` added, the revision its
+wrap pins, every other file equal. The format's `tag` kind holds an
+archive whose tree is the tag's and so cannot hold a `meson dist` tarball;
+a kind for one is a gap named in the block's report.
+
+**The switches are r2's.** meson's `auto_features` disables every feature
+not enabled; `glib_debug`, enabled by default, is disabled as its project
+advises distributions (decision 0300), compiling GObject's cast checks
+out; translations are on (D-20261220-2110), libmount, extended attributes
+and inotify as the file monitor's backend on (M24.22), SELinux off
+(Q-576), and introspection, libelf, DTrace, SystemTap and sysprof off
+(D-20261223-0556-4). Its own test suite is not built (D-20261225-0414-8).
+
+**Its inputs are four recipes of the line**: PCRE2, libffi, zlib-rs and
+util-linux's libmount, all `link`, laid in its one root over the
+toolchain's root with what they link in turn ([Its inputs](#its-inputs));
+ninja, which meson runs, is a `run` input, as every meson recipe's.
+
+**What the build read back** (a build VM, 2026-12-28, each input built by
+its own plan and GLib by its plan, Clang 19 standing in for the line's
+compiler, each input laid read-only and `noexec` at a place of its own,
+`/inputs/<recipe>`, before the line laid its inputs as one root), kept in
+`tests/fixtures/effective/glib/`: every switch held; every run-check of
+its configuration that compiled ran its program, none loading an input;
+pkg-config read PCRE2 10.50's, libffi 3.8.3's and libmount 2.42.4's files
+under `/inputs`, and CMake's FindZLIB found zlib-rs's `libz.so` there (see
+the caveats); the built `gio version` said 2.90.3. libgio and the
+launcher are kept as header skeletons for the hardening test.
+
+**That build took three of its libraries from the build host.** Those
+inputs' pkg-config files name the prefix they were built for, `/usr`:
+pkg-config answered `-lffi`, `-lpcre2-8` and `-lmount` (`-L/usr/lib`
+before each where system directories are allowed) and, for libmount's
+headers, `-I/usr/include/libmount -I/usr/include/blkid` (the kept log);
+meson looked each library up in the directories pkg-config named and the
+compiler's own, not the plan's `-L`, and took the build VM's Debian
+development files (`/usr/lib/x86_64-linux-gnu/libmount.so` in the kept
+log; `libffi.so` and `libpcre2-8.so` as well in its `build.ninja`, the
+block's report): the sonames are the same, the versions not. pkgconf
+1.8.1's `--define-prefix`, tried in a second build (the report), moves
+the paths a file writes as `${prefix}/...` (PCRE2's and libffi's headers)
+and not those it writes whole (PCRE2's, libffi's and libmount's `libdir`,
+libmount's `includedir`). The hold of what a meson build found ([the
+effective switches](#the-effective-switches)) refuses the kept log at its
+four places -- `-L/usr/lib` (line 7477), `-I/usr/include/libmount` and
+`-I/usr/include/blkid` (line 7730), `/usr/lib/x86_64-linux-gnu/libmount.so`
+(line 7772) -- its breaker (`effective.rs`).
+
+**The one root is the answer** (the relocation design of the block's
+report, option A; [Its inputs](#its-inputs)): each input lies at the paths
+it was built for, below the toolchain's root the build is compiled
+against, and pkg-config answers with that root before every path its
+files name (`-I/sysroot/usr/include/libmount`), so what the inputs' files
+name is where they lie. GLib's build has not been measured so yet, nor
+its tag's tree pinned (M24.86): the recipe names none, and the reader
+refuses it until it does. No image lays it until then and the hermetic
+sandbox (M24.72) shows a build nothing of the host's.
+
 ## The base laid from the recipes
 
 An image of the line is laid from what its recipes built, as data
@@ -3843,9 +3982,9 @@ of 2026-12-27: libglvnd is built with Mesa (M24.17), tpm2-tss with the
 system recipes (M24.19), libinput and libxkbcommon by M24.22, which the
 GNOME stack left for the own interface library (D-20261226-1736); GTK,
 libadwaita, GtkSourceView and cairo, pango, gdk-pixbuf and graphene
-beneath GTK are `replaced` in the list, and GLib is planned under M24.22
+beneath GTK are `replaced` in the list, and GLib, planned under M24.22
 for the foreign programs that link it (the coordinator's ruling of
-2026-12-29). GStreamer's core and base set are `replaced` by decision 0399
+2026-12-29), is a recipe ([GLib](#glib)). GStreamer's core and base set are `replaced` by decision 0399
 since 2026-12-29: atomos Media takes their place (M22.214), and no recipe
 builds GStreamer, gst-plugins-rs or orc.
 
@@ -3853,5 +3992,23 @@ builds GStreamer, gst-plugins-rs or orc.
 
 - The engine epoch's `digest::framed` will replace the recipe's own
   framing once that block lands.
+- A meson build's hold refuses what it found outside its closure's root,
+  its run inputs' places and the toolchain. GLib's first build, each
+  input laid at a place of its own while its pkg-config file named
+  `/usr`, took libffi's, PCRE2's and libmount's libraries, and libmount's
+  headers, from the build VM ([GLib](#glib)); so does systemd's kept log.
+  Laid in one root, the closure lies where its files say; what a build
+  still finds of the environment -- by a directory of meson's own, a CMake
+  find module, or a library a recipe forgot -- is refused, and an
+  autotools or CMake build is not held so -- an autotools record by the
+  switches it holds, as kbd's refuses the host's libbz2, a CMake build by
+  `CMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF` -- until the hermetic sandbox
+  (M24.72) shows a build nothing of the host's.
 - zlib-rs ships no `zlib.pc`; a recipe that asks for zlib through
-  pkg-config fails until one is declared.
+  pkg-config fails until one is declared. meson falls back on CMake's
+  FindZLIB, which finds the library by its path: in GLib's build of
+  2026-12-28, each input at a place of its own, `gio-2.0.pc` named
+  `/inputs/zlib-rs/usr/lib/libz.so` in `Libs.private`, which only a static
+  link reads, and its libraries kept that directory in `.dynstr`, from the
+  run path meson's install takes out of their dynamic section; laid in one
+  root, the path is the root's, not measured yet.

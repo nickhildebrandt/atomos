@@ -99,7 +99,7 @@ use atomos_recipe::value::Sha256;
 use atomos_recipe::{BASE, Recipe, Refused, read_with};
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 63] = [
+const RECIPES: [(&str, &str); 64] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("chromium", include_str!("../data/recipes/chromium.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
@@ -113,6 +113,7 @@ const RECIPES: [(&str, &str); 63] = [
     ),
     ("ffmpeg", include_str!("../data/recipes/ffmpeg.yaml")),
     ("giac", include_str!("../data/recipes/giac.yaml")),
+    ("glib", include_str!("../data/recipes/glib.yaml")),
     ("gmp", include_str!("../data/recipes/gmp.yaml")),
     ("gsl", include_str!("../data/recipes/gsl.yaml")),
     ("jemalloc", include_str!("../data/recipes/jemalloc.yaml")),
@@ -244,8 +245,12 @@ const COMPONENT_LISTS: [(&str, &str); 1] =
 /// the number is what still comes from Debian, and those are built today,
 /// from their pinned release. One fewer since cut 7 landed: its tree's
 /// machine test counted 20 (the open red 05da82a886), and the number
-/// only falls.
-pub const UNBUILT: usize = 20;
+/// only falls. Three fewer since GLib is a recipe of this line (M24.22, the
+/// block 02-glib): its runtime outputs declare `libgio-2.0.so.0`,
+/// `libglib-2.0.so.0` and `libgobject-2.0.so.0`, which the list counted as
+/// planned -- declared, as every recipe's are, though no image lays GLib's
+/// yet (docs/build/recipes.md, "GLib").
+pub const UNBUILT: usize = 17;
 
 /// Every finished release's file, by its name.
 const FINISHED: [(&str, &str); 3] = [

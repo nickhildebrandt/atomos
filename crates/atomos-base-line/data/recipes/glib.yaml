@@ -1,0 +1,513 @@
+# GLib 2.90.3 -- libglib, libgobject, libgio, libgmodule and libgthread
+# (roadmap M24.22; brief 02-glib). Built on its own, not with the GNOME
+# stack, for the foreign programs of an image that link it (the glibexit
+# study, 2026-12-26). BlueZ and PipeWire's Bluetooth plugin bluez5 keep it
+# for good, in the images with Bluetooth (decision 0226, M22.20; decision
+# 0393; glibexit keeps BlueZ). The others keep it until each leaves --
+# NetworkManager until M21.27, fcitx5's Wayland module for an input method,
+# Chromium's portal client for screen sharing, and the GTK programs until
+# their ports to atomos's own interface library (D-20261226-1736), which
+# takes GLib out of atomos's own programs. Who holds it in each image is for
+# 05-imagelibraries' table, which is still to be written.
+#
+# Its inputs -- PCRE2, libffi, zlib-rs and util-linux's libmount -- are
+# linked: each is laid, with what it links in turn, at the paths it was
+# built for over the toolchain's root the build is compiled against
+# (atomos_engine::line), where pkg-config, CMake and the compile and link
+# lines find it; ninja, which meson runs, is a `run` input at its own
+# place. The hold of what the build found (atomos_recipe::found) refuses a
+# header or a library it takes from anywhere else, by file and line
+# (docs/build/recipes.md, "GLib").
+#
+# The release is GNOME's tarball, as `meson dist` makes it: GNOME publishes
+# no signature over it, only a SHA-256 list beside it on the same server
+# (glib-2.90.3.sha256sum), so the pin is atomos's own checksum (`unsigned`).
+# Its project's word is the tag 2.90.3, signed by Philip Withnall's signing
+# subkey 0E48FD29BACF7A8145D2C51A58647FAF55AC01EF (primary
+# 923B7025EE03C1C59F42684CF0942E894B2EAFA0, the key GNOME's GitLab
+# publishes for him) at 2026-12-18T15:11:14Z, a good signature by `git
+# verify-tag` on 2026-12-28: commit a8df3fa3..., tree 951ea84e... The
+# tarball is that tag's tree and one directory more, subprojects/gvdb, the
+# gvdb revision 2b42fc75... its wrap pins (subprojects/gvdb.wrap): every
+# other file equal, compared file by file against `git archive 2.90.3` on
+# a build VM on 2026-12-28.
+# The format's `tag` kind holds an archive whose tree is the tag's, which a
+# dist tarball's is not. `released` is GitLab's release of the tag, its
+# moment as GitLab gives it.
+#
+# Every feature not named below is off: meson runs with
+# -Dauto_features=disabled. The switches name r2's (debianexit-recipes.tsv):
+# glib_debug is a feature whose default is `enabled`, not `auto`
+# (meson.options:117-121), and the file monitor's backend a combo whose
+# `auto` reads the build host's headers (gio/meson.build:827-836), so each
+# is set; the features GLib looks for that r2 names off are named so that
+# the record says each.
+#
+# Its inputs are linked, never run. Measured before the line laid them as
+# one root, when each lay read-only and noexec at /inputs/<recipe> (build
+# VM, 2026-12-28): every run-check of its configuration that compiled ran
+# its program (none loads an input); PCRE2, libffi and libmount were looked
+# up by pkg-config, whose files name /usr, the prefix each was built for,
+# and on a build host that has Debian's development packages meson took
+# libffi's, PCRE2's and libmount's libraries and libmount's headers from
+# the host (pkgconf 1.8.1's --define-prefix moves only the paths a file
+# writes as ${prefix}; the block's report); zlib was found by CMake's
+# FindZLIB under the plan's CMAKE_PREFIX_PATH, as zlib-rs ships no zlib.pc,
+# so gio-2.0.pc's Libs.private named the library by its path under
+# /inputs/zlib-rs, which only a static link reads, and libgio and the tools
+# were linked with that directory as a run path, which meson's install
+# takes out of their dynamic section, the string staying behind in
+# .dynstr, read by nothing. Laid in one root, what the inputs' files name
+# is where they lie; until its build is measured so, and the hermetic
+# sandbox shows a build nothing else (M24.72), no image lays it (the docs'
+# caveats).
+#
+# libgirepository and its tools are built with GLib, with no option to
+# leave them out (girepository/meson.build); no program of an image links
+# them, introspection being off, so they are development. Its hash table,
+# girepository/cmph, is LGPL-2.1-only or MPL-1.1 (.reuse/dep5:51-56).
+#
+# The libraries' sources are LGPL-2.1-or-later, the copied gnulib and
+# libcharset as well (.reuse/dep5:58-68); xdgmime, compiled into libgio,
+# is LGPL-2.1-or-later or AFL-2.0 (its SPDX lines), taken under the first.
+name: glib
+project: glib
+version: 2.90.3
+tag: 2.90.3
+released: 2026-12-18T15:15:54Z
+licence:
+  expression: LGPL-2.1-or-later
+  verified_in: [COPYING:1-3]
+source:
+  url: https://download.gnome.org/sources/glib/2.90/glib-2.90.3.tar.xz
+  sha256: 03210c169b2e5f122fd7e12070c7423f4fbf9139cecdeb9c6a11ef4d46773574
+  size: 5874344
+  unsigned:
+    reason: "GNOME publishes no signature over its release tarballs, only a SHA-256 list beside them on the same server; the signed tag 2.90.3 vouches for a tree, and the tarball's is that tree with subprojects/gvdb added (compared file by file on 2026-12-28); the pin is atomos's own checksum of the file taken that day"
+    announced: https://gitlab.gnome.org/GNOME/glib/-/releases/2.90.3
+watch:
+  gnome: glib
+  fixes_in: point
+build:
+  meson:
+    switches:
+      - disable: glib_debug
+        verified_in: ["meson.options:117-121", "meson.build:376-388", "docs/macros.md:13-14"]
+        reason: {decision: "0300"}
+      - enable: nls
+        verified_in: ["meson.options:106-110", "meson.build:2828-2831"]
+        reason: {decision: D-20261220-2110}
+      - enable: libmount
+        verified_in: ["meson.options:35-38", "meson.build:2370-2380"]
+        reason: {row: M24.22}
+      - set: xattr
+        value: "true"
+        verified_in: ["meson.options:30-33", "meson.build:2398-2417"]
+        reason: {row: M24.22}
+      - set: file_monitor_backend
+        value: inotify
+        verified_in: ["meson.options:155-159", "gio/meson.build:827-843"]
+        reason: {row: M24.22}
+      - disable: selinux
+        verified_in: ["meson.options:25-28", "meson.build:2391-2396"]
+        reason: {decision: Q-576}
+      - disable: libelf
+        verified_in: ["meson.options:135-138", "gio/meson.build:1002-1015"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: dtrace
+        verified_in: ["meson.options:52-56", "meson.build:2631-2681"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: systemtap
+        verified_in: ["meson.options:58-62", "meson.build:2687-2700"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: sysprof
+        verified_in: ["meson.options:69-73", "glib/meson.build:34-35"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: introspection
+        verified_in: ["meson.options:149-153", "meson.build:2702-2717"]
+        reason: {decision: D-20261223-0556-4}
+      - disable: man-pages
+        verified_in: ["meson.options:46-50", "meson.build:2855-2861"]
+        reason: {decision: D-20261223-0309}
+      - set: documentation
+        value: "false"
+        verified_in: ["meson.options:75-78", "meson.build:2863-2866"]
+        reason: {decision: D-20261223-0309}
+      - set: tests
+        value: "false"
+        verified_in: ["meson.options:96-99", "meson.build:178-179,2824-2826"]
+        reason: {decision: D-20261225-0414-8}
+      - set: installed_tests
+        value: "false"
+        verified_in: ["meson.options:101-104", "meson.build:172-179"]
+        reason: {decision: D-20261225-0414-8}
+inputs:
+  - link: pcre2
+    verified_in: ["meson.build:2259-2276"]
+  - link: libffi
+    verified_in: ["meson.build:2302"]
+  - link: zlib-rs
+    verified_in: ["meson.build:2304"]
+  - link: util-linux
+    verified_in: ["meson.build:2370-2380"]
+  - run: ninja
+    verified_in: ["meson.build:1"]
+profile:
+  # Tuning row (M24.55): meson's release build type, and glib_debug off as
+  # its project advises distributions (meson.options:121, docs/macros.md),
+  # which compiles GObject's cast checks out (meson.build:385-387).
+  # basebuildplan section 5.2 row 16 names GObject's performance test for
+  # it; no measurement has been made.
+  kept: "its project's release: meson's buildtype release with glib_debug disabled as its project advises distributions; no measurement has been made for this recipe"
+# No suite of the release's own is run (D-20261225-0414-8): its tests are
+# not built (tests, installed_tests, meson.options:96-104).
+outputs:
+  runtime:
+    - file: /usr/lib/libglib-2.0.so.0.9000.3
+      mode: "0644"
+    - link: /usr/lib/libglib-2.0.so.0
+      target: libglib-2.0.so.0.9000.3
+    - file: /usr/lib/libgobject-2.0.so.0.9000.3
+      mode: "0644"
+    - link: /usr/lib/libgobject-2.0.so.0
+      target: libgobject-2.0.so.0.9000.3
+    - file: /usr/lib/libgio-2.0.so.0.9000.3
+      mode: "0644"
+    - link: /usr/lib/libgio-2.0.so.0
+      target: libgio-2.0.so.0.9000.3
+    - file: /usr/lib/libgmodule-2.0.so.0.9000.3
+      mode: "0644"
+    - link: /usr/lib/libgmodule-2.0.so.0
+      target: libgmodule-2.0.so.0.9000.3
+    - file: /usr/lib/libgthread-2.0.so.0.9000.3
+      mode: "0644"
+    - link: /usr/lib/libgthread-2.0.so.0
+      target: libgthread-2.0.so.0.9000.3
+    # GIO's desktop-file launcher, which g_desktop_app_info_launch runs to
+    # start an application a person opens (gio/gdesktopappinfo.c).
+    - file: /usr/libexec/gio-launch-desktop
+      mode: "0755"
+    # Every translation stays on every image (D-20261220-2110).
+    - file: /usr/share/locale/ab/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/af/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/am/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/an/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ar/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/as/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ast/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/az/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/be/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/be@latin/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/bg/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/bn/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/bn_IN/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/bs/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ca/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ca@valencia/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/cs/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/cy/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/da/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/de/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/dz/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/el/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/en@shaw/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/en_CA/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/en_GB/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/eo/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/es/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/et/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/eu/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/fa/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/fi/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/fr/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/fur/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ga/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/gd/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/gl/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/gu/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/he/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/hi/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/hr/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/hu/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/hy/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/id/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ie/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/is/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/it/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ja/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ka/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/kab/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/kk/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/kn/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ko/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ku/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/lt/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/lv/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/mai/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/mg/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/mk/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ml/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/mn/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/mr/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ms/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/nb/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/nds/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ne/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/nl/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/nn/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/oc/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/or/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/pa/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/pl/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ps/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/pt/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/pt_BR/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ro/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ru/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/rw/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/sat/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/si/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/sk/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/sl/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/sq/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/sr/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/sr@ije/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/sr@latin/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/sv/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ta/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/te/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/tg/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/th/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/tl/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/tr/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/tt/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/ug/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/uk/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/vi/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/wa/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/xh/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/yi/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/zh_CN/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/zh_HK/LC_MESSAGES/glib20.mo
+      mode: "0644"
+    - file: /usr/share/locale/zh_TW/LC_MESSAGES/glib20.mo
+      mode: "0644"
+  development:
+    - directory: /usr/include/glib-2.0
+    - directory: /usr/include/gio-unix-2.0
+    - directory: /usr/lib/glib-2.0
+    - link: /usr/lib/libglib-2.0.so
+      target: libglib-2.0.so.0
+    - link: /usr/lib/libgobject-2.0.so
+      target: libgobject-2.0.so.0
+    - link: /usr/lib/libgio-2.0.so
+      target: libgio-2.0.so.0
+    - link: /usr/lib/libgmodule-2.0.so
+      target: libgmodule-2.0.so.0
+    - link: /usr/lib/libgthread-2.0.so
+      target: libgthread-2.0.so.0
+    # libgirepository is built with GLib and installed with no option to
+    # leave it out (girepository/meson.build); no program of an image links
+    # it, as introspection is off.
+    - file: /usr/lib/libgirepository-2.0.so.0.9000.3
+      mode: "0644"
+    - link: /usr/lib/libgirepository-2.0.so.0
+      target: libgirepository-2.0.so.0.9000.3
+    - link: /usr/lib/libgirepository-2.0.so
+      target: libgirepository-2.0.so.0
+    - file: /usr/lib/pkgconfig/gio-2.0.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/gio-unix-2.0.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/girepository-2.0.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/glib-2.0.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/gmodule-2.0.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/gmodule-export-2.0.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/gmodule-no-export-2.0.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/gobject-2.0.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/gthread-2.0.pc
+      mode: "0644"
+    # The tools other recipes' builds run: the code generators, the
+    # resource and schema compilers -- glib-compile-schemas and
+    # gio-querymodules run at the end of an image's build, never on the
+    # image (D-20261224-1427), so they are what builds read, not what an
+    # image carries -- and introspection's, built with libgirepository.
+    - file: /usr/bin/gdbus-codegen
+      mode: "0755"
+    - file: /usr/bin/gi-compile-repository
+      mode: "0755"
+    - file: /usr/bin/gi-decompile-typelib
+      mode: "0755"
+    - file: /usr/bin/gi-inspect-typelib
+      mode: "0755"
+    - file: /usr/bin/gio-querymodules
+      mode: "0755"
+    - file: /usr/bin/glib-compile-resources
+      mode: "0755"
+    - file: /usr/bin/glib-compile-schemas
+      mode: "0755"
+    - file: /usr/bin/glib-genmarshal
+      mode: "0755"
+    - file: /usr/bin/glib-gettextize
+      mode: "0755"
+    - file: /usr/bin/glib-mkenums
+      mode: "0755"
+    - file: /usr/share/aclocal/glib-2.0.m4
+      mode: "0644"
+    - file: /usr/share/aclocal/glib-gettext.m4
+      mode: "0644"
+    - file: /usr/share/aclocal/gsettings.m4
+      mode: "0644"
+    - file: /usr/share/gettext/its/gschema.its
+      mode: "0644"
+    - file: /usr/share/gettext/its/gschema.loc
+      mode: "0644"
+    # gdbus-codegen's Python modules, the schema and resource DTDs and
+    # glib-gettextize's template, which the tools above read; the
+    # debugger's and valgrind's aids within it come along, as the
+    # directory is one output (their auto-load hooks, /usr/share/gdb, are
+    # left out).
+    - directory: /usr/share/glib-2.0
+  left_out:
+    # GLib's own command-line programs and its former test harness: no
+    # program of an image runs them.
+    - path: /usr/bin/gapplication
+      reason: {row: M24.22}
+    - path: /usr/bin/gdbus
+      reason: {row: M24.22}
+    - path: /usr/bin/gio
+      reason: {row: M24.22}
+    - path: /usr/bin/gobject-query
+      reason: {row: M24.22}
+    - path: /usr/bin/gresource
+      reason: {row: M24.22}
+    - path: /usr/bin/gsettings
+      reason: {row: M24.22}
+    - path: /usr/bin/gtester
+      reason: {row: M24.22}
+    - path: /usr/bin/gtester-report
+      reason: {row: M24.22}
+    # GIO's module directory, empty: no recipe of the line builds a GIO
+    # module.
+    - path: /usr/lib/gio
+      reason: {row: M24.22}
+    # Completions for bash, which no standard image has (D-20261223-0254).
+    - path: /usr/share/bash-completion
+      reason: {decision: D-20261223-0254}
+    # The debugger's pretty printers, loaded beside the libraries.
+    - path: /usr/share/gdb
+      reason: {row: M24.22}
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# not pinned yet. The tag 2.90.3 (commit a8df3fa3..., tree 951ea84e...,
+# read by git on 2026-12-28) and the tarball differ by subprojects/gvdb
+# alone. Its tag_tree -- the tag's object, commit and tree, GitLab's
+# archive of the tag with its export tree and content, and gvdb's files as
+# the release adds them -- waits for that measurement, and the reader
+# refuses this recipe until it is written.

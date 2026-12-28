@@ -101,6 +101,17 @@ expat:
 # program file reaches no image.
 file:
   recipe: [libmagic]
+# GLib, built under M24.22 for the foreign programs the base keeps that
+# link it (the coordinator's ruling of 2026-12-29; M24.22 amended): Chromium
+# and at-spi2-core (M24.24), PipeWire's Bluetooth and module plugins and
+# WirePlumber (M24.23), BlueZ's daemon and libsecret (M24.25); BlueZ and
+# PipeWire's bluez5 plugin for good, in the images with Bluetooth (decision
+# 0226, M22.20; decision 0393). atomos's own programs link it until the own
+# interface library takes GTK's place (D-20261226-1736). Who holds it in
+# each image is for 05-imagelibraries' table, still to be written.
+glib2.0:
+  recipe: [glib]
+  development: [libglib2.0-dev]
 gmp:
   recipe: [gmp]
   development: [libgmp-dev]
@@ -275,23 +286,11 @@ libxkbcommon:
     libraries: [libxkbcommon.so.0]
   development: [libxkbcommon-dev]
 
-# GLib, planned under M24.22 for the foreign programs the base keeps that
-# link it (the coordinator's ruling of 2026-12-29; M24.22 amended): Chromium
-# and at-spi2-core (M24.24), PipeWire's Bluetooth and module plugins and
-# WirePlumber (M24.23), BlueZ's daemon and libsecret (M24.25). It leaves
-# with the last of them, which the reader names; atomos's own programs link
-# it until the own interface library takes GTK's place (D-20261226-1736).
-glib2.0:
-  planned:
-    row: M24.22
-    libraries: [libgio-2.0.so.0, libglib-2.0.so.0, libgobject-2.0.so.0]
-    linked_by: [at-spi2-core, bluez, chromium, libsecret, pipewire, wireplumber]
-  development: [libglib2.0-dev]
-
 # The GNOME library stack and the drawing beneath GTK, which atomos's own
 # interface library takes the place of (D-20261226-1736; M24.22 amended
 # 2026-12-27): no recipe builds them. Each names the row where it leaves
-# the images, M22.607 (the coordinator's ruling of 2026-12-29).
+# the images, M22.607 (the coordinator's ruling of 2026-12-29). GLib, which
+# foreign programs of an image link as well, is a recipe above (M24.22).
 cairo:
   replaced:
     decision: D-20261226-1736

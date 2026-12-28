@@ -36,6 +36,7 @@ fn every_meson_recipe_runs_the_line_s_ninja() {
         meson,
         [
             "dav1d",
+            "glib",
             "libdrm",
             "libglvnd",
             "libpsl",

@@ -10,6 +10,7 @@
 use atomos_recipe::BASE;
 use atomos_recipe::checks::{Log, ran};
 use atomos_recipe::effective::{Effective, Format, Refused, Requested, held, held_to};
+use atomos_recipe::found::foreign;
 use atomos_recipe::options::{Untaken, option, taken};
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::symbols;
@@ -897,8 +898,11 @@ fn a_run_check_against_a_library_laid_noexec_is_refused() {
 /// feature, which `-Dauto_features=disabled` disables; every run-check of
 /// its configuration ran its program, and none reads the build host's
 /// `/etc` (brief systemdrecipe, item 1;
-/// archreview-r30 and r38 addenda). Technique: integration over the
-/// records the plan's own `meson setup` wrote, systemd v263 on a build VM
+/// archreview-r30 and r38 addenda); and what it was given outside its
+/// places, which the hold of what a build found refuses, said by path and
+/// line (the coordinator's ruling of 2026-12-28 on the glib block).
+/// Technique: integration over the records the plan's own `meson setup`
+/// wrote, systemd v263 on a build VM
 /// (atomos-build2, 2026-12-30, Clang 19.1.7, meson 1.7.0; libselinux the
 /// line's recipe built, brief selinuxrecipes), under the plan's
 /// `--buildtype=release` and `-Dtests=false`, every switch held; error
@@ -938,17 +942,9 @@ fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
             "{option}"
         );
     }
-    // Every option left `auto` is a feature -- its choices meson's three --
-    // which the plan's `auto_features` disables: none is the host's.
-    let options: Vec<atomos_json::Value> = atomos_json::from_str(&text).expect("the record");
-    let feature = atomos_json::json!(["enabled", "disabled", "auto"]);
-    let left: Vec<&str> = options
-        .iter()
-        .filter(|option| option["value"] == "auto")
-        .filter(|option| option["choices"] != feature)
-        .filter_map(|option| option["name"].as_str())
-        .collect();
-    assert_eq!(left, Vec::<&str>::new());
+    // Every option left `auto` is a feature, which the plan's
+    // `auto_features` disables: none is the host's.
+    assert_eq!(left_auto(&text), Vec::<String>::new());
     // A build that dropped polkit is refused.
     let dropped = text.replacen(
         "\"name\": \"polkit\",\n    \"value\": \"enabled\"",
@@ -963,6 +959,23 @@ fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
     // Every run-check of its configuration ran its program.
     let log = record("systemd/meson-log.txt");
     ran(Log::Meson, &log).expect("every run-check ran");
+    // Recorded before the line laid its inputs as one root, against the
+    // build host's development files: the hold of what a build found
+    // refuses it (the glib block's fix round, 2026-12-28) -- libselinux's
+    // pkg-config file naming `/usr` among them.
+    assert_eq!(
+        foreign(&log, "")
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [
+            "-L/usr/lib/x86_64-linux-gnu (meson-log.txt, line 2309)",
+            "-I/usr/include/libmount (meson-log.txt, line 2389)",
+            "-I/usr/include/blkid (meson-log.txt, line 2389)",
+            "-L/usr/lib (meson-log.txt, line 2456)",
+            "-I/usr/include/tss2 (meson-log.txt, line 2686)",
+        ]
+    );
     // No command of its configuration reads the build host's /etc: an
     // option left at its default there (the system-account range read
     // /etc/login.defs) would make the build the host's.
@@ -1085,6 +1098,152 @@ fn asserting(options: &[atomos_json::Value]) -> Option<bool> {
     };
     let (ndebug, buildtype) = (value("b_ndebug")?, value("buildtype")?);
     Some(!(ndebug == "true" || (buildtype == "release" && ndebug == "if-release")))
+}
+
+/// The options of meson's record `text` (`intro-buildoptions.json`) left
+/// `auto` that are no feature -- whose choices are not meson's three: a
+/// value the build host decides, which `auto_features` does not reach.
+fn left_auto(text: &str) -> Vec<String> {
+    let options: Vec<atomos_json::Value> = atomos_json::from_str(text).expect("the record");
+    let feature = atomos_json::json!(["enabled", "disabled", "auto"]);
+    options
+        .iter()
+        .filter(|option| option["value"] == "auto")
+        .filter(|option| option["choices"] != feature)
+        .filter_map(|option| option["name"].as_str())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Requirement: GLib's build took every switch its recipe asks -- its
+/// debug infrastructure off as upstream advises distributions
+/// (`meson.options:121@2.90.3`), its translations on (D-20261220-2110),
+/// introspection and its own tests off -- under meson's release build type,
+/// and no option of the build is the build host's: every option its record
+/// leaves `auto` is a meson feature, which `-Dauto_features=disabled`
+/// disables; every run-check of its configuration that compiled ran its
+/// program; and each of its four inputs was looked up in that input's own
+/// files, at that recipe's release (brief 02-glib; roadmap M24.22). And
+/// the breaker of the hold of what a build found: the inputs' pkg-config
+/// files name `/usr`, and on this host, which has Debian's development
+/// packages, meson took libmount's headers and library from it, which the
+/// plan's hold refuses by path and line (`atomos_recipe::found`; the
+/// coordinator's ruling of 2026-12-28) -- recorded before the line laid its
+/// inputs as one root, where what their files name is where they lie
+/// (docs/build/recipes.md, "GLib").
+/// Technique: integration over the records the plan's `meson setup` wrote,
+/// as it was before it named meson's machine file (`plan::MESON_MACHINE`,
+/// which only `CMake`'s lookups read: that zlib-rs is found through
+/// `CMake` with it these records do not show), GLib 2.90.3 on a build VM
+/// (atomos-build16, 2026-12-28, Clang 19, meson 1.7.0), its four inputs
+/// built by their own plans and laid read-only and `noexec` at
+/// `/inputs/<recipe>`, as the sandbox lays a
+/// `link` input; error guessing -- the record of a build that kept GLib's
+/// debug infrastructure, and one that left the file monitor's backend
+/// `auto`. Oracle: the upstream records themselves, meson's
+/// documented `auto_features`, and the input recipes' versions -- zlib's
+/// the `ZLIB_VERSION` of zlib-rs's `zlib.h`, `1.3.2.zlib-rs-0.6.10`.
+#[test]
+fn glib_s_record_holds_every_switch_and_looks_each_input_up_in_its_own() {
+    let build = line_build("glib");
+    let text = record("glib/intro-buildoptions.json");
+    let effective = line_held(&build, &text).expect("taken as asked");
+    for (option, value) in [
+        ("buildtype", "release"),
+        ("auto_features", "disabled"),
+        ("glib_debug", "disabled"),
+        ("nls", "enabled"),
+        ("libmount", "enabled"),
+        ("file_monitor_backend", "inotify"),
+        ("introspection", "disabled"),
+        ("tests", "false"),
+    ] {
+        assert_eq!(
+            effective.entries.get(option).map(String::as_str),
+            Some(value),
+            "{option}"
+        );
+    }
+    // Every option left `auto` is a feature, which the plan's
+    // `auto_features` disables: none is the host's.
+    assert_eq!(left_auto(&text), Vec::<String>::new());
+    // The file monitor's backend, a choice of GLib's own, left `auto`: the
+    // build host would decide it.
+    let guessed = text.replacen(
+        "\"name\": \"file_monitor_backend\",\n    \"value\": \"inotify\"",
+        "\"name\": \"file_monitor_backend\",\n    \"value\": \"auto\"",
+        1,
+    );
+    assert_ne!(
+        guessed, text,
+        "the record names the backend as meson writes it"
+    );
+    assert_eq!(left_auto(&guessed), ["file_monitor_backend"]);
+    // A build that kept GLib's debug infrastructure is refused.
+    let debugging = text.replacen(
+        "\"name\": \"glib_debug\",\n    \"value\": \"disabled\"",
+        "\"name\": \"glib_debug\",\n    \"value\": \"enabled\"",
+        1,
+    );
+    assert_ne!(
+        debugging, text,
+        "the record names glib_debug as meson writes it"
+    );
+    assert_eq!(
+        differences(line_held(&build, &debugging)),
+        ["-Dglib_debug=disabled: requested disabled, effective enabled"]
+    );
+    // Every run-check of its configuration that compiled ran its program
+    // (one did not compile: whether va_lists copy as values), its inputs laid
+    // `noexec`: none loads an input, which would be `run`.
+    let log = record("glib/meson-log.txt");
+    ran(Log::Meson, &log).expect("every run-check ran");
+    // Each library GLib's build looked up is its input's, at the input
+    // recipe's release: by its pkg-config file for three, by CMake's
+    // FindZLIB under the plan's `CMAKE_PREFIX_PATH` for zlib-rs, which
+    // ships no `zlib.pc` -- and that one found where the plan lays it.
+    let version = |name: &str| line_recipe(name).version.to_string();
+    let found: Vec<&str> = log
+        .lines()
+        .filter(|line| line.starts_with("Run-time dependency ") && line.contains(" found: YES "))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            format!(
+                "Run-time dependency libpcre2-8 found: YES {}",
+                version("pcre2")
+            ),
+            format!(
+                "Run-time dependency libffi found: YES {}",
+                version("libffi")
+            ),
+            "Run-time dependency zlib found: YES 1.3.2".to_owned(),
+            format!(
+                "Run-time dependency mount found: YES {}",
+                version("util-linux")
+            ),
+        ]
+    );
+    assert!(
+        log.lines()
+            .any(|line| line == "Libraries:            ['/inputs/zlib-rs/usr/lib/libz.so']"),
+        "zlib is zlib-rs's, where the plan lays it"
+    );
+    // What it was given outside its places, where the log says it: the
+    // hold refuses this build.
+    assert_eq!(
+        foreign(&log, "")
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [
+            "-L/usr/lib (meson-log.txt, line 7477)",
+            "-I/usr/include/libmount (meson-log.txt, line 7730)",
+            "-I/usr/include/blkid (meson-log.txt, line 7730)",
+            "/usr/lib/x86_64-linux-gnu/libmount.so (meson-log.txt, line 7772)",
+        ]
+    );
 }
 
 /// Requirement: under `-Dauto_features=disabled`, which every meson plan
