@@ -191,6 +191,19 @@ pub fn release_of(text: &str) -> Option<Version> {
     version::read(text.strip_prefix('v').unwrap_or(text)).ok()
 }
 
+/// The tag `tag` of the upstream `upstream` read as its release: as
+/// [`release_of`] reads one, the upstream's name and a hyphen set aside
+/// first where the tag begins with them, as libwacom names its tags
+/// (`libwacom-2.20.1`).
+#[must_use]
+pub fn release_of_tag(upstream: &str, tag: &str) -> Option<Version> {
+    release_of(
+        tag.strip_prefix(upstream)
+            .and_then(|rest| rest.strip_prefix('-'))
+            .unwrap_or(tag),
+    )
+}
+
 /// What `watched`'s upstream asks, read through `upstreams` on `today`.
 pub fn survey(watched: &Watched, upstreams: &dyn Upstreams, today: Date) -> Surveyed {
     let read = match (&watched.source, watched.kind) {
@@ -774,7 +787,7 @@ fn generated(
     };
     let newest = listed
         .iter()
-        .filter_map(|tag| Some((release_of(&tag.name)?, tag)))
+        .filter_map(|tag| Some((release_of_tag(&watched.name, &tag.name)?, tag)))
         .filter(|(version, _)| *version > pinned && !tag_in_development(version))
         .max_by(|one, other| one.0.cmp(&other.0));
     if let Some((version, tag)) = newest
@@ -2073,8 +2086,9 @@ mod tests {
     /// Technique: partition -- a generated crate's upstream (the Wayland
     /// protocols' pins): its newest tag after the one generated from a work
     /// item to generate the crate anew, a pre-release and a tag of the .90
-    /// numbering passed over; none newer, none; a version followed that
-    /// reads as none, the source unread.
+    /// numbering passed over; tags that name the upstream first, read past
+    /// its name; none newer, none; a version followed that reads as none,
+    /// the source unread.
     #[test]
     fn a_generated_crate_s_upstream_asks_for_its_newest_release() {
         let mut registry = Registry::default();
@@ -2113,6 +2127,16 @@ mod tests {
         assert_eq!(
             survey(&git(Kind::Generated, "1.52", &[], &[]), &registry, TODAY).found,
             []
+        );
+        let mut prefixed = Registry::default();
+        prefixed.tags.insert(
+            URL.to_owned(),
+            vec![tag("project-1.50", 200), tag("project-1.51", 40)],
+        );
+        assert_eq!(
+            key_of(&survey(&git(Kind::Generated, "1.50", &[], &[]), &prefixed, TODAY).found),
+            [("project-1.51".to_owned(), Urgency::Routine, day(33))],
+            "a tag that names its upstream first"
         );
         let unversioned = survey(&git(Kind::Generated, "main", &[], &[]), &registry, TODAY);
         assert_eq!(unversioned.found, []);
