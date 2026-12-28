@@ -771,7 +771,17 @@ fn a_record_that_cannot_be_stored_is_no_session_served() {
     let long = format!("/{}", "x".repeat(200));
     let directory = atomos_testkit::shallow::directory("lock").expect("a directory");
     let gone = directory.path().join("notify");
-    drop(UnixDatagram::bind(&gone).expect("bound"));
+    // A socket's file no socket was ever bound to: one bound and closed
+    // stays bound while a spawn of the process holds a copy of its
+    // descriptor (`program.rs`, the same breaker's).
+    atomos_syscall::fs::mknodat(
+        atomos_syscall::fs::CWD,
+        &gone,
+        atomos_syscall::fs::FileType::Socket,
+        atomos_syscall::fs::Mode::from_raw_mode(0o600),
+        0,
+    )
+    .expect("a socket's file");
     let gone = gone.to_str().expect("a path").to_owned();
     for (socket, cause) in [
         (long.as_str(), "File name too long (os error 36)"),
