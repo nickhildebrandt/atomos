@@ -50,9 +50,8 @@ use super::{
     ADMITTING, PRIVATE, READABLE, RECOVERY, Undoing, acting, admittee, applied, checked_write,
     entries_to_rotate, read, readable, recipients, same_recipients, taken_away, together,
 };
-use crate::command_line::arguments::Rehearsal;
 use crate::derived::Rotations;
-use crate::vault::{self, Asking};
+use crate::vault::{self, Asking, Performance};
 
 /// The question the recovery key is asked with, where no file holds it.
 const TYPED: &str = "the recovery key's 27 words, as they stand on the paper";
@@ -97,33 +96,38 @@ pub(crate) type Writing<'a> = (Option<&'a Path>, Option<&'a Path>);
 pub(crate) fn made(
     project: &Path,
     writing: Writing<'_>,
-    (rehearsal, asking): (Rehearsal, &Asking),
+    performance: &Performance,
     output: &Output,
 ) -> Result<(), Error> {
-    if rehearsal.dry_run {
-        return made_rehearsed(project, writing, output);
-    }
     // What refuses the key without a passphrase, refused before one is
-    // asked; `made_with` holds to it again once it is.
-    unrooted(project, &read(project)?)?;
+    // asked -- in a rehearsal too; `made_with` holds to it again once it is.
+    let before = read(project)?;
+    unrooted(project, &before)?;
     free_both(writing)?;
-    asking.ready(&vault::opening_asks(project))?;
+    performance.ready(&vault::opening_asks(project))?;
+    let asking = match performance {
+        Performance::Rehearsed { .. } => return made_rehearsed(project, &before, writing, output),
+        Performance::Performed(asking) => asking,
+    };
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
     made_with(project, &own, writing, (asking, output))
 }
 
-/// [`made`] rehearsed: the project has no recovery key, the files named are
-/// not there, and the key at the keyboard, by its public half, is an
-/// owner's -- what would be done said, and nothing written or asked.
+/// [`made`] rehearsed, once the project `before` -- whose file is
+/// `project` -- is found to have no recovery key and the files named not
+/// there: the vault there, and the key at the keyboard, by its public half,
+/// an owner's -- what would be done said, and nothing written or asked.
 ///
 /// # Errors
 ///
-/// As [`made`], before its words would be shown.
-fn made_rehearsed(project: &Path, writing: Writing<'_>, output: &Output) -> Result<(), Error> {
-    let before = read(project)?;
-    unrooted(project, &before)?;
-    free_both(writing)?;
+/// No vault, and a key that is no owner's.
+fn made_rehearsed(
+    project: &Path,
+    before: &atomos_config::project::Project,
+    writing: Writing<'_>,
+    output: &Output,
+) -> Result<(), Error> {
     let vault = vault::existing(project)?;
     let admin = super::acting_rehearsed(project)?;
     let mut summary = Summary::new("Recovery key would be made");
@@ -1029,7 +1033,7 @@ pub(crate) fn vouched_again(
 pub(crate) fn confirmed(
     project: &Path,
     (name, because): (&str, &str),
-    (rehearsal, asking): (Rehearsal, &Asking),
+    performance: &Performance,
     output: &Output,
 ) -> Result<(), Error> {
     let display = project.display().to_string();
@@ -1048,12 +1052,13 @@ pub(crate) fn confirmed(
     else {
         anyhow::bail!("no use of the recovery key that admitted {name:?} waits to be confirmed");
     };
-    let own = if rehearsal.dry_run {
-        None
-    } else {
-        asking.ready(&vault::opening_asks(project))?;
-        vault::asked_for_opening(project, asking)?;
-        Some(vault::administrator_key(asking)?)
+    performance.ready(&vault::opening_asks(project))?;
+    let own = match performance {
+        Performance::Rehearsed { .. } => None,
+        Performance::Performed(asking) => {
+            vault::asked_for_opening(project, asking)?;
+            Some(vault::administrator_key(asking)?)
+        }
     };
     let admin = match &own {
         Some(own) => acting(project, own)?,
