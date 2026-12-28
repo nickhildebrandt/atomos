@@ -37,7 +37,8 @@ use atomos_brake::limits::Limits;
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_update::braked::Publish;
-use atomos_update::manifest::{Declared, Manifest, Signed};
+use atomos_update::manifest::{Declared, Manifest};
+use atomos_vault::administrator::Administrator;
 
 use crate::command_line::arguments::Brakes;
 use crate::publish::store::{self, BEFORE, MANIFEST, PLANNED};
@@ -137,28 +138,6 @@ pub(crate) fn keep(project: &Path, machine: &str, ledger: &Ledger) -> Result<(),
         |mut file| file.write_all(ledger.text().as_bytes()),
     )
     .with_context(|| format!("writing {}", at.display()))
-}
-
-/// The manifest `file` of the machine directory `directory`, its bytes and
-/// what they say: none where it is not there.
-///
-/// # Errors
-///
-/// One that cannot be read, or does not read as a manifest.
-pub(crate) fn manifest_in(
-    directory: &Path,
-    file: &str,
-) -> Result<Option<(Vec<u8>, Signed)>, Error> {
-    let at = directory.join(file);
-    match std::fs::read(&at) {
-        Ok(bytes) => {
-            let read = atomos_update::manifest::read(&bytes)
-                .with_context(|| format!("{} does not read", at.display()))?;
-            Ok(Some((bytes, read)))
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error).with_context(|| format!("reading {}", at.display())),
-    }
 }
 
 /// The acts publishing `manifest`, whose bytes' SHA-256 is `statement`,
@@ -465,6 +444,30 @@ pub(crate) fn shown(project: &Path, now: &Reading) -> Result<String, Error> {
             }
         }
     }
+    let held = held(
+        project,
+        &crate::admin::signers(read.display(), read.project()),
+    )?;
+    text.push_str("\n== What the versions kept hold\n");
+    if held.is_empty() {
+        text.push_str("Nothing published.\n");
+    }
+    for line in held {
+        let _ = writeln!(text, "{line}");
+    }
+    Ok(text)
+}
+
+/// What the versions kept of each machine of the project whose file is
+/// `project` hold back, publish and hold approvals of, a line each: those
+/// `signers` signed, each held to them before it is read
+/// ([`crate::publish::kept::manifest_in`]); one that cannot be read, does not read, or no owner
+/// signed is shown as an alert, by the check that refused.
+///
+/// # Errors
+///
+/// A project file that does not read.
+fn held(project: &Path, signers: &[Administrator]) -> Result<Vec<String>, Error> {
     let mut held = Vec::new();
     for entry in &read.project().machines {
         let machine = entry.name.value.to_string();
@@ -474,31 +477,33 @@ pub(crate) fn shown(project: &Path, now: &Reading) -> Result<String, Error> {
             (MANIFEST, "published"),
             (BEFORE, "published before"),
         ] {
-            if let Ok(Some((bytes, read))) = manifest_in(&directory, file) {
-                let statement = atomos_cryptography::digest::content(&bytes);
-                let approval =
-                    directory.join(atomos_update::source::Request::Approval { statement }.file());
-                held.push(format!(
-                    "{machine}: {} {what}, {}{}",
-                    read.manifest.version,
-                    hex::encode(statement),
-                    if approval.is_file() {
-                        ", an approval beside it"
-                    } else {
-                        ""
-                    }
-                ));
-            }
+            let kept = match crate::publish::kept::manifest_in(&directory, file, signers) {
+                Ok(Some(kept)) => kept,
+                Ok(None) => continue,
+                Err(error) => {
+                    held.push(format!(
+                        "{machine}: ALERT: the version kept as {what} is not shown: {}",
+                        atomos_error::said(error.as_ref())
+                    ));
+                    continue;
+                }
+            };
+            let statement = atomos_cryptography::digest::content(&kept.bytes);
+            let approval =
+                directory.join(atomos_update::source::Request::Approval { statement }.file());
+            held.push(format!(
+                "{machine}: {} {what}, {}{}",
+                kept.manifest.version,
+                hex::encode(statement),
+                if approval.is_file() {
+                    ", an approval beside it"
+                } else {
+                    ""
+                }
+            ));
         }
     }
-    text.push_str("\n== What the versions kept hold\n");
-    if held.is_empty() {
-        text.push_str("Nothing published.\n");
-    }
-    for line in held {
-        let _ = writeln!(text, "{line}");
-    }
-    Ok(text)
+    Ok(held)
 }
 
 #[cfg(test)]
@@ -513,7 +518,8 @@ pub(crate) mod tests {
     use atomos_update::manifest::{Declared, Held, Manifest};
     use atomos_vault::administrator::{Administrator, PrivateKey};
 
-    use super::{Said, alerts, counted, forecast, keep, manifest_in, record, records, shown};
+    use super::{Said, alerts, counted, forecast, keep, record, records, shown};
+    use crate::publish::kept::manifest_in;
 
     /// An administrator `name` of a key of their own.
     pub(crate) fn administrator(name: &str) -> Administrator {
@@ -806,7 +812,10 @@ pub(crate) mod tests {
                 .contains("== What the versions kept hold\nNothing published.\n")
         );
         let key = PrivateKey::generate().expect("a key");
-        let ada = administrator("ada");
+        let ada = Administrator {
+            key: key.public().expect("public"),
+            ..administrator("ada")
+        };
         let gw = super::store_of(&file, "gw", None);
         assert_eq!(
             gw,
@@ -827,17 +836,36 @@ pub(crate) mod tests {
         )
         .expect("written");
         std::fs::write(gw.join(super::MANIFEST), "no manifest").expect("written");
+        // Held to the owner who signed it, then read; one that does not
+        // read is said as an alert, by the check that refused.
+        let held = super::held(&file, std::slice::from_ref(&ada)).expect("held");
+        assert_eq!(
+            held,
+            [
+                format!(
+                    "gw: 20261202T0000Z held back, until approved, {}, an approval beside it",
+                    hex::encode(statement)
+                ),
+                format!(
+                    "gw: ALERT: the version kept as published is not shown: {} does not read: \
+                     the manifest carries no signature: an update is written only as an \
+                     administrator signed it (decision 0057)",
+                    gw.join(super::MANIFEST).display()
+                ),
+            ]
+        );
+        // The project's file here lists no owner: what nobody it admits
+        // signed is said as such.
         let text = shown(&file, &at(0)).expect("shown");
         assert!(
             text.contains(&format!(
-                "gw: 20261202T0000Z held back, until approved, {}, an approval beside it\n",
-                hex::encode(statement)
+                "== What the versions kept hold\ngw: ALERT: the version kept as held back, until \
+                 approved is not shown: {} is signed by no owner of the project",
+                gw.join(super::PLANNED).display()
             )),
             "{text}"
         );
-        // One that does not read is passed over; one of another key's
-        // directory is not this project's to show.
-        assert!(!text.contains("gw: 20261202T0000Z published"), "{text}");
+        // One of another key's directory is not this project's to show.
         let elsewhere = temporary.path().join("elsewhere");
         assert_eq!(
             super::store_of(&file, "gw", Some(&elsewhere)),
@@ -871,13 +899,21 @@ pub(crate) mod tests {
         std::fs::create_dir_all(gw.join(super::MANIFEST)).expect("a directory in its place");
         let refused = format!(
             "{:#}",
-            manifest_in(&gw, super::MANIFEST).expect_err("unread")
+            manifest_in(&gw, super::MANIFEST, &[]).expect_err("unread")
         );
         assert!(refused.starts_with("reading "), "{refused}");
         std::fs::write(gw.join(super::BEFORE), "no manifest").expect("written");
-        let refused = format!("{:#}", manifest_in(&gw, super::BEFORE).expect_err("unread"));
+        let refused = format!(
+            "{:#}",
+            manifest_in(&gw, super::BEFORE, &[]).expect_err("unread")
+        );
         assert!(refused.contains("does not read"), "{refused}");
-        assert!(manifest_in(&gw, super::PLANNED).expect("read").is_none());
+        assert!(refused.contains("carries no signature"), "{refused}");
+        assert!(
+            manifest_in(&gw, super::PLANNED, &[])
+                .expect("read")
+                .is_none()
+        );
     }
 
     #[test]

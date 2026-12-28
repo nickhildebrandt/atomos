@@ -21,7 +21,7 @@ file as the writer asks:
 
 | File | What it is |
 | --- | --- |
-| `manifest` | The project, the machine, the version, the barrier it requires where it is of a later Debian release than the first version published (`requires`), the root hash, each part's size and SHA-256, and the day it expires -- thirty days after it is signed -- signed by one of the project's administrators: a list of signatures, each after a line naming its scheme, today `signature ed25519` (OpenSSH's, namespace `atomos-update`) -- and what the version's image carries that decides whom the machine trusts and how it brakes: the administrators it admits, a line each, `administrator <name> <created> <expires> <key>`, the recovery key's public half, `recovery <key>`, and the velocity brake's limits, `brake <class> <hour> <day> <project hour> <project day>`: what the velocity brake counts by |
+| `manifest` | The project, the machine, the version, the barrier it requires where it is of a later Debian release than the first version published (`requires`), the root hash, each part's size and SHA-256, and the day it expires -- thirty days after it is signed -- signed by one of the project's administrators: a list of signatures, each after a line naming its scheme, today `signature ed25519` (OpenSSH's, namespace `atomos-update`) -- and what the version's image carries that decides whom the machine trusts and how it brakes: the administrators it admits, a line each, `administrator <name> <created> <expires> <key>`, the recovery key's public half, `recovery <key>`, and the velocity brake's limits, `brake <class> <hour> <day> <project hour> <project day>`: what the velocity brake counts by. The signatures begin at the first line that begins `signature ` and are at most 4 KiB: the writer checks them over the raw bytes of the lines before it reads any line |
 | `approval.<SHA-256>` | An approval of the velocity brake's, named by the SHA-256 of the manifest's bytes it releases or plans, naming the manifest's signer and every act it makes -- class, weight, objects: `atomos approve` writes it into the versions `atomos publish` keeps of the machine, signed by one administrator alone where the project admits one, by two where it admits several -- one neither the signer nor one the signer added in the last day -- or by the recovery key. Asked for after the manifest; an empty answer is none |
 | `<version>.root.raw` | the system, the build's `<name>.root.raw` |
 | `<version>.root-verity.raw` | its verity partition, the build's `<name>.root-verity.raw` |
@@ -406,8 +406,12 @@ nothing else in it, no namespaces, no real-time scheduling, no set-user-ID
 files, no writable and executable memory, native system calls of
 `@system-service` alone, a mask of `0077`, `DevicePolicy=closed`.
 
-The writer trusts nothing the connection hands it. The manifest is read, at
-most 64 KiB, and its signatures checked before anything is written; a
+The writer trusts nothing the connection hands it. The manifest is taken
+whole, at most 64 KiB; its signatures, split off at the first line that
+begins `signature ` and at most 4 KiB, are checked over the raw bytes of its
+lines before any line is read -- the reader of the lines takes only what a
+signature of an administrator the image lists held over -- and all before
+anything is written; a
 manifest past its day, a version built after tomorrow, a part larger than
 what holds it, a part that is not the manifest's as it is written, a UKI
 whose command line names another root hash, whose signed `.osrel` says
