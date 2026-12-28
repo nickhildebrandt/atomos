@@ -422,6 +422,7 @@ mod tests {
         assert!(Body::read(&[]).expect("the body of none").is_empty());
     }
 
+    /// Verifies: REQ-VAULT-342. Technique: boundary. Oracle: specification.
     #[test]
     fn a_name_no_vault_holds_and_a_value_past_the_longest_are_refused_as_they_are_put() {
         // Boundary: the longest value is held, one byte more is not -- as
@@ -441,7 +442,7 @@ mod tests {
         let past = vec![7; LONGEST_VALUE + 1];
         assert!(
             matches!(held.put("past", &past), Err(Error::Unusable { what })
-            if what.contains("1048576 at most"))
+            if what.contains("is 1048577 bytes long, and a compartment holds a value of 1048576 at most"))
         );
         assert_eq!(held.names().collect::<Vec<_>>(), ["longest"]);
         let mut read = vec![4];
@@ -453,7 +454,7 @@ mod tests {
         );
         read.extend_from_slice(&past);
         assert!(matches!(Body::read(&read), Err(Error::Damaged { what })
-            if what.contains("longer than 1048576")));
+            if what.contains("1048577 bytes long, longer than 1048576")));
     }
 
     #[test]
