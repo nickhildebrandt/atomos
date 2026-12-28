@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The bytes a client has the compositor keep, counted against one bound,
 //! [`quota::RETAINED_BYTES`] (desktop-quality ST-7, rules R22.33).
 //!

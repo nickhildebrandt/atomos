@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: no upstream counterpart (hayro-jbig2 has no property
-// tests).
 
+//! atomos's own.
+//!
 //! Properties over any bytes and over damaged streams: the decode never
 //! panics, never draws past its budget, and gives every byte back.
+//!
+//! hayro-jbig2 has no property tests.
 
 mod common;
 

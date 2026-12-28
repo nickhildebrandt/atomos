@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the budgeted chain, the codec interface and the diagnostics are
-// atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/mod.rs`; the budgeted
+//! chain, the codec interface and the diagnostics are atomos's own.
+//!
 //! The stream filters of ISO 32000-2 section 7.4, and `BrotliDecode`.
 //!
 //! A stream's filters run in the order its `/Filter` names them, each on

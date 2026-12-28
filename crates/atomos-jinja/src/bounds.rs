@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `utils` by Armin Ronacher, under the Apache License
-// 2.0 (ATTRIBUTION.md); changed for atomos: the bounds on text and lists, and
-// the errors past them, are atomos's own.
 
+//! Follows `minijinja`: `minijinja/src/utils.rs`; the bounds on text and lists,
+//! and the errors past them, are atomos's own.
+//!
 //! What bounds what the engine makes: text at 16 MiB and a list at 100,000
 //! items, the errors past them, and the ways to make text and lists that stop
 //! there -- where a string doubled or a list grown in a loop would otherwise

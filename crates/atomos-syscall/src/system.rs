@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// `sethostname` follows rustix 1.1.6's `system` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md); the rest is
-// atomos's own: `nodename` written here, the others taken from atomos-init's
-// system calls (decision 0125).
 
+//! Follows `rustix`: `src/system.rs`; the names read into one structure, the
+//! memory, the swap, the clock's state and the question of `io_uring` are
+//! atomos's own, and the module loaded, the buffers written out and the end
+//! taken from atomos-init's system calls (decision 0125).
+//!
 //! The machine: its name, its memory, the kernel's modules, the buffers
 //! written out, and its end -- what PID 1, the build sandbox and the units
 //! that size the kernel's tables by the memory ask of the kernel -- and

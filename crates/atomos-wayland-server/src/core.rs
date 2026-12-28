@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-backend 0.3.17's `core_interfaces.rs` by Elinor Berger and
-// the wayland-rs contributors, under the MIT licence (ATTRIBUTION.md).
 
+//! Follows `wayland-backend`: `src/core_interfaces.rs`; the codes and opcodes
+//! the server answers by are set beside the tables.
+//!
 //! The tables of the three interfaces of `wayland.xml` the server serves
 //! itself, rather than a handler: `wl_display`, `wl_registry` and the
 //! `wl_callback` of `wl_display.sync`. Their names are the protocol's, and

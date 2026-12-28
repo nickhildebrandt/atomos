@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/base64.rs`; encoding and decoding in pieces, so that
+//! no length is too long.
+//!
 //! Base64 of RFC 4648, standard alphabet, padded, through OpenSSL's block
 //! functions (`EVP_EncodeBlock`, `EVP_DecodeBlock`).
 
@@ -70,7 +69,8 @@ pub fn encode_block(bytes: &[u8]) -> String {
 #[doc(alias = "EVP_DecodeBlock")]
 pub fn decode_block(text: &str) -> Result<Vec<u8>, ErrorStack> {
     let text = text.trim();
-    // OpenSSL answers an error for an empty text (OpenSSL issue 12143).
+    // OpenSSL answers an error for an empty text (OpenSSL issue 12143
+    // (<https://github.com/openssl/openssl/issues/12143>)).
     if text.is_empty() {
         return Ok(vec![]);
     }

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What one component of the shell has been told, what it has still to be
 //! told, and the pieces it is told in.
 //!

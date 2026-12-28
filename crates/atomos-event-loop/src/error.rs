@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From calloop 0.14.5's `error` by Elinor Berger and the calloop
-// contributors, under the MIT licence (ATTRIBUTION.md); its kinds atomos's
-// own.
 
+//! Follows `calloop`: `src/error.rs`; its kinds atomos's own.
+//!
 //! What the event loop fails with.
 
 use std::io;

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/range_set/btree_range_set.rs), under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/range_set/btree_range_set.rs`; all but
+//! `insert`, `min`, `pop_min` and `is_empty` removed.
+//!
 //! The range set in a B-tree: the form for the byte offsets of a stream,
 //! whose gaps a peer may make many of, each found in logarithmic time.
 

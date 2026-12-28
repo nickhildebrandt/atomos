@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: the lists of a decode held to its budget, in place of
-// hayro-jbig2's `memory.rs`, whose `MemoryBudget` counted bytes beside the
-// allocations and whose limit of 1 GiB the budget replaces.
 
+//! atomos's own.
+//!
 //! Lists whose memory is reserved from the decode's budget before they
 //! are allocated or grow (REQ-PDF-17).
 //!
@@ -11,6 +9,9 @@
 //! dictionary holds, how many patterns, how many symbol codes: each of
 //! these lists holds the bytes it takes, so that a refusal comes before
 //! the allocation and the bytes go back when the list is dropped.
+//!
+//! It replaces hayro-jbig2's `memory.rs`, whose `MemoryBudget` counted bytes
+//! beside the allocations and whose limit of 1 GiB the budget replaces.
 
 use std::ops::{Deref, DerefMut};
 

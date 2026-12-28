@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From calloop 0.14.5 by Elinor Berger and the calloop contributors, under
-// the MIT licence, whose notice is in this crate's ATTRIBUTION.md; adopted
-// and changed for atomos as decision 0149 records.
 
+//! Follows `calloop`: `src/lib.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! atomos's event loop: descriptors, timers, signals, wakeups and the file
 //! system's changes waited for on one epoll instance, each source's events
 //! handed to the callback it was inserted with (decision 0149). The

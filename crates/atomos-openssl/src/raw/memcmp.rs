@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/memcmp.rs`; two lengths answered as not equal.
+//!
 //! Comparison of secrets in a time independent of their contents
 //! (`CRYPTO_memcmp`), so that how long it takes tells nothing of where two
 //! values differ.

@@ -134,7 +134,7 @@ proptest! {
 /// Verifies: OS-11. Technique: partition. Oracle: relation.
 ///
 /// Every function that answers a key typed `Private` answers one that
-/// holds its private part, which a PKCS#8 structure is written from and
+/// holds its private part, which a PKCS 8 structure is written from and
 /// read back to the same key; and every one that answers a key typed
 /// `Public` answers one that holds its public part. Inputs: one case
 /// of each constructor of the crate's keys.
@@ -239,7 +239,7 @@ fn private_key_material_is_answered_in_a_box_that_wipes_it() {
     let ed25519 = PKey::generate_ed25519().expect("an Ed25519 key");
     let raw: atomos_secret::Bytes = ed25519.raw_private_key().expect("its seed");
     assert_eq!(raw.expose_secret().len(), 32);
-    let pkcs8: atomos_secret::Bytes = ed25519.private_key_to_pkcs8().expect("its PKCS #8");
+    let pkcs8: atomos_secret::Bytes = ed25519.private_key_to_pkcs8().expect("its PKCS 8");
     assert_eq!(pkcs8.expose_secret().first(), Some(&0x30));
     let pem: atomos_secret::Bytes = ed25519.private_key_to_pem_pkcs8().expect("its PEM");
     assert!(

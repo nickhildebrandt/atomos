@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `hayro-font`: `hayro-font/src/generated/zapf_dings.rs`; the tables
+//! generated from ZapfDingbats' AFM file and the ITC Zapf Dingbats Glyph List
+//! are atomos's own.
+//!
 //! The standard font `ZapfDingbats`: its built-in encoding (ISO 32000-2
 //! Annex D.6), a code to its glyph name, and its glyph names (`a1` to
 //! `a191`) to the Unicode character each draws. The tables are

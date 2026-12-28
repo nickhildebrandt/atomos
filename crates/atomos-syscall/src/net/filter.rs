@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: rustix has no socket filter (roadmap M21.7).
 
+//! atomos's own.
+//!
+//! rustix has no socket filter (roadmap M21.7).
+//!
 //! A socket's filter, socket(7)'s `SO_ATTACH_FILTER`: a classic BPF
 //! program the kernel runs on every packet that arrives for the socket,
 //! before it is queued, and which keeps it or drops it.

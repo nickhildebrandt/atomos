@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From ureq-proto 0.7.2's `body` and `chunk` by Martin Algesten, under the
-// MIT licence, whose notice is in this crate's ATTRIBUTION.md: a content
-// read and written by its framing, chunk by chunk, is theirs; ranges in
-// place of copies, a chunk's line judged whole, its extensions read to
-// their grammar and bounded, and the trailers read and bounded are atomos's
-// own.
 
+//! Follows `ureq-proto`: `src/body.rs`, `src/chunk.rs`, `src/error.rs`; ranges
+//! in place of copies, a chunk's line judged whole, its extensions read to
+//! their grammar and bounded, and the trailers read and bounded are atomos's
+//! own.
+//!
 //! A message's content read and written by its framing (RFC 9112 sections
 //! 6 and 7): a length's bytes, chunks -- each chunk's size in hexadecimal
 //! digits, its extensions held to their grammar and bounded, its data and

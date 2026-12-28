@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A server's cookies (RFC 8915 section 6, its recommended format) and the
 //! master keys they are sealed under.
 //!

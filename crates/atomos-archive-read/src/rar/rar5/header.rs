@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From rar-reader 0.1.0, adopted and changed for atomos as decision 0339
-// records, which ported libarchive's archive_read_support_format_rar5.c (libarchive 3.8.11):
-// process_base_block, process_head_main, process_head_file and the file extra record parsers.
+// The notice of the upstream code this file follows, as its source
+// carries it:
 //
 // Copyright (c) 2018 Grzegorz Antoniak (http://antoniak.org)
 // Copyright (c) 2026 Josh Lambert
@@ -28,6 +27,10 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+//! Follows `rar-reader`: `src/rar5/header.rs`; `libarchive`:
+//! `libarchive/archive_read_support_format_rar5.c`; every field and record read
+//! inside its own declared size.
+//!
 //! RAR 5 block headers: the main header, file and service headers with
 //! their extra records, the end of the archive, and the blocks passed
 //! over -- each read whole, held to its CRC, and every field and record
@@ -701,7 +704,8 @@ fn records(area: &[u8], extras: &mut Extras, limits: &Limits) -> Result<(), Erro
 }
 
 /// A hash record's BLAKE2sp digest: the hash's type, then its 32 bytes,
-/// which must lie in the record (libarchive 3.8.12, #3894).
+/// which must lie in the record (libarchive 3.8.12, libarchive pull
+/// request 3894).
 fn hash(mut record: Fields<'_>) -> Result<[u8; 32], Error> {
     let kind = record.number()?;
     if kind != BLAKE2SP {
@@ -713,7 +717,7 @@ fn hash(mut record: Fields<'_>) -> Result<[u8; 32], Error> {
 /// A time record's times into `extras`: its flags, then the modification,
 /// creation and access times it has, UNIX seconds or FILETIMEs, then the
 /// UNIX seconds' nanoseconds -- each in the record (libarchive 3.8.12,
-/// #3894).
+/// libarchive pull request 3894).
 fn times(mut record: Fields<'_>, extras: &mut Extras) -> Result<(), Error> {
     let flags = record.number()?;
     let unix = flags & TIME_UNIX != 0;

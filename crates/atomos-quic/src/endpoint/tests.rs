@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's end-to-end tests (src/tests/mod.rs), under the
-// MIT licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Ported for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/tests/mod.rs`; the end-to-end tests of streams,
+//! datagrams, MTU and ACK frequency beside the endpoint, each renamed for what
+//! it verifies.
+//!
 //! quinn's end-to-end tests through two endpoints, by topic: streams,
 //! datagrams, the path MTU and acknowledgement frequency, each a module,
 //! driven through the harness of the crate's test module

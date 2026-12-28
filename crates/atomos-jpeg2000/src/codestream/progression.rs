@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `j2c::progression` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the lists held of the budget, the work spent on each
-// progression's space before it is walked and on each change's walk of
-// the components, and the packets named twice left to the precincts'
-// record instead of a set are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/j2c/progression.rs`; the lists
+//! held of the budget, the work spent on each progression's space before it is
+//! walked and on each change's walk of the components, and the packets named
+//! twice left to the precincts' record instead of a set are atomos's own.
+//!
 //! The progression orders of T.800 B.12: the order a tile's packets come
 //! in, by layer, resolution, component and position, and the changes of
 //! POC (A.6.6) that splice several orders.

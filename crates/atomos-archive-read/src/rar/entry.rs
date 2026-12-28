@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rar-reader 0.1.0 by Josh Lambert, under the 2-clause BSD licence
-// (its notice is in this crate's ATTRIBUTION.md). Adopted and changed for
-// atomos as decision 0339 records.
 
+//! Follows `rar-reader`: `src/entry.rs`; a BLAKE2sp digest handed on unchecked,
+//! as its type says.
+//!
 //! What an archive says of each of its files, directories and links, and
 //! where an entry's data lies for its decoder.
 

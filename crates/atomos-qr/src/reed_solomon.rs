@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rqrr 0.11.0's `correct_block` and the polynomial arithmetic under
-// it by WanzenBug, under the MIT licence, and quirc's `decode.c` by Daniel
-// Beer, under the ISC licence, whose notices are in this crate's
-// ATTRIBUTION.md: the algorithm is theirs, over atomos's own field.
 
+//! Follows `quirc`: `lib/decode.c`; `rqrr`: `src/decode.rs`; the field it
+//! counts in is atomos's own.
+//!
 //! Reed-Solomon error correction of one block of codewords (ISO/IEC
 //! 18004:2015 section 7.5.2): its syndromes -- the block read as a
 //! polynomial, evaluated at alpha^0 to alpha^(n - 1) for its n error

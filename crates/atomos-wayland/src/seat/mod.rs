@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
-// the Smithay contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; rewritten for atomos as decision 0112 records.
 
+//! Follows `smithay`: `src/wayland/seat/mod.rs`; rewritten for atomos.
+//!
 //! `wl_seat`, `wl_keyboard`, `wl_pointer` and its gestures: the person at
 //! the screen as clients are told of them -- a seat with a keyboard and a
 //! pointer, the surface each one's focus is on, and every key, motion,

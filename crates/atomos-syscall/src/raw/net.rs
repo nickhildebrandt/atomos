@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The calls follow rustix 1.1.6's libc backend (`backend/libc/net`) by Dan
-// Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/net/sockopt.rs`,
+//! `src/backend/libc/net/syscalls.rs`; `recvmmsg`, `sendmmsg`, the socket
+//! filters, `if_nameindex` and `getaddrinfo` are atomos's own.
+//!
 //! Sockets: made, bound, connected, listened on, accepted, sent and
 //! received on -- a message with its control messages among them -- their
 //! options; and the list of every network card. A card's index and flags

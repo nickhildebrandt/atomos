@@ -10,9 +10,8 @@
 //!
 //! - **a crates.io release** ([`Source::CratesIo`]): the releases after the
 //!   one followed that crates.io's index lists, each `.crate` held to its
-//!   checksum, and for a file followed from the repository beside the
-//!   crate (`../`, s3s's generator), that repository at the commit the
-//!   release was packaged from;
+//!   checksum, and the commits of its repository's default branch after the
+//!   one the newest release read was packaged from;
 //! - **a Git tag** ([`Source::Git`], a version that is no commit): the
 //!   repository's tags read as versions after the one followed;
 //! - **a Git commit** (a version of 40 hexadecimal digits): the commits
@@ -36,7 +35,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use atomos_conformance::origin::Mapped;
 use atomos_conformance::origin::declaration::{Kind, Source};
+use atomos_conformance::origin::items::declared;
 use atomos_intake::rule::{Cadence, Finding, Intake, Line, Release, due};
 use atomos_intake::version::{self, Depth, Version};
 use jiff::civil::Date;
@@ -51,6 +52,14 @@ const QUOTED: usize = 120;
 
 /// How many subjects of commits an item names.
 const SUBJECTS: usize = 5;
+
+/// How many changed lines of one file an item quotes.
+const DIFFERED: usize = 6;
+
+/// What separates the newest release of a crates.io upstream read from the
+/// commit of its repository an item of the commits after it is of, in the
+/// item's key: `0.11.0@1a2b3c4d5e6f`.
+const AFTER: char = '@';
 
 /// An upstream the watch reads, and the crates that follow it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +84,9 @@ pub struct Watched {
     /// Of generated code, the commands `ci/generated.tsv` names for the
     /// crates' files: what generates them anew.
     pub generators: Vec<String>,
+    /// What the adopting crates' records map of it: each file to the
+    /// crates' files that follow it, and the names they changed or kept.
+    pub mapped: Mapped,
 }
 
 impl Watched {
@@ -247,6 +259,15 @@ fn urgent_now(watched: &Watched, problems: &[String], today: Date) -> Found {
     }
 }
 
+/// Whether the upstream file `path` is of a language whose declarations
+/// the watch reads: Rust (`.rs`) and C (`.c`, `.h`).
+fn is_read_language(path: &str) -> bool {
+    matches!(
+        path.rsplit_once('.').map(|(_, extension)| extension),
+        Some("rs" | "c" | "h")
+    )
+}
+
 /// Whether the upstream file `path` is beneath `unit`: the file itself, or
 /// a directory ending in `/` above it.
 fn beneath(path: &str, unit: &str) -> bool {
@@ -276,11 +297,51 @@ fn unlike_followed(watched: &Watched, files: &Files) -> Vec<String> {
             watched.follows
         ));
     }
-    // A unit beside the crate is read only as far as its kept files are.
+    // Each name a record maps, held to the upstream file that declares it
+    // at the version followed, where the file is of a language read; one
+    // of such a language that cannot be read so is said, never passed.
+    let mut undeclared = Vec::new();
+    let mut unread = BTreeSet::new();
+    for (path, item, _) in &watched.mapped.names {
+        let Some(file) = files.get(path.as_str()) else {
+            continue;
+        };
+        let read = std::str::from_utf8(&file.bytes)
+            .ok()
+            .and_then(|text| declared(path, text));
+        match read {
+            Some(declared) if !declared.contains(item) => {
+                undeclared.push(format!("{item} of {path}"));
+            }
+            None if is_read_language(path) => {
+                unread.insert(path.as_str());
+            }
+            _ => {}
+        }
+    }
+    if !unread.is_empty() {
+        problems.push(format!(
+            "{} file(s) of {} the `## Names` of {}'s ATTRIBUTION.md name items of could not be \
+             read for what they declare ({}): read them by hand",
+            unread.len(),
+            watched.follows,
+            watched.directory,
+            unread.into_iter().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    if !undeclared.is_empty() {
+        problems.push(format!(
+            "the `## Names` of {}'s ATTRIBUTION.md name {} item(s) {} does not declare ({}): \
+             read the upstream file and name its item",
+            watched.directory,
+            undeclared.len(),
+            watched.follows,
+            undeclared.join(", ")
+        ));
+    }
     let absent: Vec<&str> = watched
         .units
         .iter()
-        .filter(|unit| !unit.starts_with("../"))
         .filter(|unit| !files.keys().any(|path| beneath(path, unit)))
         .map(String::as_str)
         .collect();
@@ -325,8 +386,7 @@ fn unlike_followed(watched: &Watched, files: &Files) -> Vec<String> {
 
 /// Where in its upstream's tree the crate `watched` follows may lie: the
 /// part of each unit and kept file before its `src/` -- the root for a
-/// crate at it, `hayro-syntax/` for one of a workspace. A file beside a
-/// crates.io release (`../`) is of no crate followed; the root of a
+/// crate at it, `hayro-syntax/` for one of a workspace. The root of a
 /// crates.io release is its crate's.
 fn crate_places(watched: &Watched) -> BTreeSet<String> {
     let released = matches!(watched.source, Source::CratesIo).then(String::new);
@@ -334,7 +394,6 @@ fn crate_places(watched: &Watched) -> BTreeSet<String> {
         .units
         .iter()
         .chain(watched.kept.keys())
-        .filter(|path| !path.starts_with("../"))
         .filter_map(|path| {
             if path.starts_with("src/") {
                 Some(String::new())
@@ -404,8 +463,85 @@ fn quoted(path: &str, line: &str) -> String {
     super::items::one_line(&format!("{path}: {cut}"))
 }
 
+/// The lines `after` changed of `before` -- each file's, absent where it
+/// was not there -- the removed marked `-` and the added `+`, as
+/// [`changed_lines`] counts them.
+fn marked_lines(before: Option<&File>, after: Option<&File>) -> Vec<String> {
+    let lines = |file: Option<&File>| -> Vec<String> {
+        file.map_or_default(|file| {
+            String::from_utf8_lossy(&file.bytes)
+                .lines()
+                .map(str::to_owned)
+                .collect()
+        })
+    };
+    let (before_lines, after_lines) = (lines(before), lines(after));
+    let (mut in_before, mut in_after) = (counted(&before_lines), counted(&after_lines));
+    let mut marked = Vec::new();
+    for line in &before_lines {
+        match in_after.get_mut(line.as_str()) {
+            Some(left) if *left > 0 => *left -= 1,
+            _ => marked.push(format!("-{}", line.trim())),
+        }
+    }
+    for line in &after_lines {
+        match in_before.get_mut(line.as_str()) {
+            Some(left) if *left > 0 => *left -= 1,
+            _ => marked.push(format!("+{}", line.trim())),
+        }
+    }
+    marked
+}
+
+/// What each file of `touched` maps to and how it changed, `base` the
+/// upstream's files the diff starts from (the version followed; for the
+/// commits after the newest release read, that release) and `release` the
+/// files it ends at: the crates' files that follow it and the names they
+/// changed, from the records' `## Files` and `## Names`, and upstream's diff
+/// from `base`, quoted -- what the item asks to be read, named where it
+/// lands.
+fn mapped_to(watched: &Watched, base: &Files, release: &Files, touched: &[String]) -> String {
+    let mut said = Vec::new();
+    for path in touched {
+        let mut part = path.clone();
+        if let Some(files) = watched.mapped.files.get(path) {
+            let _ = write!(part, " -> {}", files.join(", "));
+        }
+        let names: Vec<String> = watched
+            .mapped
+            .names
+            .iter()
+            .filter(|(of, _, _)| of == path)
+            .map(|(_, item, became)| match became {
+                Some((_, new)) => format!("{item} is {new}"),
+                None => format!("{item} kept"),
+            })
+            .collect();
+        if !names.is_empty() {
+            let _ = write!(part, " ({})", names.join(", "));
+        }
+        let diff = marked_lines(base.get(path), release.get(path));
+        let shown: Vec<String> = diff
+            .iter()
+            .take(DIFFERED)
+            .map(|line| line.chars().take(QUOTED).collect())
+            .collect();
+        if !shown.is_empty() {
+            let more = if diff.len() > DIFFERED { " | ..." } else { "" };
+            let _ = write!(part, ": {}{more}", shown.join(" | "));
+        }
+        said.push(part);
+    }
+    super::items::one_line(&said.join("; "))
+}
+
 /// The work a release `version` of `watched` that changes `touched` asks.
-fn work(watched: &Watched, version: &str, touched: &[String], evidence: Option<&str>) -> String {
+fn work(
+    watched: &Watched,
+    version: &str,
+    (touched, map): (&[String], &str),
+    evidence: Option<&str>,
+) -> String {
     let mut what = if touched.is_empty() {
         format!(
             "{} {version} changes no file {} follows: follow it (the crate's manifest and \
@@ -424,6 +560,9 @@ fn work(watched: &Watched, version: &str, touched: &[String], evidence: Option<&
             watched.name
         )
     };
+    if !map.is_empty() {
+        let _ = write!(what, "; upstream's diff, and what follows it: {map}");
+    }
     if let Some(evidence) = evidence {
         let _ = write!(what, "; it speaks of security ({evidence})");
     }
@@ -435,7 +574,7 @@ fn work(watched: &Watched, version: &str, touched: &[String], evidence: Option<&
 fn release_item(
     watched: &Watched,
     (version, published): (&str, Date),
-    (touched, evidence): (&[String], Option<String>),
+    (touched, map, evidence): (&[String], &str, Option<String>),
     today: Date,
 ) -> Option<Found> {
     let pinned = release_of(&watched.follows)?;
@@ -449,7 +588,7 @@ fn release_item(
             Urgency::Routine
         },
         due,
-        what: work(watched, version, touched, evidence.as_deref()),
+        what: work(watched, version, (touched, map), evidence.as_deref()),
     })
 }
 
@@ -504,8 +643,9 @@ fn crate_releases(
         ));
     };
     let entries = entries.unwrap_or_default();
-    let base =
-        release_files(watched, upstreams, follows, &entry.checksum).map_err(stopped(Vec::new()))?;
+    let base = upstreams
+        .release(&watched.name, follows, &entry.checksum)
+        .map_err(stopped(Vec::new()))?;
     problems.extend(unlike_followed(watched, &base));
     let mut found = Vec::new();
     if !problems.is_empty() {
@@ -514,7 +654,7 @@ fn crate_releases(
     let Some(pinned) = release_of(follows) else {
         return Err((found, unversioned(watched)));
     };
-    let mut before = base;
+    let (mut before, mut newest) = (base.clone(), follows.to_owned());
     for (_, entry) in newer_entries(&entries, &pinned) {
         let Some(published) = entry.published else {
             let unread = Unread::new(
@@ -526,15 +666,16 @@ fn crate_releases(
             );
             return Err((found, unread));
         };
-        let release = match release_files(watched, upstreams, &entry.version, &entry.checksum) {
+        let release = match upstreams.release(&watched.name, &entry.version, &entry.checksum) {
             Ok(release) => release,
             Err(unread) => return Err((found, unread)),
         };
         let (touched, evidence) = assess(watched, &before, &release);
+        let map = mapped_to(watched, &base, &release, &touched);
         let mut item = release_item(
             watched,
             (&entry.version, published),
-            (&touched, evidence),
+            (&touched, &map, evidence),
             today,
         );
         if let (Some(item), Some(moved)) = (item.as_mut(), moved_repository(&before, &release)) {
@@ -542,8 +683,151 @@ fn crate_releases(
         }
         found.extend(item);
         before = release;
+        newest.clone_from(&entry.version);
     }
+    // Read after the releases, from the newest of them, so that what a
+    // release carries is said by its own item alone, and a branch that
+    // cannot be read is said as an item of its own and leaves the releases
+    // read.
+    found.extend(
+        match branch(watched, upstreams, (&newest, &before), today) {
+            Ok(item) => item,
+            Err(unread) => Some(branch_unread(watched, &newest, &unread, today)),
+        },
+    );
     Ok(found)
+}
+
+/// The item of a branch [`branch`] could not read: said, never passed over,
+/// keyed as the branch's items are, and withdrawn by the first run that
+/// reads the branch again; `newest` the release it was to be read after.
+fn branch_unread(watched: &Watched, newest: &str, unread: &Unread, today: Date) -> Found {
+    Found {
+        key: watched.key(&format!("{newest}{AFTER}unread")),
+        urgency: Urgency::Routine,
+        due: today,
+        what: format!(
+            "the commits after the one {} {} was packaged from could not be read ({}): read its \
+             repository's default branch for fixes no release carries yet, by hand until it reads",
+            watched.name,
+            newest,
+            atomos_error::said(unread)
+        ),
+    }
+}
+
+/// The commits of the repository the newest crates.io release read was
+/// packaged from, after its commit, that change a file the crate follows:
+/// fixes no release carries yet, which a reading of releases alone would
+/// not see. One item of them, keyed `<release>@<newest commit>`, timed by
+/// the first of them, reached once the crate follows a newer release. A
+/// release that names no commit or no `https://` repository is read by its
+/// releases alone; `release` is its version and its files.
+fn branch(
+    watched: &Watched,
+    upstreams: &dyn Upstreams,
+    (release, base): (&str, &Files),
+    today: Date,
+) -> Result<Option<Found>, Unread> {
+    let (Some((commit, place)), Some(repository)) = (packaged_from(base), repository_of(base))
+    else {
+        return Ok(None);
+    };
+    if !repository.starts_with("https://") {
+        return Ok(None);
+    }
+    let repository = normalised(&repository);
+    let listed = upstreams.commits(repository, &commit)?;
+    let followed = watched.followed_units();
+    let prefix = match place.trim_end_matches('/') {
+        "" => String::new(),
+        place => format!("{place}/"),
+    };
+    let within = |path: &str| path.strip_prefix(prefix.as_str()).map(str::to_owned);
+    let relevant: Vec<&super::feeds::Commit> = listed
+        .iter()
+        .filter(|listed| {
+            listed
+                .paths
+                .iter()
+                .filter_map(|path| within(path))
+                .any(|path| watched.follows_file(&path, &followed))
+        })
+        .collect();
+    let (Some(newest), Some(oldest)) = (relevant.first(), relevant.last()) else {
+        return Ok(None);
+    };
+    let units: Vec<String> = followed
+        .iter()
+        .chain(watched.kept.keys())
+        .map(|unit| format!("{prefix}{unit}"))
+        .collect();
+    let head: Files = upstreams
+        .tree(repository, &newest.id, &units)?
+        .into_iter()
+        .filter_map(|(path, file)| Some((within(&path)?, file)))
+        .collect();
+    // What the release holds of the units read at the newest commit, and
+    // nothing beside: a file of the `.crate` outside them is no change.
+    let released: Files = base
+        .iter()
+        .filter(|(path, _)| watched.follows_file(path, &followed))
+        .map(|(path, file)| (path.clone(), file.clone()))
+        .collect();
+    let (touched, evidence) = assess(watched, &released, &head);
+    let evidence = evidence.or_else(|| {
+        relevant
+            .iter()
+            .find(|listed| speaks_of_security(&listed.subject))
+            .map(|listed| quoted(&listed.id[..12], &listed.subject))
+    });
+    let due = release_of("0")
+        .zip(release_of("1"))
+        .and_then(|(pinned, next)| {
+            due_of(&pinned, &next, oldest.published, evidence.is_some(), today)
+        });
+    let subjects: Vec<String> = relevant
+        .iter()
+        .take(SUBJECTS)
+        .map(|listed| format!("{} {}", &listed.id[..12], listed.subject))
+        .collect();
+    let mut what = format!(
+        "{} commit(s) of {repository} after {} {} was packaged from ({}), in no release yet, change \
+         a file {} follows ({}{}), the newest {} of {}; {} file(s) changed ({}): read them, take \
+         over what matters, and follow the release that carries them",
+        relevant.len(),
+        watched.name,
+        release,
+        &commit[..12],
+        watched.directory,
+        subjects.join("; "),
+        if relevant.len() > SUBJECTS {
+            "; ..."
+        } else {
+            ""
+        },
+        &newest.id[..12],
+        newest.published,
+        touched.len(),
+        touched.join(", "),
+    );
+    let map = mapped_to(watched, &released, &head, &touched);
+    if !map.is_empty() {
+        let _ = write!(what, "; upstream's diff, and what follows it: {map}");
+    }
+    if let Some(evidence) = &evidence {
+        let _ = write!(what, "; it speaks of security ({evidence})");
+    }
+    Ok(due.map(|due| Found {
+        key: watched.key(&format!("{release}{AFTER}{}", &newest.id[..12])),
+        urgency: if evidence.is_some() {
+            Urgency::Urgent
+        } else {
+            Urgency::Routine
+        },
+        due,
+        what,
+    }))
 }
 
 /// Where a release's manifest says its repository is, against the one
@@ -591,70 +875,6 @@ fn packaged_from(files: &Files) -> Option<(String, String)> {
     }
     let info: Info = atomos_json::from_slice(&files.get(".cargo_vcs_info.json")?.bytes).ok()?;
     is_commit(&info.git.sha1).then_some((info.git.sha1, info.path_in_vcs))
-}
-
-/// `path`, a file of the repository beside a crate (`../` first), from the
-/// repository's root, the crate at `place` in it: none where it leaves
-/// the repository.
-fn resolved(place: &str, path: &str) -> Option<String> {
-    let mut parts: Vec<&str> = place.split('/').filter(|part| !part.is_empty()).collect();
-    for part in path.split('/') {
-        match part {
-            ".." => {
-                parts.pop()?;
-            }
-            "." | "" => {}
-            part => parts.push(part),
-        }
-    }
-    Some(parts.join("/"))
-}
-
-/// A crates.io release's files: its `.crate`'s, and each kept file beside
-/// the crate (`../`), read from its repository at the commit the release
-/// was packaged from -- absent where the repository no longer holds it.
-fn release_files(
-    watched: &Watched,
-    upstreams: &dyn Upstreams,
-    version: &str,
-    checksum: &str,
-) -> Result<Files, Unread> {
-    let mut files = upstreams.release(&watched.name, version, checksum)?;
-    let beside: Vec<&String> = watched
-        .kept
-        .keys()
-        .filter(|path| path.starts_with("../"))
-        .collect();
-    if beside.is_empty() {
-        return Ok(files);
-    }
-    let what = format!("{} {version}", watched.name);
-    let (commit, place) = packaged_from(&files)
-        .ok_or_else(|| Unread::new(&what, "the .crate names no commit it was packaged from"))?;
-    let repository = repository_of(&files)
-        .ok_or_else(|| Unread::new(&what, "the .crate names no repository it was packaged from"))?;
-    // What a published manifest names is fetched only from the web, as
-    // every repository a manifest declares is.
-    if !repository.starts_with("https://") {
-        return Err(Unread::new(
-            &what,
-            format!("the .crate names the repository {repository:?}, no https:// one"),
-        ));
-    }
-    let mut wanted = Vec::new();
-    for path in &beside {
-        let within = resolved(&place, path)
-            .ok_or_else(|| Unread::new(&what, format!("{path} leaves the repository")))?;
-        wanted.push(((*path).clone(), within));
-    }
-    let units: Vec<String> = wanted.iter().map(|(_, within)| within.clone()).collect();
-    let tree = upstreams.tree(&repository, &commit, &units)?;
-    for (path, within) in wanted {
-        if let Some(file) = tree.get(&within) {
-            files.insert(path, file.clone());
-        }
-    }
-    Ok(files)
 }
 
 /// The paths a Git upstream is read at: its units, the files it keeps, and
@@ -737,17 +957,18 @@ fn tags(
         .filter(|(version, _)| *version > pinned && !tag_in_development(version))
         .collect();
     newer.sort_by(|one, other| one.0.cmp(&other.0));
-    let mut before = base;
+    let mut before = base.clone();
     for (_, tag) in newer {
         let release = match upstreams.tree(url, &tag.name, &units) {
             Ok(release) => release,
             Err(unread) => return Err((found, unread)),
         };
         let (touched, evidence) = assess(watched, &before, &release);
+        let map = mapped_to(watched, &base, &release, &touched);
         found.extend(release_item(
             watched,
             (&tag.name, tag.published),
-            (&touched, evidence),
+            (&touched, &map, evidence),
             today,
         ));
         before = release;
@@ -882,6 +1103,10 @@ fn commits(
         touched.join(", "),
         newest.id
     );
+    let map = mapped_to(watched, &base, &head, &touched);
+    if !map.is_empty() {
+        let _ = write!(what, "; upstream's diff, and what follows it: {map}");
+    }
     if let Some(evidence) = &evidence {
         let _ = write!(what, "; it speaks of security ({evidence})");
     }
@@ -901,14 +1126,20 @@ fn commits(
 /// Whether the crate that follows `watched` has reached `release`, an open
 /// item's, now: a release or tag no newer than the one followed, or, of a
 /// commit followed, another commit than the item's, the step it was of
-/// taken. Of a moved repository, whether the manifest declares it there
-/// now.
+/// taken; of the commits after a release, a newer release followed than
+/// it. Of a moved repository, whether the manifest declares it there now.
 #[must_use]
 pub fn reached(watched: &Watched, release: &str) -> bool {
     if let Source::Git(url) = &watched.source
         && release.contains("://")
     {
         return normalised(url) == normalised(release);
+    }
+    // Commits after a release: reached once the crate follows a newer one.
+    if let Some((after, _)) = release.split_once(AFTER) {
+        return release_of(after)
+            .zip(release_of(&watched.follows))
+            .is_some_and(|(after, follows)| after < follows);
     }
     if is_commit(&watched.follows) || is_commit(release) {
         return release != watched.follows;
@@ -1050,12 +1281,13 @@ mod tests {
 
     use std::collections::BTreeMap;
 
+    use atomos_conformance::origin::Mapped;
     use atomos_conformance::origin::declaration::{Kind, Source};
     use atomos_intake::rule::Finding as _;
     use jiff::civil::{Date, date};
 
     use super::{
-        Evidence, Watched, changed_lines, due_of, is_changelog, reached, release_of, resolved,
+        Evidence, Watched, changed_lines, due_of, is_changelog, marked_lines, reached, release_of,
         speaks_of_security, survey,
     };
     use crate::watch::feeds::{Commit, Entry, Tag};
@@ -1202,6 +1434,7 @@ mod tests {
                 .collect(),
             units: units.iter().map(|unit| (*unit).to_owned()).collect(),
             generators: Vec::new(),
+            mapped: Mapped::default(),
         }
     }
 
@@ -1329,7 +1562,9 @@ mod tests {
             surveyed.found[0].what,
             "lib 1.1.0 changes 1 file(s) crates/atomos-lib follows (src/a.rs): read them for what \
              crates/atomos-lib has to take over, then follow 1.1.0 (the crate's manifest and \
-             ci/adopted/lib.sha256); it speaks of security (src/a.rs: // Soundness: a's length checked.)"
+             ci/adopted/lib.sha256); upstream's diff, and what follows it: src/a.rs: +// \
+             Soundness: a's length checked.; it speaks of security (src/a.rs: // Soundness: a's \
+             length checked.)"
         );
         assert_eq!(
             surveyed.found[1].what,
@@ -1518,101 +1753,17 @@ mod tests {
         );
     }
 
-    /// A release of `gen` packaged from the commit of `digit`s.
-    fn packaged(digit: char) -> Files {
-        let vcs = format!(
-            "{{\"git\":{{\"sha1\":\"{}\"}},\"path_in_vcs\":\"crates/gen\"}}",
-            digit.to_string().repeat(40)
-        );
-        files(&[
-            ("src/s.rs", "fn s() {}\n"),
-            (
-                "Cargo.toml",
-                "[package]\nname = \"gen\"\nrepository = \"https://git.example/up/gen\"\n",
-            ),
-            (".cargo_vcs_info.json", &vcs),
-        ])
-    }
-
-    /// `gen`, followed at 5.0.0 for a file of its repository beside the
-    /// crate besides one of its own: 5.1.0 plants a change in that file
-    /// alone, 5.2.0's repository no longer holds it.
-    fn beside() -> (Registry, Watched) {
-        let mut registry = Registry::default();
-        let entries = served(
-            &mut registry,
-            "gen",
-            &[
-                ("5.0.0", packaged('0'), 50, false),
-                ("5.1.0", packaged('1'), 40, false),
-                ("5.2.0", packaged('2'), 30, false),
-            ],
-        );
-        for (commit, text) in [
-            ('0', Some("fn ops() {}\n")),
-            ('1', Some("fn ops() { routes() }\n")),
-            ('2', None),
-        ] {
-            let tree = text.map_or_else(Files::new, |text| files(&[("codegen/src/ops.rs", text)]));
-            registry.trees.insert(
-                (
-                    "https://git.example/up/gen".to_owned(),
-                    commit.to_string().repeat(40),
-                ),
-                tree,
-            );
-        }
-        let watched = adopting(
-            "gen",
-            "5.0.0",
-            &entries[0].checksum,
-            &[
-                ("src/s.rs", "fn s() {}\n"),
-                ("../../codegen/src/ops.rs", "fn ops() {}\n"),
-            ],
-            &["src/s.rs", "../../codegen/src/"],
-        );
-        (registry, watched)
-    }
-
-    /// Verifies: REQ-DEP-269.
-    /// Technique: scenario -- a file followed from the repository beside
-    /// the crate (s3s's generator, decision 0348), read at the commit each
-    /// release was packaged from: a change planted in it alone is a work
-    /// item that names it; a release whose repository no longer holds it,
-    /// a change.
-    #[test]
-    fn a_file_beside_the_crate_is_read_from_its_repository_at_the_packaged_commit() {
-        let (registry, watched) = beside();
-        let surveyed = survey(&watched, &registry, TODAY);
-        assert_eq!(surveyed.unread, None);
-        assert_eq!(surveyed.found.len(), 2);
-        assert!(surveyed.found[0].what.starts_with(
-            "gen 5.1.0 changes 1 file(s) crates/atomos-gen follows (../../codegen/src/ops.rs)"
-        ));
-        assert!(
-            surveyed.found[1]
-                .what
-                .starts_with("gen 5.2.0 changes 1 file(s)")
-        );
-    }
-
     /// Verifies: REQ-DEP-269, REQ-DEP-270, REQ-DEP-274.
     /// Technique: partition -- the edges of a reading: the watch's own
     /// finding named as such; a release no newer than the one followed,
-    /// passed over by the rule; a path beside the crate through `.` and an
-    /// empty step; a crates.io release followed that reads as no version,
-    /// and a newer release whose files cannot be had, each the source
-    /// unread; a tag followed whose files are not as kept, urgent.
+    /// passed over by the rule; a crates.io release followed that reads as
+    /// no version, and a newer release whose files cannot be had, each the
+    /// source unread; a tag followed whose files are not as kept, urgent.
     #[test]
     fn the_edges_of_a_reading_are_said() {
         assert_eq!(Evidence.id(), "a changed line that speaks of security");
         let one = release_of("1.0.0").expect("a version");
         assert_eq!(due_of(&one, &one, TODAY, false, TODAY), None);
-        assert_eq!(
-            resolved("crates/gen", ".././/codegen/./a.rs"),
-            Some("crates/codegen/a.rs".to_owned())
-        );
         let mut registry = Registry::default();
         let entries = served(
             &mut registry,
@@ -1656,54 +1807,6 @@ mod tests {
             key_of(&survey(&unlike, &registry, TODAY).found),
             [("v1.0".to_owned(), Urgency::Urgent, TODAY)]
         );
-    }
-
-    /// Verifies: REQ-DEP-274.
-    /// Technique: partition -- a file beside the crate that cannot be
-    /// found: a release that names no commit, one that names no repository,
-    /// one that names a repository not on the web, a path that leaves the
-    /// repository; each unread.
-    #[test]
-    fn a_file_beside_the_crate_that_cannot_be_found_leaves_the_source_unread() {
-        let (mut registry, watched) = beside();
-        let why = |registry: &Registry, watched: &Watched| {
-            survey(watched, registry, TODAY).unread.expect("unread").why
-        };
-        let unpackaged = files(&[("src/s.rs", "fn s() {}\n")]);
-        let entries = served(&mut registry, "gen", &[("5.0.0", unpackaged, 50, false)]);
-        let watched = Watched {
-            checksum: Some(entries[0].checksum.clone()),
-            ..watched
-        };
-        assert!(why(&registry, &watched).contains("names no commit"));
-        let unrepository = files(&[(
-            ".cargo_vcs_info.json",
-            "{\"git\":{\"sha1\":\"0000000000000000000000000000000000000000\"}}",
-        )]);
-        let entries = served(&mut registry, "gen", &[("5.0.0", unrepository, 50, false)]);
-        let watched = Watched {
-            checksum: Some(entries[0].checksum.clone()),
-            ..watched
-        };
-        assert!(why(&registry, &watched).contains("names no repository"));
-        let mut local = packaged('0');
-        local.insert(
-            "Cargo.toml".to_owned(),
-            file("[package]\nname = \"gen\"\nrepository = \"file:///srv/gen\"\n"),
-        );
-        let entries = served(&mut registry, "gen", &[("5.0.0", local, 50, false)]);
-        let watched = Watched {
-            checksum: Some(entries[0].checksum.clone()),
-            ..watched
-        };
-        assert!(why(&registry, &watched).contains("no https:// one"));
-        let entries = served(&mut registry, "gen", &[("5.0.0", packaged('0'), 50, false)]);
-        let leaving = Watched {
-            kept: [("../../../../x/src/a.rs".to_owned(), digest(b"a"))].into(),
-            checksum: Some(entries[0].checksum.clone()),
-            ..watched
-        };
-        assert!(why(&registry, &leaving).contains("leaves the repository"));
     }
 
     /// Verifies: REQ-DEP-272.
@@ -1771,6 +1874,7 @@ mod tests {
                 .collect(),
             units: units.iter().map(|unit| (*unit).to_owned()).collect(),
             generators: Vec::new(),
+            mapped: Mapped::default(),
         }
     }
 
@@ -1979,7 +2083,8 @@ mod tests {
                 "2 commit(s) of hayro-syntax after ffffffffffff change a file crates/atomos-g follows or \
                  name it (222222222222 hayro-syntax: Remove a type parameter; 111111111111 Read the \
                  cross-reference table), the newest 222222222222 of {}; 2 file(s) changed (src/a.rs, \
-                 src/b/new.rs): read them, take over what matters, and follow {}",
+                 src/b/new.rs): read them, take over what matters, and follow {}; upstream's diff, \
+                 and what follows it: src/a.rs: -a | +a2; src/b/new.rs: +n",
                 day(9),
                 "2".repeat(40)
             )
@@ -2019,6 +2124,44 @@ mod tests {
         );
         assert!(!reached(&watched, &follows));
         assert!(reached(&watched, &"e".repeat(40)));
+    }
+
+    /// Verifies: REQ-DEP-269. Technique: scenario -- a step of commits
+    /// whose newest tree holds the files followed as the commit followed
+    /// does. Oracle: specification (an item names the step and quotes no
+    /// diff, for there is none).
+    #[test]
+    fn a_step_that_changes_no_file_followed_quotes_no_diff() {
+        let follows = "f".repeat(40);
+        let mut registry = Registry::default();
+        let mut watched = git(
+            Kind::Adopted,
+            &follows,
+            &[("src/a.rs", "a\n"), ("src/b/old.rs", "o\n")],
+            &["src/a.rs", "src/b/"],
+        );
+        watched.name = "hayro-syntax".to_owned();
+        registry.commits.insert(
+            format!("{URL} {follows}"),
+            vec![commit('2', 9, "hayro-syntax: Remove a type parameter", &[])],
+        );
+        for revision in [follows.clone(), "2".repeat(40)] {
+            registry.trees.insert(
+                (URL.to_owned(), revision),
+                files(&[("src/a.rs", "a\n"), ("src/b/old.rs", "o\n")]),
+            );
+        }
+        assert_eq!(
+            survey(&watched, &registry, TODAY).found[0].what,
+            format!(
+                "1 commit(s) of hayro-syntax after ffffffffffff change a file crates/atomos-g \
+                 follows or name it (222222222222 hayro-syntax: Remove a type parameter), the \
+                 newest 222222222222 of {}; 0 file(s) changed (): read them, take over what \
+                 matters, and follow {}",
+                day(9),
+                "2".repeat(40)
+            )
+        );
     }
 
     /// Verifies: REQ-DEP-270, REQ-DEP-274.
@@ -2218,5 +2361,471 @@ mod tests {
         for path in ["docs/CHANGES.md", "README.md", "CHANGELOGS"] {
             assert!(!is_changelog(path), "{path}");
         }
+    }
+
+    /// The files of a `.crate` packaged from `commit` of `URL`, at the
+    /// repository's root, holding `pairs`.
+    fn packaged_at(commit: &str, pairs: &[(&str, &str)]) -> Files {
+        packaged_in(commit, (URL, ""), pairs)
+    }
+
+    /// The files of a `.crate` packaged from `commit` of `repository`, the
+    /// crate at `place` in it (empty at its root), holding `pairs`.
+    fn packaged_in(
+        commit: &str,
+        (repository, place): (&str, &str),
+        pairs: &[(&str, &str)],
+    ) -> Files {
+        let mut packaged = files(pairs);
+        packaged.extend(files(&[
+            (
+                ".cargo_vcs_info.json",
+                &format!("{{\"git\": {{\"sha1\": \"{commit}\"}}, \"path_in_vcs\": \"{place}\"}}"),
+            ),
+            (
+                "Cargo.toml",
+                &format!("[package]\nname = \"lib\"\nrepository = \"{repository}\"\n"),
+            ),
+        ]));
+        packaged
+    }
+
+    /// What a survey of `lib` 1.0.0 finds, `release` its `.crate`, packaged
+    /// from the commit `99..9` of `repository`, whose branch after it holds
+    /// `commits`, newest first, the newest holding `head`; the crate
+    /// follows `src/a.rs` and `src/b.rs` as [`lib_mapped`] maps them.
+    fn found_on_branch(
+        release: Files,
+        repository: &str,
+        commits: Vec<Commit>,
+        head: Files,
+    ) -> Vec<Found> {
+        let mut registry = Registry::default();
+        let entries = served(&mut registry, "lib", &[("1.0.0", release, 90, false)]);
+        registry
+            .trees
+            .insert((repository.to_owned(), commits[0].id.clone()), head);
+        registry
+            .commits
+            .insert(format!("{repository} {}", "9".repeat(40)), commits);
+        let mut watched = adopting(
+            "lib",
+            "1.0.0",
+            &entries[0].checksum,
+            &[("src/a.rs", "fn a() {}\n"), ("src/b.rs", "fn b() {}\n")],
+            &["src/a.rs", "src/b.rs"],
+        );
+        watched.mapped = lib_mapped();
+        let surveyed = survey(&watched, &registry, TODAY);
+        assert_eq!(surveyed.unread, None);
+        surveyed.found
+    }
+
+    /// What the record of `crates/atomos-lib` maps of `lib`: `src/a.rs` to
+    /// its `src/a.rs`, `a` renamed `read_a`, and `b` kept.
+    fn lib_mapped() -> Mapped {
+        let mut mapped = Mapped::default();
+        mapped.add(
+            "crates/atomos-lib",
+            "## Names\n\n- `lib:src/a.rs` `a` -> `src/a.rs` `read_a`\n- `lib:src/b.rs` `b` -- kept: a C interface\n\n## Files\n\n- `lib:src/a.rs` -> `src/a.rs` -- unchanged but for names\n- `lib:src/b.rs` -> `src/b.rs` -- unchanged but for format\n",
+            "lib",
+        );
+        mapped
+    }
+
+    /// Verifies: REQ-DEP-269 (the watch's work item names where a change
+    /// lands, CONTRIBUTING §5d rule 47). Technique: scenario -- a fixture
+    /// release that changes a followed file: the item quotes upstream's
+    /// diff from the version followed and names the crate's file and the
+    /// name it renamed. Oracle: specification (the records' `## Files` and
+    /// `## Names`).
+    #[test]
+    fn a_release_s_item_quotes_its_diff_and_names_where_it_lands() {
+        let mut registry = Registry::default();
+        let entries = served(
+            &mut registry,
+            "lib",
+            &[
+                (
+                    "1.0.0",
+                    files(&[("src/a.rs", "fn a() {}\n"), ("src/b.rs", "fn b() {}\n")]),
+                    90,
+                    false,
+                ),
+                (
+                    "1.1.0",
+                    files(&[
+                        ("src/a.rs", "fn a(x: u8) {}\n"),
+                        ("src/b.rs", "fn b() {}\n"),
+                    ]),
+                    30,
+                    false,
+                ),
+            ],
+        );
+        let mut watched = adopting(
+            "lib",
+            "1.0.0",
+            &entries[0].checksum,
+            &[("src/a.rs", "fn a() {}\n"), ("src/b.rs", "fn b() {}\n")],
+            &["src/a.rs", "src/b.rs"],
+        );
+        watched.mapped = lib_mapped();
+        let surveyed = survey(&watched, &registry, TODAY);
+        assert_eq!(surveyed.unread, None);
+        assert_eq!(
+            surveyed
+                .found
+                .iter()
+                .map(|found| found.what.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "lib 1.1.0 changes 1 file(s) crates/atomos-lib follows (src/a.rs): read them for what \
+              crates/atomos-lib has to take over, then follow 1.1.0 (the crate's manifest and \
+              ci/adopted/lib.sha256); upstream's diff, and what follows it: src/a.rs -> \
+              crates/atomos-lib/src/a.rs (a is read_a): -fn a() {} | +fn a(x: u8) {}"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-DEP-272 (the names a record maps, held at the version
+    /// followed). Technique: partition -- a name the upstream file declares,
+    /// one it does not, one of a file of no language read, one of a Rust
+    /// file that does not parse. Oracle: specification (the items the file
+    /// declares; a file that cannot be read so said).
+    #[test]
+    fn a_name_the_upstream_file_does_not_declare_is_urgent() {
+        let mut registry = Registry::default();
+        let release = files(&[
+            ("src/a.rs", "fn other() {}\n"),
+            ("src/b.rs", "fn b() {}\n"),
+            ("build.rs", "fn (\n"),
+        ]);
+        let entries = served(&mut registry, "lib", &[("1.0.0", release, 90, false)]);
+        let mut watched = adopting(
+            "lib",
+            "1.0.0",
+            &entries[0].checksum,
+            &[("src/a.rs", "fn other() {}\n"), ("src/b.rs", "fn b() {}\n")],
+            &["src/a.rs", "src/b.rs"],
+        );
+        watched.mapped = lib_mapped();
+        watched
+            .mapped
+            .names
+            .push(("src/c.dat".to_owned(), "anything".to_owned(), None));
+        watched
+            .mapped
+            .names
+            .push(("build.rs".to_owned(), "main".to_owned(), None));
+        let surveyed = survey(&watched, &registry, TODAY);
+        assert_eq!(
+            key_of(&surveyed.found),
+            [("1.0.0".to_owned(), Urgency::Urgent, TODAY)]
+        );
+        let what = &surveyed.found[0].what;
+        assert!(
+            what.contains(
+                "the `## Names` of crates/atomos-lib's ATTRIBUTION.md name 1 item(s) 1.0.0 does \
+                 not declare (a of src/a.rs)"
+            ),
+            "{what}"
+        );
+        assert!(
+            what.contains(
+                "1 file(s) of 1.0.0 the `## Names` of crates/atomos-lib's ATTRIBUTION.md name \
+                 items of could not be read for what they declare (build.rs)"
+            ),
+            "{what}"
+        );
+        assert!(!what.contains("src/c.dat"), "{what}");
+    }
+
+    /// Verifies: REQ-DEP-269 (a crates.io upstream read on its default
+    /// branch too). Technique: scenario -- rqrr's case: a release packaged
+    /// from a commit, and commits after it on the repository's default
+    /// branch, one changing a followed file, one not; the item keyed by the
+    /// release and the newest commit, reached once the crate follows
+    /// another release; a branch that cannot be read said, the releases
+    /// read. Oracle: specification.
+    #[test]
+    fn a_crates_io_upstream_is_read_on_its_branch_after_the_release() {
+        let packed = "9".repeat(40);
+        let mut registry = Registry::default();
+        let release = packaged_at(
+            &packed,
+            &[("src/a.rs", "fn a() {}\n"), ("src/b.rs", "fn b() {}\n")],
+        );
+        let entries = served(&mut registry, "lib", &[("1.0.0", release, 90, false)]);
+        registry.commits.insert(
+            format!("{URL} {packed}"),
+            vec![
+                commit('2', 3, "Update the documentation", &["README.md"]),
+                commit('1', 10, "Align version 21's grid", &["src/a.rs"]),
+            ],
+        );
+        registry.trees.insert(
+            (URL.to_owned(), "1".repeat(40)),
+            files(&[
+                ("src/a.rs", "fn a() { align(); }\n"),
+                ("src/b.rs", "fn b() {}\n"),
+            ]),
+        );
+        let mut watched = adopting(
+            "lib",
+            "1.0.0",
+            &entries[0].checksum,
+            &[("src/a.rs", "fn a() {}\n"), ("src/b.rs", "fn b() {}\n")],
+            &["src/a.rs", "src/b.rs"],
+        );
+        watched.mapped = lib_mapped();
+        let surveyed = survey(&watched, &registry, TODAY);
+        assert_eq!(surveyed.unread, None);
+        assert_eq!(
+            key_of(&surveyed.found),
+            [("1.0.0@111111111111".to_owned(), Urgency::Routine, day(3))]
+        );
+        assert_eq!(
+            surveyed.found[0].what,
+            format!(
+                "1 commit(s) of {URL} after lib 1.0.0 was packaged from (999999999999), in no \
+                 release yet, change a file crates/atomos-lib follows (111111111111 Align version \
+                 21's grid), the newest 111111111111 of {}; 1 file(s) changed (src/a.rs): read \
+                 them, take over what matters, and follow the release that carries them; \
+                 upstream's diff, and what follows it: src/a.rs -> crates/atomos-lib/src/a.rs (a \
+                 is read_a): -fn a() {{}} | +fn a() {{ align(); }}",
+                day(10)
+            )
+        );
+        assert!(!reached(&watched, "1.0.0@111111111111"));
+        watched.follows = "1.1.0".to_owned();
+        assert!(reached(&watched, "1.0.0@111111111111"));
+        // A branch that cannot be read is said as an item of its own, and
+        // leaves the releases read.
+        registry.commits.clear();
+        watched.follows = "1.0.0".to_owned();
+        let surveyed = survey(&watched, &registry, TODAY);
+        assert_eq!(surveyed.unread, None);
+        assert_eq!(
+            key_of(&surveyed.found),
+            [("1.0.0@unread".to_owned(), Urgency::Routine, TODAY)]
+        );
+        assert!(
+            surveyed.found[0].what.starts_with(
+                "the commits after the one lib 1.0.0 was packaged from could not be read ("
+            ),
+            "{}",
+            surveyed.found[0].what
+        );
+        // A release that names no repository is read by its releases alone.
+        let mut bare = Registry::default();
+        let entries = served(
+            &mut bare,
+            "lib",
+            &[(
+                "1.0.0",
+                files(&[("src/a.rs", "fn a() {}\n"), ("src/b.rs", "fn b() {}\n")]),
+                90,
+                false,
+            )],
+        );
+        watched.checksum = Some(entries[0].checksum.clone());
+        assert_eq!(survey(&watched, &bare, TODAY).found, Vec::new());
+    }
+
+    /// Verifies: REQ-DEP-269 (a crates.io upstream read on its default
+    /// branch too). Technique: scenario -- the crate follows 1.0.0, and
+    /// 1.1.0, packaged from a later commit, carries a fix of the branch:
+    /// the branch read from 1.1.0's commit, so that the fix is said by
+    /// 1.1.0's item alone and the branch's item quotes only what came after
+    /// 1.1.0; it stays open while the crate follows 1.0.0 or 1.1.0, and is
+    /// reached by a newer release. Oracle: specification.
+    #[test]
+    fn a_crates_io_upstream_s_branch_is_read_from_the_newest_release() {
+        let sources = [("src/a.rs", "fn a() {}\n"), ("src/b.rs", "fn b() {}\n")];
+        let fixed = [
+            ("src/a.rs", "fn a() { fix(); }\n"),
+            ("src/b.rs", "fn b() {}\n"),
+        ];
+        let mut registry = Registry::default();
+        let entries = served(
+            &mut registry,
+            "lib",
+            &[
+                ("1.0.0", packaged_at(&"9".repeat(40), &sources), 90, false),
+                ("1.1.0", packaged_at(&"8".repeat(40), &fixed), 30, false),
+            ],
+        );
+        // The branch after 1.0.0's commit holds the fix 1.1.0 carries; the
+        // one after 1.1.0's, only what came later.
+        registry.commits.insert(
+            format!("{URL} {}", "9".repeat(40)),
+            vec![
+                commit('2', 3, "Align b", &["src/b.rs"]),
+                commit('1', 40, "Fix a", &["src/a.rs"]),
+            ],
+        );
+        registry.commits.insert(
+            format!("{URL} {}", "8".repeat(40)),
+            vec![commit('2', 3, "Align b", &["src/b.rs"])],
+        );
+        registry.trees.insert(
+            (URL.to_owned(), "2".repeat(40)),
+            files(&[
+                ("src/a.rs", "fn a() { fix(); }\n"),
+                ("src/b.rs", "fn b() { align(); }\n"),
+            ]),
+        );
+        let mut watched = adopting(
+            "lib",
+            "1.0.0",
+            &entries[0].checksum,
+            &sources,
+            &["src/a.rs", "src/b.rs"],
+        );
+        watched.mapped = lib_mapped();
+        let surveyed = survey(&watched, &registry, TODAY);
+        assert_eq!(surveyed.unread, None);
+        assert_eq!(
+            key_of(&surveyed.found),
+            [
+                ("1.1.0".to_owned(), Urgency::Routine, day(23)),
+                ("1.1.0@222222222222".to_owned(), Urgency::Routine, day(-4)),
+            ]
+        );
+        assert_eq!(
+            surveyed.found[1].what,
+            format!(
+                "1 commit(s) of {URL} after lib 1.1.0 was packaged from (888888888888), in no \
+                 release yet, change a file crates/atomos-lib follows (222222222222 Align b), the \
+                 newest 222222222222 of {}; 1 file(s) changed (src/b.rs): read them, take over \
+                 what matters, and follow the release that carries them; upstream's diff, and \
+                 what follows it: src/b.rs -> crates/atomos-lib/src/b.rs (b kept): -fn b() {{}} | \
+                 +fn b() {{ align(); }}",
+                day(3)
+            )
+        );
+        assert!(!reached(&watched, "1.1.0@222222222222"));
+        watched.follows = "1.1.0".to_owned();
+        assert!(!reached(&watched, "1.1.0@222222222222"));
+        watched.follows = "1.2.0".to_owned();
+        assert!(reached(&watched, "1.1.0@222222222222"));
+        assert!(!reached(&watched, "main@222222222222"));
+        // A branch that cannot be read is said after the newest release.
+        registry.commits.clear();
+        watched.follows = "1.0.0".to_owned();
+        let surveyed = survey(&watched, &registry, TODAY);
+        assert_eq!(surveyed.found[1].key.release, "1.1.0@unread");
+        assert!(
+            surveyed.found[1].what.starts_with(
+                "the commits after the one lib 1.1.0 was packaged from could not be read ("
+            ),
+            "{}",
+            surveyed.found[1].what
+        );
+    }
+
+    /// Verifies: REQ-DEP-269 (a crates.io upstream read on its default
+    /// branch too). Technique: partition -- a crate in a directory of its
+    /// repository's workspace, read there and not at the root; more commits
+    /// than an item names, the newest's subject speaking of security where
+    /// the diff does not (urgent, due when the first came); a file followed
+    /// changed in its last line's end alone, its name kept (no line
+    /// quoted); commits whose change is taken back (no file changed, no
+    /// diff); commits that change no file followed (no item); a repository
+    /// not reached by `https://` (not read). Oracle: specification.
+    #[test]
+    fn a_crates_io_upstream_s_branch_is_read_in_its_place_and_by_its_subjects() {
+        let packed = "9".repeat(40);
+        let sources = [("src/a.rs", "fn a() {}\n"), ("src/b.rs", "fn b() {}\n")];
+        let in_place: &[&str] = &["crates/lib/src/b.rs"];
+        let found = found_on_branch(
+            packaged_in(&packed, (URL, "crates/lib"), &sources),
+            URL,
+            vec![
+                commit('6', 2, "Fix an out-of-bounds read", in_place),
+                commit('5', 3, "Tidy b", in_place),
+                commit('4', 4, "Tidy b", in_place),
+                commit('3', 5, "Tidy b", in_place),
+                commit('2', 6, "Tidy b", in_place),
+                commit('1', 7, "Tidy b", in_place),
+                commit('0', 8, "Change the root crate's b", &["src/b.rs"]),
+            ],
+            files(&[
+                ("crates/lib/src/a.rs", "fn a() {}\n"),
+                ("crates/lib/src/b.rs", "fn b() {}"),
+                ("src/b.rs", "fn other() {}\n"),
+            ]),
+        );
+        assert_eq!(
+            key_of(&found),
+            [("1.0.0@666666666666".to_owned(), Urgency::Urgent, day(7))]
+        );
+        assert_eq!(
+            found[0].what,
+            format!(
+                "6 commit(s) of {URL} after lib 1.0.0 was packaged from (999999999999), in no \
+                 release yet, change a file crates/atomos-lib follows (666666666666 Fix an \
+                 out-of-bounds read; 555555555555 Tidy b; 444444444444 Tidy b; 333333333333 Tidy \
+                 b; 222222222222 Tidy b; ...), the newest 666666666666 of {}; 1 file(s) changed \
+                 (src/b.rs): read them, take over what matters, and follow the release that \
+                 carries them; upstream's diff, and what follows it: src/b.rs -> \
+                 crates/atomos-lib/src/b.rs (b kept); it speaks of security (666666666666: Fix an \
+                 out-of-bounds read)",
+                day(2)
+            )
+        );
+        let found = found_on_branch(
+            packaged_at(&packed, &sources),
+            URL,
+            vec![commit(
+                '1',
+                12,
+                "Try a change, then take it back",
+                &["src/a.rs"],
+            )],
+            files(&sources),
+        );
+        assert_eq!(
+            key_of(&found),
+            [("1.0.0@111111111111".to_owned(), Urgency::Routine, day(5))]
+        );
+        assert_eq!(
+            found[0].what,
+            format!(
+                "1 commit(s) of {URL} after lib 1.0.0 was packaged from (999999999999), in no \
+                 release yet, change a file crates/atomos-lib follows (111111111111 Try a change, \
+                 then take it back), the newest 111111111111 of {}; 0 file(s) changed (): read \
+                 them, take over what matters, and follow the release that carries them",
+                day(12)
+            )
+        );
+        let none = found_on_branch(
+            packaged_at(&packed, &sources),
+            URL,
+            vec![commit('1', 4, "Update the documentation", &["README.md"])],
+            files(&sources),
+        );
+        assert_eq!(none, Vec::new());
+        let unread = "git://git.example/up/project";
+        let not_https = found_on_branch(
+            packaged_in(&packed, (unread, ""), &sources),
+            unread,
+            vec![commit('1', 4, "Change a", &["src/a.rs"])],
+            files(&[("src/a.rs", "fn a(x: u8) {}\n")]),
+        );
+        assert_eq!(not_https, Vec::new());
+    }
+
+    /// Verifies: REQ-DEP-269. Technique: partition -- a line removed, one
+    /// added, one moved, a file new and one gone. Oracle: specification
+    /// (the multiset of lines, marked).
+    #[test]
+    fn the_lines_a_release_changed_are_marked_removed_and_added() {
+        let before = file("a\nb\nc\n");
+        let after = file("c\na\nd\n");
+        assert_eq!(marked_lines(Some(&before), Some(&after)), ["-b", "+d"]);
+        assert_eq!(marked_lines(None, Some(&file("n\n"))), ["+n"]);
+        assert_eq!(marked_lines(Some(&file("g\n")), None), ["-g"]);
     }
 }

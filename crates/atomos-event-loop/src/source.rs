@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From calloop 0.14.5's `sources` by Elinor Berger and the calloop
-// contributors, under the MIT licence (ATTRIBUTION.md); cut down to what
-// atomos's sources use.
 
+//! Follows `calloop`: `src/sources/mod.rs`; cut down to what atomos's sources
+//! use.
+//!
 //! What a source is, and what the loop does with one after its events.
 
 use std::cell::RefCell;

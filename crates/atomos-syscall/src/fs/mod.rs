@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6's `fs` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/fs/abs.rs`, `src/fs/at.rs`, `src/fs/fd.rs`,
+//! `src/fs/makedev.rs`, `src/fs/openat2.rs`; `CWD` and the sealed `Directory`
+//! are atomos's own.
+//!
 //! Files by their names and by their descriptors: opened, made, linked,
 //! removed, asked about, their extended attributes, a directory's entries,
 //! their handles ([`FileHandle`]), inotify(7) and fanotify(7); and a place

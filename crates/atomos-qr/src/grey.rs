@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, in place of rqrr 0.11.0's `ImageBuffer` and the closures
-// its `PreparedImage::prepare_from_greyscale` read an image through
-// (ATTRIBUTION.md).
 
+//! atomos's own.
+//!
+//! It stands in place of rqrr's `ImageBuffer` and the closures its
+//! `PreparedImage::prepare_from_greyscale` reads an image through.
+//!
 //! An 8-bit luminance image, borrowed: a camera's frame as it is handed
 //! over, rows apart by a stride.
 

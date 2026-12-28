@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: the budget every decode draws on (decision 0254, REQ-PDF-17
-// and REQ-PDF-18), which replaces hayro-jpeg2000's `cancel` module.
 
+//! atomos's own.
+//!
 //! Lists whose memory is reserved from the budget before they grow, and
 //! the work units a decode spends as it computes.
 //!
@@ -15,6 +14,9 @@
 //! The work: one unit per 1,024 samples a pass computes, and at least one
 //! per row, per code-block, per packet, per tile-part and per tile, spent
 //! before the work it pays for ([`spend`], [`spend_rows`]).
+//!
+//! It is the budget every decode draws on (decision 0254, REQ-PDF-17 and
+//! REQ-PDF-18), and replaces hayro-jpeg2000's `cancel` module.
 
 use std::ops::{Deref, DerefMut};
 

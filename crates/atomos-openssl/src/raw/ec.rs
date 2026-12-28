@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/ec.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! Elliptic curve keys over Weierstrass curves (`EC_KEY`), the groups
 //! they are keys of (`EC_GROUP`) and the points of those groups
 //! (`EC_POINT`): what ECDSA signs with and ECDH agrees with, on a named

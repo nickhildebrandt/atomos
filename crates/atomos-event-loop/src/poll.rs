@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From calloop 0.14.5's `sys` by Elinor Berger and the calloop contributors,
-// under the MIT licence (ATTRIBUTION.md); on atomos-syscall's epoll and
-// timerfd rather than the polling crate, its one timer descriptor armed only
-// when the end of a wait changes, is atomos's own (measurement 0137).
 
+//! Follows `calloop`: `src/sys.rs`; on atomos-syscall's epoll and timerfd
+//! rather than the polling crate, its one timer descriptor armed only when the
+//! end of a wait changes (measurement 0137).
+//!
 //! The polling system: the loop's epoll instance, the timers it keeps, and
 //! the one timer descriptor every timed wait ends by.
 

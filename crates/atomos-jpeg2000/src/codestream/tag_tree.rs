@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `j2c::tag_tree` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the nodes held of the budget and the reading without
-// indexing are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/j2c/tag_tree.rs`; the nodes
+//! held of the budget and the reading without indexing are atomos's own.
+//!
 //! Tag trees (T.800 B.10.2): the code-block inclusion and the zero
 //! bit-planes of a precinct's code-blocks, each node the least value of
 //! the four below it, coded from the root down.

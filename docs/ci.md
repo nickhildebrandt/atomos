@@ -2635,9 +2635,8 @@ technology choices' job ([decision 0125](decisions/0125-atomos-syscall.md)
 §6, roadmap M24.9; `crates/atomos-ci/src/watch/`). It reads what the
 manifests declare, each upstream once however many crates follow it, by
 its kind: a crates.io release through the sparse index and its `.crate`,
-held to its checksum, with a file followed from the repository beside the
-crate read at the commit the release was packaged from; a Git tag by the
-repository's tags; a Git commit by the commits after it on the default
+held to its checksum, and the default branch of the repository it names
+after the commit it was packaged from; a Git tag by the repository's tags; a Git commit by the commits after it on the default
 branch that change a file followed or whose subject names the upstream
 (`hayro-syntax: ...`); a generated crate's upstream by its newest tag,
 its item naming the commands `ci/generated.tsv` names for the crate's
@@ -2654,7 +2653,11 @@ security or is a safety comment, measurement 0178), its deadline 14 days,
 or 2 where urgent, after the later of its due day and the day it is first
 found; a crate of either lock is said once its newest release is past that
 week, with its age, and one the index lists no more -- taken down -- is an
-urgent item due the day it is found. The items and the day
+urgent item due the day it is found. An item of a change quotes the
+lines upstream's diff removes and adds in each file followed, and names
+the atomos files that follow it and the items their record's `## Names`
+gives them; a name there for an item the upstream file does not declare
+is urgent. The items and the day
 each source was last read are kept in `~/.local/state/atomos-watch/`; each
 item opened, raised, overdue, closed or withdrawn is said once in the
 journal, and a source that could not be read is said with why and the day

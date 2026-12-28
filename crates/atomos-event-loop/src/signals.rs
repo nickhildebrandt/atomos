@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From calloop 0.14.5's `sources::signals` by Elinor Berger and the calloop
-// contributors, under the MIT licence (ATTRIBUTION.md); on atomos-syscall's
-// signalfd rather than nix's, the source made only in a process of one
-// thread, the mask restored to exactly what it was where the descriptor
-// cannot be made and never lifted after, a signal said by atomos-syscall's
-// own type, and the one signal waited for with no loop
-// (`Signals::waited`), are atomos's own.
 
+//! Follows `calloop`: `src/sources/signals.rs`; on atomos-syscall's signalfd
+//! rather than nix's, the source made only in a process of one thread, the
+//! mask restored to exactly what it was where the descriptor cannot be made
+//! and never lifted after, a signal said by atomos-syscall's own type, and
+//! the one signal waited for with no loop (`Signals::waited`).
+//!
 //! Signals as a source: blocked in the process's one thread and read from
 //! a signalfd, so that their default action never runs -- handed to a
 //! loop's callback, or, for a program with no loop that waits for its end,

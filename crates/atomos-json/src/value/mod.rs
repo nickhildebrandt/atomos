@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/value/mod.rs` by Erick Tryzelaar and David
-// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
-// atomos as roadmap M3.104 records.
 
+//! Follows `serde_json`: `src/value/mod.rs`; changed for atomos, `Display`
+//! writing through `Output`.
+//!
 //! [`Value`], any JSON value held untyped, and the conversions between it
 //! and every type serde serialises.
 
@@ -888,7 +887,7 @@ mod ser;
 /// }
 /// ```
 /// Taking by value is more friendly to iterator adapters, option and result
-/// consumers, etc. See <https://github.com/serde-rs/json/pull/149>.
+/// consumers, etc. See `serde_json` pull request 149.
 pub fn to_value<T>(value: T) -> Result<Value, Error>
 where
     T: Serialize,

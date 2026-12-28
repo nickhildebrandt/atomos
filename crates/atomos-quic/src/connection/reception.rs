@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/mod.rs, the reception of
-// packets), under the MIT licence or the Apache License 2.0; its notice is in
-// this crate's ATTRIBUTION.md. Adopted and changed for atomos as decision
-// 0382 records: what a peer's bytes reach ends in a transport error or a
-// drop, never in a panic.
 
+//! Follows `quinn-proto`: `src/connection/mod.rs`; the reception of packets
+//! and frames split out, what a peer's bytes reach ending in a transport error
+//! or a drop.
+//!
 //! The reception of a connection's packets: a datagram's coalesced packets
 //! taken apart, each opened, refused as a duplicate or authenticated, and
 //! its frames acted on by the state the connection is in -- the handshake's

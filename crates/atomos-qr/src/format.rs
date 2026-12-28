@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After rqrr 0.11.0's `read_format` and `correct_format` by WanzenBug,
-// under the MIT licence, and quirc's `decode.c` by Daniel Beer, under the
-// ISC licence, whose notices are in this crate's ATTRIBUTION.md: where the
-// two copies of the format information lie is theirs. Their correction by
-// Berlekamp-Massey over GF(16) is replaced by the nearest codeword of the
-// standard's tables, and the version information, which neither read, is
-// atomos's own.
 
+//! Follows `quirc`: `lib/decode.c`; `rqrr`: `src/decode.rs`; the correction by
+//! the nearest codeword of the standard's tables, in place of Berlekamp-Massey
+//! over GF(16), and the version information, which neither reads, are atomos's
+//! own.
+//!
 //! The format and version information of a symbol (ISO/IEC 18004:2015
 //! sections 7.9 and 7.10, annexes C and D): five bits -- the error
 //! correction level and the data mask -- in a BCH (15, 5) code, and from

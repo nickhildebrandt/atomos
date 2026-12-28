@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `serde_json`: `tests/lexical/parse.rs`; changed for atomos, its
+//! tests named for what they hold.
+//!
 //! The two parsers the reader calls: of a mantissa that fits 64 bits and
 //! its exponent, and of the digits of an integer and a fraction however
-//! many. Ported from `serde_json` 1.0.157's `tests/lexical/parse.rs`.
+//! many.
 
 use std::fmt::Debug;
 
@@ -237,7 +240,8 @@ fn an_f64_parses_to_the_nearest_float_where_others_failed() {
     assert_concise_parses(18294, 304, f64::INFINITY);
 
     // Rounding error
-    // Adapted from a @dangrabcad's issue #20.
+    // Adapted from rust-lexical issue 20
+    // (<https://github.com/Alexhuszagh/rust-lexical/issues/20>).
     assert_concise_parses(7689539722041643, 149, 7.689539722041643e164_f64);
     assert_truncated_parses(
         "768953972204164300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
@@ -252,7 +256,8 @@ fn an_f64_parses_to_the_nearest_float_where_others_failed() {
         7.689539722041643e164_f64,
     );
 
-    // Check other cases similar to @dangrabcad's issue #20.
+    // Check other cases similar to rust-lexical issue 20
+    // (<https://github.com/Alexhuszagh/rust-lexical/issues/20>).
     assert_truncated_parses("9223372036854776833", "0", 0, 9223372036854777856.0_f64);
     assert_truncated_parses(
         "11417981541647680316116887983825362587765178369",

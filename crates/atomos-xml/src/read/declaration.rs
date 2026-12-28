@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quick-xml 0.43.0's `BytesDecl` in `src/events/mod.rs` by Johann
-// Tuffe and the quick-xml contributors, under the MIT licence
-// (ATTRIBUTION.md); the declaration and the document type read by their
-// productions are atomos's own.
 
+//! Follows `quick-xml`: `src/events/mod.rs`; the declaration and the document
+//! type read by their productions are atomos's own.
+//!
 //! The two declarations of a document's prolog, read by their productions:
 //! the XML declaration (XML 1.0, section 2.8, productions 23 to 26, 32, 80
 //! and 81) -- its version, of which 1.0 alone is read, its encoding, of

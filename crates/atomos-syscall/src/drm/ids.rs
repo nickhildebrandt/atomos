@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, written from the kernel's UAPI header `drm/drm_mode.h`
-// (Linux 6.12), in place of the drm crate (decision 0157).
 
+//! atomos's own.
+//!
+//! Written from the kernel's UAPI header `drm/drm_mode.h` (Linux 6.12), in
+//! place of the drm crate (decision 0157).
+//!
 //! The device's objects, each by the number the device gave it: the CRTCs,
 //! connectors, encoders, framebuffers, planes, properties and blobs a card
 //! names in its answers, and the set of CRTCs an encoder or a plane can be

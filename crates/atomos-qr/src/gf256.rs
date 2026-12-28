@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own, in place of the field rqrr 0.11.0 generated with the g2p
-// procedural macro (ATTRIBUTION.md).
 
+//! atomos's own.
+//!
+//! It stands in place of the field rqrr generates with the `g2p` procedural
+//! macro.
+//!
 //! The Galois field GF(2^8) a QR code's Reed-Solomon codes count in
 //! (ISO/IEC 18004:2015 section 7.5.2): the polynomials over GF(2) of degree
 //! below eight, reduced modulo the primitive polynomial

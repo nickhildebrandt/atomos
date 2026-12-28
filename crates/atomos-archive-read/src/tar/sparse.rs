@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A sparse file's map: where its data lies, the rest of it holes that read
 //! as zeros. GNU tar writes the map in four forms (its manual's "Storing
 //! Sparse Files"): in GNU's own header and the blocks after it (type `S`),

@@ -25,6 +25,18 @@
 //! upstream are each a finding: the record agrees with itself both ways,
 //! from the crates to the kept files and back.
 //!
+//! An adopted crate's record is read whole, in the one closed template
+//! (`attribution`): its sections of their names, in their order, each
+//! line of a section of lines in its form (`lines`) -- every file's
+//! relation to the upstream file it follows stated -- and held to the
+//! crate (`record`): each change taken names the crate's files, each
+//! citation of an upstream's change in its comments resolves to one
+//! (`citations`), each upstream test's line and each name's line names
+//! what the crate declares ([`items`]), and each Rust file of its `src/`
+//! opens its documentation with the origin its lines derive (`header`).
+//! The upstream's side of a name is read where the upstream is at hand,
+//! by the upstream watch.
+//!
 //! What adopted code follows is a fact of its manifests alone: [`adoptions`]
 //! derives the register the CI's driver judges the advisories of and the
 //! watch reads (decision 0125 §6, as amended on 2026-12-24); no list is kept
@@ -34,7 +46,12 @@
 
 mod attribution;
 mod cases;
+mod citations;
 pub mod declaration;
+mod header;
+pub mod items;
+mod lines;
+mod record;
 pub mod sums;
 pub mod units;
 
@@ -89,6 +106,57 @@ pub struct Adoption {
     pub directory: String,
     /// The upstream.
     pub upstream: Upstream,
+}
+
+/// What adopted crates' records map of one upstream: each of its files to
+/// the crates' files that follow it, and each name a crate changed or kept
+/// -- what the upstream watch names in a work item of a release that
+/// changes a file followed, and holds the names to at the version followed.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Mapped {
+    /// Each upstream file, by its path from the upstream's root, and the
+    /// crates' files that follow it, each from the repository's root.
+    pub files: BTreeMap<String, Vec<String>>,
+    /// Each name of an upstream file a record maps.
+    pub names: Vec<Named>,
+}
+
+/// A name of an upstream file a record maps: the file's path, the
+/// upstream's item, and the crate's file, from the repository's root, and
+/// item it became -- `None` where the name is kept.
+pub type Named = (String, String, Option<(String, String)>);
+
+impl Mapped {
+    /// What the `ATTRIBUTION.md` `text` of the adopted crate at
+    /// `directory` (`crates/atomos-syscall`) maps of `upstream`, added to
+    /// what is mapped already; a line out of its form maps nothing, being
+    /// C-ORIGIN-1's finding.
+    pub fn add(&mut self, directory: &str, text: &str, upstream: &str) {
+        let read = attribution::template(text);
+        for listed in read.files.iter().flatten() {
+            if let Some(followed) = listed
+                .followed
+                .as_ref()
+                .filter(|followed| followed.upstream == upstream)
+            {
+                let files = self.files.entry(followed.path.clone()).or_default();
+                let file = format!("{directory}/{}", listed.file);
+                if !files.contains(&file) {
+                    files.push(file);
+                }
+            }
+        }
+        for named in read.names.iter().filter(|named| named.upstream == upstream) {
+            self.names.push((
+                named.path.clone(),
+                named.item.clone(),
+                named
+                    .became
+                    .as_ref()
+                    .map(|(file, item)| (format!("{directory}/{file}"), item.clone())),
+            ));
+        }
+    }
 }
 
 /// Why the register could not be derived from the manifests: a manifest
@@ -189,6 +257,9 @@ struct Adopted<'a> {
     listed: Parts,
     /// The units of its upstreams it says it did not take.
     untaken: Parts,
+    /// The upstream files it cut its own from where another crate lists
+    /// them: the upstream, its path, the crate that lists it, and the line.
+    cut: Vec<(String, String, String, usize)>,
 }
 
 /// C-ORIGIN-1 over `tree`.
@@ -223,6 +294,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     upstreams: origin.upstreams().to_vec(),
                     listed: Parts::new(),
                     untaken: Parts::new(),
+                    cut: Vec::new(),
                 });
             }
             found.push(finding(
@@ -239,14 +311,28 @@ fn check(tree: &Tree) -> Vec<Finding> {
         let read = attribution::template(&text);
         held_head(&path, &origin, &read, &mut found);
         if origin.kind() == Kind::Adopted {
-            let listed = held_files(tree, directory, &path, &origin, &read, &mut found);
+            for (line, why) in attribution::out_of_template(&read, origin.kind()) {
+                found.push(finding(&path, line, why));
+            }
+            let (listed, cut) = held_files(tree, directory, &path, &origin, &read, &mut found);
             let untaken = held_untaken(&path, &origin, &read, &mut found);
+            record::held(
+                tree,
+                &record::Crate {
+                    directory,
+                    path: &path,
+                    read: &read,
+                    declared: origin.upstreams().iter().map(Upstream::name).collect(),
+                },
+                &mut found,
+            );
             adopted.push(Adopted {
                 manifest,
                 attribution: path,
                 upstreams: origin.upstreams().to_vec(),
                 listed,
                 untaken,
+                cut,
             });
         }
     }
@@ -319,9 +405,14 @@ fn held_head(
     }
 }
 
+/// The upstream files an adopted crate cut its own from where another crate
+/// lists them: each upstream, path, listing crate and line.
+type Cut = Vec<(String, String, String, usize)>;
+
 /// The file list of the adopted crate at `directory`, `read` from its
 /// `ATTRIBUTION.md` at `path`, held to the crate's `src/` and to `origin`'s
-/// upstreams: what it lists of each upstream.
+/// upstreams: what it lists of each upstream, and what it cut from files
+/// another crate lists.
 fn held_files(
     tree: &Tree,
     directory: &str,
@@ -329,8 +420,9 @@ fn held_files(
     origin: &Origin,
     read: &attribution::Attribution,
     found: &mut Vec<Finding>,
-) -> Parts {
+) -> (Parts, Cut) {
     let mut listed = Parts::new();
+    let mut cut = Cut::new();
     for (line, why) in &read.malformed {
         found.push(finding(path, *line, why.clone()));
     }
@@ -341,11 +433,11 @@ fn held_files(
             format!(
                 "has no `## {}`: adopted code lists every file of its src/, against the upstream \
                  file it follows or as {}",
-                attribution::FILES,
-                attribution::OWN
+                attribution::Heading::Files.word(),
+                lines::OWN
             ),
         ));
-        return listed;
+        return (listed, cut);
     };
     let source = format!("{directory}/src/");
     let sources: BTreeSet<String> = tree
@@ -365,11 +457,15 @@ fn held_files(
                 ),
             ));
         }
-        match &line.upstream {
+        match &line.followed {
             None => {
                 own.insert(line.file.clone(), line.line);
             }
-            Some((name, upstream_path)) => {
+            Some(lines::Followed {
+                upstream: name,
+                path: upstream_path,
+                listed_by,
+            }) => {
                 if origin
                     .upstreams()
                     .iter()
@@ -382,11 +478,18 @@ fn held_files(
                     ));
                 }
                 followed.insert(line.file.clone());
-                listed
-                    .entry(name.clone())
-                    .or_default()
-                    .entry(upstream_path.clone())
-                    .or_insert(line.line);
+                match listed_by {
+                    Some(by) => {
+                        cut.push((name.clone(), upstream_path.clone(), by.clone(), line.line));
+                    }
+                    None => {
+                        listed
+                            .entry(name.clone())
+                            .or_default()
+                            .entry(upstream_path.clone())
+                            .or_insert(line.line);
+                    }
+                }
             }
         }
     }
@@ -396,7 +499,7 @@ fn held_files(
             *line,
             format!(
                 "names {file} as {} and as following an upstream file",
-                attribution::OWN
+                lines::OWN
             ),
         ));
     }
@@ -410,11 +513,11 @@ fn held_files(
             format!(
                 "lists no line of {directory}/{file}: name the upstream file it follows, or {} if \
                  no line of it was translated",
-                attribution::OWN
+                lines::OWN
             ),
         ));
     }
-    listed
+    (listed, cut)
 }
 
 /// What the adopted crate's `ATTRIBUTION.md` at `path`, `read`, says it did
@@ -523,6 +626,25 @@ fn held_kept(tree: &Tree, adopted: &[Adopted<'_>], found: &mut Vec<Finding>) {
                 " as not taken",
                 found,
             );
+        }
+    }
+    for crate_ in adopted {
+        for (upstream, path, by, line) in &crate_.cut {
+            let listing = format!("crates/{by}/ATTRIBUTION.md");
+            let listed = lists
+                .get(upstream.as_str())
+                .and_then(|listed| listed.get(path.as_str()))
+                .is_some_and(|(attribution, _)| *attribution == listing);
+            if !listed {
+                found.push(finding(
+                    &crate_.attribution,
+                    *line,
+                    format!(
+                        "cuts a file from {upstream}:{path} as listed by {by}, whose \
+                         ATTRIBUTION.md lists no such line"
+                    ),
+                ));
+            }
         }
     }
     for (name, (_, manifest)) in &first {
@@ -660,7 +782,7 @@ fn held_units(
             format!(
                 "{name}'s {unit} is neither followed nor listed as not taken: an adopted crate says \
                  what of its upstream it did not take, and why, under `## {}`",
-                attribution::NOT_TAKEN
+                attribution::Heading::NotTaken.word()
             ),
         ));
     }
@@ -695,10 +817,14 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}5d rule 47",
     holds: "every crate declares its origin in its manifest; a crate of any kind but own has an \
-            ATTRIBUTION.md whose head is the manifest's upstreams; an adopted crate lists every \
-            file of its src/, and the upstream files listed are those ci/adopted/ keeps, each \
-            listed once; every unit of an upstream, a path beneath its root, is followed or said \
-            not taken, and why",
+            ATTRIBUTION.md whose head is the manifest's upstreams; an adopted crate's is the one \
+            closed template, its sections in their order and each line in its form, lists every \
+            file of its src/ with its relation to the upstream file it follows, and the upstream \
+            files listed are those ci/adopted/ keeps, each listed once; every unit of an \
+            upstream, a path beneath its root, is followed or said not taken, and why; each \
+            change taken, upstream test and name it records names what the crate has, each \
+            citation of an upstream's change in its comments resolves to one, and each file of \
+            its src/ states the origin its lines derive",
     class: Class::Positive,
     set: Set::Deps,
     reach: Reach::Tree,
@@ -714,7 +840,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Adoption, Error, adoptions, declaration};
+    use super::{Adoption, Error, Mapped, adoptions, declaration};
     use declaration::Kind;
 
     /// A member manifest of `kind` with the upstreams `names`, each a
@@ -744,6 +870,54 @@ mod tests {
             .expect("written to a string");
         }
         text
+    }
+
+    /// Verifies: REQ-CI-635 (what a record maps for the upstream watch).
+    /// Technique: partition, two crates' records of one upstream, a line
+    /// of another's and a pair of files listed twice. Oracle: specification
+    /// (each upstream file to every file that follows it, each once; each
+    /// name with what it became).
+    #[test]
+    fn the_records_map_each_upstream_file_and_name_of_one_upstream() {
+        let mut mapped = Mapped::default();
+        mapped.add(
+            "crates/atomos-a",
+            "## Names\n\n- `up:src/a.rs` `Old` -> `src/a.rs` `New`\n- `up:src/a.rs` `keep` -- kept: a wire format\n- `other:src/x.rs` `x` -> `src/a.rs` `y`\n\n## Files\n\n- `up:src/a.rs` -> `src/a.rs` -- unchanged but for names\n- `up:src/a.rs` -> `src/a.rs` -- unchanged but for format\n- `up:src/a.rs` -> `src/b.rs` -- a part: the rest\n- `other:src/x.rs` -> `src/a.rs` -- unchanged but for format\n- own -> `src/lib.rs`\n",
+            "up",
+        );
+        mapped.add(
+            "crates/atomos-b",
+            "## Files\n\n- `up:src/b.rs` -> `src/lib.rs` -- unchanged but for names\n- `up:src/a.rs` (listed by atomos-a) -> `src/lib.rs` -- cut: the rest\n",
+            "up",
+        );
+        assert_eq!(
+            mapped,
+            Mapped {
+                files: [
+                    (
+                        "src/a.rs".to_owned(),
+                        vec![
+                            "crates/atomos-a/src/a.rs".to_owned(),
+                            "crates/atomos-a/src/b.rs".to_owned(),
+                            "crates/atomos-b/src/lib.rs".to_owned()
+                        ]
+                    ),
+                    (
+                        "src/b.rs".to_owned(),
+                        vec!["crates/atomos-b/src/lib.rs".to_owned()]
+                    ),
+                ]
+                .into(),
+                names: vec![
+                    (
+                        "src/a.rs".to_owned(),
+                        "Old".to_owned(),
+                        Some(("crates/atomos-a/src/a.rs".to_owned(), "New".to_owned()))
+                    ),
+                    ("src/a.rs".to_owned(), "keep".to_owned(), None),
+                ],
+            }
+        );
     }
 
     /// Verifies: REQ-CI-636. Technique: partition. Oracle: specification

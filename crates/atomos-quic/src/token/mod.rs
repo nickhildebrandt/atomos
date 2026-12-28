@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/token.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. atomos's
-// own: the Retry token alone, sealed by atomos's one seal; the stateless
-// reset token by atomos's one MAC.
 
+//! Follows `quinn-proto`: `src/token.rs`; the Retry token alone, sealed with
+//! AES-256-GCM-SIV, the stateless reset token an HMAC, `TokenPayload::Retry` a
+//! `RetryToken` of its own.
+//!
 //! The Retry token (RFC 9000 section 8.1.2) -- what a server's Retry hands
 //! a client, sealed under the server's key, so that the client's next
 //! Initial proves it receives at the address it sends from -- and the

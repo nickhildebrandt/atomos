@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The client's side of a fuzz input: requests written on the wire as a
 //! client of libwayland writes them, each read from the input.
 //!

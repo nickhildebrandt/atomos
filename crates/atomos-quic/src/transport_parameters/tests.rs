@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/transport_parameters.rs (the
-// parameters written and read back, the reserved parameter, the values
-// refused and the lengths that do not hold), with atomos's own.
 
+//! Follows `quinn-proto`: `src/transport_parameters.rs`; its tests renamed for
+//! what each verifies, with atomos's own.
+//!
 //! The transport parameters' reader held to RFC 9000 section 18: any
 //! parameters written read back equal, in any order; each value the RFC
 //! forbids refused at its bound and the one before it read; a value that

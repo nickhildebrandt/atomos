@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-scanner 0.31.11 (`src/common.rs`, its `ToTokens for Enum`)
-// by Elinor Berger and the wayland-rs contributors, under the MIT licence,
-// whose notice is in this crate's ATTRIBUTION.md; restructured for atomos.
 
+//! Follows `wayland-scanner`: `src/common.rs`; its `ToTokens for Enum`,
+//! restructured for atomos.
+//!
 //! An interface's enumerations as Rust types.
 //!
 //! An enumeration of values is a Rust `enum` whose discriminants are the

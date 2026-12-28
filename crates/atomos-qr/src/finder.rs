@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rqrr 0.11.0's `detect` by WanzenBug, under the MIT licence, and
-// quirc's `identify.c` by Daniel Beer, under the ISC licence, whose notices
-// are in this crate's ATTRIBUTION.md: the scan and the corners are theirs.
-// The bound on how many are found, as quirc keeps it, the products in 64
-// bits and a centre held inside the image are atomos's own.
 
+//! Follows `quirc`: `lib/identify.c`, `lib/quirc_internal.h`; `rqrr`:
+//! `src/detect.rs`; the products in 64 bits and a centre held inside the image
+//! are atomos's own.
+//!
+//! The bound on how many are found is quirc's, which rqrr dropped.
+//!
 //! The finder patterns of an image (ISO/IEC 18004:2015 section 6.3.3):
 //! the three squares in a symbol's corners, a dark ring around a dark
 //! stone, which a row crosses as dark, light, dark, light, dark in the

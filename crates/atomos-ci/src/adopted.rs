@@ -584,7 +584,7 @@ pub fn exemptions(text: &str) -> Result<Exemptions, Error> {
                 return Err(malformed(
                     EXEMPTIONS,
                     line,
-                    "names no upstream file, src/...rs, with `-` for atomos's commit, for a file left out"
+                    "names no upstream file, a path from its root, with `-` for atomos's commit, for a file left out"
                         .to_owned(),
                 ));
             }
@@ -1051,35 +1051,15 @@ fn path_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'/' | b'.' | b'-')
 }
 
-/// Whether `text` is an upstream source file as a record names one: one of
-/// the `.crate`, `src/...rs`, or one of the repository beside the crate,
-/// `../` once or more, then a directory's path and its `src/...rs`, no
-/// segment of it empty, `.` or `..`.
+/// Whether `text` is an upstream file as a record names one: a path from
+/// the upstream's root, as `ci/adopted/<upstream>.sha256` keeps it --
+/// `src/lib.rs` of a crate's release, `crates/s3s/src/path.rs` of a
+/// repository -- no `/` before it, no segment of it empty, `.` or `..`.
 fn is_upstream_file(text: &str) -> bool {
-    let mut rest = text;
-    let mut beside = false;
-    while let Some(after) = rest.strip_prefix("../") {
-        rest = after;
-        beside = true;
-    }
-    let source = if beside {
-        rest.split_once("/src/").and_then(|(directory, source)| {
-            directory
-                .split('/')
-                .all(|segment| !matches!(segment, "" | "." | ".."))
-                .then_some(source)
-        })
-    } else {
-        rest.strip_prefix("src/")
-    };
-    source
-        .and_then(|source| source.strip_suffix(".rs"))
-        .is_some_and(|middle| {
-            !middle.is_empty()
-                && middle
-                    .split('/')
-                    .all(|segment| !matches!(segment, "" | "." | ".."))
-        })
+    !text.is_empty()
+        && text
+            .split('/')
+            .all(|segment| !matches!(segment, "" | "." | ".."))
         && text.bytes().all(path_byte)
 }
 
@@ -1338,21 +1318,33 @@ mod tests {
             );
         }
 
-        /// Partition of an upstream file as a record names one, a file of
-        /// the repository beside the crate among them (s3s's generator,
-        /// decision 0348): `src/...rs`, or `../` once or more, a directory,
-        /// its `src/...rs` -- named; no directory, an empty, `.` or `..`
-        /// segment, no `src/`, no `.rs`, an empty name -- not.
+        /// Verifies: REQ-CI-636. Technique: partition of an upstream file
+        /// as a record names one: a path from the root of a crate's release
+        /// or of a repository -- named; a path outside the root (`/` before
+        /// it, `../` once or more), an empty, `.` or `..` segment, a
+        /// directory, an empty name, a byte no path has -- not. Oracle:
+        /// specification (a path the kept files name, beneath the root).
         #[test]
-        fn an_upstream_file_may_be_one_of_the_repository_beside_the_crate() {
+        fn an_upstream_file_is_a_path_beneath_its_root() {
             for named in [
-                "../../codegen/src/v1/ops.rs",
-                "../tool/src/a.rs",
                 "src/b.rs",
+                "src/v1/ops.rs",
+                "codegen/src/v1/ops.rs",
+                "crates/s3s/src/path.rs",
+                "libarchive/archive_ppmd7.c",
             ] {
                 assert!(super::super::is_upstream_file(named), "{named}");
             }
             for not in [
+                "",
+                "/etc/passwd",
+                "../../codegen/src/v1/ops.rs",
+                "../tool/src/a.rs",
+                "src/./a.rs",
+                "src/../a.rs",
+                "src//a.rs",
+                "src/",
+                "src/a b.rs",
                 "../src/a.rs",
                 "../..//src/a.rs",
                 "../../a/./src/b.rs",
@@ -1474,12 +1466,12 @@ mod tests {
                     "names no upstream release or commit, or no commit of atomos's, for a fix taken over",
                 ),
                 (
-                    "RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\tabsent\tsrc/a.txt\t-\tr",
-                    "names no upstream file, src/...rs, with `-` for atomos's commit, for a file left out",
+                    "RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\tabsent\t../a.rs\t-\tr",
+                    "names no upstream file, a path from its root, with `-` for atomos's commit, for a file left out",
                 ),
                 (
                     "RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\tabsent\tsrc/a.rs\tabc1234\tr",
-                    "names no upstream file, src/...rs, with `-` for atomos's commit, for a file left out",
+                    "names no upstream file, a path from its root, with `-` for atomos's commit, for a file left out",
                 ),
                 (
                     "RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\tignored\t1.0.1\t-\tr",
@@ -2284,7 +2276,7 @@ mod tests {
                     format!(
                         "{record} is out of its form: line 1 keeps ../../etc/passwd, which is no \
                          file beneath the upstream's root: no / before it, no segment .., . or \
-                         empty, and ../ only before a directory's src/...rs"
+                         empty"
                     )
                 );
             }

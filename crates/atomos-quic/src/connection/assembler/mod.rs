@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/assembler.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. Adopted
-// and changed for atomos as decision 0382 records: its storage written anew,
-// so that it holds any arrangement of a stream's data within the window granted
-// (REQ-QUIC-4).
 
+//! Follows `quinn-proto`: `src/connection/assembler.rs`; its storage written
+//! anew, blocks of 4,096 bytes with arrival bitmaps bounded by the receive
+//! window, in place of a heap of chunks bounded by their count.
+//!
 //! The reassembly of one stream's data -- which the peer sends in frames of
 //! any offset and length, lost, reordered and repeated -- into the bytes its
 //! reader takes, in order or as they come.

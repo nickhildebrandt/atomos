@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! HTML's character references read as Python's `html.unescape` reads them,
 //! which markupsafe's `striptags` -- and so Jinja2's -- ends with.
 

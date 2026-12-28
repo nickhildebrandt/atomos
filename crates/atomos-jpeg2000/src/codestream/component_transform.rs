@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `j2c::mct` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// its scalar path alone, the work spent per row and the rows walked so
-// that nothing can panic are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/j2c/mct.rs`; its scalar path
+//! alone, the work spent per row and the rows walked so that nothing can panic
+//! are atomos's own.
+//!
 //! The inverse multiple component transformations of T.800 Annex G: the
 //! reversible one (G.2.2, equation G-6) after the 5-3 wavelet, the
 //! irreversible one (G.3.2, equation G-7) after the 9-7, on the first

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6's `thread` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md); `unshare`
-// safe by its flags is atomos's own (decision 0125).
 
+//! Follows `rustix`: `src/thread/setns.rs`; `unshare` safe by its flags is
+//! atomos's own (decision 0125).
+//!
 //! The calling thread: the namespaces it leaves.
 
 use bitflags::bitflags;

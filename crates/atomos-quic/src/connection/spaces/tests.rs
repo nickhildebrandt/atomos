@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/connection/spaces.rs, under the
-// MIT licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Changed for atomos as decision 0382 records: every test
-// names what it verifies, and atomos's own tests hold the ECN validation's
-// outcomes and the sent packets' bounded tail.
 
+//! Follows `quinn-proto`: `src/connection/spaces.rs`; each test renamed for
+//! what it verifies, with atomos's own of the ECN validation's outcomes and
+//! the sent packets' bounded tail.
+//!
 //! The tests of the packet number spaces: the duplicate filter's window and
 //! its search for gaps, the acknowledgements owed, their delay and their
 //! bound, ECN validation, the bound on the non-ack-eliciting packets kept,

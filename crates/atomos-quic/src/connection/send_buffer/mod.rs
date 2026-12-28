@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/send_buffer.rs), under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/send_buffer.rs`; the offsets clamped
+//! to the buffer's bounds and counted from `base_offset`, the write's chunk
+//! sources gone.
+//!
 //! The data a stream sends: what the application wrote, what has been sent,
 //! what was lost and is to be sent again, and what the peer acknowledged
 //! (RFC 9000 section 13.3, RFC 9002 section 6).

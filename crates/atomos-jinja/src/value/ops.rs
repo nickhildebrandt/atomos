@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `value::ops` by Armin Ronacher, under the Apache
-// License 2.0 (ATTRIBUTION.md); changed for atomos: Python's answers, and
-// integers checked at 128 bits throughout, where MiniJinja wrapped in places.
 
+//! Follows `minijinja`: `minijinja/src/value/ops.rs`; changed: Python's
+//! answers, and integers checked at 128 bits throughout.
+//!
 //! The operators on values -- arithmetic, `~`, `in`, slicing -- with Python's
 //! answers: integers exact to 128 bits and refused past them, `//` and `%`
 //! toward negative infinity, a division by nought refused, and every list or

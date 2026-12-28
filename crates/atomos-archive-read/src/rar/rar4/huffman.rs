@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From rar-reader 0.1.0, adopted and changed for atomos as decision 0339
-// records, which ported libarchive's archive_read_support_format_rar.c (libarchive 3.8.11): create_code,
-// add_value, new_node, make_table, make_table_recurse and read_next_symbol.
+// The notice of the upstream code this file follows, as its source
+// carries it:
 //
 // Copyright (c) 2003-2007 Tim Kientzle
 // Copyright (c) 2011 Andres Mejia
@@ -29,6 +28,10 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+//! Follows `rar-reader`: `src/rar4/huffman.rs`; `libarchive`:
+//! `libarchive/archive_read_support_format_rar.c`; a code that is no prefix
+//! code refused by name.
+//!
 //! RAR 4 prefix codes: a tree built from code lengths in canonical order,
 //! and a lookup table of up to ten bits made from it when the code is
 //! first read -- lazily, as libarchive makes it, so that a code that is

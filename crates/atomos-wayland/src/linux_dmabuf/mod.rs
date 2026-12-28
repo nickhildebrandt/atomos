@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `zwp_linux_dmabuf_v1`: buffers a client draws on its GPU and shares as
 //! DMA-BUFs, which the compositor samples where they lie -- no byte copied,
 //! where `wl_shm` copies every frame (roadmap M22.5).

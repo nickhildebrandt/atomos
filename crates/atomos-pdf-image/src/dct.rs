@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `DCTDecode` (ISO 32000-2 section 7.4.8): a JPEG, by atomos's one JPEG
 //! decoder, `atomos-jpeg` (C-FORMATS-1), read as PDF reads it.
 //!

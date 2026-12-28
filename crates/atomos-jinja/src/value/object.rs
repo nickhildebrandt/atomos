@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `value::object` and `value::type_erase` by Armin
-// Ronacher, under the Apache License 2.0 (ATTRIBUTION.md); changed for atomos:
-// the erased object a trait object, with no `unsafe`.
 
+//! Follows `minijinja`: `minijinja/src/value/object.rs`,
+//! `minijinja/src/value/type_erase.rs`; changed: the erased object a trait
+//! object, with no `unsafe`.
+//!
 //! The objects a value can hold: the [`Object`] trait a caller implements to
 //! hand the engine a table, a list or something to go through, and the erased
 //! form the engine keeps it in.

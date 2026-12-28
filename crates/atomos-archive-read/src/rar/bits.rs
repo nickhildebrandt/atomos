@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From rar-reader 0.1.0, which ports the bit stream reader (rar_br_*) of
-// libarchive 3.8.11's archive_read_support_format_rar.c; adopted and
-// changed for atomos as decision 0339 records. Its notice:
+// The notice of the upstream code this file follows, as its source
+// carries it:
 //
 // Copyright (c) 2003-2007 Tim Kientzle
 // Copyright (c) 2011 Andres Mejia
@@ -29,6 +28,10 @@
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+//! Follows `rar-reader`: `src/bits.rs`; `libarchive`:
+//! `libarchive/archive_read_support_format_rar.c`; the bytes fetched counted
+//! and a failure handed over once.
+//!
 //! The RAR 4 bit stream reader: the most significant bit first, with a
 //! 64-bit cache refilled a byte at a time from a chunk read ahead.
 

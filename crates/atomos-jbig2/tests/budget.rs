@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `tests/memory.rs` and `tests/cancel.rs` at upstream
-// commit abc33a272 by Laurenz Stampfl and the hayro authors, under
-// Apache-2.0 OR MIT (ATTRIBUTION.md); the budget in place of the memory
-// limit and the cancel handle, its exact boundaries, and the streams
-// written by hand are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/tests/memory.rs`,
+//! `hayro-jbig2/tests/cancel.rs`; the budget in place of the memory limit and
+//! the cancel handle, its exact boundaries, and the streams written by hand are
+//! atomos's own.
+//!
 //! The budget a decode draws on: every bitmap and list reserved before it
 //! is allocated (REQ-PDF-17), every loop the stream chooses paid in work
 //! (REQ-PDF-18), and a request gone stale stopped at its next spend.

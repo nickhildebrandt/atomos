@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quick-xml 0.43.0's `src/errors.rs` by Johann Tuffe and the
-// quick-xml contributors, under the MIT licence (ATTRIBUTION.md); the
-// refusals by bound, by design and by Namespaces in XML are atomos's own.
 
+//! Follows `quick-xml`: `src/errors.rs`; the refusals by bound, by design and
+//! by Namespaces in XML are atomos's own.
+//!
 //! Why a document was refused, and where: each bound it went past, each
 //! construct XML 1.0 or Namespaces in XML 1.0 forbids, and what the reader
 //! does not read by design -- a document type's entities, an encoding but

@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `j2c::bitplane` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md), whose fast path borrows OpenJPEG's idea of packing a
-// stripe column's state into one word; the buffers held of the budget,
-// the scalar reconstruction in place of the SIMD one and the decoding
-// without a strict mode (and so without a failure) are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/j2c/bitplane.rs`; the buffers
+//! held of the budget, the scalar reconstruction in place of the SIMD one and
+//! the decoding without a strict mode (and so without a failure) are atomos's
+//! own.
+//!
 //! The coefficient bit modelling of T.800 Annex D: a code-block's
 //! bit-planes decoded pass by pass -- significance propagation, magnitude
 //! refinement and clean-up (D.3) -- with the contexts of Tables D.1 to
@@ -17,6 +15,9 @@
 //! of one coefficient around it, so that a neighbour of any coefficient
 //! decoded is inside them: every index below is within them by that
 //! construction, not by what the codestream says.
+//!
+//! Its fast path, as upstream's, borrows `OpenJPEG`'s idea of packing a stripe
+//! column's state into one word.
 
 use atomos_budget::Budget;
 
@@ -162,8 +163,8 @@ impl BitPlaneDecoder {
         self.sub_band_type = sub_band_type;
         self.style = style;
         self.reset_contexts();
-        // Missing bit-planes beyond the total leave none (OpenJPEG's
-        // issue 399).
+        // Missing bit-planes beyond the total leave none, as in the file of
+        // OpenJPEG issue 399 (<https://github.com/uclouvain/openjpeg/issues/399>).
         self.bitplanes = bitplanes.saturating_sub(code_block.missing_bitplanes);
         self.max_coding_passes = if self.bitplanes == 0 {
             0

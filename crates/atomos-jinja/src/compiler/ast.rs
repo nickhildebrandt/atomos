@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `compiler::ast` by Armin Ronacher, under the Apache
-// License 2.0 (ATTRIBUTION.md); changed for atomos: no nodes for blocks, macros
-// or other templates.
 
+//! Follows `minijinja`: `minijinja/src/compiler/ast.rs`; changed: no nodes for
+//! blocks, macros or other templates.
+//!
 //! The syntax tree the parser builds and the code generator walks: a
 //! statement or an expression for every construct the template language has,
 //! each node boxed with the span it was read from, so that an error points at

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/value/index.rs` by Erick Tryzelaar and David
-// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
-// atomos as roadmap M3.104 records.
 
+//! Follows `serde_json`: `src/value/index.rs`; changed for atomos in names and
+//! format.
+//!
 //! A [`Value`] indexed by an array's position or an object's key.
 
 use std::fmt::{self, Display};

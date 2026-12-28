@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-ccitt's `error.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the damaged rows and the budget's stop are atomos's own.
 
+//! Follows `hayro-ccitt`: `hayro-ccitt/src/error.rs`; the damaged rows and the
+//! budget's stop are atomos's own.
+//!
 //! Why a decode stopped before the image's end.
 
 use atomos_budget::Stop;

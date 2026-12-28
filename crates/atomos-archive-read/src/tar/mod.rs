@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! tar archives (POSIX.1-2001's `pax` and `ustar` interchange formats, and
 //! GNU's extensions to them), read one member at a time from a stream.
 //!

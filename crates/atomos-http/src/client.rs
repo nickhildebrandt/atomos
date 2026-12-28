@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From ureq-proto 0.7.2's client by Martin Algesten, under the MIT licence,
-// whose notice is in this crate's ATTRIBUTION.md: the states, each a type
-// consumed by its transition, the wait for `100 Continue` and the reasons a
-// connection closes are theirs; interim responses bounded, a switch only
-// when asked, bytes past an answer closing the connection, and HTTP/1.1
-// alone are atomos's own, and the redirects are not taken.
 
+//! Follows `ureq-proto`: `src/client/amended.rs`, `src/client/await100.rs`,
+//! `src/client/mod.rs`, `src/client/prepare.rs`, `src/client/recvbody.rs`,
+//! `src/client/recvresp.rs`, `src/client/sendbody.rs`, `src/client/sendreq.rs`,
+//! `src/close_reason.rs`, `src/error.rs`; interim responses bounded, a switch
+//! only when asked, bytes past an answer closing the connection, and HTTP/1.1
+//! alone are atomos's own.
+//!
 //! A client's side of HTTP/1.1 (RFC 9112 section 9), one exchange at a
 //! time on one connection, as a machine of states each a type of its own:
 //! a transition consumes the state it leaves, and a refusal consumes the
 //! machine, so that a connection is used again only from a [`Done`] that
 //! says it may be -- never after an error, an unread content or bytes
 //! beyond an answer (Kettle's "HTTP/1.1 must die": no reuse of a
-//! connection after an error). Adopted from ureq-proto 0.7.2's client
+//! connection after an error). Adopted from ureq-proto's client
 //! (decision 0395; its states `Prepare`, `SendRequest`, `Await100`,
 //! `SendBody`, `RecvResponse`, `RecvBody` and `Cleanup`), read onto this
 //! crate's one reader of heads and its strict framing.

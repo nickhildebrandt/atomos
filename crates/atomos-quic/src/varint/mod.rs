@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/varint.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. Adopted
-// and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/varint.rs`; `from_u64_unchecked` and
+//! `arbitrary` gone, the encoded size a function of its own.
+//!
 //! QUIC's variable-length integer (RFC 9000 section 16): a value below
 //! 2^62, written in one, two, four or eight bytes, the two high bits of the
 //! first byte saying which.

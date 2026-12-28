@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The mount table watched: `proc_pid_mountinfo(5)` held open, which the
 //! kernel marks each time a mount of the process's mount namespace comes,
 //! goes or changes, and the table read again by atomos-mounts' one reader

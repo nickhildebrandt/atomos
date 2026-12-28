@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/error.rs`; an error's data always copied off
+//! OpenSSL's queue.
+//!
 //! OpenSSL's errors: what a call that failed queued on its thread, taken off
 //! the queue as an [`ErrorStack`] of [`Error`]s.
 //!

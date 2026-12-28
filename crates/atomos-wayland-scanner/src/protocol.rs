@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-scanner 0.31.11 (`src/protocol.rs`) by Elinor Berger and the
-// wayland-rs contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; restructured for atomos.
 
+//! Follows `wayland-scanner`: `src/protocol.rs`; restructured for atomos.
+//!
 //! A Wayland protocol as its XML describes it: the elements and attributes
 //! of `wayland.dtd`, each one field, read by [`read`](crate::read).
 //!

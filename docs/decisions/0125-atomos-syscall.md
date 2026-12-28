@@ -28,7 +28,9 @@ the CI's driver, every kind of upstream; and 2026-12-27 by
 of the seven kinds, by three triggers, and publishes its items; and
 2026-12-28 (block suitesout, roadmap M24.91): the owner's
 D-20261225-0414-8, whose record this is -- adopted code tested in full, a
-foreign project's own suite never run · **Supersedes:**
+foreign project's own suite never run; and 2026-12-28 (roadmap M3.341): the
+work item says where a change lands, and a crates.io upstream is read on
+its branch too · **Supersedes:**
 [0090](0090-socket2-for-a-socket-bound-to-its-device.md) (`socket2` leaves
 the workspace, atomos-syscall binding a socket to its device, roadmap
 M21.7)
@@ -585,3 +587,27 @@ extended, never doubled (0412 point 3):
 
 What is done with each item is [the maintainers' part](../upkeep/README.md)'s
 runbooks; the extension is built by the blocks upkeepregister and watchall.
+
+## Amendment of 2026-12-28 (roadmap M3.341; CONTRIBUTING section 5d rule 47)
+
+The watch's work item says where a change lands, and no upstream ahead of
+its last release goes unread:
+
+- **The diff and its landing.** An item of a release, a tag or commits
+  that change a file followed quotes the lines upstream's diff removes
+  and adds in each such file, and names the atomos files that follow it
+  and the items its record's `## Names` gives them, so that the item is
+  read without fetching the upstream. A name the record gives an item of
+  the upstream file that the file at the version followed does not
+  declare is urgent: the record speaks of code upstream no longer has.
+- **A crates.io upstream on its branch too.** Beside its releases, the
+  default branch of the repository a crates.io release names is read
+  after the commit the release followed was packaged from: commits that
+  change a file followed and are in no release yet are an item, so a fix
+  upstream makes after its last release is known before a release
+  carries it.
+- **No place beside a release.** The files of s3s's generator are paths
+  of s3s's repository at the commit followed, as decision 0348's
+  amendment of this day records; the reading of `../` paths at the commit
+  a release was packaged from is gone, and a kept file or unit is a path
+  beneath its upstream's root, nothing else.

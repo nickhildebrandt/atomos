@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `value::merge_object` by Armin Ronacher, under the
-// Apache License 2.0 (ATTRIBUTION.md); changed for atomos: each part looked
-// through paid for in fuel.
 
+//! Follows `minijinja`: `minijinja/src/value/merge_object.rs`; changed: each
+//! part looked through paid for in fuel.
+//!
 //! The lazy joins of tables and of lists: what `|chain` makes of tables or of
 //! lists, and `+` of two lists, without copying either side -- read through
 //! when they are used.

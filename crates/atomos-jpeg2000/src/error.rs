@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `error` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// its seven nested enums made one, each variant named for what happened,
-// and the budget's stop in place of upstream's cancellation are atomos's
-// own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/error.rs`; its seven nested
+//! enums made one, each variant named for what happened, and the budget's stop
+//! in place of upstream's cancellation are atomos's own.
+//!
 //! Why an image could not be read or decoded.
 
 use atomos_budget::Stop;

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `jp2::colr` and `jp2::icc` at upstream commit
-// abc33a272 by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR
-// MIT (ATTRIBUTION.md); the profile borrowed from the file instead of
-// copied, and the two files made one, are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/jp2/colr.rs`,
+//! `hayro-jpeg2000/src/jp2/icc.rs`; the profile borrowed from the file instead
+//! of copied, and the two files made one, are atomos's own.
+//!
 //! The colour specification box (T.800 I.5.3.3, with the enumerated
 //! colour spaces of T.801 Table M.25) and the colour space an ICC
 //! profile's header names (ICC.1 7.2.6).

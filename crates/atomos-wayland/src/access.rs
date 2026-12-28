@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Who a client is, and which privileged globals it may see.
 //!
 //! A Wayland global is either public -- surfaces, buffers, windows, the

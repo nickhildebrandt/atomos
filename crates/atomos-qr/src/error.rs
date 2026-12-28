@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After rqrr 0.11.0's `DeQRError` by WanzenBug, under the MIT licence
-// (ATTRIBUTION.md): the image's refusals, the variants that say which
-// segment and which value, and the version's mismatch are atomos's own.
 
+//! Follows `rqrr`: `src/lib.rs`; the image's refusals, the variants that say
+//! which segment and which value, and the version's mismatch are atomos's own.
+//!
 //! Why an image was refused before it was read ([`Refused`]), and why a
 //! symbol found in it was not read ([`Error`]): two types, since an image
 //! is refused whole and at once, and a symbol one of several each with its

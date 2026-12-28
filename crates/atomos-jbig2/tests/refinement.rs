@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `tests/refinement.rs` at upstream commit abc33a272
-// by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the grouping by partition and the stream written by
-// hand are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/tests/refinement.rs`; the grouping by
+//! partition and the stream written by hand are atomos's own.
+//!
 //! Generic refinement regions (T.88 section 6.3): both templates, typical
 //! prediction, custom adaptive pixels, and the reference each refines --
 //! an intermediate region, a refined region, the page -- or is too small

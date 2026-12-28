@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A lock on a file (`flock(2)`, exclusive or shared) held for as long as a
 //! value lives, and let go the moment it is dropped: by name, `LOCK_UN`, not
 //! by the close of its descriptor.
 //!
 //! A close lets a lock go only with the last copy of its descriptor, and a
 //! copy may outlive the holder's own: a program another thread starts
-//! carries one until its exec (rust-lang/rust#114554), and a process that
+//! carries one until its exec (Rust issue 114554
+//! (<https://github.com/rust-lang/rust/issues/114554>)), and a process that
 //! reads `/proc/<pid>/fd` -- Microsoft Defender's agent among them -- holds
 //! the file for the length of its call (measurement 0123). An unlock is the
 //! open file's, whoever carries a copy of it, so the next to ask for the lock

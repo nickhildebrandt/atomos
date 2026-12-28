@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/cid_generator.rs), under the MIT licence or
-// the Apache License 2.0; its notice is in this crate's ATTRIBUTION.md.
-// atomos's own: one generator, a random nonce and its HMAC, in place of
-// upstream's random one and its one keyed by a hash that is no MAC.
 
+//! Follows `quinn-proto`: `src/cid_generator.rs`; one generator, eight random
+//! bytes and the first eight of their HMAC-SHA-256 under the endpoint's key,
+//! in place of the random one and the one keyed by a hash that is no MAC.
+//!
 //! The connection IDs an endpoint issues for its own end: each a random
 //! nonce followed by the nonce's HMAC under the endpoint's key, truncated
 //! ([`atomos_cryptography::mac`]), so that the endpoint knows an ID it

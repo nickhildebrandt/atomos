@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! An entry's data: its stored bytes, and what they decode to, held to the
 //! size and the CRC-32 its directory names.
 

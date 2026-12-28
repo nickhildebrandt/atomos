@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Files and directories watched, and the mount table: what changes in the
 //! file system, as sources of the loop -- the one watch every program of
 //! atomos takes, where each once wrote its own over inotify(7), and GLib's

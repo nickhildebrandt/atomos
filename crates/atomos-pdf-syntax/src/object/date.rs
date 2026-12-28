@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `object::date` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the public reading, a field out of its range refused
-// rather than skipped, and the fields read without casts are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/object/date.rs`; the public
+//! reading, a field out of its range refused rather than skipped, and the
+//! fields read without casts are atomos's own.
+//!
 //! Dates (ISO 32000-2 section 7.9.4).
 //!
 //! A date is a string of the form `D:YYYYMMDDHHmmSSOHH'mm`: the prefix

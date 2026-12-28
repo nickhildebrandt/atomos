@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/derive.rs`; `set_dh_pad`, for the Secret Service.
+//!
 //! Key agreement (`EVP_PKEY_derive`): the secret two parties share, each
 //! from its private key and the other's public key -- X25519, or ECDH on a
 //! named curve.

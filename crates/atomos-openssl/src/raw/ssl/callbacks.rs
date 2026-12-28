@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/ssl/callbacks.rs`; each callback's state reached
+//! through its argument.
+//!
 //! The functions OpenSSL calls into: to verify a certificate of a
 //! session's peer, which calls the Rust closure the session keeps for it,
 //! to choose a protocol by ALPN, which calls the one its context keeps,

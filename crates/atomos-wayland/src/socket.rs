@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
-// the Smithay contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; changed for atomos as decision 0112 records.
 
+//! Follows `smithay`: `src/wayland/socket.rs`; changed for atomos.
+//!
 //! The listening socket clients connect to, as a source of the event loop.
 //!
 //! **A failure to accept is never fatal** (desktop-quality ST-7, rules
@@ -40,8 +38,9 @@ pub enum Accepted {
     /// its connection was accepted. Only a connection made by `connect(2)`
     /// names its maker: both ends of a pair from `socketpair(2)` name the
     /// process that made the pair, so a client the compositor connected
-    /// itself is never one of these (mutter#4038 ended gnome-shell itself
-    /// so).
+    /// itself is never one of these (Mutter issue 4038
+    /// (<https://gitlab.gnome.org/GNOME/mutter/-/issues/4038>) ended
+    /// gnome-shell itself so).
     Client {
         /// The connection.
         stream: UnixStream,

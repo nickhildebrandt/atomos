@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Rust code generated from the XML of Wayland protocols, for the code the
 //! atomos Desktop checks in (roadmap M22.74, the owner's decision of
 //! 2026-12-21): generated once, by `cargo xtask generate`, into

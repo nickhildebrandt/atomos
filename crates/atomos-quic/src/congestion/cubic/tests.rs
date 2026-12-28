@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/congestion/cubic.rs, under the
-// MIT licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Changed for atomos as decision 0382 records: every test
-// names what it verifies.
 
+//! Follows `quinn-proto`: `src/congestion/cubic.rs`; each test renamed for
+//! what it verifies.
+//!
 //! The tests of CUBIC: fast convergence's reduction of `W_max` and of the
 //! window, growth without overflow after a long period without loss, the
 //! fall to the minimum window on persistent congestion, the epoch begun by

@@ -109,7 +109,7 @@ const DAMAGED: &[(&str, Damage)] = &[
     ("test_read_format_rar_newsub_huge.rar", Damage::Survived),
     ("test_read_format_rar_symlink_huge.rar", Damage::Survived),
     // Read, and the data refused: test_read_format_rar_invalid1.c,
-    // _overflow.c (issue #2565, a filter block past the window),
+    // _overflow.c (libarchive issue 2565, a filter block past the window),
     // _filter_incomplete_block.c and _unbound_staticdata.
     ("test_read_format_rar_invalid1.rar", Damage::Data(&[0])),
     ("test_read_format_rar_overflow.rar", Damage::Data(&[0])),
@@ -2269,7 +2269,7 @@ fn rar5_crcs_inverted(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Verifies: M12.27, decision 0339 (review of 2026-12-24, finding 1).
+/// Verifies: M12.27, decision 0339.
 /// Technique: boundary -- a RAR 5 solid stream of seven entries, every
 /// stored CRC-32 wrong, each extracted in the archive's order. Oracle:
 /// specification -- a stream decoded to each entry's size leaves a sound
@@ -2300,7 +2300,7 @@ fn a_solid_stream_whose_crcs_are_wrong_is_decoded_once_in_the_archive_s_order() 
     );
 }
 
-/// Verifies: M12.27, decision 0339 (review of 2026-12-24, finding 5).
+/// Verifies: M12.27, decision 0339.
 /// Technique: partition -- the last entry of a RAR 5 solid stream of
 /// seven, its six before it passed and written nowhere. Oracle:
 /// specification -- the module's progress point, the reading of the
@@ -2582,7 +2582,7 @@ fn a_solid_stream_whose_dictionary_lies_is_refused_as_the_memory_it_asks() {
 }
 
 /// Verifies: M12.27, decision 0339. Technique: partition -- a filter's
-/// block past the window, in RAR 4 (libarchive's issue #2565) and in RAR 5
+/// block past the window, in RAR 4 (libarchive issue 2565) and in RAR 5
 /// (CVE-2026-4111, a loop without progress); a Huffman table whose lengths
 /// are no prefix code. Oracle: specification -- libarchive's
 /// `test_read_format_rar_overflow`, `_rar5_loop_bug` and `_rar5_bad_tables`:

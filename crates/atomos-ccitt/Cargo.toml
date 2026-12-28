@@ -16,11 +16,23 @@ kind = "adopted"
 
 [[package.metadata.atomos.origin.upstream]]
 checksum = "7386a71562102ab9cdf8c0d48b30112f0fcd44660539c6b671a1d48a91c58833"
-follows = "0.6.0"
+follows = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 licence = "Apache-2.0 OR MIT"
 name = "hayro-ccitt"
-source = "crates.io"
-version = "0.6.0"
+published = "0.6.0"
+source = "git+https://github.com/LaurenzV/hayro"
+version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
+
+# The packed rows (`src/packed.rs`) are cut from hayro-syntax's
+# `filter/ccitt.rs`, which atomos-pdf-image lists.
+[[package.metadata.atomos.origin.upstream]]
+checksum = "c55fe29b7de834c2dd0f248c06ac6f2d67e6943ddfecfc409bdba7d58fdc4f9e"
+follows = "abc33a272b68c018b12c9f56b918925fe97e54d4"
+licence = "Apache-2.0 OR MIT"
+name = "hayro-syntax"
+published = "0.10.0"
+source = "git+https://github.com/LaurenzV/hayro"
+version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 
 [dependencies]
 # The decode's bytes reserved and its work spent before they are (decision 0254).
