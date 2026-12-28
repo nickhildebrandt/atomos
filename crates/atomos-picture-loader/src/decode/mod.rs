@@ -12,7 +12,13 @@
 //! corrupt: shown in part it would be a picture the file is not. A JPEG
 //! whose decode the helper's budget of bytes refuses holds too many
 //! pixels.
+//!
+//! Built for the crate's tests, each decode of a picture's pixels is
+//! counted (the module `counted`, behind its feature), so that a decode
+//! done twice fails a test on any machine.
 
+#[cfg(feature = "counted")]
+pub mod counted;
 mod jpeg;
 mod png;
 
