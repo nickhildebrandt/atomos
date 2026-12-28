@@ -118,6 +118,7 @@ fn part_ran(root: &Path, tree: &str, run: &Path, part: Part, garbled: bool) -> S
             },
             opening: &opening,
             record: None,
+            repeat_via: None,
         },
     )
     .expect("the run");
