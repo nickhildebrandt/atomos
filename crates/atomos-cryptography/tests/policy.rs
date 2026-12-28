@@ -91,6 +91,8 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     assert_eq!(
         held,
         [
+            Purpose::SshKeyAgreement,
+            Purpose::SshCiphersAndMacs,
             Purpose::PppAuthentication,
             Purpose::LongLivedAead,
             Purpose::SealedObjects,
@@ -118,6 +120,22 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             "{purpose:?}"
         );
     }
+    // SSH's signatures are planned for the host key alone, which moves into
+    // the TPM (D-20261225-0413-7): what the code does today, Ed25519 for
+    // every key, is the SSH profile's, the one sshd and the clients read.
+    let row = Purpose::SshSignatures.row();
+    let Status::Planned {
+        today: Some(Profile::SshSignatures(today)),
+        row: "M4.24",
+        ..
+    } = row.status
+    else {
+        panic!(
+            "SSH's signatures are planned for the host key: {:?}",
+            row.status
+        );
+    };
+    assert_eq!(*today, policy::SSH);
     // HKDF is built as its row says, the P-384 scalar with it, and planned
     // for what is still done beside it: the vault's map of a key between
     // curves (item 3).
