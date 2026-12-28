@@ -52,6 +52,9 @@ atomos-recipe = { workspace = true }
 # The proofs of the firewall's ruleset one command keeps, handed to every
 # module it asks (D-20261230-0330): a pure leaf.
 atomos-ruleset = { workspace = true }
+# A text written by hand in a migration's canonical text, written in the
+# one escape of a table's column (roadmap M0.296).
+atomos-tsv = { workspace = true }
 # A unit's `[Install]` read by the one reader of systemd's unit files: a
 # leaf.
 atomos-unit-file = { workspace = true }

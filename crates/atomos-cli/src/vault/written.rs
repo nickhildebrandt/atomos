@@ -1957,7 +1957,8 @@ mod tests {
                 "reading {}, the keys this computer took out of the project's vault, which atomos \
                  alone writes: it was changed by hand or damaged, and nothing is written until the \
                  keys directory is put back from its backup -- taking the file away gives up every \
-                 key it keeps: line 1 has more columns than its 2, from `more` on",
+                 key it keeps: line 1, column 14 has more columns than are declared, from `more` \
+                 on: declare the column, or take it off",
                 taken_out_file(&project).display()
             ))
         );
