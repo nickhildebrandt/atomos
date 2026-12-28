@@ -46,6 +46,7 @@ pub(crate) mod device_vault_remade;
 pub(crate) mod disclosure;
 pub(crate) mod dock_progress;
 pub(crate) mod documents;
+pub(crate) mod drawn_otherwise;
 pub(crate) mod entries;
 pub(crate) mod esp;
 pub(crate) mod esp_cuts;
