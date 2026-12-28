@@ -65,6 +65,7 @@ impl Hostile {
     /// announced it. What `socat` and SSH say goes to `said`, the login's
     /// process first, which `socat` becomes.
     pub(crate) fn connected(port: u16, key: &Path, said: &Path) -> Self {
+        let _ = super::connection::admitted_by_its_firewall(port);
         let mut login = socat_logged_in(port, key, said, "socat -");
         let requests = login.stdin.take().expect("its input");
         let mut events = login.stdout.take().expect("its output");
