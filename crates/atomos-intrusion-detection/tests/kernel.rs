@@ -40,7 +40,7 @@ use atomos_syscall::net::{self, SocketAddrLink, SocketType, Waiting, eth};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::netdevice::name_to_index;
 use atomos_testkit::card;
-use atomos_testkit::network_namespace::Test;
+use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
 
 /// The address of `k1`, which Linux joins the datagrams for, and of the

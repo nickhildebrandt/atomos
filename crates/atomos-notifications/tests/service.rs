@@ -13,7 +13,7 @@ use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::ReverseDomainName;
-use atomos_notifications::caller::Caller;
+use atomos_notifications::caller::{Caller, Error};
 use atomos_notifications::record;
 use atomos_notifications::service::{
     self, Answer, CAPABILITIES, FREEDESKTOP, FREEDESKTOP_PATH, GTK, GTK_PATH, INTERFACE, PATH,
@@ -46,11 +46,11 @@ const SHELL_OWNER: &str = ":1.9";
 /// `message` answered, its sender a process of the person's outside every
 /// app's unit, as the tests' callers are unless one says otherwise.
 fn answered(store: &mut Store, message: &Message) -> Answer {
-    answered_as(store, message, Some(Caller::Host))
+    answered_as(store, message, Ok(Caller::Host))
 }
 
-/// `message` answered, its sender told as `caller` (`None`: untold).
-fn answered_as(store: &mut Store, message: &Message, caller: Option<Caller>) -> Answer {
+/// `message` answered, its sender told as `caller`, or as nobody and why.
+fn answered_as(store: &mut Store, message: &Message, caller: Result<Caller, Error>) -> Answer {
     service::answer(
         store,
         message,
@@ -856,7 +856,7 @@ fn the_shell_s_interface_refuses_every_other_connection_and_changes_nothing() {
                 &mut store,
                 &call,
                 shell,
-                || Some(Caller::Host),
+                || Ok(Caller::Host),
                 1_000,
                 "0.1.0 (test)",
             );
@@ -893,7 +893,7 @@ fn the_shell_s_signals_go_to_its_owner_alone_and_to_nobody_without_one() {
         &mut store,
         &notify_call(":1.5", 0, &[], Vec::new()),
         None,
-        || Some(Caller::Host),
+        || Ok(Caller::Host),
         1_000,
         "0.1.0 (test)",
     );
@@ -909,7 +909,7 @@ fn the_shell_s_signals_go_to_its_owner_alone_and_to_nobody_without_one() {
             vec![1_u32.into()],
         ),
         None,
-        || Some(Caller::Host),
+        || Ok(Caller::Host),
         1_000,
         "0.1.0 (test)",
     );
@@ -1066,6 +1066,44 @@ fn app(id: &str) -> Caller {
     Caller::App(id.parse().expect("an app's id"))
 }
 
+/// Each reason a sender is told as nobody (`atomos_notifications::caller`),
+/// of the sender `:1.7`, and what its refusal says of it.
+fn nobody() -> [(Error, &'static str); 4] {
+    let sender = || ":1.7".to_owned();
+    [
+        (
+            Error::Untold {
+                sender: sender(),
+                source: atomos_dbus::connection::Error::Closed,
+            },
+            "the bus did not say who :1.7 is: the bus closed the connection",
+        ),
+        (
+            Error::Stranger {
+                sender: sender(),
+                uid: 4242,
+            },
+            ":1.7 runs as user 4242, not as the person",
+        ),
+        (
+            Error::Unplaced {
+                sender: sender(),
+                source: atomos_peer::Refusal::Gone,
+            },
+            "where :1.7 runs could not be read: the process that connected ended while it was \
+             judged",
+        ),
+        (
+            Error::Unrecognised {
+                sender: sender(),
+                source: atomos_peer::unit::Error::NoApp("app.slice/run-u7.scope".to_owned()),
+            },
+            ":1.7 runs as no app where apps run: app.slice/run-u7.scope is in the apps' slice \
+             or named as an app's unit, and is no app's own unit there",
+        ),
+    ]
+}
+
 /// GLib's `AddNotification` of the application `app_id`, named `alarm`.
 fn add_as(app_id: &str) -> Message {
     incoming(
@@ -1091,14 +1129,15 @@ fn apps(store: &Store) -> Vec<String> {
 }
 
 /// Verifies: R22.35, R21.2. Technique: partition -- the app the call names
-/// its sender's, none, another, and a sender not told. Oracle:
-/// specification -- decision 0227 and the brief's rule: a caller whose
-/// unit is app X notifies as X alone; a call that names another app or
-/// whose sender cannot be told is refused and changes nothing.
+/// its sender's, none, another, and a sender told as nobody, by each of
+/// the four reasons. Oracle: specification -- decision 0227 and the
+/// brief's rule: a caller whose unit is app X notifies as X alone; a call
+/// that names another app or whose sender cannot be told is refused and
+/// changes nothing, and the refusal names the reason that held.
 #[test]
 fn a_caller_whose_unit_is_app_x_cannot_post_as_app_y() {
     let mut store = Store::default();
-    let maps = || Some(app("org.gnome.Maps"));
+    let maps = || Ok(app("org.gnome.Maps"));
     for (call, named) in [
         (add_as("org.gnome.Clocks"), "an app's id by GLib's"),
         (
@@ -1124,18 +1163,21 @@ fn a_caller_whose_unit_is_app_x_cannot_post_as_app_y() {
             "{named}"
         );
         assert_eq!(apps(&store), Vec::<String>::new(), "{named}");
-        // Untold, the same call changes nothing either.
-        let untold = answered_as(&mut store, &call, None);
-        assert_eq!(
-            lines(&untold),
-            [format!(
-                "error org.freedesktop.DBus.Error.AccessDenied >:1.7 \
-                 [String(\"{interface}.{member} is taken from a sender the bus and the kernel \
-                 tell alone\")]"
-            )],
-            "{named}"
-        );
-        assert_eq!(apps(&store), Vec::<String>::new(), "{named}");
+        // Told as nobody, the same call changes nothing either, and its
+        // refusal says which of the reasons held.
+        for (why, said) in nobody() {
+            let untold = answered_as(&mut store, &call, Err(why));
+            assert_eq!(
+                lines(&untold),
+                [format!(
+                    "error org.freedesktop.DBus.Error.AccessDenied >:1.7 \
+                     [String(\"{interface}.{member} is taken from a sender the bus and the \
+                     kernel tell alone, and {said}\")]"
+                )],
+                "{named}"
+            );
+            assert_eq!(apps(&store), Vec::<String>::new(), "{named}");
+        }
     }
     // Its own app's id, or none, is that app's.
     assert!(answered_as(&mut store, &add_as("org.gnome.Maps"), maps()).changed);
@@ -1164,7 +1206,7 @@ fn the_host_notifies_as_the_app_it_names() {
         answered_as(
             &mut store,
             &add_as("de.ts13.atomos.Clocks.Alarms"),
-            Some(Caller::Host)
+            Ok(Caller::Host)
         )
         .changed
     );
@@ -1174,12 +1216,12 @@ fn the_host_notifies_as_the_app_it_names() {
         &[],
         vec![("desktop-entry", "org.gnome.Maps.desktop".into())],
     );
-    assert!(answered_as(&mut store, &hinted, Some(Caller::Host)).changed);
+    assert!(answered_as(&mut store, &hinted, Ok(Caller::Host)).changed);
     assert!(
         answered_as(
             &mut store,
             &notify_call(":1.7", 0, &[], Vec::new()),
-            Some(Caller::Host)
+            Ok(Caller::Host)
         )
         .changed
     );

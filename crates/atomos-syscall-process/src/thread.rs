@@ -31,6 +31,10 @@ bitflags! {
         const NEWIPC = libc::CLONE_NEWIPC as u32;
         /// `CLONE_NEWNET`: a network of its own.
         const NEWNET = libc::CLONE_NEWNET as u32;
+        /// `CLONE_NEWCGROUP`: a control group namespace, rooted at the
+        /// calling process's group: the paths of groups it reads are
+        /// relative to that group (`cgroup_namespaces(7)`).
+        const NEWCGROUP = libc::CLONE_NEWCGROUP as u32;
     }
 }
 
@@ -91,6 +95,7 @@ mod tests {
             (UnshareFlags::NEWPID.bits(), kernel::CLONE_NEWPID),
             (UnshareFlags::NEWIPC.bits(), kernel::CLONE_NEWIPC),
             (UnshareFlags::NEWNET.bits(), kernel::CLONE_NEWNET),
+            (UnshareFlags::NEWCGROUP.bits(), kernel::CLONE_NEWCGROUP),
         ] {
             assert_eq!(ours, theirs);
         }

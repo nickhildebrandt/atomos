@@ -68,7 +68,11 @@
 //! [`timed`].
 //! And a network of a test process's own, the loopback alone, with the
 //! world's resolvers stood in for on it, and one of a single test's own,
-//! where the ports a protocol fixes are the test's: [`network_namespace`].
+//! where the ports a protocol fixes are the test's: [`network_namespace`];
+//! and a control group namespace of a test process's own, where a service
+//! the test starts tells the test as the host: [`peers::run_rooted`]; each
+//! a target's [`namespaces::Test`]s run once its namespaces are entered:
+//! [`namespaces`].
 //! And a kernel module's object, as far as its `.modinfo` is read:
 //! [`kernel_module`]; and a program's or a library's, as far as the loader
 //! reads it: [`elf`]; and a [`uki`] as small as systemd-boot takes for an
@@ -180,6 +184,7 @@ pub mod listening;
 pub mod logind;
 pub mod machine_code;
 pub mod measured;
+pub mod namespaces;
 pub mod network_namespace;
 pub mod oracle;
 pub mod own_time;
