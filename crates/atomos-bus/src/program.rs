@@ -44,8 +44,10 @@
 //! ([`Command::ActivationFailed`]) refuses it all; a name is not asked
 //! again before its start is answered.
 //!
-//! **What it says.** Each connection the bus ends, with why, and each
-//! call it refuses for access go to the journal, each naming the
+//! **What it says.** Each connection the bus ends, with why, each it lets
+//! go -- every close but a client's own hang-up
+//! ([`crate::event_loop::Departure`]) --, with how, and each call it
+//! refuses for access go to the journal, each naming the
 //! connection's unit as the launcher's verdict named it: a refusal before
 //! the connection's end, also where both come in one round, so that the
 //! line still has its unit, and before the bus's answer is written, so
@@ -66,15 +68,15 @@ use atomos_confinement::system_calls::{AllowList, Restriction};
 use atomos_dbus::connection::Error as ConnectionError;
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_journal::message::bus::{
-    BUS_CALL_REFUSED, BUS_CONNECTION_ENDED, BUS_CONNECTION_REFUSED, BUS_CONTROLLER_FAILED,
-    BUS_LOOP_FAILED, BUS_NOT_STARTED, BUS_STOPPED,
+    BUS_CALL_REFUSED, BUS_CONNECTION_CLOSED, BUS_CONNECTION_ENDED, BUS_CONNECTION_REFUSED,
+    BUS_CONTROLLER_FAILED, BUS_LOOP_FAILED, BUS_NOT_STARTED, BUS_STOPPED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::limit::{Resource, getrlimit};
 
 use crate::broker::{Broker, Ending, Instance, PeerId, Unadmitted};
 use crate::controller::{Command, Report};
-use crate::event_loop::{EventLoop, Supervisor};
+use crate::event_loop::{Departure, EventLoop, Supervisor};
 use crate::identity::Unidentified;
 
 /// The descriptor the broker is handed its end of the controller at:
@@ -499,7 +501,20 @@ impl Supervisor for Controlled<'_> {
         );
     }
 
-    fn left(&mut self, peer: PeerId) {
+    // A hang-up is the client's own end, and said by nobody; every other
+    // close is the bus letting a connection go, and said with why.
+    fn left(&mut self, peer: PeerId, how: &Departure) {
+        if *how != Departure::HungUp {
+            let named = self.named(peer);
+            self.journal.say(
+                Priority::Notice,
+                &BUS_CONNECTION_CLOSED,
+                format_args!(
+                    "the bus closed the connection {named}: {}",
+                    atomos_error::said(how)
+                ),
+            );
+        }
         self.known.remove(&peer);
     }
 
