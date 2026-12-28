@@ -123,6 +123,15 @@ no copy of the algorithm it holds the code to.
   `atomos-ci`'s hardware record keep their hand copies until the blocks
   that own those files move them (02-enginemoment's handed rewrite of
   `moment.rs`, 02-sharedleaves' item 4), which build on this home.
+  *Noted 2026-12-28 (block civildays, roadmap M0.578):* both have moved,
+  and with them the RAR reader's times, the CI's whole seconds and the
+  Kubernetes Lease's `MicroTime`; no crate counts a day by hand. Two
+  differences stay, each needed: `atomos-engine`'s `moment` writes a
+  moment past 9999 by whole 400-year periods (`PERIOD`, 146,097 days) and
+  a fifth digit of its year, since a `SystemTime` holds it and jiff's
+  calendar ends with 9999, and clamping would write another moment; and
+  `atomos-textdomain`'s first-weekday test keeps `days_from_civil` inside
+  `#[cfg(test)]` as its independent oracle, which this amendment allows.
 - **The HTTP date** is read once, in `atomos-https` (`http_date`, all
   three forms of RFC 9110 section 5.6.7, and `imf_fixdate`, the one form
   a sender must write, which `atomos-scan` reads a `Last-Modified` with,

@@ -17,6 +17,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_ci::continuous::tables::Second;
 use atomos_ci::release::checks::CHECKS;
 use atomos_ci::release::compare::Disagreement;
 use atomos_ci::release::evidence::{REFUSAL, Report};
@@ -159,7 +160,10 @@ fn builder(directory: &Path, host: &str, commit: &str, listed: &[Entry]) -> Path
             tested_by: release.then(|| RUN.to_owned()),
             host: host.to_owned(),
             invocation: "test".to_owned(),
-            times: (1, 2),
+            times: (
+                Second::containing(jiff::Timestamp::from_second(1).expect("a second")),
+                Second::containing(jiff::Timestamp::from_second(2).expect("a second")),
+            ),
         },
         &sorted,
     );

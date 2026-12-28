@@ -74,6 +74,7 @@ use atomos_output::{Outcome, Output};
 
 use self::record::{Measure, Record, Row, Unit, Verdict};
 use self::remote::{CONNECT, HOST_KEY_REFUSED, Identity, Remote, UNREACHED};
+use crate::continuous::tables::Second;
 use crate::process::{self, Said};
 
 /// What `cargo xtask hardware help` says.
@@ -983,9 +984,10 @@ fn trend_of(named: Option<&Path>, host: &str) -> Result<PathBuf, Fault> {
     Ok(record::trend(state_home, host))
 }
 
-/// The time now, as the trend writes it.
+/// The time now, as the trend writes it: the second it is in, held within
+/// what RFC 3339 writes ([`Second::now`]).
 fn now() -> String {
-    record::utc(jiff::Timestamp::now())
+    Second::now().to_string()
 }
 
 /// `words` run on `remote` where a refusal is no fault -- a unit to stop
@@ -1759,9 +1761,10 @@ mod tests {
 
     use super::remote::Remote;
     use super::{
-        CLAIMS, Error, Fault, Numbers, RESIZE_CLAIMS, Reboot, Run, Task, read, resize_within,
+        CLAIMS, Error, Fault, Numbers, RESIZE_CLAIMS, Reboot, Run, Task, now, read, resize_within,
         within,
     };
+    use crate::continuous::tables::Second;
 
     fn words(line: &str) -> Vec<String> {
         line.split_whitespace().map(str::to_owned).collect()
@@ -2438,5 +2441,19 @@ mod tests {
                 prop_assert!(!run.remote.destination.starts_with('-'));
             }
         }
+    }
+
+    /// Verifies: REQ-CI-6090. Technique: property. Oracle: relation (the
+    /// clock read before and after). The time a trend's row is written with
+    /// is a second of UTC as the CI writes one, read back as itself, no
+    /// earlier than the second the clock was in before and no later than
+    /// the one after.
+    #[test]
+    fn a_row_s_time_is_the_second_the_clock_is_in() {
+        let before = Second::now();
+        let written = now();
+        let after = Second::now();
+        let read = Second::read(&written).expect("a second as the CI writes one");
+        assert!(before <= read && read <= after, "{written}");
     }
 }
