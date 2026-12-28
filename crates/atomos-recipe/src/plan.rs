@@ -27,7 +27,8 @@
 //! does not have fails rather than being ignored -- or, where its script
 //! refuses no unknown option (Dickey's), the script held to taking each
 //! switch before it runs -- and `--runstatedir` only where its script
-//! takes it; `CMake` with `--warn-uninitialized`; a
+//! takes it; `CMake` with `--warn-uninitialized`, in the directory of the
+//! release its recipe names ([`super::system::Cmake::directory`]); a
 //! Makefile configured by its variables with each of them on every make
 //! line, make's data base of them printed in the C locale, whose words its
 //! reader reads.
@@ -41,7 +42,25 @@
 //! The compile line is the line's: the processor's level (`-march=` for C,
 //! `-C target-cpu=` for Rust), then the project's release flags and the
 //! build profile with the recipe's departures and constraints applied
-//! ([`super::profile::BuildProfile::applied`]).
+//! ([`super::profile::BuildProfile::applied`]). `CMake`'s assembler takes
+//! its flags from `ASMFLAGS` alone (`CMake`'s documentation, "ASMFLAGS"),
+//! so a `CMake` build is given the compile line there too: an assembly
+//! file built without it would carry no property note of CET's, and the
+//! linker gives a library only the features every object of it has.
+//!
+//! A build placed against a **root** ([`Root`]) -- the toolchain's passes
+//! that build the root's own runtime by the official Clang
+//! ([`super::toolchain`]) -- is compiled for the root's machine and
+//! against the root alone (`CMake`'s `CMAKE_SYSROOT` and
+//! `CMAKE_<LANG>_COMPILER_TARGET`) and linked with the root's link line;
+//! its build system is not asked to link a test program of each language,
+//! which the root can link only once its runtime is there
+//! (`CMAKE_<LANG>_COMPILER_WORKS`, as LLVM's own runtimes build passes them,
+//! `llvm/runtimes/CMakeLists.txt:152-154@llvmorg-23.1.8`), and where the
+//! root has no start file yet, its configuration's checks compile and never
+//! link (`CMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY`, as compiler-rt's own
+//! builtins build sets it, `compiler-rt/lib/builtins/CMakeLists.txt:8`).
+//!
 //! The kernel takes no profile: it is built by its own configuration, its
 //! hardening a matter of its Kconfig switches. It takes the line's level
 //! by Kbuild's own variable for it, `KCFLAGS=-march=<level>`, which its
@@ -113,7 +132,8 @@ pub struct Plan {
     /// The steps, in order.
     pub steps: Vec<Step>,
     /// What it declares it installs: what an action's result is held to.
-    /// None where the build installs nothing into [`DESTINATION`].
+    /// None where the build installs nothing into [`DESTINATION`], and for
+    /// a toolchain's pass of a recipe whose later pass declares them.
     pub outputs: Outputs,
     /// Its effective switches: the record its build system writes of what
     /// the build took, which the plan holds and reads, what it read kept in
@@ -538,6 +558,36 @@ pub struct Machines {
     pub target: &'static str,
 }
 
+/// A root a build is compiled and linked against in place of the
+/// environment's: the toolchain's destination, for its passes built by the
+/// official Clang ([`super::toolchain`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Root<'a> {
+    /// The machine its code runs on, by its GNU name: what the compiler is
+    /// told it makes code for.
+    pub target: &'a str,
+    /// Where it lies in the build: the compiler's and the linker's system
+    /// root.
+    pub path: &'a str,
+    /// The words of the link line after the profile's: the linker, and the
+    /// runtime the root gives a link.
+    pub link: &'a [String],
+    /// Whether a program can be linked against it yet: not before its start
+    /// files are there, so that a configuration's checks compile and never
+    /// link.
+    pub links: bool,
+    /// The words C++ is compiled by against it, after the compile line:
+    /// its C++ library and where its headers lie; none where the build's
+    /// C++ is not compiled against it.
+    pub cxx: &'a [String],
+    /// The release's directory a `CMake` build is configured from, where
+    /// it is not its recipe's.
+    pub directory: Option<&'a ReleasePath>,
+    /// The install components laid one by one, where the build builds
+    /// nothing and lays these alone; none where it builds and installs all.
+    pub components: &'a [Word],
+}
+
 /// Where a build is placed: an image's recipe, built for the machine it
 /// runs on and installed into [`DESTINATION`] in the line's layout
 /// ([`Placement::IMAGE`]), or a pass of the toolchain ([`super::toolchain`]),
@@ -571,6 +621,9 @@ pub struct Placement<'a> {
     pub compiler: bool,
     /// Variables it sees before the plan's own.
     pub environment: &'a [(&'a str, &'a str)],
+    /// The root it is compiled and linked against; none for the
+    /// environment's.
+    pub root: Option<Root<'a>>,
 }
 
 impl Placement<'_> {
@@ -587,6 +640,7 @@ impl Placement<'_> {
         profile: true,
         compiler: true,
         environment: &[],
+        root: None,
     };
 
     /// Whether what it builds goes into [`DESTINATION`]: what a recipe's
@@ -651,7 +705,7 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         .map(|input| format!("{INPUTS}/{}", input.recipe))
         .collect();
     if placement.profile && language == Language::C && !recipe.build.kernel_s_own() {
-        environment.extend(compile_line(recipe, line, &applied, &places));
+        environment.extend(compile_line(recipe, line, &applied, &places, placement));
     }
     environment.extend(searched(line, &places));
     let mut steps: Vec<Step> = recipe
@@ -666,9 +720,9 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
     steps.extend(match &recipe.build {
         Build::Autotools(autotools) => configured(&given, autotools),
         Build::Meson(_) => meson(&given),
-        Build::Cmake(_) => {
+        Build::Cmake(build) => {
             environment.push(("DESTDIR".to_owned(), DESTINATION.to_owned()));
-            cmake(&given)
+            cmake(&given, build.directory())
         }
         Build::Make(make) => made(&given, make),
         Build::Makefile(makefile) => {
@@ -783,14 +837,15 @@ fn checked_in(build: &Build) -> Option<String> {
 }
 
 /// The line's compile line for a C recipe, `applied` its profile as the
-/// recipe takes it: the compile and link variables, the link variable of
-/// the libraries a build makes for its target where it has one, and each
-/// variable a constraint is confined to.
+/// recipe takes it: the compile and link variables -- the link line
+/// followed by the root's where the placement names one -- and `CMake`'s
+/// assembler's.
 fn compile_line(
     recipe: &Recipe,
     line: &Line,
     applied: &[(Phase, String)],
     places: &[String],
+    placement: &Placement<'_>,
 ) -> Vec<(String, String)> {
     let mut included = String::new();
     let mut linked = String::new();
@@ -804,42 +859,25 @@ fn compile_line(
         line.baseline.word(),
         joined(applied, Phase::Compile)
     );
+    // The root's link line after the profile's.
+    for word in placement.root.iter().flat_map(|root| root.link) {
+        let _ = write!(linked, " {word}");
+    }
+    let mut cxx = compile.clone();
+    for word in placement.root.iter().flat_map(|root| root.cxx) {
+        let _ = write!(cxx, " {word}");
+    }
     let mut environment = vec![
         ("CFLAGS".to_owned(), compile.clone()),
-        ("CXXFLAGS".to_owned(), compile),
+        ("CXXFLAGS".to_owned(), cxx),
         (
             "LDFLAGS".to_owned(),
             format!("{}{linked}", joined(applied, Phase::Link)),
         ),
     ];
-    // The libraries a build makes for its target are linked by a variable
-    // of their own, which takes nothing of `LDFLAGS`.
-    if let Build::Autotools(autotools) = &recipe.build
-        && autotools.for_target().is_some()
-    {
-        environment.push((
-            "LDFLAGS_FOR_TARGET".to_owned(),
-            format!("{}{linked}", joined(applied, Phase::Link)),
-        ));
-    }
-    // A constraint confined to one variable of the build: the compile line
-    // without its setting, there alone.
-    for constraint in &recipe.profile.constraints {
-        if let Some(variable) = &constraint.only {
-            let without: Vec<(Phase, String)> = applied
-                .iter()
-                .filter(|(_, setting)| setting != constraint.remove.as_str())
-                .cloned()
-                .collect();
-            environment.push((
-                variable.to_string(),
-                format!(
-                    "-march={} {}{included}",
-                    line.baseline.word(),
-                    joined(&without, Phase::Compile)
-                ),
-            ));
-        }
+    // `CMake`'s assembler reads its own variable, and no other.
+    if let Build::Cmake(_) = &recipe.build {
+        environment.push(("ASMFLAGS".to_owned(), compile));
     }
     environment
 }
@@ -1133,16 +1171,42 @@ fn meson(given: &Given<'_>) -> Vec<Step> {
     steps
 }
 
-/// `CMake`'s configuration into the build directory -- its release
-/// configuration (`CMAKE_BUILD_TYPE=Release`: `-O3 -DNDEBUG` after the
-/// environment's flags) -- its record held, its build, and its install
-/// (`DESTDIR` in the environment).
-fn cmake(given: &Given<'_>) -> Vec<Step> {
+/// `CMake`'s configuration into the build directory -- of the release's
+/// `directory`, its top where none, in its release configuration
+/// (`CMAKE_BUILD_TYPE=Release`: `-O3 -DNDEBUG` after the environment's
+/// flags), against the placement's root where it names one ([`Root`]) --
+/// its record held, its build, and its install (`DESTDIR` in the
+/// environment).
+fn cmake(given: &Given<'_>, directory: Option<&ReleasePath>) -> Vec<Step> {
     let layout = &given.line.layout;
-    let mut steps = vec![given.configured(&[
+    let mut rooted = Vec::new();
+    if let Some(root) = given.placement.root {
+        rooted.push(format!("-DCMAKE_SYSROOT={}", root.path));
+        for language in ["C", "CXX", "ASM"] {
+            rooted.push(format!(
+                "-DCMAKE_{language}_COMPILER_TARGET={}",
+                root.target
+            ));
+        }
+        for language in ["C", "CXX", "ASM"] {
+            rooted.push(format!("-DCMAKE_{language}_COMPILER_WORKS=ON"));
+        }
+        if !root.links {
+            rooted.push("-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY".to_owned());
+        }
+    }
+    let directory = given
+        .placement
+        .root
+        .and_then(|root| root.directory)
+        .or(directory);
+    let mut first = vec![
         "cmake".to_owned(),
         "-S".to_owned(),
-        SOURCE.to_owned(),
+        directory.map_or_else(
+            || SOURCE.to_owned(),
+            |directory| format!("{SOURCE}/{directory}"),
+        ),
         "-B".to_owned(),
         BUILD.to_owned(),
         "--warn-uninitialized".to_owned(),
@@ -1155,10 +1219,29 @@ fn cmake(given: &Given<'_>) -> Vec<Step> {
         // alone (`CMAKE_PREFIX_PATH`), never under the environment's
         // `/usr`, as pkg-config's are.
         "-DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF".to_owned(),
-    ])];
+    ];
+    first.extend(rooted);
+    let mut steps = vec![given.configured(&first)];
     steps.extend(given.hold());
-    steps.push(run(SOURCE, &["cmake", "--build", BUILD]));
-    steps.push(run(SOURCE, &["cmake", "--install", BUILD]));
+    let components = given.placement.root.map_or(&[][..], |root| root.components);
+    if components.is_empty() {
+        steps.push(run(SOURCE, &["cmake", "--build", BUILD]));
+        steps.push(run(SOURCE, &["cmake", "--install", BUILD]));
+    }
+    // A build that lays install components alone builds nothing: each
+    // component's rules lay their files as the release holds them.
+    for component in components {
+        steps.push(run(
+            SOURCE,
+            &[
+                "cmake",
+                "--install",
+                BUILD,
+                "--component",
+                component.as_str(),
+            ],
+        ));
+    }
     steps
 }
 
