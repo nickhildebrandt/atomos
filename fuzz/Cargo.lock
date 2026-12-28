@@ -1257,6 +1257,7 @@ dependencies = [
  "atomos-time-record",
  "atomos-toolchain-file",
  "atomos-tpm",
+ "atomos-trusted-list",
  "atomos-tsv",
  "atomos-unbound-control",
  "atomos-update",
@@ -3151,6 +3152,17 @@ name = "atomos-tree-digest"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+]
+
+[[package]]
+name = "atomos-trusted-list"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-xml",
+ "hex",
+ "jiff",
+ "thiserror",
 ]
 
 [[package]]

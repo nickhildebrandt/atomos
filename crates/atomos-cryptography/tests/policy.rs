@@ -103,6 +103,7 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             Purpose::LinkKeyAgreement,
             Purpose::QuicPacketProtection,
             Purpose::ProtocolChecksum,
+            Purpose::ForeignSignatures,
         ]
     );
     // What a planned row's code does today is said too, and is not the
@@ -321,6 +322,25 @@ fn the_code_does_what_its_profile_says() {
     }
     assert_eq!(row.exception, Some(Exception::Ex5));
     assert!(Exception::Ex5.row().place.contains("S3's checksums"));
+    // A signature someone else made is verified on NIST's three curves and
+    // RSA from the floor up, under the exception for what a peer dictates.
+    let row = Purpose::ForeignSignatures.row();
+    assert_eq!(policy::FOREIGN_SIGNATURES.rsa_floor, 2048);
+    assert_eq!(
+        policy::FOREIGN_SIGNATURES
+            .curves
+            .iter()
+            .map(|curve| (curve.word(), curve.order_length()))
+            .collect::<Vec<_>>(),
+        [("P-256", 32), ("P-384", 48), ("P-521", 66)]
+    );
+    assert_eq!(row.exception, Some(Exception::Ex5));
+    assert!(
+        Exception::Ex5
+            .row()
+            .place
+            .contains("a signature someone else made")
+    );
 }
 
 #[test]

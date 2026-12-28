@@ -72,6 +72,7 @@ fn openssl_s_ml_dsa_signed_data_of_each_parameter_set_verifies_with_its_signer_s
         );
         let key = signed
             .certificate(info)
+            .expect("every carried certificate read")
             .expect("its certificate, carried")
             .public_key()
             .expect("its key");
@@ -127,7 +128,10 @@ fn a_pkcs7_openssl_signed_with_a_chain_is_read_in_its_order_and_verifies() {
     let signed = cms::read(&fixture_der("chain-pkcs7.p7s")).expect("read");
     let carried: Vec<&[u8]> = signed.certificates().collect();
     let info = &signed.signers()[0];
-    let leaf = signed.certificate(info).expect("the signer's certificate");
+    let leaf = signed
+        .certificate(info)
+        .expect("every carried certificate read")
+        .expect("the signer's certificate");
     let leaf_der = leaf.der().expect("DER");
     let [first, second] = carried.as_slice() else {
         panic!("two certificates, and these are {}", carried.len());
@@ -292,6 +296,7 @@ fn openssl_cms_signs_ml_dsa_87_and_the_module_reads_and_verifies_it() {
         assert_eq!(info.algorithm(), CmsSignature::MlDsa87);
         let key = signed
             .certificate(info)
+            .expect("every carried certificate read")
             .expect("carried")
             .public_key()
             .expect("its key");

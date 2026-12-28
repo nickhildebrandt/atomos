@@ -336,6 +336,14 @@ mod tests {
         /// that dictates it, under its standing exception; roadmap M4.122
         /// takes each out of the binding or decides it anew.
         Exception,
+        /// Verified, never made: the scheme or the curve of a signature
+        /// someone else made, set on a verifier alone (the owner's
+        /// D-20261224-1413-3: a foreign signature is verified with every
+        /// algorithm in common use, and atomos signs with its standard
+        /// alone; EX-5). The binding does not stop a key of it signing by
+        /// OpenSSL's defaults: `atomos-cryptography`'s keys, which sign
+        /// only by the kinds its policy names, do.
+        Verified,
     }
 
     /// Every symbol of `bindings.list` that names or reaches an
@@ -380,7 +388,12 @@ mod tests {
         (
             "EVP_PKEY_RSA",
             Offered::Exception,
-            "RSA where a peer or firmware dictates it (EX-1, EX-3b)",
+            "RSA where a peer or firmware dictates it (EX-1, EX-3b), and a key someone else signed with (EX-5)",
+        ),
+        (
+            "EVP_PKEY_RSA_PSS",
+            Offered::Verified,
+            "an RSA key restricted to PSS (RFC 4055) that someone else signed with",
         ),
         ("EVP_PKEY_X25519", Offered::Standard, "X25519"),
         (
@@ -434,7 +447,7 @@ mod tests {
         (
             "NID_X9_62_prime256v1",
             Offered::Recognised,
-            "a device's P-256 key, named",
+            "a device's P-256 key, and a key someone else signed with, named",
         ),
         (
             "NID_aes_128_ccm",
@@ -487,6 +500,11 @@ mod tests {
             "an X.509 name's attribute",
         ),
         (
+            "NID_countryName",
+            Offered::Standard,
+            "an X.509 name's attribute",
+        ),
+        (
             "NID_ecdsa_with_SHA384",
             Offered::Standard,
             "ECDSA with SHA-384",
@@ -499,6 +517,11 @@ mod tests {
             "a signature's digest, named and refused",
         ),
         ("NID_secp384r1", Offered::Standard, "P-384"),
+        (
+            "NID_secp521r1",
+            Offered::Verified,
+            "P-521, the curve of a key someone else signed with",
+        ),
         (
             "NID_sha1",
             Offered::Recognised,
@@ -517,7 +540,12 @@ mod tests {
         (
             "RSA_PKCS1_PADDING",
             Offered::Exception,
-            "RSA's PKCS #1 v1.5 signatures where RSA is dictated (EX-1, EX-3b)",
+            "RSA's PKCS #1 v1.5 signatures where RSA is dictated (EX-1, EX-3b), and one someone else made (EX-5)",
+        ),
+        (
+            "RSA_PKCS1_PSS_PADDING",
+            Offered::Verified,
+            "RSASSA-PSS, set by a verifier alone (`sign::Verifier::set_rsa_pss`)",
         ),
         (
             "SHA1",
@@ -552,26 +580,26 @@ mod tests {
 
     /// Whether `symbol` names or reaches an algorithm: a cipher's or a
     /// digest's constructor (`EVP_` and a lower-case name), a fetch by
-    /// name, a kind of key (`EVP_PKEY_` and one upper-case word), an object
+    /// name, a kind of key (`EVP_PKEY_` and upper-case words), an object
     /// identifier, a one-shot digest, a padding, a protocol's version, or
     /// a fixed group.
     fn algorithmic(symbol: &str) -> bool {
-        let word = |rest: &str| {
+        let words = |rest: &str| {
             !rest.is_empty()
                 && rest
                     .chars()
-                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
         };
         symbol
             .strip_prefix("EVP_")
             .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_lowercase()))
             || symbol.ends_with("_fetch")
             || symbol.ends_with("_new_from_name")
-            // The context's type and the selection of both halves are words
-            // of no algorithm.
-            || symbol
-                .strip_prefix("EVP_PKEY_")
-                .is_some_and(|rest| word(rest) && !["CTX", "KEYPAIR"].contains(&rest))
+            // The context's type and the selections of a key's parts are
+            // words of no algorithm.
+            || symbol.strip_prefix("EVP_PKEY_").is_some_and(|rest| {
+                words(rest) && !["CTX", "KEYPAIR", "KEY_PARAMETERS", "PUBLIC_KEY"].contains(&rest)
+            })
             || symbol.starts_with("NID_")
             || symbol
                 .strip_prefix("SHA")
@@ -621,12 +649,26 @@ mod tests {
                 "TLS1_VERSION",
             ]
         );
+        // What is verified and never made is the list of foreign
+        // signatures' schemes and curves, each reached by a verifier alone.
+        let verified: Vec<&str> = OFFERED
+            .iter()
+            .filter(|(_, offered, _)| *offered == Offered::Verified)
+            .map(|(symbol, ..)| *symbol)
+            .collect();
+        assert_eq!(
+            verified,
+            ["EVP_PKEY_RSA_PSS", "NID_secp521r1", "RSA_PKCS1_PSS_PADDING"]
+        );
         assert!(OFFERED.iter().all(|(_, _, why)| !why.is_empty()));
-        // The families are what they say: a kind of key and a version are
-        // algorithms, their context and the selection of both halves not.
+        // The families are what they say: a kind of key, of one word or
+        // more, and a version are algorithms, their context and the
+        // selections of a key's parts not.
         assert!(algorithmic("EVP_PKEY_DSA") && algorithmic("SSL3_VERSION"));
+        assert!(algorithmic("EVP_PKEY_RSA_PSS") && algorithmic("EVP_PKEY_SM2"));
         assert!(algorithmic("MD5") && algorithmic("DTLS1_VERSION"));
         assert!(!algorithmic("EVP_PKEY_CTX") && !algorithmic("EVP_PKEY_KEYPAIR"));
+        assert!(!algorithmic("EVP_PKEY_KEY_PARAMETERS") && !algorithmic("EVP_PKEY_PUBLIC_KEY"));
         assert!(!algorithmic("SHA256_CTX") && !algorithmic("SHA") && !algorithmic("EVP_PKEY_"));
         assert!(!algorithmic("SSL_CTRL_SET_MIN_PROTO_VERSION"));
     }

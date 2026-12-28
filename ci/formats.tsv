@@ -58,7 +58,9 @@ ICC profiles	atomos-colour	reads	moxcms	read_icc_profile	tests: atomos-paint,ato
 PNG's framing	atomos-png	reads and writes	-	read_png	decision 0251: one reader of a PNG's framing
 a picture's metadata	atomos-metadata	reads and writes	-	read_picture_metadata	decision 0233: one metadata reader, run in the decode helper
 OpenRaster	atomos-openraster	reads and writes	-	read_openraster,read_openraster_png,read_openraster_stack,read_openraster_svg	decision 0248: the project file is OpenRaster with atomos's namespace
-XML	atomos-xml	reads	-	read_xml	decision 0248 item 8: one XML reader
+XML	atomos-xml	reads	-	read_xml,canonicalise_xml	decision 0248 item 8: one XML reader
+ETSI TS 119 612's trusted lists	atomos-trusted-list	reads	-	read_trusted_list	decision 0321: the EU's trusted lists, each believed once its XAdES signature verifies
+the trust anchors an image ships	atomos-trusted-list	reads and writes	-	read_trust_anchors	decision 0321: the anchors the build writes from the lists and the validator reads
 Xcursor	atomos-compositor	reads	xcursor	read_cursor	decision 0116: the Adwaita cursor read by the xcursor crate
 tar	atomos-archive-read	reads	-	read_tar	decision 0135 as amended 2026-12-24: tar and ZIP are atomos's own, read by the readers' crate
 tar written	atomos-archive	writes	-	-	decision 0135 as amended 2026-12-24: tar and ZIP are atomos's own, written by the writers' crate

@@ -5052,6 +5052,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-trusted-list"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-xml",
+ "hex",
+ "jiff",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-tsv"
 version = "0.1.0"
 dependencies = [

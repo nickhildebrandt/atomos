@@ -780,6 +780,8 @@ pub const NID_X9_62_prime256v1: i32 = 415;
 pub const NID_ecdsa_with_SHA384: i32 = 795;
 /// OpenSSL's `NID_secp384r1`, defined in `<openssl/obj_mac.h>`.
 pub const NID_secp384r1: i32 = 715;
+/// OpenSSL's `NID_secp521r1`, defined in `<openssl/obj_mac.h>`.
+pub const NID_secp521r1: i32 = 716;
 /// OpenSSL's `NID_md5`, defined in `<openssl/obj_mac.h>`.
 pub const NID_md5: i32 = 4;
 /// OpenSSL's `NID_code_sign`, defined in `<openssl/obj_mac.h>`.
@@ -788,6 +790,8 @@ pub const NID_code_sign: i32 = 131;
 pub const NID_sha1: i32 = 64;
 /// OpenSSL's `NID_commonName`, defined in `<openssl/obj_mac.h>`.
 pub const NID_commonName: i32 = 13;
+/// OpenSSL's `NID_countryName`, defined in `<openssl/obj_mac.h>`.
+pub const NID_countryName: i32 = 14;
 /// OpenSSL's `NID_subject_key_identifier`, defined in `<openssl/obj_mac.h>`.
 pub const NID_subject_key_identifier: i32 = 82;
 /// OpenSSL's `NID_key_usage`, defined in `<openssl/obj_mac.h>`.
@@ -814,6 +818,8 @@ pub const NID_aes_192_ocb: i32 = 959;
 pub const NID_aes_256_ocb: i32 = 960;
 /// OpenSSL's `EVP_PKEY_RSA`, defined in `<openssl/evp.h>`.
 pub const EVP_PKEY_RSA: i32 = 6;
+/// OpenSSL's `EVP_PKEY_RSA_PSS`, defined in `<openssl/evp.h>`.
+pub const EVP_PKEY_RSA_PSS: i32 = 912;
 /// OpenSSL's `EVP_PKEY_EC`, defined in `<openssl/evp.h>`.
 pub const EVP_PKEY_EC: i32 = 408;
 /// OpenSSL's `EVP_PKEY_HMAC`, defined in `<openssl/evp.h>`.
@@ -854,6 +860,8 @@ pub const EVP_KDF_HKDF_MODE_EXPAND_ONLY: i32 = 2;
 pub const RSA_F4: i32 = 65537;
 /// OpenSSL's `RSA_PKCS1_PADDING`, defined in `<openssl/rsa.h>`.
 pub const RSA_PKCS1_PADDING: i32 = 1;
+/// OpenSSL's `RSA_PKCS1_PSS_PADDING`, defined in `<openssl/rsa.h>`.
+pub const RSA_PKCS1_PSS_PADDING: i32 = 6;
 /// OpenSSL's `X509_V_OK`, defined in `<openssl/x509_vfy.h>`.
 pub const X509_V_OK: i32 = 0;
 /// OpenSSL's `PEM_R_NO_START_LINE`, defined in `<openssl/pemerr.h>`.
@@ -2071,6 +2079,16 @@ unsafe extern "C" {
     pub fn EVP_PKEY_CTX_set_rsa_padding(
         ctx: *mut EVP_PKEY_CTX,
         pad_mode: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EVP_PKEY_CTX_set_rsa_pss_saltlen`, declared in `<openssl/rsa.h>`.
+    pub fn EVP_PKEY_CTX_set_rsa_pss_saltlen(
+        ctx: *mut EVP_PKEY_CTX,
+        saltlen: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EVP_PKEY_CTX_set_rsa_mgf1_md`, declared in `<openssl/rsa.h>`.
+    pub fn EVP_PKEY_CTX_set_rsa_mgf1_md(
+        ctx: *mut EVP_PKEY_CTX,
+        md: *const EVP_MD,
     ) -> ::std::os::raw::c_int;
     /// OpenSSL's `RSA_new`, declared in `<openssl/rsa.h>`.
     pub fn RSA_new() -> *mut RSA;

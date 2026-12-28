@@ -88,6 +88,9 @@ impl Nid {
     pub const X9_62_PRIME256V1: Nid = Nid(ffi::NID_X9_62_prime256v1);
     /// The elliptic curve NIST P-384 (`secp384r1`).
     pub const SECP384R1: Nid = Nid(ffi::NID_secp384r1);
+    /// The elliptic curve NIST P-521 (`secp521r1`), named where a key
+    /// someone else signed with is read, never a key atomos makes.
+    pub const SECP521R1: Nid = Nid(ffi::NID_secp521r1);
     /// The signature algorithm ECDSA over SHA-384.
     pub const ECDSA_WITH_SHA384: Nid = Nid(ffi::NID_ecdsa_with_SHA384);
     /// The digest MD5, named where a certificate is read, never signed with.
@@ -97,6 +100,8 @@ impl Nid {
     pub const SHA1: Nid = Nid(ffi::NID_sha1);
     /// A name's attribute `commonName` (CN).
     pub const COMMONNAME: Nid = Nid(ffi::NID_commonName);
+    /// A name's attribute `countryName` (C), ISO 3166-1's two letters.
+    pub const COUNTRYNAME: Nid = Nid(ffi::NID_countryName);
     /// The certificate extension subjectKeyIdentifier.
     pub const SUBJECT_KEY_IDENTIFIER: Nid = Nid(ffi::NID_subject_key_identifier);
     /// The certificate extension keyUsage.
@@ -177,6 +182,21 @@ mod tests {
         assert_eq!(Nid::SHA1.short_name().expect("SHA-1's short name"), "SHA1");
         assert_eq!(Nid::SHA1.long_name().expect("SHA-1's long name"), "sha1");
         assert_eq!(Nid::from_raw(Nid::SHA1.as_raw()), Nid::SHA1);
+    }
+
+    /// Verifies: REQ-SIGN-154, REQ-SIGN-158. Technique: partition. Oracle: reference.
+    ///
+    /// The curve and the name's attribute a certificate someone else
+    /// issued is read by are OpenSSL's own: its object table's short and
+    /// long names (RFC 5480's `secp521r1`, X.520's `countryName`).
+    #[test]
+    fn p_521_and_a_name_s_country_are_openssl_s_identifiers() {
+        assert_eq!(Nid::SECP521R1.short_name().expect("P-521"), "secp521r1");
+        assert_eq!(Nid::COUNTRYNAME.short_name().expect("C"), "C");
+        assert_eq!(
+            Nid::COUNTRYNAME.long_name().expect("countryName"),
+            "countryName"
+        );
     }
 
     /// Pins OS-4 for `OBJ_nid2ln` and `OBJ_nid2sn`: the null they answer

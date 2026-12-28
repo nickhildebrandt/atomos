@@ -18,13 +18,12 @@
 
 use std::collections::BTreeSet;
 
-use atomos_openssl::sign::Verifier;
-
 use super::{
     COMPOSITE, CONTENT_TYPE, ContentType, DATA, ECDSA_WITH_SHA384, INDIRECT_DATA, Identifier,
     MESSAGE_DIGEST, ML_DSA_44, ML_DSA_65, ML_DSA_87, RSA_ENCRYPTION, SHA256_WITH_RSA, SIGNED_DATA,
     digest_arcs, digest_of, signature_arcs,
 };
+use crate::Refused;
 use crate::certificate::Certificate;
 use crate::der::{
     CONSTRUCTED, CONTEXT, INTEGER, Malformed, NULL, OBJECT_IDENTIFIER, OCTET_STRING, Reader,
@@ -161,14 +160,25 @@ impl SignedData {
     /// ([`crate::certificate::verify`]), or holds the very certificate
     /// already; until then a signature verified with it proves only that
     /// the writer of the `SignedData` signed.
-    #[must_use]
-    pub fn certificate(&self, signer: &SignerInfo) -> Option<Certificate> {
-        self.certificates
-            .iter()
-            .filter_map(|der| Certificate::read_der(der).ok())
-            .find(|certificate| {
-                Identifier::of(certificate).is_ok_and(|named| named == signer.identifier)
-            })
+    ///
+    /// Every certificate it carries before the signer's is read, and none
+    /// is passed over: `None` says that it carries none of the signer's,
+    /// never that one could not be read.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`], where a certificate it carries is none
+    /// [`Certificate::read_der`] reads -- one with bytes after it, or its
+    /// outer structure not in DER -- or names no issuer and serial number
+    /// OpenSSL writes.
+    pub fn certificate(&self, signer: &SignerInfo) -> Result<Option<Certificate>, Refused> {
+        for der in &self.certificates {
+            let certificate = Certificate::read_der(der)?;
+            if Identifier::of(&certificate)? == signer.identifier {
+                return Ok(Some(certificate));
+            }
+        }
+        Ok(None)
     }
 
     /// Whether its signer at `signer`, an index into [`Self::signers`],
@@ -237,9 +247,7 @@ impl SignedData {
                 Verifying::Key(key),
             ) if is_ml_dsa(key, signer.algorithm) => {
                 // Pure ML-DSA, its context empty (RFC 9882).
-                Verifier::new_without_digest(&key.key)
-                    .and_then(|mut verifier| verifier.verify_oneshot(&signer.signature, message))
-                    .unwrap_or(false)
+                key.verify_pure(message, &signer.signature)
             }
             (CmsSignature::CompositeMlDsa87EcdsaP384, Verifying::Composite(key)) => {
                 key.verify_without_context(message, &signer.signature)
@@ -691,12 +699,14 @@ fn signed_attributes(
 #[cfg(test)]
 mod tests {
     use super::{Error, SignedData, Unverified, Verifying, read};
+    use crate::certificate::Certificate;
     use crate::cms::tests::{SWITCHED, certified, named};
     use crate::cms::{
         Attributes, Content, ContentType, Draft, Identifier, Key, SIGNED_DATA, Signer,
     };
     use crate::der::{
-        Arcs, SET, explicit, implicit, integer, null, octets, oid, sequence, set_of, tagged,
+        Arcs, BIT_STRING, Reader, SET, explicit, implicit, integer, null, octets, oid, sequence,
+        set_of, tagged,
     };
     use crate::key::{Kind, RsaBits};
     use crate::policy::{CMS, CmsProfile, CmsSignature, Digest};
@@ -765,7 +775,12 @@ mod tests {
             info.identifier(),
             &Identifier::of(&rsa_certificate).expect("named")
         );
-        assert!(read_module.certificate(info).is_none());
+        assert!(
+            read_module
+                .certificate(info)
+                .expect("every carried certificate read")
+                .is_none()
+        );
         assert!(rsa_public.verify(b"a module", info.signature()));
         read_module
             .verify(0, Some(&b"a module"[..]), Verifying::Key(&rsa_public))
@@ -792,7 +807,10 @@ mod tests {
                 .is_some_and(|content| content.ends_with(&hash))
         );
         let info = &read_image.signers()[0];
-        let carried = read_image.certificate(info).expect("carried");
+        let carried = read_image
+            .certificate(info)
+            .expect("every carried certificate read")
+            .expect("carried");
         assert_eq!(carried.der().ok(), rsa_certificate.der().ok());
         assert_eq!(
             read_image.certificates().collect::<Vec<_>>(),
@@ -840,6 +858,7 @@ mod tests {
         // holds already, verifies it.
         let carried = read_document
             .certificate(&signers[classical])
+            .expect("every carried certificate read")
             .expect("carried");
         assert_eq!(carried.der().ok(), ecdsa_certificate.der().ok());
         let ecdsa_public = ecdsa_certificate.public_key().expect("its key");
@@ -852,7 +871,12 @@ mod tests {
             .expect("believed");
         assert_eq!(signers[post_quantum].identifier(), &by_key.identifier);
         assert_eq!(signers[post_quantum].digest(), Digest::Sha512);
-        assert!(read_document.certificate(&signers[post_quantum]).is_none());
+        assert!(
+            read_document
+                .certificate(&signers[post_quantum])
+                .expect("every carried certificate read")
+                .is_none()
+        );
         read_document
             .verify(
                 post_quantum,
@@ -1203,6 +1227,75 @@ mod tests {
         late.after = null();
         let error = read(&late.written()).map(|_| ()).expect_err("refused");
         assert_eq!(error.at, late.written().len() - 2);
+    }
+
+    /// Verifies: REQ-SIGN-195. Technique: fault injection of a carried
+    /// certificate OpenSSL reads and DER does not write -- its signature
+    /// value's length in the long form, which this search took while
+    /// `Certificate::read_der` held nothing to DER. Oracle: refusal by
+    /// name -- such a certificate, the signer's own or another one, refuses
+    /// the search with `read_der`'s words, and is never passed over as
+    /// though it were not carried.
+    #[test]
+    fn a_carried_certificate_not_in_der_is_refused_by_name_never_passed_over() {
+        let (key, own) = certified(Kind::EcdsaP384, 11);
+        let (_, other) = certified(Kind::EcdsaP384, 12);
+        let (own, other) = (own.der().expect("DER"), other.der().expect("DER"));
+        let (own_respelled, other_respelled) = (respelled(&own), respelled(&other));
+        // OpenSSL reads both, as the search did before.
+        for bytes in [&own_respelled, &other_respelled] {
+            assert!(atomos_openssl::x509::X509::from_der(bytes).is_ok());
+        }
+        let signer = named(
+            &Certificate::read_der(&own).expect("DER"),
+            CmsSignature::EcdsaP384Sha384,
+        );
+        let searched = |carried: &[&[u8]]| {
+            let written = Draft::under(
+                &SWITCHED,
+                Content::Detached(b"a document"),
+                vec![signer.clone()],
+                carried,
+                Attributes::Signed,
+            )
+            .expect("a draft")
+            .sign(&[Key::Private(&key)])
+            .expect("signed");
+            let document = read(&written).expect("read");
+            document
+                .certificate(&document.signers()[0])
+                .map(|found| found.map(|certificate| certificate.der().expect("DER")))
+        };
+        // The writer sorts what it carries, as DER's SET OF is: each case
+        // below holds in any order.
+        assert_eq!(searched(&[&other, &own]).expect("read"), Some(own));
+        assert_eq!(searched(&[&other]).expect("read"), None);
+        for carried in [&own_respelled, &other_respelled] {
+            let carried: &[&[u8]] = &[carried.as_slice()];
+            let refused = searched(carried).expect_err("refused");
+            assert!(
+                atomos_error::said(&refused).contains("its outer structure is not in DER"),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
+
+    /// `der`, a certificate, its signature value's length -- under 128,
+    /// an ECDSA signature's -- written in the long form: BER, not DER
+    /// (X.690, section 10.1).
+    fn respelled(der: &[u8]) -> Vec<u8> {
+        let outer = Reader::new(der).any().expect("a certificate");
+        let mut fields = outer.reader();
+        let signed = fields.any().expect("its tbsCertificate");
+        let algorithm = fields.any().expect("its signature's algorithm");
+        let value = fields
+            .take(BIT_STRING, "its signature value")
+            .expect("a BIT STRING");
+        let length = u8::try_from(value.contents.len()).expect("a length");
+        assert!(length < 0x80, "a length DER writes short");
+        let longer = [&[BIT_STRING, 0x81, length][..], value.contents].concat();
+        sequence(&[signed.whole, algorithm.whole, &longer])
     }
 
     /// Verifies: REQ-SIGN-195. Technique: partition (the certificates in
