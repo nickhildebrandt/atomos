@@ -1,0 +1,26 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `wa`:
+# 21 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	Batch
+360,980	Dismetou
+360,890	En _erî
+360,890	Evoyî å _batch
+360,890	Grandeu
+360,890	Håynaedje do contnou
+360,890	No
+360,890	Prémetou håyneu di ridants
+360,890	Prémetou ôre po relére
+360,890,980	Rascourtis del taprece
+360,890	Relére dins l' ôte sinse po les noveas purneas
+360,890	Rinoncî
+360,980	Son
+360,980	Taprece
+360,890	Tchoezi _totafwait
+360,890	Vuwe e djivêye
+360,890	_Aidance
+360,890	_Disfacer
+360,890	_Disfé
+360,890	_Drovi
+360,890	_Vudî l' batch

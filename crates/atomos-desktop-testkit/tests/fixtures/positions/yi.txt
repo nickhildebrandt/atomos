@@ -1,0 +1,13 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `yi`:
+# 8 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	געהילף
+360,890	גרײס
+360,890	מעק אָפּ
+360,890	נאָמען
+360,890	עפֿן
+360,890	פֿאַרקער
+360,890	צוריק
+360,890	רוף אָפּ

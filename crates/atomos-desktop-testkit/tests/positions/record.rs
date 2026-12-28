@@ -303,6 +303,54 @@ pub(crate) fn escaped(text: &str) -> String {
     written
 }
 
+/// `written` read back as [`escaped`] wrote it: the string itself.
+///
+/// # Panics
+///
+/// On an escape [`escaped`] does not write.
+pub(crate) fn unescaped(written: &str) -> String {
+    let mut text = String::new();
+    let mut rest = written;
+    while let Some((before, escape)) = rest.split_once('\\') {
+        text.push_str(before);
+        let mut characters = escape.chars();
+        rest = match characters.next() {
+            Some('\\') => {
+                text.push('\\');
+                characters.as_str()
+            }
+            Some('n') => {
+                text.push('\n');
+                characters.as_str()
+            }
+            Some('t') => {
+                text.push('\t');
+                characters.as_str()
+            }
+            Some('r') => {
+                text.push('\r');
+                characters.as_str()
+            }
+            Some('u') => {
+                let (code, after) = characters
+                    .as_str()
+                    .strip_prefix('{')
+                    .and_then(|braced| braced.split_once('}'))
+                    .unwrap_or_else(|| panic!("an unclosed escape in {written}"));
+                let character = u32::from_str_radix(code, 16)
+                    .ok()
+                    .and_then(char::from_u32)
+                    .unwrap_or_else(|| panic!("no character \\u{{{code}}} in {written}"));
+                text.push(character);
+                after
+            }
+            other => panic!("no escape \\{other:?} in {written}"),
+        };
+    }
+    text.push_str(rest);
+    text
+}
+
 /// Whether `character` is one a reader does not see: Unicode's general
 /// category Cf (format), as Unicode 16's `DerivedGeneralCategory.txt` lists
 /// it -- marks of direction and of joining, the soft hyphen, the byte

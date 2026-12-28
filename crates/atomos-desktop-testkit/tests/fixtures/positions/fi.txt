@@ -1,0 +1,2029 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `fi`:
+# 2024 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,780	"%s" poistettu
+360,890	"%s"-sijainnit eivät ole tuettuja.
+360	%-d. %Bta %Y
+360,1024	%-e.%-m._%H.%M
+360	%-e.%-m._%H.%M.%S
+360	%-e.%-m._%l.%M %p
+360	%-e.%-m._%l.%M.%S %p
+360	%A, %e. %Bta %Y
+360	%H.%M
+360	%H.%M.%S
+360	%OB
+360	%OB %Y
+360	%a %-e.%-m._%H.%M
+360	%a %-e.%-m._%H.%M.%S
+360	%a %-e.%-m._%l.%M %p
+360	%a %-e.%-m._%l.%M.%S %p
+360,800	%a %H.%M
+360	%a %H.%M.%S
+360	%a %l.%M %p
+360	%a %l.%M.%S %p
+360	%d
+360,980	%d %%
+360,800	%d dpi
+360,800	%d dpi (korkea tarkkuus)
+360,800	%d dpi (oletus)
+360,800	%d dpi (vedos)
+360,780	%d kuukausi sitten
+360,780	%d kuukautta sitten
+360,780	%d päivä sitten
+360,780	%d päivää sitten
+360,980	%d taustakuva poistettu
+360,980	%d taustakuvaa poistettu
+360,890	%d tiedosto siirretty roskakoriin
+360,890	%d tiedostoa siirretty roskakoriin
+360,890	%d tiedostolta poistettu tähti
+360,780	%d viikko sitten
+360,780	%d viikkoa sitten
+360,780	%d vuosi sitten
+360,780	%d vuotta sitten
+360	%d-bit
+360,800	%d.%m. %H.%M
+360,800	%d.%m.%Y
+360,980	%e. %Bta %Y, %H.%M
+360,980	%e. %Bta %Y, %l:%M %p
+360,1050	%e. %b
+360	%l.%M %p
+360	%l.%M.%S %p
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - Tekstimuokkain
+360,800	%s (PID %u)
+360	%s (Ylläpitäjä)
+360	%s (uusi)
+360,1050	%s / %s
+360,870	%s herätykseen
+360,870	%s minuutti
+360,870	%s minuuttia
+360,870	%s päivä
+360,870	%s päivää
+360,870	%s tunnin edellä
+360,870	%s tunnin jäljessä
+360,870	%s tunti
+360,870	%s tuntia
+360,870	%s tuntia edellä
+360,870	%s tuntia jäljessä
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: Torkutettu %s asti
+360	%u/%u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360	06
+360,870	1 h
+360,870	1 min
+360,870	1 minuutti
+360,870	1 tunti
+360,870	10 minuuttia
+360,800	10 s
+360,870	15 min
+360,870	15 minuuttia
+360	16-bittinen
+360,870	2 min
+360,870	2 minuuttia
+360,870	20 minuuttia
+360,870	3 min
+360,870	3 minuuttia
+360,800	3 s
+360,870	30 min
+360,870	30 minuuttia
+360	32-bittinen
+360,870	45 min
+360,870	45 minuuttia
+360,800	4×6
+360,870	5 min
+360,870	5 minuuttia
+360	64-bittinen
+360	8-bittinen
+360,720	<b>Ei voitu käynnistää</b> — %s
+360,720	<b>Vain luku</b> — Komento poistui
+360,720	<b>Vain luku</b> — Komento poistui koodilla %i
+360	=
+360,980	AM / _PM
+360,960	ARKISTO
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,1050	Aamu
+360,870	Aika
+360,800	Aika (ms) käyrien päivitysten välillä
+360,800	Aika (ms) laiteluettelon päivitysten välillä
+360,800	Aika (ms) prosessinäkymän päivitysten välillä
+360,870	Aika loppui!
+360,980	Aikav_yöhyke
+360,980	Aikavyöhykkeen ja kellon asetukset
+360,980	Ajan _muoto
+360,870	Ajastimen laskenta valmistui
+360,800	Ajastimen laskin
+360,800	Ajastimen viive sekunneissa kuvia ottaessa
+360,800,870	Ajastin
+360,980	Akku
+360,980	Akun taso
+360	Alaindeksitila [Alt]
+360,980	Alennettu suorituskyky ja virrankäyttö
+360	Alivuotovirhe
+360	Alkeisvaraus
+360	Allekirjoittamaton oikea siirto [>>>]
+360	Aloita annetulla yhtälöllä
+360,800	Aloita tallennus
+360,800	Aloita uusi asiakirja
+360,1050	Aloita valitsemalla sijainti.
+360,800	Aloitettu
+360	Argumenttia ei ole määritelty nollalle
+360,870	Arkisin
+360,960	Arkisto
+360,960	Arkistoa ei löydy
+360,960	Arkistoa ei ole avattu
+360,960	Arkistoa ei voi lisätä itseensä.
+360,960	Arkiston luominen ei onnistunut
+360,960	Arkiston nimi täytyy antaa.
+360,960	Arkiston testaamisessa tapahtui virhe.
+360,960	Arkiston “%s” tallentaminen epäonnistui
+360,960	Arkistotyyppi ei ole tuettu.
+360,870	Aseta ajastin
+360,720	Aseta esiotsikko ikkunalle
+360,870	Aseta herätyksiä
+360,720	Aseta työskentelyhakemisto
+360,800,980	Asetukset
+360,980	Asetukset on ensisijainen käyttöliittymä järjestelmäsi asetusten määrittämiseen.
+360	Asiakirja palautettu
+360,800	Asiakirja tallennettu
+360,800	Asiakirjan hallinta
+360,800	Asiakirjan muokkaus
+360	Asiakirjan ominaisuudet
+360	Asiakirjan tallentaminen epäonnistui
+360	Asiakirjan tyyppi
+360,800	Asiakirjaskanneri
+360	Asiakirjat
+360	Askelpalautin
+360	Aste (°)
+360	Asteet
+360	Asteet (Desimaali)
+360	Asteet (D°M′S″)
+360	Asteet, Minuutit, Sekunnit
+360	Astronomiset yksiköt
+360	Atomimassayksikkö
+360	Atomit ja ytimet
+360,780	Audio;Application;Record;ääni;sovellus;nauhuri;nauhoitin;
+360,870	Auringonlasku
+360,870	Auringonnousu
+360,800	Automaattinen
+360,980	Automaattinen _päivä ja aika
+360,1050	Automaattinen sijainti
+360	Automaattinen sisennys
+360	Automaattitallennuksen viive
+360	Automaattitäydennyksen luettelossa näytettävät täydennysehdotustyypit.
+360,890,960	Avaa
+360,960	Avaa _kohteen sijainti
+360,960	Avaa _ohjelmalla
+360	Avaa _ylläpitäjänä
+360,960	Avaa arkisto
+360,960	Avaa arkisto tai luo uusi arkisto.
+360,800	Avaa asetukset
+360	Avaa asiakirja
+360	Avaa asiakirjan ominaisuudet
+360,890	Avaa henkilökohtainen kansio
+360,720	Avaa konsolissa
+360,890	Avaa kontekstivalikko
+360,800	Avaa linkki
+360,890	Avaa roskakori
+360	Avaa tarjotut tiedostot uudessa ikkunassa
+360	Avaa tiedostonhallinnassa
+360,890	Avaa uudessa _ikkunassa
+360,890	Avaa uudessa _välilehdessä
+360,890	Avaa uudessa ikkunassa
+360,890	Avaa uudessa välilehdessä
+360	Avaa uusi asiakirja
+360	Avaa uusi ikkuna
+360,780,800,870	Avaa valikko
+360,890	Avaa välilehti
+360,960	Avaa, muokkaa ja luo pakattuja arkistotiedostoja
+360	Avogadron vakio
+360,800	Avoimet tiedostot
+360	Avoinna olevat asiakirjat sisältävät tallentamattomia muutoksia. Tallentamattomat muutokset häviävät pysyvästi.
+360	Baari,baari
+360	Baarit
+360,980	Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Taustakuva;Näyttö;Työpöytä;tyyli;vaalea;tumma;ulkoasu;ulkonäkö;
+360	Binääri
+360	Binäärinen logaritmi
+360	Bitti
+360	Bittioperaatio AND
+360	Bittioperaatio AND on määritelty vain ei-negatiivisille kokonaisluvuille
+360	Bittioperaatio NAND
+360	Bittioperaatio NAND on määritelty vain ei-negatiivisille kokonaisluvuille
+360	Bittioperaatio NOR
+360	Bittioperaatio NOR on määritelty vain ei-negatiivisille kokonaisluvuille
+360	Bittioperaatio NOT
+360	Bittioperaatio NOT on määritelty vain ei-negatiivisille kokonaisluvuille
+360	Bittioperaatio OR
+360	Bittioperaatio OR on määritelty vain ei-negatiivisille kokonaisluvuille
+360	Bittioperaatio XNOR on määritelty vain ei-negatiivisille kokonaisluvuille
+360	Bittioperaatio XOR on määritelty vain ei-negatiivisille kokonaisluvuille
+360	Bittioperaatio poissulkeva NOR
+360	Bittioperaatio poissulkeva OR
+360,980	Bluetooth
+360,980	Bluetooth on pois päältä
+360,980	Bluetoothia ei löytynyt
+360	Boltzmannin vakio
+360	Brittiläinen gallona
+360	Brittiläinen pintti
+360	Brittiläiset termiset yksiköt
+360	Bruttokate
+360,870	Buduaari
+360,800	CPU
+360,800	CPU%d
+360,800	CPU-aika
+360	Celsius
+360,980	Clock;Timezone;Location;Kello;Aikavyöhyke;Sijainti;
+360	Ctrm
+360,720	DIRNAME
+360	Ddb
+360	Desimaali
+360	Desimaaliosa
+360	Digitaalinen tallennustila
+360,870	Digiääni
+360	Edellinen kuukausi
+360,720	Edellinen osuma
+360	Edellinen tulos
+360,720	Edellinen välilehti
+360	Edistynyt laskin tukee monia operaatioita, kuten logaritmeja, kertomia, trigonometrisia ja hyperbolisia funktioita, modulusjakolaskua, kompleksilukuja, satunnaislukujen generointia ja alkutekijöihin jakamista.
+360	Eekkeri
+360	Ehto
+360	Ei kelpoa arvoa tallennettavaksi
+360,980	Ei käytössä
+360,980	Ei lataudu
+360,1024	Ei luettelossa?
+360,800	Ei mitään
+360	Ei palautettavaa historiaa
+360	Ei perumishistoriaa
+360,980	Ei saatavilla
+360,980	Ei sisääntulolaitteita
+360	Ei tuloksia
+360,890	Ei tähdellä merkittyjä tiedostoja
+360,980	Ei ulostulolaitteita
+360	Ei viimeisimpiä asiakirjoja
+360,890	Ei viimeisimpiä tiedostoja
+360,890	Ei voitu näyttää “%s”
+360,800	Ei yhteyttä skanneriin
+360,800	Ei-keskeytettävä
+360,780,870	Eilen
+360,800	Eilen %H.%M
+360	Eksabitti
+360	Eksatavu
+360	Eksbibitti
+360	Eksbitavu
+360	Eksponentti [^ tai **]
+360	Eksponentti on liian suuri
+360	Elektronin massa
+360	Elektronivoltit
+360	Elohopeamillimetri,elohopeamillimetri,mmmHg
+360	Elohopeamillimetrit
+360	Elohopeatuuma,elohopeatuuma,inHg
+360	Elohopeatuumat
+360	Energia
+360	Enimmäisarvo
+360	Enimmäisarvo on määritelty vain reaaliluvuille
+360,780	Ensisijainen muoto
+360	Ergit
+360,800	Erittäin korkea
+360,800	Erittäin matala
+360,870	Ero
+360,1024	Esteettömyys
+360,890	Et voi kopioida kansiota itseensä.
+360,890	Et voi siirtää kansiota itseensä.
+360,890	Eteenpäin
+360,720,800,890,960,980	Etsi
+360,980	Etsi asetuksia
+360	Etsi asiakirja nimellä
+360	Etsi asiakirjan sisältä
+360	Etsi asiakirjoja
+360	Etsi ja korvaa
+360	Etsi ja korvaa asiakirjan sisällä
+360,870	Etsi kaupunkeja
+360,1050	Etsi kaupunkia
+360,1050	Etsi kaupunkia tai maata
+360	Etsi merkistökoodausta
+360,980	Etsi merkkijonoa
+360,890	Etsi nykyisestä kansiosta
+360,800	Etsi prosesseja ja käyttäjiä
+360,720	Etsi päätteestä
+360,720	Etsi teksti
+360	Etsi/korvaa
+360,800	Etsitään skannereita…
+360,890	Etsitään…
+360	Etumerkki
+360,800	FD
+360,780	FLAC
+360	Fahrenheit
+360,720	Fontti
+360,720	Fonttia ei ole asetettu
+360	Funktio “%s” ottaa %d argumentin
+360	Funktio “%s” ottaa %d argumenttia
+360	Funktio “%s” ottaa 1 argumentin
+360	Funktio “%s” ottaa 1 tai 2 argumenttia
+360	Funktio “%s” ottaa vähintään 2 argumenttia
+360	Funktiolta “%s” puuttuu argumentteja
+360	Funktion nimi
+360	Funktion nimi ei voi alkaa numerolla
+360	Funktion nimi voi sisältää vain numeroita, kirjaimia ja alaviivoja
+360	Funktiota “%s” ei ole määritelty
+360	Fv
+360,800	Galleria
+360	Gibibitti
+360	Gibitavu
+360	Gigabitti
+360	Gigahertsi
+360	Gigatavu
+360	Gradiaanit
+360	Gramma
+360	Gravitaatiovakio
+360,960	Haetaan tiedostolista
+360,890,980	Haku
+360,870	Hakutulokset ilmestyvät tähän
+360	Hakuvalinnat
+360,980	Hallitse internetyhteyden asetuksia
+360,980	Hallitsematon
+360,890	Haluatko poistaa %'d kohdetta pysyvästi?
+360,890	Haluatko poistaa %'d kohteen pysyvästi?
+360,890	Haluatko varmasti avata kaikki tiedostot?
+360	Hehtaari
+360	Hehtopascal,hehtopascal,hPa
+360	Hehtopascalit
+360	Heksadesimaali
+360,720	Helppokäyttöinen pääte-emulaattori Gnome-työpöydälle.
+360	Hertsi
+360,870	Herätyksen ääni
+360,870	Herätys
+360,870	Herätys %s meni ohi
+360,870	Herätys meni ohi
+360,870	Herätys soi
+360	Hienorakennevakio
+360,870	Huomenna
+360,890	Hups, jokin meni pieleen.
+360	Hylkää _kaikki
+360	Hylätäänkö muutokset asiakirjaan “%s”?
+360	Hyperbolinen kosini
+360	Hyperbolinen sini
+360	Hyperbolinen tangentti
+360	Hyperbolisen kosinin käänteisarvoa ei ole määritelty ykköstä pienemmille arvoille
+360	Hyperbolisen tangentin käänteisarvoa ei ole määritelty muualla kuin välillä [-1, 1]
+360,980	Häivytys
+360,800	ID
+360,800	ID-tunniste, joka esittää viimeksi käytettyä kameraa
+360,800	IPv4-verkkoyhteys
+360,800	IPv6-verkkoyhteys
+360	Identiteetti
+360,720	Ikkuna
+360,1050	Ikkuna suurennettu
+360	Ikkunat
+360,890	Ikkunat ja välilehdet
+360	Ilmaisee näytetäänkö desimaalierottimen jälkeisiä nollia arvolle.
+360	Ilmaisee ryhmitelläänkö numerot suurissa luvuissa.
+360,870	Iloinen
+360,1050	Ilta
+360,1050	Iltapäivä
+360	Imaginaarikomponentti
+360	Imaginaariyksikkö
+360,800	Inode
+360	Itseisarvo
+360	Itseisarvo [||]
+360,800	JPEG (pakattu)
+360,800	JPEG-pakkaukseen käytettävä laatuarvo
+360,800	JPEG-pakkaukseen käytettävä laatuarvo.
+360	Jaa (÷)
+360	Jaa [/]
+360	Jaa tekijöihin
+360	Jaa tekijöihin [Ctrl+F]
+360	Jaardi
+360,800	Jaettu likainen
+360,800	Jaettu muisti
+360,800	Jaettu puhdas
+360	Jaksojen lukumäärä
+360	Jalka
+360	Jalkaa sekunnissa
+360	Jalkapaunat
+360,780	Jatka nauhoitusta
+360,800,980,1050	Jiri Grönroos
+360,720	Jiri Grönroos\nJR-Fi
+360,800	Jiri Grönroos\nKimmo Kujansuu\n\nhttps://l10n.gnome.org/teams/fi/\n\nLaunchpad Contributions:\n  Elias Julkunen https://launchpad.net/~eliasj\n  Heidi Mattila https://launchpad.net/~hessuk-deactivatedaccount\n  Jiri Grönroos https://launchpad.net/~jiri-gronroos\n  Juhani Numminen https://launchpad.net/~jsonic\n  Robert Ancell https://launchpad.net/~robert-ancell\n  Saku Salo https://launchpad.net/~sos\n  Timo Jyrinki https://launchpad.net/~timo-jyrinki\n  Ville Pilvio https://launchpad.net/~vpilvio
+360	Jiri Grönroos, 2010-2026\nJR-Fi, 2020\nLasse Liehu, 2013\nIlkka Tuohela, 2005-2009\nTommi Vainikainen, 2004, 2008-2009\nSami Pesonen, 2003-2004\nMika Mononen, 2003\n\nhttps://l10n.gnome.org/teams/fi/\n\nLaunchpad Contributions:\n  Aleksi Kinnunen https://launchpad.net/~aleksi-kinnunen\n  Christian Hellberg https://launchpad.net/~christian-hellberg\n  Heikki Kulhia https://launchpad.net/~hessuk\n  Jiri Grönroos https://launchpad.net/~jiri-gronroos\n  Jussi Aalto https://launchpad.net/~jtaalto-deactivatedaccount\n  T Kortehisto https://launchpad.net/~kortehisto\n  Tommi Vainikainen https://launchpad.net/~thv
+360,890	Jiri Grönroos, 2011-2026\nVille-Pekka Vainio, 2011, 2013\nIlkka Tuohela, 2005-2009\nTimo Jyrinki, 2008\nPauli Virtanen, 2000-2005\n\nhttps://l10n.gnome.org/teams/fi/\n\nLaunchpad Contributions:\n  Christian Hellberg https://launchpad.net/~christian-hellberg\n  Ilkka Tuohela https://launchpad.net/~hile-hut\n  Jiri Grönroos https://launchpad.net/~jiri-gronroos\n  Jussi Aalto https://launchpad.net/~jtaalto\n  Lazy https://launchpad.net/~ubuntu-bugs-oittaa\n  Timo Jyrinki https://launchpad.net/~timo-jyrinki\n  Tomi Juntunen https://launchpad.net/~tojuntu\n  Tommi Saira https://launchpad.net/~tommisaira
+360,800	Jiri Grönroos, 2012-2026\nJuhani Numminen, 2014\nTimo Jyrinki, 2008\nIlkka Tuohela, 2005-2009\nPauli Virtanen, 2003-2005\nLauri Nurmi, 2003\nTarmo Toikkanen, 2002\nLaunchpad Contributions\nAleksi Kinnunen\nIlkka Tuohela\nJani Hintu\nJiri Grönroos\nTimo Jyrinki\nsampo555\nsopsys
+360,960	Jiri Grönroos, 2012-2026\nTommi Vainikainen, 2010-2011\nIlkka Tuohela , 2005-2009\nPauli Virtanen, 2003-2004
+360,870	Jiri Grönroos, JR-Fi
+360	Jobibitti
+360	Jobitavu
+360,980	Johto on irti
+360,720	Joitain komentoja suoritetaan vielä. Tämän ikkunan sulkeminen tappaa kyseiset komennot ja saattaa johtaa odottamattomiin tilanteisiin
+360,720	Joitain komentoja suoritetaan vielä. Tämän välilehden sulkeminen tappaa kyseiset komennot ja saattaa johtaa odottamattomiin tilanteisiin
+360,800	Jos TOSI, järjestelmän valvonta näyttää suoritin-, muisti-, verkko- ja levykäyrät sulavana käyränä viivan sijaan.
+360,800	Jos TOSI, järjestelmän valvonta näyttää suoritinkäyrän pinomaisena aluekäyränä viivan sijaan.
+360,800	Jos TOSI, järjestelmän valvonta toimii Solaris-tilassa, jossa tehtävän suoritinkäyttö on jaettu suorittimien määrällä. Muussa tapauksessa valvonta toimii Irix-tilassa.
+360,800	Jos et tallenna, muutokset katoavat pysyvästi.
+360	Jos käytössä, asiakirjan sisällön esittävä kartta näytetään muokkaimen reunassa.
+360	Jos käytössä, nykyinen rivi korostetaan.
+360	Jottabitti
+360	Jottatavu
+360	Joule,J,joule,joulea
+360	Joulet
+360,780	Juhani Numminen, 2014\nJiri Grönroos, 2013-2024
+360	Julkaisupisteet (DPP)
+360	Juuri
+360	Juuri nyt
+360	Juuri on liian suuri
+360	Jälki_nollat
+360,980	Järjestelmä
+360,800	Järjestelmän valvonta
+360,800	Järjestelmän valvonta mahdollistaa prosessien ja resurssien hallinnan helppokäyttöisellä käyttöliittymällä.
+360,890	Järjestä
+360	Järjestä edellisen välilehden eteen
+360	Järjestä seuraavan välilehden taakse
+360,800	Järjestä sivut
+360	K
+360,960	KANSIO
+360	K_orvaa
+360	Kaapelinmitta
+360,800	Kaappaustila
+360	Kaasuvakio
+360	Kahden komplementti
+360	Kahden komplementti on määritelty vain positiivisille kokonaisluvuille
+360	Kahdestialeneva arvonalennus
+360,960	Kaikki arkistot
+360	Kaikki merkit
+360,890	Kaikki roskakorin kohteet poistetaan pysyvästi
+360,800	Kaikki sivut _syöttölaitteelta
+360,960	Kaikki tiedostot
+360,870	Kaikuluotain
+360	Kaksikantainen eksponentti
+360	Kalorit
+360,800	Kamera
+360,800	Kameraa ei löytynyt
+360,800	Kameran suoratoistoa ei voi toistaa
+360,800,960	Kansio
+360,890	Kansio on tyhjä
+360,890	Kansio samalla nimellä on jo olemassa
+360,960	Kansio “%s” on jo olemassa.\n\n%s
+360,800	Kansio, johon tiedostot tallennetaan
+360,800	Kansio, johon tiedostot tallennetaan. Oletusasetus on Asiakirjat-kansio.
+360,960	Kansion _uusi nimi:
+360,960	Kansion nimen muuttaminen epäonnistui
+360,890	Kansion nimi ei voi olla “.” tai “..”
+360,890	Kansion nimi ei voi sisältää merkkiä “/”
+360,890	Kansion nimi on liian pitkä
+360,960	Kansiot
+360,890	Kansiot, joiden nimi alkaa merkillä “.”, ovat piilotettuja
+360,720	Kansiota ei voitu avata
+360	Kasvata numeroarvoa kursorin kohdalla
+360	Kate
+360,800	Katsele aktiivisia prosesseja ja valvo järjestelmän tilaa
+360,800	Katsele ja hallitse järjestelmän resursseja
+360	Katsele ja muokkaa tekstitiedostoja
+360,980	Katsele järjestelmän tietoja
+360	Katto (⌈⌉)
+360	Katto [Ctrl+[]]
+360	Katto on määritelty reaaliluvuille
+360	Kattofunktio
+360,1050	Kaupungit, joiden sää on määritetty näytettäväksi
+360,870	Ke
+360,780	Kelaa 10 s eteen
+360,780	Kelaa 10 s taakse
+360,780	Kelaa eteen
+360,780	Kelaa taakse
+360,870	Kello
+360,870	Kellot
+360,870	Kellot eri puolille maailmaa, herätykset, sekuntikello ja ajastin
+360	Kelvin
+360	Kerro (×)
+360	Kerro [*]
+360	Kertoma [!]
+360	Kertoma on liian suuri
+360	Kertomaa ei ole määritelty negatiivisille kokonaisluvuille
+360,870	Keskeytä
+360,870	Keskeytä kaikki
+360,780	Keskeytä nauhoitus
+360	Keskiarvo
+360,870	Keskiviikkoisin
+360	Kesto
+360	Kibibitti
+360	Kibitavu
+360,800	Kierr_ä rajausta
+360,870	Kierros %i
+360,800	Kierrä sivua (myötäpäivään)
+360,800	Kierrä sivua oikealle (myötäpäivään)
+360,800	Kierrä sivua vasemmalle (vastapäivään)
+360,870	Kihelmöivä
+360,980	Kiinteä
+360	Kilobitti
+360	Kilogramma
+360	Kilohertsi
+360	Kilojoulet
+360	Kilokalorit
+360	Kilometri
+360	Kilometriä tunnissa
+360	Kilopascal,kilopascal,kPa
+360	Kilopascalit
+360	Kilotavu
+360	Kilowattitunnit
+360	Kirjaudu ulos…
+360,1024	Kirjautuminen epäonnistui. Yritä uudelleen.
+360,1024	Kirjautumisikkuna
+360	Kirjoita alaindeksin numerot
+360	Kirjoita hakeaksesi
+360	Kirjoita numerot tieteellisessä muodossa
+360,890	Kirjoita sijainti
+360	Kirjoita yläindeksin miinusmerkki
+360	Kirjoita yläindeksin numerot
+360,800	Kirjoitetaan
+360,800	Kirjoitettava muisti
+360,800	Kirjoitettu kaikkiaan
+360	Kirkkaus
+360,870	Kitara
+360	Kivi
+360,890	Kohdekansio on lähdekansion sisällä.
+360,960	Kohdekansion luonti ei onnistunut: %s.
+360,960	Kohdekansiota “%s” ei ole olemassa.\n\nHaluatko luoda sen?
+360,890	Kohdetta ei voi palauttaa roskakorista
+360,890	Kohdetta “%s” ei löydy. Tarkista oikeinkirjoitus ja yritä uudelleen.
+360,890	Kohdetta ”%s” ei voitu nimetä muotoon ”%s”: %s
+360,960	Kohdista sijaintiin
+360,890	Kohteen "%s" käsittely ei onnistu
+360,890	Kohteen uudelleennimeäminen ei onnistunut.
+360,890	Kohteen ”%s” alkuperäistä sijaintia ei voitu selvittää\u{20}
+360,870	Kokeile eri hakuehtoja
+360,890,960	Koko
+360,720	Koko näyttö
+360	Kokonaisosa
+360	Kombinaatio
+360	Kombinaatio on määritelty vain ei-negatiivisille kokonaisluvuille
+360	Kombinaatiota ei ole määritelty, jos n on vähemmän kuin r
+360,720	Komentoa suoritetaan vielä. Tämän ikkunan sulkeminen tappaa kyseisen komennon ja saattaa johtaa odottamattomiin tilanteisiin
+360,720	Komentoa suoritetaan vielä. Tämän välilehden sulkeminen tappaa kyseisen komennon ja saattaa johtaa odottamattomiin tilanteisiin
+360,800	Komentorivi
+360	Kompeleksi
+360	Kompeleksiluvun argumentti
+360	Kompleksilukujen kertoma ei ole tuettu
+360	Kompleksiluvun liittoluku
+360,720	Konsoli
+360,800	Kontrolliryhmä
+360,800	Koodi havaittu
+360,890	Kopio
+360,890	Kopio %zu
+360,720,890	Kopioi
+360,720	Kopioi _linkin osoite
+360	Kopioi kaikki leikepöydälle
+360,800	Kopioi leikepöydälle
+360	Kopioi valittu teksti leikepöydälle
+360,890	Kopioidaan %'d tiedosto sijaintiin “%s”
+360,890	Kopioidaan %'d tiedostoa sijaintiin “%s”
+360,890	Kopioidaan “%s” sijaintiin “%s”
+360,890	Kopiointi epäonnistui.
+360	Kopiointi ja liittäminen
+360,800	Kopioitu leikepöydälle
+360,800	Korkea
+360,1024	Korkea kontrasti
+360,980	Korkea suorituskyky ja virrankäyttö
+360	Korkojakso
+360	Korosta nykyinen rivi
+360	Korosta vastaavat haka- ja aaltosulkumerkit.
+360	Korosta vastaavat sulut
+360,980	Kortti;mikrofoni;äänenvoimakkuus;häivytys;tasapaino;Bluetooth;kuulokkeet;headset;Audio;Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;
+360	Korvaa
+360	Korvaa _kaikki
+360,960	Korvaa k_aikki
+360,960	Korvataanko tiedosto “%s”?
+360	Kosini
+360	Kosinin käänteisarvoa ei ole määritelty muualla kuin välillä [-1, 1]
+360,890,960	Koti
+360,870	Koulukello
+360,870	Koululuokan esitys
+360,960	Kuinka tiedostot lajitellaan
+360	Kulma
+360	Kulmayksikkö: %s
+360	Kultainen leikkaus
+360,780,890	Kumoa
+360	Kumoa edellinen komento
+360	Kumoaminen ja uudelleentekeminen
+360,890	Kun kansio näytetään, tätä näkymää käytetään. Mahdollisia arvoja ovat ”list-view” ja ”icon-view”.
+360	Kun tekstimuokkain on käynnissä, palauta edellinen istunto.
+360	Kustannus
+360,720	Kutista teksti
+360	Kuukausi
+360	Kuutiometri
+360,800	Kuva - {date}
+360,800	Kuvaa ei voitu ottaa
+360,800	Kuvamuoto
+360,800	Kuvan skannauksessa käytettävä tarkkuus pisteinä tuumalle.
+360,800	Kuvatiedostojen tallennukseen käytettävä tiedostomuoto
+360,800	Kuvatila
+360	Kymmenkantainen eksponentti
+360	Kymmenkantainen logaritmi
+360,960	Kysy arkiston nimeä, lisää tiedostot siihen ja lopeta
+360,960	Kysy kansion nimeä, pura arkistot sinne ja lopeta
+360,980	Kytke Bluetooth päälle tai pois ja yhdistä laitteita
+360,890	Käsittele ja järjestä tiedostoja
+360,890	Käsittelemätön virheviesti: %s
+360,800	Käynnissä
+360,870	Käynnistä
+360,1024	Käynnistä uudelleen
+360	Käynnistä uudelleen…
+360,800	Käytetty muisti
+360,800	Käytettävissä
+360,780	Käytettävissä olevat kanavat
+360	Käytetäänkö järjestelmän oletusarvoista tasalevyistä fonttia.
+360,800	Käyttäjä
+360,980	Käyttäjät
+360,1024	Käyttäjätunnus
+360,800	Käyttö
+360,890	Käyttöjärjestelmä
+360,980	Käyttöjärjestelmän koontiversio
+360,980	Käyttöjärjestelmän nimi
+360,890	Käyttöoikeutesi eivät riitä pyydetyn sijainnin käyttämiseen.
+360,800	Käytä Solaris-tilaa suoritinprosenteille
+360,720	Käytä _järjestelmän oletusta
+360,800	Käytä _pehmeää päivitystä
+360,870	Käytä ajastimia vaikkapa ruokaa valmistaessasi
+360,960	Käytä eri nimeä.
+360,870	Käytä herätystä
+360,960	Käytä ilmoitusjärjestelmää toimenpiteiden valmistumisesta ilmoittamiseen
+360	Käytä järjestelmän fonttia
+360,800	Käytä tai älä käytä pehmeää päivitystä
+360,960	Käytä “all-files” nähdäksesi kaikki tiedostot arkistossa yhtenä luettelona, käytä “as-folder” navigoidaksesi arkistoa kuin kansiota.
+360	Käytössä olevat täydennykset
+360,800	Käännä parilliset sivut ylösalaisin
+360,800	Käännä parittomat sivut ylösalaisin
+360,800	Käänteinen
+360	Käänteinen (⁻¹)
+360	Käänteinen [Shift]
+360	Käänteinen hyperbolinen kosini
+360	Käänteinen hyperbolinen sini
+360	Käänteinen hyperbolinen tangentti
+360,890	Käänteinen järjestys uusissa ikkunoissa
+360	Käänteinen kosini
+360	Käänteinen sini
+360	Käänteinen tangentti
+360	Käänteisluku [Ctrl+I]
+360	Käänteistä tangenttia ei ole määritelty arvoille i ja -i
+360	L
+360,890	L_iitä
+360,870	La
+360,800	Laatu
+360,960	Ladataan “%s”
+360,890	Ladataan…
+360,980	Ladattu täyteen
+360,800	Laite
+360,800	Laite jolta skannataan
+360,980	Laitteet
+360,980	Laitteistotiedot ja ohjelmistoversiot
+360,960	Lajitellaanko nousevaan vai laskevaan järjestykseen. Mahdolliset arvot ovat: ascending, descending.
+360,960	Lajittelutyyppi
+360,870	Lasikello
+360	Laske tulos
+360	Laskee maksujaksojen määrän, joka tarvitaan annuiteetin ajan kasvamaan tulevaan arvoon jaksottaisella korkotasolla.
+360	Laskee sallitun vähennyksen hankinnalle annetulle aikajaksolle käyttäen vuosipoistomenetelmää. Tämä menetelmä kiihdyttää vähennysvauhtia, joten suurempi vähennyskustannus tapahtuu aiemmissa jaksoissa. Hyödyllinen käyttöikä on jaksojen lukumäärä, tyypillisesti vuosia, jonka aikana hankinta poistetaan.
+360	Laskee sijoituksen nykyisen arvon pohjautuen sarjaan tasasuuruisia maksuja vähennettynä jaksottaisella korkotasolla maksujaksojen ajanjakson aikana.
+360	Laskee sijoituksen tulevan arvon tasasuuruisten maksujen sarjan pohjalta jaksottaisella korkotasolla maksujaksojen määrän yli.
+360	Laskee tarvittavan jaksottaisen koron, jolla sijoitus kasvaa tulevaan arvoon korkojaksojen määrän aikana.
+360	Laskee tasapoiston vähennykset hankinnasta yhdelle jaksolle. Tasapoiston menetelmässä vähennykset jakautuvat tasaisiin vähennyskuluihin hankinnan hyödyllisen eliniän ajaksi. Hyödyllinen elinikä on jaksojen määrä, tyypillisesti vuosia, jonka aikana hankinta poistetaan.
+360	Laskee toistuvan lainanmaksun kokonaissumman, kun lyhennykset tehdään joka maksujakson lopuksi.
+360	Laskee tuotteen jälleenmyyntihinnan pohjautuen tuotteen hintaan ja haluttuun bruttokatteeseen.
+360	Laskee vähennysten määrän hankinnalle tietylle aikajaksolle kaksoispienennysten tasapainotusmenetelmää.
+360	Laskee yhteenlasketun korkojaksojen määrän, joka tarvitaan kasvattamaan sijoituksen nykyarvo tulevaan arvoon kiinteällä korkotasolla korkojaksojen yli.
+360	Lasketaan
+360	Laskin
+360	Laskin on sovellus matemaattisten yhtälöiden ratkaisemiseen. Laskin tukee perustilan lisäksi edistynyttä tilaa, taloustilaa ja ohjelmointitilaa. Eri tilojen avulla laskin on kätevä apu lukuisissa eri matemaattisissa haasteissa.
+360,980	Latautuu
+360	Lattia (⌊⌋)
+360	Lattia [Alt+[]]
+360	Lattia on määritelty vain reaaliluvuille
+360	Lattiafunktio
+360,870	Lauantaisin
+360,890	Leikkaa
+360	Leikkaa valittu teksti leikepöydälle
+360,870	Lelut
+360,800	Levy
+360,800	Levylle kirjoittaminen
+360,800	Levylle kirjoittaminen yhteensä
+360,800	Levyltä lukeminen
+360,800	Levyltä lukeminen yhteensä
+360,800	Levynäkymän järjestys
+360,800	Levynäkymän lajittelusarake
+360,800	Levynäkymän sarakkeiden järjestys
+360,890	Liikkuminen
+360,780	Liittää mediatyypit äänikoodausesiasetusten nimiin.
+360,780	Liittää mediatyypit äänikoodausesiasetusten nimiin. Jos liitosta ei ole tehty, käytetään oletuskoodausasetuksia.
+360,720,890	Liitä
+360,980	Liitä sovitin käyttääksesi Bluetoothia
+360	Liitä teksti leikepöydältä
+360,720	Linkkiä ei voitu avata
+360,870	Lintu
+360,800	Liput
+360	Lisäfunktiot
+360,960	Lisätään tiedostoja arkistoon “%s”
+360	Lisäyskohdistimen näkyvyys päällä/pois
+360,960	Lisää
+360	Lisää [+]
+360,870	Lisää _herätys
+360,870	Lisää _maailmankello
+360	Lisää emoji asiakirjaan
+360	Lisää funktio
+360,870	Lisää herätys
+360,870	Lisää maailmankello
+360,780	Lisää nauhoitteita
+360,960	Lisää tiedostoja
+360,960	Lisää tiedostoja arkistoon
+360,960	Lisää tiedostot annettuun arkistoon ja lopeta
+360,800	Lisää toimintoja
+360	Litra
+360	Logaritmi
+360	Logaritmi, jonka kantaluku on 0 tai 1, ei ole määritelty
+360,980	Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;kirjautuminen;nimi;sormenjälki;profiilikuva;naama;kasvot;salasana;vanhemmille;rajoitukset;käyttö;lapsi;
+360	Loitonna
+360,720,780,800,870,890,960,980,1050	Lopeta
+360,780	Lopeta nauhoitus
+360	Lopeta sovellus
+360,800	Lopetetaanko %d valittua prosessia?
+360,800	Lopetetaanko %s?
+360,800	Lopetetaanko valittu prosessi?
+360,800	Luetaan
+360,800	Luettavan asiakirjan tyyppi
+360,870	Luettelo näytettävistä maailmankelloista.
+360,890	Luettelonäkymä
+360,960	Luettelotapa
+360,800	Luettu kaikkiaan
+360	Lukujärjestelmä
+360	Lukumuoto
+360,870	Lumoava
+360,960	Luo arkisto tai muokkaa arkistoa
+360,890	Luo kansio
+360,960	Luo kohdekansio kysymättä
+360,960	Luo uusi arkisto
+360	Luo uusi asiakirja (Ctrl+N), tai avaa olemassa oleva (Ctrl+O)
+360,960	Luodaan “%s”
+360	Luonnoksen muutokset palautettu
+360	Luonnollinen eksponentti
+360	Luonnollinen logaritmi
+360	Luonnos
+360	Luonnos: %s
+360	Lähennys ja loitonnus
+360	Lähennä
+360,800	Lähetetty kaikkiaan
+360,800	Lähettää
+360,800	Lähetä Jatka-signaali (palauta)
+360,800	Lähetä Lopeta-signaali (lopeta prosessi)
+360,800	Lähetä Pysäytä-signaali (keskeytä)
+360,800	Lähetä Tapa-signaali (pakkopysäytys)
+360	Lämpötila
+360	Löydä tiedostoasetukset
+360	M
+360	MJ,megajoulea,megajoule
+360,780	MP3
+360	MPFR-kirjaston kanssa käytetty sisäinen tarkkuus
+360,870	Ma
+360,1050	Maailman näkymä
+360,870	Maailmankellot
+360	Maan kiihtyyvyys
+360,870	Maanantaisin
+360	Mac OS Classic (CR)
+360	Maili
+360	Mailia tunnissa
+360	Maksu
+360	Maksuaika
+360	Maksujakso
+360	Marginaali
+360	Massa
+360,800	Matala
+360	Matematiikka
+360	Mebibitti
+360	Mebitavu
+360	Mediaani
+360	Mediaani on määritelty vain reaaliluvuille
+360	Megabitti
+360	Megahertsi
+360	Megajoulet
+360	Megatavu
+360	Meripeninkulma
+360	Merkkejä, ei välilyöntejä
+360	Merkki
+360	Metri
+360	Metriset kupit
+360	Metriä sekunnissa
+360	Mikrofoni
+360	Mikrogrammat
+360	Mikrolitra
+360	Mikrometri
+360	Mikrosekunti
+360	Milligrammat
+360	Millilitra
+360	Millimetri
+360	Millisekunti
+360,870	Minuutit
+360	Minuutti
+360,870	Mittaa kulunut aika tarkalla sekuntikellolla
+360,960	Mitä kriteeriä käytetään tiedostojen lajitteluun. Mahdolliset arvot\novat: nimi, koko, tyyppi, aika, polku.
+360,960	Mitään ei purettu
+360	Modulaarinen eksponentointi
+360	Modulaarinen eksponentointi on liian suuri
+360	Modulusjakolasku
+360	Modulusjakolasku on määritelty vain reaaliluvuille
+360,800	Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;Tarkkaile;Järjestelmä;Prosessi;Suoritin;Muisti;Verkko;Historia;Käyttö;Suorituskyky;Tehtävänhallinta;
+360,780	Mono
+360,800	Muisti
+360,800	Muisti ja sivutus
+360,800	Muistikartat
+360,720	Mukautettu _fontti
+360	Mukautettu fontti
+360,890,960	Muokattu
+360	Muokkaa
+360,870	Muokkaa herätystä
+360	Muokkaa tekstitiedostoja
+360	Muokkaimessa käytettävä omavalintainen fontti.
+360	Muokkaus
+360	Muunna muotoon
+360	Muunnos
+360	Muut asiakirjatyypit
+360	Muuta asiakirjan tyyppiä
+360	Muuta m_erkistökoodausta
+360	Muuta merkistökoodausta
+360,980	Muuta näppäimistön pikanäppäimiä ja aseta kirjoitusasetuksesi, näppäimistöasettelut ja syötelähteet
+360,980	Muuta äänenvoimakkuutta, sisään- ja ulostuloja sekä äänitapahtumia
+360,960	Muutetaan tiedostojen nimiä arkistossa “%s”
+360	Muuttujan nimi
+360	Muuttujan nimi ei voi alkaa numerolla
+360	Muuttujan nimi voi sisältää vain numeroita, kirjaimia ja alaviivoja
+360	Muuttujat ja vakiot
+360,980	Mykistä
+360,870	Mysteeri
+360,980	Mää_ritys
+360,890	Määritellyn tiedoston paikannus epäonnistui. Tarkista oikeinkirjoitus ja yritä uudelleen.
+360	Määritettyjä funktioiden tai operaattorien nimiä ei voi käyttää
+360	Määritettyjä muuttujien tai vakioiden nimiä ei voi käyttää
+360	Määritetyt funktiot
+360,870	Määritetyt maailmankellot
+360	Määritetyt muuttujat
+360,800	Määrittää näytettävät prosessit.
+360,980	Määritä miten Wi-Fi-verkkoihin otetaan yhteys
+360,720	Määritä miten hälytykset ilmaistaan
+360	Nanometri
+360	Nanosekunti
+360,780	Napsauta <b>Nauhoita</b> tallentaaksesi ääntä
+360,720	Napsauta CTRL pohjassa avataksesi:\n%s
+360,780	Nauhoita
+360,780	Nauhoitus
+360,780	Nauhoitus %d
+360	Neliö [Ctrl+2]
+360	Neliöjalka
+360	Neliöjuuri
+360	Neliöjuuri (√)
+360	Neliöjuuri [Ctrl+R]
+360	Neliökilometri
+360	Neliömaili
+360	Neliömetri
+360	Neliömillimetri
+360	Neliösenttimetri
+360	Neliösumma
+360	Neperin luku
+360,980	Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;lähiverkko;välityspalvelin;laajakaista;modeemi;erillisverkko;nimipalvelu;
+360,980	Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;verkko;langaton;laajakaista;nimipalvelu;tukiasema;
+360,800	Nice
+360,890	Nime_ä uudelleen
+360,960	Nimeä arkistossa oleva kansio tai tiedosto uudelleen
+360,890	Nimeä kansio uudelleen
+360,890	Nimeä tiedosto uudelleen
+360,780,890,960	Nimeä uudelleen
+360,800,870,890,960	Nimi
+360,960	Nimi “%s” ei kelpaa, koska nimi sisältää seuraavia merkkejä: %s. Anna tiedostolle toinen nimi.
+360,890	Nimi ”%s” on jo käytössä tässä kansiossa. Käytä toista nimeä.
+360,890	Nimi ”%s” on liian pitkä. Käytä toista nimeä.
+360,890	Nimi ”%s” on virheellinen. Käytä toista nimeä.
+360,960	Nimi-sarakkeen leveys
+360	Noin %u vuosi
+360	Noin %u vuotta sitten
+360	Noin vuosi sitten
+360,870	Nollaa
+360	Nollaa lähennys/loitonnus
+360	Nollaa potenssiin nolla ei ole määritelty
+360	Nollalla jakamista ei ole määritelty
+360	Nollan logaritmia ei ole määritelty
+360	Nollan potensseja ei ole määritelty negatiivisilla eksponenteilla
+360	Nopeus
+360,800	Normaali
+360,980	Normaali suorituskyky ja virrankäyttö
+360	Normaali-ilmakehä
+360	Normaali-ilmakehä,Normaali-ilmakehä,normaali-ilmakehä,Atm,atm
+360	Numeroita puuttuu desimaalipisteen jälkeen
+360	Numeroita puuttuu miinusmerkin jälkeen
+360	Numerojen näyttömuoto
+360	Numeron nollatta juurta ei ole määritelty
+360,870	Nykyinen aikavyöhyke
+360	Nykyinen arvo
+360,870	Nykyinen kello -paneeli.
+360,1050	Nyt
+360,890,960	Näkymä
+360,800	Näkymät
+360,890	Näkymävalinnat
+360,980	Näppäimistö
+360	Näppäimistösyöte
+360	Näppäinsidokset
+360,980	Näytettävä paneeli
+360,800	Näytetäänkö asetelmaviivat kameraa käytettäessä
+360	Näytetäänkö reunuslinja muokkaimen oikeassa laidassa.
+360	Näytetäänkö rivinumerot rivien vieressä.
+360,960	Näytetäänkö sivupalkki vai ei.
+360,800	Näytetäänkö tieto kaikista tiedostojärjestelmistä
+360,800	Näytetäänkö tieto kaikista tiedostojärjestelmistä (mukaan lukien tiedostojärjestelmät kuten “autofs” ja “procfs”). Hyödyllinen, jos tarvitaan luettelo kaikista tällä hetkellä liitetyistä tiedostojärjestelmistä.
+360,800	Näytä Prosessit-välilehti
+360,800	Näytä Resurssit-välilehti
+360,800	Näytä Tiedostojärjestelmät-välilehti
+360	Näytä _asiakirjakartta
+360,960	Näytä _kansiona
+360	Näytä _oikea reunus
+360,890	Näytä _piilotiedostot
+360,800	Näytä _riippuvuudet
+360	Näytä _rivinumerot
+360,960	Näytä aika
+360,960	Näytä aika sarakkeessa pääikkunassa.
+360,960	Näytä arkiston ominaisuudet
+360,960	Näytä arkiston sisältö kansiorakenteena
+360,960	Näytä arkiston sisältö tiedostoluettelona
+360,800	Näytä asetelmaviivat
+360,720,780,800,870,890,960,980,1050	Näytä asetukset
+360	Näytä asiakirjakartta
+360,800	Näytä julkaisuversio
+360,890	Näytä kaikki _välilehdet
+360,800	Näytä kaikki tie_dostojärjestelmät
+360,960	Näytä kaikki tie_dostot
+360,720,890	Näytä kaikki välilehdet
+360,960	Näytä kansioiden puurakenne sivupalkissa
+360,960	Näytä koko
+360,960	Näytä koko sarakkeessa pääikkunassa.
+360,980	Näytä mahdolliset paneelinimet ja lopeta
+360,800	Näytä muisti IEC-muodossa
+360,800	Näytä muisti ja sivutus IEC-muodossa
+360,800	Näytä muisti logaritmiasteikolla
+360	Näytä nollat lopussa
+360,720,780,800,870,890,960,980,1050	Näytä ohje
+360,890	Näytä ohjelman versio.
+360	Näytä oikea reunus
+360,800	Näytä pikanäppäimet
+360,960	Näytä polku
+360,960	Näytä polku sarakkeessa pääikkunassa.
+360,800	Näytä prosessien riippuvuudet puuna
+360,800	Näytä prosessit
+360,800	Näytä resurssit
+360	Näytä rivinumerot
+360,960	Näytä sivupalkki
+360,890	Näytä sivupaneeli
+360,800	Näytä suoritin-, muisti-, verkko- ja levykaaviot sulavana Bezier-käyränä
+360,800	Näytä suoritinkäyrä pinomaisena aluekäyränä
+360,1050	Näytä säätiedot ja -ennuste
+360,720	Näytä tie_dostonhallinnassa
+360,800	Näytä tiedostojärjestelmät
+360,960	Näytä tyyppi
+360,960	Näytä tyyppi sarakkeessa pääikkunassa.
+360,800	Näytä varoitusikkuna ennen prosessin lopettamista väkisin
+360,800	Näytä verkkoliikenne bitteinä
+360,800	Näytä verkkoliikenteen kokonaisluvut bitteinä
+360,800	Näytä verkon kokonaisliikenne _bitteinä
+360,960	Näytä versio
+360,980	Näytä versionumero
+360,800	Näytä/piilota asetelmaviivat
+360,890	Näytä/piilota piilotiedostot
+360,890	Näytä/piilota sivupaneeli
+360,980	Näytöt
+360,800,890,960	O_hje
+360,800	Objekti
+360	Odota
+360,800	Odottaa kanavaa
+360,800	Ohje
+360,980	Ohjelmistotiedot
+360	Ohjelmointi
+360	Ohjelmointitila
+360	Ohjelmointitila tukee laskutoimituksia käyttäen yleisiä lukujärjestelmiä (binääri, oktaali, desimaali ja heksadesimaali), Boolen algebraa, kahden komplementtia, merkin muuntamista merkkikoodiksi ja muuta.
+360	Oikea siirto [>>]
+360	Oikean reunuksen sijainti
+360	Oktaali
+360,720	Olet aikeissa liittää komennon, joka suoritetaan ylläpitäjän oikeuksin
+360,870	Olet jo asettanut herätyksen tähän aikaan
+360,890	Oletusarvoinen järjestys
+360,890	Oletusarvoinen kansion näkymä
+360,800	Oletusarvoinen levylle kirjoittamisen käyrän väri
+360,800	Oletusarvoinen levyltä lukemisen käyrän väri
+360,800	Oletusarvoinen sivutuskäyrän väri
+360,800	Oletusarvoinen verkkokäyrän lähtevän liikenteen väri
+360,800	Oletusarvoinen verkkokäyrän saapuvan liikenteen väri
+360,800	Oletusväri muistikaaviolle
+360,800,960	Ominaisuudet
+360,980	Ominaisuudet;Asetukset;Preferences;Settings;
+360,1050	Onko ikkuna suurennettu vai ei.
+360,870	Onko ikkuna suurennettu.
+360,780	Opus
+360,800	Ota kuva
+360,800	Ota kuva tai aloita tallennus
+360,800	Ota kuvia ja videoita kameralla
+360,800	Ota kuvia ja videoita tietokoneellasi, tablet-laitteella tai puhelimella.
+360,800	Ota käyttään äänitallennus
+360	Ota tekstileikkeet käyttöön
+360,800	Otetaanko kuvia vai videoita
+360	Otoksen keskihajonta
+360	Otoksen varianssi
+360	P
+360,800	PDF (monisivuinen asiakirja)
+360,800	PNG (häviötön)
+360,890	P_oista
+360	Paine
+360	Painovoima
+360,960	Pakattu koko
+360,960	Pakettienkäsittely
+360,960	Pakkaamaton koko
+360,800	Pakkaus
+360,960	Pakkaussuhde
+360,960	Pakkaustaso
+360,960	Pakkaustaso, jota käytetään kun lisätään arkistoon tiedostoja.\nMahdolliset arvot: erittäin nopea, nopea, tavallinen, maksimi.
+360	Pakota lopetus
+360,800	Pakotetaanko %d valitun prosessin pysäyttäminen?
+360,800	Pakotetaanko valitun prosessin pysäyttäminen?
+360	Palaa aiempaan istuntoosi kun tekstimuokkain käynnistetään
+360	Palauta aiemmin suljettu välilehti
+360	Palauta istunto
+360,720	Palauta koko
+360	Palauta mittakaava
+360,890	Palauta suljettu välilehti
+360,980	Palauta ääni
+360,870	Paneelin tila
+360,980	Paneelit
+360,800	Paperin leveys kymmenesosamilleinä
+360,800	Paperin leveys kymmenesosamilleinä (tai 0 automaattista paperintunnistusta varten).
+360,800	Paperin pituus kymmenesosamilleinä
+360,800	Paperin pituus kymmenesosamilleinä (tai 0 automaattista paperintunnistusta varten).
+360	Parsek
+360	Pascal,pascal,Pa
+360	Pascalit
+360	Pauna
+360	Pauna per neliötuuma,pauna per neliötuuma,psi
+360	Paunaa per neliötuuma
+360,870	Pe
+360	Pebibitti
+360	Pebitavu
+360,870	Perjantaisin
+360	Permutaatio
+360	Permutaatio on liian suuri
+360	Permutaatio on määritelty vain ei-negatiivisille kokonaisluvuille
+360	Permutaatiota ole määritelty, jos n on vähemmän kuin r
+360,800,890,980,1024	Peru
+360,980	Peru haku
+360	Peruspääoma
+360	Perustila
+360,890	Peruttu
+360	Petabitti
+360	Petatavu
+360	Pienennä numeroarvoa kursorin kohdalla
+360,1050	Pieni sovellus, joka mahdollistaa kotikaupunkisi tai minkä tahansa muun sijainnin säätietojen hakemisen.
+360	Pienin yhteinen jaettava
+360	Pienin yhteinen jaettava on määritelty vain kokonaisluvuille
+360	Pii
+360	Pii (π)
+360	Pii [Ctrl+P]
+360,870	Piippaus
+360,800	Piirrä kaaviot _sulavina käyrinä
+360	Piirrä välilyönnit
+360,870	Pikakäynnistys
+360,720,780,800,870,890,960,980,1050	Pikanäppäimet
+360	Pikavalikko
+360	Pilkun jälkeen näytettävien numeroiden määrä
+360,870	Ping ping
+360	Pinta-ala
+360	Pituus
+360	Planckin vakio
+360	Pmt
+360,780,870,960	Poista
+360	Poista kursorista kappaleen alkuun
+360	Poista kursorista kappaleen loppuun
+360	Poista kursorista sanan alkuun
+360	Poista kursorista sanan loppuun
+360,780	Poista nauhoitus
+360	Poista nykyinen rivi
+360,800	Poista sivu
+360,980	Poista taustakuva
+360,960	Poista tiedostoja tai kansioita arkistosta
+360,800	Poista valittu sivu
+360	Poistaminen
+360,890	Poistetaan %'d tiedosto
+360,890	Poistetaan %'d tiedostoa
+360,960	Poistetaan tiedostoja arkistosta “%s”
+360,890	Poistetaan “%s”
+360,890	Poistetaanko “%s” pysyvästi?
+360,890	Poistettu tähti kohteelta ”%s”
+360,720	Poistu _koko näytön tilasta
+360	Poistu koko näytön tilasta
+360,870	Pomppiva
+360	Populaation keskihajonta
+360	Populaation varianssi
+360,980	Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;virta;uni;valmiustila;lepotila;akku;kirkkaus;himmennys;tyhjä;näyttö;jouten;virransäästö;virranhallinta;
+360,800	Prioriteetti
+360	Prosentti [%]
+360,800	Prosessia ei voi tappaa
+360,800	Prosessien lopettaminen saattaa johtaa tietojen menetykseen, kaatumisiin ja järjestelmävikaan
+360,800	Prosessien pysäyttäminen (keskeyttäminen) saattaa johtaa tietojen menetykseen, kaatumisiin ja järjestelmävikaan
+360,800	Prosessien pysäyttäminen pakottamalla saattaa johtaa tietojen menetykseen, kaatumisiin ja järjestelmävikaan
+360,720	Prosessiluettelo
+360,800	Prosessin ID
+360,800	Prosessinäkymän järjestys
+360,800	Prosessinäkymän lajittelusarake
+360,800	Prosessinäkymän sarakkeiden järjestys
+360,800	Prosessit
+360	Protonin massa
+360	Puolitavu
+360,960	Pura
+360,960	Pura arkiston sisältö arkistokansioon ja lopeta ohjelma
+360,960	Pura arkistot annettuun kansioon ja lopeta
+360,960	Pura tiedostot
+360,960	Pura tiedostot arkistosta
+360,960	Puretaan tiedostoja arkistosta “%s”
+360,960	Purkaminen valmistui onnistuneesti
+360,980	Purkautuu
+360,800	Puuttuva kameran käyttöoikeus
+360	Puuttuva minuuttisymboli (′)
+360	Puuttuva sekuntisymboli (″)
+360	Pv
+360,870	Pysy ajan tasalla
+360,890	Pysyvästi poistettuja kohteita ei voi palauttaa
+360,800	Pysäytetty
+360,800	Pysäytetäänkö %d valittua prosessia väliaikaisesti?
+360,800	Pysäytetäänkö %s väliaikaisesti?
+360,800	Pysäytetäänkö pakottamalla %s?
+360,800	Pysäytetäänkö valittu prosessi väliaikaisesti?
+360,800,870	Pysäytä
+360,800	Pysäytä käynnissä oleva skannaus
+360,800	Pysäytä tallennus
+360	Pyöristys
+360	Pyöristys [[]]
+360	Pyöristys on määritelty vain reaaliluvuille
+360,1050	Päivitetty %d kuukausi sitten.
+360,1050	Päivitetty %d kuukautta sitten.
+360,1050	Päivitetty %d minuutti sitten.
+360,1050	Päivitetty %d minuuttia sitten.
+360,1050	Päivitetty %d päivä sitten.
+360,1050	Päivitetty %d päivää sitten.
+360,1050	Päivitetty %d tunti sitten.
+360,1050	Päivitetty %d tuntia sitten.
+360,1050	Päivitetty %d viikko sitten.
+360,1050	Päivitetty %d viikkoa sitten.
+360,1050	Päivitetty juuri nyt.
+360,870	Päivittäin
+360,800,960,1050	Päivitä
+360,800	Päivitä laiteluettelo
+360,890	Päivitä näkymä
+360	Päivä
+360,980	Päivä _ja aika
+360,980	Päivä ja aika
+360,1050	Päiväkohtainen ennuste
+360,870	Päiväunilla
+360,1050	Pääikkunan korkeus.
+360,1050	Pääikkunan leveys.
+360,720,960	Pääte
+360,720	Pääte-emulaattori
+360,720	Päätteen äänimerkki
+360,720,800,870,890,960,980,1050	Päävalikko
+360,800	QR-koodin skannaustila
+360	Raakateksti
+360	Radiaanit
+360,800	Rajaa nykyistä sivua
+360	Rankine
+360	Ratkaise annettu yhtälö
+360	Reaalikomponentti
+360,800	Resurssikäyrät näyttävät yhteenvedon verkon, muistin ja suorittimen käytöstä.
+360,800	Resurssit
+360,800	Riippuvuudet
+360	Rivejä
+360	Rivin korkeus
+360	Rivitetäänkö teksti vai ei.
+360	Rivitys
+360,890	Roskakori
+360,890	Roskakori on tyhjä
+360,870	Rovio
+360,890	Ruudukkonäkymä
+360	Rv
+360	Rv %u, sar %u
+360	Ryhmitä numerot
+360	Ryhmä [()]
+360	Räkkiyksiköt
+360	S
+360,980	S_isääntulolaite
+360	S_äännölliset lausekkeet
+360,1024	Salasana
+360,800	Salli kameran käyttö asetuksissa
+360,1024	Sammuta
+360	Sammuta…
+360,1024	Sammutusvalikko
+360	Sanoja
+360	Sar
+360	Sarkaimen leveys
+360	Sarkain
+360	Sekalaiset
+360,870	Sekunnit
+360	Sekunti
+360,870	Sekuntikello
+360	Selaa avataksesi asiakirjan
+360	Senttimetri
+360,960	Seuraava
+360	Seuraava kuukausi
+360,720	Seuraava osuma
+360	Seuraava tulos
+360,720	Seuraava välilehti
+360,980	Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;pikanäppäin;työtila;ikkuna;muuta kokoa;lähennä;syöte;lähde;kontrasti;suurennus;lukitus;merkki;
+360,890	Siirretään %'d tiedosto sijaintiin “%s”
+360,890	Siirretään %'d tiedostoa sijaintiin “%s”
+360,890	Siirretään “%s” sijaintiin “%s”
+360	Siirry
+360,870	Siirry Ajastin-osioon
+360,870	Siirry Herätykset-osioon
+360,870	Siirry Maailma-osioon
+360,870	Siirry Sekuntikello-osioon
+360	Siirry asiakirjan alkuun
+360	Siirry asiakirjan loppuun
+360,870	Siirry edelliseen osioon
+360,890	Siirry edelliseen välilehteen
+360	Siirry edellisen kappaleen alkuun
+360	Siirry edellisen kappaleen loppuun
+360,890	Siirry eteenpäin
+360,890	Siirry kotikansioon
+360	Siirry riville
+360,870	Siirry seuraavaan osioon
+360,890	Siirry seuraavaan välilehteen
+360,890	Siirry taaksepäin
+360,980	Siirry takaisin edelliseen paneeliin
+360,890	Siirry ylöspäin
+360,890	Siirrä _roskakoriin
+360	Siirrä asiakirja uuteen
+360	Siirrä nykyinen tai valitut rivit alas
+360	Siirrä nykyinen tai valitut rivit ylös
+360,890	Siirrä roskakoriin
+360,800	Siirrä sivu oikealle
+360,800	Siirrä sivu vasemmalle
+360,720,890	Siirrä välilehti oikealle
+360,720,890	Siirrä välilehti vasemmalle
+360,890	Siirto epäonnistui.
+360	Siirto on mahdollista vain kokonaisluvuille
+360,890	Siirto roskakoriin epäonnistui.
+360	Siirtyminen
+360,1050	Sijainnit
+360,960,980	Sijainti
+360	Sijainti merkeissä, jonka jälkeen oikean reunan reunus tulee näyttää.
+360,890	Sijaintipalkki juurisijainnilla
+360,890	Sijaintipalkki kotisijainnilla
+360	Sini
+360	Sinin käänteisarvoa ei ole määritelty muualla kuin välillä [-1, 1]
+360,890	Sinulla ei ole kohteen ”%s” nimen muuttamiseen tarvittavia oikeuksia.
+360,960	Sinulla ei ole oikeuksia luoda arkistoa tähän kansioon
+360,960	Sinulla ei ole tarvittavia oikeuksia.
+360	Sisennyksen leveys
+360	Sisennys
+360	Sisennystyyli
+360	Sisennä uudet rivit automaattisesti kopioiden aiemman rivin sisennyksen.
+360	Sisäinen tarkkuus
+360,800	Sisältö
+360,890	Sisältönäkymä
+360,980	Sisää_ntulon äänenvoimakkuus
+360	Sisäänrakennettuja muuttujien tai vakioiden nimiä ei voi käyttää
+360	Sisäänrakennettujen funktioiden tai operaattorien nimiä ei voi käyttää
+360	Sisäänrakennetut avainsanat
+360,980	Sisääntulo
+360,980	Sisääntulolaite
+360	Sivu %N/%Q
+360,800	Sivun %i koodaus epäonnistui
+360,800	Skannaa
+360,800	Skannaa jatkuvasti tasolta
+360,800	Skannaa kaikki sivut syöttölaitteelta
+360,800	Skannaa useita sivuja
+360,800	Skannaa yksi sivu
+360,800	Skannattava puoli
+360,800	Skannattavan sivun puoli.
+360,800	Skannattu asiakirja
+360,800	Skannaus
+360,800	Skannaus epäonnistui
+360,800	Skannausasetukset
+360,800	Skannausta ei voi aloittaa
+360,800	Skanneria ei havaittu
+360	Sln
+360,720	Soita _ääni
+360,870	Soiton kesto
+360	Solmu
+360	Sovelluksen “%s” käynnistäminen epäonnistui
+360,720	Sovellus
+360	Standardisyötettä pyydettiin useita kertoja. Ohitetaan pyyntö.
+360	Stefanin–Boltzmannin vakio
+360,780	Stereo
+360,870	Su
+360,980	Subwoofer
+360,890	Sulje _muut välilehdet
+360	Sulje asiakirja
+360	Sulje haku
+360,720,780,800,870,960,980,1050	Sulje ikkuna
+360,890	Sulje ikkuna tai välilehti
+360,720,780,800,870,890,960,980,1050	Sulje välilehti
+360,720	Suljetaanko ikkuna?
+360,720	Suljetaanko välilehti?
+360	Summa
+360,870	Sunnuntaisin
+360	Suorita aritmeettisia, tieteellisiä tai talouslaskutoimituksia
+360,870	Suorita haku
+360	Suorita uusi tekstimuokkaimen instanssi (tarkoittaa --ignore-session)
+360,800	Suorittimien värit
+360,980	Suorituskykytila on poistettu väliaikaisesti käytöstä korkean käyntilämpötilan vuoksi
+360,980	Suorituskykytila väliaikaisesti pois käytöstä
+360,980	Suorituskykytilan aktivoinut “%s”
+360,720	Suurenna teksti
+360,890	Suurennetaanko selausikkuna
+360,890	Suurennetaanko selausikkuna oletusarvoisesti.
+360,870	Suurennettu ikkuna
+360,1024	Suuri tekstin koko
+360,890	Suurin koko kuville, joista tehdään pienoiskuvia
+360	Suurin yhteinen jakaja
+360	Suurin yhteinen jakaja on määritelty vain kokonaisluvuille
+360,800	Swap
+360	Syd
+360	Syli
+360,980	Syli havaittu: suorituskykytila väliaikaisesti ei saatavilla. Siirrä laite tasaiselle alustalle palauttaaksesi suorituskykytilan.
+360,980	Syötelähteet
+360,800	Syöttölaite on tyhjä
+360	Syötä merkin koodi
+360	Sähkömagnetismi
+360,870	Säkenöivä
+360,1050	Sää
+360	Säännöllinen korkotaso
+360	Säännöllinen maksu
+360	T
+360	Taajuus
+360,890,960	Takaisin
+360,780,960	Tallenna
+360	Tallenna _nimellä
+360,800	Tallenna nimellä
+360,800	Tallenna skannattu asiakirja
+360,960	Tallenna toisella nimellä
+360,780	Tallenna ääntä mikrofonilta ja toista tallenteita
+360,800	Tallenne - {date}
+360,960	Tallennetaan “%s”
+360,800	Tallennetaanko asiakirja ennen sovelluksen lopettamista?
+360,800	Tallennetaanko kuvat png- vai jpeg-muodossa
+360	Tallennetaanko muutokset asiakirjaan “%s”?
+360	Tallennetaanko muutokset?
+360,800	Tallennetaanko nykyinen asiakirja?
+360,800	Tallennetaanko ääntä kun videota tallennetaan
+360,800	Tallennustila
+360,800	Tallentaa nyt katseltavan välilehden
+360	Tallentamaton asiakirja on palautettu.
+360	Tallentamattomat muutokset asiakirjaan on palautettu.
+360	Tallentamattomat muutokset katoavat pysyvästi.
+360	Tallentamattomia asiakirjoja
+360	Talleta arvo olemassa olevaan tai uuteen arvoon
+360	Taloustila
+360	Taloustila tukee monenlaisia laskuja, kuten säännöllinen korkotaso, nykyinen ja tuleva arvo, kahdesti aleneva arvonalennus, tasapoisto ja monia muita.
+360	Tangentti
+360	Tangenttia ei ole määritelty moninkertoja arvolle π (180°) lähtien arvosta π∕2 (90°)
+360	Tapahtui merkistökoodauksen muunnosvirhe, joten varamerkkiä käytettiin.
+360,890	Tapahtui virhe siirrettäessä tiedostoa sijaintiin %s.
+360,960	Tapahtui virhe.
+360,800	Tappaminen epäonnistui prosessin %i kohdalla: %s
+360,980	Tarkkaile akkusi tilaa ja muuta virransäästöasetuksia
+360,800	Tarkkuus kuvan lukemiseen
+360,800	Tarkkuus tekstin lukemiseen
+360	Tarkkuusarvo
+360	Tasainen poistuma
+360,980	Tasapaino
+360	Tasapoisto
+360	Taso
+360	Tau
+360,780	Tauko
+360,980	Taustakuva
+360,980	Taustakuva poistettu
+360,960	Tavallisimmat
+360	Tavu
+360	Tavujärjestyksen vaihto on mahdollista vain kokonaisluvuille
+360	Tebibitti
+360	Tebitavu
+360,800	Tee digitaalinen kopio kuvista ja asiakirjoista
+360,890	Tee uudelleen
+360	Tee uudelleen edellinen komento
+360,980	Tehotila
+360	Tekijöihin jakamiseen vaaditaan kokonaisluku
+360	Tekstimuokkain
+360	Tekstin rivitys
+360	Tekstin rivitys päällä/pois
+360,800	Tekstin skannauksessa käytettävä tarkkuus pisteinä tuumalle.
+360,720	Tekstiä ei voitu liittää
+360	Terabitti
+360	Terahertsi
+360	Teratavu
+360	Termodynamiikka
+360,1050	Tervetuloa säätietojen pariin!
+360,980	Testaa kaiuttimia
+360,960	Testataan arkistoa “%s”
+360,960	Testin tulos
+360,870	Ti
+360,960	Tiedosto
+360,800,960	Tiedosto nimeltä “%s” on jo olemassa. Haluatko korvata sen?
+360	Tiedosto on muuttunut levyllä
+360,960	Tiedosto on olemassa kohteessa “%s”. Tiedoston korvaaminen korvaa nykyisen tiedoston sisällön.
+360,890	Tiedosto samalla nimellä on jo olemassa
+360,960	Tiedosto “%s” on jo olemassa.\n\n%s
+360	Tiedosto: %s
+360	Tiedostoa ei voitu avata
+360	Tiedostoa on muutettu toisessa ohjelmassa.
+360,890	Tiedostoa “%s” ei voitu nimetä uudelleen, koska prosessi käyttää sitä. Jos se on avoinna toisessa sovelluksessa, sulje tiedosto, ennen kuin nimeät sen uudelleen.
+360,890	Tiedostoja ei voi liittää roskakoriin
+360,890	Tiedostoja ei voi liittää tähdellä merkittyihin
+360,890	Tiedostoja ei voi liittää viimeaikaisiin tiedostoihin
+360,960	Tiedostojen arkistosta poistamisessa tapahtui virhe.
+360,960	Tiedostojen lisääminen arkistoon epäonnistui
+360,960	Tiedostojen määrä
+360,960	Tiedostojen purkamisessa tapahtui virhe.
+360,800	Tiedostojärjestelmät
+360,960	Tiedostoluettelon Nimi-sarakkeen oletusleveys.
+360,960	Tiedoston nimen muuttaminen epäonnistui
+360	Tiedoston nimi
+360,890	Tiedoston nimi ei voi olla “.” tai “..”
+360,890	Tiedoston nimi ei voi sisältää merkkiä “/”
+360,890	Tiedoston nimi on liian pitkä
+360,800	Tiedoston tallennus epäonnistui
+360,960	Tiedoston “%s” avaaminen epäonnistui
+360,800	Tiedostonimi
+360,890	Tiedostot
+360,890	Tiedostot, joiden nimi alkaa merkillä “.”, ovat piilotettuja
+360,800	Tiedot
+360,980	Tietoja
+360,800	Tietokentät
+360,800	Tietopisteiden aikamäärä resurssikäyrissä
+360,870	Tiistaisin
+360,800	Tila
+360	Tilastot
+360	Tilavuus
+360	Tilikausi
+360,980	Tilisi
+360,870	To
+360,890	Toiminnot
+360,720,800	Toiminta
+360,960	Toiminto ei onnistunut
+360,960	Toinen tiedosto samalla nimellä on jo olemassa kohteessa “%s”.
+360,780	Toista
+360,780	Toista / keskeytä / jatka
+360,800	Toista suljinääni
+360,800	Toistetaanko suljinääni kuvia ottaessa
+360,870	Toisto
+360,870	Toistuu
+360	Tonni
+360,870	Torkku
+360,870	Torkutettu %s asti
+360,870	Torkutuksen kesto
+360,870	Torstaisin
+360	Toteuta asetukset käyttäen modelines-lisäosaa, editorconfigia tai järkeviä oletusarvoja
+360,720	Toteuta tämän valinnan argumentti terminaalin sisällä
+360	Trigonometria
+360	Troy-unssi
+360	Troy-unssi,Troy-unssia,ozt
+360	Tsebibitti
+360	Tsebitavu
+360	Tsettabitti
+360	Tsettatavu
+360,780	Tuetut äänimuodot:
+360	Tuleeko muokkaimen syöttää useita välilyöntejä sarkaimen sijaan.
+360	Tuleva arvo
+360	Tuloksen muoto
+360,870,890	Tuloksia ei löytynyt
+360	Tulos on liian pitkä näytettäväksi kiinteässä muodossa. Yritä eri tulosmuotoa
+360	Tulosta versiotiedot ja lopeta
+360,720,780,800,870,1050	Tulosta versiotiedot ja poistu
+360	Tunnistaudu
+360	Tunnistautuminen vaaditaan
+360,1024	Tunnistautumisvirhe
+360,870	Tunnit
+360,980	Tuntematon
+360	Tuntematon muunnos
+360	Tuntematon muuttuja “%s”
+360,980	Tuntematon tila
+360	Tuntematon yksikkö “%s”
+360	Tunti
+360	Tunti sitten
+360,1050	Tuntikohtainen ennuste
+360,1050	Tuntuu kuin %.0f°
+360,800	Turvakonteksti
+360	Tuuma
+360	Tyhjenn_ä kaikki
+360,890	Tyhjennetään roskakoria
+360,890	Tyhjennetäänkö roskakori?
+360	Tyhjennetäänkö tiedostohistoria?
+360,890	Tyhjennä _roskakori
+360	Tyhjennä historia
+360	Tyhjennä näyttö
+360	Tyhjennä näyttö [Esc]
+360	Tyhjennä tietue
+360	Tyhjiön impedanssi
+360	Tyhjiön permeabiliteetti
+360	Tyhjiön permittiivisyys
+360,980	Tyyli
+360,800,960	Tyyppi
+360,890	Tyyppiä “%s” oleville tiedostoille ei ole asennettu sopivaa sovellusta
+360,890	Tähdellä merkitty
+360,890	Tähdellä merkityt tiedostot
+360,890	Tämä avaa %d erillisen ikkunan.
+360,890	Tämä avaa %d erillisen välilehden ja ikkunan.
+360,890	Tämä avaa %d erillisen välilehden.
+360,890	Tämä avaa %d erillistä välilehteä ja ikkunaa.
+360,890	Tämä avaa %d erillistä välilehteä.
+360,890	Tämä avaisi %d erillistä ikkunaa.
+360,890	Tämä sijainti ei vaikuta olevan kansio.
+360,890	Tämän tyyppisiä sijainteja ei voi käsitellä.
+360,800	Tänään %H.%M
+360	Täsmää vain kokonaisiin sanoi_hin
+360,960	Tätä arkistotyyppiä ei voi muokata
+360,890	Tätä suuremmista (megatavuina) kuvista ei synny pienoiskuvia. Tämän asetuksen tarkoituksena on estää pienoiskuvien teko suurista kuvista, mikä voi kestää kauan tai viedä paljon muistia.
+360	Tätä toimintoa ei voi kumota
+360,800	Täydet yksityiskohdat
+360	U
+360,800	US Legal
+360	UTF-16-merkistö
+360	UTF-8-merkistö
+360,980	Ul_ostulolaite
+360,980	Ulkoasu
+360,980	Ulostulo
+360,980	Ulostulolaite
+360,800	Unessa
+360	Unicode-koodipiste
+360	Unix/Linux (LF)
+360	Unssi
+360	Useat erilaiset välilyöntityypit, jotka on mahdollista piirtää muokkaimessa.
+360,960	Uudelleenluodaanko kansiot, jotka on tallennettu arkistossa
+360,890	Uusi _kansio
+360,890	Uusi _välilehti
+360,870	Uusi ajastin
+360,960	Uusi arkisto
+360	Uusi asiakirja
+360,870	Uusi herätys
+360,720,890	Uusi ikkuna
+360,890	Uusi kansio
+360,960	Uusi nimi ei ole kelvollinen, yritä antaa toinen nimi.
+360,960	Uusi nimi on sama kuin vanha nimi, yritä antaa toinen nimi.
+360,890	Uusi tiedostonimi
+360,720,890	Uusi välilehti
+360,800	VM-alku
+360,800	VM-loppu
+360,800	VM-siirros
+360	Vaihda binääriin
+360	Vaihda desimaaliin
+360	Vaihda heksadesimaaliin
+360,800	Vaihda kameraa
+360	Vaihda kantalukua
+360	Vaihda merkkiä
+360	Vaihda muunnosyksiköitä
+360	Vaihda oktaaliin
+360	Vaihda sanakokoa
+360	Vaihda syötön ja korvauksen välillä
+360,980	Vaihda taustakuva tai käyttöliittymän värejä
+360	Vaihda tavujärjestystä
+360,720	Vaihda välilehteen 10
+360,720	Vaihda välilehteen 1–9
+360	Vaimenna
+360	Vakiot
+360	Valinnat
+360,890	Valinta
+360,890	Valitse _kaikki
+360	Valitse argumenttien määrä
+360,890,960	Valitse kaikki
+360,980	Valitse kaiutin
+360,800	Valitse kamera
+360,980	Valitse kuva
+360	Valitse nykyinen rivi
+360,800	Valitse väri kohteelle “%s”
+360	Valitun fontin kanssa käytettävä rivikorkeus.
+360,800	Valmiina skannaamaan
+360	Valmiustila
+360	Valonnopeus
+360	Valovuosi
+360,800	Vapaana
+360,800	Varmista, että skanneri on yhdistetty ja kytketty päälle
+360,720	Varmista, että tiedät mitä komento tekee:\n%s
+360,800	Varoita e_nnen prosessien lopettamista tai pysäyttämistä pakottamalla
+360,870	Varovaiset askeleet
+360	Vasen siirto [<<]
+360,800	Vastaanotettu kaikkiaan
+360,800	Vastaanottaa
+360,800,980	Verkko
+360,870	Vertaa aikoja eri kaupungeissa ympäri maailman
+360	Vertailu (Kroneckerin delta)
+360,800	Videota ei voitu tallentaa
+360,800	Videotallennus
+360,780,800	Vie
+360,780	Vie nauhoitus
+360,890	Viedään roskakoriin %'d tiedosto
+360,890	Viedään roskakoriin %'d tiedostoa
+360,890	Viedään roskakoriin “%s”
+360	Viikko
+360	Viikko %V
+360,870	Viikonloppuisin
+360,780	Viime kuussa
+360,780	Viime viikolla
+360,780	Viime vuonna
+360,890	Viimeisimmät
+360	Viimeisimmät asiakirjat
+360,890	Viimeisimmät tiedostot
+360	Viimeisin tallennuskansio
+360,890	Viimeksi _muokattu
+360,980	Viimeksi avattavan asetuspaneelin tunniste
+360,800	Viimeksi käytetyn kameran ID
+360,960	Viimeksi muokattu
+360,800	Viiv_e sekunneissa
+360,800	Viive millisekunneissa sivujen välillä
+360	Viive sekunneissa, ennen kuin luonnos tallennetaan automaattisesti.
+360,800	Viive sivujen lukemisen välillä
+360,890	Virhe kopioitaessa tiedostoa sijaintiin %s.
+360,890	Virhe luotaessa kansiota sijainnissa %s.
+360,890	Virhe luotaessa kansiota “%s”.
+360,890	Virhe poistaessa.
+360,800	Virhe viestinnässä skannerin kanssa
+360	Virhe: maksujaksojen määrän pitää olla positiivinen
+360	Virheellinen lauseke
+360	Virheellisiä merkkejä havaittu
+360,980	Virranhallinta
+360,980	Virransäästö otettu käyttöön, koska akun lataus on vähissä. Aiempi tila palautetaan, kun akkua on ladattu riittävästi.
+360,980	Virransäästötilan aktivoinut “%s”
+360,800	Virtuaalimuisti
+360,870	Viserrys
+360	Voit odottaa hetken sovelluksen jatkamista tai pakottaa sovelluksen lopetuksen
+360,780	Vorbis
+360	Vuosi
+360	Vuosikymmen
+360	Vuosipoistomenetelmän vähennys
+360	Vuosisata
+360	Vähennä [-]
+360	Vähimmäisarvo
+360	Vähimmäisarvo on määritelty vain reaaliluvuille
+360,800	Vähimmäiskoko
+360	Välil_yöntejä per sarkain
+360,720	Välilehdet
+360,720	Välilehti %i
+360	Välilyöntejä per _sisennys
+360	Välilyöntejä per sarkain.
+360	Välilyöntejä per sisennys tai -1 käyttääksesi sarkainleveyttä.
+360	Välilyönti
+360,800	Välimuisti %s
+360,1050	Weather;Forecast;Sää;Ennuste;Sääennuste;
+360,980	Wi-Fi
+360	Windows (CR+LF)
+360	Y_ritä uudelleen
+360,980	Yhdistetty
+360,980	Yhdistetään
+360,800	Yhdistä kameralaite
+360,800	Yhdistä puolet
+360,800	Yhdistä puolet (käänteinen)
+360	Yhdysvaltain gallona
+360	Yhdysvaltain neljännesgallona
+360	Yhdysvaltain pintti
+360,800	Yhteensä
+360,980	Yhteys epäonnistui
+360	Yhtälö
+360,800	Yksi _sivu tasolta
+360,870	Yksinkertainen ja nätti kellosovellus. Sisältää maailmankellot, herätykset, sekuntikellon ja ajastimet.
+360,800	Yksityinen likainen
+360,800	Yksityinen puhdas
+360,720,780,800,870,890,960,980,1050	Yleiset
+360	Yleisnäkymä
+360,870	Ylityskello
+360	Ylivuoto. Kokeile suurempaa sanakokoa
+360	Ylivuotovirhe
+360	Ylläpitäjä
+360	Yläindeksitila [Ctrl]
+360	Yläpalkki
+360,960	Ylös
+360,1050	Yö
+360,800	Zombi
+360,890	[URI…]
+360,960	[vain luku]
+360,980	_24 tuntia
+360,890	_A-Ö
+360,870	_Ajastin
+360,800	_Aktiiviset prosessit
+360,800	_Asetelmaviivat
+360,720,800,890	_Asetukset
+360	_Asiakirjan tyyppi
+360	_Automaattinen
+360	_Automaattinen sisennys
+360,890,960	_Avaa
+360,960	_Avaa arkisto
+360,890	_Avaa kaikki
+360,720	_Avaa linkki
+360,800	_Avoimet tiedostot
+360	_Desimaalien määrä
+360,800	_Ei mitään
+360,890	_Ensin muokattu
+360	_Etsi/korvaa
+360,870	_Herätykset
+360	_Huomioi kirjainkoko
+360	_Hylkää
+360,800	_Hylkää muutokset
+360	_Hylkää muutokset ja lataa uudelleen
+360,980	_Häivytä
+360	_Insinööri
+360,800	_Jaa suoritinkäyttö suoritinten lukumäärällä
+360,800,870	_Jatka
+360,800	_Järjestä sivut
+360,800	_Kaikki prosessit
+360,960	_Kaikki tiedostot
+360,890	_Kansion nimi
+360,800,870	_Keskeytä
+360,870	_Kierros
+360	_Kiinteä
+360,890	_Koko
+360,720	_Koko näyttö
+360,720,890	_Kopioi
+360	_Korosta nykyinen rivi
+360,800,960	_Korvaa
+360,890,980	_Kumoa
+360,890	_Kumoa %d kohteen kahdennus
+360,890	_Kumoa %d kohteen kopiointi
+360,890	_Kumoa %d kohteen siirto
+360,890	_Kumoa kahdennus
+360,890	_Kumoa kopiointi
+360,890	_Kumoa nimenmuutos
+360,890	_Kumoa roskakoriin siirto
+360,890	_Kumoa siirto
+360,890	_Kumoa uuden kansion luonti
+360,800	_Kuva
+360,800	_Kuvan tarkkuus
+360,870	_Käynnistä
+360,800	_Käyrien tietopisteet
+360,980	_Käyttäjät
+360	_Laske
+360,890	_Leikkaa
+360,800	_Letter
+360,720	_Liitä
+360,870	_Lisää
+360,980	_Lisää kuva…
+360,800	_Lopeta
+360,800	_Lopeta prosessi
+360,800	_Lopeta tallentamatta
+360,720	_Loputon takaisinvieritys
+360,800	_Luettava puoli
+360,890,960	_Luo
+360,960	_Luo kansio
+360	_Löydä asiakirja-asetukset
+360,870	_Maailma
+360	_Merkistökoodaus
+360	_Merkki
+360,800	_Muistikartat
+360,800	_Muu
+360,980	_Määritys
+360,890,960	_Nimeä uudelleen
+360,980	_Nimi
+360,720	_Näytä kaikki välilehdet
+360,960	_Näytä tiedostot
+360,800	_Näytä verkkoliikenteen nopeus bitteinä
+360,960	_Ohita
+360,800,870,980	_Ohje
+360,980	_Oletus
+360,800	_Omat prosessit
+360,800,960	_Ominaisuudet
+360,800	_Pakota pysäytys
+360	_Palauta istunto
+360,890	_Palauta roskakorista
+360,720,800,870,890,960	_Peru
+360,800	_Piirrä suoritinkäyrä pinomaisena aluekäyränä
+360,720,780,800,870,890,960,980	_Pikanäppäimet
+360,960	_Poista
+360,870	_Poista herätys
+360,890	_Poista pysyvästi
+360,800	_Prosessit
+360,960	_Pura
+360,800,870	_Pysäytä
+360,800	_Päivitysväli sekunneissa
+360,800	_Päivitä
+360,1050	_Päiväkohtainen
+360,800	_Resurssit
+360	_Reunuksen sijainti
+360	_Rivisyöte
+360	_Rivitä automaattisesti (Alt+W)
+360	_Ryhmitä numerot
+360,870	_Sekuntikello
+360,890	_Siirrä uudelleen roskakoriin
+360,890	_Siirrä uuteen ikkunaan
+360,800	_Sivun koko
+360,800	_Skannaa
+360,980	_Subwoofer
+360,720,800,890,960	_Sulje
+360,800	_Suljinääni
+360,980	_Suorituskyky
+360,960	_Säilytä hakemistorakenne
+360,720	_Takaisinvierityksen rivit
+360,800	_Tallenna
+360,960	_Tallenna nimellä
+360,800	_Tallenna ääntä
+360,960	_Tarkista eheys
+360,980	_Tasapaino
+360,980	_Tasapainotettu
+360,890	_Tee uudelleen
+360,890	_Tee uudelleen %d kohteen kopiointi
+360,890	_Tee uudelleen %d kohteen siirto
+360,890	_Tee uudelleen kahdennus
+360,890	_Tee uudelleen kopiointi
+360,890	_Tee uudelleen nimenmuutos
+360,890	_Tee uudelleen siirto
+360,890	_Tee uudelleen uuden kansion luonti
+360,890	_Tee uudelleen%d kohteen kahdennus
+360,800	_Teksti
+360,800	_Tekstin tarkkuus
+360,980	_Testaa
+360,800	_Tiedostojärjestelmät
+360,960	_Tiedoston uusi nimi:
+360,960	_Tiedostot:
+360	_Tieteellinen
+360,980	_Tietoja
+360,980	_Tietoja - Asetukset
+360,800	_Tietoja - Asiakirjaskanneri
+360,800	_Tietoja - Järjestelmän valvonta
+360,800	_Tietoja - Kamera
+360,870	_Tietoja - Kellot
+360,720	_Tietoja - Konsoli
+360	_Tietoja - Laskin
+360,1050	_Tietoja - Sää
+360	_Tietoja - Tekstimuokkain
+360,890	_Tietoja - Tiedostot
+360,870	_Torkku
+360	_Tulosta
+360,980	_Tumma
+360,1050	_Tuntikohtainen
+360,870	_Tyhjennä
+360	_Tyhjennä historia
+360,890	_Tyyppi
+360,980	_Ulostulon äänenvoimakkuus
+360,800	_Useita sivuja tasolta
+360,960	_Uusi arkisto
+360,720,890	_Uusi ikkuna
+360	_Uusi tyhjä tiedosto
+360,720	_Valitse kaikki
+360,960	_Valitut tiedostot
+360,870	_Valmis
+360,780	_Vie
+360,980	_Virransäästö
+360,720	_Visuaaliset tehosteet
+360,960	_Älä korvaa mitään
+360,960	_Älä korvaa uudempia tiedostoja
+360,890	_Ö-A
+360	aste,astetta,ast
+360	au
+360	bitti,bittiä,b
+360	btu,BTU
+360	calculation;arithmetic;scientific;financial;laskenta;laskut;laskutoimitus;aritmetiikka;aritmeettinen;tieteellinen;tiede;talous;talouslaskut;
+360	cm²
+360,720	command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;pääte;terminaali;komentorivi;
+360	degC,°C,˚C,C,c,Celsius,celsius
+360	degF,°F,˚F,F,f,Fahrenheit,fahrenheit
+360	degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine
+360,980	device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;laite;järjestelmä;tiedot;konenimi;muisti;prosessori;suoritin;versio;ohjelmisto;käyttöjärjestelmä;malli;kieli;alue;maa;muotoilut;numerot;yksiköt;kello;aikavyöhyke;päiväys;sijainti;etä;työpöytä;
+360,980	device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;laite;järjestelmä;tiedot;isäntänimi;konenimi;laitenimi;muisti;prosessori;suoritin;versio;oletus;sovellus;ensisijainen;ääni;levy;irrotettava;poistettava;automaattikäynnistys;
+360	eekkeri,eekkeriä
+360,800	ei saatavilla
+360	eksabitti,eksabittiä,Eb
+360	eksatavu,eksatavua,EB
+360	eksbibitti,eksbibittiä,Eib
+360	eksbitavu,eksbitavua,EiB
+360	elektronivoltti,elektronivolttia,ev
+360	ergiä,erg
+360	ft/s,jalkaa sekunnissa,jalkaa per sekunti
+360	ft²
+360	gallona,gallonaa
+360	gallona,gallonat,gal
+360	gibibitti,gibibittiä,Gib
+360	gibitavu,gibitavua,GiB
+360	gigabitti,gigabittiä,Gb
+360	gigahertsi,GHz
+360	gigatavu,gigatavua,GB
+360	gradiaani,gradiaania
+360	gramma,grammaa,gramma,grammaa,g
+360,960	gzip-arkistot (.tar.gz, .tgz)
+360	hehtaari,hehtaaria,ha
+360	hertsi,Hz
+360	imp_gallona,imp_gallonaa,imp_gal
+360	imp_pint,imp_pintiä,imp_pt
+360	jaardi,jaardia
+360	jalka,jalkaa,ft
+360	jalkanaula,jalkanaulaa,ft-lb,ft-lbs
+360	jobibitti,jobibittiä,Yib
+360	jobitavu,jobitavua,YiB
+360	jottabitti,jottabittiä,Yb
+360	jottatavu,jottatavu,YB
+360	k,K,Kelvin,kelvin
+360	kJ,kilojoulea,kilojoule
+360	kaapelinmitta,kaapelinmittaa,cb
+360	kaloria,kalori,cal
+360	kibibitti,kibibittiä,Kib
+360	kibitavu,kibitavua,KiB
+360	kilobitti,kilobittiä,kb,Kb
+360	kilogramma,kilogrammaa,kilogramma,kilogrammaa,kg
+360	kilohertsi,kHz
+360	kilokaloria,kalori,kcal
+360	kilometri,kilometriä,km
+360	kilometriä per tunti,kilometriä tunnissa,km/h
+360	kilotavu,kilotavua,kB,KB
+360	kivi,st,kiveä
+360	km²
+360	kn,solmu,solmua
+360	kuppi,kuppia
+360	kuukausi,kuukautta
+360	kwh,kWh,kilowattitunti,kilowattitunti
+360	litra,litraa,litra,litraa,l
+360	mailia tunnissa,mailia per tunti,mi/h
+360	mailia,mailia
+360	mebibitti,mebibittiä,Mib
+360	mebitavu,mebitavua,MiB
+360	megabitti,megabittiä,Mb
+360	megahertsi,MHz
+360	megatavu,megatavua,MB
+360	metri,metriä,m
+360	metriä sekunnissa,m/s
+360	mikrogramma,mikrogrammaa,mikrogramma,mikrogrammaa,,μg,ug
+360	mikrometri,mikrometriä,µm
+360	mikrosekunti,mikrosekuntia,us,μs
+360	milligramma,milligrammaa,milligramma,milligrammaa,mg
+360	millilitra,millilitrat,millilitra,millilitrat,ml,cm3
+360	millimetri,millimetriä,mm
+360	millisekunti,millisekuntia
+360	minuutti,minuuttia
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	mpk
+360	m²
+360	m³
+360	nanometri,nanometriä,nm
+360	nanosekunti,nanosekuntia,ns
+360,800	paikallinen pistoke
+360	parallaksisekunti,parallaksisekuntia,pc
+360	pauna,paunaa,lb
+360	pebibitti,pebibittiä,Pib
+360	pebitavu,pebitavua,PiB
+360	petabitti,petabittiä,Pb
+360	petatavu,petatavua,PB
+360,800	picture;photos;camera;webcam;snapshot;kuva;valokuva;kamera;web-kamera;webbikamera;
+360	pint,pintiä,pt
+360	piste,pt,pistettä,pts
+360	puolitavu,puolitavua
+360,800	putki
+360	päivä,päivää
+360	radiaani,radiaania
+360	sekunti,sekuntia,s
+360	senttimetri,senttimetrit,cm
+360,980	share;sharing;bluetooth;obex;jakaminen;jaot;
+360	syli,syliä,syli
+360	tavu,tavua,B
+360	tebibitti,tebibittiä,Tib
+360	tebitavu,tebitavua,TiB
+360	terabitti,terabittiä,Tb
+360	terahertsi,THz
+360	teratavu,teratavua,TB
+360,800	tiedosto
+360,870	time;timer;alarm;world clock;stopwatch;time zone;aika;ajastin;hälytys;herätys;maailmankello;aikavyöhyke;
+360	tonni,tonnia
+360	tsebibitti,tsebibittiä,Zib
+360	tsebitavu,tsebitavua,ZiB
+360	tsettabitti,tsettabittiä,Zb
+360	tsettatavu,tsettatavua,ZB
+360,800	tuntematon tyyppi
+360	tunti,tuntia
+360	tuuma,tuumaa
+360	unssi,unssia
+360	valovuosi,valovuotta,vv
+360	viikko,viikkoa
+360	vuosi,vuotta
+360	vuosikymmen,vuosikymmentä
+360	vuosisata,vuosisataa
+360	write;notepad;kirjoita;muistio;
+360	x
+360,960	xz-arkistot (.tar.xz)
+360	yksikköön
+360,960	zip-arkistot (.zip)
+360,960	zip;tar;extract;unpack;pura;pakkaa;
+360	Älä häiritse
+360,960	Älä korvaa uudempia tiedostoja
+360	Älä palauta istuntoa käynnistyksen yhteydessä
+360,960	Älä valitse mitään
+360	Äänen sisääntulo
+360	Äänen ulostulo
+360,980	Äänenvoimakkuus
+360,870	Äänetön
+360,980	Ääni
+360,780	Äänikanava
+360,780	Ääninauhuri
+360,780	Ääninauhuri käsittelee tallennuksen automaattisesti, joten et vahingossakaan hävitä aiempaa nauhoitustasi.
+360,980	Äänitasot
+360,980	Ääntä ei toisteta
+360,890	“%s” ei ole tässä sijainnissa. Kenties se siirrettiin tai poistettiin juuri.
+360	“%s” ei vastaa
+360,960	“%s” luotiin onnistuneesti
+360,890	“%s” siirretty roskakoriin
+360,960	“--add”- ja “--extract”-komentojen oletusarvoinen kansio

@@ -1,0 +1,1666 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `uz`:
+# 1661 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	"%s" funksiyasi %d ta argument oladi
+360	"%s" funksiyasi 1 ta argument qabul qiladi
+360	"%s" funksiyasi 1 yoki 2 ta argument qabul qiladi
+360	"%s" funksiyasi kamida 2 ta argumentni qabul qiladi
+360,890	%'d fayl o'chirilmoqda
+360,890	%'d fayl “%s”ga koʻchirilmoqda
+360,890	%'d fayl “%s”ga nusxalanmoqda
+360,890	%'d ta fayl axlatga tashlandi
+360,890	%'d tanlangan element butunlay o'chirilsinmi?
+360,1050	%.0f° kabi tuyulmoqda
+360	%A %B %e %Y
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%a %R
+360	%a %R:%S
+360	%a %b %-e_%R
+360	%a %b %-e_%R:%S
+360	%a %b %-e_%l:%M %p
+360	%a %b %-e_%l:%M:%S %p
+360,800	%a %l:%M %p
+360	%a %l:%M:%S %p
+360,1024	%b %-e_%R
+360	%b %-e_%R:%S
+360	%b %-e_%l:%M %p
+360	%b %-e_%l:%M:%S %p
+360,800	%b %d %Y
+360,800	%b %d %l∶%M %p
+360,1050	%b %e
+360	%d
+360,980	%d %%
+360,980	%d Ulandi
+360,1050	%d daqiqa oldin yangilandi.
+360,800	%d dpi
+360,800	%d dpi (qoralama)
+360,800	%d dpi (standart)
+360,800	%d dpi (yuqori aniqlik)
+360,890	%d fayl yulduzcha olib tashlandi
+360,980	%d fon olib tashlandi
+360,1050	%d hafta oldin yangilandi.
+360,1050	%d kun oldin yangilandi.
+360,1050	%d oy oldin yangilangan.
+360,890	%d oʻzgartirildi
+360,1050	%d soat oldin yangilandi.
+360,890	%d ta fayl chiqitdonga tashlandi
+360,980	%d ta fon olib tashlandi
+360	%d-bit
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360,800	%i sahifani kodlab bo‘lmadi
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - Matn muharriri
+360	%s (Administrator)
+360,800	%s (PID %u)
+360	%s (yangi)
+360,1050	%s / %s
+360,870	%s daqiqa
+360,870	%s gacha kechiktirildi
+360,890	%s katalogini yaratishda xatolik yuz berdi.
+360,800	%s kesh
+360,870	%s kun
+360,870	%s kunlar
+360,870	%s soat
+360,870	%s soat oldinda
+360,870	%s soat orqada
+360,800	%s toʻxtatilsinmi?
+360,800	%s tugaydimi?
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: %s gacha kechiktirildi
+360	%u / %u
+360,980	%u Chiqish
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360,720	--command uchun argument yetishmayabdi
+360	06
+360,870	1 daqiqa
+360,870	1 m
+360,870	1 soat
+360,720	1-9 Tabga O'tish
+360,870	10 daqiqa
+360	10-asosli eksponensial
+360,800	10s
+360,870	15 daqiqa
+360,870	15 m
+360	16-bit
+360,870	2 m
+360	2-asosli eksponensial
+360,870	20 daqiqa
+360,870	3 m
+360,870	30 daqiqa
+360,870	30 m
+360	32-bit
+360,800	3s
+360,870	45 m
+360,800	4×6
+360,870	5 daqiqa
+360,870	5 m
+360	64-bit
+360	8-bit
+360,720	<b>Faqat o'qish uchun</b> — Buyruq %i kodi bilan tugadi
+360,720	<b>Faqat o'qish uchun</b> — Buyruq tugadi
+360,720	<b>Ishga tushirib bo‘lmadi</b> — %s
+360	=
+360,980	AM / _PM
+360	AQSH choraklari
+360	AQSH gallonlari
+360	AQSH pintlari
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360	A_bout matn muharriri
+360	Absolyut qiymat [||]
+360	Administrator
+360,800	Afzalliklar
+360,980	Afzalliklar; Sozlamalar;
+360,720,800,870,890,980,1050	Afzalliklarni koʻrsatish
+360	Afzalliklarni ko’rsatish
+360,800	Agar TRUE boʻlsa, tizim monitori “Solaris rejimida” ishlaydi, bunda vazifaning protsessordan foydalanishi protsessorlarning umumiy soniga boʻlinadi. Aks holda, u “Irix rejimida” ishlaydi.
+360,800	Agar TRUE bo’lsa, tizim monitori protsessor diagrammasini chiziqli diagramma o’rniga yig’ilgan maydon diagrammasi sifatida ko’rsatadi.
+360,800	Agar TRUE bo’lsa, tizim monitori protsessor, xotira, tarmoq va disk diagrammalarini tekislangan grafiklar, aks holda chiziqli diagrammalar sifatida ko’rsatadi.
+360	Agar n r dan kichik boʻlsa, kombinatsiya aniqlanmagan
+360	Agar n r dan kichik boʻlsa, permutatsiya aniqlanmagan
+360,890	Agar rost bo'lsa, yangi oynalardagi fayllar teskari tartibda tartiblanadi. Ya'ni, agar nom bo'yicha tartiblangan bo'lsa, unda fayllarni "a" dan "z" ga saralash o'rniga, ular "z" dan "a" gacha tartiblanadi; Agar o'lcham bo'yicha tartiblangan bo'lsa, ular bosqichma-bosqich emas, balki kamayuvchi tartibda tartiblanadi.
+360,800	Agar saqlamasangiz, oʼzgarishlar butunlay yoʼqoladi.
+360	Agar yoqilgan bo’lsa, joriy qator ajratib ko’rsatiladi.
+360	Agar yoqilgan bo’lsa, matn muharriri fayl sozlamalarini modellar, tahrirlovchi konfiguratsiyasi yoki har bir til uchun standart sozlamalardan topishga harakat qiladi.
+360	Agar yoqilgan bo’lsa, muharrir tomonida faylning umumiy ko’rinishi xaritasi ko’rsatiladi.
+360	Akrlar
+360	Aktivning bir davr uchun chiziqli amortizatsiyasini hisoblaydi. Chiziqli amortizatsiya usuli amortizatsiyalanadigan narxni aktivning foydali xizmat muddati davomida teng taqsimlaydi. Foydali xizmat muddati - bu aktiv amortizatsiyalanadigan davrlar soni, odatda yillar.
+360	Aktivning ma'lum bir davr uchun amortizatsiya ajratmasini, Yillar raqamlari yigʻindisi usuli yordamida hisoblaydi. Ushbu amortizatsiya usuli amortizatsiya tezligini tezlashtiradi, shuning uchun oldingi davrlarda keyingi davrlarga qaraganda koʻproq amortizatsiya xarajatlari yuzaga keladi. Foydali xizmat muddati - bu aktiv amortizatsiyalanadigan davrlar soni, odatda yillar.
+360	Aktivning ma'lum bir davr uchun amortizatsiya ajratmasini, ikki baravar kamayuvchi balans usuli yordamida hisoblaydi.
+360	Almashtiring
+360,890	Andoza saralash tartibi
+360	Aniq
+360	Aniqlangan funksiya yoki operator nomlaridan foydalanish mumkin emas
+360	Aniqlangan funksiyalar
+360	Aniqlangan oʻzgaruvchi yoki konstantalar nomlaridan foydalanish mumkin emas
+360	Aniqlangan oʻzgaruvchilar
+360	Aniqlik qiymati
+360	Argumentlar sonini tanlang
+360	Arifmetik, ilmiy yoki moliyaviy hisob-kitoblarni bajaring
+360	Arkkosinus
+360	Arkkosinus [-1, 1] oraliqdan tashqaridagi qiymatlar uchun aniqlanmagan
+360	Arksinus
+360	Arksinus [-1, 1] oraliqdan tashqaridagi qiymatlar uchun aniqlanmagan
+360	Arktangens
+360	Arktangens qiymatlar i va -i uchun aniqlanmagan
+360	Asosi 0 yoki 1 boʻlgan logarifm aniqlanmagan
+360,720	Asosiy
+360,720	Asosiy Menyu
+360,720,800,870,890,980,1050	Asosiy menyu
+360,1050	Asosiy oyna balandligi.
+360,1050	Asosiy oyna uzunligi.
+360	Asosni oʻzgartirish
+360	Asrlar
+360	Astronomik birliklar
+360	Atom massasi birligi
+360	Atom va yadro
+360	Autentifikatsiya
+360	Autentifikatsiya talab qilinadi
+360,1024	Autentifikatsiya xatosi
+360	Avogadro soni
+360,800	Avtomatik
+360,980	Avtomatik _Sana va amp; Vaqt
+360	Avtomatik chekinish
+360	Avtomatik ravishda yangi satrlarni oldingi qatorning chekinishini nusxalash.
+360	Avtomatik saqlash kechikishi
+360	Avtomatik toʻldirish roʻyxatida koʻrsatiladigan taklif turlari.
+360,800	Axborot maydonlari
+360	Ayirish [-]
+360,720	Ayrim buyruqlar hali ham bajarilmoqda, ushbu oynani yopish ularni to'xtatadi va kutilmagan natijalarga olib kelishi mumkin
+360,720	Ayrim buyruqlar hali ham bajarilmoqda, ushbu tabni yopish ularni to'xtatadi va kutilmagan natijalarga olib kelishi mumkin
+360,720	BUYRUQ
+360,980	Balans
+360	Bar,bar
+360,720	Barcha Tablarni Ko'rsatish
+360	Barcha belgilar
+360,800	Barcha fayl tizimlari (jumladan, “autofs” va “procfs” kabi turlari) haqidagi maʼlumotlarni koʻrsatish kerakmi. Hozirda o’rnatilgan barcha fayl tizimlari ro’yxatini olish uchun foydalidir.
+360,800	Barcha fayl tizimlari haqidagi ma’lumotlar ko’rsatilishi kerakmi
+360	Barlar
+360,980	Batareya
+360,980	Batareya darajasi
+360,980	Batareya holatini koʻring va quvvat tejash sozlamalarini oʻzgartiring
+360,980	Batareya quvvati kamligi tufayli quvvat tejash funksiyasi yoqildi. Batareya zaryadlanganda avvalgi rejim tiklanadi.
+360,800,870	Baxrom Raxmatov
+360,1050	Baxrom Raxmatov <magdiyevbahrom@gmail.com>
+360,800	Bayroqlar
+360	Bayt tartibini almashtirish
+360	Bayt tartibini almashtirish faqat butun sonlarda mumkin
+360	Baytlar
+360,890	Bekor qilindi
+360,800,890,980,1024	Bekor qilish
+360	Bekor qilish tarixi yoʻq
+360	Bekor qilish va takrorlash
+360	Belgi
+360	Belgi funksiyasi
+360	Belgi kodini kiritish
+360,890	Belgilangan papka manba papkasida joylashgan.
+360	Belgilar, bo'sh joy yo'q
+360	Berilgan tenglama bilan boshlash
+360	Berilgan tenglamani yeching
+360	Bezovta qilinmasin
+360	Binarga almashtirish
+360	Binary logarifm
+360,800	Bir nechta sahifalarni skanerlash
+360,800	Bir nechta sahifalarni skanerlash uchun interval
+360	Bir soat oldin
+360,720	Bir vaqtda --command va joylashuv parameterlarini ishlatib bo'lmaydi
+360,980	Birlamchi
+360,800	Birlamchi grafik almashtirish rangi
+360,800	Birlamchi grafik chiquvchi tarmoq trafigining rangi
+360,800	Bitlarda tarmoq _jami ko’rsatish
+360	Bitli AND
+360	Bitli Exclusive NOR
+360	Bitli Exclusive OR
+360	Bitli NAND
+360	Bitli NOR
+360	Bitli NOT
+360	Bitli OR
+360,800	Bitta sahifani skanerlang
+360,980	Bluetooth
+360,980	Bluetooth oʻchirilgan
+360,980	Bluetooth topilmadi
+360,980	Bluetooth-dan foydalanish uchun dongle-ni ulang
+360,980	Bluetoothʼni yoqing va oʻchiring va qurilmalaringizni ulang
+360	Bo'sh joy
+360	Bo'shliqlar boshiga _Indent
+360	Boltsman doimiysi
+360,800	Boshlandi
+360,870	Boshlash
+360,1050	Boshlash uchun joyni tanlang.
+360	Boshqa hujjatlar turlari
+360	Boshqa qidiruvni sinab ko'ring
+360,800	Boshqacha saqlash
+360,980	Boshqarilmagan
+360	Bosim
+360	Boʻlaklar
+360	Boʻlish (÷)
+360	Boʻlish [/]
+360,980	Boʻshatish
+360,800	Bo’sh
+360	Bo’shliqlarni chizish
+360	Britaniya gallonlari
+360	Britaniya issiqlik qurilmalari
+360	Britaniya pinti
+360	Browse to open document
+360	Bu amalni ortga qaytarib bo‘lmaydi
+360,890	Bu joy jild emas.
+360,890	Bu joyda “%s” mavjud emas. Ehtimol, u shunchaki ko'chirilgan yoki o'chirilganmi?
+360,890	Bu joyda “%s” nomi allaqachon ishlatilgan. Boshqa nomdan foydalaning.
+360	Buferdan matnni joylashtiring
+360,800	Buferga nusxalandi
+360,800	Bugun %l∶%M %p
+360,890	Bunda %d alohida tab va oyna ochiladi.
+360,890	Bunda %d ta alohida oyna ochiladi.
+360,890	Bunda %d ta alohida varaq ochiladi.
+360,890	Bunday joylashuvni boshqarish imkonsiz.
+360,890	Bunday nomli fayl allaqachon mavjud
+360,890	Bunday nomli jild allaqachon mavjud
+360	Burchak
+360	Burchak birligi: %s
+360	Butun _Faqat so'zni moslang
+360	Butun qism
+360,720	Buyruq hali ham bajarilmoqda, ushbu oynani yopish uni to'xtatadi va kutilmagan natijalarga olib kelishi mumkin
+360,720	Buyruq hali ham bajarilmoqda, ushbu tabni yopish uni to'xtatadi va kutilmagan natijalarga olib kelishi mumkin
+360,720	Buyruq nima qilishini aniq bilishingizga ishonch hosil qiling: \n%s
+360,870	CH
+360,800	CPU
+360,800	CPU diagrammasini yig’ilgan maydon diagrammasi sifatida ko’rsatish
+360,800	CPU foizi uchun Solaris rejimi
+360,800	CPU ranglari
+360,800	CPU vaqti
+360,800	CPU%d
+360,800	CPU, Xotira, Tarmoq va Disk diagrammalarini Bezier egri chiziqlari yordamida silliq grafiklar sifatida ko’rsating
+360	Cha
+360	Chap siljish [<<]
+360	Chastota
+360	Chekish uchun bo’shliqlar soni yoki yorliq kengligidan foydalanish uchun -1.
+360	Chiqarish versiyasini koʻrsatish
+360,800	Chiqarish versiyasini koʼrsatish
+360,890	Chiqindi bo'sh
+360,890	Chiqindi bo'shatilsinmi?
+360,890	Chiqindi tozalanmoqda
+360,890	Chiqindidagi barcha elementlar butunlay oʻchirib tashlanadi
+360,890	Chiqindiga ko'chirish
+360,890	Chiqindini oching
+360,720,800,870,890,980,1050	Chiqish
+360,980	Chiqish qurilmalari yoʻq
+360,980	Chiqish qurilmasi
+360,800	Chiqishdan oldin hujjat saqlansinmi?
+360	Chiqish…
+360	Chiziq
+360	Chiziq balandligi
+360	Chiziq uslubi
+360	Chiziqga o’ting
+360	Chiziqlar
+360	Chiziqli amortizatsiya
+360	Chiziqni o'rash
+360,870	Chorshanba kunlari
+360,800	Clipboardga ko'chirish
+360,980	DBus mavjud emas
+360,870	DU
+360,870	Dam olish kunlari
+360	Daqiqa belgisi (′) yetishmayapti
+360	Daqiqalar
+360	Daraja (D°M′S″)
+360	Daraja (Oʻnlik)
+360	Daraja (°)
+360	Daraja [^ yoki **]
+360	Daraja, daqiqa, soniya
+360	Darajalar
+360	Dash
+360,720	Dastlabki oyna sarlavhasini o'rnatish
+360,890	Dastur versiyasini koʻrsatish.
+360,980	Dasturiy ta'minot haqida ma'lumot
+360	Dasturlash
+360	Dasturlash rejimi
+360	Davom etish uchun biroz kutishingiz yoki ilovani butunlay oʻchirishga majbur qilishingiz mumkin
+360	Davomiyligi
+360	Davr
+360	Davriy foiz stavkasi
+360	Davriy toʻlov
+360	Davrlar soni
+360	Ddb
+360,800	Deklanşör ovozini ijro eting
+360	Dengiz millari
+360,870	Deraza kattalashtirilganmi yoki yo’qmi.
+360,800	Disk
+360,800	Disk ko’rinishini saralash ustuni
+360,800	Disk yozish
+360,800	Disk yozish jami
+360	Diskdagi fayl o'zgardi
+360,800	Diskni ko’rish tartibi
+360,800	Diskni ko’rish ustunlari tartibi
+360,800	Diskni o’qish
+360,800	Diskni o’qish jami
+360,980	Displeylar
+360,890	Doimiy o'chirilgan narsalarni qayta tiklab bo'lmaydi
+360,800	Doimiy xotira
+360	Dt
+360,870	Dunyo bo’limiga o’ting
+360,1050	Dunyo ko’rinishi
+360,870	Dunyo vaqtlari uchun soatlar, shuningdek signallar, sekundomer va taymer
+360,870	Dunyoning turli shaharlaridagi vaqtni ko’rsating
+360,870	Dushanba kunlari
+360	Duym simob, duym simob, inHg
+360	Dyuym
+360	Ekranni tozalash
+360	Ekranni tozalash [Escape]
+360	Eksabaytlar
+360	Eksbibitlar
+360,800	Eksport
+360	Ekzabitlar
+360	Elektromagnetizm
+360	Elektron massasi
+360	Elektron voltlar
+360,890	Element nomini o‘zgartirib bo‘lmadi.
+360	Elementar zaryad
+360	Energiya
+360	Eng katta umumiy boʻluvchi
+360	Eng katta umumiy boʻluvchi faqat butun sonlar uchun aniqlangan
+360	Eng kichik umumiy karrali
+360	Eng kichik umumiy koʻpaytuvchi faqat butun sonlar uchun aniqlangan
+360	Erglar
+360,870	Ertaga
+360,1050	Ertalab
+360,890	Eskiz uchun maksimal rasm hajmi
+360	Eyler soni
+360,980	Fade
+360	Faktorial [!]
+360	Faktorlashtirish uchun butun son kerak
+360	Faol avtomatik takliflar
+360	Faoliyatlar
+360	Farengeyt
+360,870	Farq
+360	Fatomlar
+360	Fayl boshqa dastur tomonidan o'zgartirildi.
+360,800	Fayl nomi
+360,890	Fayl nomi juda uzun
+360,890	Fayl nomini o'zgartirish
+360,890	Fayl nomlarida “/” boʻlishi mumkin emas
+360,800	Fayl saqlanmadi
+360	Fayl sozlamalari bilan tanishing
+360,800	Fayl tizimlari
+360,800	Fayl tizimlari yorlig’ini ko’rsating
+360,800	Fayl tizimlarini ko’rsatish
+360	Fayl: %s
+360,890	Fayllar
+360	Fayllar boshqaruvchisida ochish
+360	Fayllar tarixi tozalansinmi?
+360,890	Fayllarga kirish va tartibga solish
+360,890	Fayllarni Oxirgi faylga joylab boʻlmadi
+360,890	Fayllarni axlat qutisiga joylashtirib bo‘lmaydi
+360,890	Fayllarni axlat qutisiga ko'chirishda xatolik yuz berdi.
+360,800	Fayllarni oching
+360,800	Fayllarni saqlash uchun katalog
+360,800	Fayllarni saqlash uchun katalog. Agar sozlanmagan boʻlsa, hujjatlar katalogiga birlamchi.
+360,890	Faylni %s ichiga koʻchirishda xatolik yuz berdi.
+360,890	Faylni %s ichiga nusxalashda xatolik yuz berdi.
+360	Faylni ochib boʻlmadi
+360	Foiz [%]
+360,980	Fon olib tashlandi
+360,980	Fon rasmini yoki UI ranglarini oʻzgartiring
+360,980	Fon;Fon rasmi;Ekran;Ish stoli;Uslub;Yengil;Toʻq;Tashqi koʻrinish;
+360,980	Fonni olib tashlash
+360,720	Font
+360,800	Foydalanish
+360,1024	Foydalanish imkoniyati
+360,800	Foydalanuvchi
+360,1024	Foydalanuvchi nomi
+360,980	Foydalanuvchilar
+360	Funksiya nomi
+360	Funksiya nomi faqat raqamlar, harflar va pastki chiziqlardan iborat boʻlishi mumkin
+360	Funksiya nomi raqam bilan boshlanishi mumkin emas
+360	Funksiya qoʻshish
+360	Funtlar
+360	Fut-Funtlar
+360	Futlar
+360,720	GNOME ish stoli uchun oddiy foydalanuvchiga qulay terminal emulyatori.
+360,800	Galereya
+360	Gektarlar
+360	Gektopaskal, gektopaskal, gPa
+360	Gektopaskallar
+360,870	General
+360	Gers
+360	Gibibaytlar
+360	Gibibitlar
+360	Gigabayt
+360	Gigabitlar
+360	Gigagerts
+360	Giperbolik arkkosinus
+360	Giperbolik arkkosinus 1 dan kichik qiymatlar uchun aniqlanmagan
+360	Giperbolik arksinus
+360	Giperbolik arktangens
+360	Giperbolik arktangens [-1, 1] oraliqdan tashqaridagi qiymatlar uchun aniqlanmagan
+360	Giperbolik kosinus
+360	Giperbolik sinus
+360	Giperbolik tangens
+360	Graduslar
+360,800	Grafiklarni yangilash orasidagi vaqt millisekundlarda
+360	Grammlar
+360	Gravitatsion doimiy
+360	Gravitatsiya
+360	Guruhlash [()]
+360	Hafta %V
+360,870	Hafta kunlari
+360	Haftalar
+360,870	Hammasini pauza qilish
+360,890	Hammasini tanlang
+360	Hammasini vaqtinchalik xotiraga nusxalash
+360,980	Haqida
+360,890	Haqiqatan ham barcha fayllarni ochmoqchimisiz?
+360	Haqiqiy qism
+360	Har bir satr yonida qator raqamlari ko’rsatilishi kerakmi.
+360,870	Har kuni
+360	Har xil
+360	Harakatlar
+360	Harorat birligi
+360,800	Havolani oching
+360,800	Hech biri
+360,800	Hech qanday kamera topilmadi
+360,890	Hech qanday natija topilmadi
+360,980	Hisobingiz
+360	Hisoblanmoqda
+360	Hisoblash
+360,980	Holati noma'lum
+360,1050	Hozir
+360,800	Hozir koʻrilayotgan yorliqni saqlaydi
+360,1050	Hozir yangilandi.
+360	Hozirgina
+360	Hujjat ichidan qidiring va almashtiring
+360	Hujjat ichidan qidirish
+360	Hujjat oxiriga o’ting
+360	Hujjat saqlanmadi
+360,800	Hujjat skaneri
+360	Hujjat tiklandi
+360	Hujjat turi
+360	Hujjat turini o'zgartirish
+360	Hujjat xususiyatlari
+360	Hujjat xususiyatlarini oching
+360	Hujjatga emoji kiriting
+360	Hujjatga saqlanmagan o'zgartirishlar tiklandi.
+360	Hujjatlar
+360,800	Hujjatlarni boshqarish
+360	Hujjatlarni qidirish
+360	Hujjatni nomi bo’yicha toping
+360	Hujjatni oching
+360,800	Hujjatni o’zgartirish
+360	Hujjatni yangi oynaga ko’chiring
+360	Hujjatni yoping
+360,800	Hujjatni yuboruvchi bo‘sh
+360	Hujjatning boshiga o’ting
+360,800	ID
+360,800	IECda Xotira va almashtirishni ko’rsatish
+360,800	IECda xotirani ko’rsatish
+360,800	IPv4 tarmoq ulanishi
+360,800	IPv6 tarmoq ulanishi
+360	Ichki aniqlik
+360	Ichki funksiya yoki operator nomlaridan foydalanish mumkin emas
+360	Ichki kalit soʻzlar
+360	Ichki oʻzgaruvchi yoki konstantalar nomlaridan foydalanish mumkin emas
+360	Identifikatsiya
+360,800	Ikkalasi ham
+360	Ikki baravar kamayuvchi amortizatsiya
+360	Ikki baravar kamayuvchi balans usuli
+360	Ikkilik
+360	Ikkilik toʻldiruvchisi faqat manfiy boʻlmagan butun sonlar uchun aniqlangan
+360	Ikkinchi belgisi (″) yetishmayapti
+360	Ikkinchi qoʻshimcha
+360	Ilmiy
+360,720	Ilova
+360	Ilovadan chiqish
+360,800	Iltimos, skaneringiz ulangan va yoqilganligini tekshiring
+360	Imzosiz oʻng siljish [>>>]
+360,980	Indeks va konfiguratsiyani qayta oʻrnating
+360	Indent kengligi
+360,980	Internetga qanday ulanishingizni boshqaring
+360,720	Ishchi jildni belgilash
+360	Ishga tushganda seansni tiklamang
+360,980	Ishlash rejimi vaqtincha oʻchirilgan
+360,980	Ishlash rejimi yuqori ish harorati tufayli vaqtincha oʻchirilgan
+360,980	Ishlash rejimi “%s” tomonidan faollashtirilgan
+360,980	Ishlash va quvvat sarfini kamaytirish
+360,800	Ishlatilgan
+360,800	Ishlayapti
+360,890	Ishlov berilmagan xato xabari: %s
+360	Ishorani oʻzgartirish
+360,800,870,890,980	Ism
+360,720	JILDNOMI
+360,800	JPEG (siqilgan)
+360,800	JPEG siqish uchun ishlatiladigan sifat qiymati
+360,800	JPEG siqish uchun ishlatiladigan sifat qiymati.
+360,870	JU
+360,870	Jahon soatini qo’shing
+360,870	Jahon soatlari
+360,800	Jami
+360,800	Jami o’qish
+360,800	Jami qabul qilingan
+360,800	Jami yozilgan
+360,800	Jami yuborilgan
+360,800	Jarayon identifikatori (ID)
+360,800	Jarayon ko’rinishidagi saralash ustuni
+360,800	Jarayon ko’rinishidagi yangilanishlar orasidagi vaqt millisekundlarda
+360,800	Jarayonga bog’liqlikni daraxt shaklida ko’rsatish
+360,800	Jarayonlar
+360,720	Jarayonlar ro'yxati
+360,800	Jarayonlar yorlig’ini ko’rsating
+360,800	Jarayonlarni o’ldirishda ogohlantirish dialogini ko’rsatish
+360,800	Jarayonlarning tugashi ma’lumotlarning yo’qolishiga, ishdan chiqishiga va tizimning ishlamay qolishiga olib kelishi mumkin
+360,800	Jarayonni ko’rish ustunlari tartibi
+360,890	Jild boʻsh
+360,890	Jild nomi juda uzun
+360,890	Jild nomini o'zgartirish
+360,890	Jild nomlarida “/” bo‘lishi mumkin emas
+360,890	Jildga tashrif buyurilganda, ushbu tomoshabin ishlatiladi. Mumkin qiymatlar "ro'yxat ko'rinishi" va "belgi ko'rinishi" dir.
+360,800	Joriy hujjat saqlansinmi?
+360,800	Joriy jarayonlarni ko’ring va tizim holatini kuzatib boring
+360	Joriy qatorni ajratib ko’rsatish
+360	Joriy qatorni o'chiring
+360	Joriy qatorni tanlang
+360	Joriy qiymat
+360	Joriy qiymatdan kelajakdagi qiymatga oʻtish uchun zarur boʻlgan kapitallashuv davrlari sonini, har bir kapitallashuv davri uchun belgilangan foiz stavkasida hisoblaydi.
+360,870	Joriy soat paneli.
+360,870	Joriy vaqt mintaqasi
+360	Joriy yoki tanlangan chiziqlarni pastga siljiting
+360	Joriy yoki tanlangan satrlarni yuqoriga siljiting
+360	Joul
+360	Joul,J,joul,joul
+360,1050	Joylar
+360,980	Joylashuvi
+360	Jq
+360	Juda nozik tuzilish doimiysi
+360,800	Juda past
+360,800	Juda yuqori
+360,800	Juft raqamli sahifalarni teskari aylantiring
+360,870	Juma kunlari
+360	KJ,kilojoul,kilojoul
+360,980	Kabel rozetkadan uzilgan
+360	Kabel uzunligi
+360	Kalkulator haqida
+360	Kalkulyator
+360	Kalkulyator — bu matematik tenglamalarni yechuvchi dastur. Avvaliga u faqat oddiy arifmetik amallarni bajara oladigan oddiy kalkulyatorga oʻxshaydi ammo siz uni Kengaytirilgan, Moliyaviy yoki Dasturlash rejimiga oʻtkazib kutilmagan imkoniyatlar toʻplamini topishingiz mumkin.
+360	Kaloriya
+360,800	Kamera
+360,800	Kamera oqimini o‘ynatib bo‘lmadi
+360,800	Kamera qurilmasini ulang
+360,800	Kamera ruxsati etishmayapti
+360,800	Kamera-ni tanlang
+360,800	Kameradan foydalanganda kompozitsiya qoidalarini ko'rsatish kerakmi
+360,800	Kamerani almashtirish
+360,980	Karnayni tanlang
+360,980	Karta;Mikrofon;Ovoz balandligi;Oʻchirish;Balans;Bluetooth;Eshitish vositasi;Audio;Chiqish;Kirish;
+360	Kasr qism
+360	Kasrdan keyin keluvchi nol raqamlar ekranda koʻrsatilishini bildiradi.
+360	Kasrdan keyin koʻrsatiladigan raqamlar soni
+360,800	Katalog
+360	Katalog oxirgi marta saqlash yoki boshqa saqlash muloqot oynasida ishlatilgan.
+360,1024	Katta matn
+360,870,1050	Kattalashgan oyna
+360	Kattalashtirish
+360,870	Kecha
+360,800	Kecha %l∶%M %p
+360,870	Kechiktirish
+360,870	Kechiktirish muddati
+360,1024	Kechirasiz, bu ishlamadi. Iltimos, qayta urinib koʻring.
+360,890	Kechirasiz, “%s” nomini “%s” qilib o‘zgartirib bo‘lmadi: %s
+360,1050	Kechqurun
+360	Kelajakdagi qiymat
+360	Kelvin
+360	Kengaytirilgan kalkulyator koʻplab amallarni qoʻllab-quvvatlaydi, jumladan: logarifmlar, faktoriallar, trigonometrik va giperbolik funksiyalar, modul boʻyicha boʻlish, kompleks sonlar, tasodifiy sonlar generatsiyasi va tub koʻpaytuvchilarga ajratish.
+360,890	Kesmoq
+360,720	Keyingi Tab
+360,870	Keyingi bo’limga o’ting
+360,720	Keyingi moslik
+360	Keyingi o'yin
+360	Keyingi oy
+360	Keyingi paragrafning oxiriga o’ting
+360	Keyingi sahifaga o’ting
+360	Keyingi tenglama
+360	Keyingi varaqdan keyin tartibni o’zgartiring
+360	Kibibaytlar
+360	Kibibitlar
+360	Kichraytirish
+360	Kilobayt
+360	Kilobit
+360	Kilogerts
+360	Kilogramm
+360	Kilojoullar
+360	Kilokaloriya
+360	Kilometrlar
+360	Kilopaskal,kilopaskal,kPa
+360	Kilopaskallar
+360	Kilovatt-soat
+360,980	Kirish
+360,980	Kirish manbalari
+360,1024	Kirish oynasi
+360,980	Kirish qurilmasi
+360,980	Kirish;Ism;Barmoq izi;Avatar;Logo;Yuz;Parol;Ota-ona;Cheklovlar;Foydalanish;Bola;Bola;
+360	Kirishni tozalash
+360	Kiritish
+360,980	Kiritish qurilmalari yoʻq
+360,980	Klaviatura
+360	Klaviatura birikmalari
+360,720,800,870,890,980,1050	Klaviatura yorliqlari
+360	Klaviatura yorliqlarini ko’rsatish
+360,980	Klaviatura yorliqlarini oʻzgartiring va yozish afzalliklarini, klaviatura tartibini va kiritish manbalarini oʻrnating
+360	Klaviatura yozuvi
+360,870	Ko'rsatish uchun dunyo soatlari ro'yxati.
+360,800	Kod aniqlandi
+360	Kodlashda konvertatsiya qilishda xatolik yuz berdi, shuning uchun zaxira belgidan foydalanildi.
+360	Kodlashlarni qidirish
+360	Kodlashni o’zgartirish
+360	Koeffitsientlar
+360	Koeffitsientlar [Ctrl+F]
+360	Kombinatsiya
+360	Kombinatsiya faqat manfiy boʻlmagan butun sonlar uchun aniqlangan
+360,800	Kompozitsiya bo'yicha ko'rsatmalarni ko'rsatish/yashirish
+360,800	Kompozitsiya qoidalarini ko'rsating
+360,800	Kompyuteringizda, planshetingizda yoki telefoningizda rasm va videolarni oling.
+360,720	Konsol
+360,720	Konsolda oching
+360	Konstantalar
+360,890	Kontent ko'rinishi
+360,800	Kontentlar
+360	Konvertatsiya
+360	Konvertatsiya birliklarini almashtirish
+360	Kosinus
+360	Koʻpaytirish (×)
+360	Koʻpaytirish [*]
+360,980	Koʻrsatish uchun panel
+360,890	Ko‘chirishda xatolik yuz berdi.
+360,890	Ko‘rish parametrlari
+360,800	Ko’proq harakatlar
+360	Kq
+360	Kreditning davriy toʻlov miqdorini hisoblaydi, bu yerda toʻlovlar har bir toʻlov davri oxirida amalga oshiriladi.
+360	Kub metr
+360	Kunlar
+360,1050	Kunlik prognoz
+360	Kursorda raqamni kamaytirish
+360	Kursorda raqamni oshirish
+360	Kursordan paragraf boshiga o'chirish
+360	Kursordan paragraf oxirigacha o'chirish
+360	Kursordan so’z boshiga o’chirish
+360	Kursordan so’z oxirigacha o’chirish
+360	Kutib turing
+360,800	Kutish kanali
+360	Kvadrat (²)
+360	Kvadrat [Ctrl+2]
+360	Kvadrat dyuymga funt
+360	Kvadrat dyuymga funt,kvadrat dyuymga funt,psi
+360	Kvadrat fut
+360	Kvadrat ildiz
+360	Kvadrat ildiz (√)
+360	Kvadrat ildiz [Ctrl+R]
+360	Kvadrat kilometr
+360	Kvadrat metr
+360	Kvadrat millar
+360	Kvadrat millimetr
+360	Kvadrat santimetr
+360	Kvadratlar yigʻindisi
+360,870	Lap %i
+360	Litr
+360	Ln
+360	Ln %u, polvon %u
+360	Logarifm
+360	MJ,megajoul,megajoul
+360	MPFR kutubxonasi bilan ishlatiladigan ichki aniqlik
+360	Mac OS Classic (CR)
+360	Mahsulotning qayta sotish narxini, mahsulot narxi va istalgan yalpi foyda marjasi asosida hisoblaydi.
+360	Majburiy chiqish
+360,800	Majburiy to’xtatish jarayonlari ma’lumotlarning yo’qolishiga, ishdan chiqishiga va tizimning ishlamay qolishiga olib kelishi mumkin
+360	Maksimal qiymat
+360	Maksimal qiymat faqat haqiqiy sonlar uchun aniqlangan
+360	Manfiy daraja uchun nolning darajasi aniqlanmagan
+360	Masshtabni tiklash
+360	Matematika
+360	Matn fayllarini ko'rish va tahrirlash
+360	Matn fayllarini tahrirlash
+360	Matn muharriri ichida foydalanish uchun tugmalar.
+360	Matn muharriri ishga tushganda, oldingi seansni tiklang.
+360	Matn muharririning yangi nusxasini ishga tushiring (-ignore-session degan ma’noni anglatadi)
+360	Matn o’ralgan bo’lishi kerakmi.
+360	Matn tahrirchisi ishga tushganda oldingi seansga qaytish
+360,720	Matnni kichraytirish
+360	Matnni oʻrash
+360	Matnni oʻrashni oʻzgartirish
+360,720	Matnni qidirish
+360,800	Matnni skanerlash uchun ruxsat
+360,800	Matnni skanerlashda foydalanish uchun nuqta-dyuymdagi piksellar soni.
+360	Matnni tahrirlagich
+360,720	Mattni Kattalashtirish
+360,800	Mavjud
+360	Maxsus Shrift
+360,720	Maxsus _shrift
+360	Mebibitlar
+360	Median
+360	Median faqat haqiqiy sonlar uchun aniqlangan
+360	Megabayt
+360	Megabit
+360	Megagerts
+360	Megajoullar
+360,870	Menyuni ochish
+360	Merkuriy duymlari
+360	Merkuriy millimetrlari
+360	Metr
+360	Metrik kuboklar
+360	Mikrofon
+360	Mikrogrammalar
+360	Mikrolitrlar
+360	Mikrometrlar
+360	Mikrosekund
+360	Millar
+360	Milligramm
+360	Millilitr
+360	Millimetr simob, millimetr simob, mm simob ustuni
+360	Millimetrlar
+360	Millisekund
+360,800	Minimal o’lcham
+360	Minimal qiymat
+360	Minimal qiymat faqat haqiqiy sonlar uchun aniqlangan
+360	Minus belgisidan keyin raqamlar yetishmayapti
+360	Modulyar boʻlish
+360	Modulyar darajaga koʻtarish
+360	Moliya
+360	Moliya muddati
+360	Moliyaviy rejim bir nechta hisob-kitoblarni qoʻllab-quvvatlaydi, jumladan: davriy foiz stavkalari, joriy va kelajak qiymatlari, tezlashtirilgan va chiziqli amortizatsiya hamda boshqa koʻplab amallar.
+360	Molyar gaz doimiysi
+360,800	Monitor; Tizim; Jarayon; CPU; Xotira; Tarmoq; Tarix; Foydalanish; Ishlash; Vazifa; Menejer; Faoliyat;
+360	Mos keladigan qavs va qavslarni ajratib ko’rsatish.
+360	Mos keladigan qavslarni ajratib ko’rsatish
+360	Moslamalarni modelines, editorconfig yoki sezgir andoza yordamida qoʻllash
+360	Muddat
+360	Muddatli kapitallashuv
+360	Muhandislik
+360	Muharrir ichidan GtkSourceView bilan roʻyxatdan oʻtgan snippetlardan foydalanishni yoqing.
+360,980	Mumkin panel nomlarini sanab chiqing va chiqing
+360	Murakkab argument
+360	Murakkab qoʻshma son
+360	Murakkab sonlar
+360	Mutlaq qiymat
+360,980	Muvozanatli
+360	N-chi ildiz
+360	Nanometrlar
+360	Nanosekundlar
+360	Narx
+360	Nashr nuqtalari
+360	Natija formati
+360	Natija qat’iy formatda koʻrsatish uchun juda uzun. Boshqa formatni sinab koʻring
+360	Natija yo'q
+360	Natijani hisoblash
+360	Natural logarifm
+360,890	Navigatsiya oynasini kattalashtirish kerakmi
+360,890	Navigatsiya oynasini sukut bo'yicha kattalashtirish kerakmi.
+360,800	Nazorat guruhi
+360	Nibbles
+360	Nol uchun argument aniqlanmagan
+360	Nolga boʻlish aniqlanmagan
+360	Nolning logarifmi aniqlanmagan
+360	Nolning nol darajasi aniqlanmagan
+360,980	Nomaʼlum
+360	Noma’lum birlik “%s”
+360	Noma’lum konversiya
+360	Noma’lum oʻzgaruvchi “%s
+360	Notoʻgʻri ifoda
+360,890,980	Nurali Abdurahmonov <mavnur@gmail.com>\nBaxrom Raxmatov
+360	Nusxa olish
+360,890	Nusxa olishda xatolik yuz berdi.
+360,720,890	Nusxalash
+360	Nusxalash va joylashtirish
+360,890	Nusxalash: %zu
+360,890	O'chirish
+360,890	O'lcham
+360,890	Ob'ektni axlat qutisidan tiklab bo'lmaydi
+360,1050	Ob-havo
+360,1050	Ob-havo sharoiti va prognozini ko'rsatish
+360,1050	Ob-havo; Prognoz;
+360,1050	Ob-havoga xush kelibsiz!
+360,1050	Ob-havoni ko'rsatish uchun sozlangan shaharlar
+360	Obuna raqamlarini kiriting
+360,800	Ob’ekt
+360,890	Oching
+360	Ochiq hujjatlarda saqlanmagan o'zgarishlar mavjud. Saqlanmagan o'zgarishlar butunlay yo'qoladi.
+360,720	Ochish uchun Ctrl bilan bosing: \n%s
+360,800	Oddiy
+360	Oddiy annuitet muddati davomida kelajakdagi qiymatni toʻplash uchun zarur boʻlgan toʻlov davrlari sonini, davriy foiz stavkasida hisoblaydi.
+360	Oddiy iboralar
+360	Oddiy logarifm
+360	Oddiy matn
+360,870	Oddiy va oqlangan soat ilovasi. U dunyo soatlari, signallar, sekundomer va taymerlarni o’z ichiga oladi.
+360	Ogʻirlik
+360,800	Oldi
+360	Oldin yopilgan yorliqni tiklang
+360,890	Oldinga oʼtish
+360,720	Oldingi Tab
+360,870	Oldingi bo’limga o’ting
+360,890,980	Oldingi buyruqni bekor qilish
+360	Oldingi buyruqni takrorlang
+360,720	Oldingi moslik
+360	Oldingi o'yin
+360	Oldingi oy
+360,980	Oldingi panelga qayting
+360	Oldingi paragrafning boshiga o’ting
+360	Oldingi tabga o’tish
+360	Oldingi tenglama
+360	Oldingi yorliqdan oldin tartibni o’zgartiring
+360	Oltin nisbat
+360,890	Operatsion tizim
+360	Oqsillar
+360,980	Orqa fon
+360	Orqadagi nollar
+360,890	Orqaga
+360,800	Ortga hisoblash
+360,800	Ortga hisoblash taymer
+360,980	Ovoz balandligi
+360	Ovoz chiqishi
+360,980	Ovoz darajalari, kirishlar, chiqishlar va ogohlantirish tovushlarini oʻzgartiring
+360,980	Ovoz ijro etilmaydi
+360	Ovoz kiritish
+360,800	Ovoz yozishni yoqing
+360,980	Ovozni yoqish
+360,980	Ovozsiz
+360,870	Ovqatni to’g’ri pishirish uchun taymerlarni o’rnating
+360,890	Oxirgi _O'zgartirilgan
+360,890	Oxirgi fayllar
+360,890	Oxirgi fayllar yo'q
+360,800	Oxirgi foydalanilgan kamerani ifodalovchi identifikator
+360	Oxirgi hujjatlar yo'q
+360,980	Oxirgi ochiladigan Sozlamalar paneli uchun identifikator
+360	Oxirgi saqlash katalogi
+360	Oylar
+360,1050	Oyna kattalashtiriladimi yoki yo’qmi.
+360,720	Oynani Yopish?
+360,980	Oʻchirilgan
+360,870	Oʻchirish
+360,890	Oʻchirishda xatolik yuz berdi.
+360,720	Oʻlchamni tiklash
+360	Oʻn oltilik sanoq tizimiga oʻtish
+360	Oʻn oltitalik
+360	Oʻn yilliklar
+360	Oʻng siljish [>>]
+360	Oʻnli kasrga almashtirish
+360	Oʻnlik
+360	Oʻnlik kasrlar soni
+360	Oʻnlik nuqtadan keyin raqamlar yetishmayapti
+360	Oʻrtacha
+360	Oʻzgarishlar saqlansinmi?
+360	Oʻzgarishlar “%s”ga saqlansinmi?
+360	Oʻzgartirish
+360	Oʻzgaruvchi nomi
+360	Oʻzgaruvchi nomi faqat raqamlar, harflar va pastki chiziqlardan iborat boʻlishi mumkin
+360	Oʻzgaruvchi nomi raqam bilan boshlanishi mumkin emas
+360	Oʻzgaruvchilar va konstantalar
+360,1024	O’chirish
+360	O’chirish…
+360	O’ng chegara pozitsiyasi
+360	O’ng chekka ko’rsatilishi kerak bo’lgan belgilardagi joy.
+360	O’ng chetini ko’rsatish
+360,800	O’qish
+360,870	O’tgan vaqtni aniq sekundomer bilan o’lchang
+360,870	PA
+360,800	PDF (koʼp sahifali hujjat)
+360,800	PNG (yoʼqotishsiz)
+360,870	Panel holati
+360,980	Panellar
+360	Parallaks soni (Parsek)
+360,800	Parametrlarni oching
+360,1024	Parol
+360	Paskal
+360	Paskal,paskal,Pa
+360,800	Past
+360	Past toʻldirish xatosi
+360	Pastga yaxlitlash
+360	Pastga yaxlitlash faqat haqiqiy sonlar uchun aniqlangan
+360	Pastki indeks rejimi [Alt]
+360,870	Pauza
+360,870	Payshanba kunlari
+360	Pebibitlar
+360	Permutatsiya
+360	Permutatsiya faqat manfiy boʻlmagan butun sonlar uchun aniqlangan
+360,1050	Peshindan keyin
+360	Petabayt
+360	Petabitslar
+360	Pi
+360	Pi (π)
+360	Pi [Ctrl+P]
+360	Plank doimiysi
+360	Populyatsiya dispersiyasi
+360	Populyatsiya standart ogʻishi
+360	Proton massasi
+360,800	QR kodini skanerlash rejimi
+360,800	Qabul qilish
+360	Qavat [Alt+[]]
+360,800	Qaysi jarayonlarni ko’rsatishni aniqlaydi.
+360,1024	Qayta ishga tushirish
+360	Qayta ishga tushirish…
+360,890	Qayta nomlash
+360	Qayta qiling
+360,870	Qayta tiklash
+360	Qayta tiklash tarixi yoʻq
+360	Qayta yozishni almashtirish
+360,890	Qidirilmoqda…
+360,720,890,980	Qidirish
+360	Qidirish uchun yozing
+360	Qidirish va almashtirish
+360,800	Qidiruv
+360,800	Qidiruv jarayonlari va foydalanuvchilarni
+360	Qidiruv opsiyalari
+360,980	Qidiruv sozlamalari
+360,980	Qidiruvni bekor qilish
+360	Qidiruvni yopish
+360	Qilmoq
+360,800	Qirqishni _burish
+360	Qiymatni mavjud yoki yangi oʻzgaruvchiga saqlash
+360,720,890	Qo'yish
+360,800	Qog'oz balandligi mm ning o'ndan birida
+360,800	Qog'oz balandligi mm ning o'ndan birida (yoki qog'ozni avtomatik aniqlash uchun 0).
+360,800	Qog'oz kengligi mm ning o'ndan birida
+360,800	Qog'ozning kengligi mm ning o'ndan birida (yoki qog'ozni avtomatik aniqlash uchun 0).
+360,980	Qora
+360	Qoralama
+360	Qoralama oʻzgarishlar tiklandi
+360	Qoralama: %s
+360	Qoralamani avtomatik saqlashdan oldin kutish uchun soniyalardagi kechikish.
+360,1050	Qorong’u
+360	Qoʻshimcha funksiyalar
+360	Qoʻshish [+]
+360	Qoʻyish
+360	Qo’shish karetining ko’rinishini o’zgartirish
+360,800	Qurilma
+360,800	Qurilmalar roʻyxatini yangilash
+360,800	Qurilmalar roʻyxatini yangilash orasidagi vaqt millisekundlarda
+360	Qutqarish qiymati
+360,980	Quvvat
+360,980	Quvvat rejimi
+360,980	Quvvat tejash rejimi “%s” tomonidan faollashtirilgan
+360,980	Quvvat; Kutish; Toʻxtatib turish; Kutish; Batareya; Yorqinlik; Xiralik; Boʻsh; Monitor; DPMS; Boʻsh; Energiya;
+360,1024	Quvvatni o'chirish menyusi
+360,980	Quvvatni tejash
+360,870	Quyosh botishi
+360,870	Quyosh chiqishi
+360	Radianlar
+360	Rak birliklar
+360	Rankine
+360	Raqamlarni ilmiy formatda kiriting
+360	Raqamli xotira
+360,800	Rasm formati
+360,980	Rasm qoʻshish…
+360,800	Rasm rejimi
+360,800	Rasm yoki video olish kerakmi
+360,800	Rasmga oling yoki yozishni boshlang
+360,800	Rasmga olish
+360,800	Rasmga tushirib boʻlmadi
+360,800	Rasmga tushirish rejimi
+360,800	Rasmga tushirishda deklanşör ovozi o'ynaladimi
+360	Rasmiylashtirish
+360,800	Rasmlar va videolarni oling
+360,800	Rasmlaringiz va hujjatlaringizning raqamli nusxasini yarating
+360,800	Rasmlarni png yoki jpeg sifatida saqlash kerakmi
+360,800	Rasmlarni skanerlash uchun ruxsat
+360,980	Rasmni tanlang
+360,800	Resurs grafiklari xususiyati sizga yaqinda tarmoq, xotira va protsessordan foydalanishni ko’rsatadigan kompyuteringiz bilan nima sodir bo’layotgani haqida qisqacha ma’lumot beradi.
+360,800	Resurs grafiklaridagi ma’lumotlar nuqtalarining vaqt miqdori
+360,800	Resurslar
+360,800	Resurslar yorlig’ini ko’rsating
+360,870	Ring davomiyligi
+360,1024	Ro'yxatga kiritilmaganmi?
+360,890	Roʻyxat koʻrinishi
+360,720	SARLAVHA
+360,870	SE
+360,870	SH
+360,800,870	STOP
+360	Sahifa %Q dan %N
+360,800	Sahifalar orasidagi kechikish millisekundlarda
+360,800	Sahifalarni qayta tartiblash
+360,800	Sahifani chapga burish (soat miliga teskari)
+360,800	Sahifani oʼngga burish (soat yoʼnalishi boʼyicha)
+360	Sakkizlik
+360	Sakkizlikka almashtirish
+360,980	Sana & Vaqt
+360,980	Sana &amp; _Vaqt
+360	Santimetrlar
+360	Saqlanmagan hujjat tiklandi.
+360	Saqlanmagan hujjatlar mavjud
+360	Saqlanmagan o'zgarishlar butunlay yo'qoladi.
+360	Saqlash
+360	Saqlash uchun yaroqli qiymat yoʻq
+360,890	Saralash
+360,800	Sardorbek Pulatov https://launchpad.net/~prockrammer\nBaxrom Raxmatov <magdiyevbahrom@gmail.com>
+360	Sarmoyani kelajakdagi qiymatga oshirish uchun zarur boʻlgan davriy foiz stavkasini, kapitallashuv davrlari soni boʻyicha hisoblaydi.
+360	Sarmoyaning joriy qiymatini, teng toʻlovlar seriyasi asosida, muddat davomidagi toʻlov davrlari soni boʻyicha chegirmalangan davriy foiz stavkasida hisoblaydi.
+360	Sarmoyaning kelajakdagi qiymatini, teng toʻlovlar seriyasi asosida, muddat davomidagi toʻlov davrlari soni boʻyicha davriy foiz stavkasida hisoblaydi.
+360	Satr raqamlarini ko’rsatish
+360	Seansni tiklash
+360	Sekundiga fut
+360	Sekundiga metr
+360,870	Sekundomer
+360,870	Sekundomer bo’limiga o’ting
+360	Selsiy
+360,870	Seshanba kunlari
+360,1050	Shahar qidiring
+360,1050	Shahar yoki mamlakatni qidiring
+360,870	Shanba kunlari
+360,890	Shaxsiy papkani oching
+360,800	Shaxsiy tozalash
+360	Shift [Ctrl+[]]
+360,720	Shrift O'rnatilmagan
+360,800	Sifat
+360,870	Signal
+360,870	Signal %s o‘tkazib yuborildi
+360,870	Signal hozirdan boshlab %s uchun o‘rnatilgan
+360,870	Signal jiringlashi
+360,870	Signal o‘tkazib yuborildi
+360,870	Signal qo’shing
+360,870	Signallar bo’limiga o’ting
+360,870	Signalni tahrirlash
+360,870	Signalni yoqish
+360	Siljitish faqat butun sonlarda amalga oshiriladi
+360,800	Silliq yangilashni yoqish/o‘chirish
+360,980	Simli
+360,980	Sinov karnaylari
+360	Sinus
+360,800	Siqish
+360	Sistema
+360,720	Siz administrator huquqlarida ishlovchi buyruqni qo'yayapsiz
+360,890	Siz jildni o'ziga ko'chira olmaysiz.
+360,890	Siz jildni o'ziga nusxa ko'chira olmaysiz.
+360,870	Sizda bu vaqt uchun signal bor
+360,870	Sizni uyg’otish uchun signallarni o’rnating
+360,1050	Sizning shahringiz yoki dunyoning istalgan nuqtasi uchun joriy ob-havo sharoitlarini kuzatish imkonini beruvchi kichik dastur.
+360,800	Skaner bilan bog‘lanishda xatolik yuz berdi
+360,800	Skanerga ulanib bo‘lmadi
+360,800	Skanerlangan hujjat
+360,800	Skanerlangan hujjat turi
+360,800	Skanerlar aniqlanmadi
+360,800	Skanerlar qidirilmoqda…
+360,800	Skanerlash
+360,800	Skanerlash amalga oshmadi
+360,800	Skanerlash parametrlari
+360,800	Skanerlash uchun qurilma
+360,800	Skanerlash uchun sahifa tomoni
+360,800	Skanerlash uchun sahifa tomoni.
+360,800	Skanerlashga tayyor
+360,800	Skanerlashni boshlash imkonsiz
+360	Snippetlarni yoqish
+360	So'zlar
+360,870	Soat
+360,980	Soat; Vaqt mintaqasi; Joylashuv;
+360	Soatiga kilometr
+360	Soatiga mil
+360,870	Soatlar
+360,1050	Soatlik prognoz
+360	Son formati
+360	Soniyalar
+360	Sonlar asosiy tizimi
+360	Sonlarni koʻrsatish uchun ishlatiladigan format
+360	Sonning nol darajali ildizi aniqlanmagan
+360,720,980	Sozlamalar
+360,980	Sozlamalar haqida
+360,800	Sozlamalar orqali kameradan foydalanishga ruxsat bering
+360,980	Sozlamalar tizimingizni sozlash uchun asosiy interfeysdir.
+360,870	Sozlangan dunyo soatlari
+360,890	Soʻralgan faylni topib boʻlmadi. Imloni tekshiring va qayta urinib ko'ring.
+360,890	Soʻralgan joylashuvga kirishga ruxsatingiz yoʻq.
+360	Soʻz hajmini oʻzgartirish
+360,890	So‘nggi
+360,800	So‘nggi foydalanilgan kamera identifikatori
+360	Standart atmosfera,Standart atmosfera,standart atmosfera,Atm,atm
+360	Standart atmosferalar
+360,800	Standart grafik disk yozish rangi
+360,800	Standart grafik diskni o’qish rangi
+360,800	Standart grafik xotira rangi
+360,980	Standart ishlash va quvvat sarfi
+360,890	Standart jildni ko'ruvchi
+360	Standart kiritish bir necha marta so’ralgan. So’rovni e’tiborsiz qoldirish.
+360,800	Standart kiruvchi tarmoq trafigining rangi
+360	Standart tizim monospace shrifti ishlatilishi kerakmi.
+360	Statistika
+360,800	Status
+360	Stavka
+360	Stefan–Boltsman doimiysi
+360,980	Stringni qidiring
+360,980	Subwoofer
+360,800	Suratga olish uchun ortga hisoblash davomiyligi, soniyalarda
+360,800	Svap
+360	Tab
+360,720	Tab %i
+360,720	Tab 10 ga o'tish
+360	Tabiiy eksponensial
+360,720	Tablar
+360,720	Tabni Chapga Surish
+360,720	Tabni O'nga Surish
+360,720	Tabni Yopish?
+360,720,800,870,890,980,1050	Tabni yopish
+360,800	Tafsilotlar
+360	Tagyozuv manfiy belgisini kiriting
+360	Tahrirlash
+360	Tahrirlovchi yorliqlar o’rniga bir nechta bo’sh joy belgilarini kiritishi kerakmi.
+360	Tahrirlovchida chizish uchun turli xil bo’shliqlar.
+360	Tahrirlovchida foydalanish uchun maxsus shrift.
+360	Tahrirlovchining o’ng tomonida chegara chizig’i ko’rsatilishi kerakmi.
+360,870	Takrorlang
+360,870	Takrorlaydi
+360	Tangens
+360	Tangens π/2 (90°) dan π (180°) ning koʻpaytmalari boʻlgan burchaklar uchun aniqlanmagan
+360,800	Tanlangan %d jarayon tugaydimi?
+360,800	Tanlangan %d ta jarayonni majburan toʻxtatish kerakmi?
+360,800	Tanlangan jarayon tugaydimi?
+360,800	Tanlangan jarayonni majburan toʻxtatish kerakmi?
+360	Tanlangan matnni vaqtinchalik xotiraga kesib oling
+360	Tanlangan matnni vaqtinchalik xotiraga nusxalash
+360,800	Tanlangan sahifani qirqish
+360	Tanlangan shrift uchun ishlatiladigan chiziq balandligi.
+360	Tanlanma dispersiya
+360	Tanlanma standart ogʻish
+360	Tanlovlar
+360	Taqdim etilgan fayllarni yangi oynada oching
+360	Taqqoslash (Kroneker deltas)
+360	Tarixni tozalash
+360,800,980	Tarmoq
+360,800	Tarmoq trafigini bitlarda ko’rsatish
+360,800	Tarmoq yig’indisini bitlarda ko’rsatish
+360,980	Tarmoq; IP; LAN; Proksi; WAN; Keng polosali; Modem; Bluetooth; vpn; DNS;
+360,980	Tarmoq; Simsiz; Wi-Fi; Wifi; IP; LAN; Keng polosali; DNS; Hotspot;
+360,980	Tashqi koʻrinishi
+360,800	Tasvir fayllarini saqlash uchun ishlatiladigan fayl formati
+360,800	Tasvirlarni skanerlashda foydalanish uchun nuqta-dyuymdagi piksellar soni.
+360	Tau
+360	Taxminan %u yil oldin
+360	Taxminan bir yil oldin
+360,870	Taymer
+360,870	Taymer bo’limiga o’ting
+360,870	Taymerni ortga hisoblash tugallandi
+360,870	Taymerni o’rnatish
+360	Tebibitlar
+360	Tebibitslar
+360	Tenglama
+360	Terabaytlar
+360	Terabitlar
+360	Terahertz
+360,720,800	Terminal
+360,720	Terminal Emulyatori
+360,720	Terminal Qo'ng'irog'i
+360,720	Terminal ichida ushbu parametrga argumentni bajaring
+360,720	Terminalda Qidirish
+360	Termodinamika
+360,800	Teskari
+360	Teskari (⁻¹)
+360	Teskari [Ctrl+I]
+360	Teskari modifikator [Shift]
+360,870	Tez boshlash
+360	Tezlik
+360,980	Tizim
+360,800	Tizim monitori
+360,800	Tizim monitori - jozibador, ishlatish uchun qulay interfeysga ega bo’lgan jarayonni ko’rish va tizim monitori.
+360,800	Tizim resurslarini ko’rish va boshqarish
+360	Tizim shriftidan foydalaning
+360,980	Tizimingiz haqidagi ma'lumotlarni koʻring
+360	To'xtatib turish
+360	Tonnalar
+360	Topish/almashtirish
+360,800	Toq raqamli sahifalarni teskari aylantiring
+360	Tosh
+360,980	Tovush
+360	Toʻlib ketish xatosi
+360	Toʻlib ketish. Kattaroq soʻz hajmini sinab koʻring
+360	Toʻliq ekran
+360	Toʻliq ekran rejimidan chiqing
+360,980	Toʻliq zaryadlangan
+360	Toʻlov davri
+360,800	To’liq tafsilot
+360,800	To’xtatildi
+360	Trigonometriya
+360	Troy ounce,Troy ounces,ozt
+360	Troya qirolichalari
+360,800	Tugatishdan oldin ogohlantirish yoki _Jarayonlarni majburan to’xtatish
+360	Tugunlar
+360,980	Tur aniqlandi: ishlash rejimi vaqtincha ishlamaydi. Qayta tiklash uchun qurilmani barqaror yuzaga suring.
+360,800	Turi
+360	U
+360	UTF-16 kodlash
+360	UTF-8 kodlash
+360,980	Ulanish amalga oshmadi
+360,980	Ulanmoqda
+360,720,800,890,980,1050	Umumiy
+360	Umumiy koʻrinish xaritasini koʻrsatish
+360	Umumiy nuqtai
+360	Unicode kod nuqtasi
+360	Unix/Linux (LF)
+360,890	Ushbu hajmdan (megabaytlarda) kattaroq rasmlar eskizi qo'yilmaydi. Ushbu sozlamaning maqsadi uzoq vaqt yuklanishi yoki koʻp xotiradan foydalanishi mumkin boʻlgan katta hajmdagi rasmlarning eskizini oldini olishdir.
+360,980	Uskuna tafsilotlari va dasturiy ta'minot versiyalari
+360,980	Uskunalar
+360,980	Uslub
+360,800	Ustuvorlik
+360,800	Uxlayapti
+360,890	Uy
+360,800	Uzluksiz
+360	Uzunlik
+360,800	VM End
+360,800	VM Start
+360,800	VM hajmi
+360,800	VM ofset
+360	Vakuumning dielektrik oʻtkazuvchanligi
+360	Vakuumning magnit oʻtkazuvchanligi
+360	Vakuumning qarshiligi
+360,870	Vaqt
+360,980	Vaqt _formati
+360,870	Vaqt bo’ldi!
+360,980	Vaqt mintaqasi va soat sozlamalari
+360,980	Vaqt z_onasi
+360,870	Vaqtni kuzatib boring
+360,720,800,870,1050	Versiya ma’lumotlarini chop eting va chiqing
+360,980	Versiya raqamini koʻrsatish
+360,800	Video yozib bo‘lmadi
+360,800	Video yozib olish
+360,800	Video yozishda ovoz yozish kerakmi
+360,800	Virtual xotira
+360,890	Voy! Nimadir xato ketdi.
+360,980	Wi-Fi tarmoqlariga qanday ulanishingizni boshqaring
+360,980	Wi-fi
+360	Windows
+360	Windows (CR+LF)
+360	Xato: davrlar soni musbat boʻlishi kerak
+360,800	Xavfsizlik konteksti
+360	Xayoliy birlik
+360	Xizmat muddati
+360,800	Xotira
+360,800	Xotira va Svap
+360,800	Xotira xaritalari
+360,800	Xotirani ko’rsatish va IECda almashtirish
+360,800	Xotirani logarifmik masshtabda ko‘rsatish
+360,800	Xulq-atvor
+360,870	YA
+360,870	Yakshanba kunlari
+360	Yalpi foyda marjasi
+360	Yalpi qism (imaginariya)
+360,720	Yangi Oyna
+360,720	Yangi Tab
+360,890	Yangi _Papka
+360,890	Yangi _tab
+360,890	Yangi _tabda oching
+360,890	Yangi fayl nomi
+360	Yangi hujjat
+360	Yangi hujjat yarating (Ctrl+N) yoki mavjud hujjatni oching (Ctrl+O)
+360	Yangi hujjatni oching
+360,890	Yangi jild
+360,890	Yangi oyna
+360,890	Yangi oyna oching
+360	Yangi oyna ochish
+360,890	Yangi oynalarda teskari tartiblash tartibi
+360,870	Yangi signal
+360	Yangi tab
+360,870	Yangi taymer
+360,1050	Yangilash
+360	Yaqinda foydalanilgan hujjatlar
+360	Yardlar
+360	Yaroqsiz belgilar aniqlandi
+360	Yaxlitlash
+360	Yaxlitlash [[]]
+360	Yaxlitlash faqat haqiqiy sonlar uchun aniqlangan
+360,800	Yaxshi
+360	Yer tortishish tezlanishi
+360	Yfm
+360	Yigʻindi
+360	Yillar
+360	Yillar raqamlari yigʻindisi amortizatsiyasi
+360	Yobibaytlar
+360	Yobibitlar
+360,890	Yon panelni ko'rsatish
+360,800	Yon tomonlarini birlashtirish
+360,800	Yon tomonlarini birlashtirish (teskari)
+360,980	Yordam
+360,720,800,890,980,1050	Yordam koʻrsatish
+360	Yordam ko’rsatish
+360,870	Yordamni koʼrsatish
+360	Yorliq bilan ifodalangan bo’shliqlar soni.
+360	Yorliq kengligi
+360,980	Yorliq;Ish maydoni;Oyna;Oʻlchamini oʻzgartirish;Kichinlashtirish;Kontrast;Kirish;Manba;Bloklash;Ovoz balandligi;Hotkey;Tuzish;Belgi;
+360,800	Yorliqlarni ko’rsatish
+360	Yorqinlik
+360	Yorugʻlik tezligi
+360	Yorugʻlik yillari
+360	Yottabayt
+360	Yottabitlar
+360,800	Yozib olish rejimi
+360,800	Yoziladigan xotira
+360,800	Yozish
+360,800	Yozishni boshlang
+360,800	Yozishni to‘xtating
+360	Yrya
+360,800	Yuborilmoqda
+360,890	Yuklanmoqda…
+360,890	Yulduzchali faylga fayllarni joylab boʻlmadi
+360,890	Yulduzchali fayllar
+360,890	Yulduzchali fayllar yoʻq
+360,890	Yulduzli
+360,800	Yuqori
+360	Yuqori bar
+360	Yuqori indeks raqamlarini kiriting
+360	Yuqori indeks rejimi [Ctrl]
+360,1024	Yuqori kontrast
+360,980	Yuqori unumdorlik va quvvat sarfi
+360	Yuqoriga yaxlitlash
+360	Yuqoriga yaxlitlash faqat haqiqiy sonlar uchun aniqlangan
+360	Yuza
+360,980	Zaryadlanmayapti
+360,980	Zaryadlanmoqda
+360	Zebibaytlar
+360	Zebibitlar
+360	Zettabaytlar
+360	Zettabitlar
+360,800	Zombi
+360,800	_ Deklanşör ovozi
+360,1050	_ Ob-havo haqida
+360,980	_24 soat
+360,890	_A-Z
+360	_Administrator sifatida oching
+360,800,890	_Afzalliklar
+360,800	_Almashtirish
+360,890	_Axlat qutisidan tiklash
+360,890	_Axlat qutisini qayta tiklash
+360,890	_Axlatni bekor qilish
+360,870	_Bajarilgan
+360,980	_Balans
+360,720	_Barcha Tablarni Ko'rsatish
+360,800	_Barcha fayl tizimlarini ko’rsatish
+360,720	_Barchasini belgilash
+360,720,800,870,890	_Bekor qilish
+360,890	_Bekor qilish %d ta elementdan nusxa olish
+360,890	_Bekor qilish %d ta elementni koʻchirish
+360	_Belgilar
+360,890	_Birinchi o'zgartirilgan
+360,800	_Bog’liqlarni ko’rsatish
+360,890	_Boshqa varaqlarni yoping
+360,800	_Chart ma’lumotlar nuqtalari
+360,720	_Cheksiz orqaga qaytish
+360,890	_Chiqindini bo'shatish
+360,890	_Chiqindini bo‘shatish
+360,980	_Chiqish qurilmasi
+360	_Chop etish
+360,890	_Doimiy o'chirish
+360,890	_Dublikatni bekor qilish
+360,890	_Dublikatni takrorlang
+360,870	_Dunyo
+360,870	_Dunyo soatini qo‘shish
+360,890	_Fayllar haqida
+360,720	_Fayllarda ochish
+360,800	_Fayllarni oching
+360,800	_Fiderdan barcha sahifalar
+360,800	_Flatbed-dan bir nechta sahifalar
+360,980	_Foydalanuvchilar
+360,890	_Hajmi
+360	_Hammasini almashtiring
+360	_Hammasini bekor qilish
+360,890	_Hammasini ochish
+360	_Hammasini tozalash
+360,890	_Harakatni takrorlang
+360	_Harflar katta-kichikligiga sezgir
+360,720	_Havolani ochish
+360,800	_Hujjat skaneri haqida
+360	_Hujjat turi
+360,800	_Jarayonlar
+360,800	_Jarayonni tahrirlash
+360,890	_Jild yaratishni bekor qilish
+360,800	_Kamera haqida
+360,980	_Kirish qurilmasi
+360,720,800,870,890	_Klaviatura yorliqlari
+360	_Kodlash
+360,800	_Kompozitsiya bo'yicha ko'rsatmalar
+360,720	_Konsol Haqida
+360,890	_Ko‘chirishni bekor qilish
+360,1050	_Kuniga
+360,870	_Lap
+360	_Line tasma
+360,800	_Majburiy toʻxtatish
+360	_Marja pozitsiyasi
+360,800	_Matn
+360,800	_Matn ravshanligi
+360,800	_Maxsus
+360,800	_Mening jarayonlarim
+360,890	_Nomini oʻzgartirish
+360,890	_Nomini oʻzgartirishni bekor qilish
+360,890	_Nomini oʻzgartirishni takrorlang
+360,720	_Nusxalash
+360,890	_Nusxalashni bekor qilish
+360,890	_Nusxalashni takrorlang
+360	_O'chirish
+360	_O'zgarishlarni bekor qiling va qayta yuklang
+360,870	_Ochish
+360,720	_Orqaga aylantiruvchi chiziqlar
+360,720	_Ovozni Kuylash
+360,800	_Ovozni yozib olish
+360,890	_Oʻchirish
+360,800	_Oʻzgarishlarni bekor qilish
+360,890	_Papka nomi
+360,890	_Papka yaratishni takrorlang
+360,870	_Pauza
+360,800	_Protsessor diagrammasini yig’ilgan maydon diagrammasi sifatida chizish
+360,800	_Protsessordan foydalanishni protsessor soniga qarab ajrating
+360,890	_Qayta koʻchirish %d ta element
+360,890	_Qayta nusxadagi %d element
+360,890	_Qayta nusxalash %d ta element
+360,890	_Qayta qiling
+360	_Qayta urinish
+360	_Qiziqlarni avtomatik oʻrash (Alt+W)
+360,720	_Qo'yish
+360,870	_Qo’shish
+360,980	_Qurilma haqida
+360,800	_Rasm
+360,800	_Resurslar
+360,800	_Sahifa hajmi
+360,800	_Sahifalarni qayta tartiblash
+360,980	_Sana &amp; Vaqt
+360,800	_Saqlamasdan chiqing
+360,800	_Saqlash
+360	_Satr raqamlarini ko'rsatish
+360	_Seansni tiklash
+360,870	_Sekundomer
+360,800	_Skanlash
+360,800	_Smooth Refresh funksiyasini yoqing
+360,1050	_Soatiga
+360,870	_Soatlar haqida
+360,800	_Soniyada kechikish
+360,980	_Subwoofer
+360	_Tab uchun boʻsh joy
+360,890	_Takroriy %d ta elementni bekor qilish
+360	_Tarixni tozalash
+360,800	_Tarmoq tezligini bitlarda ko’rsatish
+360,800	_Tasvir ravshanligi
+360,870	_Taymer
+360,980	_Test
+360,720	_Tizim Standartini Ishlatish
+360,800	_Tizim monitori haqida
+360,800	_Tomonlarni skanerlash
+360	_Topish/Almashtirish
+360,800	_Tugatish
+360,890	_Turi
+360	_Umumiy ko'rinish xaritasini ko'rsatish
+360,720	_Vizual Effektlar
+360,800	_Xat
+360,800	_Xususiyatlar
+360,800	_Yagona sahifa
+360,720	_Yangi Oyna
+360	_Yangi bo'sh fayl
+360,890	_Yangi oyna
+360,890	_Yangi oynaga oʻtish
+360,800	_Yangilanish oralig’ini soniyalar ichida
+360,800	_Yangilash
+360,890	_Yaratish
+360,890	_Yashirin fayllarni ko'rsatish
+360,720,800,890	_Yopish
+360,800,870,890	_Yordam
+360,800	_Yoʼq
+360,890	_Z-A
+360	ab
+360	akr,akrlar
+360,980	almashish;almashish;bluetooth;obex;
+360	bayt,bayt,B
+360	bemeritus\nBaxrom Raxmatov
+360	bit,bitlar,b
+360	btu,BTU
+360,720	buyruq;prompt;cmd;buyruqlar qatori;run;shell;terminal;kgx;kings cross;
+360	century,centuries
+360	cm²
+360	cup,cups,cp
+360	daqiqa,daqiqa
+360	daraja,darajalar,deg
+360	degC,°C,˚C,C,c,Celsius,celsius
+360	degF,°F,˚F,F,f,Fahrenheit,fahrenheit
+360	degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine
+360	dyuym,dyuym,inch
+360	eksabit,eksabits,Eb
+360	eksbibayt,eksbibayt,EiB
+360	eksbibit,eksbibitlar,Eib
+360	ekzabayt,ekzabayt,EB
+360	elektronvolt,elektronvolt,ev
+360	erg,erg
+360	fatom,fatomlar,ftm
+360,800	fayl
+360	ft²
+360	fut,futlar,ft
+360	fut-funt,fut-funt,fut-funt,fut-funt
+360	fut/s,fps
+360	ga
+360	gallon,gallons,gal
+360	gektar,gektarlar,ha
+360	gerts,Hz
+360	gibbit,gibibits,Gib
+360	gibibayt,gibibayt,GiB
+360	gigabayt,gigabayt,GB
+360	gigabit,gigabit,Gb
+360	gigagerts,GHz
+360	gradian,graduslar,grad
+360	gram,grams,gramme,grammes,g
+360	hafta,haftalar
+360	hisob;arifmetik;ilmiy;moliyaviy;
+360	ichida
+360	imp_gallon,imp_gallons,imp_gal
+360	imp_pint,imp_pints,imp_pt
+360	k,K,Kelvin,kelvin
+360	kVt/soat, kVt/soat, kVt/soat
+360	kabel,kabellar,cb
+360	kaloriya,kaloriya,kal
+360	kibibayt,kibibayt,KiB
+360	kibibit,kibibits,Kib
+360	kilobayt,kilobayt,kB,KB
+360	kilobit,kilobits,kb,Kb
+360	kilogers,kGs
+360	kilogram,kilograms,kilogramme,kilogrammes,kg,kgs
+360	kilokaloriya,kilokaloriya,kkal
+360	kilometr,kilometrlar,km
+360	km/soat,kmh,kph
+360	km²
+360	kun,kunlar
+360	litre,litres,liter,liters,L
+360	m/s,mps
+360,800	mahalliy socket
+360,800	mavjud emas
+360	mebibayt,mebibayt,MiB
+360	mebibit,mebibitlar,Mib
+360	megabayt, megabayt, MB
+360	megabit, megabit, Mb
+360	megagerts,MHz
+360	metr,metrlari,m
+360	mikrogramm,mikrogramm,mikrogramm,mikrogramm,μg,ug
+360	mikrometr,mikrometrlar,um
+360	mikrosekund,mikrosekund,us,μs
+360	mil,millar,mi
+360	mil/soat,mph
+360	milligramm, milligrammlar, milligrammlar, milligrammlar, mg
+360	millilitre,millilitres,milliliter,milliliters,mL,cm³
+360	millimetr,millimetrlar,mm
+360	millisekund,millisekund,ms
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	nanometr,nanometrlar,nm
+360	nanosekund,nanosekund,ns
+360	nibble,nibbles
+360	nmi
+360,800	noma’lum turi
+360	nuqta,pt,nuqtalar,pts
+360	ounce,ounces,oz
+360	oy,oylar
+360	oʻn yilliklar
+360	parsek,parseklar,pc
+360	pebibayt,pebibayt,PiB
+360	pebibit,pebibitlar,Pib
+360	petabayt,petabayt,PB
+360	petabit,petabits,Pb
+360	pint,pints,pt
+360	pound,pounds,lb,lbs
+360	quart,quarts,qt
+360,980	qurilma;tizim;ma'lumotlar;tafsilotlar;xost nomi;xotira;protsessor;versiya;dasturiy ta'minot;operatsion;OS;model;til;mintaqa;mamlakat;formatlar;raqamlar;birliklar;soat;vaqt zonasi;sana;joy;masofadagi;desktop;rdp;vnc;ssh;
+360,800	quvur
+360	radian,radianlar,rad
+360,800	rasm;fotosuratlar;kamera;veb-kamera;snapshot;
+360	santimetr,santimetrlar,cm
+360	soat,soatlar
+360	soniya, soniya,s
+360,720	tarjimonlarga-minnatdorchilik
+360	tebibayt,tebibayt,TiB
+360	tebibit,tebibits,Tib
+360	terabayt,terabayt,TB
+360	terabit, terabit,Tb
+360	terahertz, THz
+360	tonna, tonnalar
+360	tosh,tosh,toshlar
+360	tugun,kt,kn
+360,870	vaqt;taymer;signal;jahon soati;sekundomer;vaqt zonasi;
+360	x
+360	yard,yardlar,yd
+360	yil,yillar
+360	yobibayt,yobibayt,YiB
+360	yobibit,yobibits,Yib
+360	yoruglik yili,yoruglik yillari,ly
+360	yottabayt,yottabayt,YB
+360	yottabit,yottabits,Yb
+360	yozish;daftar;
+360	zebibayt,zebibayt,ZiB
+360	zebibit,zebibitlar,Zib
+360	zettabayt, zettabayt,ZB
+360	zettabit,zettabit,Zb
+360,800	{date} dan surat
+360,800	{date} dan yozib olinmoqda
+360,890	“%s” asl joylashuvini aniqlab bo‘lmadi\u{20}
+360,890	“%s” butunlay oʻchirilsinmi?
+360,890	“%s” chiqitdonga tashlandi
+360,890	“%s” chiqitga tashlandi
+360,890	“%s” fayllari uchun hech qanday ilova o‘rnatilmagan
+360	“%s” funksiyasi aniqlanmagan
+360	“%s” funksiyasida argumentlar yetishmayapti
+360	“%s” ishga tushmadi
+360	“%s” javob bermayapti
+360,890	“%s” joylashuvi qo‘llab-quvvatlanmaydi.
+360,890	“%s” katalogini yaratishda xatolik yuz berdi.
+360,890	“%s” ko‘rsatilmadi
+360,890	“%s” nomi juda uzun. Boshqa nomdan foydalaning.
+360,890	“%s” nomi noto‘g‘ri. Boshqa nomdan foydalaning.
+360,890	“%s” nomini o‘zgartirib bo‘lmadi, chunki jarayon undan foydalanmoqda. Agar u boshqa ilovada ochiq bo'lsa, nomini o'zgartirishdan oldin uni yoping.
+360,890	“%s” nomini o‘zgartirish uchun sizda zarur ruxsat yo‘q.
+360,800	“%s” nomli fayl allaqachon mavjud. Uni almashtirmoqchimisiz?
+360,890	“%s” oʻchirilmoqda
+360,890	“%s” topilmadi. Imloni tekshiring va qayta urinib ko'ring.
+360,800	“%s” uchun rang tanlang
+360,890	“%s” yaroqli URI emas
+360,890	“%s” yulduzcha olib tashlandi
+360,890	“%s” “%s”ga ko‘chirilmoqda
+360,890	“%s” “%s”ga nusxalanmoqda
+360,890	“%s”ga kirish imkoni yo‘q
+360	“%s”ga kiritilgan oʻzgartirishlar bekor qilinsinmi?
+360,890	“.” bilan fayllar nomining boshida yashiringan
+360,890	“.” bilan jildlar nomining boshida yashiringan

@@ -1,0 +1,35 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `ha`:
+# 30 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	An kasa sake sunan abun.
+360,890	Ba za ka iya gusa wani shamis zuwa cikin kansa ba.
+360,890	Ba za ka iya kwafe wani fayil zuwa cikin kansa ba.
+360,890	Difwalt na kallon shamis
+360,890	Difwalt ɗin tsarin kasawa
+360,890	Girma
+360,890	Iyaka girmar zane da za'a rage zuwa girmar 'ɗan yasta
+360,890	Ka tabbata kana so ka buɗe duk fayilolin?
+360,890	Kallo na Jeri
+360,890	Kallon Kayan Ciki
+360,890	Kuskure a lokacin da ake goge.
+360,890	Kuskure a lokacin da ake kwafe.
+360,890	Kuskure a lokacin da ake motsa.
+360,890	Kwandon Shara
+360,890	Kwandon Shara _Mai Maras Komai
+360,890	Mo_tsa zuwa Kwandon Shara
+360,890	Nuna _Fayilolin da aka Ɓoye
+360,890	Soke
+360,890	Suna
+360,890	Wannan zai buɗe wani taga %d daban.
+360,890	Wurin da za'a kai shamis na cikin mafarin shamis.
+360,890	Yi juyin waina na tsarin kasawa cikin sabobbin taga
+360,890	Zaɓi _Duka
+360,890	_Baya
+360,890	_Buɗe
+360,890	_Goge
+360,890	_Rufe
+360,890	_Taimako
+360,890	_Warware
+360,890	yabon-mai fassara

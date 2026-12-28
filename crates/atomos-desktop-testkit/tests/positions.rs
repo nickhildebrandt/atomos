@@ -3,9 +3,11 @@
 //! Pango's glyph positions of the desktop's strings, frozen as goldens
 //! while GTK is still in the tree (the UI library that replaces GTK;
 //! roadmap M22.462), so that the library's own paragraph layout is held to today's
-//! text without Pango (uiparagraph2): every message and translation of the
-//! 15 apps' catalogues and the strings the window tests show
-//! (`positions/corpus.rs`), each laid out as a `GtkLabel` lays it out --
+//! text without Pango (uiparagraph2): a fixed corpus of their own, every
+//! message and translation of the 15 apps' catalogues and the strings the
+//! window tests show as they stood when the goldens were made
+//! (`positions/corpus.rs`, `tests/fixtures/positions/`), each laid out as
+//! a `GtkLabel` lays it out --
 //! in a label's own Pango context, as GTK 4.18 makes it in its automatic
 //! font rendering, with the font the desktop's session asks for and the
 //! desktop image's faces and configuration of fontconfig, from the image's
@@ -109,6 +111,10 @@ fn main() -> ExitCode {
         ),
         Test::new("a_string_is_escaped_whole_on_its_line", escapes),
         Test::new(
+            "a_string_of_the_corpus_is_read_back_whole_with_its_widths",
+            corpus_read,
+        ),
+        Test::new(
             "a_face_the_image_gains_is_a_family_its_context_lists",
             a_face_gained_is_listed,
         ),
@@ -177,11 +183,10 @@ fn context_for(name: &str) -> pango::Context {
     context
 }
 
-/// Every language's golden, as the strings are laid out now: the
-/// catalogues', and the window tests' own under their own name.
+/// Every language's golden, as the corpus's strings are laid out now:
+/// the catalogues', and the window tests' own under their own name.
 fn goldens() -> BTreeMap<String, String> {
-    let corpus = corpus::catalogues();
-    let mut goldens: BTreeMap<String, String> = corpus
+    corpus::fixed()
         .iter()
         .map(|(language, strings)| {
             let text = record::frozen(
@@ -192,17 +197,7 @@ fn goldens() -> BTreeMap<String, String> {
             );
             (language.clone(), text)
         })
-        .collect();
-    goldens.insert(
-        corpus::VISIBLE.to_owned(),
-        record::frozen(
-            &context_for(corpus::VISIBLE),
-            corpus::VISIBLE,
-            &corpus::visible(),
-            false,
-        ),
-    );
-    goldens
+        .collect()
 }
 
 /// The lines of `one` that `other` has not at the same place, counted.
@@ -332,7 +327,7 @@ fn every_language() {
 }
 
 fn laid_out_again() {
-    let corpus = corpus::catalogues();
+    let corpus = corpus::fixed();
     let strings = corpus
         .get(corpus::ORIGINAL)
         .unwrap_or_else(|| panic!("no original messages"));
@@ -356,7 +351,7 @@ fn laid_out_again() {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn one_unit_larger() {
-    let corpus = corpus::catalogues();
+    let corpus = corpus::fixed();
     let strings = corpus
         .get(corpus::ORIGINAL)
         .unwrap_or_else(|| panic!("no original messages"));
@@ -437,9 +432,25 @@ fn directions() {
 }
 
 fn escapes() {
+    let text = " a\\b\tc\u{200f}\n ";
     assert_eq!(
-        record::escaped(" a\\b\tc\u{200f}\n "),
+        record::escaped(text),
         "\\u{20}a\\\\b\\tc\\u{200f}\\n\\u{20}"
+    );
+    assert_eq!(record::unescaped(&record::escaped(text)), text);
+}
+
+fn corpus_read() {
+    let written = "# a comment\n360,600\t\\u{20}Open\\tthe\\u{ad}file\\\\\n360\tSave\n";
+    assert_eq!(
+        corpus::read(written, "test"),
+        BTreeMap::from([
+            (
+                " Open\tthe\u{ad}file\\".to_owned(),
+                BTreeSet::from([360, 600])
+            ),
+            ("Save".to_owned(), BTreeSet::from([360])),
+        ])
     );
 }
 

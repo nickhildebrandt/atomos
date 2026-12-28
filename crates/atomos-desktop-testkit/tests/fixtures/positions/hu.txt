@@ -1,0 +1,2009 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `hu`:
+# 2004 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	%'d fájl másolása ide: „%s”
+360,890	%'d fájl törlése
+360,890	%'d fájl áthelyezése a Kukába
+360,890	%'d fájl áthelyezése ide: „%s”
+360,1050	%.0f°-nak érződik
+360,1050	%B %-e.
+360,1050	%H:%M
+360	%H:%M:%S
+360	%N. / %Q oldal
+360	%OB
+360	%R
+360	%R:%S
+360	%V. hét
+360	%Y. %B %-d.
+360	%Y. %B %-e. %A
+360,980	%Y. %B %-e. %H:%M
+360,980	%Y. %B %-e. %R
+360	%Y. %OB
+360,800	%Y. %b. %-d.
+360,800	%a. %H:%M
+360	%a. %H:%M:%S
+360	%a. %R
+360	%a. %R:%S
+360,800	%b. %-d. %H:%M
+360	%b. %-e. %a._%H:%M
+360	%b. %-e. %a._%H:%M:%S
+360	%b. %-e. %a._%R
+360	%b. %-e. %a._%R:%S
+360	%b. %-e._%H:%M
+360	%b. %-e._%H:%M:%S
+360,1024	%b. %-e._%R
+360	%b. %-e._%R:%S
+360	%d
+360	%d bites
+360,800	%d dpi
+360,800	%d dpi (alapértelmezett)
+360,800	%d dpi (nagy felbontás)
+360,800	%d dpi (vázlat)
+360,890	%d ele_m másolása mégis
+360,890	%d ele_m másolásának visszavonása
+360,890	%d ele_m áthelyezése mégis
+360,890	%d elem _kettőzése mégis
+360,890	%d elem _kettőzésének visszavonása
+360,890	%d elem kettőzésének _visszavonása
+360,890	%d elem más_olásának visszavonása
+360,890	%d elem át_helyezése mégis
+360,890	%d elem át_helyezésének visszavonása
+360,890	%d fájl csillagozása megszüntetve
+360,890	%d fájl áthelyezve a Kukába
+360,780	%d hete
+360,1050	%d hete frissítve.
+360,980	%d háttér eltávolítva
+360,780	%d hónapja
+360,1050	%d hónapja frissítve.
+360,780	%d napja
+360,1050	%d napja frissítve.
+360,1050	%d perce frissítve.
+360,780	%d éve
+360,1050	%d órája frissítve.
+360,980	%d%%
+360,800	%d. processzor
+360,870	%i. kör
+360,720	%i. lap
+360	%s
+360	%s (%s) – Szövegszerkesztő
+360,800	%s (PID %u)
+360	%s (rendszergazda)
+360	%s (új)
+360,1050	%s / %s
+360,800	%s gyorsítótárazása
+360,870	%s nap
+360,870	%s perc
+360,870	%s óra
+360,870	%s órával korábban
+360,870	%s órával később
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: szundi eddig: %s
+360	%u / %u
+360	%u. sor, %u. oszlop
+360,800	%u:%02u,%02u
+360,800	%u:%02u:%02u
+360,800	%uh%un
+360,800	%un%02uó
+360,890	%zu. másolat
+360	06
+360,870	1 p
+360,870	1 perc
+360,870	1 ó
+360,800	10 mp
+360,870	10 perc
+360	10-es alapú exponenciális
+360,870	15 p
+360,870	15 perc
+360	16 bites
+360,870	2 p
+360	2-es alapú exponenciális
+360,870	20 perc
+360,800	3 mp
+360,870	3 p
+360,870	30 p
+360,870	30 perc
+360	32 bites
+360,870	45 p
+360,800	4×6
+360,870	5 p
+360,870	5 perc
+360	64 bites
+360	8 bites
+360,720	<b>Csak olvasható</b> — A parancs kilépett
+360,720	<b>Csak olvasható</b> — A parancs kilépett %i kóddal
+360,720	<b>Indítás sikertelen</b> — %s
+360	=
+360	A 0 vagy 1 alapú logaritmus nincs meghatározva
+360,780	A <b>Felvétel</b> gombbal készíthet hangfelvételeket
+360,980	A Beállítások _névjegye
+360,980	A Beállítások az elsődleges felület a rendszer beállításához.
+360,800	A Folyamatok lap megjelenítése
+360,890	A Fájlok _névjegye
+360,800	A Fájlrendszerek lap megjelenítése
+360	A GtkSourceView programmal regisztrált kódrészletek használatának engedélyezése a szerkesztőből.
+360,780	A Hangrögzítő automatikusan kezeli a mentési folyamatot, ezért nem kell aggódnia a korábbi felvétel véletlen eldobása miatt.
+360,800	A Kamera _névjegye
+360,720	A Konzol _névjegye
+360,890	A Kuka üres
+360,890	A Kukában lévő összes elem véglegesen törlésre kerül
+360,800	A Rendszerfigyelő _névjegye
+360,800	A Rendszerfigyelő egy folyamatmegjelenítő és rendszerfigyelő alkalmazás vonzó, egyszerűen használható felülettel.
+360,800	A Szkenner _névjegye
+360	A Számológép _névjegye
+360	A Számológép egy matematikai egyenleteket megoldó alkalmazás. Bár első megjelenésekor kizárólag alap számtani műveletekkel rendelkező egyszerű számológépnek tűnik, azonban a speciális, pénzügyi vagy programozói módba történő váltáskor bámulatos képességeket fedezhet fel.
+360	A Szövegszerkesztő _névjegye
+360	A Szövegszerkesztő futtatásakor helyreáll az előző munkamenet.
+360	A Szövegszerkesztő új példányának futtatása (az --ignore-session kapcsolót is maga után vonja)
+360	A Szövegszerkesztőn belül használandó kulcskötések.
+360,980	A Wi-Fi-hálózatokhoz való kapcsolódás módjának szabályozása
+360	A behúzandó szóközök száma vagy -1 a tabulátorszélesség használatához.
+360	A bitszintű VAGY csak nemnegatív egészekre van meghatározva
+360	A bitszintű kizáró VAGY csak nemnegatív egészekre van meghatározva
+360	A bitszintű kizáró negált VAGY csak nemnegatív egészekre van meghatározva
+360	A bitszintű negált VAGY csak nemnegatív egészekre van meghatározva
+360	A bitszintű negált ÉS csak nemnegatív egészekre van meghatározva
+360	A bitszintű negálás csak nemnegatív egészekre van meghatározva
+360	A bitszintű ÉS csak nemnegatív egészekre van meghatározva
+360	A bájtsorrend felcserélését csak egészekre lehet elvégezni
+360,800	A cserehely alapértelmezett színe a grafikonon
+360,890	A célmappa a forrásmappa része.
+360	A dokumentum mentetlen változtatásai helyre lettek állítva.
+360,800	A dokumentumadagoló üres
+360	A faktorizáláshoz egész szám szükséges
+360	A faktoriális nincs meghatározva negatív számokra
+360	A faktoriális túl nagy
+360	A felfelé kerekítés csak valós számokra van meghatározva
+360,800	A folyamatnézet frissítései közötti idő ezredmásodpercben
+360,800	A folyamatok befejezése adatvesztést, összeomlásokat és rendszerhibákat eredményezhet
+360,800	A folyamatok kényszerített leállítása adatvesztést, összeomlásokat és rendszerhibákat eredményezhet
+360,800	A folyamatok leállítása (szüneteltetése) adatvesztést, összeomlásokat és rendszerhibákat eredményezhet
+360	A fájl megváltozott a lemezen
+360,960	A fájl már létezik a(z) „%s” helyen. Lecserélésével a tartalma felül lesz írva.
+360,960	A fájl átnevezése nem sikerült
+360,890	A fájlnevek nem tartalmazhatnak „/” karaktert
+360,890	A fájlnév túl hosszú
+360,800	A fájlok mentésének helye. Alapértelmezésben a Dokumentumok mappa, ha nincs beállítva.
+360,800	A fájlrendszer-információk megjelenjenek-e
+360	A fájlt egy másik program megváltoztatta.
+360	A függvénynév csak számjegyeket, betűket és aláhúzás karaktereket tartalmazhat
+360	A függvénynév nem kezdődhet számjeggyel
+360,1050	A főablak magassága.
+360,1050	A főablak szélessége.
+360	A gyök túl nagy
+360,890	A hely nem tűnik mappának.
+360,800	A hálózat-, memória- és processzorhasználatot megjelenítő erőforrás-grafikonokon gyorsan áttekintheti, hogy mi történik a számítógépén.
+360,800	A hálózati bejövő forgalom alapértelmezett színe a grafikonon
+360,800	A hálózati kimenő forgalom alapértelmezett színe a grafikonon
+360,980	A háttérkép vagy a felhasználói felület színeinek megváltoztatása
+360,800	A jelenlegi folyamatok megtekintése és a rendszerállapot figyelése
+360	A jelenlegi sor törlése
+360	A karakterekben megadott pozíció, ahol a jobb oldali margónak meg kell jelennie.
+360	A kerekítés csak valós számokra van meghatározva
+360,870	A keresési eredmények itt jelennek meg
+360	A kettes komplemens csak nemnegatív egészekre van meghatározva
+360,720	A kezdeti ablakcím beállítása
+360,1050	A kezdéshez válasszon egy helyet.
+360,960	A kibontás nem történt meg
+360,960	A kibontás sikeresen befejeződött
+360	A kijelző törlése [Esc]
+360,800	A kilövés sikertelen ezen: %i: %s
+360	A kitevő túl nagy
+360	A kiválasztott betűkészletnél használandó sormagasság.
+360	A kombináció csak nemnegatív egészekre van meghatározva
+360	A kombináció nincs meghatározva, ha n kisebb mint r
+360,800	A képek PNG vagy JPEG formátumban legyenek-e mentve
+360,800	A képfájlok mentéséhez használandó fájlformátum
+360,890	A kért fájl nem található. Ellenőrizze, hogy mindent jól írt-e be, és próbálja meg újra.
+360,800	A lap szkennelendő oldala.
+360,800	A lapok közti késleltetés ezredmásodpercben
+360	A lefelé kerekítés csak valós számokra van meghatározva
+360	A legkisebb közös többszörös csak egészekre van meghatározva
+360	A legkisebb érték csak valós számokra van meghatározva
+360	A legnagyobb közös osztó csak egészekre van meghatározva
+360	A legnagyobb érték csak valós számokra van meghatározva
+360,800	A lemezolvasás alapértelmezett színe a grafikonon
+360,800	A lemezírás alapértelmezett színe a grafikonon
+360,890	A mappa neve túl hosszú
+360,960	A mappa átnevezése nem sikerült
+360,890	A mappa üres
+360,890	A mappanevek nem tartalmazhatnak „/” karaktert
+360,960	A mappák fanézetének megjelenítése az oldalpanelen
+360	A maradékos osztás csak valós számokra van meghatározva
+360	A medián csak valós számokra van meghatározva
+360	A megadott egyenlet megoldása
+360	A megadott fájlok megnyitása új ablakban
+360,870	A megjelenítendő világórák listája.
+360	A megnyitott dokumentumok mentetlen változtatásokat tartalmaznak. Az el nem mentett változtatások véglegesen el fognak veszni.
+360,800	A memória alapértelmezett színe a grafikonon
+360	A mentetlen dokumentum helyre lett állítva.
+360	A mentetlen változtatások véglegesen el fognak veszni.
+360	A mentés vagy mentés másként párbeszédablakban utoljára használt könyvtár.
+360,800	A minőségi tényező megadása a JPEG tömörítéshez
+360,800	A minőségi tényező megadása a JPEG tömörítéshez.
+360	A moduláris kitevő túl nagy
+360,720	A munkakönyvtár beállítása
+360,780	A médiatípusok leképezése a hangkódoló előre beállított neveire.
+360,780	A médiatípusok leképezése a hangkódoló előre beállított neveire. Ha nincs leképezés beállítva, akkor az alapértelmezett kódolóbeállítások lesznek felhasználva.
+360	A mégis műveletnek nincsenek előzményei
+360,960	A méret oszlop megjelenítése a főablakban.
+360,960	A művelet nem hajtható végre
+360,890	A navigációs ablak alapértelmezésben teljes méretű legyen-e.
+360,890	A navigációs ablak teljes méretű legyen-e
+360,890	A nevükben „.”-tal kezdődő fájlok rejtettek
+360,890	A nevükben „.”-tal kezdődő mappák rejtettek
+360	A nulla logaritmusa nincs meghatározva
+360	A nulla nulladik hatványa nincs meghatározva
+360	A nullával osztás nincs meghatározva
+360,960	A név oszlop alapértelmezett szélessége a fájllistában.
+360	A permutáció csak nemnegatív egészekre van meghatározva
+360	A permutáció nincs meghatározva, ha n kisebb mint r
+360	A permutáció túl nagy
+360,890	A program verziószámának megjelenítése.
+360	A programozói mód támogatja a gyakori alapokat (kettes, nyolcas, tízes, tizenhatos) használó számításokat, a bitszintű műveleteket, kettes komplemenseket, karakterből karakterkódra váltásokat, és még sok mást.
+360	A pénzügyi mód több számítást támogat, beleértve az időszakos kamatlábat, a jelen- és jövőértéket, a progresszív és a lineáris értékcsökkenési leírást, valamint számos egyéb módszert.
+360,720	A riasztások jelzésének vezérlése
+360	A speciális számológép számos műveletet támogat, beleértve: logaritmus, faktoriális, trigonometriai és hiperbolikus függvények, maradékos osztás, komplex számok, véletlen számok előállítása és prím faktorizálás.
+360	A szabványos bemenet többször volt kérve. Kérés figyelmen kívül hagyása.
+360	A szerkesztő illesszen-e be több szóköz karaktert a tabulátorok helyett.
+360	A szerkesztőben használandó egyéni betűkészlet.
+360	A szerkesztőben megjelenítendő különböző típusú üres karakterek.
+360,800	A szkennelt dokumentum típusa
+360,800	A szkennelő eszköz
+360	A számok megjelenítésére használandó formátum
+360	A számok nulladik gyöke nincs meghatározva
+360	A tangens nincs meghatározva π∕2 (90°) és π (180°) közötti szögek többszöröseire
+360,980	A teljesítményközpontú mód átmenetileg letiltva
+360,980	A teljesítményközpontú mód átmenetileg letiltva a magas működési hőmérséklet miatt
+360	A tizedesvessző után megjelenő számjegyek száma
+360,960	A típus oszlop megjelenítése a főablakban.
+360,800	A visszaszámlálás hossza a fényképek készítésénél, másodpercben
+360	A visszavonási műveletnek nincsenek előzményei
+360	A változónév csak számjegyeket, betűket és aláhúzás karaktereket tartalmazhat
+360	A változónév nem kezdődhet számjeggyel
+360,890	A véglegesen törölt elemek nem állíthatók helyre
+360,960	A „--add” és „--extract” kapcsolókhoz használandó alapértelmezett mappa
+360,800	A(z) %i. lap nem kódolható
+360,870	A(z) %s riasztás lekésve
+360,980	A(z) „%s” aktiválta az energiatakarékos módot
+360,980	A(z) „%s” aktiválta az teljesítményközpontú módot
+360,960	A(z) „%s” archívum mentése nem sikerült
+360,960	A(z) „%s” célmappa nem létezik.\n\nLétre akarja hozni?
+360	A(z) „%s” függvény %d argumentumot fogad
+360	A(z) „%s” függvény 1 argumentumot fogad
+360	A(z) „%s” függvény 1 vagy 2 argumentumot fogad
+360	A(z) „%s” függvény legalább 2 argumentumot fogad
+360	A(z) „%s” függvény nincs meghatározva
+360	A(z) „%s” függvénynek hiányoznak az argumentumai
+360,890	A(z) „%s” nem jeleníthető meg
+360,890	A(z) „%s” nem található. Ellenőrizze, hogy mindent jól írt-e be, és próbálja meg újra.
+360	A(z) „%s” nem válaszol
+360,890	A(z) „%s” név nem érvényes. Használjon másik nevet.
+360,890	A(z) „%s” név túl hosszú. Használjon másik nevet.
+360,960	A(z) „%s” név érvénytelen, mert a következő karakterek legalább egyikét tartalmazza: %s. Írjon be egy másik nevet.
+360,780	A(z) „%s” törölve
+360,890	A(z) „%s” áthelyezve a Kukába
+360,960	ARCHÍVUM
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360	A_utomatikus behúzás
+360,720	Ablak
+360,720,780,800,870,960,980,1050	Ablak bezárása
+360,890	Ablak vagy lap bezárása
+360	Ablakok
+360,890	Ablakok és lapok
+360	Abszolút érték
+360	Abszolút érték [||]
+360	Acre
+360,800	Adatpontok időmennyisége az erőforrás-grafikonokon
+360,1024	Akadálymentesítés
+360,980	Akkumulátor
+360,980	Akkumulátorszint
+360,980	Akkumulátorállapot megjelenítése és energiagazdálkodási beállítások megváltoztatása
+360	Aktuális sor kiemelése
+360,800	Alacsony
+360	Alap
+360	Alap megváltoztatása
+360	Alapszám
+360,890	Alapértelmezett mappanézet
+360,890	Alapértelmezett rendezési sorrend
+360,720	Alkalmazás
+360,800	Alszik
+360	Alsó index mód [Alt]
+360	Alsó index számainak beírása
+360	Alulcsordulási hiba
+360	Aranymetszés
+360,960	Archívum
+360,960	Archívum _megnyitása
+360,960	Archívum létrehozása
+360,960	Archívum létrehozása és módosítása
+360,960	Archívum megnyitása
+360,960	Archívum tulajdonságainak megtekintése
+360,960	Archívumkezelő
+360,960	Archívumok kibontása a célmappa nevének bekérésével, majd kilépés a programból
+360,960	Archívumok kibontása a megadott mappába, majd kilépés a programból
+360	Aritmetikai, tudományos vagy pénzügyi számítások végrehajtása
+360	Atomi és nukleáris
+360	Atomtömegegység
+360,800	Automatikus
+360	Automatikus behúzás
+360	Automatikus mentés késleltetése
+360	Avogadro-szám
+360,800	Az Erőforrások lap megjelenítése
+360,1050	Az Időjárás _névjegye
+360,980	Az Internethez való kapcsolódás módjának szabályozása
+360	Az MPFR függvénykönyvtárral használt belső pontosság
+360,870,1050	Az ablak teljes méretű-e.
+360,960	Az archívum nem található
+360,960	Az archívum tartalmának kibontása az archívummappába, majd kilépés a programból
+360,960	Az archívumban tárolt mappák ismételt létrehozása
+360,960	Az archívumtípus nem támogatott.
+360	Az argumentum nincs definiálva nullára
+360,720	Az argumentum végrehajtása erre a kapcsolóra a terminálon belül
+360	Az automatikus kiegészítési listában megjelenítendő kiegészítési javaslatok típusai.
+360,980	Az azonosító a megnyitandó legutolsó Beállítások panelhez
+360,890	Az elem nem nevezhető át.
+360,890	Az elem nem állítható helyre a Kukából
+360,870	Az eltelt idő mérése egy pontos stopperórával
+360	Az eltolást csak egészekre lehet elvégezni
+360,980	Az energiatakarékos mód bekapcsolva az alacsony akkumulátorszint miatt. Az előző mód visszaáll, amint az akkumulátor töltésre kerül.
+360,890	Az ennél nagyobb méretű képekhez (megabájtban) nem készül bélyegkép. Ezen beállítás célja a bélyegképek készítésének megakadályozása a nagy képekről, amelyek betöltése sokáig tartana vagy rengeteg memóriát használna.
+360	Az eredmény túl hosszú a rögzített formátumban való megjelenítéshez. Próbáljon más eredményformátumokat.
+360,800	Az eszközlista frissítései közötti idő ezredmásodpercben
+360,800	Az grafikonok frissítései közötti idő ezredmásodpercben
+360,870	Az idő megjelenítése a világ különböző városaiban
+360,870	Az idő nyomon követése
+360,960	Az idő oszlop megjelenítése a főablakban.
+360	Az időszakra vonatkozó kamatláb mellett diszkontált egyenlő kifizetések sorozata alapján kiszámítja egy befektetés jelenértékét a periódus fizetési időszakai során.
+360,870	Az időzítő visszaszámlálása lejárt
+360	Az inverz hiperbolikus koszinusz nincs meghatározva az egynél kisebb értékekre
+360	Az inverz hiperbolikus tangens nincs meghatározva a [-1, 1] intervallumon kívüli értékekre
+360	Az inverz koszinusz nincs meghatározva a [-1, 1] intervallumon kívüli értékekre
+360	Az inverz szinusz nincs meghatározva a [-1, 1] intervallumon kívüli értékekre
+360	Az inverz tangens nincs meghatározva az i és -i értékekre
+360,800	Az oldal elforgatása balra (az óra járásával ellentétesen)
+360,800	Az oldal elforgatása jobbra (az óra járásával egyezően)
+360,960	Az oldalsáv megjelenítése
+360,800	Az utoljára használt kamerát jelölő azonosító
+360,870	Az Órák _névjegye
+360,980	Az Ön fiókja
+360,960	Az értesítési rendszer használata a művelet befejeződésének jelzésére
+360,960	Az új név megegyezik a régivel, írjon be egy másik nevet.
+360,960	Az új név üres, írjon be egy nevet.
+360	Az új sorok automatikus behúzása az előző sor behúzásának másolásával.
+360,960	Az útvonal oszlop megjelenítése a főablakban.
+360,800	Azonosító
+360	Azt jelzi, hogy a megjelenő értékben a tizedespont után megjelenjenek-e a záró nullák.
+360	Azt jelzi, hogy a számjegyek csoportosítva vannak-e a nagy számokban.
+360	Backspace
+360	Bar
+360	Bar,bar
+360,800	Befejez %d kiválasztott folyamatot?
+360,800	Befejezi a kiválasztott folyamatot?
+360,800	Befejezi a(z) %s folyamatot?
+360,800	Befejezési (folyamat befejezése) szignál küldése
+360	Behúzás
+360	Behúzás stílusa
+360	Behúzás szélessége
+360,720,890	Beillesztés
+360	Bejegyzés törlése
+360,980	Bejelentkezés;Név;Ujjlenyomat;Profilkép;Logó;Arc;Jelszó;Szülői;Felügyelet;Korlátozások;Használat;Gyermek;Gyerek;
+360,1024	Bejelentkezési ablak
+360	Belső pontosság
+360,980	Beme_neti hangerő
+360,980	Bemenet
+360,980	Bemeneti eszköz
+360,980	Bemeneti források
+360,800	Beszkennelt dokumentum mentése
+360	Beszúrási kurzor láthatóságának ki- és bekapcsolása
+360,890	Betöltés…
+360,720	Betűkészlet
+360,720	Bezárja a lapot?
+360,720	Bezárja az ablakot?
+360,890	Bezárt lap helyreállítása
+360,870	Beállított világórák
+360,1050	Beállított városok az időjárás megtekintéséhez
+360,800,980	Beállítások
+360,980	Beállítások keresése
+360,720,780,800,870,890,960,980,1050	Beállítások megjelenítése
+360,800	Beállítások megnyitása
+360	Beépített kulcsszavak
+360,980	Billentyűzet
+360	Billentyűzeten bevitel
+360	Bináris
+360	Bit
+360	Bitszintű VAGY
+360	Bitszintű kizáró VAGY
+360	Bitszintű kizáró negált VAGY
+360	Bitszintű negált VAGY
+360	Bitszintű negált ÉS
+360	Bitszintű negálás
+360	Bitszintű ÉS
+360,870	Bizsergés
+360,800	Biztonsági környezet
+360,890	Biztosan meg akarja nyitni az összes fájlt?
+360,980	Bluetooth
+360,980	Bluetooth kikapcsolva
+360	Boltzmann-állandó
+360	Brit gallon
+360	Brit hőmértékegységek
+360	Brit pint
+360	Bruttó haszon
+360,870	Budoár
+360	Bájt
+360	Bájtsorrend felcserélése
+360,890	Bán Szabolcs <shooby at gnome dot hu>\nDvornik László <dvornik at gnome dot hu>\nKelemen Gábor <kelemeng at gnome dot hu>\nKovács Emese <emese at gnome dot hu>\nLukács Bence <lukacs.bence1 at gmail dot com>\nMeskó Balázs <mesko dot balazs at fsf dot hu>\nŐry Máté <orymate at gmail dot com>\nSári Gábor <saga at gnome dot hu>\nTímár András <timar at gnome dot hu>\nÚr Balázs <ur dot balazs at fsf dot hu>
+360,870	Bíp-bíp
+360	Celsius
+360	Centiméter
+360,870	Cs
+360	CsE,au
+360,980	Csatlakoztasson egy eszközt a Bluetooth használatához
+360,870	Csengetés időtartama
+360	Csere
+360,800	Cserehely
+360,890	Csillagozott
+360,890	Csillagozott fájlok
+360	Csillagászati egység
+360,870	Csiripelés
+360	Csomó
+360	Csoportosítás [()]
+360,980	Csökkentett teljesítmény és fogyasztás
+360,870	Csütörtökönként
+360,720	Ctrl+kattintás a megnyitáshoz:\n%s
+360	Ctrm
+360,720	CÍM
+360,960	Célmappa létrehozása megerősítés kérése nélkül
+360	Dash
+360	Ddb
+360	Decimális
+360	Definiált függvények
+360	Definiált változók
+360,870	Digihang
+360	Digitális tároló
+360	Dokumentum bezárása
+360,800	Dokumentum elmentve
+360	Dokumentum helyreállítva
+360	Dokumentum keresése név szerint
+360	Dokumentum megnyitása
+360,800	Dokumentum módosítás
+360	Dokumentum tulajdonságai
+360	Dokumentum tulajdonságainak megnyitása
+360	Dokumentum típusa
+360	Dokumentum áthelyezése új ablakba
+360	Dokumentumbeállítások fel_derítése
+360,800	Dokumentumkezelés
+360	Dokumentumok
+360	Dokumentumok keresése
+360	Dokumentumtípus megváltoztatása
+360	Dvornik László\nKelemen Gábor\nMeskó Balázs\nTímár András\nÚr Balázs
+360,800	Dvornik László\nKelemen Gábor\nMeskó Balázs\nTímár András\nÚr Balázs\nVányi Róbert
+360,960	Dvornik László <dvornik at gnome dot hu>\nKelemen Gábor <kelemeng at gnome dot hu>\nLukács Bence <lukacs.bence1 at gmail dot com>\nMeskó Balázs <mesko dot balazs at fsf dot hu>\nTímár András <timar at gnome dot hu>\nÚr Balázs <ur dot balazs at fsf dot hu>
+360,980	Dátum és _idő
+360,980	Dátum és idő
+360,1050	Délután
+360,800	Egy _oldal
+360,960	Egy archívum tartalmának megtekintése fájlok listájaként
+360,960	Egy archívum tartalmának megtekintése mappaszerkezetként
+360,870	Egy egyszerű és elegáns óraalkalmazás. Világórát, riasztásokat, stopperórát és időzítőket tartalmaz.
+360,720	Egy egyszerű, felhasználóbarát terminálemulátor a GNOME asztalhoz.
+360,890	Egy fájlnak nem lehet „.” vagy „..” neve
+360,1050	Egy kicsi alkalmazás, amely lehető teszi a jelenlegi időjárási körülmények figyelését a településén vagy bárhol a világon.
+360	Egy kölcsön rendszeres törlesztőrészletét számítja ki, ahol a törlesztések az egyes fizetési időszakok végén történnek.
+360,890	Egy mappának nem lehet „.” vagy „..” neve
+360,800	Egy oldal szkennelése
+360,720	Egy parancs még mindig fut, a lap bezárása ki fogja lőni azt, és ez váratlan eredményekhez vezethet
+360,720	Egy parancs még mindig fut, az ablak bezárása ki fogja lőni azt, és ez váratlan eredményekhez vezethet
+360,870	Egy perc
+360	Egy piszkozat automatikus mentése előtti késleltetés másodpercben.
+360	Egy tabulátor által képviselt szóközök száma.
+360,870	Egy óra
+360	Egy órával ezelőtt
+360	Egyenlet
+360,800	Egyenlete_s frissítés engedélyezése
+360,800	Egyenletes frissítés engedélyezése/tiltása
+360	Egyenlő kifizetések sorozata alapján, az időszakra vonatkozó kamatláb mellett kiszámítja egy befektetés jövőértékét a periódus fizetési időszakai folyamán.
+360,980	Egyensúly
+360	Egyetemes gázállandó
+360	Egyszerű szöveg
+360	Egyéb dokumentumtípusok
+360	Egyéni _betűkészlet
+360	Egyéni betűkészlet
+360	Egész rész
+360	Elektromágnesség
+360	Elektrontömeg
+360	Elektronvolt
+360,960	Elem _helyének megnyitása
+360	Elemi töltés
+360,980	Elhalás
+360,800	Ellenőrizze, hogy a szkenner csatlakoztatva van, és be van-e kapcsolva
+360,800	Elmenti a jelenleg megjelenített lapot
+360,1024	Elnézést, ez nem sikerült. Próbálja újra.
+360	Eltolás balra [<<]
+360	Eltolás jobbra [>>]
+360	Eltávolítás
+360	Elveti a(z) „%s” dokumentum változtatásait?
+360,800	Elérhető
+360,780	Elérhető csatornák
+360	Előjel megváltoztatása
+360	Előjel nélküli eltolás jobbra [>>>]
+360,780	Előnyben részesített formátum
+360,890,960	Előre
+360	Előzmények törlése
+360	Előző egyenlet
+360	Előző hónap
+360,720	Előző lap
+360	Előző parancs ismétlése
+360	Előző parancs visszavonása
+360,720	Előző találat
+360	Emodzsi beszúrása a dokumentumba
+360	Energia
+360,980	Energia;Energiagazdálkodás;Alvás;Felfüggesztés;Hibernálás;Akkumulátor;Telep;Elsötétítés;Elhalványítás;Monitor;DPMS;Üresjárat;Energia;
+360,980	Energiagazdálkodás
+360,980	Energiagazdálkodási mód
+360	Engedélyezett kiegészítések
+360,800	Engedélyezze a kamera használatát a beállításokban
+360	Eredmény formátuma
+360	Erg
+360,800	Erőforrások
+360	Erőltetett kilépés
+360,1050	Este
+360,800	Eszköz
+360,800	Eszközlista frissítése
+360,980	Eszközök
+360	Euler-szám
+360	Exabit
+360	Exabájt
+360	Exbibit
+360	Exbibájt
+360,780,800	Exportálás
+360,890	Ez %d új ablakot fog megnyitni.
+360,890	Ez %d új lapot fog megnyitni.
+360,890	Ez %d új lapot és ablakot fog megnyitni.
+360,890	Ez a fajta hely nem kezelhető.
+360,960	Ez az archívumtípus nem módosítható
+360	Ezredmásodperc
+360	Ezt a műveletet nem lehet visszavonni
+360,800	FL
+360,780	FLAC
+360	FV
+360	Fahrenheit
+360	Faktorizálás
+360	Faktorizálás [Ctrl+F]
+360	Faktoriális [!]
+360	Fathom
+360,960	Fel
+360	Felfelé kerekítés
+360	Felfelé kerekítés (⌈⌉)
+360	Felfelé kerekítés [Ctrl+[]]
+360	Felfüggesztés
+360,800	Felhasználó
+360,980	Felhasználók
+360,1024	Felhasználónév
+360	Felső index mínusz jel beírása
+360	Felső index mód [Ctrl]
+360	Felső index számainak beírása
+360	Felső sáv
+360,780	Felvétel
+360,780	Felvétel %d
+360,800	Felvétel ekkorról: {date}
+360,780	Felvétel exportálása
+360,780	Felvétel folytatása
+360,800	Felvétel indítása
+360,780,800	Felvétel leállítása
+360,780	Felvétel szüneteltetése
+360,780	Felvétel törlése
+360,780	Felvételek hozzáadása
+360,800	Felvételi mód
+360,980	Felügyeletlen
+360,800	Figyelő;Rendszer;Folyamat;CPU;Processzor;Memória;Hálózat;Előzmények;Használat;Teljesítmény;Feladat;Kezelő;Tevékenység;
+360	Finomszerkezeti állandó
+360	Fizetési időszak
+360,800	Fogadva összesen
+360,800	Fogadás
+360	Fok
+360	Fok (°)
+360	Fok, perc, másodperc
+360	Fokok (F°P′M″)
+360	Fokok (decimális)
+360,800	Folyamat _befejezése
+360,800	Folyamat függőségeinek megjelenítése fanézetben
+360,800	Folyamatazonosító
+360,800	Folyamatban lévő szkennelés leállítása
+360,720	Folyamatlista
+360,800	Folyamatnézet oszlopsorrend
+360,800	Folyamatnézet rendezése ezen oszlop szerint
+360,800	Folyamatnézet rendezési iránya
+360,800	Folyamatok
+360,800	Folyamatok kilövésénél figyelmeztető párbeszédablak megjelenítése
+360,800	Folyamatok és felhasználók keresése
+360,800	Folyamatos szkennelés síkágyas szkennerről
+360,800	Folytatási (folytatás) szignál küldése
+360	Font
+360	Font per négyzethüvelyk
+360	Font per négyzethüvelyk,font per négyzethüvelyk,psi
+360,800	Fordított
+360,890	Fordított rendezési sorrend az új ablakokban
+360,800	Forgatás balra (az óra járásával ellentétesen)
+360,800	Forgatás jobbra (az óra járásával egyezően)
+360,800,960,1050	Frissítés
+360,800	Fut
+360,960	Fájl
+360,960	Fájl vagy mappa átnevezése egy archívumban
+360,890	Fájl átnevezése
+360	Fájl: %s
+360	Fájlbeállítások felderítése
+360,960	Fájllista lekérése
+360,800	Fájlnév
+360,890	Fájlok
+360,960	Fájlok archívumhoz adásakor használt tömörítési szint. Lehetséges értékek: very-fast (nagyon gyors), fast (gyors), normal, maximum.
+360,890	Fájlok elérése és rendszerezése
+360,960	Fájlok hozzáadása
+360,960	Fájlok hozzáadása a megadott archívumhoz és kilépés a programból
+360,960	Fájlok hozzáadása az archívum nevének bekérésével, majd kilépés a programból
+360,960	Fájlok hozzáadása az archívumhoz
+360,960	Fájlok hozzáadása ehhez: „%s”
+360,960	Fájlok kibontása
+360,960	Fájlok kibontása az archívumból
+360,960	Fájlok kibontása innen: „%s”
+360,800	Fájlok mentése ebbe a könyvtárba
+360,960	Fájlok rendezési módja
+360,960	Fájlok rendezésének szempontja. Lehetséges értékek: name (név), size (méret), type (típus), time (idő), path (útvonal).
+360,960	Fájlok száma
+360,960	Fájlok törlése innen: „%s”
+360,960	Fájlok vagy mappák törlése egy archívumból
+360,960	Fájlok átnevezése itt: „%s”
+360,800	Fájlrendszerek
+360	Fényerő
+360,980	Fénykép _hozzáadása…
+360,800	Fénykép ekkorról: {date}
+360,980	Fénykép kiválasztása
+360	Fénysebesség
+360	Fényév
+360,960	Fókuszálás a helyre
+360	Földi gyorsulás
+360	Függvény hozzáadása
+360	Függvény neve
+360,800	Függőségek
+360,720,800,870,890,960,980,1050	Főmenü
+360,800	Galéria
+360	Gibibit
+360	Gibibájt
+360	Gigabit
+360	Gigabájt
+360	Gigahertz
+360,870	Gitár
+360	Gpm
+360	Gradián
+360,800	Grafikon rajzolása s_ima diagramként
+360	Gramm
+360	Gravitáció
+360	Gravitációs állandó
+360	Gyakori logaritmus
+360	Gyakoriság
+360,870	Gyors indítás
+360,980	Gyorsbillentyű;Munkaterület;Ablak;Átméretezés;Nagyítás;Kontraszt;Bemenet;Forrás;Zárolás;Kötet;Hívóbetű;Írás;Karakter;
+360,720,780,800,870,890,960,980,1050	Gyorsbillentyűk
+360,800	Gyorsbillentyűk megjelenítése
+360,980	Gyorsbillentyűk megváltoztatása és gépelési beállítások megadása, billentyűzetkiosztások és bemeneti források
+360,720	Győződjön meg arról, hogy pontosan tudja-e, mit csinál a parancs:\n%s
+360	Gépeljen a kereséshez
+360,870	H
+360	Ha engedélyezve van, akkor a Szövegszerkesztő megpróbálja felderíteni a modelines, az editorconfig vagy a nyelvenkénti alapértelmezések fájlbeállításait.
+360	Ha engedélyezve van, akkor a szerkesztő oldalán megjelenik a fájl áttekintő térképe.
+360	Ha engedélyezve van, akkor az aktuális sor kiemelésre kerül.
+360,800	Ha ez be van állítva, akkor a rendszerfigyelő Solaris módban működik, ahol a feladat processzorhasználata el van osztva a processzorok teljes számával. Ellenkező esetben Irix módban működik.
+360,890	Ha ez igazra van állítva, akkor az új ablakokban a fájlok fordított sorrendben lesznek rendezve. Ha például név szerint rendezi őket, akkor a fájlok „a-tól” „z-ig” helyett „z-től” „a-ig”; ha méret szerint, akkor növekvő helyett csökkenő sorrendben lesznek rendezve.
+360,800	Ha igazra van állítva, akkor a Rendszerfigyelő a processzor-, memória-, hálózati és lemezdiagramokat simított diagramként jeleníti meg vonaldiagram helyett.
+360,800	Ha igazra van állítva, akkor a Rendszerfigyelő a processzordiagramot területdiagramként jeleníti meg vonaldiagram helyett.
+360,800	Ha nem menti, akkor a változtatások véglegesen elvesznek.
+360,980	Hang
+360,800	Hang _felvétele
+360	Hangbemenet
+360,780	Hangcsatorna
+360,980	Hangerő
+360,980	Hangerő, bemenetek, kimenetek és riasztáshangok megváltoztatása
+360,980	Hangerőszintek
+360,780	Hangfelvétel a mikrofonból és lejátszás
+360,800	Hangfelvétel engedélyezése
+360	Hangkimenet
+360,780	Hangrögzítő
+360,980	Hangszóró kiválasztása
+360,980	Hangszórók tesztelése
+360,980	Hardverrészletek és szoftververziók
+360,870	Harminc perc
+360,800	Használat
+360	Használja-e a rendszer alapértelmezett rögzített szélességű betűkészletét.
+360,960	Használjon más nevet.
+360,800	Használt
+360	Hektopascal
+360	Hektopascal,hektopascal,hPa
+360	Hektár
+360,960,980	Hely
+360,890	Hely megadása
+360,1050	Helyek
+360,890	Helyi menü megnyitása
+360,890	Helysáv a gyökér helyével
+360,890	Helysáv a saját mappával
+360	Hertz
+360	Hexadecimális
+360,890	Hiba a fájlok áthelyezésekor a Kukába.
+360,890	Hiba a könyvtár létrehozásakor a következőben: %s.
+360,890	Hiba a következő könyvtár létrehozásakor: „%s”.
+360,890	Hiba másoláskor.
+360,890	Hiba törléskor.
+360,890	Hiba történt a fájl %s mappába helyezésekor.
+360,890	Hiba történt a fájl %s mappába másolásakor.
+360,960	Hiba történt a fájlok archívumból való kitörlése közben.
+360,960	Hiba történt a fájlok kibontása közben.
+360,960	Hiba történt az archívum tesztelése közben.
+360,960	Hiba történt.
+360,890	Hiba áthelyezéskor.
+360	Hiba: a periódusok számának pozitívnak kell lennie
+360	Hibás kifejezés
+360	Higanyhüvelyk
+360	Higanyhüvelyk,higanyhüvelyk,inHg
+360	Higanymilliméter
+360	Higanymilliméter,higanymilliméter,mmHg
+360	Hitelesítés
+360	Hitelesítés szükséges
+360,1024	Hitelesítési hiba
+360,800	Hivatkozás megnyitása
+360,720	Hiányzó argumentum a --command parancshoz
+360,800	Hiányzó kamerajogosultság
+360	Hiányzó másodpercszimbólum (″)
+360	Hiányzó percszimbólum (′)
+360	Hiányzó számjegyek a mínuszjel után
+360	Hiányzó számjegyek a tizedespont után
+360,870	Holnap
+360	Hossz
+360,960	Hozzáadás
+360,800,980	Hálózat
+360,980	Hálózat;IP;LAN;Proxy;WAN;Széles sáv;Szélessáv;Modem;Bluetooth;vpn;DNS;
+360,980	Hálózat;Vezeték nélküli;Wi-Fi;Wifi;IP;LAN;Széles sáv;Szélessáv;DNS;Hotspot;Hozzáférési pont;
+360,800	Hálózati forgalom megjelenítése bitekben
+360,800	Hálózati ö_sszforgalom megjelenítése bitekben
+360,800	Hálózati összforgalom megjelenítése bitekben
+360,870	Három perc
+360,980	Háttér
+360,980	Háttér eltávolítva
+360,980	Háttér eltávolítása
+360,980	Háttér;Háttérkép;Képernyő;Asztal;Stílus;Világos;Sötét;Megjelenés;
+360	Hét
+360,870	Hétfőnként
+360,870	Hétköznaponként
+360,870	Hétvégente
+360	Hónap
+360	Hüvelyk
+360	Hőmérséklet
+360,800	IPv4 hálózati kapcsolat
+360,800	IPv6 hálózati kapcsolat
+360,870	Idő
+360,960	Idő megjelenítése
+360,980	Idő_formátum
+360,980	Idő_zóna
+360,1050	Időjárás
+360,1050	Időjárás;Előrejelzés;
+360,1050	Időjárási viszonyok és előrejelzés megjelenítése
+360	Időszak
+360	Időszakok száma
+360	Időszakra vonatkozó kamatláb
+360	Időtartam
+360,870	Időzítő
+360,870	Időzítő beállítása
+360,870	Időzítők beállítása az étel megfelelő főzéséhez
+360,980	Időzóna és óra beállításai
+360	Illesztés csak teljes _szóra
+360,870	Indí_tás
+360,800	Indítva
+360,870	Indítás
+360,980	Információk megtekintése a rendszerről
+360,800	Információs mezők
+360,800	Inode
+360	Invertálás [Ctrl+I]
+360	Inverz (⁻¹)
+360	Inverz koszinusz
+360	Inverz koszinusz hiperbolikusz
+360	Inverz módosító [Shift]
+360	Inverz szinusz
+360	Inverz szinusz hiperbolikusz
+360	Inverz tangens
+360	Inverz tangens hiperbolikusz
+360,870	Iskolai csengő
+360,980	Ismeretlen
+360	Ismeretlen konverzió
+360	Ismeretlen mértékegység: „%s”
+360	Ismeretlen változó: „%s”
+360,980	Ismeretlen állapot
+360,870	Ismétlés
+360,870	Ismétlések
+360,800	JPEG (tömörített)
+360,890	Jaj! Valami elromlott.
+360,870	Jelenlegi időzóna
+360	Jelenlegi sor _kiemelése
+360	Jelenlegi sor kijelölése
+360	Jelenlegi vagy kijelölt sorok mozgatása fel
+360	Jelenlegi vagy kijelölt sorok mozgatása le
+360,870	Jelenlegi órapanel.
+360	Jelenérték
+360,1024	Jelszó
+360,800	Jelzők
+360	Jobb oldali margó megjelenítése
+360	Jobb oldali margó pozíciója
+360	Joule
+360	Joule,J,joule
+360,800	Játsszon-e le zárhangot a képek készítésekor
+360,870	Játékok
+360	Jövőérték
+360,870	K
+360	KJ,Kilojoule,kilojoule
+360	Kalória
+360	Kamat
+360,800	Kamera
+360,800	Kamera kiválasztása
+360,800	Kamera váltása
+360,800	Kameraeszköz csatlakoztatása
+360,980	Kapcsolja be és ki a Bluetooth-t, majd csatlakoztassa eszközeit
+360,980	Kapcsolódva
+360,980	Kapcsolódás
+360,980	Kapcsolódás meghiúsult
+360	Karakter
+360	Karakterek szóközök nélkül
+360	Karakterkód beszúrása
+360,980	Karakterlánc keresése
+360,870	Keddenként
+360,870	Kelemen Gábor <kelemeng at gnome dot hu>\nMeskó Balázs <mesko dot balazs at fsf dot hu>\nÚr Balázs <ur dot balazs at fsf dot hu>
+360	Kell-e tördelni a szöveget.
+360	Kelvin
+360	Kerekítés
+360	Kerekítés [[]]
+360,870	Keresztelő harang
+360,720,800,890,960,980	Keresés
+360	Keresés a dokumentumon belül
+360,890	Keresés a jelenlegi mappában
+360,720	Keresés a terminálban
+360	Keresés bezárása
+360,980	Keresés megszakítása
+360,870	Keresés végrehajtása
+360	Keresés és csere
+360	Keresés és csere a dokumentumon belül
+360	Keresési beállítások
+360,890	Keresés…
+360	Kettes alapú logaritmus
+360	Kettes komplemens
+360,890	Kettő_zés mégis
+360,890	Kettő_zés visszavonása
+360	Kezdés a megadott egyenlettel
+360,980	Ki_meneti hangerő
+360	Kiadványtervezési pontok
+360	Kibibit
+360	Kibibájt
+360,960	Kibontás
+360	Kicsinyítés
+360,960	Kij_elölt fájlok
+360	Kijelentkezés…
+360	Kijelző törlése
+360	Kijelölt szöveg kivágása a vágólapra
+360	Kijelölt szöveg másolása a vágólapra
+360,890	Kijelölés
+360,960	Kijelölés megszüntetése
+360	Kijelölések
+360,1024	Kikapcsolás
+360,1024	Kikapcsolás menü
+360	Kikapcsolás…
+360	Kilobit
+360	Kilobájt
+360	Kilogramm
+360	Kilohertz
+360	Kilojoule
+360	Kilokalória
+360	Kilométer
+360	Kilométer per óra
+360	Kilopascal
+360	Kilopascal,kilopascal,kPa
+360	Kilowattóra
+360,720,780,800,870,890,960,980,1050	Kilépés
+360	Kilépés az alkalmazásból
+360,800	Kilövési (kényszerített leállítás) szignál küldése
+360,980	Kimenet
+360,980	Kimeneti eszköz
+360	Kis- és nagybetűk _megkülönböztetése
+360	Kiszámítja egy befektetés jelenértékének adott jövőértékre növeléséhez szükséges kamatszámítási időszakok számát, rögzített kamatszámítási időszakonkénti kamatláb mellett.
+360	Kiszámítja egy befektetés jövőértékre növeléséhez a kamatszámítási időszakok alatt szükséges időszakra vonatkozó kamatlábat.
+360	Kiszámítja egy eszköz lineáris értékcsökkenését egy periódusra. A lineáris értékcsökkenési leírás egyenlően osztja el az értékcsökkenési költséget az eszköz hasznos élettartama alatt. A hasznos élettartam azon periódusok, általában évek száma, amelyek alatt az eszköz elavul.
+360	Kiszámítja egy eszköz értékcsökkenési leírását egy megadott időszakra a kétszeresen csökkenő egyenleg módszer használatával.
+360	Kiszámítja egy eszköz értékcsökkenési leírását egy megadott időszakra az évek száma módszer használatával. Ez az értékcsökkenési mód gyorsítja az értékcsökkenés sebességét, így a korábbi időszakok során több értékcsökkenési kiadás lép fel, mint a későbbiekben. A hasznos élettartam az időszakok, jellemzően évek száma, amelyek során az eszköz értékcsökkenése bekövetkezik.
+360	Kiszámítja egy szokásos annuitás periódusa alatt egy jövőérték összegyűjtéséhez szükséges fizetési időszakok számát, az időszakra vonatkozó kamatláb mellett.
+360	Kiszámítja egy termék viszonteladói árát a termék költsége és a kívánt bruttó haszon alapján.
+360,980	Kisülés
+360,960	Kiterjesztés
+360	Kitevő [^ vagy **]
+360	Kivonás [-]
+360,890	Kivágás
+360,800	Kiválasztott oldal törlése
+360,800	Kiválasztott oldal vágása
+360,980	Ki\u{ad}jel\u{ad}zők
+360	Klasszikus Mac OS (CR)
+360	Kombináció
+360,800	Kommunikációs hiba a szkennerrel
+360	Komplex
+360	Komplex argumentum
+360	Komplex konjugált
+360	Komplex számok faktoriálisa nem támogatott
+360,800	Kompozíciós segédvonalak megjelenítése
+360,800	Kompozíciós segédvonalak megjelenítése vagy elrejtése
+360,720	Konzol
+360	Korábban bezárt lap helyreállítása
+360	Koszinusz
+360	Koszinusz hiperbolikusz
+360,890	Kuka
+360,890	Kuka megnyitása
+360,890	Kuka ü_rítése
+360,890	Kuka ürítése
+360	Kulcskötések
+360,720	KÖNYVTÁRNÉV
+360,980	Kábel kihúzva
+360,980	Kártya;Mikrofon;Hangerő;Elhalás;Egyensúly;Bluetooth;Fejhallgató;Audio;Hang;Kimenet;Bemenet;
+360,800	Kép fel_bontása
+360,800	Kép készítése
+360,800	Kép készítése vagy felvétel indítása
+360,800	Képek szkennelésnél használandó DPI felbontás.
+360,800	Képek szkennelésének felbontása
+360,800	Képek vagy videók készüljenek-e
+360,800	Képek és videók rögzítése
+360,800	Képformátum
+360,800	Képkészítési mód
+360	Képzetes egység
+360	Képzetes rész
+360,800	Készítsen digitális másolatot a fényképeiről és dokumentumairól
+360,800	Készítsen képeket és videókat a számítógépén, táblagépén vagy telefonján.
+360,870	Két perc
+360,800	Kód felismerve
+360	Kódolás megváltoztatása
+360	Kódolás-átalakítási hiba történt, ezért egy tartalék karakter lett használva.
+360	Kódolások keresése
+360	Kódrészletek engedélyezése
+360	Köbméter
+360	Költség
+360,800	Könyvtár
+360	Körülbelül %u évvel ezelőtt
+360	Körülbelül egy évvel ezelőtt
+360	Kötélhossz
+360	Következő egyenlet
+360	Következő hónap
+360,720	Következő lap
+360,720	Következő találat
+360,960	Közös
+360,800	Küldve összesen
+360,800	Küldés
+360,870	Különbség
+360	Kő
+360,720,780,800,870,890,960,980,1050	Lap bezárása
+360,890	Lap megnyitása
+360,720,890	Lap mozgatása balra
+360,720,890	Lap mozgatása jobbra
+360,720	Lapok
+360,800	Lapok szkennelendő oldala
+360,800	Le_gal
+360,960	Lecseréli a(z) „%s” fájlt?
+360	Lefelé kerekítés
+360	Lefelé kerekítés (⌊⌋)
+360	Lefelé kerekítés [Alt+[]]
+360,890	Legelőbb _módosítva
+360	Legkisebb közös többszörös
+360,800	Legkisebb méret
+360	Legkisebb érték
+360	Legnagyobb közös osztó
+360	Legnagyobb érték
+360,890	Legutóbb _módosítva
+360	Legutóbb használt dokumentumok
+360,890	Legutóbbi
+360,890	Legutóbbi fájlok
+360	Legyen-e megjelenítve egy margóvonal a szerkesztő jobb oldalán.
+360,980	Lehetséges panelnevek felsorolása és kilépés
+360,960	Lehetséges értékek: „all-files”: az archívum összes fájljának megjelenítése egyetlen listában, „as-folder”: navigáció az archívumban mappaként.
+360,870	Lejárt az idő!
+360,780	Lejátszás
+360,780	Lejátszás / szüneteltetés / folytatás
+360,800	Lemez
+360,800	Lemeznézet rendezése ezen oszlop szerint
+360,800	Lemeznézet rendezési iránya
+360,800	Lemezolvasás
+360,800	Lemezírás
+360,980	Letiltva
+360,800	Leállít kényszerítetten %d kiválasztott folyamatot?
+360,800	Leállít átmenetileg %d kiválasztott folyamatot?
+360,800	Leállítja kényszerítetten a kiválasztott folyamatot?
+360,800	Leállítja kényszerítetten a(z) %s folyamatot?
+360,800	Leállítja átmenetileg a kiválasztott folyamatot?
+360,800	Leállítja átmenetileg a(z) %s folyamatot?
+360,800	Leállítva
+360,800,870	Leállítás
+360,800	Leállítási (szüneteltetés) szignál küldése
+360	Lineáris értékcsökkenési leírás
+360,960	Lista mód
+360,890	Listanézet
+360	Liter
+360	Logaritmus
+360	Láb
+360	Láb per másodperc
+360	Láb-font
+360	Légnyomás
+360,960	MAPPA
+360	MJ,Megajoule,megajoule
+360,780	MP3
+360	M_entés
+360,800	Ma %H:%M
+360,870	Madár
+360,800	Magas
+360,980	Magas teljesítmény és fogyasztás
+360,960	Mappa
+360,960	Mappa _létrehozása
+360,890	Mappa létreh_ozása mégis
+360,890	Mappa létreh_ozásának visszavonása
+360,890	Mappa létrehozása
+360,890	Mappa átnevezése
+360,960	Mappák
+360,890	Mappák meglátogatásakor ez a megjelenítő lesz használva. Lehetséges értékek a „list-view” (listanézet) és az „icon-view” (ikonnézet).
+360	Maradékos osztás
+360	Matematika
+360,890	Maximális képméret előnézet esetén
+360	Me_ntés másként
+360	Mebibit
+360	Mebibájt
+360	Medián
+360,960	Meg kell adnia egy archívumnevet.
+360	Megabit
+360	Megabájt
+360,800	Megadja, hogy alapértelmezésben mely folyamatok látszódjanak.
+360	Megahertz
+360	Megajoule
+360,960	Megjelenjen-e az oldalsáv?
+360	Megjelenjenek-e a sorszámok az egyes sorok mellett.
+360,800	Megjelenjenek-e az összes fájlrendszer információi (beleértve az „autofs”-hez és a „procfs”-hez hasonló típusokat is). Hasznos lehet az összes csatlakoztatott fájlrendszer kilistázásához.
+360,980	Megjelenés
+360,980	Megjelenítendő panel
+360,800	Megjelenítse-e a kompozíciós segédvonalakat a kamera használatakor
+360,720	Megjelenítés a _Fájlokban
+360,960	Megjelenítés ma_ppaként
+360,890	Megnyi_tás új lapon
+360,890,960	Megnyitás
+360	Megnyitás _rendszergazdaként
+360,960	Megnyitás e_zzel
+360	Megnyitás fájlkezelőben
+360,720	Megnyitás konzolban
+360,890	Megnyitás új _ablakban
+360,890	Megnyitás új ablakban
+360,890	Megnyitás új lapon
+360,800	Megszakíthatatlan
+360,890	Megszakítva
+360,800	Memória
+360,800	Memória megjelenítése IEC-ben
+360,800	Memória megjelenítése logaritmikus skálán
+360,800	Memória és cserehely
+360,800	Memória és cserehely megjelenítése IEC-ben
+360,800	Memóriatérképek
+360	Mentetlen dokumentumok vannak
+360,800	Menti a dokumentumot kilépés előtt?
+360,800	Menti a jelenlegi dokumentumot?
+360	Menti a változtatásokat?
+360	Menti a(z) „%s” dokumentum változtatásait?
+360,780,960	Mentés
+360,960	Mentés _másként
+360,960	Mentés más néven
+360,800	Mentés másként
+360,780,800,870	Menü megnyitása
+360,800	Meskó Balázs <mesko dot balazs at fsf dot hu>\n\nLaunchpad Contributions:\n  Gabor Kelemen https://launchpad.net/~kelemeng\n  Muszela Balázs https://launchpad.net/~bazsi86-deactivatedaccount\n  Mátyás Demeter https://launchpad.net/~mathias-demeter\n  Papp Bence https://launchpad.net/~sclegnrbs\n  Pittmann Tamás https://launchpad.net/~zaivaldi\n  Péter Trombitás https://launchpad.net/~trombipeti\n  Richard Somlói https://launchpad.net/~ricsipontaz\n  Szávics Dániel https://launchpad.net/~szavics-dani-deactivatedaccount\n  Zoltán Krasznecz https://launchpad.net/~krasznecz-zoltan\n  csola48 https://launchpad.net/~mail-csordaslaszlo\n  Úr Balázs https://launchpad.net/~urbalazs
+360,1050	Meskó Balázs <mesko dot balazs at fsf dot hu>\nÚr Balázs <ur.balazs at fsf dot hu>
+360	Meskó Balázs <mesko dot balazs at fsf dot hu>, 2022, 2024.\nÚr Balázs <ur dot balazs at fsf dot hu>, 2022, 2024, 2025.
+360,800	Meskó Balázs <mesko dot balazs at fsf dot hu>, 2023.\nÚr Balázs <ur dot balazs at fsf dot hu>, 2023, 2024, 2025.
+360	Metrikus bögre
+360	Mikrofon
+360	Mikrogramm
+360	Mikroliter
+360	Mikromásodperc
+360	Mikrométer
+360	Milligramm
+360	Milliliter
+360	Milliméter
+360,960	Min_den fájl megjelenítése
+360,800	Min_den fájlrendszer megjelenítése
+360,960	Minden archívum
+360,960	Minden fájl
+360,800	Minden oldal az _adagolóból
+360,800	Minden oldal szkennelése az adagolóból
+360	Minta szórása
+360	Minta varianciája
+360,800	Minőség
+360	Modelines, editorconfig vagy észszerű alapértelmezések használatával való beállítások alkalmazása
+360	Moduláris hatványozás
+360,780	Mono
+360,1050	Most
+360,890	Mozgatás új _ablakba
+360	Mozgások
+360	Munkamenet _helyreállítása
+360	Munkamenet helyreállítása
+360,870	Máglya
+360,890	Már létezik ilyen nevű fájl
+360,890	Már létezik ilyen nevű mappa
+360,960	Már létezik ilyen nevű másik fájl „%s” alatt.
+360,960	Már létezik „%s” nevű fájl.\n\n%s
+360,800,960	Már létezik „%s” nevű fájl. Le akarja cserélni?
+360,960	Már létezik „%s” nevű mappa.\n\n%s
+360,870	Már van riasztása erre az időre
+360,890	Más_olás mégis
+360,890	Más_olás visszavonása
+360	Másodperc
+360,870	Másodpercek
+360,890	Másolat
+360,720,890	Másolás
+360,800	Másolás a vágólapra
+360	Másolás és beillesztés
+360,890	Mé_gis
+360,960	Mé_gse
+360,890	Mégis
+360,800,890,980,1024	Mégse
+360,980	Mélysugárzó
+360,890,960	Méret
+360,960	Méret megjelenítése
+360,720	Méret visszaállítása
+360	Mérföld
+360	Mérföld per óra
+360	Mértékegységek cseréje
+360	Méter
+360	Méter per másodperc
+360,890,960	Módosítva
+360,800	Módosítások el_vetése
+360,780	Múlt héten
+360,780	Múlt hónapban
+360,780	Múlt évben
+360,890	Műveletek
+360	N-edik gyök
+360,1024	Nagy kontraszt
+360,1024	Nagy szöveg
+360,800	Nagyon alacsony
+360,800	Nagyon magas
+360	Nagyítás
+360	Nagyítás visszaállítása
+360	Nanomásodperc
+360	Nanométer
+360	Nap
+360,1050	Napi előrejelzés
+360,870	Napkelte
+360,870	Napnyugta
+360,870	Naponta
+360,890	Navigáció
+360	Ne zavarjanak
+360	Ne állítsa helyre a munkamenetet indításkor
+360,960	Ne írja felül az újabb fájlokat
+360,870	Negyvenöt perc
+360,960	Nem adhatja hozzá az archívumot saját magához.
+360	Nem használhat beépített függvény- vagy operátorneveket
+360	Nem használhat beépített változó- vagy konstansneveket
+360	Nem használhat meghatározott függvény- vagy operátorneveket
+360	Nem használhat meghatározott változó- vagy konstansneveket
+360,890	Nem határozható meg a(z) „%s” eredeti helye\u{20}
+360,890	Nem kezelt hibaüzenet: %s
+360,720	Nem lehet egyszerre használni a --command kapcsolót és a pozicionálási paramétereket
+360,890	Nem lehet fájlokat beilleszteni a csillagozottba
+360,890	Nem lehet fájlokat beilleszteni a kukába
+360,890	Nem lehet fájlokat beilleszteni a legutóbbiba
+360,800	Nem lehet kilőni a folyamatot
+360,890	Nem mozgatható egy mappa önmagába.
+360,890	Nem másolható egy mappa önmagába.
+360,890	Nem rendelkezik a(z) „%s” átnevezéséhez szükséges jogosultságokkal.
+360,960	Nem sikerült a fájlok hozzáadása az archívumhoz
+360,800	Nem sikerült a szkennelés
+360,890	Nem sikerült a(z) „%s” átnevezése, mert egy folyamat használja azt. Ha meg van nyitva egy másik alkalmazásban, akkor zárja be az alkalmazást az átnevezés előtt.
+360,720	Nem sikerült beilleszteni a szöveget
+360,800	Nem sikerült csatlakozni a szkennerhez
+360,800	Nem sikerült elindítani a szkennelést
+360,800	Nem sikerült elkészíteni a képet
+360	Nem sikerült elmenteni a dokumentumot
+360,800	Nem sikerült elmenteni a fájlt
+360,800	Nem sikerült felvenni a videót
+360,800	Nem sikerült lejátszani a kamera adatfolyamát
+360,960	Nem sikerült létrehozni a célmappát: %s.
+360,960	Nem sikerült létrehozni az archívumot
+360	Nem sikerült megnyitni a fájlt
+360,720	Nem sikerült megnyitni a hivatkozást
+360,720	Nem sikerült megnyitni a mappát
+360,980	Nem található Bluetooth
+360,800	Nem található kamera
+360,800	Nem találhatók szkennerek
+360,980	Nem tölt
+360,980	Nem érhető el
+360	Nibble
+360,800	Nice
+360,800	Nincs
+360,1024	Nincs a listán?
+360,890	Nincs alkalmazás telepítve a(z) „%s” fájlokhoz
+360,960	Nincs archívum megnyitva
+360,720	Nincs betűkészlet beállítva
+360,980	Nincs hang lejátszva
+360,960	Nincs joga archívum létrehozására ebben a mappában
+360,890	Nincs jogosultsága elérni a kért helyet.
+360,960	Nincs megfelelő jogosultsága.
+360,870,890	Nincs találat
+360	Nincs tárolható ép kifejezés
+360,890	Nincs „%s” ezen a helyen. Lehet, hogy áthelyezték vagy törölték?
+360,980	Nincsenek bemeneti eszközök
+360,890	Nincsenek csillagozott fájlok
+360,980	Nincsenek kimeneti eszközök
+360	Nincsenek legutóbbi dokumentumok
+360,890	Nincsenek legutóbbi fájlok
+360	Nincsenek találatok
+360,800	Normál
+360	Nulla hatványozása nincs meghatározva negatív kitevőre
+360,960	Nyisson meg egy archívumot vagy hozzon létre egy újat.
+360,800	Nyitott fájlok
+360	Négyzet (²)
+360	Négyzet [Ctrl+2]
+360	Négyzetcentiméter
+360	Négyzetgyök
+360	Négyzetgyök (√)
+360	Négyzetgyök [Ctrl+R]
+360	Négyzetkilométer
+360	Négyzetláb
+360	Négyzetmilliméter
+360	Négyzetmérföld
+360	Négyzetméter
+360	Négyzetösszeg
+360,720	Néhány parancs még mindig fut, a lap bezárása ki fogja lőni azokat, és ez váratlan eredményekhez vezethet
+360,720	Néhány parancs még mindig fut, az ablak bezárása ki fogja lőni azokat, és ez váratlan eredményekhez vezethet
+360,870	Néma
+360,980	Némítás
+360,800,870,890,960	Név
+360,960	Név oszlop szélessége
+360,980	Névjegy
+360,890,960	Nézet
+360,890	Nézet beállításai
+360,890	Nézet frissítése
+360,800	Nézetek
+360,800	Objektum
+360	Oktális
+360,800	Oldal mozgatása balra
+360,800	Oldal mozgatása jobbra
+360,800	Oldal törlése
+360,800	Oldalak _szkennelése
+360,800	Oldalak egyesítése
+360,800	Oldalak egyesítése (fordított)
+360,800	Oldalak át_rendezése
+360,800	Oldalak újrarendezése
+360	Oldalsáv
+360,890	Oldalsáv megjelenítése
+360,890	Oldalsáv megjelenítése vagy elrejtése
+360,800	Olvasva összesen
+360,800	Olvasás
+360,720	Olyan parancsot illeszt be, amely rendszergazdaként fut
+360,890	Operációs rendszer
+360,980	Operációs rendszer neve
+360,980	Operációs rendszer összeállítása
+360,780	Opus
+360	Oszlop
+360,800	Osztott memória
+360,800	Osztott piszkos
+360,800	Osztott tiszta
+360,870	Osztályterem
+360	Osztás (÷)
+360	Osztás [/]
+360,870	P
+360,720	PARANCS
+360,800	PDF (többoldalas dokumentum)
+360,800	PNG (veszteségmentes)
+360	PV
+360,870	Panel állapota
+360,980	Panelek
+360,800	Papír magassága tizedmilliméterben
+360,800	Papír magassága tizedmilliméterben (0 az automatikus papírfelismeréshez).
+360,800	Papír szélessége tizedmilliméterben
+360,800	Papír szélessége tizedmilliméterben (0 az automatikus papírfelismeréshez).
+360,800	Parancssor
+360	Parszek
+360	Pascal
+360	Pascal,pascal,Pa
+360,870	Pattogás
+360	Pebibit
+360	Pebibájt
+360	Perc
+360,870	Percek
+360	Permutáció
+360	Petabit
+360	Petabájt
+360	Pi
+360	Pi (π)
+360	Pi [Ctrl+P]
+360,870	Ping-ping
+360,800	Piszkos saját
+360	Piszkozat
+360	Piszkozat változtatásai helyreállítva
+360	Piszkozat: %s
+360	Planck-állandó
+360	Pmt
+360	Pontosság értéke
+360,800	Prioritás
+360,800	Processzor
+360,800	Processzor színei
+360,800	Processzor-, memória-, hálózati és lemezgrafikonok megjelenítése simított diagramként, Bézier-görbék használatával
+360,800	Processzorgrafikon megjelenítése színes területdiagramként
+360,800	Processzoridő
+360	Programozói
+360	Programozói mód
+360	Progresszív értékcsökkenési leírás
+360	Protontömeg
+360	Próbáljon egy másik keresést
+360,870	Próbáljon másik keresést
+360,800	Páratlan oldalak fejjel lefelé fordítása
+360,800	Páros oldalak fejjel lefelé fordítása
+360,870	Péntekenként
+360	Pénzügyi
+360	Pénzügyi év
+360,800	QR-kód beolvasó mód
+360	Rack egység
+360	Radián
+360	Rankine
+360,1050	Reggel
+360,890	Rejtett fájlok megjelenítése vagy rejtése
+360,870	Rejtély
+360,890	Rendezés
+360,960	Rendezés iránya. Lehetséges értékek: „ascending„ (növekvő), descending (csökkenő).
+360,960	Rendezés típusa
+360,980	Rendszer
+360	Rendszer betűkészletének használata
+360,800	Rendszer-erőforrások megjelenítése és kezelése
+360	Rendszeres pénzáramlás
+360,800	Rendszerfigyelő
+360	Rendszergazda
+360,800	Rezidens memória
+360,870	Riasztás
+360,870	Riasztás _eltávolítása
+360,870	Riasztás _hozzáadása
+360,870	Riasztás beállítva mostantól ennyire: %s
+360,870	Riasztás csengése
+360,870	Riasztás engedélyezése
+360,870	Riasztás hozzáadása
+360,870	Riasztás lekésve
+360,870	Riasztás szerkesztése
+360,870	Riasztási hang
+360,870	Riasztások beállítása az ébresztéshez
+360,890	Rácsnézet
+360,800	Részletek
+360	S_zámolás
+360,890,960	Saját mappa
+360	Sebesség
+360	Sln
+360	Sokaság szórása
+360	Sokaság varianciája
+360,800	Solaris mód a processzor százalékos arányhoz
+360	Sormagasság
+360	Sorok
+360,720	Sorok _visszagörgetése
+360	Sorok automatikus _tördelése (Alt+W)
+360	Sorok tördelése
+360	Sorszám
+360	Sorszámok megjelenítése
+360	Statisztikák
+360	Stefan–Boltzmann-állandó
+360,870	Stopper
+360,980	Stílus
+360	Syd
+360	Sz
+360,870	Sz_undi
+360,800	Szabad
+360	Szabványos atmoszféra
+360	Szabványos atmoszféra,szabványos atmoszféra,Atm,atm
+360	Szavak
+360,870	Sze
+360	Személyazonosság
+360,890	Személyes mappa megnyitása
+360,870	Szerdánként
+360	Szerkesztés
+360	Szignum
+360,870	Szikrázás
+360	Szinusz
+360	Szinusz hiperbolikusz
+360,800	Szkennelt dokumentum
+360,800	Szkennelés
+360,800	Szkennelési beállítások
+360,800	Szkennelésre kész
+360,800	Szkenner
+360,800	Szkennerek keresése…
+360,870	Szo
+360,980	Szoftverinformációk
+360,980	Szokásos teljesítmény és fogyasztás
+360,870	Szombatonként
+360,870	Szonár
+360	Szorzás (×)
+360	Szorzás [*]
+360,780	Sztereó
+360,870	Szundi
+360,870	Szundi eddig: %s
+360,870	Szundi időtartama
+360	Szám csökkentése a kurzornál
+360	Szám növelése a kurzornál
+360	Számformátum
+360	Számjegyek _csoportosítása
+360	Számjegyek csoportosítása
+360	Számok bevitele tudományos formátumban
+360	Számológép
+360	Számítás
+360	Számítás elvégzése
+360	Százalék [%]
+360	Szóhossz megváltoztatása
+360	Szóköz
+360	Szóközök megjelenítése
+360	Szög
+360	Szögmértékegység: %s
+360,800	Szöveg _felbontása
+360	Szöveg beillesztése a vágólapról
+360,720	Szöveg csökkentése
+360,720	Szöveg keresése
+360,720	Szöveg növelése
+360	Szöveg tördelése
+360	Szöveg tördelésének ki- és bekapcsolása
+360,800	Szövegek szkennelésnél használandó DPI felbontás.
+360,800	Szövegek szkennelésének felbontása
+360	Szövegfájlok megtekintése és szerkesztése
+360	Szövegfájlok szerkesztése
+360	Szövegszerkesztő
+360,780,870	Szünet
+360,800	Súgó
+360,720,780,800,870,890,960,980,1050	Súgó megjelenítése
+360	Tabulátor
+360	Tabulátor szélessége
+360	Tallózás egy dokumentum megnyitásához
+360	Tangens
+360	Tangens hiperbolikusz
+360,800	Tartalom
+360,890	Tartalomnézet
+360	Tau
+360	Tebibit
+360	Tebibájt
+360,780,870	Tegnap
+360,800	Tegnap %H:%M
+360,780	Tekerés 10 másodpercet előre
+360,780	Tekerés 10 másodpercet vissza
+360,780	Tekerés előre
+360,780	Tekerés vissza
+360,720	Teljes képernyő
+360,720	Teljes képernyő _elhagyása
+360	Teljes képernyő elhagyása
+360,870,1050	Teljes méretű ablak
+360,800	Teljes részletek
+360,980	Teljesen feltöltve
+360	Tengeri mérföld
+360	Terabit
+360	Terabájt
+360	Terahertz
+360,720	Terminál
+360,720	Terminálcsengő
+360,720	Terminálemulátor
+360	Termodinamika
+360	Természetes alapú logaritmus
+360	Természetes exponenciális
+360	Terület
+360,980	Tes_ztelés
+360,960	Teszteredmény
+360	Tevékenységek
+360,800	Tiszta saját
+360,870	Tizenöt perc
+360	Tonna
+360	További függvények
+360,800	További műveletek
+360	Trigonometria
+360	Troy uncia
+360,800,960	Tulajdonságok
+360,980	Tulajdonságok;Beállítások;
+360,780	Támogatott hangformátumok:
+360	Térfogat
+360,800,960	Típus
+360,960	Típus megjelenítése
+360,800	Több oldal szkennelése
+360,800	Több oldal szkennelésének időköze
+360,980	Töltés
+360	Tömeg
+360,960	Tömörítetlen méret
+360,960	Tömörített archívumfájlok megnyitása, módosítása és létrehozása
+360,960	Tömörített méret
+360,800	Tömörítés
+360,960	Tömörítési arány
+360,960	Tömörítési szint
+360	Törli a fájlelőzményeket?
+360,780,870,960	Törlés
+360	Törlés a kurzortól a bekezdés elejéig
+360	Törlés a kurzortól a bekezdés végéig
+360	Törlés a kurzortól a szó elejéig
+360	Törlés a kurzortól a szó végéig
+360	Törtrész
+360	Túlcsordulás. Próbálja nagyobb szóhosszal.
+360	Túlcsordulási hiba
+360	Tőke
+360	U
+360	US gallon
+360	US pint
+360	US quart
+360	UTF-16 kódolás
+360	UTF-8 kódolás
+360	Ugrás
+360,870	Ugrás a Riasztások szakaszhoz
+360,870	Ugrás a Stopper szakaszhoz
+360,870	Ugrás a Világ szakaszhoz
+360	Ugrás a dokumentum elejére
+360	Ugrás a dokumentum végére
+360	Ugrás a következő bekezdés végére
+360,890	Ugrás a következő lapra
+360,870	Ugrás a következő szakaszhoz
+360,890	Ugrás a saját mappába
+360,870	Ugrás az Időzítő szakaszhoz
+360	Ugrás az előző bekezdés elejére
+360,890	Ugrás az előző lapra
+360,870	Ugrás az előző szakaszhoz
+360,890	Ugrás előre
+360,890	Ugrás fel
+360	Ugrás sorra
+360,890	Ugrás vissza
+360	Uncia
+360	Unicode kódpont
+360	Unix/Linux (LF)
+360,800	Utoljára használt kamera azonosítója
+360,960	Utoljára módosítva
+360	Utolsó mentés könyvtára
+360,870	V
+360,800	VM-eltolás
+360,800	VM-kezdet
+360,800	VM-méret
+360,800	VM-vég
+360	Valós rész
+360,870	Varázslatos
+360,870	Vasárnaponként
+360,800	Vegyen-e fel hangot videofelvétel közben
+360	Vegyes
+360,720,780,800,870,1050	Verzióinformációk kiírása és kilépés
+360,980	Verziószám kiírása
+360,800,960	Verziószám megjelenítése
+360,980	Vezetékes
+360,800	Vezérlési csoport
+360,800	Videofelvétel
+360,800	Videófelvételi mód
+360,870	Vidám
+360,1050	Világ nézet
+360,870	Világóra hozzáadása
+360,870	Világórák
+360,800	Virtuális memória
+360,720,800	Viselkedés
+360,890,960	Vissza
+360,980	Vissza az előző panelhez
+360,980	Visszahangosítás
+360,800	Visszaszámlálás
+360,800	Visszaszámláló
+360	Visszatérés az előző munkamenethez a Szövegszerkesztő indításakor
+360,780,890	Visszavonás
+360	Visszavonás és ismétlés
+360,870	Visszaállítás
+360,780	Vorbis
+360,800	Vágott rész fo_rgatása
+360,800	Vágólapra másolva
+360	Vákuum impedanciája
+360	Vákuum permittivitása
+360	Vákuum áteresztőképessége
+360	Válassza ki az argumentumok számát
+360,800	Válasszon színt ehhez: „%s”
+360	Változtatások _elvetése
+360	Változtatások _elvetése és újratöltés
+360	Változók és állandók
+360	Változónév
+360,720	Váltás a 10. lapra
+360,800	Váltás a folyamatokra
+360,800	Váltás a fájlrendszerekre
+360,720	Váltás az 1–9. lapra
+360,800	Váltás az erőforrásokra
+360	Váltás binárisra
+360	Váltás decimálisra
+360	Váltás hexadecimálisra
+360	Váltás oktálisra
+360	Várakozás
+360,800	Várakozási csatorna
+360	Várhat egy kicsit a folytatódására, vagy kikényszerítheti az alkalmazás teljes kilépését
+360,1050	Város keresése
+360,1050	Város vagy ország keresése
+360,870	Városok keresése
+360,890	Véglegesen törli ezt: „%s”?
+360,890	Véglegesen töröl %'d kijelölt elemet?
+360,980	Wi-Fi
+360	Windows (CR+LF)
+360	Yard
+360	Yobibit
+360	Yobibájt
+360	Yottabit
+360	Yottabájt
+360	Zebibit
+360	Zebibájt
+360	Zettabit
+360	Zettabájt
+360,800	Zombi
+360,800	Zárhang lejátszása
+360	Záró nullák megjelenítése
+360	Zárójelpárok kiemelése
+360	Zárójelpárok és kapcsos zárójelpárok kiemelése.
+360	[FÁJLOK…]
+360,890	[URI…]
+360,960	[csak olvasható]
+360,980	_12 órás
+360,980	_24 órás
+360,890	_A-Z
+360,800	_Aktív folyamatok
+360,980	_Alapértelmezett
+360	_Automatikus
+360,980	_Automatikus dátum és idő
+360,800	_Befejezés
+360	_Behúzásonkénti szóközök
+360,720,890	_Beillesztés
+360,980	_Bemeneti eszköz
+360	_Beszúrás
+360,720,800,890,960	_Bezárás
+360,720,800,890,980	_Beállítások
+360,800,960	_Csere
+360	_Dokumentum típusa
+360,980	_Dátum és idő
+360,980	_Egyensúly
+360,890	_Egyéb lapok bezárása
+360,800	_Egyéni
+360,720	_Egyéni betűkészlet
+360,980	_Elhalkítás
+360	_Elvetés
+360	_Előzmények törlése
+360,980	_Energiatakarékos
+360,800	_Erőforrások
+360,780	_Exportálás
+360,980	_Felhasználók
+360,800	_Folyamatok
+360,800,870	_Folytatás
+360,800	_Frissítés
+360,800	_Frissítési időköz másodpercben
+360,960	_Fájlok megjelenítése
+360,960	_Fájlok:
+360,800	_Fájlrendszerek
+360,800	_Függőségek megjelenítése
+360,800	_Grafikon rajzolása az adatpontokból
+360,720,780,800,870,890,960,980	_Gyorsbillentyűk
+360,720	_Hang lejátszása
+360,890	_Helyreállítás a Kukából
+360,720	_Hivatkozás címének másolása
+360,720	_Hivatkozás megnyitása
+360,870	_Hozzáadás
+360,800	_Hálózati sebesség megjelenítése bitekben
+360,870	_Időzítő
+360	_Jobb oldali margó megjelenítése
+360	_Karakter
+360	_Keresés és csere
+360,960	_Kibontás
+360,980	_Kiegyensúlyozott
+360,960	_Kihagyás
+360,800	_Kilépés mentés nélkül
+360,980	_Kimeneti eszköz
+360,890	_Kivágás
+360,800	_Kompozíciós segédvonalak
+360,720	_Korlátlan visszagörgetés
+360,890	_Kuka ürítése
+360,890	_Kukába áthelyezés visszavonása
+360,800	_Kényszerített leállítás
+360,800	_Kép
+360,800	_Késleltetés másodpercben
+360,870	_Kész
+360	_Kódolás
+360	_Kódolás megváltoztatása
+360,960	_Könyvtárstruktúra megtartása
+360,870	_Kör
+360,800	_Letter
+360,800,870	_Leállítás
+360,720	_Látható hatások
+360,890,960	_Létrehozás
+360,890	_Mappa neve
+360	_Margó pozíciója
+360,890,960	_Megnyitás
+360,800	_Memóriatérképek
+360,800	_Mentés
+360,960	_Minden fájl
+360,720,890	_Másolás
+360,720,800,870,890	_Mégse
+360,980	_Mélysugárzó
+360,890	_Méret
+360	_Műszaki
+360,1050	_Naponta
+360,960	_Ne írja felül az újabb fájlokat
+360,800	_Nincs vágás
+360,800	_Nyitott fájlok
+360	_Nyomtatás
+360,980	_Név
+360,980	_Névjegy
+360,800	_Oldalméret
+360,800	_Processzorgrafikon rajzolása halmozott területdiagramként
+360,800	_Processzorhasználat osztása a processzorok számával
+360	_Reguláris kifejezések
+360,890	_Rejtett fájlok megjelenítése
+360,720	_Rendszer alapértelmezésének használata
+360,800	_Riasztás a folyamatok befejeztetése vagy kényszerített leállítása előtt
+360,870	_Riasztások
+360	_Rögzített
+360,800	_Saját folyamatok
+360,960	_Semmit se cseréljen
+360	_Soremelés
+360	_Sorszámok megjelenítése
+360,870	_Stopper
+360,800	_Szkennelés
+360,800	_Szöveg
+360,870	_Szünet
+360,800	_Szüneteltetés
+360,960	_Sértetlenség ellenőrzése
+360,980	_Sötét
+360,800,870,890,960,980	_Súgó
+360	_Tabulátoronkénti szóközök
+360,720	_Teljes képernyő
+360,980	_Teljesítmény
+360	_Tizedesek száma
+360	_Tudományos
+360,800,960	_Tulajdonságok
+360,890	_Típus
+360,800	_Több lap a síkágyról
+360,870,890,960	_Törlés
+360,870	_Világ
+360,870	_Világóra hozzáadása
+360,890,980	_Visszavonás
+360,890	_Végleges törlés
+360,890	_Z-A
+360,800	_Zárhang
+360	_Záró nullák
+360	acre
+360,780	audio;hang;felvétel;rögzítés;mikrofon;
+360	bit,bitek,b
+360	btu,BTU,brit hőegység
+360	byte,byte-ok,bájt,bájtok,B
+360	bögre
+360	centiméter,cm
+360	cm²
+360,800	csővezeték
+360	degC,°C,˚C,C,c,Celsius,celsius
+360	degF,°F,˚F,F,f,Fahrenheit,fahrenheit
+360	degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine
+360	elektronvolt,eV
+360	erg
+360,980	eszköz;rendszer;információk;gépnév;memória;processzor;verzió;alapértelmezett;alkalmazás;előnyben részesített;cd;dvd;usb;hang;video;lemez;eltávolítható;cserélhető;média;automatikus futtatás;autorun;winver;
+360,980	eszköz;rendszer;információk;részletek;gépnév;memória;processzor;verzió;szoftver;operációs;os;modell;nyelv;terület;ország;formátumok;számok;mértékegységek;óra;időzóna;dátum;hely;távoli;asztal;rdp;vnc;ssh;
+360	exabit,exabitek,Eb
+360	exabyte,exabyte-ok,exabájt,exabájtok,EB
+360	exbibit,exbibitek,Eib
+360	exbibyte,exbibyte-ok,exbibájt,exbibájtok,EiB
+360	ezredmásodperc,ms
+360	fathom,ftm
+360	fok
+360	font,pound,lb,lbs
+360	fps,láb per másodperc,ftps
+360	ft²
+360,800	fájl
+360,800	fénykép;kép;fotó;kamera;webkamera;képernyőkép;
+360	fényév,ly
+360	gallon,gal
+360	gibibit,gibibitek,Gib
+360	gibibyte,gibibyte-ok,gibibájt,gibibájtok,GiB
+360	gigabit,gigabitek,Gb
+360	gigabyte,gigabyte-ok,gigabájt,gigabájtok,GB
+360	gigahertz,GHz
+360	gradián,gradian,grad
+360	gram,gramm,g
+360,960	gzip archívumok (.tar.gz, .tgz)
+360	hektár,ha
+360,800	helyi foglalat
+360	hertz,Hz
+360	hány
+360	hét
+360	hónap
+360	hüvelyk,coll,inch,in
+360,870	idő;időzítő;riasztás;figyelmeztetés;világóra;stopper;időzóna;
+360	imp_gallon,imp_gallons,imp_gal
+360	imp_pint,imp_pints,imp_pt
+360,800	ismeretlen típus
+360	k,K,Kelvin,kelvin
+360	kalória,cal
+360	kibibit,kibibitek,Kib
+360	kibibyte,kibibyte-ok,kibibájt,kibibájtok,KiB
+360	kilobit,kilobitek,kb,Kb
+360	kilobyte,kilobyte-ok,kilobájt,kilobájtok,kB,KB
+360	kilogram,kilogramm,kg
+360	kilohertz,kHz
+360	kilokalória,kcal
+360	kilométer per óra,kmph,kmh,kph
+360	kilométer,km
+360	km²
+360	kt,kn,nd,csomó
+360	kwh,kWh,kilowattóra
+360	kötélhossz,cable,cb
+360	kő,st,kövek
+360	liter,L
+360	láb,foot,ft
+360	láb-font,ft-lb,ft-lbs
+360	mebibit,mebibitek,Mib
+360	mebibyte,mebibyte-ok,mebibájt,mebibájtok,MiB
+360	megabit,megabitek,Mb
+360	megabyte,megabyte-ok,megabájt,megabájtok,MB
+360	megahertz,MHz
+360	mikrogram,microgramm,μg,ug
+360	mikromásodperc,us,μs
+360	mikrométer,um
+360	milligram,milligramm,mg
+360	milliliter,mL,cm³
+360	milliméter,mm
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	mérföld,mi
+360	mérföldph,mérföld per óra,mi/h,miph,mph
+360	méter per másodperc,mps
+360	méter,m
+360	nanomásodperc,ns
+360	nanométer,nm
+360	nap
+360,800	nem érhető el
+360	nmi
+360	nybble,nybble-ök,nibble,nibble-ök
+360,720	parancs;bekérés;cmd;parancssor;futtatás;parancsértelmező;terminál;kgx;király keresztje;
+360	parszek,parsec,pc
+360	pebibit,pebibitek,Pib
+360	pebibyte,pebibyte-ok,pebibájt,pebibájtok,PiB
+360	perc
+360	perc,s
+360	petabit,petabitek,Pb
+360	petabyte,petabyte-ok,petabájt,petabájtok,PB
+360	pint,pt
+360	pont,pt
+360	quart,qt
+360	radián,radian,rad
+360,980	share;megosztás;bluetooth;obex;
+360	számítás;aritmetikai;tudományos;pénzügyi;
+360	tebibit,tebibitek,Tib
+360	tebibyte,tebibyte-ok,tebibájt,tebibájtok,TiB
+360	terabit,terabitek,Tb
+360	terabyte,terabyte-ok,terabájt,terabájtok,TB
+360	terahertz,THz
+360	tonna
+360	troy uncia,ozt
+360	uncia,ounce,oz
+360	x
+360,960	xz archívumok (.tar.xz)
+360	yard,yd
+360	yobibit,yobibitek,Yib
+360	yobibyte,yobibyte-ok,yobibájt,yobibájtok,YiB
+360	yottabit,yottabitek,Yb
+360	yottabyte,yottabyte-ok,yottabájt,yottabájtok,YB
+360	zebibit,zebibitek,Zib
+360	zebibyte,zebibyte-ok,zebibájt,zebibájtok,ZiB
+360	zettabit,zettabitek,Zb
+360	zettabyte,zettabyte-ok,zettabájt,zettabájtok,ZB
+360,960	zip archívumok (.zip)
+360,960	zip;tar;kibontás;kicsomagolás;
+360,890	Á_tnevezés
+360	Állandók
+360,800	Állapot
+360,870	Álmodozás
+360,720,780,800,870,890,960,980,1050	Általános
+360	Árrés
+360,890	Át_helyezés a Kukába
+360,890	Át_helyezés mégis
+360,890	Át_helyezés visszavonása
+360,890,960	Át_nevezés
+360,890	Át_nevezés mégis
+360,890	Át_nevezés visszavonása
+360,890	Áthelyezés a Kukába
+360,890	Áthelyezés a _Kukába mégis
+360	Áthelyezés a következő lapra
+360	Áthelyezés az előző lapra
+360	Átlag
+360	Átmentés
+360,780,890,960	Átnevezés
+360	Átrendezés a következő lap után
+360	Átrendezés az előző lap előtt
+360	Áttekintés
+360	Áttekintő _térkép megjelenítése
+360	Áttekintő ki- és bekapcsolása
+360	Áttekintő térkép megjelenítése
+360	Átváltás
+360	Átváltás erre:
+360,1050	Éjszaka
+360	Élettartam
+360	Épp most
+360,1050	Épp most frissítve.
+360	Érték tárolása meglévő vagy új változóban
+360	Érvénytelen karakterek észlelve
+360	Év
+360	Évek száma szerinti értékcsökkenési leírás
+360	Évszázad
+360	Évtized
+360,800	Írható memória
+360,800	Írva összesen
+360,800	Írás
+360,1050	Ó_ránként
+360,870	Óra
+360,980	Óra;Időzóna;Hely;
+360,870	Órák
+360,870	Órák a világidőhöz, valamint riasztások, stopper és időzítő
+360,1050	Óránkénti előrejelzés
+360,870	Óvatos lépések
+360,890	Ö_sszes kijelölése
+360,980	Ölben használat észlelve: a teljesítményközpontú mód átmenetileg nem érhető el. A helyreállításhoz helyezze stabil felületre az eszközt.
+360,960	Öss_zes cseréje
+360	Összeadás [+]
+360	Összeg
+360	Összehasonlítás (Kronecker-delta)
+360	Összes _elvetése
+360,720	Összes _kijelölése
+360,890	Összes _lap megjelenítése
+360,890	Összes _megnyitása
+360	Összes _törlése
+360,800	Összes foly_amat
+360	Összes karakter
+360,890,960	Összes kijelölése
+360,720	Összes lap _megjelenítése
+360,720,890	Összes lap megjelenítése
+360,800	Összes lemezolvasás
+360,800	Összes lemezírás
+360	Összes másolása a vágólapra
+360,870	Összes szüneteltetése
+360,800	Összesen
+360,870	Öt perc
+360,720	Ú_j ablak
+360	Ú_j üres fájl
+360,890	Új _ablak
+360,960	Új _archívum
+360,960	Új _fájlnév:
+360,890	Új _lap
+360,890	Új _mappa
+360,960	Új _mappanév:
+360,720,890	Új ablak
+360	Új ablak megnyitása
+360,960	Új archívum
+360	Új dokumentum
+360,800	Új dokumentum létrehozása
+360	Új dokumentum létrehozása (Ctrl+N) vagy egy meglévő megnyitása (Ctrl+O)
+360	Új dokumentum megnyitása
+360,890	Új fájlnév
+360,870	Új időzítő
+360,720,890	Új lap
+360,890	Új mappa
+360,870	Új riasztás
+360	Új_rapróbálkozás
+360	Újra
+360,1024	Újraindítás
+360	Újraindítás…
+360,980	Úr Balázs <ur dot balazs at fsf dot hu>, 2024.
+360,780	Úr Balázs <ur.balazs at fsf dot hu>, 2026.
+360,720	Úr Balázs, 2019, 2022.
+360,960	Útvonal megjelenítése
+360,1050	Üdvözli az Időjárás!
+360,890	Üríti a kukát?
+360,870	Üvegharang
+360	év
+360	évszázad
+360	évtized
+360	írás;jegyzettömb;
+360	óra
+360,960	„%s” betöltése
+360,890	„%s” csillagozása megszüntetve
+360,890	„%s” helyek nem támogatottak.
+360	„%s” indítása meghiúsult
+360,960	„%s” létrehozása
+360,960	„%s” megnyitása nem sikerült
+360,960	„%s” mentése
+360,890	„%s” másolása ide: „%s”
+360,890	„%s” nem nevezhető át „%s” névre: %s
+360,890	„%s” nem érhető el
+360,890	„%s” nevű elem már létezik ezen a helyen. Használjon másik nevet.
+360,960	„%s” sikeresen létrejött
+360,960	„%s” tesztelése
+360,890	„%s” törlése
+360,890	„%s” áthelyezése a Kukába
+360,890	„%s” áthelyezése ide: „%s”
