@@ -871,7 +871,8 @@ fn a_test_of_steps_refuses_what_its_acts_and_files_cannot_say() {
 
 /// Requirement decision 0277 §3: partition, every valid word -- of what
 /// every machine has, and of what a machine on no network has none of.
-/// Oracle: the words `atomos test --leave-out` takes (docs/cli.md), and the
+/// Oracle: the words `atomos test --leave-out` takes (the manual's "How a
+/// machine is tested"), and the
 /// refusal docs/schema/README.md lists.
 #[test]
 fn every_disturbance_a_step_names_is_a_word_leave_out_takes() {
