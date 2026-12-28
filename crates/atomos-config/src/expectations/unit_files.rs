@@ -12,8 +12,8 @@
 //! from every directory, in the order of their names. A unit of the
 //! image's own name written whole under `/run` is therefore overridden by
 //! the image's and breaks nothing, which the first late-port breaker held
-//! while broken so (CONTRIBUTING §15). So there are two kinds of file here,
-//! and no third:
+//! while broken so (CONTRIBUTING §15). So there are three kinds of file
+//! here, and no fourth:
 //!
 //! - a [`DropIn`] over a unit, always `/run/systemd/system/<unit>.d/<name>.conf`:
 //!   read after the image's own, whatever the unit's name -- the way a
@@ -23,9 +23,16 @@
 //!   drop-in over, and what it adds is the breakage. Always in
 //!   `/etc/systemd/system`, the administrator's directory, which systemd
 //!   reads before every other: a unit added there is never shadowed by one
-//!   of the image's of the same name, wherever the image keeps it.
+//!   of the image's of the same name, wherever the image keeps it;
+//! - a [`CopiedUnit`], a unit of the image's copied whole, byte for byte,
+//!   under a name of a claim's own that no image carries, always
+//!   `/run/systemd/system/<name>`, with a drop-in of its own over it that
+//!   gives it the claim's command: a unit a claim starts in place of the
+//!   image's, as the image's writer of units wrote it -- its credentials,
+//!   its user and its sandbox -- so that the claim asks what the unit is
+//!   handed without starting the unit, or anything it starts.
 //!
-//! Neither writes anything else, and a section is a [`Section`], a word
+//! None writes anything else, and a section is a [`Section`], a word
 //! systemd reads: a header no unit file has cannot be written.
 //!
 //! Its rule, as decision 0279's draft of classes has it until the registry
@@ -46,8 +53,13 @@ use super::quoted;
 const RUNTIME_UNITS: &str = "/run/systemd/system";
 
 /// Where the administrator's units are, read before every other directory
-/// and kept across starts: where every [`AddedUnit`] is written.
+/// and kept across starts: where every [`AddedUnit`] is written, and where
+/// the image writes the machine's own units, which a [`CopiedUnit`] is
+/// copied from.
 const ADMINISTRATOR_UNITS: &str = "/etc/systemd/system";
+
+/// What the drop-in that gives a [`CopiedUnit`] a claim's command is named.
+const ASKED_DROP_IN: &str = "atomos-asked";
 
 /// The section of a unit a breaker's drop-in, or the unit it adds, writes
 /// its lines in: the sections systemd reads in the units the breakers
@@ -185,11 +197,69 @@ impl<'a> AddedUnit<'a> {
     }
 }
 
+/// A unit of a claim's own, `name` -- a name no image carries -- copied
+/// whole from the image's unit `of` into `/run/systemd/system`, and a
+/// drop-in of its own over it, [`ASKED_DROP_IN`], which gives it the
+/// claim's command: what systemd hands it and the walls it runs in are
+/// `of`'s, as the image's writer of units wrote them, and nothing starts
+/// it but the claim. Taken away again by the claim, whatever of it is
+/// there; a claim killed before that leaves it under `/run`, which goes
+/// with the machine's next start, and which the claim's next ask writes
+/// over.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct CopiedUnit<'a> {
+    /// The image's unit it is copied from, as systemd names it.
+    of: &'a str,
+    /// Its own name, as systemd names it.
+    name: &'a str,
+}
+
+impl<'a> CopiedUnit<'a> {
+    /// The unit `name`, copied from the image's `of`.
+    pub(super) const fn new(of: &'a str, name: &'a str) -> Self {
+        Self { of, name }
+    }
+
+    /// Its file, quoted for the shell.
+    pub(super) fn file(&self) -> String {
+        quoted(&format!("{RUNTIME_UNITS}/{}", self.name))
+    }
+
+    /// The drop-in that gives it the claim's command.
+    const fn asked(&self) -> DropIn<'a> {
+        DropIn::new(self.name, ASKED_DROP_IN)
+    }
+
+    /// The commands that copy it, lay its drop-in with lines in each of
+    /// `sections`, and have systemd read both.
+    pub(super) fn laid(&self, sections: &[(Section, &str)]) -> String {
+        format!(
+            "cp {} {} && {}",
+            quoted(&format!("{ADMINISTRATOR_UNITS}/{}", self.of)),
+            self.file(),
+            self.asked().laid(sections)
+        )
+    }
+
+    /// The commands that take it and its drop-in away, whatever of them is
+    /// there -- the directory of its drop-ins too, where nothing else is in
+    /// it -- and have systemd read its units without them.
+    pub(super) fn taken(&self) -> String {
+        let asked = self.asked();
+        format!(
+            "rm -f {} {}; rmdir {} 2>/dev/null; systemctl daemon-reload",
+            self.file(),
+            asked.file(),
+            asked.directory()
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
-    use super::{AddedUnit, DropIn, RUNTIME_UNITS, Section};
+    use super::{AddedUnit, CopiedUnit, DropIn, RUNTIME_UNITS, Section};
 
     /// Every section, as `systemd` reads a unit file's.
     const SECTIONS: [Section; 6] = [
@@ -307,5 +377,54 @@ mod tests {
                 "[Timer]\nOnCalendar=daily\n[Install]\nWantedBy=timers.target"
             );
         }
+    }
+
+    #[test]
+    fn a_copied_unit_is_the_image_s_whole_under_a_name_of_its_own_under_run() {
+        // Requirement: a unit a claim starts in place of the image's is
+        // the image's unit as written -- copied, never written again --
+        // under a name of its own beside the image's, so that the image's
+        // is neither started nor shadowed, with a drop-in of its own read
+        // after it (systemd.unit(5), "Unit File Load Path"); and it is
+        // taken away whatever of it is there. Technique: a name that needs
+        // quoting. Oracle: what `sh` reads the words as.
+        let copied = CopiedUnit::new("x.service", "it's.service");
+        assert_eq!(
+            read_by_sh(&copied.file()),
+            "/run/systemd/system/it's.service"
+        );
+        let laid = copied.laid(&[(Section::Service, "ExecStart=\nExecStart=/bin/true\n")]);
+        let (from, rest) = laid
+            .strip_prefix("cp ")
+            .and_then(|rest| rest.split_once(' '))
+            .unwrap_or_else(|| panic!("{laid}"));
+        assert_eq!(read_by_sh(from), "/etc/systemd/system/x.service");
+        let (to, asked) = rest.split_once(" && ").unwrap_or_else(|| panic!("{laid}"));
+        assert_eq!(to, copied.file());
+        let (directory, printed, file) = parts(asked);
+        assert_eq!(read_by_sh(directory), "/run/systemd/system/it's.service.d");
+        assert_eq!(
+            read_by_sh(file),
+            "/run/systemd/system/it's.service.d/atomos-asked.conf"
+        );
+        assert_eq!(
+            read_by_sh(printed),
+            "[Service]\nExecStart=\nExecStart=/bin/true\n"
+        );
+        let taken = copied.taken();
+        let removed = taken
+            .strip_prefix("rm -f ")
+            .and_then(|rest| rest.strip_suffix(" 2>/dev/null; systemctl daemon-reload"))
+            .and_then(|rest| rest.split_once("; rmdir "))
+            .unwrap_or_else(|| panic!("{taken}"));
+        assert_eq!(
+            removed.0,
+            format!("{} {}", copied.file(), copied.asked().file())
+        );
+        assert_eq!(
+            read_by_sh(&copied.asked().file()),
+            "/run/systemd/system/it's.service.d/atomos-asked.conf"
+        );
+        assert_eq!(read_by_sh(removed.1), "/run/systemd/system/it's.service.d");
     }
 }
