@@ -3,9 +3,10 @@
 //! Parameters and challenges, as a field's value carries them (RFC 9110
 //! sections 5.6.4 to 5.6.6 and 11): a quoted string read and written, the
 //! parameters that follow a `;` -- a media type's, a `Content-Disposition`'s
-//! -- and the challenges a `WWW-Authenticate` or `Proxy-Authenticate` field
-//! lists, each an authentication scheme with a `token68` or parameters of its
-//! own. One reader of a quoted string, which the reader of a chunk's
+//! -- the media type a `Content-Type` names, its type and subtype and its
+//! parameters (section 8.3.1), and the challenges a `WWW-Authenticate` or
+//! `Proxy-Authenticate` field lists, each an authentication scheme with a
+//! `token68` or parameters of its own. One reader of a quoted string, which the reader of a chunk's
 //! extensions finds a quoted string's end by too, so that no two readers of
 //! one differ (decision 0336).
 //!
@@ -16,7 +17,7 @@
 //! field. A list's empty elements are passed over, as section 5.6.1 asks a
 //! recipient to.
 
-use crate::grammar;
+use crate::{Fields, grammar};
 
 /// Why a field's value holds no parameters or challenges that read, named
 /// by the byte it fails at, the first byte 0.
@@ -121,6 +122,88 @@ impl Challenge {
     }
 }
 
+/// A media type (RFC 9110 section 8.3.1): `type "/" subtype` and the
+/// parameters after them, the value of a `Content-Type` (section 8.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MediaType {
+    /// The type, as it was given.
+    pub kind: String,
+    /// The subtype, as it was given.
+    pub subtype: String,
+    /// Its parameters, in the order given, no name twice.
+    pub parameters: Vec<Parameter>,
+}
+
+impl MediaType {
+    /// `text` read as a media type: a type and a subtype, each a token, a
+    /// `/` between them and nothing around it, then the parameters, read by
+    /// the one reader of them ([`parameters`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Unreadable`]: no token where the type or the subtype belongs, no
+    /// `/` after the type, or parameters that do not read.
+    pub fn read(text: &str) -> Result<Self, Unreadable> {
+        let bytes = text.as_bytes();
+        let slash = token_end(bytes, 0);
+        if slash == 0 {
+            return Err(Unreadable::Token { at: 0 });
+        }
+        if bytes.get(slash) != Some(&b'/') {
+            return Err(Unreadable::Separator { at: slash });
+        }
+        let end = token_end(bytes, slash + 1);
+        if end == slash + 1 {
+            return Err(Unreadable::Token { at: end });
+        }
+        Ok(Self {
+            kind: text[..slash].to_owned(),
+            subtype: text[slash + 1..end].to_owned(),
+            parameters: listed(text, end)?,
+        })
+    }
+
+    /// Whether it is `essence`, a `type/subtype`: both compared without
+    /// regard to case, as section 8.3.1 says, and the parameters aside.
+    #[must_use]
+    pub fn is(&self, essence: &str) -> bool {
+        essence.split_once('/').is_some_and(|(kind, subtype)| {
+            self.kind.eq_ignore_ascii_case(kind) && self.subtype.eq_ignore_ascii_case(subtype)
+        })
+    }
+
+    /// The media type written as a field's value: type, `/`, subtype and
+    /// its parameters ([`parameter_list`]); none where the type or the
+    /// subtype is no token, or a parameter cannot be written.
+    #[must_use]
+    pub fn written(&self) -> Option<String> {
+        if !grammar::token(self.kind.as_bytes()) || !grammar::token(self.subtype.as_bytes()) {
+            return None;
+        }
+        Some(format!(
+            "{}/{}{}",
+            self.kind,
+            self.subtype,
+            parameter_list(&self.parameters)?
+        ))
+    }
+}
+
+impl Fields {
+    /// The media type of the content (RFC 9110 section 8.3): the one
+    /// `Content-Type`'s value read by [`MediaType::read`]. None where there
+    /// is no such field, where there are two -- the field is a singleton,
+    /// and two recipients could each take another -- or where its value is
+    /// no media type.
+    #[must_use]
+    pub fn media_type(&self) -> Option<MediaType> {
+        if self.count("Content-Type") != 1 {
+            return None;
+        }
+        MediaType::read(self.text("Content-Type")?).ok()
+    }
+}
+
 /// `value` as a quoted string (RFC 9110 section 5.6.4): in quotes, each
 /// quote and backslash escaped; none where it holds a control character
 /// other than a tab, which no quoted string carries.
@@ -151,9 +234,15 @@ pub fn quote(value: &str) -> Option<String> {
 /// [`Unreadable`]: a name or value that does not read, a quoted string
 /// that does not end, a separator missing, or a name given twice.
 pub fn parameters(text: &str) -> Result<Vec<Parameter>, Unreadable> {
+    listed(text, 0)
+}
+
+/// The parameters `text` lists from its byte `from` on, each byte that
+/// fails named by its place in the whole of `text`.
+fn listed(text: &str, from: usize) -> Result<Vec<Parameter>, Unreadable> {
     let bytes = text.as_bytes();
     let mut parameters: Vec<Parameter> = Vec::new();
-    let mut at = white_end(bytes, 0);
+    let mut at = white_end(bytes, from);
     while at < bytes.len() {
         if bytes[at] != b';' {
             return Err(Unreadable::Separator { at });
@@ -466,10 +555,13 @@ fn element_end(bytes: &[u8], at: usize) -> Result<usize, Unreadable> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::{
-        Challenge, Parameter, Unreadable, challenge_list, challenges, parameter_list, parameters,
-        quote,
+        Challenge, MediaType, Parameter, Unreadable, challenge_list, challenges, parameter_list,
+        parameters, quote,
     };
+    use crate::Fields;
 
     fn parameter(name: &str, value: &str) -> Parameter {
         Parameter {
@@ -661,5 +753,142 @@ mod tests {
         assert_eq!(both.written(), None);
         assert_eq!(parameter_list(&[parameter("a", "\u{7f}")]), None);
         assert_eq!(parameter_list(&[parameter("a b", "c")]), None);
+    }
+
+    // Requirement: a media type is `type "/" subtype` and its parameters
+    // (RFC 9110 section 8.3.1), the type and subtype compared without
+    // regard to case and the parameters aside. Technique: partition of a
+    // type's forms, and its near misses. Oracle: the specification's
+    // grammar.
+    #[test]
+    fn a_media_type_is_read_and_named_as_its_grammar_says() {
+        for (text, jose) in [
+            ("Application/JOSE+JSON", true),
+            ("application/jose+json; charset=utf-8", true),
+            ("application/jose+json ;x=y", true),
+            ("application/jose+json;", true),
+            ("application/json", false),
+            ("application/jose", false),
+            ("application/jose+jsonx", false),
+        ] {
+            let read = MediaType::read(text).expect(text);
+            assert_eq!(read.is("application/jose+json"), jose, "{text}");
+        }
+        assert_eq!(
+            MediaType::read(r#"text/plain; charset="utf-8""#).expect("read"),
+            MediaType {
+                kind: "text".to_owned(),
+                subtype: "plain".to_owned(),
+                parameters: vec![parameter("charset", "utf-8")],
+            }
+        );
+        assert!(!MediaType::read("text/plain").expect("read").is("text"));
+    }
+
+    // Requirement: what is no media type is refused, by the byte it fails
+    // at. Technique: partition of the ways a value fails. Oracle: the
+    // specification's grammar.
+    #[test]
+    fn what_reads_as_no_media_type_is_refused_where_it_fails() {
+        for (text, refused) in [
+            ("", Unreadable::Token { at: 0 }),
+            (" text/plain", Unreadable::Token { at: 0 }),
+            ("/plain", Unreadable::Token { at: 0 }),
+            ("text", Unreadable::Separator { at: 4 }),
+            ("text /plain", Unreadable::Separator { at: 4 }),
+            ("text/", Unreadable::Token { at: 5 }),
+            ("text/ plain", Unreadable::Token { at: 5 }),
+            ("text/plain x", Unreadable::Separator { at: 11 }),
+            ("text/plain;q=", Unreadable::Token { at: 13 }),
+            (
+                "text/plain;a=1;A=2",
+                Unreadable::Twice {
+                    name: "A".to_owned(),
+                },
+            ),
+        ] {
+            assert_eq!(MediaType::read(text), Err(refused.clone()), "{text:?}");
+        }
+    }
+
+    // Requirement: a media type is written as it reads back, and one whose
+    // type or subtype is no token, or whose parameter cannot be written,
+    // is not written. Technique: partition. Oracle: the reader.
+    #[test]
+    fn a_media_type_is_written_as_it_reads_back() {
+        let media = MediaType {
+            kind: "multipart".to_owned(),
+            subtype: "form-data".to_owned(),
+            parameters: vec![parameter("boundary", "a b")],
+        };
+        let written = media.written().expect("written");
+        assert_eq!(written, r#"multipart/form-data;boundary="a b""#);
+        assert_eq!(MediaType::read(&written), Ok(media.clone()));
+        for unwritable in [
+            MediaType {
+                kind: "multi part".to_owned(),
+                ..media.clone()
+            },
+            MediaType {
+                subtype: String::new(),
+                ..media.clone()
+            },
+            MediaType {
+                parameters: vec![parameter("a", "\u{7f}")],
+                ..media
+            },
+        ] {
+            assert_eq!(unwritable.written(), None, "{unwritable:?}");
+        }
+    }
+
+    // Requirement: a message's media type is its one `Content-Type`'s
+    // (RFC 9110 section 8.3): none where it has none, where it says one
+    // twice -- a singleton given twice, which two recipients could each
+    // read as another -- or where the value is no media type. Technique:
+    // partition of the field's count and value. Oracle: the specification.
+    #[test]
+    fn a_media_type_is_the_one_content_type_s() {
+        let one = Fields::default()
+            .with("content-type", "Application/JOSE+JSON; charset=utf-8")
+            .expect("a field");
+        let read = one.media_type().expect("a media type");
+        assert!(read.is("application/jose+json"));
+        assert_eq!(read.parameters.len(), 1);
+        assert_eq!(Fields::default().media_type(), None);
+        let twice = one
+            .clone()
+            .with("Content-Type", "application/jose+json")
+            .expect("fields");
+        assert_eq!(twice.media_type(), None);
+        for unread in [&b"application"[..], b"application/jose+json x", b"\xff"] {
+            let fields = Fields::default()
+                .with("Content-Type", unread)
+                .expect("a field");
+            assert_eq!(fields.media_type(), None, "{unread:?}");
+        }
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        // Requirement: every media type that can be written reads back as
+        // itself. Technique: random tokens and values. Oracle: the reader
+        // and the writer, each other's.
+        #[test]
+        fn a_written_media_type_reads_back_as_itself(
+            kind in "[!#$%&'*+.^_`|~0-9A-Za-z-]{1,8}",
+            subtype in "[!#$%&'*+.^_`|~0-9A-Za-z-]{1,8}",
+            values in proptest::collection::vec("[ -~\t]{0,8}", 0..4),
+        ) {
+            let parameters = values
+                .into_iter()
+                .enumerate()
+                .map(|(index, value)| parameter(&format!("p{index}"), &value))
+                .collect();
+            let media = MediaType { kind, subtype, parameters };
+            let written = media.written().expect("a token type and text values are written");
+            prop_assert_eq!(MediaType::read(&written), Ok(media), "{}", written);
+        }
     }
 }
