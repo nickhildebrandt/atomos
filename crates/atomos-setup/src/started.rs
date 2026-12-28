@@ -239,8 +239,8 @@ impl Started {
 
 /// The version a medium's UKI at `uki` is of, as its name says it --
 /// `atomos_<version>.efi`, as the medium names a machine's UKI
-/// (`atomos_image::installer::boot_image`), in capitals as a moment is
-/// written: the name of the UKI whose signed command line names the root
+/// (`atomos_image::installer::boot_image`), in small letters as every
+/// version is written: the name of the UKI whose signed command line names the root
 /// the kernel verified, as on an installed disk -- the medium trusts what
 /// every installed machine trusts, the UKI's signature and the version it
 /// carries (decision 0078 as amended 2026-12-23 and 2026-12-27). The
@@ -254,7 +254,7 @@ fn named_version(uki: &Path) -> Result<String, Error> {
     uki.file_stem()
         .and_then(std::ffi::OsStr::to_str)
         .and_then(atomos_image::disk::version_of)
-        .map(str::to_ascii_uppercase)
+        .map(str::to_owned)
         .ok_or_else(|| {
             Error::Unsaid(format!(
                 "{} names the root the machine was started with, and is named as no version's \
