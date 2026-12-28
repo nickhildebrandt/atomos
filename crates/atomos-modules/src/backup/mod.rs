@@ -71,7 +71,6 @@ pub mod programs;
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::backup::{
@@ -83,6 +82,7 @@ use atomos_config::schema::backup::{
 };
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit, key_unit};
 use atomos_config::schema::vault::GIVE;
+use atomos_cryptography::policy::SSH;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
@@ -732,7 +732,9 @@ fn signed_and_ordered(build: &mut Build<'_>, machine: &str, sent: &Sent<'_>) -> 
 
 /// The endpoint's SSH server's settings: keys alone, the account alone, the
 /// file of who may log in alone, nothing forwarded, nothing kept, and the
-/// algorithms the machine's own SSH takes.
+/// cryptography register's algorithms -- its key exchange, cipher and MAC,
+/// and the one kind of key a machine makes, for its host key and the keys
+/// that log in to it, as the backup's client asks for them.
 fn server_settings() -> String {
     let mut out = String::new();
     for (key, value) in [
@@ -762,11 +764,11 @@ fn server_settings() -> String {
         ("GatewayPorts", "no".to_owned()),
         ("StrictModes", "yes".to_owned()),
         ("PidFile", "none".to_owned()),
-        ("KexAlgorithms", SSH_KEX.to_owned()),
-        ("Ciphers", SSH_CIPHERS.to_owned()),
-        ("MACs", SSH_MACS.to_owned()),
-        ("HostKeyAlgorithms", "ssh-ed25519".to_owned()),
-        ("PubkeyAcceptedAlgorithms", "ssh-ed25519".to_owned()),
+        ("KexAlgorithms", SSH.key_exchange.to_owned()),
+        ("Ciphers", SSH.ciphers.to_owned()),
+        ("MACs", SSH.macs.to_owned()),
+        ("HostKeyAlgorithms", SSH.key.to_owned()),
+        ("PubkeyAcceptedAlgorithms", SSH.key.to_owned()),
         ("Compression", "no".to_owned()),
         ("MaxAuthTries", "2".to_owned()),
         ("LoginGraceTime", "20".to_owned()),
