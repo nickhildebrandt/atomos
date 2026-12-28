@@ -806,7 +806,8 @@ atomos-wayland-server = { path = "../crates/atomos-wayland-server" }
 # A document's modelines and EditorConfig files, a folder's `.gitignore`
 # files, and the Text Editor's session file, and the places a person names
 # (`scan_modeline`, `read_editorconfig`, `read_gitignore`, `read_session`,
-# `read_position`).
+# `read_position`), and a file's bytes before they are read
+# (`sniff_text_file`).
 atomos-text-editor-model = { path = "../crates/atomos-text-editor-model" }
 atomos-update = { path = "../crates/atomos-update" }
 # The grammar of a version an os-release states (`read_os_release`).
@@ -2299,6 +2300,10 @@ path = "targets/read_session.rs"
 [[bin]]
 name = "read_position"
 path = "targets/read_position.rs"
+
+[[bin]]
+name = "sniff_text_file"
+path = "targets/sniff_text_file.rs"
 
 [[bin]]
 name = "read_reference_rates"

@@ -47,6 +47,10 @@ pub struct Draft {
     /// file that is gone since: restored, the document says so again
     /// (new in the port; upstream had no such state).
     pub remnant: bool,
+    /// Whether the draft's text shows bytes no encoding read as their
+    /// codes, `\89`: restored, the document says so again, and a save asks
+    /// before it writes the codes (new in the port, roadmap M22.706).
+    pub codes: bool,
 }
 
 /// The drafts' list is full: a new draft is not listed.

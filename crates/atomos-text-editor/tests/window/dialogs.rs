@@ -66,6 +66,10 @@ pub(super) fn dialog_tests() -> Vec<Test> {
             encoding_unasked,
         ),
         Test::new(
+            "reopening_a_changed_document_asks_and_cancel_keeps_its_text",
+            reopen_asks,
+        ),
+        Test::new(
             "a_language_chosen_is_the_document_s_and_offered_first_again",
             language_chosen_is_offered,
         ),
@@ -350,9 +354,10 @@ fn folders() {
 
 // The encoding dialog.
 
-/// The encoding dialog of the window's page.
+/// The encoding dialog of the window's page, as Reopen With Encoding
+/// opens it.
 fn opened_encoding_dialog(window: &Window) -> EncodingDialog {
-    activate(&page(window), "page.change-encoding");
+    activate(&page(window), "page.reopen-with-encoding");
     presented_dialog(window)
 }
 
@@ -364,12 +369,16 @@ fn marked_charsets(rows: &[EncodingRow]) -> Vec<String> {
         .collect()
 }
 
-/// The search keeps the encodings it names, says where it names none, and
-/// Enter chooses the first kept; a draft takes the character set, the mark
-/// follows it, and Escape leaves.
+/// The search keeps the encodings it names, by their registered names
+/// too, says where it names none, and Enter chooses the first kept: the
+/// file is read in it, which the mark follows; Escape leaves. The rows are
+/// the model's offered encodings, each once, named by region and
+/// registered name.
 fn encoding_found() {
+    let scratch = scratch();
     let window = window();
-    let document = page(&window).document();
+    let (page, _) = opened(&window, scratch.path(), "plain.txt", b"plain\n");
+    let document = page.document();
     let dialog = opened_encoding_dialog(&window);
     assert_eq!(
         atomos_desktop_testkit::motion::violations(&dialog),
@@ -377,7 +386,14 @@ fn encoding_found() {
     );
     assert_eq!(dialog.document(), document);
     let rows = of_type::<EncodingRow>(&dialog);
-    assert!(rows.len() > 10, "{} encodings", rows.len());
+    assert_eq!(
+        rows.len(),
+        atomos_text_editor_model::encoding::OFFERED.len()
+    );
+    assert_eq!(
+        encoding_row(&rows, "WINDOWS-1252").title(),
+        "Western European (Windows-1252)"
+    );
     assert_eq!(marked_charsets(&rows), vec![document.charset()]);
     let search = search_of(&dialog);
     search.set_text("8859-15");
@@ -394,13 +410,16 @@ fn encoding_found() {
     let before = document.charset();
     entered(&search);
     assert_eq!(document.charset(), before, "Enter chose what is not shown");
-    search.set_text("UTF-16");
+    search.set_text("Windows-1252");
     let first = rows.iter().find(|row| row.is_visible()).map_or_else(
-        || panic!("UTF-16 is not found"),
+        || panic!("Windows-1252 is not found"),
         |row| row.charset().to_owned(),
     );
+    assert_eq!(first, "WINDOWS-1252");
     entered(&search);
-    assert_eq!(document.charset(), first);
+    until("the file read in Windows-1252", || {
+        document.charset() == first && !document.busy()
+    });
     assert_eq!(marked_charsets(&rows), vec![first]);
     escaped(&search);
     assert!(window.visible_dialog().is_none(), "Escape left the dialog");
@@ -461,8 +480,10 @@ fn encoding_reread() {
 /// no more, letting go of it once.
 fn encoding_unasked() {
     let window = window();
-    let document = page(&window).document();
-    let dialog = opened_encoding_dialog(&window);
+    let page = page(&window);
+    let document = page.document();
+    atomos_text_editor::encoding_dialog::choose(&page, &document);
+    let dialog: EncodingDialog = presented_dialog(&window);
     let rows = of_type::<EncodingRow>(&dialog);
     let before = document.charset();
     WidgetExt::activate_action(&dialog, "document.encoding", None)
@@ -486,6 +507,51 @@ fn encoding_unasked() {
         "a dialog closed twice followed the document"
     );
     document.set_modified(false);
+    window.destroy();
+}
+
+/// A document with changes is read again in an encoding chosen only once
+/// the person agrees to lose them (GNOME Text Editor's own question,
+/// 9383f5c): Cancel keeps the text, still modified, and its file is not
+/// read; "Discard Changes and Reopen" reads it in the encoding chosen.
+/// Oracle: the text typed before and after each answer; the Windows-1252
+/// bytes 0x80 and 0x93 read as U+20AC and U+201C (the WHATWG encoding
+/// standard's index-windows-1252).
+fn reopen_asks() {
+    let scratch = scratch();
+    let window = window();
+    let (page, _) = opened(&window, scratch.path(), "letter.txt", b"5 \x80 \x93ok\n");
+    let document = page.document();
+    assert_eq!(text_of(&document), "5 \u{20ac} \u{201c}ok");
+    document.insert_at_cursor("typed ");
+    assert!(document.is_modified());
+    let dialog = opened_encoding_dialog(&window);
+    let rows = of_type::<EncodingRow>(&dialog);
+    WidgetExt::activate(&encoding_row(&rows, "ISO-8859-1"));
+    let question = presented_dialog::<adw::AlertDialog>(&window);
+    assert_eq!(
+        question.heading().as_deref(),
+        Some("Reopen With a Different Encoding?")
+    );
+    assert_eq!(
+        question.body().as_str(),
+        "Unsaved changes will be permanently lost."
+    );
+    assert_eq!(question.default_response().as_deref(), Some("cancel"));
+    respond(&question, "_Cancel");
+    drained();
+    assert_eq!(text_of(&document), "typed 5 \u{20ac} \u{201c}ok");
+    assert!(document.is_modified(), "the changes were set aside");
+    assert_eq!(document.charset(), "WINDOWS-1252");
+    WidgetExt::activate(&encoding_row(&rows, "ISO-8859-1"));
+    let question = presented_dialog::<adw::AlertDialog>(&window);
+    respond(&question, "_Discard Changes and Reopen");
+    until("the file read in Latin-1", || {
+        document.charset() == "ISO-8859-1" && !document.busy()
+    });
+    assert_eq!(text_of(&document), "5 \u{80} \u{93}ok");
+    assert!(!document.is_modified());
+    closed(&window, &dialog);
     window.destroy();
 }
 
