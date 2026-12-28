@@ -726,6 +726,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ),
     ("acknowledge", "said beside each level that warns"),
     (
+        "diagnostics",
+        "a dated, passing state, refused by a build past its day, which a variant written \
+         once would outlive: the journal module's tests and the QEMU test of a raised machine \
+         vary it (decision 0352)",
+    ),
+    (
         "pair",
         "a router pair's members, which no variant of one machine is and which are refused where \
          they would be built until the VRRP engine is and gates the failover (roadmap M21.11, \

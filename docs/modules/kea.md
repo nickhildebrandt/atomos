@@ -84,8 +84,9 @@ as dnsmasq held it -- answering nothing for a lease that asks for more:
 Each refusal of the last four is said in the journal once, at warning, as
 the catalogue's message `lease-name-refused` (decision 0256) with the name,
 the hardware address that asked and the address it was handed in fields of
-their own (`ATOMOS_LEASE_NAME`, `ATOMOS_HARDWARE`, `ATOMOS_ADDRESS`,
-`ATOMOS_REASON`), its text naming the refusal's kind and nothing of the
+their own (`ATOMOS_LEASE_NAME`, `ATOMOS_PEER_HARDWARE_ADDRESS`,
+`ATOMOS_PEER_ADDRESS`, `ATOMOS_REASON`; the first three a person's, named in
+`ATOMOS_PERSONAL_FIELDS`), its text naming the refusal's kind and nothing of the
 client, as a record's text never names what its fields carry of a person
 (`refused a lease the name its client asked for: a name no client is
 given`), and said again only once it has stopped and come back.
