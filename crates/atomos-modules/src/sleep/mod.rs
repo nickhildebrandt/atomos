@@ -54,10 +54,11 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
-use atomos_program_manifest::{Enforcement, Kind, Limits, Network, ProgramManifest};
+use atomos_program_manifest::{Enforcement, Kind, Limits, Network, Patience, ProgramManifest};
 
 use crate::systemd::{self, Service, Stage};
 use crate::systemfile::{self, SystemFile};
+use crate::tries::{STOPPED, TRIED};
 
 pub mod power;
 
@@ -126,6 +127,11 @@ const HELD: &str = "held";
 pub fn resident() -> Service {
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Notify,
+        // A start that hangs is ended at its try's timeout and tried its
+        // count of times, then the unit fails for good
+        // ([`crate::tries::TRIED`]), never started again for ever.
+        start_patience: Some(Patience::Tried(TRIED)),
+        stopped: STOPPED,
         limits: Limits {
             // What it locks, and room for the program beside it.
             memory: Some(format!(
