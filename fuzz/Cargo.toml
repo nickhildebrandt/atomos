@@ -270,6 +270,9 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 # (`read_partition_table`, `read_testd_records`, `read_operations_input`;
 # archreview-r28 R28-8; C-CHECKSUMS-1).
 atomos-crc = { path = "../crates/atomos-crc" }
+# A shell pattern matched against a name as every pattern of atomos is
+# (`check_shell_pattern`, roadmap M0.560).
+atomos-fnmatch = { path = "../crates/atomos-fnmatch" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 # What an image declares its installation lays out, which atomos Setup's
@@ -3185,6 +3188,10 @@ path = "targets/read_jose_jwk_set.rs"
 [[bin]]
 name = "check_tsv_table"
 path = "targets/check_tsv_table.rs"
+
+[[bin]]
+name = "check_shell_pattern"
+path = "targets/check_shell_pattern.rs"
 
 [[bin]]
 name = "read_user_directories"
