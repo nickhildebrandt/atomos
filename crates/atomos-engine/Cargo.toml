@@ -143,6 +143,9 @@ atomos-json = { workspace = true }
 # The kernel's modules as depmod describes them, read by the one reader
 # atomos-init reads the initramfs's by (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
+# shared-mime-info's database, which the build writes from the image's
+# definitions in place of update-mime-database (decision 0393).
+atomos-mime = { workspace = true }
 atomos-modulekit = { workspace = true }
 # The paths of a tree's files its edges are drawn on, in their one
 # spelling (decision 0275; roadmap M15.62).

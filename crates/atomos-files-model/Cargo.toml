@@ -29,15 +29,15 @@ source = "git+https://gitlab.gnome.org/GNOME/glib"
 version = "2.84.4"
 
 [dependencies]
+# The one reader of command lines, whose model the program's tree is
+# declared in (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The moment of a snapshot of the backup's, read from its name by the one
 # reader both sides share: when an earlier version was kept.
 atomos-backup-moment = { workspace = true }
 # The thumbnailer started with an explicit map of descriptors, waited for
 # with a deadline and ended with its value (decision 0139).
 atomos-confinement = { workspace = true }
-# A trash's information file, a key file read by the one reader of the
-# format (decision 0342), as GIO reads it.
-atomos-desktop-entry = { workspace = true }
 # The one message type of the desktop: what the model says, by upstream's
 # identifiers (decision 0105).
 atomos-gettext = { workspace = true }
@@ -56,8 +56,10 @@ atomos-syscall = { workspace = true }
 # the one way in one batch synced by one syncfs, and a name moved without
 # replacing what is there (atomos_syscall_process::replacement).
 atomos-syscall-process = { workspace = true }
-# The local time a file was put in the trash, as the trash specification
-# writes it.
+# The person's trash, one for atomos, whose contents Files deletes for good
+# and whose records an undo restores (archreview-r45 F2-3).
+atomos-trash = { workspace = true }
+# The local time a redo puts a file in the trash again at.
 jiff = { workspace = true }
 thiserror = { workspace = true }
 

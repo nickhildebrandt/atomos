@@ -56,7 +56,7 @@ PNG's pixels	atomos-picture-loader	reads	png	decode_picture_png	tests: atomos-cc
 JPEG	atomos-jpeg	reads	zune-jpeg	decode_jpeg	tests: atomos-qr	decisions 0247 and 0254 as amended 2026-12-26: one JPEG decoder, a library the decode helper decodes a picture with in its confined process and the PDF engine an image with, so that neither links the other
 ICC profiles	atomos-colour	reads	moxcms	read_icc_profile	tests: atomos-paint,atomos-picture-loader	decisions 0247 and 0254: one reader of ICC profiles for the decode helper's pictures and the display list's colours, a library, so that the PDF engine links no helper
 PNG's framing	atomos-png	reads and writes	-	read_png	decision 0251: one reader of a PNG's framing
-a picture's metadata	atomos-metadata	reads and writes	-	read_picture_metadata	decision 0233: one metadata reader, run in the decode helper
+a picture's metadata	atomos-metadata	reads and writes	-	read_picture_metadata,read_metadata_jpeg,read_metadata_png,read_metadata_tiff,read_xmp,read_iptc,write_metadata	decision 0315: one metadata engine, the one reader and writer of a file's metadata, run in the decode helper
 OpenRaster	atomos-openraster	reads and writes	-	read_openraster,read_openraster_png,read_openraster_stack,read_openraster_svg	decision 0248: the project file is OpenRaster with atomos's namespace
 XML	atomos-xml	reads	quick-xml	read_xml	foreign: wayland-scanner	decision 0248 item 8: one XML reader
 Xcursor	atomos-compositor	reads	xcursor	read_cursor	decision 0116: the Adwaita cursor read by the xcursor crate
@@ -77,6 +77,7 @@ the vault	atomos-vault	reads and writes	-	read_vault,read_project_vault	decision
 WebP	atomos-manual-build	writes	image-webp	-	decision 0070: the manual's pictures
 Brotli	atomos-manual-build	writes	brotli	-	decision 0237: the website precompressed with Brotli
 PO catalogues	atomos-gettext	reads and writes	-	read_po_catalogue	decision 0105: one reader of a PO file, and an MO writer
+shared MIME cache	atomos-mime	reads and writes	-	read_mime_cache,read_mime_package	decision 0393: one reader and writer of mime.cache, in place of shared-mime-info's update-mime-database
 the journal's files	atomos-journal	reads	-	read_journal_entries	decision 0122 item 1: one reader of journald's file format
 the kernel's mount table	atomos-mounts	reads	-	read_mountinfo	CONTRIBUTING.md §5d rule 28: the mount table read in atomos-mounts alone
 the toolchain's pin	atomos-toolchain-file	reads	-	read_toolchain_file	decision 0200 and REQ-CI-590: the workspace's one reader of rust-toolchain.toml
@@ -99,3 +100,4 @@ npm locks	atomos-ecosystem	reads	-	read_npm_lock	standard: npm's package-lock.js
 tab-separated values	atomos-tsv	reads and writes	-	check_tsv_table	roadmap M0.296 and decision 0200: the one reader of every table of the workspace, the CI's lists and the product's alike
 the user directories of xdg-user-dirs (user-dirs.dirs)	atomos-directories	reads	-	read_user_directories	CONTRIBUTING.md §5d rule 28 and roadmap M22.621: a person's directories read once, by atomos-directories, for every program
 JSON	atomos-json	reads and writes	-	read_json,read_canonical_json	decision 0007 as amended 2026-12-27 (roadmap M3.104): serde_json adopted as atomos-json, the one JSON, its canonical form (RFC 8785) within it
+the user interface's scene	atomos-scene	reads and writes	-	read_scene	decision 0393: one closed type of the user interface's drawing, its writer and its reader in one crate

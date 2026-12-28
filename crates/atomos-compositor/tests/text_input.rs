@@ -5,7 +5,16 @@
 //! the keyboard, and come back through its virtual keyboard; its text
 //! reaches the field; a sensitive field, another window's focus or a field
 //! gone deactivates it; a key's release goes where its press went; and a
-//! virtual keyboard of another keymap types nothing.
+//! virtual keyboard of another keymap types nothing. One composer at a
+//! time (`atomos_keys_v1`): a password field is composed by the
+//! compositor and none of its keys reaches the input method; the keys the
+//! input method takes reach it uncomposed, and those it types back pass the
+//! composer untouched; an input method that answers no key within its
+//! bound is passed over until it answers again, its late answer dropped,
+//! while a press it holds where its field goes is typed nowhere; and a
+//! field of text-input version 2 is served as one of version 1, its popup
+//! told where its cursor is, a sensitive one telling the input method
+//! nothing.
 
 mod common;
 
@@ -15,6 +24,7 @@ use std::os::unix::net::UnixStream;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use atomos_compositor::input::Event;
 use atomos_compositor::shell::HandedRole;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
@@ -28,10 +38,13 @@ use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
 };
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
-use wayland_client::protocol::wl_keyboard::{KeyState, KeymapFormat};
+use wayland_client::protocol::wl_keyboard::{KeyState, KeymapFormat, WlKeyboard};
+use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::devices::FakeDevices;
-use common::input_method::{Deactivated, J, JAPANESE, Running, Told, started};
+use common::input_method::{
+    Answering, CATCH_UP, Deactivated, J, JAPANESE, Running, Told, started_answering,
+};
 use common::logind::{Keeping, LogindStandIn, Say, said_by_logind, seat_with, system_bus};
 use common::world::{Guest, World, id};
 
@@ -42,6 +55,9 @@ const PATIENCE: Duration = Timeout::Answer.duration();
 /// input of its client's; and the tests' input method, running.
 struct Typing {
     world: World,
+    keyboard: WlKeyboard,
+    /// The window's surface, the field's.
+    surface: WlSurface,
     input: ZwpTextInputV3,
     method: Running,
     told: Vec<Told>,
@@ -55,14 +71,49 @@ impl Typing {
         Self::on(World::new(60_000), method_first, Deactivated::KeepsGrab)
     }
 
+    /// The world, its input method started first, its field's text input
+    /// of text-input `version`.
+    fn of_version(version: u32) -> Self {
+        Self::made(
+            World::new(60_000),
+            true,
+            Deactivated::KeepsGrab,
+            Answering::Answers,
+            version,
+        )
+    }
+
     /// `world`, its input method started first where `method_first`, and
     /// doing with its grab what `deactivated` says when no field takes
-    /// text.
-    fn on(mut world: World, method_first: bool, deactivated: Deactivated) -> Self {
-        let method = method_first.then(|| method_of(&mut world, deactivated));
-        let (seat, _keyboard, _pointer) = world.seat();
+    /// text; its field speaks text-input version 1, as GTK 4 does.
+    fn on(world: World, method_first: bool, deactivated: Deactivated) -> Self {
+        Self::answering(world, method_first, deactivated, Answering::Answers)
+    }
+
+    /// [`Typing::on`], its input method answering the keys it takes as
+    /// `answering` says.
+    fn answering(
+        world: World,
+        method_first: bool,
+        deactivated: Deactivated,
+        answering: Answering,
+    ) -> Self {
+        Self::made(world, method_first, deactivated, answering, 1)
+    }
+
+    /// `world`, as [`Typing::answering`] says, its field's text input of
+    /// text-input `version`.
+    fn made(
+        mut world: World,
+        method_first: bool,
+        deactivated: Deactivated,
+        answering: Answering,
+        version: u32,
+    ) -> Self {
+        let method = method_first.then(|| method_of(&mut world, deactivated, answering));
+        let (seat, keyboard, _pointer) = world.seat();
         let window = world.shown(40, 30, 0xff00_ff00);
-        let manager: ZwpTextInputManagerV3 = world.bind("zwp_text_input_manager_v3", 1);
+        let manager: ZwpTextInputManagerV3 = world.bind("zwp_text_input_manager_v3", version);
         let input = manager.get_text_input(&seat, &world.handle(), ());
         world.until(
             |told| {
@@ -72,9 +123,11 @@ impl Typing {
             },
             "the text input entered",
         );
-        let method = method.unwrap_or_else(|| method_of(&mut world, deactivated));
+        let method = method.unwrap_or_else(|| method_of(&mut world, deactivated, answering));
         Self {
             world,
+            keyboard,
+            surface: window.surface.clone(),
             input,
             method,
             told: Vec::new(),
@@ -136,17 +189,23 @@ impl Typing {
     fn heard(&mut self) -> Vec<String> {
         self.world.told.take_heard()
     }
+
+    /// When the input method's watchdog is due, where a key awaits its
+    /// answer.
+    fn session_deadline_of_input_method(&self) -> Option<i64> {
+        self.world.session.input_method_deadline()
+    }
 }
 
 /// The tests' input method, served on `world`'s session in its role, doing
 /// with its grab what `deactivated` says when no field takes text.
-fn method_of(world: &mut World, deactivated: Deactivated) -> Running {
+fn method_of(world: &mut World, deactivated: Deactivated, answering: Answering) -> Running {
     let (near, far) = UnixStream::pair().expect("a socket pair");
     world
         .session
         .insert_shell_client(near, HandedRole::InputMethod, None)
         .expect("the input method served");
-    started(far, deactivated)
+    started_answering(far, deactivated, answering)
 }
 
 #[test]
@@ -158,7 +217,10 @@ fn keys_go_to_an_active_input_method_and_its_text_and_keys_come_back() {
         "{:?}",
         typing.told
     );
-    assert!(typing.told.contains(&Told::Purpose(0)));
+    assert!(typing.told.contains(&Told::ContentType {
+        hint: 0,
+        purpose: 0
+    }));
     let _ = typing.heard();
     // A, which the input method does not take, comes back through its
     // virtual keyboard; J becomes its text.
@@ -366,6 +428,108 @@ fn an_input_method_that_comes_late_is_activated_for_the_field() {
         },
         "the late input method's text",
     );
+}
+
+#[test]
+fn a_field_of_version_2_takes_text_and_the_input_method_s_popup_is_told_where_its_cursor_is() {
+    let mut typing = Typing::of_version(2);
+    typing.input.enable();
+    typing
+        .input
+        .set_available_actions(1_u32.to_ne_bytes().to_vec());
+    typing.input.set_content_type(
+        ContentHint::NO_EMOJI | ContentHint::PREEDIT_SHOWN,
+        ContentPurpose::Normal,
+    );
+    typing
+        .input
+        .set_surrounding_text(common::wire("Stra"), 4, 4);
+    typing.input.set_cursor_rectangle(12, 6, 1, 18);
+    typing.input.show_input_panel();
+    typing.input.commit();
+    typing.world.pump();
+    typing.until_told(|told| told.contains(&Told::Activated), "an activation");
+    // The grab is taken, and the cursor waits for the surface's commit.
+    typing.settle();
+    assert_eq!(
+        typing.told,
+        [
+            Told::Activated,
+            Told::Surrounding("Stra".to_owned()),
+            // Version 2's hints reach the input method with the rest.
+            Told::ContentType {
+                hint: (ContentHint::NO_EMOJI | ContentHint::PREEDIT_SHOWN).bits(),
+                purpose: 0
+            }
+        ]
+    );
+    // With it, the popup below the cursor is told the text lies just
+    // above it: in the frame the text moves.
+    typing.surface.commit();
+    typing.until_told(
+        |told| told.contains(&Told::Area(0, -18, 1, 18)),
+        "the popup told where the cursor is",
+    );
+    assert_eq!(typing.told[3..], [Told::Area(0, -18, 1, 18)]);
+    let _ = typing.heard();
+    typing.world.tap(J);
+    typing.world.until(
+        |told| told.heard.iter().any(|line| line.starts_with("text done ")),
+        "the input method's text",
+    );
+    assert_eq!(
+        typing.heard(),
+        [format!("commit {JAPANESE}"), "text done 1".to_owned()]
+    );
+    // A cursor taller now is told anew, with the surface's commit.
+    typing.input.hide_input_panel();
+    typing.input.set_cursor_rectangle(13, 6, 1, 22);
+    typing.input.commit();
+    typing.surface.commit();
+    typing.until_told(
+        |told| told.contains(&Told::Area(0, -22, 1, 22)),
+        "the popup told where the taller cursor is",
+    );
+}
+
+#[test]
+fn a_sensitive_field_of_version_2_tells_the_input_method_nothing_of_itself() {
+    for (hint, purpose) in [
+        (ContentHint::NONE, ContentPurpose::Password),
+        (ContentHint::NONE, ContentPurpose::Pin),
+        (ContentHint::HIDDEN_TEXT, ContentPurpose::Normal),
+        (ContentHint::SENSITIVE_DATA, ContentPurpose::Normal),
+    ] {
+        // The input method serves a normal field first, holding the
+        // keyboard: it is there, and would be told.
+        let mut typing = Typing::of_version(2);
+        typing.activated();
+        typing.told.clear();
+        typing.input.enable();
+        typing.input.set_content_type(hint, purpose);
+        typing
+            .input
+            .set_surrounding_text(common::wire("geheim"), 6, 6);
+        typing.input.set_cursor_rectangle(12, 6, 1, 18);
+        typing
+            .input
+            .set_available_actions(1_u32.to_ne_bytes().to_vec());
+        typing.input.show_input_panel();
+        typing.input.commit();
+        typing.surface.commit();
+        typing.until_told(|told| told.contains(&Told::Deactivated), "a deactivation");
+        let _ = typing.heard();
+        typing.world.tap(J);
+        typing.settle();
+        // Neither its text, nor its cursor, nor its keys: the input method
+        // was told it serves no field, and J reached the field as a key.
+        assert_eq!(typing.told, [Told::Deactivated], "{hint:?} {purpose:?}");
+        assert_eq!(
+            typing.heard(),
+            ["key 36 pressed".to_owned(), "key 36 released".to_owned()],
+            "{hint:?} {purpose:?}"
+        );
+    }
 }
 
 #[test]
@@ -651,4 +815,971 @@ fn the_input_method_s_globals_are_shown_to_the_input_method_s_connection_alone()
     }
     let method = world.shell(ShellRole::InputMethod);
     assert_eq!(seen(&method.told), private, "the input method");
+}
+
+/// The kernel's number of the Menu key, the tests' keyboards' compose key,
+/// and of E.
+const KEY_COMPOSE: u32 = 127;
+const KEY_E: u32 = 18;
+
+/// The lines of resolved keys and compositions among `heard`.
+fn resolved(heard: &[String]) -> Vec<&String> {
+    heard
+        .iter()
+        .filter(|line| line.starts_with("resolved ") || line.starts_with("composing "))
+        .collect()
+}
+
+#[test]
+fn a_password_field_is_composed_by_the_compositor_and_no_key_of_it_reaches_the_input_method() {
+    let mut typing = Typing::new(true);
+    let _resolving = typing.world.resolving(&typing.keyboard);
+    typing.activated();
+    typing.enable(ContentHint::NONE, ContentPurpose::Password);
+    typing.until_told(|told| told.contains(&Told::Deactivated), "a deactivation");
+    let deactivated = typing.told.len();
+    let _ = typing.heard();
+    for key in [KEY_COMPOSE, 30, KEY_E] {
+        typing.world.tap(key);
+    }
+    typing.settle();
+    let heard = typing.heard();
+    assert_eq!(
+        typing.told[deactivated..],
+        [],
+        "the input method was told of the password field"
+    );
+    let lines = resolved(&heard);
+    assert_eq!(
+        lines.last().map(|line| line.as_str()),
+        Some("resolved 18 0x65 0x65 0x0 0x0 composer \"\""),
+        "{heard:?}"
+    );
+    assert!(
+        lines.contains(&&String::from(
+            "resolved 18 0x65 0x65 0x0 0x0 composer \"\u{e6}\""
+        )),
+        "{heard:?}"
+    );
+}
+
+#[test]
+fn keys_the_input_method_takes_reach_it_uncomposed_and_those_it_types_back_pass_the_composer() {
+    let mut typing = Typing::new(true);
+    let _resolving = typing.world.resolving(&typing.keyboard);
+    typing.activated();
+    let _ = typing.heard();
+    typing.told.clear();
+    for key in [KEY_COMPOSE, 30, KEY_E] {
+        typing.world.tap(key);
+    }
+    typing.until_told(
+        |told| told.contains(&Told::Key(KEY_E, false)),
+        "the keys taken",
+    );
+    typing.world.until(
+        |told| told.heard.iter().any(|line| line == "key 18 released"),
+        "the keys typed back",
+    );
+    typing.settle();
+    let heard = typing.heard();
+    // Each key reached the input method as it was.
+    for key in [KEY_COMPOSE, 30, KEY_E] {
+        assert!(
+            typing.told.contains(&Told::Key(key, true)),
+            "{:?}",
+            typing.told
+        );
+    }
+    // Typed back, the compose key composes nothing: each key is the
+    // field's, as the input method gave it back.
+    let lines = resolved(&heard);
+    assert!(
+        !lines.iter().any(|line| line.starts_with("composing ")),
+        "{heard:?}"
+    );
+    assert!(
+        lines.contains(&&String::from(
+            "resolved 127 0xff20 0xff20 0x0 0x0 client \"\""
+        )),
+        "{heard:?}"
+    );
+    assert!(
+        lines.contains(&&String::from("resolved 30 0x61 0x61 0x0 0x0 client \"a\"")),
+        "{heard:?}"
+    );
+}
+
+#[test]
+fn a_composition_pending_ends_when_the_input_method_takes_the_keyboard() {
+    let mut typing = Typing::new(true);
+    let _resolving = typing.world.resolving(&typing.keyboard);
+    let _ = typing.heard();
+    // No field takes text: the compose key is the compositor's to compose.
+    typing.world.tap(KEY_COMPOSE);
+    let heard = typing.heard();
+    assert!(
+        heard.contains(&String::from("composing \"\u{b7}\"")),
+        "{heard:?}"
+    );
+    typing.activated();
+    let heard = typing.heard();
+    assert!(heard.contains(&String::from("composing \"\"")), "{heard:?}");
+}
+
+/// The kernel's numbers of the left Shift, Backspace, B, C, the left
+/// Control and Space.
+const KEY_LEFTSHIFT: u32 = 42;
+const KEY_BACKSPACE: u32 = 14;
+const KEY_B: u32 = 48;
+const KEY_C: u32 = 46;
+const KEY_LEFTCTRL: u32 = 29;
+const KEY_SPACE: u32 = 57;
+
+/// What the watchdog says at the first key of a run the input method
+/// misses, and when it passes the input method over.
+const MISSED: &str = "the input method in the role input-method answered a key within no 500 ms: the keys it was handed since its last answer go to the field without it";
+const PASSED_OVER: &str = "the input method in the role input-method answered 3 keys in a row within no 500 ms: keys go to the field without it until it answers or a field is activated anew";
+
+/// The warnings among what the session said since the last call.
+fn watchdog_warnings(typing: &mut Typing) -> Vec<String> {
+    typing
+        .world
+        .session
+        .take_said()
+        .into_iter()
+        .filter(|(priority, _)| *priority == Priority::Warning)
+        .map(|(_, line)| line)
+        .collect()
+}
+
+/// The lines among `heard` of the key `code` and of the modifiers.
+fn of_key(heard: &[String], code: u32) -> Vec<String> {
+    let key = format!("key {code} ");
+    heard
+        .iter()
+        .filter(|line| line.starts_with(&key) || line.starts_with("modifiers "))
+        .cloned()
+        .collect()
+}
+
+/// The input method's watchdog moved on to its bound, where a key awaits
+/// its answer.
+fn expired(typing: &mut Typing) {
+    let deadline = typing
+        .session_deadline_of_input_method()
+        .expect("a key awaits its answer");
+    typing.world.reach(deadline);
+    typing.world.pump();
+}
+
+#[test]
+fn a_key_the_input_method_misses_goes_to_the_field_and_the_next_is_its_own_again() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Stalls,
+    );
+    let _resolving = typing.world.resolving(&typing.keyboard);
+    typing.activated();
+    let _ = typing.heard();
+    let _ = typing.world.session.take_said();
+    typing.world.tap(30);
+    typing.until_told(|told| told.contains(&Told::Key(30, false)), "the key taken");
+    typing.settle();
+    // Unanswered, the key waits for the input method, and the field
+    // hears nothing of it.
+    assert!(
+        !typing
+            .heard()
+            .iter()
+            .any(|line| line.starts_with("key 30 ")),
+        "a key the input method holds"
+    );
+    let deadline = typing
+        .world
+        .session
+        .input_method_deadline()
+        .expect("a key awaits its answer");
+    assert_eq!(
+        deadline - typing.world.now_us(),
+        atomos_compositor::desktop::INPUT_METHOD_ANSWER_BOUND_US
+    );
+    typing.world.reach(deadline);
+    typing.world.pump();
+    let heard = typing.heard();
+    assert!(heard.contains(&String::from("key 30 pressed")), "{heard:?}");
+    assert!(
+        heard.contains(&String::from("key 30 released")),
+        "{heard:?}"
+    );
+    assert!(
+        heard.contains(&String::from("resolved 30 0x61 0x61 0x0 0x0 client \"a\"")),
+        "{heard:?}"
+    );
+    assert_eq!(watchdog_warnings(&mut typing), [MISSED]);
+    // That key alone was passed over: the next is the input method's
+    // again, and waits for its answer.
+    typing.told.clear();
+    typing.world.tap(KEY_E);
+    typing.until_told(|told| told.contains(&Told::Key(KEY_E, true)), "E taken");
+    typing.settle();
+    assert!(
+        !typing
+            .heard()
+            .iter()
+            .any(|line| line.starts_with("key 18 ")),
+        "a key the input method holds"
+    );
+    assert!(typing.session_deadline_of_input_method().is_some());
+}
+
+#[test]
+fn the_bound_on_the_input_method_s_answer_counts_from_the_hand_off() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Stalls,
+    );
+    typing.activated();
+    // A key whose time lies 600 ms back: the session was busy before it
+    // read it, which is nothing of the input method's.
+    let now = typing.world.now_us();
+    typing.world.input(Event::Key {
+        time_us: now - 600_000,
+        code: 30,
+        pressed: true,
+    });
+    typing.until_told(|told| told.contains(&Told::Key(30, true)), "A taken");
+    assert_eq!(
+        typing.session_deadline_of_input_method(),
+        Some(now + atomos_compositor::desktop::INPUT_METHOD_ANSWER_BOUND_US)
+    );
+    typing.world.session.advance(now).expect("a turn");
+    typing.settle();
+    assert!(
+        !typing
+            .heard()
+            .iter()
+            .any(|line| line.starts_with("key 30 ")),
+        "a key the input method holds"
+    );
+}
+
+#[test]
+fn a_key_the_input_method_misses_reaches_the_field_with_the_modifiers_held_at_its_press() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Stalls,
+    );
+    let _resolving = typing.world.resolving(&typing.keyboard);
+    typing.activated();
+    let _ = typing.heard();
+    // Shift and A, Shift let go before the bound: Shift went to the input
+    // method, which typed nothing back.
+    typing.world.key(KEY_LEFTSHIFT, true);
+    typing.world.tap(30);
+    typing.world.key(KEY_LEFTSHIFT, false);
+    typing.until_told(
+        |told| told.contains(&Told::Key(KEY_LEFTSHIFT, false)),
+        "Shift let go",
+    );
+    typing.settle();
+    let _ = typing.heard();
+    expired(&mut typing);
+    let heard = typing.heard();
+    // The field hears Shift held for A, then the modifiers held now.
+    assert_eq!(
+        of_key(&heard, 30),
+        [
+            "modifiers 1 0 0 0",
+            "key 30 pressed",
+            "key 30 released",
+            "modifiers 0 0 0 0"
+        ],
+        "{heard:?}"
+    );
+    assert!(
+        heard
+            .iter()
+            .any(|line| line.starts_with("resolved 30 0x41 ") && line.ends_with(" \"A\"")),
+        "{heard:?}"
+    );
+}
+
+#[test]
+fn an_input_method_that_misses_three_keys_in_a_row_is_passed_over_until_a_field_is_activated_anew()
+{
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Stalls,
+    );
+    typing.activated();
+    let _ = typing.heard();
+    let _ = typing.world.session.take_said();
+    for key in [30, KEY_B, KEY_C] {
+        typing.world.tap(key);
+        typing.until_told(|told| told.contains(&Told::Key(key, false)), "a key taken");
+        expired(&mut typing);
+    }
+    // Said at the run's first, and when it is passed over.
+    assert_eq!(watchdog_warnings(&mut typing), [MISSED, PASSED_OVER]);
+    // Passed over: the next key goes to the field at once, never to it.
+    typing.told.clear();
+    typing.world.tap(KEY_E);
+    typing.settle();
+    assert!(typing.heard().contains(&String::from("key 18 pressed")));
+    assert_eq!(typing.session_deadline_of_input_method(), None);
+    assert!(
+        !typing.told.contains(&Told::Key(KEY_E, true)),
+        "{:?}",
+        typing.told
+    );
+    // The field activated anew: it has its chance again.
+    typing.input.disable();
+    typing.input.commit();
+    typing.until_told(|told| told.contains(&Told::Deactivated), "a deactivation");
+    typing.told.clear();
+    typing.activated();
+    let said = typing.world.session.take_said();
+    assert!(
+        said.iter()
+            .any(|(priority, line)| *priority == Priority::Info
+                && line == "the input method in the role input-method takes keys again"),
+        "{said:?}"
+    );
+    typing.world.tap(KEY_E);
+    typing.until_told(|told| told.contains(&Told::Key(KEY_E, true)), "E taken");
+}
+
+#[test]
+fn a_key_typed_back_goes_up_for_the_field_at_once_while_the_input_method_is_passed_over() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::First,
+    );
+    typing.activated();
+    let _ = typing.heard();
+    // Backspace typed back: the field holds it, and repeats it.
+    typing.world.key(KEY_BACKSPACE, true);
+    typing.world.until(
+        |told| told.heard.iter().any(|line| line == "key 14 pressed"),
+        "Backspace typed back",
+    );
+    assert_eq!(typing.session_deadline_of_input_method(), None);
+    // The input method hangs: three keys missed pass it over.
+    let _ = typing.world.session.take_said();
+    for key in [30, KEY_B, KEY_C] {
+        typing.world.tap(key);
+    }
+    typing.until_told(|told| told.contains(&Told::Key(KEY_C, false)), "C taken");
+    expired(&mut typing);
+    assert_eq!(watchdog_warnings(&mut typing), [PASSED_OVER]);
+    let _ = typing.heard();
+    // Backspace let go: the field hears it go up at once, and nothing
+    // waits for the input method.
+    typing.world.key(KEY_BACKSPACE, false);
+    typing.settle();
+    assert_eq!(of_key(&typing.heard(), KEY_BACKSPACE), ["key 14 released"]);
+    assert_eq!(typing.session_deadline_of_input_method(), None);
+    assert_eq!(watchdog_warnings(&mut typing), Vec::<String>::new());
+}
+
+/// Ctrl+Space, fcitx5's trigger key, typed.
+fn trigger_key(typing: &mut Typing) {
+    typing.world.key(KEY_LEFTCTRL, true);
+    typing.world.tap(KEY_SPACE);
+    typing.world.key(KEY_LEFTCTRL, false);
+    typing.until_told(
+        |told| told.contains(&Told::Key(KEY_LEFTCTRL, false)),
+        "the trigger key taken",
+    );
+}
+
+#[test]
+fn an_input_method_s_trigger_key_is_its_own_and_no_bound_runs_for_it() {
+    let mut typing = Typing::new(true);
+    typing.activated();
+    let _ = typing.heard();
+    let _ = typing.world.session.take_said();
+    // The input method takes Ctrl+Space without a word, as fcitx5 does:
+    // Control typed back, Space then taken, and no bound runs for it.
+    typing.world.key(KEY_LEFTCTRL, true);
+    typing.world.until(
+        |told| told.heard.iter().any(|line| line == "key 29 pressed"),
+        "Control typed back",
+    );
+    typing.world.tap(KEY_SPACE);
+    typing.until_told(
+        |told| told.contains(&Told::Key(KEY_SPACE, false)),
+        "Space taken",
+    );
+    typing.settle();
+    assert_eq!(typing.session_deadline_of_input_method(), None);
+    typing.world.key(KEY_LEFTCTRL, false);
+    // A, answered: the trigger key was the input method's, and never
+    // reaches the field.
+    typing.world.tap(30);
+    typing.world.until(
+        |told| told.heard.iter().any(|line| line == "key 30 released"),
+        "A typed back",
+    );
+    typing.settle();
+    let heard = typing.heard();
+    assert!(
+        !heard.iter().any(|line| line.starts_with("key 57 ")),
+        "{heard:?}"
+    );
+    assert_eq!(typing.session_deadline_of_input_method(), None);
+    assert_eq!(watchdog_warnings(&mut typing), Vec::<String>::new());
+}
+
+#[test]
+fn a_hotkey_before_a_key_the_input_method_misses_reaches_the_field_with_it_in_order() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Stalls,
+    );
+    typing.activated();
+    let _ = typing.heard();
+    let _ = typing.world.session.take_said();
+    trigger_key(&mut typing);
+    assert_eq!(typing.session_deadline_of_input_method(), None);
+    // A after it, unanswered too: the input method hangs, and both reach
+    // the field, Ctrl+Space with Control held.
+    typing.world.tap(30);
+    typing.until_told(|told| told.contains(&Told::Key(30, false)), "A taken");
+    let _ = typing.heard();
+    expired(&mut typing);
+    let heard = typing.heard();
+    let keys: Vec<&String> = heard
+        .iter()
+        .filter(|line| line.starts_with("key ") || line.starts_with("modifiers "))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "modifiers 4 0 0 0",
+            "key 57 pressed",
+            "key 57 released",
+            "modifiers 0 0 0 0",
+            "key 30 pressed",
+            "key 30 released"
+        ],
+        "{heard:?}"
+    );
+    // A alone was missed.
+    assert_eq!(watchdog_warnings(&mut typing), [MISSED]);
+}
+
+#[test]
+fn an_input_method_s_late_answer_types_nothing_twice_and_one_in_time_ends_its_run_of_misses() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Late,
+    );
+    let _resolving = typing.world.resolving(&typing.keyboard);
+    typing.activated();
+    let _ = typing.heard();
+    let _ = typing.world.session.take_said();
+    // A held: the input method answers it only once it hears it go up.
+    typing.world.key(30, true);
+    typing.until_told(|told| told.contains(&Told::Key(30, true)), "A taken");
+    expired(&mut typing);
+    // Missed: the field hears A go down, the input method hears it go up --
+    // and catches up, typing A back with the time it was handed, which
+    // answers what the field had already: dropped, its release too.
+    typing.until_told(|told| told.contains(&Told::Key(30, false)), "A's release");
+    typing.world.key(30, false);
+    // E, tapped: the input method answers it in time, and its answer
+    // applies -- after the late one, which it sends first.
+    typing.told.clear();
+    typing.world.tap(KEY_E);
+    typing.until_told(|told| told.contains(&Told::Key(KEY_E, false)), "E taken");
+    typing.world.until(
+        |told| told.heard.iter().any(|line| line == "key 18 released"),
+        "E typed back",
+    );
+    let heard = typing.heard();
+    let keys = |heard: &[String], code: u32| -> Vec<String> {
+        of_key(heard, code)
+            .into_iter()
+            .filter(|line| line.starts_with("key "))
+            .collect()
+    };
+    assert_eq!(
+        keys(&heard, 30),
+        ["key 30 pressed", "key 30 released"],
+        "{heard:?}"
+    );
+    assert_eq!(
+        keys(&heard, KEY_E),
+        ["key 18 pressed", "key 18 released"],
+        "{heard:?}"
+    );
+    assert_eq!(typing.session_deadline_of_input_method(), None);
+    // J held past the bound reaches the field as its key; the text the
+    // input method commits for it once it hears J go up was made before
+    // the `done` that followed, and is dropped by its serial.
+    typing.told.clear();
+    typing.world.key(J, true);
+    typing.until_told(|told| told.contains(&Told::Key(J, true)), "J taken");
+    expired(&mut typing);
+    typing.until_told(|told| told.contains(&Told::Key(J, false)), "J's release");
+    typing.world.key(J, false);
+    // E again, whose answer comes after the late commit.
+    typing.world.tap(KEY_E);
+    typing.world.until(
+        |told| told.heard.iter().any(|line| line == "key 18 released"),
+        "E typed back",
+    );
+    let heard = typing.heard();
+    assert_eq!(
+        keys(&heard, J),
+        [format!("key {J} pressed"), format!("key {J} released")],
+        "{heard:?}"
+    );
+    assert!(
+        !heard.iter().any(|line| line.contains(JAPANESE)),
+        "{heard:?}"
+    );
+    // E answered in time between the two: two runs of one miss, each said
+    // once, and it was never passed over.
+    assert_eq!(watchdog_warnings(&mut typing), [MISSED, MISSED]);
+}
+
+/// The lines among `heard` of the key `code`: its presses and releases.
+fn presses_of(heard: &[String], code: u32) -> Vec<String> {
+    let key = format!("key {code} ");
+    heard
+        .iter()
+        .filter(|line| line.starts_with(&key))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn a_late_key_is_known_by_its_time_after_an_answer_in_time_before_it() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::CatchesUp,
+    );
+    typing.activated();
+    let _ = typing.heard();
+    // Shift and A, unanswered: A reaches the field at the bound.
+    typing.world.key(KEY_LEFTSHIFT, true);
+    typing.world.tap(30);
+    typing.world.key(KEY_LEFTSHIFT, false);
+    typing.until_told(
+        |told| told.contains(&Told::Key(KEY_LEFTSHIFT, false)),
+        "Shift let go",
+    );
+    expired(&mut typing);
+    // It catches up: Shift typed back -- an answer to no key the field had
+    // -- then A with the time it was handed, which the field had: dropped,
+    // its release too.
+    typing.world.tap(CATCH_UP);
+    typing.world.until(
+        |told| told.heard.iter().any(|line| line == "key 88 released"),
+        "F12 typed back",
+    );
+    let heard = typing.heard();
+    assert_eq!(
+        presses_of(&heard, 30),
+        ["key 30 pressed", "key 30 released"],
+        "{heard:?}"
+    );
+    assert_eq!(
+        presses_of(&heard, KEY_LEFTSHIFT),
+        ["key 42 pressed", "key 42 released"],
+        "{heard:?}"
+    );
+}
+
+#[test]
+fn a_kept_release_reaches_the_field_before_the_key_pressed_again_at_the_bound() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::First,
+    );
+    typing.activated();
+    let _ = typing.heard();
+    // A typed back, then let go and pressed again, the input method hanging
+    // on both.
+    typing.world.key(30, true);
+    typing.world.until(
+        |told| told.heard.iter().any(|line| line == "key 30 pressed"),
+        "A typed back",
+    );
+    typing.world.key(30, false);
+    typing.world.key(30, true);
+    typing.until_told(
+        |told| {
+            told.iter()
+                .filter(|told| **told == Told::Key(30, true))
+                .count()
+                == 2
+        },
+        "A pressed again",
+    );
+    expired(&mut typing);
+    typing.world.key(30, false);
+    typing.settle();
+    assert_eq!(
+        presses_of(&typing.heard(), 30),
+        [
+            "key 30 pressed",
+            "key 30 released",
+            "key 30 pressed",
+            "key 30 released"
+        ]
+    );
+}
+
+#[test]
+fn a_kept_release_reaches_the_field_where_its_field_is_activated_anew() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Presses,
+    );
+    typing.activated();
+    let _ = typing.heard();
+    // A typed back, let go, and the input method hangs on its release.
+    typing.world.key(30, true);
+    typing.world.until(
+        |told| told.heard.iter().any(|line| line == "key 30 pressed"),
+        "A typed back",
+    );
+    typing.world.key(30, false);
+    typing.until_told(|told| told.contains(&Told::Key(30, false)), "A let go");
+    typing.settle();
+    assert!(typing.session_deadline_of_input_method().is_some());
+    // The field disabled within the bound: the key goes up for it at once.
+    typing.input.disable();
+    typing.input.commit();
+    typing.until_told(|told| told.contains(&Told::Deactivated), "a deactivation");
+    typing.settle();
+    assert_eq!(
+        presses_of(&typing.heard(), 30),
+        ["key 30 pressed", "key 30 released"]
+    );
+    assert_eq!(typing.session_deadline_of_input_method(), None);
+}
+
+#[test]
+fn a_composition_a_missed_key_began_ends_where_the_next_key_goes_to_the_input_method() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Stalls,
+    );
+    let _resolving = typing.world.resolving(&typing.keyboard);
+    typing.activated();
+    let _ = typing.heard();
+    typing.world.tap(KEY_COMPOSE);
+    typing.until_told(
+        |told| told.contains(&Told::Key(KEY_COMPOSE, false)),
+        "the compose key taken",
+    );
+    expired(&mut typing);
+    let heard = typing.heard();
+    let composing: Vec<&String> = heard
+        .iter()
+        .filter(|line| line.starts_with("composing "))
+        .collect();
+    assert_eq!(
+        composing,
+        ["composing \"\u{b7}\"", "composing \"\""],
+        "{heard:?}"
+    );
+}
+
+#[test]
+fn an_input_method_passed_over_takes_keys_again_where_it_answers_late() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Late,
+    );
+    typing.activated();
+    let _ = typing.heard();
+    let _ = typing.world.session.take_said();
+    // A, B and C held past the bound: passed over, and told each went up,
+    // it answers each late.
+    for key in [30, KEY_B, KEY_C] {
+        typing.world.key(key, true);
+    }
+    typing.until_told(|told| told.contains(&Told::Key(KEY_C, true)), "C taken");
+    expired(&mut typing);
+    assert_eq!(watchdog_warnings(&mut typing), [PASSED_OVER]);
+    typing.until_told(|told| told.contains(&Told::Key(KEY_C, false)), "C let go");
+    let start = Instant::now();
+    let mut said = Vec::new();
+    while !said.iter().any(|(priority, _)| *priority == Priority::Info)
+        && start.elapsed() < PATIENCE
+    {
+        typing.settle();
+        said.extend(typing.world.session.take_said());
+    }
+    assert!(
+        said.iter()
+            .any(|(priority, line)| *priority == Priority::Info
+                && line == "the input method in the role input-method takes keys again"),
+        "{said:?}"
+    );
+    // Its late answers typed nothing twice, and the next key is its own.
+    let heard = typing.heard();
+    assert_eq!(presses_of(&heard, 30), ["key 30 pressed"], "{heard:?}");
+    typing.told.clear();
+    typing.world.tap(KEY_E);
+    typing.until_told(|told| told.contains(&Told::Key(KEY_E, true)), "E taken");
+}
+
+#[test]
+fn an_input_method_passed_over_takes_keys_again_where_it_takes_the_keyboard_anew() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Regrabs,
+    );
+    typing.activated();
+    let _ = typing.heard();
+    let _ = typing.world.session.take_said();
+    for key in [30, KEY_B, KEY_C] {
+        typing.world.tap(key);
+    }
+    typing.until_told(|told| told.contains(&Told::Key(KEY_C, false)), "C taken");
+    expired(&mut typing);
+    // Passed over, and at the `done` that followed it takes the keyboard
+    // anew: it has its chance again.
+    let start = Instant::now();
+    let mut said = Vec::new();
+    while !said.iter().any(|(priority, _)| *priority == Priority::Info)
+        && start.elapsed() < PATIENCE
+    {
+        typing.settle();
+        said.extend(typing.world.session.take_said());
+    }
+    assert!(
+        said.iter()
+            .any(|(priority, line)| *priority == Priority::Warning && line == PASSED_OVER),
+        "{said:?}"
+    );
+    assert!(
+        said.iter()
+            .any(|(priority, line)| *priority == Priority::Info
+                && line == "the input method in the role input-method takes keys again"),
+        "{said:?}"
+    );
+    typing.told.clear();
+    typing.world.tap(KEY_E);
+    typing.until_told(|told| told.contains(&Told::Key(KEY_E, true)), "E taken");
+}
+
+#[test]
+fn a_hotkey_unanswered_past_the_bound_was_the_input_method_s_and_never_reaches_the_field() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Stalls,
+    );
+    typing.activated();
+    let _ = typing.heard();
+    trigger_key(&mut typing);
+    // Long after it, A, which the input method misses: Ctrl+Space was
+    // taken, and A alone reaches the field.
+    let later = typing.world.now_us() + atomos_compositor::desktop::INPUT_METHOD_ANSWER_BOUND_US;
+    typing.world.reach(later);
+    typing.world.tap(30);
+    typing.until_told(|told| told.contains(&Told::Key(30, false)), "A taken");
+    expired(&mut typing);
+    let heard = typing.heard();
+    assert_eq!(presses_of(&heard, KEY_SPACE), Vec::<String>::new());
+    assert_eq!(
+        presses_of(&heard, 30),
+        ["key 30 pressed", "key 30 released"],
+        "{heard:?}"
+    );
+}
+
+#[test]
+fn a_key_passed_over_goes_up_for_the_field_when_the_person_lets_it_go_never_when_the_input_method_says()
+ {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::LateOwnTime,
+    );
+    typing.activated();
+    let _ = typing.heard();
+    // A held past the bound: the field holds it, and the input method,
+    // told it went up, types it back with a time of its own -- no late
+    // answer the watchdog can know -- and its release.
+    typing.world.key(30, true);
+    typing.until_told(|told| told.contains(&Told::Key(30, true)), "A taken");
+    expired(&mut typing);
+    typing.until_told(|told| told.contains(&Told::Key(30, false)), "A let go");
+    // Its answers in: an answer to the next key comes after them.
+    typing.world.tap(KEY_E);
+    typing.world.until(
+        |told| told.heard.iter().any(|line| line == "key 18 released"),
+        "E typed back",
+    );
+    // A is still held: the input method's release of it is not the field's.
+    assert!(
+        !typing.heard().iter().any(|line| line == "key 30 released"),
+        "A went up while the person holds it"
+    );
+    typing.world.key(30, false);
+    typing.settle();
+    assert_eq!(presses_of(&typing.heard(), 30), ["key 30 released"]);
+}
+
+#[test]
+fn a_press_the_input_method_holds_where_its_field_goes_is_typed_nowhere() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Stalls,
+    );
+    typing.activated();
+    let _ = typing.heard();
+    let _ = typing.world.session.take_said();
+    typing.world.tap(30);
+    typing.until_told(|told| told.contains(&Told::Key(30, false)), "A taken");
+    assert!(typing.session_deadline_of_input_method().is_some());
+    // The field disabled before the bound: the press was the input
+    // method's, and goes with the field.
+    typing.input.disable();
+    typing.input.commit();
+    typing.until_told(|told| told.contains(&Told::Deactivated), "a deactivation");
+    assert_eq!(typing.session_deadline_of_input_method(), None);
+    typing.settle();
+    let heard = typing.heard();
+    assert!(
+        !heard.iter().any(|line| line.starts_with("key 30 ")),
+        "{heard:?}"
+    );
+    assert!(
+        !typing
+            .world
+            .session
+            .take_said()
+            .iter()
+            .any(|(priority, _)| *priority == Priority::Warning)
+    );
+}
+
+#[test]
+fn a_key_the_input_method_typed_back_and_hangs_on_goes_up_for_the_field_at_its_bound() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Presses,
+    );
+    typing.activated();
+    let _ = typing.heard();
+    let _ = typing.world.session.take_said();
+    // A typed back: the field holds it, and would repeat it.
+    typing.world.key(30, true);
+    typing.world.until(
+        |told| told.heard.iter().any(|line| line == "key 30 pressed"),
+        "A typed back",
+    );
+    assert_eq!(typing.session_deadline_of_input_method(), None);
+    // Let go, and the input method hangs on its release: the field hears
+    // A go up at the bound, never later.
+    typing.world.key(30, false);
+    typing.until_told(|told| told.contains(&Told::Key(30, false)), "A's release");
+    typing.settle();
+    assert!(
+        !typing.heard().contains(&String::from("key 30 released")),
+        "a release the input method holds"
+    );
+    let deadline = typing
+        .session_deadline_of_input_method()
+        .expect("A's release awaits its answer");
+    typing.world.reach(deadline);
+    typing.world.pump();
+    let heard = typing.heard();
+    assert!(
+        heard.contains(&String::from("key 30 released")),
+        "{heard:?}"
+    );
+    assert!(
+        typing
+            .world
+            .session
+            .take_said()
+            .iter()
+            .any(|(priority, _)| *priority == Priority::Warning)
+    );
+}
+
+#[test]
+fn a_key_typed_twice_before_the_bound_reaches_the_field_twice_in_its_order() {
+    let mut typing = Typing::answering(
+        World::new(60_000),
+        true,
+        Deactivated::KeepsGrab,
+        Answering::Stalls,
+    );
+    typing.activated();
+    let _ = typing.heard();
+    // A, A again and held: both presses wait for the input method.
+    typing.world.tap(30);
+    typing.world.key(30, true);
+    typing.until_told(
+        |told| {
+            told.iter()
+                .filter(|told| **told == Told::Key(30, true))
+                .count()
+                == 2
+        },
+        "both presses taken",
+    );
+    let deadline = typing
+        .session_deadline_of_input_method()
+        .expect("the presses await their answer");
+    typing.world.reach(deadline);
+    typing.world.pump();
+    // The first went up between; the second is down still.
+    let keys = |heard: Vec<String>| -> Vec<String> {
+        heard
+            .into_iter()
+            .filter(|line| line.starts_with("key 30 "))
+            .collect()
+    };
+    assert_eq!(
+        keys(typing.heard()),
+        ["key 30 pressed", "key 30 released", "key 30 pressed"]
+    );
+    typing.world.key(30, false);
+    typing.settle();
+    assert_eq!(keys(typing.heard()), ["key 30 released"]);
 }

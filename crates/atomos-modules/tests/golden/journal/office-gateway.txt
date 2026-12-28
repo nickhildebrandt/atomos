@@ -107,6 +107,14 @@ A mediator of atomos -- the authority, a consent, an admission -- decided whethe
 
 What to do: Nothing, where the decision was the one meant. Where a request was refused that should have been granted, the source names what decided it: the project's signed configuration, a package's rule, the person's answer or a failure, which the mediator's entries around this one name.
 
+-- 0dd7789f5e9340a38930a4123a8ca00b
+Subject: An application did not answer for a quarter of a second or longer
+Defined-By: atomos
+
+An application kept the person waiting: for 250 ms or longer it did not take what it was given. Under 100 ms an answer feels instant; from 250 ms on a person sees the application hang (the thresholds Apple measures hangs by). The compositor says it of any client, atomos's or another's, that it pinged -- as it sent it a press of a key or a button or a frame of scrolling, configured a window of it the person laid out anew (maximised, restored, tiled or resized), asked it to close a window, or, a part of the shell, asked it to show -- and that answered late or not at all: ATOMOS_AWAITED names what it was asked for meanwhile (press, scroll, configure, close, show) and ATOMOS_VISIBLE whether a window of it was shown. ATOMOS_APP_ID names the application, unknown where no window of it gave an identifier (a part of the shell that hangs before it shows one), ATOMOS_UNANSWERED_MS how long it did not answer, and ATOMOS_ANSWERED whether it answered at last (yes) or the entry was said before it did (no). An entry is said as the quarter second passes, while it still hangs, so that it is there however the hang ends, another as it answers, and another as the client goes unanswered, its ATOMOS_ANSWERED no. An app of atomos's own says the same hang from inside as main-loop-did-not-answer, with what its main loop was doing. No entry holds a window's title or contents, or what was typed.
+
+What to do: Where it happens again, read the application's own main-loop-did-not-answer of the same time, where it says one: it names the work and the system call. Where it says none, the application is not atomos's: report the hang to its maintainers with the entry.
+
 -- fdace22a75b84508b6bb5001fb225e10
 Subject: Entries left out for their number
 Defined-By: atomos
@@ -178,6 +186,14 @@ Defined-By: atomos
 A client asked this machine's DHCP server for a name, and its address is answered by no name: the name is one no client is given (wpad, isatap, localhost), one the network publishes already, the name of a machine of the project that its file binds to another hardware address or to none, or one another lease holds while that lease lasts. ATOMOS_LEASE_NAME names the name, ATOMOS_HARDWARE the hardware address that asked, ATOMOS_ADDRESS the address it was leased and ATOMOS_REASON why: never, published, reserved or held. It is said once, and again only after the client stopped asking and came back.
 
 What to do: Nothing, where the client is not the one the name belongs to: the name stays its owner's. Where it is, give the machine another name, or its hardware address in the project's file of machines; a name held by another lease is free once that lease ends.
+
+-- 6370769387b7404bbaf1320dfa1c802e
+Subject: An application's main loop did not answer for a quarter of a second or longer
+Defined-By: atomos
+
+An application of atomos's own noticed that its main loop stood still for 250 ms or longer, from 250 ms on a hang a person sees: what the compositor says of it from outside as app-did-not-answer, said from inside, with where. ATOMOS_HANDLER names the work the loop was doing (key, button, scroll, touch, frame or worker-report), ATOMOS_SYSTEM_CALL the system call its main thread waited in (none where it was computing), ATOMOS_WAIT_CHANNEL the kernel's function it slept in, and ATOMOS_FILE_KIND and ATOMOS_FILE_SYSTEM the kind of the file the call was made on and its file system -- never its path or name. ATOMOS_APP_ID names the application, ATOMOS_UNANSWERED_MS how long its loop stood, and ATOMOS_ANSWERED whether it went on at last (yes) or the entry was said before it did (no): an entry as the quarter second passes and another as it goes on. One hang the compositor also saw leaves an entry of each, of the same unit at overlapping times: one hang. No entry holds a window's title or contents, a file's path or name, or what was typed.
+
+What to do: Read what the main loop was doing: a system call on a file is work it should hand to a worker thread (the desktop's rulebook, R12.4); a futex is a lock another thread held; none is a long computation. Report it to the application's maintainers with the entry.
 
 -- f16c96e426681fa8ce908d0d3759bcd8
 Subject: A memory controller's error counts can be read again

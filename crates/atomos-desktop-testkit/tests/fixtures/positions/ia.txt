@@ -1,0 +1,376 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `ia`:
+# 371 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,980	\t
+360,1050	%b %e
+360	%d
+360,1050	%l∶%M %p
+360,1050	%s / %s
+360,1050	%s, %s
+360,870	1 minuta
+360,870	10 minutas
+360,800	10s
+360,870	15 minutas
+360,870	20 minutas
+360,870	30 minutas
+360,800	3s
+360,870	5 minutas
+360,720	<b>Falleva le initio</b> — %s
+360,980	A proposito de
+360,800	A proposito de Camera
+360,980	AM / _PM
+360,890	Accede e organisa files
+360,1024	Accessibilitate
+360,870	Activar alarma
+360,800	Activar registration de audio
+360	Activitates
+360,1050	Actualisar
+360,1050	Actualisate %d die retro.
+360,1050	Actualisate %d dies retro.
+360,1050	Actualisate %d hora retro.
+360,1050	Actualisate %d horas retro.
+360,1050	Actualisate %d mense retro.
+360,1050	Actualisate %d menses retro.
+360,1050	Actualisate %d minuta retro.
+360,1050	Actualisate %d minutas retro.
+360,1050	Actualisate %d septimana retro.
+360,1050	Actualisate %d septimanas retro.
+360,1050	Actualisate justo ora.
+360,870	Adder a_larma
+360,870	Adder un alarma
+360,870	Adder un horologio mundial
+360	Administrator
+360,720	Aggrandir le texto
+360,870	Ala_rmas
+360,870	Alarma
+360,890	Aperir dossier personal
+360,720	Aperir in consola
+360	Aperir le menu
+360,800	Aperir ligamine
+360,870	Aperir menu
+360,800	Aperir preferentias
+360,980	Apparentia
+360,720	Application
+360,720	Argumento perdite pro --command
+360	Authenticar se
+360	Authentication requirite
+360,890	Avante
+360	Barra superior
+360,980	Batteria
+360,1050	Benvenite a Meteorologia!
+360,980	Bluetooth disactivate
+360,720	COMMANDO
+360,720	C_lauder
+360,980	Cablo disconnectite
+360,720	Cambiar al scheda 10
+360,720	Cambiar al scheda 1–9
+360,800	Cambiar camera
+360,800	Camera
+360,720	Campana de terminal
+360,890,1024	Cancellar
+360,980	Cancellar recerca
+360,980	Cargante
+360,1050	Cata _hora
+360,870	Cata die
+360	Cerca
+360,980	Cerca parametros
+360,720	Cerca texto
+360,1050	Cerca un citate
+360,1050	Cerca un citate o pais
+360,720,980	Cercar
+360,720	Cercar in terminal
+360,870	Chronometro
+360,1050	Citates configurate pro monstrar su tempore
+360,890	Clauder _altere schedas
+360,720,800,870,890,980,1050	Clauder fenestra
+360,720	Clauder fenestra?
+360,720,800,870,890,980,1050	Clauder scheda
+360,720	Clauder scheda?
+360,980	Claviero
+360,720	Co_llar
+360,800	Codice detegite
+360,720	Coincidentia precedente
+360,720	Coincidentia sequente
+360,720	Collar
+360,980	Completemente cargate
+360,800	Connecter un dispositivo de camera
+360,720	Consola
+360,800	Conta regressive
+360,800	Contentos
+360,1024	Contrasigno
+360,1024	Contrasto elevate
+360,720,890	Copiar
+360,890	Copiar %zu
+360,800	Copiar al area de transferentia
+360,800	Copiate al area de transferentia
+360,870	D
+360,980	Data e _hora
+360,980	Data e hora
+360,720	Defini le directorio de travalio
+360,720	Defini le titulo initial de fenestra
+360,870	Definir temporisator
+360,870	Deler
+360,870	Deman
+360,980	Detalios de hardware e versiones de software
+360,800	Detener registration
+360,870	Differentia
+360,890	Dimen_sion
+360,890	Dimension
+360,720	Diminuer le texto
+360,980	Disactivate
+360,980	Discargante
+360,720	Displaciar scheda al dextra
+360,720	Displaciar scheda al sinistra
+360,980	Dispositivos
+360	Dissilentiar
+360,720	Effectos _visual
+360,720,800,870	Emilio Sepúlveda
+360,1050	Emilio Sepúlveda <emism.translations@gmail.com>
+360,720	Emulator de terminal
+360,980	Energia
+360	Entrata de sono
+360,1024	Error de authentication
+360,1024	Esque le nomine non es in le lista?
+360,720	Executa le argumento a iste option intra le terminal
+360,1024	Extinguer
+360,1024	Fenestra de connexion
+360,870,1050	Fenestra maximisate
+360	Fenestras
+360,890	Files
+360,890	Files recente
+360,800	Formato de imagine
+360,980	Fundo
+360,980	Fus_o horari
+360,870	Fuso horari actual
+360,800	Galeria
+360,720,800,870,890,980,1050	General
+360,800	Guidas de _composition
+360,870	Heri
+360,870	Horologio
+360,870	Horologios
+360,870	Horologios mundial
+360,870	Horologios mundial configurate
+360,800	ID del ultime camera usate
+360	Identitate
+360,800	Impossibile de prender le imagine
+360,800	Impossibile de registrar le video
+360,720,800,870,890,1050	Imprimer version de information e exir
+360,980	Information de software
+360,870	Initi_ar
+360,870	Initiar
+360,800	Initiar registration
+360,870	Initio rapide
+360,870	J
+360,870	Jovedis
+360,870	L
+360,870	Le alarma %s ha essite perdite
+360,870	Le alarma ha essite perdite
+360,1050	Le altor del fenestra principal.
+360,800	Le duration del contra regressive pro prender photos, in secundas
+360,1050	Le largor del fenestra principal.
+360,870	Lista de horologios mundial a monstrar.
+360,720	Lista de processos
+360,1050	Locos
+360,870	Lunedis
+360,870	M
+360,870	Mantener traciamento del hora
+360,980	Manu principal
+360,870	Martedis
+360,1050	Matino
+360	Mense precedente
+360	Mense sequente
+360,720,800,870,890,980,1050	Menu principal
+360,870	Mercuridis
+360,1050	Meteorologia
+360	Microphono
+360,870	Modificar alarma
+360,890	Modificate
+360,800	Modo de captura
+360,980	Modo de energia
+360,800	Modo de imagine
+360,800	Modo de registration
+360,800	Modo de scannar codice QR
+360,1050	Monstra le conditiones e le prognosticos meteorologic
+360,720,800,870,890,980,1050	Monstrar adjuta
+360,890	Monstrar barra lateral
+360,890	Monstrar files _celate
+360,800	Monstrar guidas de composition
+360,720	Monstrar in _files
+360,980	Monstrar numero de version
+360,720	Monstrar tote le _schedas
+360,720	Monstrar tote le schedas
+360,800	Monstrar vias breve
+360,800	Monstrar/Celar guidas de composition
+360,720	NOMINEDIR
+360,800	Necun
+360,800	Necun camera trovate
+360	Necun resultatos
+360,720	Necun typo de littera definite
+360,1050	Nocte
+360,870	Nomine
+360,1024	Nomine de usator
+360,980	Non cargante
+360,720	Non poteva aperir le dossier
+360,800	Non poteva aperir le fluxo de camera
+360,720	Non poteva aperir le ligamine
+360,720	Non poteva collar le texto
+360,890	Nove _fenestra
+360,890	Nove _scheda
+360,870	Nove alarma
+360,890	Nove do_ssier
+360,890	Nove dossier
+360,720,890	Nove fenestra
+360,890	Nove nomine de file
+360,720	Nove scheda
+360,870	Nove temporisator
+360,980	Obscu_r
+360,1050	Ora
+360,890	Ordinamento
+360,980	Pannello a monstrar
+360,870	Pannello de horologio actual.
+360,980	Pannellos
+360	Panorama
+360,980	Parametros
+360,980	Parametros de horologio e fuso horari
+360,980	Parametros es le interfacie primari pro configurar tu systema.
+360,1024	Pardono, isso non functiona. Tenta de novo.
+360,870	Pausar
+360,870	Pausar toto
+360,800	Permission de camera perdite
+360,800	Permitter le usage de camera in Configurationes
+360,800	Photo de {date}
+360,1050	Postmeridie
+360,980	Pre_definite
+360,980	Preferentias;Parametros;
+360,800	Prende imagines e videos
+360,800	Prende photos e videos sur tu computator, tablet, o telephono.
+360,800	Prender imagine
+360,800	Prender imagine o initiar registration
+360,890	Prime modi_fication
+360,1050	Pro comenciar, selige un localisation.
+360,1050	Prognostico de cata hora
+360,1050	Prognostico quotidian
+360,720,800,870,890,980,1050	Quitar
+360,1050	Quoti_dian
+360,870	R_emover alarma
+360,870	R_esumer
+360,870	Rader
+360,890	Recente
+360,800	Registration ab {date}
+360,800	Registration de video
+360,870	Reinitialisar
+360,720	Reinitialisar dimension
+360,1024	Reinitiar
+360	Reinitiar…
+360,890	Reno_minar
+360,870	Repeter
+360,720	Reproducer _sono
+360,800	Reproducer sono de obturator
+360,980	Rete
+360,890	Retro
+360,870	S
+360,870	Sabbatos
+360,720	Scheda %i
+360,720	Scheda precedente
+360,720	Scheda sequente
+360,720	Schedas
+360,720	Schermo p_len
+360,980	Schermos
+360	Scribe pro cercar
+360,720	Seliger _toto
+360,800	Seliger camera
+360,980	Seliger imagine
+360,1050	Sensation de %.0f°
+360	Septimana %V
+360,870	Si le fenestra es maximisate
+360,1050	Si le fenestra es maximisate o no
+360,800	Si monstrar le guidas de composition al usar le camera
+360,800	Si prender imagines o videos
+360,800	Si registrar audio quando es registrante video
+360,800	Si reproducer un sono de obturator quando le imagines sia prendite
+360,800	Si salvar imagines como PNG o JPEG
+360	Silentiar
+360,980	Sin reproduction de sono
+360	Sortita de sono
+360,870	Stato de pannello
+360,980	Stilo
+360,870	Stoppar
+360	Suspender
+360,980	Systema
+360,720	TITULO
+360	Tabuliero
+360,1050	Tempore;Prognosticos;
+360,870	Temporisator
+360,800	Temporisator de conta regressive
+360,720	Terminal
+360,1024	Texto grande
+360,980	Tu conto
+360,870	Tu jam ha un alarma pro iste hora
+360,720	Typo de litteras
+360,720	Typo de litteras _personalisate
+360,890	Ultime _modification
+360,800	Un ID representa le ultime camera usate
+360,720	Un emulator de terminal simple e amicabile al usator pro le scriptorio GNOME
+360,1050	Un parve application que te permitte surveliar le conditiones actual del tempore pro tu citate, o ubique le mundo.
+360,720	Usar predefinite del _systema
+360,980	Usatores
+360,870	V
+360,870	Vader al section de alarmas
+360,870	Vader al section de chronometro
+360,870	Vader al section de temporisator
+360,870	Vader al section mundial
+360,870	Vader al section precedente
+360,870	Vader al section sequente
+360,1050	Vespere
+360,720,800,870,890,980	Vias breve de _claviero
+360,720,870,890,980,1050	Vias breve de claviero
+360,980	Vider information re tu systema
+360,890	Vider optiones
+360,890	Vista de contento
+360,890	Vista de lista
+360,1050	Vista mundial
+360,890	Visualisator de dossier predefinite
+360,980	Volumine
+360,980	_24 horas
+360,980	_A proposito
+360,720	_A proposito de Consola
+360,890	_A proposito de Files
+360,870	_A proposito de Horologios
+360,1050	_A proposito de Meteorologia
+360,980	_A proposito de Parametros
+360,890	_A-Z
+360,870	_Adder
+360,870	_Adder horologio mundial
+360,980	_Adder imagine…
+360,870,890,980	_Adjuta
+360,720	_Aperir ligamine
+360,800	_Button de obturator
+360,720,870	_Cancellar
+360,870	_Chronometro
+360,720	_Clauder
+360,720	_Copiar
+360,720	_Copiar adresse de ligamine
+360,890	_Crear
+360,980	_Data e hora
+360,980	_Data e hora automatic
+360,890	_Deler permanentemente
+360,870	_Facite
+360,980	_Formato de hora
+360,870	_Mundo
+360,890	_Nomine de dossier
+360,720	_Nove fenestra
+360,870	_Pausar
+360,720,800,890	_Preferentias
+360,800	_Registrar audio
+360,890	_Renominar
+360,890	_Restaurar ab le immunditia
+360,870	_Temporisator
+360,890	_Typo
+360,980	_Usatores
+360,890	_Z-A
+360,720	commando;prompt;cmd;linea de commandos;executar;shell;terminal;kgx;kings cross;
+360,800	imagines;photos;camera;webcam;snapshot;
+360,870	in
+360,890	“%s” displaciate al immunditia

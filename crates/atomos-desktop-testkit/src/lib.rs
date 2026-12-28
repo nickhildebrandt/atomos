@@ -34,10 +34,18 @@
 //! and its panes beside the content ([`utility_pane`]),
 //! the one [`motion`] of every stack and revealer and, in an app of
 //! locations, its path bar ([`location`]); its [`activation`], by which
-//! every launcher reaches it on the bus; and the [`properties`] it
-//! declares, each change of its live objects told once. Every app makes
-//! them all in one call, [`conformance`], and holds its main window to the
-//! size it was closed at ([`window_state`]).
+//! every launcher reaches it on the bus; its [`command_line`], every start
+//! line of its read by its tree; and the [`properties`] it declares, each
+//! change of its live objects told once. Every app makes them all in one
+//! call, [`conformance`], and holds its main window to the size it was
+//! closed at ([`window_state`]). A program that reads its own words by its
+//! tree -- the shell today, every app once the own application library
+//! reads theirs (05-uiapplication1) -- is held to its answers to `--help`,
+//! `--version` and an unknown word as well ([`command_line::unanswered`]).
+//!
+//! While GTK still draws, a run of the window targets can record the
+//! look's references ([`mod@reference`]) instead of judging: every view
+//! they reach, as the person's session draws it.
 //!
 //! The harness is only ever a development dependency (§5d rule 3), as
 //! `atomos-testkit` is, whose timeouts it waits by; it says what failed by
@@ -48,6 +56,7 @@
 pub mod accessibility;
 pub mod activation;
 pub mod colour;
+pub mod command_line;
 pub mod compiled;
 pub mod conformance;
 pub mod display;
@@ -64,6 +73,7 @@ pub mod operations;
 pub mod picture;
 pub mod properties;
 pub mod pseudolocale;
+pub mod reference;
 pub mod search;
 pub mod session;
 pub mod sidebar;

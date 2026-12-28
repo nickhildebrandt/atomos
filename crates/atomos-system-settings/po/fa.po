@@ -127,6 +127,15 @@ msgstr "نگارش نرم‌افزارها و جزییات سخت‌افزاری
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;افزاره;دستگاه;سامانه;سیستم;اطلاعات;اطّلاعات;میزبان;حافظه;پردازنده;نگارش;نسخه;پیشفرض;پیش‌گزیده;برنامه;ترجیحی;سی‌دی;دی‌وی‌دی;یواس‌بی;صدا;صوت;تصویر;ویدیو;ویدئو;دیسک;برداشتنی;جدا;رسانه;اجرا;خودکار;"
 
+msgid "Appearance"
+msgstr "ظاهر"
+
+msgid "Change your background image or the UI colors"
+msgstr "دگرگونی تصویر پس‌زمینه یا رنگ‌های رابط کاربریتان"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;پس‌زمینه;صفحه;رومیزی;کاغذدیواری;میزکار;سبک;روشن;تاریک;تیره;ظاهر;"
+
 msgid "Battery Level"
 msgstr "سطح باتری"
 
@@ -451,6 +460,39 @@ msgstr "قطع شده"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "برپا نشده"
+
+msgid "Style"
+msgstr "سبک"
+
+msgid "_Default"
+msgstr "_پیش‌گزیده"
+
+msgid "Da_rk"
+msgstr "_تیره"
+
+msgid "Background"
+msgstr "پس‌زمینه"
+
+msgid "_Add Picture…"
+msgstr "افزودن نگاره…"
+
+msgid "Select Picture"
+msgstr "گزینش عکس"
+
+msgid "Remove Background"
+msgstr "برداشتن پس‌زمینه"
+
+msgid "Background removed"
+msgstr "پس‌زمینه برداشته شد"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "‏%Id پس‌زمینه برداشته شد"
+msgstr[1] "‏%Id پس‌زمینه برداشته شدند"
+
+msgid "_Undo"
+msgstr "_برگردان"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

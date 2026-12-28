@@ -1,0 +1,1083 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `is`:
+# 1078 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%-d. %B, %Y
+360	%A %e. %B, %Y
+360	%H:%M
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%a %R
+360	%a %R:%S
+360	%a %e. %b_%R
+360	%a %e. %b_%R:%S
+360	%a %e. %b_%l:%M:%S %p
+360	%a %e_%b, %l:%M
+360	%a %l:%M
+360	%a %l:%M:%S %p
+360,800	%a %l∶%M %p
+360,800	%b %d %Y
+360,800	%b %d %l∶%M %p
+360	%d
+360,800	%d pát
+360,800	%d pát (háupplausn)
+360,800	%d pát (sjálfgefið)
+360,800	%d pát (uppkast)
+360,890	%d skrá flutt í ruslið
+360,890	%d skrár fluttar í ruslið
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360,1050	%e. %b
+360,1024	%e. %b_%R
+360	%e. %b_%R:%S
+360	%e. %b_%l:%M
+360	%e. %b_%l:%M:%S %p
+360,1050	%l:%M
+360	%l:%M:%S %p
+360	%s (%s) - Textaritill
+360,800	%s (PID %u)
+360	%s (kerfisstjóri)
+360	%s (nýtt)
+360,1050	%s / %s
+360,870	%s klukkustund eftir
+360,870	%s klukkustund fyrir
+360,870	%s klukkustundum eftir
+360,870	%s klukkustundum fyrir
+360,1050	%s, %s
+360,800	%s/sek.
+360	%u af %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud.%02uklst.
+360,800	%uw%ud
+360	06
+360,870	1 klst
+360,870	1 mín
+360,870	1 mínúta
+360,870	10 mínútur
+360,870	15 mín
+360,870	15 mínútur
+360,870	2 mín
+360,870	3 mín
+360,870	30 mín
+360,870	30 mínútur
+360,870	40 mínútur
+360,870	45 mín
+360,800	4×6
+360,870	5 mín
+360,870	5 mínútur
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,980	Afhleðst
+360,980	Aflstjórnun
+360,890	Afrita
+360,890	Afrita %zu
+360	Afrita og líma
+360	Afrita valinn texta á klippispjald
+360,890	Afrita “%'d skrá yfir í „%s“
+360,890	Afrita “%'d skrár yfir í „%s“
+360,890	Afrita „%s“ yfir í „%s“
+360,890	Aft_urkalla
+360,780,890	Afturkalla
+360	Afturkalla og endurtaka
+360	Afturkalla síðustu skipun
+360,960	Afvelja allt
+360,960	Afþjappa
+360,960	Afþjappa innihaldi safnskrár í tilgreinda möppu og loka forriti
+360,960	Afþjappa safnskrá á áfangastað og loka forritinu
+360,960	Afþjappa safnskrám í tilgreinda möppu og loka forriti
+360,960	Afþjappa skránum úr "%s"
+360,960	Afþjöppun er lokið
+360,960	Afþjöppun átti sér ekki stað
+360,870	Alla daga
+360,960	Allar safnskrár
+360,960	Allar skrár
+360	Allir stafir
+360,780,800,870,890,960,980,1050	Almennt
+360,1024	Aukið aðgengi
+360	Auðkenna
+360	Auðkenni
+360,980	Auðkenni síðast opnaða stillingaspjaldsins
+360	Auðkenningar krafist
+360,1024	Auðkenningarvilla
+360,800,870,890,960,980,1050	Aðalvalmynd
+360	Aðdráttur
+360,890	Aðgangur og skipulag skráa
+360,980	Aðgangurinn þinn
+360,890	Aðgerðir
+360,800	B_laðsíðustærð
+360,980	Bakgrunnur
+360,980	Bakgrunnur;Bakgrunnsmynd;Skjár;Skjáborð;Stíll;Ljóst;Dökkt;Útlit;
+360,980	Bassabox
+360,800	Birta _heildarnetumferð í bitum
+360,800	Birta aðvörunarglugga þegar ferli eru drepin
+360,960	Birta dálk fyrir slóð í aðalglugga.
+360,960	Birta dálk fyrir stærð í aðalglugga.
+360,960	Birta dálk fyrir tegund í aðalglugga.
+360,960	Birta dálk fyrir tímasetningu í aðalglugga.
+360,890	Birta eða fela faldar skrár
+360,890	Birta eða fela hliðarspjald
+360,800	Birta flipann 'Ferli'
+360,800	Birta flipann 'Skráakerfi'
+360,800	Birta flipann 'Tilföng'
+360	Birta flýtivísanir á lyklaborði
+360,960	Birta greinasýn á möppur á hliðarspjaldi
+360,800	Birta heildarnetumferð í bitum
+360,980	Birta heiti allra mögulegra spjalda og hætta
+360,780,800,870,890,960,980,1050	Birta hjálp
+360,890	Birta hliðarspjald
+360,960	Birta hliðarspjaldið
+360,780,800,870,890,960,980,1050	Birta kjörstillingar
+360	Birta línunúmer
+360,800	Birta minni á lógaritmískum kvarða
+360,800	Birta minni í IEC
+360,800	Birta netumferð í bitum
+360,960	Birta slóð skráa
+360,960	Birta stærð
+360,960	Birta tegund
+360,960	Birta tíma
+360,780,800,870,1050	Birta upplýsingar um útgáfu og hætta
+360,1050	Birta veðurslýsingar og veðurspár
+360,800	Birta vinnsluminni og diskminni í IEC
+360	Birta yfirlitskort
+360,800	Birta örgjörvagraf sem _mýktar línur
+360,800	Birta örgjörvagraf sem stöfluð svæði
+360,980	Birta útgáfunúmer
+360,960	Birta útgáfuupplýsingar
+360	Birtustig
+360,800	Biðrás
+360,980	Bluetooth
+360,980	Bluetooth ekki í gangi
+360,870	Blunda
+360,1050	Borgir sem hafa verið stilltar inn til að birta veðurupplýsingar fyrir
+360,1050	Breidd aðalgluggans.
+360,960	Breidd dálks með heiti
+360	Breidd inndráttar
+360,800	Breidd pappírs í tíundu hlutum úr millímetra
+360,800	Breidd pappírsins í tíundu hlutum úr millímetra (eða 0 til að greina pappírsstærð sjálfvirkt).
+360,980	Breyta flýtileiðum á lyklaborði og setja valkosti við stafainnsetningu, lyklaborðsframsetningu og inntaksleiðir
+360,980	Breyta hljóðstyrk, inntaki, úttaki og aðvörunarhljóðum
+360	Breyta textaskrám
+360,870	Breyta áminningu
+360	Breytingar
+360	Breytingar á drögum endurheimt
+360,800	Breytingar á skjölum
+360,890	Breytt
+360,960	Breytt þann
+360,980	Breyttu bakgrunnsmyndinni eða litum notandaviðmótsins
+360,870	Byrja
+360,800	Byrja nýtt skjal
+360,870	Bæt_a við
+360,870	Bæt_a við heimsklukku
+360,960	Bæta skrám við í tilgreint safnskrá og loka svo forritinu
+360,870	Bæta við heimsklukku
+360,780	Bæta við hljóðupptökum
+360,960	Bæta við skrám
+360,960	Bæta við skrám með fyrirspurn um nafn safnskrás og loka forriti
+360,870	Bæta við á_minningu
+360,870	Bæta við áminningu
+360,960	Bæti skránum við "%s"
+360	Bíða
+360	Bókstafir, án bila
+360,890,960	Búa til möppu
+360,960	Búa til nýja safnskrá
+360,960	Búa til og breyta safnskrá
+360,960	Búa til áfangastaðsmöppu án þess að spyrja um staðfestingu
+360,960	Bý til "%s"
+360,980	Dagsetning og _tími
+360,980	Dagsetning og tími
+360,980	Deyfa út
+360,800	Diskminni
+360	Draga sjálfkrafa inn nýjar línur með því að herma eftir inndrætti fyrri línu.
+360,800	Draugur
+360	Drög
+360	Drög: %s
+360	Dál
+360	Ef þetta er virkt, er fyrirliggjandi lína áherslulituð.
+360,890	Ef þetta er virkt, munu nýir gluggar raða skrám í öfugri röð. Dæmi: ef raðað er eftir skráaheiti, þá verður skrám raðað frá "ö" til "a" í staðinn fyrir "a" til "ö". Ef raðað eftir stærð, þá mun stærsta skráin sjást efst í staðinn fyrir minnstu skrána.
+360,800	Ef þú vistar ekki munu allar breytingar glatast.
+360,1050	Eftirmiðdagur
+360,960	Eiginleikar
+360,870	Einfalt og glæsilegt klukkuforrit. Það innifelur heimsklukkur, vekjara, skeiðklukku og niðurteljara.
+360,780	Einóma
+360	Ekki endurheimta setu í ræsingu
+360,960	Ekki skrifa yfir nýrri skrár
+360,980	Ekki tiltækt
+360	Ekki trufla
+360,960	Ekki tókst að bæta skrám við í safnskrá
+360,960	Ekki tókst að endurnefna möppuna
+360,960	Ekki tókst að endurnefna skrána
+360,960	Ekki tókst að opna "%s"
+360,960	Ekki tókst að stofna safnskráið
+360,960	Ekki tókst að stofna úttaksmöppu: %s.
+360,800	Ekki tókst að tengjast skanna
+360,960	Ekki tókst að vista safnskrána "%s"
+360,890	Ekki tókst að ákvarða upprunalega staðsetningu „%s“\u{20}
+360,890	Ekki var hægt að endurheimta hlutinn úr ruslinu
+360,890	Ekki var hægt að endurnefna hlutinn.
+360,890	Ekki var hægt að endurnefna “%s” vegna þess að annað ferli var að nota hana. Ef hún er opin í öðru forriti, skaltu loka henni áður en þú endurnefnir.
+360,1024	Ekki á listanum?
+360,980	Ekki í hleðslu
+360,800	Endir sýndarminnis
+360,800	Endu_rlesa
+360,890,960	Endu_rnefna
+360,800	Endu_rraða síðum
+360,890	Endur_nefna
+360,960	Endurgera möppurnar sem geymdar eru í safnskránni
+360,890	Endurheimta lokaðan flipa
+360	Endurheimta setu
+360	Endurheimta áður lokaðan flipa
+360,960	Endurlesa
+360,800	Endurlesa lista yfir tæki
+360,780,890,960	Endurnefna
+360,890	Endurnefna möppu
+360,890	Endurnefna skrá
+360,960	Endurnefna skrá eða möppu í safnskrá
+360,960	Endurnefni skrárnar í "%s"
+360	Endurraða eftir næsta flipa
+360,800	Endurraða síðum
+360	Endurraða á undan fyrri flipa
+360,1024	Endurræsa
+360	Endurræsa…
+360	Endurstilla aðdrátt
+360,870,890	Endurtaka
+360	Endurtaka síðustu skipun
+360,870	Endurtekningar
+360,890	Engar niðurstöður fundust
+360,890	Engar stjörnumerktar skrár
+360	Engin nýleg skjöl
+360,980	Enginn Bluetooth-búnaður fannst
+360,800	Engir skannar fundust
+360,890	Ertu viss um að þú viljir opna allar skrár?
+360	Eytt
+360,780,870,960	Eyða
+360	Eyða frá bendli til byrjunar á málsgrein
+360	Eyða frá bendli til byrjunar á orði
+360	Eyða frá bendli til enda málsgreinar
+360	Eyða frá bendli til enda orðs
+360	Eyða núverandi línu
+360,960	Eyða skrám eða möppum úr safnskrá
+360,800	Eyða síðu
+360,780	Eyða upptöku
+360,800	Eyða valinni síðu
+360,890	Eyða “%s” endanlega?
+360,890	Eyði %'d skrá
+360,890	Eyði %'d skrám
+360,960	Eyði skrám úr "%s"
+360,890	Eyði „%s“
+360,870	F
+360,780	FLAC
+360,870	F_jarlægja áminningu
+360	Fara
+360	Fara aftur í fyrri setuna þína þegar textaritillinn er ræstur
+360,890	Fara upp
+360	Fara á enda næstu málsgreinar
+360	Fara á fyrri dálk
+360,890	Fara á fyrri flipa
+360	Fara á línu
+360	Fara á næsta dálk
+360,890	Fara á næsta flipa
+360	Fara á upphaf skjalsins
+360,890	Fara áfram
+360,870	Fara í Heimsklukku-hlutann
+360,870	Fara í Niðurtalningar-hlutann
+360,870	Fara í Skeiðklukku-hlutann
+360	Fara í byrjun fyrri málsgreinar
+360	Fara í enda skjals
+360,870	Fara í fyrri hluta
+360,890	Fara í heimamöppu
+360	Fara í línu
+360,870	Fara í næsta hluta
+360	Fara í opið skjal
+360,870	Fara í Áminninga-hlutann
+360,800	Fastaminni
+360,800	Ferli
+360	Fi
+360,870	Fimmtudögum
+360,890	Finn ekki umbeðna skrá. Athugaðu stafsetninguna og prófaðu svo aftur.
+360,890	Finn ekki “%s”. Athugaðu stafsetninguna og prófaðu svo aftur.
+360,960	Finna
+360	Finna skjal eftir nafni
+360	Finna/Skipta út
+360	Fjarlægja
+360	Fjöldi bila sem inndráttur dregur inn (dálkur).
+360	Fjöldi bila við inndrátt eða -1 til að nota dálkbreidd (TAB).
+360,890	Fl_ytja í ruslið
+360,890	Flakk
+360,800	Fletta jafntölusíðum á hvolf
+360,800	Fletta oddatölusíðum á hvolf
+360,890	Flytja í ruslið
+360,780,800	Flytja út
+360,780	Flytja út upptöku
+360,800	Flögg
+360,800	Flýtileiðir á ly_klaborði
+360,800	Flýtileiðir á lyklaborði
+360,780,870,890,960	Flýtily_klar
+360,780,800,870,890,960,980,1050	Flýtilyklar
+360	Flýtilyklar (lyklabindingar)
+360	Flýtilyklar sem hægt er að nota í textaritlinum.
+360,800	Forgangur
+360,870	Frumstilla
+360,980	Full hleðsla
+360,870	Fylgstu með tímanum
+360	Fyrir klukkustund
+360	Fyrir um %u ári síðan
+360	Fyrir um %u árum síðan
+360	Fyrir um einu ári síðan
+360	Fyrri mánuður
+360,890	Færa flipa til hægri
+360,890	Færa flipa til vinstri
+360	Færa núverandi eða valdar línur niður
+360	Færa núverandi eða valdar línur upp
+360	Færa skjal í nýjan glugga
+360,800	Færa síðu til hægri
+360,800	Færa síðu til vinstri
+360,890	Færi %'d skrá yfir í „%s“
+360,890	Færi “%'d skrár yfir í „%s“
+360,890	Færi „%s“ yfir í „%s“
+360	Fö
+360,870	Föstudögum
+360,800	Gakktu úr skugga um að skanninn þinn sé tengdur og að kveikt sé á honum
+360,890	Gat ekki birt „%s“.
+360,960	Gat ekki framkvæmt aðgerð
+360,890	Gat ekki límt skrár inn í nýlegt
+360,890	Gat ekki límt skrár inn í ruslið
+360,890	Gat ekki límt skrár inn í stjörnumerkt
+360,890	Gat ekki tengst „%s“
+360,960	Gerð
+360,800	Gerðu stafræn afrit af skjölum og myndum
+360,890	Get ekki meðhöndlað þessa tegund staðsetningar.
+360	Get ekki opnað skrá
+360,800	Get ekki ræst skönnun
+360	Gluggar
+360,890	Gluggar og flipar
+360,870,1050	Gluggi hámarkaður
+360,800	Gæðastilling sem á að nota við JPEG-þjöppun
+360,800	Gæðastilling sem á að nota við JPEG-þjöppun.
+360,800	Gæði
+360,960	Halda _möppuuppbyggingu
+360,780	Halda áfram með upptöku
+360,890	Hef ekki nægar heimildir til að tengjast umbeðinni staðsetningu.
+360,800	Hegðun
+360,890	Heim
+360,870	Heimsklukkur
+360,870,890,960	Heiti
+360,890	Heiti möppu er of langt
+360,890	Heitið „%s“ er nú þegar notað á þessum stað. Veldu eitthvað annað heiti.
+360,890	Heitið „%s“ er of langt. Notaðu eitthvað annað heiti.
+360,890	Heitið „%s“ er ógilt. Notaðu eitthvað annað heiti.
+360,870	Helgar
+360	Henda breytingum á “%s”?
+360,890	Hendi „%s“
+360	Hinar ýmsu gerðir bilmerkja sem teikna á í ritlinum.
+360,960	Hleð inn "%s"
+360,890	Hleð...
+360,800	Hlið síðu sem á að skanna
+360,800	Hlið síðunnar sem á að skanna.
+360,800	Hliðrun sýndarminnis
+360,980	Hljóð
+360,780	Hljóð;Forrit;Upptaka;Hljóðupptaka
+360	Hljóðinntak
+360,980	Hljóðkort;hljóðnemi;Hljóðstyrkur;Deyfing;Jafnvægi;Bluetooth;Heyrnartól;Hljóðkerfi;Inntak;Úttak;
+360	Hljóðnemi
+360,780	Hljóðrás
+360,980	Hljóðstyrkur
+360,780	Hljóðupptaka
+360,780	Hljóðupptökuforritið sér sjálfkrafa um að vista þannig að þú þarft ekki að hafa áhyggjur af því hvort fyrri upptökum sé eytt fyrir slysni.
+360	Hljóðúttak
+360,800	Hlutur
+360,780,870	Hlé
+360	Hreyfingar
+360,960	Hvaða skilyrði verði að nota við að raða skrám. Möguleg gildi eru heiti, stærð, tegund, tími, slóð
+360,960	Hvernig á að raða skrám
+360,800	Hvort birta skuli upplýsingar um öll skráakerfi (t.d. tegundir eins og ‚autofs‘ og ‚procfs‘). Þetta er gott til að sjá lista yfir öll tengd skráakerfi.
+360,800	Hvort birta skulii upplýsingar um öll skráakerfi
+360,1050	Hvort glugginn er hámarkaður eða ekki.
+360,870	Hvort glugginn sé hámarkaður.
+360,960	Hvort hliðarspjaldið eigi að vera sýnilegt.
+360,890	Hvort yfirlitsglugginn eigi að vera hámarkaður
+360,890	Hvort yfirlitsglugginn eigi sjálfgefið að vera hámarkaður.
+360	Hvíla
+360,890	Hámarksstærð mynda fyrir smámyndasýn
+360,800	Hár
+360	Hækka tölu undir bendli
+360,890	Hætt við
+360,800,870,890,960,980,1050	Hætta
+360,800,890,980,1024	Hætta við
+360,800	Hætta án þess að _vista
+360,1050	Hæð aðalgluggans.
+360,800	Hæð pappírs í tíundu hlutum úr millímetra
+360,800	Hæð pappírsins í tíundu hlutum úr millímetra (eða 0 til að greina pappírsstærð sjálfvirkt).
+360,800	ID
+360,800	IPv4 nettenging
+360,800	IPv6 nettenging
+360,800	Ihnútur
+360	Inndráttur
+360,890	Innihaldssýn
+360,1024	Innskráningargluggi
+360,980	Inntak
+360,980	Inntaksgjafar
+360,980	Inntakstæki
+360,800	JPEG (þjappað)
+360,980	Jafnvægi
+360	Kerfisstjóri
+360,800	Kerfisvakt
+360,800	Kerfisvaktin er forrit fyrir ferlis- og kerfisvakt í einföldu og auðskiljanlegu viðmóti.
+360,980	Kerfið
+360,800	Kjörstillingar
+360,980	Kjörstillingar;Uppsetning;
+360,890	Klippa
+360	Klippa valinn texta á klippispjald
+360,980	Klukka;Tímabelti;Staðsetning;
+360,870	Klukkur
+360,870	Klukkur á ýmsum stöðum, vekjaraklukkur, skeiðklukka og niðurteljari.
+360,980	Kveiktu og slökktu á Bluetooth og tengdu tækin þín
+360,1050	Kvöld
+360,870	L
+360,890	L_oka öðrum flipum
+360	La
+360,870	Laugardögum
+360,800	Laust
+360,890,980	Leita
+360,780	Leita 10sek afturábak
+360,780	Leita 10sek áfram
+360,780	Leita afturábak
+360,1050	Leita að borg
+360,1050	Leita að borg eða landi
+360	Leita að skjölum
+360,800	Leita að skönnum…
+360,980	Leita að strengnum
+360	Leita innan skjalsins
+360	Leita og skipta út innan skjalsins
+360,780	Leita áfram
+360,890	Leita í núverandi möppu
+360,890	Leita...
+360,870	Lengd blunds
+360,870	Lengd hringingar
+360,960	Listahamur
+360,890	Listasýn
+360,870	Listi yfir heimsklukkur sem á að birta
+360,800	Litir örgjörva
+360,800	Litur línurits fyrir diskminni
+360,800	Litur línurits fyrir netumferð inn
+360,800	Litur línurits fyrir netumferð út
+360,800	Litur línurits fyrir vinnsluminni
+360	Ln
+360,780	Loka forriti
+360,960	Loka glugga
+360,890	Loka glugga eða flipa
+360	Loka skjali
+360,1024	Lykilorð
+360,980	Lyklaborð
+360,800	Lágmarksstærð
+360,800	Lágur
+360	Lækka tölu undir bendli
+360,800	Lætur kerfisvaktarann birta örgjörvagrafið sem stöfluð svæði í staðinn fyrir línurit.
+360,800	Lætur kerfisvaktarann keyra í 'Solaris ham‘ þar sem örgjörvanotkun ferlis er deilt með fjölda örgjörva. Annars keyrir hann í 'Irix ham‘.
+360,890	Líma
+360	Líma texta af klippispjaldi
+360	Lín %u, Dál %u
+360	Línuhæð
+360	Línuhæð sem á að nota fyrir valið letur.
+360	Línur
+360,800	Línuritin gefa þér fljótlegt yfirlit um hvað er í gangi í tölvunni, þar birtist nýleg virkni netkerfis, minnis og örgjörvanotkun.
+360,1050	Lítið forrit til að fylgjast með veðurskilyrðum og spám fyrir ákveðinn stað, eða í heiminum öllum.
+360,870	M
+360,960	MAPPA
+360,780	MP3
+360,800	M_ynd
+360,800	M_yndupplausn
+360	Mac OS Classic (CR)
+360,800	Magn tíma fyrir gagnapunkta í tilfangagröfum
+360,960	Mappa
+360,960	Mappa með heitinu "%s" er þegar til.\n\n%s
+360,890	Mappa með þessu heiti er þegar til staðar
+360,890	Mappan er tóm
+360	Mappan sem síðast var notuð í vistunar eða vista-sem glugga.
+360,800	Mappan sem vista á skrár í
+360,800	Mappan sem vista á skrár í. Ef ekki er stillt, verður sjálfgefin skjalamappa.
+360,1050	Með vindkælingu %.0f°
+360	Mi
+360,1024	Mikil birtuskil
+360,870	Mismunur
+360	Mistókst að ræsa "“%s”
+360,800	Mistókst að skanna
+360,870	Miðvikudögum
+360,800	Mjög hár
+360,800	Mjög lágur
+360,1050	Morgunn
+360,890	Myndir sem eru yfir þessari stærð ( í bætum ) munu ekki fá smámynd. Ástæðan fyrir þessu er að koma í veg fyrir framleiðslu á smámyndum fyrir stórar myndir, er að þær gætu tekið langan tíma að hlaðast inn eða notað mikið minni.
+360	Myndval
+360	Má
+360,870	Mánudögum
+360,870	Mæla tíma með nákvæmri skeiðklukku
+360,890	Möppu_heiti
+360,890	Möppuheiti mega ekki innihalda "/"
+360,960	Möppur
+360,890	Möppur þar sem heitið byrjar á "." eru faldar
+360,800,980	Netkerfi
+360,980	Netkerfi;þráðlaust;Wi-Fi;Wifi;IP;LAN;Proxy;WAN;breiðband;internet;mótald;Bluetooth;vpn;vlan;bridge;bond;DNS;
+360,980	Netkerfi;þráðlaust;Wi-Fi;Wifi;IP;LAN;breiðband;internet;mótald;Bluetooth;vpn;vlan;bridge;bond;DNS;
+360,800	Nice
+360,870	Niðurtalning
+360,870	Niðurtalningu lokið
+360	Nota kerfisletur
+360,960	Nota tilkynningakerfið til að gera vart við lok aðgerða
+360,1024	Notandanafn
+360,800	Notandi
+360,890	Notast er við þennan skoðara þegar mappa er opnuð. Möguleg gildi eru "listasýn" og "táknmyndasýn".
+360,800	Notað
+360,960	Notaðu 'allar skrár' til að skoða allar skrárnar í safnskránni í einum lista, notaðu 'sem möppu' til að flakka í safnskránni eins og um möppur sé að ræða.
+360,780	Notaðu <b>Taka upp</b>-hnappinn til að bæta við hljóðupptökum
+360,960	Notaðu eitthvað annað heiti.
+360,980	Notendur
+360	Næsti mánuður
+360,1050	Nótt
+360,1050	Núna
+360,870	Núverandi klukkuspjald.
+360,870	Núverandi tímabelti
+360,890	Ný _mappa
+360,890	Ný mappa
+360,870	Ný niðurtalning
+360,960	Ný safnskrá
+360,870	Ný áminning
+360,960	Nýja heitið er autt, settu inn skráarheiti.
+360,960	Nýja heitið er það sama og það gamla, settu inn annað skráarheiti.
+360,890	Nýlegar skrár
+360,890	Nýlegt
+360,890	Nýr _flipi
+360,890	Nýr _gluggi
+360,890	Nýr flipi
+360,890	Nýr gluggi
+360	Nýtt skjal
+360,890	Nýtt skráarheiti
+360	Opin skjöl innihalda óvistaðar breytingar. Breytingar sem ekki eru vistaðar munu tapast endanlega.
+360	Opn_a sem kerfisstjóri
+360,890,960	Opna
+360,890	Opna einkamöppuna
+360,890	Opna flipa
+360,890	Opna ruslið
+360,960	Opna safnskrá
+360,890	Opna samhengisvalmynd
+360,960	Opna staðsetn_ingu atriðis
+360	Opna uppgefnar skrár í nýjum glugga
+360,780,800,870	Opna valmynd
+360,890	Opna í nýjum _flipa
+360,890	Opna í nýjum _glugga
+360,890	Opna í nýjum flipa
+360,890	Opna í nýjum glugga
+360,960	Opna, breyta og búa til þjappaðar safnskrár
+360,800	Opnar skrár
+360,780	Opus
+360,980	Orkusparnaðarhamur
+360	Orð
+360,800	PDF (margsíðna skjal)
+360,800	PNG (taplaust)
+360,960	Prufuniðurstöður
+360,960	Prófa "%s"
+360,980	Rafhlaða
+360,890	Raða
+360,890	Reitasýn
+360	Renna að
+360	Renna frá
+360,890	Rngar nýlegar skrár
+360,890	Rusl
+360,890	Ruslið er tómt
+360,800	Ræst
+360,800	Röðunardálkur diskalista
+360,800	Röðunardálkur ferlalista
+360,870	S
+360,960	SAFNSKRÁ
+360,800	S_töðva
+360,960	Safnskrá
+360,960	Safnskráastjóri
+360,960	Safnskráastjórn styður fjölbreytt snið safnskráa, þar með talin:
+360,960	Safnskráin fannst ekki
+360,800	Sameina hliðar
+360,800	Sameina hliðar (öfugt)
+360,800	Samnýtt minni
+360,800	Samtals
+360,800	Samtals móttekið
+360,800	Samtals sent
+360,960	Samúel Jón Gunnarsson\nSveinn í Felli
+360,890	Samúel Jón Gunnarsson, sammi@techattack.nu, 2003.\nAnna Jonna Ármannsdóttir annajonna@gmail.com 2009. \nSveinn í Felli, sv1@fellnet.is, 2008, 2009, 2011, 2017.
+360,800	Sent
+360,890	Set %'d skrá í ruslið
+360,890	Set %'d skrár í ruslið
+360,870	Setja allt í bið
+360	Setja emoji-tákn inn í skjal
+360,780	Setja upptöku í bið
+360,870	Setja áminningar til að vekja þig
+360,870	Settu af stað niðurtalningu til að geta eldað almennilegan mat
+360,890	Settu inn staðsetningu
+360,960	Sjálfgefin breidd nafnadálks í skráalistanum.
+360,890	Sjálfgefin flokkunaruppröðun
+360,960	Sjálfgefin mappa við notkun á '--add' og '--extract' skipununum
+360,890	Sjálfgefin rýnir fyrir möppur
+360,980	Sjálfvirk _dagsetning og tími
+360,1050	Sjálfvirk staðsetning
+360,800	Sjálfvirkt
+360	Sjálfvirkur inndráttur
+360,800	Skanna allar síður úr síðumatara
+360,800	Skanna eina síðu
+360,800	Skanna margar síður
+360,800	Skanna margendurtekið úr flatskanna
+360,800	Skannað skjal
+360,870	Skeiðklukka
+360,800	Skera utan af valinni síðu
+360,800	Ski_pta út
+360,960	Skilgreinir hvort atriðum sé raðað í hækkandi eða lækkandi röð.
+360,960	Skipt_a út öllu
+360,960	Skipta e_ngu út
+360	Skipta út
+360,960	Skipta út skránni "%s"?
+360,800	Skipun
+360	Skjal endurheimt
+360,800	Skjalaskanni
+360,800	Skjalastjórnun
+360,800	Skjalið vistað
+360,980	Skjáir
+360	Skjöl
+360,960	Sko_ða allar skrár
+360,960	Skoða
+360,960	Skoða eiginleika safnskrár
+360,1050	Skoða heiminn
+360,960	Skoða innihald safnskrár sem möppugreinar
+360,960	Skoða innihald safnskrár sem skráalista
+360	Skoða og breyta textaskrám
+360,800	Skoða og stjórna kerfistilföngum
+360,960	Skoða sem _möppu
+360,800	Skoða stöðu kerfisins og keyrandi ferli
+360,980	Skoða ástand rafhlöðu og sýsla með orkustillingar
+360,980	Skoðaðu upplýsingar um kerfið þitt
+360,800	Skrifanlegt minni
+360	Skrifaðu hér til að leita
+360,960	Skrá með heitinu '%s' er þegar til\n\n%s
+360,890	Skrá með sama heiti er þegar til
+360	Skrá út...
+360	Skrá: %s
+360,890	Skráaheiti mega ekki innihalda "/"
+360,800	Skráakerfi
+360,800	Skráarheiti
+360,890	Skráarheiti er of langt
+360,960	Skráarheitið "%s" er ógilt vegna þess að það inniheldur eitt af eftirfarandi táknum: %s, notaðu eitthvað annað skráarheiti.
+360,960	Skráarsafn ekki stutt.
+360,800	Skráarsnið sem notað er við vistun myndskráa
+360	Skránni hefur verið breytt af öðru forriti.
+360	Skránni var breytt á diski
+360,890	Skrár
+360,890	Skrár þar sem heitið byrjar á "." eru faldar
+360,800	Skyndiminni %s
+360,800	Skönnun
+360,1024	Slökkva
+360,1024	Slökkva-valmynd
+360	Slökkva...
+360,800	Snúa síðu til hægri (réttsælis)
+360,800	Snúa síðu til vinstri (rangsælis)
+360,800	Snúa til hægri (réttsælis)
+360,800	Snúa til vinstri (rangsælis)
+360,800	Snúa utansku_rði
+360,800	Snúa við
+360,800	Sofandi
+360,890	Sortera í öfugri röð í nýjum gluggum
+360,780	Spila
+360,780	Spila / Bíða / Halda áfram
+360,980	Spjald sem á að birta
+360,800	Staða
+360,870	Staða spjalds
+360,980	Staða óþekkt
+360,1050	Staðir
+360,960,980	Staðsetning
+360	Staðsetning hægri spássíu
+360,890	Staðsetningastika með rótarstaðsetningu
+360,890	Staðsetningastika með uppruna í heimamöppu
+360,890	Staðsetningin lítur ekki út fyrir að vera mappa.
+360,980	Stillingar
+360,980	Stillingar er aðalviðmótið til að laga stillingar kerfisins þíns.
+360,870	Stilltar heimsklukkur
+360,980	Stjórnaðu hvernig þú tengist internetinu
+360,980	Stjórnaðu hvernig þú tengist þráðlausum Wi-Fi netkerfum
+360	Stjórnborð
+360,890	Stjörnugjöf fjarlægð af "%s"
+360,890	Stjörnugjöf fjarlægð af %d skrá
+360,890	Stjörnugjöf fjarlægð af %d skrám
+360,890	Stjörnumerkt
+360,890	Stjörnumerktar skrár
+360,780	Studd hljóðsnið:
+360,890,960	Stærð
+360,800	Stærð sýnarminnis
+360,980	Stíll
+360	Stíll inndráttar
+360,1024	Stór texti
+360,800,870	Stöðva
+360,800	Stöðva skönnun sem er í gangi
+360,780	Stöðva upptöku
+360,800	Stöðvað
+360,800	Stýrihópur
+360,890	Stýrikerfi
+360	Su
+360,870	Sunnudögum
+360,800	Sveinn í Felli
+360,780,870	Sveinn í Felli,
+360,800,1050	Sveinn í Felli, sv1@fellsnet.is
+360,800	Sá tími sem líður á milli þess að tölvan uppfærir gröfin í millísekúndum
+360,800	Sá tími sem líður á milli þess að tölvan uppfærir listann yfir tækin í millísekúndum
+360,800	Sá tími í millísekúndum sem líður á milli uppfærslna ferlasýnar
+360,960	Sæki skráalista
+360,800	Sérs_niðið
+360	Sérsniðið letur
+360	Sérsniðið letur sem á að nota í ritlinum.
+360	Síða %N af %Q
+360,890	Síðast _breytt
+360	Síðasta mappa sem vistað var í
+360,800	Síðumatari er tómur
+360,870	Sólarupprás
+360,870	Sólsetur
+360,890	Sýn
+360,800	Sýn_a öll skráakerfi
+360,890	Sýna _faldar skrár
+360,800	Sýna _kerfisákvæði
+360	Sýna hæg_ri spássíu
+360	Sýna hægri spássíu
+360,800	Sýna kerfisákvæði ferla í greinum
+360,870	Sýna tímann á mismunandi stöðum um allan heim
+360,800	Sýna örgjörvaprósentu á Solaris sniði
+360,890	Sýna útgáfu forrits.
+360,800	Sýna útgáfunúmer
+360,800	Sýndarminni
+360,780	Taka upp
+360,780	Taktu upp hljóð í gegnum hljóðnema og spilaðu það svo aftur
+360	Tegun_d skjals
+360,800	Tegund
+360,960	Tegund röðunar
+360	Tegund skjals
+360,800	Tegund skjals sem verið er að skanna
+360	Teikna bil
+360,780	Tek upp %d
+360,800	Tekið á móti
+360,980	Tenging mistókst
+360,800	Tengipunktur
+360,780	Tengir gerðir margmiðlunarefnis við heiti á forstillingum hljóðkóðara.
+360,780	Tengir gerðir margmiðlunarefnis við heiti á forstillingum hljóðkóðara. Ef engin vensl eru stillt verða notaðar sjálfgefnar stillingar hljóðkóðara.
+360,980	Tengist
+360,980	Tengt
+360	Textaritill
+360	Textaskrið
+360,1050	Til að komast í gang skaltu velja staðsetningu.
+360,890	Til baka
+360,800	Tilbúið til skönnunar
+360,800	Tilföng
+360,780	Tiltækar hljóðrásir
+360,800	Tiltækt
+360	Toppstika
+360,800,980	Tæki
+360,800	Tæki til að skanna með
+360,890	Tæma ruslið?
+360,890	Tæmi ruslið
+360,980	Tí_masnið
+360,980	Tíma_belti
+360,870	Tími
+360,800	Tími sem líður á milli þess sem margar síður eru skannaðar
+360,870	Tíminn er búinn!
+360,800	Tókst ekki að kóða síðu %i
+360	Tókst ekki að vista skjalið
+360,800	Tókst ekki að vista skrá
+360,800	Töf milli síðna í millísekúndum
+360	Töf við sjálfvirka vistun
+360,800	Töf í se_kúndum
+360	Töf í sekúndum áður en drög eru vistuð sjálfvirkt.
+360	Tölfræði
+360	U_m textaritilinn
+360,800	Um forritið Skj_alaskanni
+360,980	Um hugbúnaðinn
+360,980	Um kapal
+360,780	Umbeðið hljóðsnið
+360,870	Umferð %i
+360	Unix/Linux (LF)
+360,1050	Uppfæra
+360,890	Uppfæra sýn
+360,1050	Uppfært fyrir %d degi síðan.
+360,1050	Uppfært fyrir %d dögum.
+360,1050	Uppfært fyrir %d klukkustund síðan.
+360,1050	Uppfært fyrir %d klukkutímum.
+360,1050	Uppfært fyrir %d mánuði síðan.
+360,1050	Uppfært fyrir %d mánuðum.
+360,1050	Uppfært fyrir %d mínútu síðan.
+360,1050	Uppfært fyrir %d mínútum.
+360,1050	Uppfært fyrir %d viku síðan.
+360,1050	Uppfært fyrir %d vikum.
+360,1050	Uppfært rétt í þessu.
+360	Uppgötva skráarstillingar
+360,800	Upphaf sýndarminnis
+360,800	Upplausn _texta
+360,800	Upplausn fyrir skönnun mynda
+360,800	Upplausn fyrir skönnun texta
+360,800	Upplausn í mynddílum-á-tommu sem á að nota við að skanna myndir.
+360,800	Upplausn í mynddílum-á-tommu sem á að nota við að skanna texta.
+360,800	Upplýsingar
+360,800	Uppröðun dálka í diskalista
+360,800	Uppröðun dálka í ferlalista
+360,800	Uppröðun ferlalista
+360,800	Uppröðun í diskalista
+360,780	Upptaka
+360,890	Valkostir skoðunar
+360,800	Valkostir skönnunar
+360,890	Varanlega eydd atriði er ekki hægt að endurheimta
+360,980	Veldu hvernig nota eigi tengda skjái og myndvarpa
+360,800	Veldu lit fyrir '%s'
+360,890	Velja
+360,890	Velja _allt
+360,890,960	Velja allt
+360	Velja núverandi línu
+360,1050	Velkomin í veðurforritið!
+360,800	Venjulegur
+360,1050	Veður
+360,1050	Veður;Veðurspá;
+360,1050	Veðurspá fyrir daga
+360,1050	Veðurspá fyrir klukkustundir
+360,800	Vi_sta
+360,960	Vi_sta sem
+360	Vika %V
+360,890	Villa kom upp við afritun.
+360,890	Villa kom upp við að búa til möppuna "%s".
+360,890	Villa kom upp við að búa til möppuna í %s.
+360,890	Villa kom upp við eyðingu.
+360,890	Villa kom upp við flutning.
+360,890	Villa kom upp á meðan reynt var að færa skrár í ruslið.
+360,960	Villa kom upp.
+360,960	Villa átti sér stað við afþjöppun skráa.
+360,960	Villa átti sér stað við athugun safnskrár.
+360,890	Villa átti sér stað við að afrita skrána inn í %s.
+360,960	Villa átti sér stað við að eyða skrám úr safnskrá.
+360,890	Villa átti sér stað við að færa skrána inn í %s.
+360,800	Villa í samskiptum við skanna
+360,890	Viltu eyða þessu %'d atriði varanlega?
+360,890	Viltu eyða þessum %'d atriðum varanlega?
+360,800	Vinnsluminni
+360,800	Vinnsluminni og diskminnisnotkun
+360,870	Virka daga
+360,800	Virkja _samfelldan aflestur
+360	Virkja úrklippur (snippets)
+360,800	Virkja/afvirkja samfelldan aflestur
+360	Virkni
+360	Vist_a sem
+360,780,960	Vista
+360,960	Vista '%s'
+360	Vista breytingar á '%s'?
+360,800	Vista breytingar á skjalinu áður en þú hættir?
+360	Vista breytingar?
+360,960	Vista með öðru heiti
+360,800	Vista sem
+360,800	Vista skannað skjal
+360,800	Vista þetta skjal?
+360,800	Vistar núverandi flipa
+360,890	Viðtökumappan er inn í upprunalegu möppunni.
+360,780	Vorbis
+360	Víxla sýnileika innsetningarbendils af/á
+360	Víxla á milli Innsetning / Yfirskrifun
+360,780	Víðóma
+360,800	Vöktun;Kerfi;Ferli;CPU;Örgjörvi:Minni;Netkerfi;Ferill;Notkun;Afköst;Verk;Stjórnun;
+360	Windows
+360	Windows (CR+LF)
+360	Yfirlit
+360	[SKRÁR…]
+360,890	[Slóð...]
+360,960	[ritvarið]
+360,890	_A-Ö
+360,890	_Afrita
+360,890	_Afturkalla afritun
+360,890	_Afturkalla afritun á %d atriði
+360,890	_Afturkalla afritun á %d atriðum
+360,890	_Afturkalla endurnefningu
+360,890	_Afturkalla flutning
+360,890	_Afturkalla færslu á %d atriði
+360,890	_Afturkalla færslu á %d atriðum
+360,890	_Afturkalla gerð möppu
+360,890	_Afturkalla gerð tvírits
+360,890	_Afturkalla sendingu í ruslið
+360,890	_Afturkalla tvöföldun á %d atriði
+360,890	_Afturkalla tvöföldun á %d atriðium
+360,960	_Afþjappa
+360,960	_Allar skrár
+360,800	_Allar síður úr síðumatara
+360,800	_Birta nethraða í bitum
+360,800	_Birta örgjörvagraf sem stöfluð svæði
+360,800	_Bréfsefni
+360,890,960	_Búa til
+360,1050	_Daglega
+360,800	_Deila notkun örgjörva með fjölda örgjörva
+360,800,960	_Eiginleikar
+360,800	_Ein síða
+360,800	_Ekkert
+360,960	_Ekki skrifa yfir nýrri skrár
+360,800	_Enda
+360,890	_Endurheimta úr rusli
+360,890	_Endurtaka
+360,890	_Endurtaka afritun
+360,890	_Endurtaka afritun á %d atriði
+360,890	_Endurtaka afritun á %d atriðum
+360,890	_Endurtaka endurnefningu
+360,890	_Endurtaka flutning
+360,890	_Endurtaka færslu á %d atriði
+360,890	_Endurtaka færslu á %d atriðum
+360,890	_Endurtaka gerð möppu
+360,890	_Endurtaka gerð tvírits
+360,890	_Endurtaka sendingu í ruslið
+360,890	_Endurtaka tvöföldun á %d atriði
+360,890	_Endurtaka tvöföldun á %d atriðum
+360,890,960	_Eyða
+360,890	_Eyða endanlega
+360,780	_Flytja út
+360	_Flýtivísanir á lyklaborði
+360,890	_Fyrst breytt
+360,890	_Færa í nýjan glugga
+360,800	_Gagnapunktar grafs
+360,870	_Heimurinn
+360,980	_Heiti
+360	_Henda
+360,800	_Henda breytingum
+360	_Henda breytingum og endurlesa
+360	_Henda öllu
+360,800,870,890,960	_Hjálp
+360	_Hreinsa feril
+360,800,870,890,960	_Hætta við
+360,800,890	_Kjörstillingar
+360,890	_Klippa
+360,960	_Leita að göllum
+360,800,890,960	_Loka
+360,890	_Líma
+360,800	_Löggilt
+360,800	_Margar síður úr flatskanna
+360,870	_Niðurtalning
+360,960	_Ný safnskrá
+360	_Nýr gluggi
+360,960	_Nýtt möppuheiti:
+360,960	_Nýtt skráarheiti:
+360,890,960	_Opna
+360,890	_Opna allt
+360,960	_Opna með
+360,960	_Opna safnskrána
+360	_Prenta
+360	_Reyna aftur
+360,800	_Skanna
+360,800	_Skannaðar hliðar
+360,870	_Skeiðklukka
+360,960	_Skipta út
+360,960	_Skjöl:
+360,960	_Sleppa
+360,890	_Stærð
+360,960	_Sýna skrárnar
+360,890	_Tegund
+360,800	_Texti
+360,890	_Tæma ruslið
+360,890	_Um hugbúnaðinn
+360,870	_Um klukkuforritið
+360,960	_Um safnskráastjórann
+360,1050	_Um veðurforritið
+360,800	_Uppfærslutíðni í sekúndum:
+360,960	_Valdar skrár
+360	_Vista
+360,890	_Ö-A
+360	_Útskipta
+360,980	deila;sameign;tengja;bluetooth;obex;
+360,800	ekki tiltækt
+360,780	fyrir %d degi síðan
+360,780	fyrir %d dögum síðan
+360,780	fyrir %d mánuði síðan
+360,780	fyrir %d mánuðum síðan
+360,780	fyrir %d viku síðan
+360,780	fyrir %d vikum síðan
+360,780	fyrir %d ári síðan
+360,780	fyrir %d árum síðan
+360,960	gzip safnskrár (.tar.gz, .tgz)
+360,980	kapall ekki tengdur
+360,980	orka;svæfa;bið;dvali;rafhlaða;birta;dimma;slökkva;skjár;DPMS;afl;iðjulaus;
+360,800	pípa
+360	skrifa;ritill;
+360,800	skrá
+360,800	staðvær sökkull
+360,870	tími;heimsklukka;vekjari;skeiðklukka;niðurteljari;tímabelti;
+360,960	xz safnskrár (.tar.xz)
+360,960	zip safnskrár (.zip)
+360,960	zip;tar;afþjappa;afpakka;
+360,1050	Á _klukkustundar fresti
+360,870	Á morgun
+360,780	Á síðasta ári
+360,890	Áfram
+360	Áherslulita núverandi línu
+360,800	Ákvarðar hvaða ferli á að sýna.
+360,870	Áminning
+360,870	Áminninga_r
+360,1024	Æ, þetta virkaði ekki. Endilega reyndu aftur.
+360,800	Í dag %l∶%M %p
+360,800	Í gangi
+360,780	Í gær
+360,800	Í gær %l∶%M %p
+360,980	Í hleðslu
+360,780	Í síðasta mánuði
+360,780	Í síðustu viku
+360	Í þessum töluðu orðum
+360,800	Ítarlegri upplýsingar
+360,890	Ómeðhöndluð villuskilaboð: %s
+360,980	Óstýrt
+360,800	Ótruflanlegt
+360,980	Óvirkt
+360	Óvistað skjal hefur verið endurheimt.
+360	Óvistaðar breytingar munu tapast endanlega.
+360	Óvistaðar breytingar á skjalinu hafa verið endurheimtar.
+360,980	Óþekkt
+360,890	Öllum atriðum í ruslinu verður endanlega eytt
+360,960	Önnur skrá með sama heiti er þegar til í "%s".
+360,800	Örgjörvatími
+360,800	Örgjörvi
+360,800	Örgjörvi %d
+360,800	Öryggissamhengi
+360,890	Úbbs! Eitthvað fór úrskeiðis.
+360,800	Úthlutun _minnis
+360,800	Úthlutun minnis
+360,980	Útlit
+360,980	Úttak
+360,960	Úttaksmappan „%s“ er ekki til.\n\nViltu búa hana til?
+360,980	Úttakstæki
+360,870	Þ
+360,980	Þagga niður
+360,890	Það er ekkert forrit uppsett fyrir „%s“ skrár
+360,890	Það er ekkert „%s“ á þessum stað. Kannski hefur því verið eytt eða það fært?
+360,960	Það er ekki hægt að breyta þessari gerð safnskráa
+360,800	Það er þegar til skrá sem heitir '%s'. Viltu skipta henni út?
+360,960	Það er þegar til skrá sem heitir „%s“. Viltu skipta henni út?
+360	Það eru óvistuð skjöl
+360,960	Það tókst að búa til "%s"
+360,960	Þess skrá er þegar til í „%s“. Verði henni skipt út verður skrifað yfir innihaldið.
+360,890	Þetta mun opna %d einstaka flipa og glugga.
+360,890	Þetta mun opna %d einstaka glugga.
+360,890	Þetta mun opna %d einstakan flipa og glugga.
+360,890	Þetta mun opna %d einstakan glugga.
+360,890	Þetta mun opna %d staka flipa.
+360,890	Þetta mun opna %d stakan flipa.
+360,800	Þjöppun
+360,960	Þjöppunarstig
+360,960	Þjöppunarstigið sem er notað þegar skrám er bætt í safnskrá. Möguleg gildi eru mjög-hratt, hratt, venjulegt, hámark.
+360	Þr
+360,870	Þriðjudögum
+360,980	Þráðlaust net
+360	Þvinga til að hætta
+360,890	Því miður, gat ekki endurnefnt „%s“ sem „%s“: %s
+360,890	Þú getur ekki afritað möppuna inn í sjálfa sig.
+360,960	Þú getur ekki bætt safnskránni í sjálfa sig.
+360,890	Þú getur ekki flutt möppuna inn í sjálfa sig.
+360,890	Þú hefur ekki nægjanleg réttindi til að endurnefna „%s”.
+360,960	Þú hefur ekki réttar heimildir.
+360,960	Þú hefur ekki réttindi til að búa til safnskrá í þessari möppu
+360,960	Þú verður að skilgreina gerð safnskrás.
+360,870	í
+360,870	í gær
+360,800	óþekkt gerð
+360,780	“%s” eytt
+360,890	“%s” sett í ruslið
+360,890	„%s“ staðsetningar eru ekki studdar.

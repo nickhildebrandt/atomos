@@ -593,19 +593,28 @@ atomos-console-host = { path = "../crates/atomos-console-host" }
 # (`read_image_viewer_draft`, `read_image_viewer_style`).
 atomos-image-viewer-model = { path = "../crates/atomos-image-viewer-model" }
 # A photo's metadata read through the allow-list by the one reader of it
-# (`read_picture_metadata`).
+# (`read_picture_metadata`), and its IPTC in Photoshop's image resources
+# (`read_iptc`) and its XMP packet in XMP's data model (`read_xmp`); a
+# JPEG's, a PNG's and a TIFF's read by the engine (`read_metadata_jpeg`,
+# `read_metadata_png`, `read_metadata_tiff`) and changed and written by its
+# operations (`write_metadata`).
 atomos-metadata = { path = "../crates/atomos-metadata" }
 # A PNG's framing, its chunks walked and framed again by the one reader of
-# it (`read_png`).
+# it (`read_png`), and the chunks the metadata targets frame again with
+# their CRC-32 (`read_metadata_png`, `write_metadata`).
 atomos-png = { path = "../crates/atomos-png" }
 # The image editor's project file: an OpenRaster file whole, its layer
 # stack, a layer's PNG framing and a drawing's subset of SVG
 # (`read_openraster`, `read_openraster_stack`, `read_openraster_png`,
 # `read_openraster_svg`).
 atomos-openraster = { path = "../crates/atomos-openraster" }
-# atomos's one XML reader, under every document a scanner or a project file
-# holds (`read_xml`).
+# atomos's one XML reader, under every document a scanner, a project file
+# or a package's MIME definitions hold (`read_xml`).
 atomos-xml = { path = "../crates/atomos-xml" }
+# The shared MIME cache every program asking a file's type reads
+# (`read_mime_cache`), and a package's definitions compiled into it
+# (`read_mime_package`, decision 0393).
+atomos-mime = { path = "../crates/atomos-mime" }
 # The decode helper's messages and requests (`read_picture_message`), and
 # a picture worked as the helper works it, JPEG and PNG
 # (`decode_picture_jpeg`, `decode_picture_png`, decision 0247).
@@ -628,6 +637,12 @@ atomos-qr = { path = "../crates/atomos-qr" }
 # by the one engine of every recovery code (`read_recovery_code`), and
 # with its check words recomputed by the harness, past them.
 atomos-recovery = { path = "../crates/atomos-recovery", features = ["harness"] }
+# An app's ID and the names of its unit, read back to the app
+# (`read_portal_input`, `read_app_profile`, decision 0239).
+atomos-app-id = { path = "../crates/atomos-app-id" }
+# An app's profile as its one reader reads it for the app asked
+# (`read_app_profile`, Q-591).
+atomos-app-profile = { path = "../crates/atomos-app-profile" }
 # The messages between the Archive Manager's engine and its reader
 # (`read_archive_answer`, `serve_archive`).
 atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model" }
@@ -835,6 +850,12 @@ atomos-pdf-lab = { path = "../crates/atomos-pdf-lab" }
 # embedded program, a CMap, and a Type 1 program read through skrifa
 # (`read_pdf_font`, `read_cmap`, `read_type1`).
 atomos-pdf-font = { path = "../crates/atomos-pdf-font" }
+# The user interface's scene: its serial form read, its bounds counted
+# again and written back (`read_scene`, decision 0393).
+atomos-scene = { path = "../crates/atomos-scene" }
+# A trash's information file, read for every entry a listing finds
+# (`read_trash_info`).
+atomos-trash = { path = "../crates/atomos-trash" }
 
 # An OSCAL catalogue, read as the Grundschutz++ catalogue's pin reads it
 # (`read_oscal_catalogue`, roadmap M14.30), and a release of the catalogue
@@ -1690,6 +1711,30 @@ name = "read_png"
 path = "targets/read_png.rs"
 
 [[bin]]
+name = "read_xmp"
+path = "targets/read_xmp.rs"
+
+[[bin]]
+name = "read_metadata_jpeg"
+path = "targets/read_metadata_jpeg.rs"
+
+[[bin]]
+name = "read_metadata_png"
+path = "targets/read_metadata_png.rs"
+
+[[bin]]
+name = "read_metadata_tiff"
+path = "targets/read_metadata_tiff.rs"
+
+[[bin]]
+name = "write_metadata"
+path = "targets/write_metadata.rs"
+
+[[bin]]
+name = "read_iptc"
+path = "targets/read_iptc.rs"
+
+[[bin]]
 name = "describe_camera"
 path = "targets/describe_camera.rs"
 
@@ -1756,6 +1801,14 @@ path = "targets/drive_pointer_gestures.rs"
 [[bin]]
 name = "check_viewport"
 path = "targets/check_viewport.rs"
+
+[[bin]]
+name = "drive_motion"
+path = "targets/drive_motion.rs"
+
+[[bin]]
+name = "check_motion_request"
+path = "targets/check_motion_request.rs"
 
 [[bin]]
 name = "drive_xdg_activation"
@@ -2372,6 +2425,14 @@ path = "targets/read_openraster_svg.rs"
 [[bin]]
 name = "read_xml"
 path = "targets/read_xml.rs"
+
+[[bin]]
+name = "read_mime_cache"
+path = "targets/read_mime_cache.rs"
+
+[[bin]]
+name = "read_mime_package"
+path = "targets/read_mime_package.rs"
 
 [[bin]]
 name = "drive_compositor"
@@ -3076,3 +3137,11 @@ path = "targets/read_pipewire_configuration.rs"
 [[bin]]
 name = "read_wireplumber_configuration"
 path = "targets/read_wireplumber_configuration.rs"
+
+[[bin]]
+name = "read_app_profile"
+path = "targets/read_app_profile.rs"
+
+[[bin]]
+name = "read_scene"
+path = "targets/read_scene.rs"

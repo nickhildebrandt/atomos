@@ -133,6 +133,15 @@ msgstr "Hardware details and software versions"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;medium;autorun;winver;"
 
+msgid "Appearance"
+msgstr "Appearance"
+
+msgid "Change your background image or the UI colors"
+msgstr "Change your background image or the UI colours"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+
 msgid "Battery Level"
 msgstr "Battery Level"
 
@@ -457,6 +466,39 @@ msgstr "Disconnected"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Not Set Up"
+
+msgid "Style"
+msgstr "Style"
+
+msgid "_Default"
+msgstr "_Default"
+
+msgid "Da_rk"
+msgstr "Da_rk"
+
+msgid "Background"
+msgstr "Background"
+
+msgid "_Add Picture…"
+msgstr "_Add Picture…"
+
+msgid "Select Picture"
+msgstr "Select Picture"
+
+msgid "Remove Background"
+msgstr "Remove Background"
+
+msgid "Background removed"
+msgstr "Background removed"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d background removed"
+msgstr[1] "%d backgrounds removed"
+
+msgid "_Undo"
+msgstr "_Undo"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

@@ -20,12 +20,12 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The app a caller is, told by its ID's one type, and the name of an app's
+# own unit, which the tests place a caller in (decision 0239).
+atomos-app-id = { workspace = true }
 # The session's bus: atomos's own synchronous client and codec (decision
 # 0150).
 atomos-dbus = { workspace = true }
-# The trash's record, written by the one writer of the freedesktop.org key
-# file (decision 0342).
-atomos-desktop-entry = { workspace = true }
 # The person's configuration, data and runtime directories and the system's
 # data directories, by the one reader of a person's directories (§5d rule
 # 28).
@@ -34,6 +34,9 @@ atomos-directories = { workspace = true }
 atomos-error = { workspace = true }
 # Its journal lines' priorities (§5d rule 27).
 atomos-journal = { workspace = true }
+# The kernel's mount table, by its one reader's name, which the trash reads
+# the other file systems' trashes by.
+atomos-mounts = { workspace = true }
 # Its name asked of the bus, the portal specification's, named as the
 # standard's (decision 0319).
 atomos-namespace = { workspace = true }
@@ -42,16 +45,20 @@ atomos-namespace = { workspace = true }
 atomos-palette = { workspace = true }
 # Who asks: the unit a caller's pidfd runs in (decisions 0216, 0227).
 atomos-peer = { workspace = true }
-# The kernel: a descriptor's flags and status, the trash's directories,
-# and a name moved without replacing (decision 0125).
+# The window's controls every app is told, and the way the session's
+# language is written, by the one definition the apps' tests hold
+# (D-20261223-0742, §5d rule 4).
+atomos-portal-interface = { workspace = true }
+# The kernel: a descriptor's flags and status, and the directory of a
+# file handed over opened through no link (decision 0125).
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The person's trash, the desktop's one, a file handed over is put in as
+# Files puts it there (archreview-r45 F2-3).
+atomos-trash = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# A byte of a path the Trash specification escapes, as hexadecimal (§5d
-# rule 28).
-hex = { workspace = true }
 # The local time a trashed file's record says it was deleted at, as the
 # Trash specification asks.
 jiff = { workspace = true }

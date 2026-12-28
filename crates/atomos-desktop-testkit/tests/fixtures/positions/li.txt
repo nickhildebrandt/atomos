@@ -1,0 +1,57 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `li`:
+# 52 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,800	'Nice'-waerd
+360,800	Aktief
+360,890	Annulere
+360,800	Apperaat
+360,800	Besjtandjnaam
+360,800	Eigenaer
+360,890	Eweg_doon
+360,890	Faeler bie 't ewegdoon.
+360,890	Faeler bie 't kopiëre.
+360,890	Faeler bie 't verplaatse.
+360,800	Gebroek
+360,800	Gedeild ónthaud
+360,800	Gedraag
+360,890	Geer kènt gein map nao zichzelf kopiëre
+360,890	Geer kènt gein map verplaatse nao zichzelf.
+360,800	Gesjtop
+360,890	Gruutde
+360,800	Historie van CPU gebroek
+360,800	Historie van Ónthaud en Swap gebroek
+360,890	Inhaudsweergaaf
+360,800	Inode
+360,890	Liesweergaaf
+360,890	Maksimum aafbiljingsgruutde veur verkleind tuine
+360,800	Map
+360,800,890	Naam
+360,800	PID
+360,890	Papeerkörf
+360,800	Prifferensies
+360,800	Prosesbeheer
+360,800	Sjlaop
+360,890	Sjtanderd mapweergaaf
+360,890	Sjtanderd sorteerresem
+360,800	Sjtatus
+360,890	Sorteerresem ómdrieje in nuuj vinsters
+360,800	Tiep
+360,800	Totaal
+360,800	Tuin huijig proses en bekiek systeemtoesjtandj
+360,800	VG aanvang
+360,800	VG ómvank
+360,800	VG-ènj
+360,800	Vane
+360,800	Vas ónthaud
+360,890	_Alles selektere
+360,890	_Hulp
+360,890	_Papeerkörf laege
+360,890	_Trök
+360,890	_Verplaatse nao papeerkörf
+360,890	_Äöpene
+360,800	_Ónthaudverdeiling
+360,890	Óngeda_on make
+360,800	Ónthaud
+360,800	Ónthaudverdeiling...

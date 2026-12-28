@@ -1779,6 +1779,56 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | M22.32; M0.142; ESC-2 | in force; not met until M0.142 | performance.time-behaviour | major | test: boundary |
+- **R16.4** *(the owner, 2026-12-24, D-20261224-1434-10; roadmap M7.81
+  and M22.446; one asker, the coordinator's ruling of 2026-12-26)* When
+  the compositor pings a client (`xdg_wm_base.ping`) -- which only its
+  liveness does, never on a timer (R22.5), on the events the compositor's
+  porting record names in its §8: a press of a key or a button or a frame
+  of scrolling sent to it, a configure of a window of it the person laid
+  out anew (maximised, restored or tiled by a key or a drag, resized by
+  the pointer; never its mapping, a change of focus or its client's own
+  request) -- a scroll and a configure at most once a refresh of the
+  output since its last answer --, a request to close a window of it, a
+  part of the shell's surface due to show -- and the client has not
+  answered 250 ms after the ping, the compositor shall
+  say `app-did-not-answer` then, once, its answer pending, and again as
+  it answers or goes -- unless it was asked to close and asked nothing
+  else, which it then did before it was ever marked unanswered --; each
+  entry the app's identifier (`unknown` where no window of it gave one:
+  a part of the shell that hangs before it shows a window), how long it
+  owed the answer from the ping, what it was asked for meanwhile and
+  whether a window of it was shown, never a title, a window's contents or
+  what was typed; a notice, a warning from one second. The record reads
+  the wait liveness keeps and sends no ping of its own; the only time it
+  keeps is the one deadline the ping arms, 250 ms on, so that a hang that
+  never ends is said all the same. Whatever the client is, atomos's or
+  another's. 250 ms is the threshold from which a person sees a hang,
+  Apple's; under 100 ms an answer feels instant.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | D-20261224-1434-10; M7.81; M22.446 | in force | maintainability.analysability | major | test: state-transition, boundary, scenario |
+- **R16.5** [A] *(the owner, 2026-12-24, D-20261224-1434-10; roadmap
+  M7.81)* When an app's main loop has not returned for 250 ms after the
+  kit marked work of it -- input reaching a window, a frame's drawing, a
+  worker's report --, the kit's watchdog shall say `main-loop-did-not-answer`
+  from a thread of its own, at once, with the work's name, the system
+  call and the kernel function the main thread waits in, and the kind of
+  the file the call is made on and its file system -- never its path or
+  name, which are a person's (decision 0160) --; and again as the loop
+  returns, with how long it did not answer. The watchdog's thread is
+  woken from idle and at a hung wait's end alone, never once a frame,
+  and sleeps until the wait open reaches 250 ms, never longer. Until a
+  window of the app has drawn its first frame, the app is starting,
+  which is measured as its start and not as a hang. The watchdog is the kit's, started with every app and stopped
+  first as the app shuts down, so that its quitting is no hang; an app
+  adds none of its own. The window tests' bound of 100 ms waits for
+  the frame-timing assert (M22.103), measured on hardware: a speed bound
+  in QEMU and on the gate machines is liveness alone.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | D-20261224-1434-10; M7.81 | in force | maintainability.analysability | major | test: state-transition, boundary, scenario |
 
 ## 17. Names
 
@@ -2404,13 +2454,23 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
     (`cycle-group`) and `switch-windows` are not ported. Ctrl+Alt+Tab
     (`switch-panels`) stays GNOME's, for the desktop shell's components; nothing
     binds it yet (`input::bindings`), roadmap M22.318.
-  - **The look:** of the overview's and the switcher's look nothing can
-    be set; of the whole look, only the background picture
-    (D-20261223-0742). Open contradiction: R23's header-bar rule below
-    still has the window's controls follow the system's `button-layout`,
-    and `atomos-portal` forwards it to the apps; roadmap M22.317 puts the
-    close button at the top right for good, amends that rule and stops
-    forwarding the setting.
+  - **The look:** of the overview's and the switcher's look nothing can be
+    set; of the whole look, only the background picture (D-20261223-0742).
+    The window's controls are part of the look: the close button stands
+    alone at the window's top right, whatever a setting says, in a language
+    written right to left too (R23.1; roadmap M22.317; the owner's word is
+    literal, "the close button always at the top right"). It holds for every
+    program that takes its layout from the Settings portal -- every atomos
+    app -- and for the compositor's own overview. The compositor draws no
+    frame of its own round a window -- no `xdg-decoration`, as Mutter has
+    none -- so a window's controls are its program's. One program departs,
+    named: Chromium, the browser, as Debian builds it. It runs on GTK 3,
+    which reads the person's `button-layout` from GSettings itself rather
+    than from the portal, and mirrors its frame in a language written right
+    to left. Its carrier is 03-chromiumbuild: the images' own build of
+    Chromium with `use_gtk=false`, which reads no GSettings, and whose
+    acceptance holds its close button at the top right and no other,
+    whatever a GSettings key says (decision 0227, amended 2026-12-26).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
@@ -2533,12 +2593,16 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | [0110](../decisions/0110-the-clocks-clock-is-the-kernel-s-timers.md), amended by [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md); [0215](../decisions/0215-the-settings-daemon-without-glib.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); M22.19; M22.32; M22.72 | in force | performance.resource-utilisation | major | test: boundary |
 - **R22.6** [A] Every parser has an afl.rs `read_*` or `check_*` target the
   day it is written; atomos writes no media parser of its own but the
-  Camera RAW decoder of M22.162 (ST-21, ME-17) -- for pixels: a picture's
-  metadata structure is read by the one reader of decision 0233,
-  `atomos-metadata`, run in the decode helper and in Files's thumbnailer;
-  a project file's PNG structure -- its chunks, walked by the one reader
-  of a PNG's framing (decision 0251), its header and their order, no
-  pixel -- by `atomos-openraster` before decoding (decision 0248).
+  Camera RAW decoder of M22.162 (ST-21, ME-17) -- for pixels and samples:
+  the metadata structure of every format
+  (a picture's segments, chunks, directories and boxes, a sound file's
+  tags, a video's boxes and EBML tags, a document's properties) is read
+  and written by `atomos-metadata` alone (decision 0315, amending 0233),
+  on the one reader of each framing (decision 0251 for PNG, `atomos-xml`,
+  `atomos-archive`'s ZIP, the PDF crates of 0254); a project file's PNG
+  structure -- its chunks, walked by the one reader of a PNG's framing
+  (decision 0251), its header and their order, no pixel -- by
+  `atomos-openraster` before decoding (decision 0248).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
@@ -2610,10 +2674,15 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | Q-616; M22.25; M22.27; M22.119 | in force; not met until M22.119 | reliability.recoverability | critical | test: state-transition, boundary, fault-injection |
-- **R22.14** [A] Every app ships `sandbox.toml` beside its manifest; every
-  declared right is exercised by a test; no network unless declared with a
-  reason; user files only through the document portal or the file chooser
-  (SE-13, SE-6).
+- **R22.14** [A] Every app ships its app profile, written by the build
+  from the app's one description; every declared right is exercised by a
+  test; no network unless declared with a reason; user files only through
+  the document portal or the file chooser (SE-13, SE-6). *Amended
+  2026-12-26* (block appprofile; Q-591, decision 0323): the profile is
+  [the app profile](app-profile.md) -- `/usr/share/atomos/app-profiles/<app
+  ID>.yaml`, the format `atomos-app-profile` read by its one reader -- in
+  place of a `sandbox.toml` beside the app's manifest, which was a name, no
+  format; its rights each carry a `Reason`.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
@@ -2873,7 +2942,28 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   `x-kde-passwordManagerHint`, or its client set it from a field
   `TextState::is_sensitive` names -- is never offered to it. Every
   atomos program that copies a secret from anything but such a field
-  offers `x-kde-passwordManagerHint` with the value `secret`.
+  offers `x-kde-passwordManagerHint` with the value `secret`. *Amended
+  2026-12-26 (the owner's clip-1, D-20261226-2101; decision 0303's
+  amendment of that day):* an atomos program marks each copy of a
+  secret it makes, from a field too, through the kit's one place
+  (`atomos_desktop_kit::clipboard`: `copy_secret`, and `guard` on every
+  password entry's Copy and Cut). The mark is the type's presence: the
+  value `secret` is offered within the program alone, since GTK serves
+  another program none of a type's bytes without a `/`, and no reader
+  needs it. *Amended 2026-12-27 (clip-1 answered again,
+  D-20261227-1526-43; decision 0303's amendment of that day):* the
+  desktop's own browser marks the passwords it copies the same way and
+  offers a password field's selection to the primary selection never;
+  today's Chromium marks nothing on Linux and is named as such, with no
+  work-around, until that browser stands (D-20261227-1526-16). The
+  system clears a copied secret after two minutes, once for every
+  program, and no program keeps a timer of its own (D-20261227-2253-3;
+  built by `03-secretselectionend`). *Amended
+  2026-12-27 (the coordinator's ruling):* the clipboard history's surfaces
+  are excluded from every capture as the trusted surfaces are -- screen
+  sharing and pictures never show what somebody copied --, by a question
+  of its own asked of each role (`ShellRole::is_left_out_of_captures`);
+  the history is no trusted surface otherwise.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
@@ -3144,7 +3234,7 @@ test can hold it, so that a template that breaks a rule fails a test:
 |---|---|---|
 | `menu::violations(&window)` | R23.1, R23.2 | not exactly one primary menu button shown; primary buttons of the window (one per header that carries the menu, one shown at a time) that hold different menus; the primary menu's button, groups, items, access keys, settings in it, its standard group |
 | `keys::violations(&application, &table)` | R7.3, R23.9 | a key of the whole table (`shortcuts::table`, the common rows first) the application does not have for its accelerated action, an unreadable, reserved or doubled key |
-| `layout::conditions(&ui, &CONDITIONS)` | R23.7 | a breakpoint at a width of its own |
+| `layout::conditions(&ui, &Breakpoint::ALL)` | R23.7 | a breakpoint at a width of its own |
 | `layout::coded(&src)` | R23.7 | a breakpoint made in code, where the templates' check cannot read it |
 | `layout::fits(&window, 360, 294)` | R23.7 | a window drawn larger than the smallest size, and every warning GLib, GTK or libadwaita logs while it is laid out there |
 | `manual::missing(&manual, page)` | R23.11 | the app's page of the manual unwritten, not listed, or not `desktop/<app>`, in the manual's desktop directory. That the manual's desktop part lists the directory whole, every page of it claimed by a desktop machine, is not this check's: atomos-config's test `schema::desktop::the_manual_s_own_desktop_part_lists_every_page_of_its_directory_once` holds it |
@@ -3190,9 +3280,22 @@ own test.
     indicator in its header placement (R23.5), then at most two toggles or
     menu buttons of the view: search, a utility pane (R23.7), the View
     Options (R23.4).
-  - The window's controls follow the system's `button-layout`, never the
-    app. (Open: contradicts R21.7's "only the background picture" can be
-    set, D-20261223-0742; roadmap M22.317 amends this rule.)
+  - The window's controls are the desktop's, never the app's nor a
+    setting's: the close button alone at the window's top right
+    (D-20261223-0742, R21.7), in a language written either way. GTK lays a
+    header bar's start at its right in a language written right to left, so
+    `atomos-portal` tells every app that reads the Settings portal `:close`
+    as `org.gnome.desktop.wm.preferences` `button-layout` in a session whose
+    language is written left to right and `close:` in one written right to
+    left, and the `button-placement` of `org.freedesktop.appearance` from
+    the same controls, in place of what the person, a site or a vendor's
+    default for a desktop set (`settings::controls`); the window's other
+    parts mirror as GTK mirrors them. *(Amended 2026-12-26, roadmap M22.317:
+    the controls followed the system's `button-layout` until then.)*
+    Chromium is the one named departure until 03-chromiumbuild (R21.7).
+    atomos's own UI library (the owner, 2026-12-26) is to lay the controls
+    out by itself, at the top right in either direction, with no layout to
+    read; until it does, the kit's header bars follow the portal's.
   - With a sidebar, the primary menu sits in the sidebar's header bar and
     the operations indicator, in its sidebar placement, at the sidebar's
     bottom, as Files has them. While the sidebar is hidden -- toggled off,
@@ -3482,8 +3585,13 @@ own test.
   its `width-request` and `height-request` -- no exception (the owner,
   2026-12-20): content taller than 294 scrolls below what must stay in
   sight, or folds into a compact form. It rearranges only at three
-  widths, in `sp`, so that large text moves them, the kit's
-  `atomos_desktop_kit::layout`, each a breakpoint written in a template:
+  widths, the one table of `atomos_layout::Breakpoint`, each a
+  breakpoint written in a template. The widths are written in `sp`,
+  libadwaita's unit, which a text-size setting would scale. The desktop
+  has no such setting (decision 0393), so an `sp` is one logical pixel.
+  The unit stays only because libadwaita's templates read it until the
+  last app is ported. Conditions are on width alone: a height
+  condition is added when an app needs one.
 
   | Name | Condition | What happens there |
   |---|---|---|
@@ -3514,8 +3622,8 @@ own test.
     shown, the focus where it was. A window shows one pane over its content
     at a time, and no split view of its own (`utility_pane::violations`).
     Beside the content a pane is between 280 and 360 `sp` wide, a quarter of
-    the width (`layout::PANE_MINIMUM_WIDTH`, `PANE_MAXIMUM_WIDTH`,
-    `PANE_WIDTH_FRACTION`); an app's pane asks for no more than 280 `sp`,
+    the width (`utility_pane::MINIMUM_WIDTH`, `MAXIMUM_WIDTH`,
+    `WIDTH_FRACTION`); an app's pane asks for no more than 280 `sp`,
     which its tests measure. Its key (`F9` for the pane that affects the
     main view, R23.9) and its toggle in the header (R23.1) run the action it
     makes, whose state is whether it shows. Its content is the app's; the

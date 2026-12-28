@@ -127,6 +127,15 @@ msgstr "Detail perangkat keras dan versi perangkat lunak"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "perangkat;sistem;informasi;nama host;memori;prosesor;versi;baku;aplikasi;disukai;cd;dvd;usb;audio;video;cakram;lepas pasang;media;autorun;winver;"
 
+msgid "Appearance"
+msgstr "Penampilan"
+
+msgid "Change your background image or the UI colors"
+msgstr "Ubah gambar latar belakang Anda atau warna antarmuka"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Latar Belakang; Layar;Destop; Gaya; Terang;Gelap; Penampilan;"
+
 msgid "Battery Level"
 msgstr "Tingkat Baterai"
 
@@ -451,6 +460,38 @@ msgstr "Terputus"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Tak Disiapkan"
+
+msgid "Style"
+msgstr "Gaya"
+
+msgid "_Default"
+msgstr "_Baku"
+
+msgid "Da_rk"
+msgstr "_Gelap"
+
+msgid "Background"
+msgstr "Latar Belakang"
+
+msgid "_Add Picture…"
+msgstr "T_ambah Gambar…"
+
+msgid "Select Picture"
+msgstr "Pilih Gambar"
+
+msgid "Remove Background"
+msgstr "Buang Latar"
+
+msgid "Background removed"
+msgstr "Latar belakang dihapus"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d latar belakang dihapus"
+
+msgid "_Undo"
+msgstr "Ta_k Jadi"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

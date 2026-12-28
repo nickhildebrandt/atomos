@@ -5,7 +5,9 @@
 //! firmware's logo held on the screen through the kernel until the
 //! compositor takes it with the same picture and reveals the session
 //! through it, on QEMU's standard VGA, whose mode set clears its memory,
-//! and on a virtio GPU, which clears nothing; and a session that fails for
+//! and on a virtio GPU, which clears nothing, where the compositor started
+//! headless names the GPU's render node a software rasteriser draws on and
+//! tells its clients none (roadmap M22.467); and a session that fails for
 //! good giving the screen to the consoles, and one whose compositor was
 //! killed coming back as its lock's record says --; a timer of the Clocks' alarm
 //! service waking the suspended machine at its end (decision 0138,
@@ -34,8 +36,11 @@
 //! in the person's home found by the shell's search provider (decision
 //! 0205, roadmap M22.48). In the person's session, a change of the
 //! machine's zone followed by the Clocks and their alarm service (decision
-//! 0331). And a person's earlier versions of their files, read from their
-//! home's snapshots and restored in Files (roadmap M22.23).
+//! 0331); and an app that hangs, said in the journal by the compositor and
+//! by the app's own watchdog (roadmap M7.81). And a person's earlier
+//! versions of their files, read from their home's snapshots and restored
+//! in Files (roadmap M22.23). And Chromium copying, cutting and dragging
+//! nothing out of a password field (decision 0303, item 7).
 
 use std::path::Path;
 use std::time::Duration;
@@ -67,6 +72,7 @@ use crate::acceptance::graphics_device::{
     the_console_stays_its_holder_s, the_graphics_device_is_the_compositor_s_alone,
 };
 use crate::acceptance::help::the_manual_and_its_browser_answered;
+use crate::acceptance::login::logged_in_as;
 use crate::acceptance::portal::only_the_portal_takes_a_picture;
 use crate::acceptance::settings::the_settings_show_the_sound_card;
 use crate::acceptance::transfer::text_passes_between_two_apps;
@@ -125,6 +131,9 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     // at the card's open, or at its stop once the session ended for good,
     // when the console comes back. The
     // laptop's i915, a real GPU's mode set, is stage 3's (decision 0269).
+    // And the compositor started headless there names the GPU's render
+    // node, which a software rasteriser draws on, and tells its clients
+    // none (roadmap M22.467).
     let at = workspace();
     let powered_on = a_desktop_machine_showing(&at, Display::VirtioVga);
     let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
@@ -143,9 +152,64 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
         port,
         &at.join("keys/ssh-root"),
     );
+    the_headless_compositor_tells_no_node_a_software_rasteriser_draws_on(
+        port,
+        &at.join("keys/ssh-root"),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// What root runs to start the compositor headless as a unit of its own,
+/// which systemd counts started once the compositor told it it serves
+/// (`Type=notify`), and to read what it said -- the journal synchronised
+/// first, so that every line it said before is there -- before it is
+/// stopped.
+const HEADLESS: &str = "systemd-run --quiet --collect --unit=atomos-test-headless \
+    --property=Type=notify --property=RuntimeDirectory=atomos-test-headless \
+    /usr/lib/atomos/atomos-compositor --headless; journalctl --sync; \
+    journalctl --boot --output=cat --no-pager --unit=atomos-test-headless; \
+    systemctl stop atomos-test-headless";
+
+/// That the compositor started headless on `port`'s machine, whose virtio
+/// GPU without 3D has a render node Mesa has no driver for -- so Mesa's
+/// surfaceless platform draws on it with its software rasteriser
+/// (`kms_swrast`) -- names that render node and tells its clients none
+/// (decision 0113's GR-21, roadmap M22.467): its line names the node and
+/// the software rasteriser on it, and its DMA-BUF buffers are served at the
+/// version without feedback, on no DRM device. Root runs it, by `root`'s
+/// key.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn the_headless_compositor_tells_no_node_a_software_rasteriser_draws_on(port: u16, root: &Path) {
+    let (_, said) = logged_in_as("root", port, root, HEADLESS);
+    let drawn = said
+        .lines()
+        .find(|line| line.starts_with("the headless screen is drawn by "))
+        .unwrap_or_else(|| {
+            panic!(
+                "the headless compositor did not say what draws it:\n{}",
+                tail(&said)
+            )
+        });
+    println!("the headless compositor said: {drawn}");
+    assert!(
+        drawn.contains(" on /dev/dri/renderD128")
+            && drawn.contains(
+                ", and names its clients no render node: the display's render node is drawn on by "
+            )
+            && drawn.ends_with(", a software rasteriser"),
+        "{drawn}"
+    );
+    let dmabuf = dmabuf_line(&said);
+    assert!(
+        dmabuf.starts_with("DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 3): ")
+            && dmabuf.ends_with(", on no DRM device, so clients draw in software"),
+        "{dmabuf}"
+    );
 }
 
 /// That the machine claimed no virtual console on its screen
@@ -369,16 +433,209 @@ fn the_starts_of_the_shell_s_parts_and_three_apps_measured() {
     );
 }
 
+/// What of the person's session wakes at a desktop with no app, at each
+/// turn of the bar clock's minute, and nothing else: the bar's process, by
+/// its unit, three times -- by its clock's timer; by the compositor's
+/// answer to the `wl_display.sync` Mesa's EGL asks after each commit under
+/// GTK's swap interval of nought, with the buffer let go; and by the frame
+/// callback GTK asks after every frame, at the flip (block restwakes,
+/// measured in QEMU on 2026-12-26). The compositor is judged by what woke
+/// it, not by how often (`Rest::compositor_beyond_its_causes`): by the
+/// bar's commit, once a turn, by the completion of the flip it asked for,
+/// once a frame, and by its frame record's looks at a drop the record said,
+/// three a drop at most (a frame flipped 720 ms late on a busy build
+/// machine, 2026-12-27). How often it falls asleep between the kernel's
+/// events is the timing's: one run of e7cd0057ba saw it woken once, twice
+/// and three times a turn. The bar is named as the rest names a process,
+/// `<name> (<unit>)`, by its unit.
+///
+/// **A bound against going back, not the rule met.** R22.5
+/// (docs/desktop/rules.md: at idle no process wakes more than once a
+/// minute) and SP-11 (every other desktop process at most 60 an hour) hold
+/// the bar to one a minute, 60 an hour; it wakes three times, 180 an hour.
+/// Whether the drawing exchange counts with its minute's one purpose is the
+/// owner's open question wk-1; the two answers' wakes are GTK's and Mesa's,
+/// a requirement on the project's own interface library (roadmap
+/// M22.456). Until it is answered the bound holds what is measured.
+const AT_A_TURN: [(&str, u64); 1] = [(BAR, 3)];
+
+/// The bar, as the rest names its process: by its unit.
+const BAR: &str = "(atomos-shell-panel.service)";
+
+/// What of the person's session wakes by a period of its own, not at the
+/// bar clock's turns, and how often a minute: the session manager, by
+/// systemd's watchdog -- its unit's `WatchdogSec=120s`, the service telling
+/// systemd it is alive at half of it, once a minute (since 38e3d57150, the
+/// session's answer for apps' inhibitions; measured on train C's pin on
+/// 2026-12-27: twice in a rest of 120 s, by a timer armed for 60,059 ms).
+/// R22.5 allows it the one a minute; whether a session service is watched
+/// by a beat at an idle desktop at all is roadmap M22.626's, its owner the
+/// session manager's. Not the trace's control: its beats keep no turn.
+const EVERY_MINUTE: [(&str, u64); 1] = [("(atomos-session-manager.service)", 1)];
+
 #[test]
-fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
-    // Decision 0242: ada keeps a secret with secret-tool, libsecret's, and
-    // reads it back, while a capture of her session bus records it all;
-    // the secret is in none of it, and its attribute is (the control).
-    use acceptance::alarms::a_desktop_to_log_in_to;
-    use acceptance::secrets::a_secret_is_kept_and_read_and_never_seen_on_the_bus;
+fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured_rate() {
+    // What wakes and draws at a desktop nobody touches, read from the
+    // kernel's trace (block restwakes): every app the session starts run
+    // and stopped, and once their ends have settled, held to its bounds: no
+    // frame but the bar clock's at each turn of its minute, and nothing of
+    // the session awake but the bar (AT_A_TURN) and the compositor, judged
+    // by what woke it, that draw it, and the session manager's watchdog
+    // beat (EVERY_MINUTE) --
+    // and the first two, each turn, as the trace's own control, which a
+    // trace that saw nothing would fail.
+    use acceptance::desktop_wakeups::{COMPOSITOR, Class, drops_said, jobs, rested};
 
     let at = workspace();
-    a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_to_log_in_to(&at));
+    let DesktopMachine {
+        machine, port, key, ..
+    } = a_desktop_machine(&at).session();
+    let root = at.join("keys/ssh-root");
+    acceptance::desktop_apps::every_app_opened(&machine, port, &key);
+    acceptance::desktop::every_app_stopped(&machine, port, &key);
+    // The apps' ends, and the root login's own manager the first rest
+    // starts, settle in a minute.
+    rested(port, &root, Duration::from_secs(60)).say("no app, settling");
+    let empty = rested(port, &root, Duration::from_secs(120));
+    empty.say("no app");
+    for job in jobs(port, &root) {
+        println!("RESTED no app: job {job}");
+    }
+    // The drops the compositor's frame record said in the rest, which its
+    // looks at each are matched to.
+    let drops = drops_said(port, &root, &empty);
+    println!("RESTED no app: drops the frame record said: {drops}");
+    assert!(
+        !empty.lost,
+        "the kernel lost events of the rest: nothing is judged by it"
+    );
+    let turns = empty.turns();
+    let frames = u64::try_from(empty.frames.len()).unwrap_or(u64::MAX);
+    // A turn counted within a second of the rest's edges may have drawn
+    // outside it: one turn fewer than counted is seen for each, else every
+    // one.
+    let seen_at_least = turns.saturating_sub(empty.turns_at_its_edges());
+    assert!(
+        (seen_at_least..=turns).contains(&frames),
+        "the desktop drew {frames} frames in a rest its clock turned {turns} minutes in: {:?}",
+        empty.frames
+    );
+    let woken = empty.by_process(Class::Session);
+    // The rest's minutes, a part of one counted whole: a beat of a minute
+    // or longer comes at most that often in it.
+    let minutes = empty.lasted.as_secs().div_ceil(60);
+    for (process, count) in &woken {
+        if process.starts_with(COMPOSITOR) {
+            // Judged by cause below.
+            continue;
+        }
+        let allowed = AT_A_TURN
+            .iter()
+            .find(|(name, _)| process.contains(name))
+            .map(|(_, at_a_turn)| at_a_turn * turns)
+            .or_else(|| {
+                EVERY_MINUTE
+                    .iter()
+                    .find(|(name, _)| process.contains(name))
+                    .map(|(_, every_minute)| every_minute * minutes)
+            })
+            .unwrap_or(0);
+        assert!(
+            *count <= allowed,
+            "{process} woke {count} times in a rest of {minutes} minutes its clock turned \
+             {turns} in, {allowed} allowed"
+        );
+    }
+    let beyond = empty.compositor_beyond_its_causes(BAR, turns, drops);
+    assert!(
+        beyond.is_empty(),
+        "the compositor, judged by what woke it:\n{}",
+        beyond.join("\n")
+    );
+    // The bar and the compositor at each turn: the trace's own control.
+    for name in [BAR, COMPOSITOR] {
+        let count: u64 = woken
+            .iter()
+            .filter(|(process, _)| process.contains(name))
+            .map(|(_, count)| count)
+            .sum();
+        assert!(
+            count >= seen_at_least,
+            "{name} woke {count} times in a rest its clock turned {turns} minutes in: \
+             the trace saw no turn"
+        );
+    }
+    // The compositor's allowance: the bar's commit a turn, a flip a frame.
+    let at_a_turn: u64 = AT_A_TURN.iter().map(|(_, count)| count).sum::<u64>() + 2;
+    let every_minute: u64 = EVERY_MINUTE.iter().map(|(_, count)| count).sum();
+    println!(
+        "the session at an untouched desktop with no app: {} wakeups in {turns} turns of its \
+         minute, {} allowed; {} an hour at the rest's rate, {} at the allowed",
+        woken.values().sum::<u64>(),
+        at_a_turn * turns + every_minute * minutes,
+        empty.an_hour(Class::Session),
+        (at_a_turn + every_minute) * 60
+    );
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when what wakes and draws with every app open is in question (block restwakes)"]
+fn what_wakes_and_draws_with_every_app_open_measured() {
+    // Every app opened as a person opens it and left untouched, its wakers named by
+    // program, thread and source and its frames said, for the record: what
+    // an app a person sees draws is its own (block restwakes).
+    let at = workspace();
+    let DesktopMachine {
+        machine, port, key, ..
+    } = a_desktop_machine(&at).session();
+    let root = at.join("keys/ssh-root");
+    acceptance::desktop_apps::every_app_opened(&machine, port, &key);
+    acceptance::desktop_wakeups::rested(port, &root, Duration::from_secs(60))
+        .say("every app open, settling");
+    acceptance::desktop_wakeups::rested(port, &root, Duration::from_secs(120))
+        .say("every app open");
+}
+
+#[test]
+fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
+    // Decision 0242: ada keeps a secret with secret-tool, libsecret's, laid
+    // on this test's machine alone, and reads it back, while a capture of
+    // her session bus records it all; the secret is in none of it, and its
+    // attribute is (the control).
+    use acceptance::secrets::{
+        a_desktop_with_a_client_of_its_secrets, a_secret_is_kept_and_read_and_never_seen_on_the_bus,
+    };
+
+    let at = workspace();
+    a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_with_a_client_of_its_secrets(
+        &at,
+    ));
+}
+
+/// Verifies: R22.37. Technique: scenario. Oracle: observation.
+///
+/// Each way text leaves a field -- keys, the context menu, a drag --,
+/// each with its control, judged by the page's own record of what each
+/// step left in its text area.
+#[test]
+fn chromium_copies_cuts_and_drags_nothing_out_of_a_password_field() {
+    // The owner's clip-1 (D-20261226-2101, answered again 2026-12-27),
+    // made on the condition that Chromium is checked: in ada's session, a
+    // password in a page of Chromium's is neither copied, cut nor dragged
+    // out; shown in the clear, it is ordinary text. Chromium starts once
+    // the image's claims are answered -- one of them starts the person's
+    // session again -- and the session's own apps run, whose windows take
+    // the keyboard as they come.
+    let at = workspace();
+    let desktop = a_desktop_machine(&at).session();
+    let _ =
+        acceptance::desktop_apps::every_app_opened(&desktop.machine, desktop.port, &desktop.key);
+    acceptance::browser_secrets::nothing_is_copied_out_of_a_password_field(
+        &desktop.machine,
+        desktop.port,
+        &desktop.key,
+    );
+    nothing_failed_to_start(&plain(&desktop.machine.said()));
 }
 
 /// Verifies: R23.15. Technique: scenario. Oracle: observation.
@@ -581,6 +838,16 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     let said = plain(told.said());
     it_handed_over(&said);
     every_attack_made(&said);
+    // Among the round, the grant of realtime scheduling asked beside the
+    // fork bomb (decision 0253 §6, measurement 0424): placed below
+    // `base.slice`, every call answered within its canary's bound.
+    assert!(
+        reported(&said)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok exhaustion:realtime_grant_beside_fork_bomb ")),
+        "the grant of realtime scheduling was not found answering beside the fork bomb:\n{}",
+        tail(&said)
+    );
     every_claim_it_makes_about_itself(&said, &[], 30);
     let root = at.join("keys/ssh-root");
     // The round that kills the workload is the attack round's, which only
@@ -1059,6 +1326,31 @@ fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
+#[test]
+fn a_desktop_machine_resolves_the_faces_its_text_goldens_were_laid_out_in() {
+    // The faces the person's session draws its interface's text in (owner
+    // question F3, roadmap M22.462): the face it asks for, as GTK reads it
+    // through GSettings, and what fontconfig resolves for Adwaita Sans,
+    // Cantarell and `sans-serif`; every face and every file of
+    // fontconfig's configuration the image carries, each with the SHA-256
+    // of its content, and the versions of the packages that lay text out,
+    // from the build's record -- held to the font, faces, configuration and
+    // code `atomos-desktop-testkit`'s Pango positions were laid out in,
+    // which its `tests/faces.rs` records from the image's own packages,
+    // pinned: the image and the positions resolve the same faces. Broken by
+    // ada's own configuration
+    // preferring DejaVu Sans for Cantarell, and the same again once it is
+    // gone.
+    let at = workspace();
+    let mut desktop = a_desktop_machine(&at).session();
+    acceptance::desktop::until_logged_in(&desktop.machine, desktop.port, &desktop.key);
+    acceptance::faces::the_faces_are_those_of_the_text_goldens(desktop.port, &desktop.key, &at);
+    desktop
+        .machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
 /// The shell of her first session (D-20261222-2030): each component a
 /// unit of ada's session, granted its role by it; the bar drawn and its
 /// quick settings opened and closed, its power menu showing what the
@@ -1275,6 +1567,25 @@ fn a_touchpad_s_gestures_reach_the_program_under_the_pointer_through_libinput() 
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// Verifies: R16.4, R16.5. Technique: scenario. Oracle: observation.
+#[test]
+fn an_app_that_hangs_is_recorded() {
+    // Roadmap M7.81, the desktop's rulebook R16.4 and R16.5: an app of the
+    // kit, alone in ada's session, stopped while a key reaches it, is said
+    // by the compositor not to have answered yet at the quarter second,
+    // and, continued a second later, to have answered late, as a warning,
+    // with no title, contents or key; held to a hundredth of the processor
+    // and maximised, its own watchdog says what its main loop was doing and
+    // where its main thread waited; stopped again and killed, the
+    // compositor says it never answered.
+    let at = workspace();
+    let DesktopMachine {
+        machine, port, key, ..
+    } = a_desktop_machine(&at).session();
+    let root = at.join("keys/ssh-root");
+    acceptance::hangs::an_app_that_hangs_is_recorded(&machine, port, (&key, &root));
 }
 
 /// The most the host's processors may have been wanted, in per cent of the

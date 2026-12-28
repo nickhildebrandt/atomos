@@ -127,6 +127,15 @@ msgstr "Құрылғылық ақпарат және БҚ нұсқалары"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "құрылғы;жүйе;ақпарат;хост аты;жады;процессор;нұсқасы;әдепкі;қолданба;таңдаулы;cd;dvd;usb;аудио;видео;диск;алынбалы;тасушы;автожөнелту;winver;"
 
+msgid "Appearance"
+msgstr "Сыртқы түрі"
+
+msgid "Change your background image or the UI colors"
+msgstr "Фон суретін немесе интерфейс түстерін өзгерту"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Фон;Түсқағаз;Экран;Жұмыс үстелі;Стиль;Ашық түсті;Қараңғы түсті;Сыртқы түрі;"
+
 msgid "Battery Level"
 msgstr "Батарея деңгейі"
 
@@ -451,6 +460,38 @@ msgstr "Байланыс үзілген"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Бапталмаған"
+
+msgid "Style"
+msgstr "Стиль"
+
+msgid "_Default"
+msgstr "_Негізгі"
+
+msgid "Da_rk"
+msgstr "Қа_раңғы"
+
+msgid "Background"
+msgstr "Фон"
+
+msgid "_Add Picture…"
+msgstr "Суретті қ_осу…"
+
+msgid "Select Picture"
+msgstr "Суретті таңдау"
+
+msgid "Remove Background"
+msgstr "Фонды өшіру"
+
+msgid "Background removed"
+msgstr "Фон өшірілді"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d фон өшірілді"
+
+msgid "_Undo"
+msgstr "Болд_ырмау"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

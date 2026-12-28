@@ -1,0 +1,135 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `rw`:
+# 130 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,1050	%b %e
+360,1050	%l∶%M %p
+360,1050	%s / %s
+360,1050	%s, %s
+360	=
+360	Agaciro k'iki gihe
+360,960,1050	Ahantu
+360,800	Ama_hinanzira ya mwandikisho
+360,800	Amabendera
+360,800	Amashusho yo ku wa {data}
+360,800,1050	Angelo Verlain
+360	Bijyanye n'umutungo
+360,1050	Bimaze gutarurwa nonaha.
+360	By'ibanze
+360,800	Byashyizwe mu bubiko
+360,800	Comeka kamera
+360,800	Emera gukoresha kamera mu Igenamiterere
+360	Fagitoriyeri
+360,800	Fata amafoto n'amavidewo
+360,800	Gufata Ifoto
+360,800	Gufata Ifoto cyangwa Gutangira gufata amashusho
+360,800	Gufata amafoto
+360,800	Gufata amafoto cyangwa amavidewo
+360,800	Gufata amafoto n'amavidewo kuri murandasi, tablet, cyangwa telefone.
+360,800	Gufata amashusho
+360,800	Gufata ifoto byanze
+360,800	Gufata videwo byanze
+360,800	Guhagarika Gufata Amashusho
+360,800	Guhindura Ibyifuzo
+360,800	Guhindura Kamera
+360,960	Guhindura izina
+360,800	Guhitamo Kamera
+360,800	Gukina ijwi ryo gufata ifoto
+360	Gukuramo
+360,980	Gushaka
+360,1050	Gushakisha umujyi
+360,1050	Gushakisha umujyi cyangwa igihugu
+360,960	Gusiba
+360	Gusiba usubira inyuma
+360,800,890,960,980,1050	Gusohoka
+360,800	Gutangira Gufata Amashusho
+360,1050	Gutangira, hitamo ahantu.
+360,1050	Hameze nka %.0f°
+360,1050	Hashize amasaha %d bitaruwe.
+360,1050	Hashize amezi %d bitaruwe.
+360,1050	Hashize ibyumweru %d bitaruwe.
+360,1050	Hashize icyumweru %d bitaruwe.
+360,1050	Hashize iminota %d bitaruwe.
+360,1050	Hashize iminsi %d bitaruwe.
+360,1050	Hashize isaha %d bitaruwe.
+360,1050	Hashize ukwezi %d bitaruwe.
+360,1050	Hashize umunota %d bitaruwe.
+360,1050	Hashize umunsi %d bitaruwe.
+360,800	ID
+360,800	I_byifuzo
+360,800	I_jwi ryo Gufata Ifoto
+360,800,890,960,980,1050	Ibikubiyemo
+360,1050	Idirishya riruzuye
+360,1050	Idirishya ry'isi
+360,960	Idosiye
+360,800	Ifoto yo ku wa {data}
+360,890	Igaragaza ry'ibikubiyemo
+360,980	Igice
+360,800	Igihe gishira kugirango hafatwe ifoto, mu masegonda
+360,800	Igikoresho
+360	Igipimo
+360,800	Igiteranyo
+360	Ijambo
+360,980	Ijwi
+360,1050	Imijyi ushobora kubonera iteganyagihe
+360,800	Imimerere
+360,800	Imiron_go ngenderwaho
+360,800	Imiterere y'ifoto
+360,890	Ingano
+360,800	Ingengabihe yo gufata ifoto hashize igihe
+360,1050	Iteganyagihe
+360,1050	Iteganyagihe rya buri munsi
+360,1050	Iteganyagihe rya buri saha
+360,1050	Iteganyagihe;Ikirere;
+360,890	Izina
+360,800	Izina ry'idosiye
+360,800	Kamera
+360,800	Kigenga
+360,980	Kitazwi
+360,1050	Kongera
+360,1050	Ku I_saha
+360,1050	Ku _Munsi
+360,800	Kubara usubira inyuma
+360,960	Kubika
+360,890	Kureka
+360,800	Kwerekana Amahinanzira
+360,800	Kwerekana amashusho ya kamera byanze
+360,800	Kwerekana imirongo ngenderwaho
+360,1050	Kwerekana uko ikirerere kimeze n'iteganyagihe
+360,800	Kwerekana/Guhisha imirongo ngenderwaho
+360,800	Kyahagariswe
+360,1050	Mu gicamunsi
+360,1050	Mu gitondo
+360,1050	Murakaza neza mu Iteganyagihe!
+360,980	Mwandikisho
+360,800	Mwerekanamashusho
+360,800	Niba amafoto abikwa nka png cyangwa jpeg
+360,800	Niba havuga ijwi igihe ufashe ifoto
+360,800	Niba herekanwa imirongo ngenderwaho ifasha gufata amafoto aringaniye
+360,1050	Niba idirishya ryuzuye.
+360,1050	Nijoro
+360,1050	Nimugoroba
+360,1050	Nonaha
+360,800	Nta Kamera Yabonetse
+360,800	Nta ruhushya rwo kwerekana za kamera
+360,800	Ntabyo
+360,1050	Porogaramu ntoya ifasha kumenya uko ikirerer kimeze mu mujyi wawe, cyangwa aho ari ho hose ku isi
+360,800,890,960,980,1050	Rusange
+360,800,960	Ububiko
+360,1050	Ubugari bw'idirishya ry'ibanze.
+360,1050	Uburebure bw'idirishya ry'ibanze.
+360,800	Uburyo bwo gufata amashusho
+360,800,960	Ubwoko
+360,800	Ukoresha
+360,800	Umubare uhagararira kamera yakoreshejwe byanyuma
+360,800	Umubare uranga kamera yakoreshejwe byanyuma
+360,980	Yahagaritswe
+360,1050	_Ibyereke Iteganyagihe
+360,800	_Ibyerekeye Kamera
+360,960	amadosiye yose
+360	ijanisha
+360,800	imyitwarire
+360,800	ishusho;amafoto;kamera;webcam;snapshot;
+360,800	s10
+360,800	s3

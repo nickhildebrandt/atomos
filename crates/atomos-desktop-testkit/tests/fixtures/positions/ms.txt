@@ -1,0 +1,940 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `ms`:
+# 935 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	"%s" dinyahbintangkan
+360	%-d %B %Y
+360	%A %e %B %Y
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%a %R
+360	%a %R:%S
+360,1024	%a %e %b, %R
+360	%a %e %b, %R:%S
+360	%a %e %b_%R
+360	%a %e %b_%R:%S
+360	%a %e %b_%l:%M %p
+360	%a %e %b_%l:%M:%S %p
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360,800	%a %l∶%M %p
+360,800	%b %d %l∶%M %p
+360	%d
+360,800	%d %b %Y
+360,780	%d bulan yang lalu
+360,800	%d dpi
+360,800	%d dpi (draf)
+360,800	%d dpi (lalai)
+360,800	%d dpi (resolusi tinggi)
+360,890	%d fail dinyahbintang
+360,780	%d hari yang lalu
+360,780	%d minggu yang lalu
+360,780	%d tahun yang lalu
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360	%e %b,_%l:%M %p
+360	%e %b_%l:%M:%S %p
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360,800	%s (PID %u)
+360,1050	%s / %s
+360,1050	%s, %s
+360,800	%s/s
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360	06
+360,800	4×6
+360	=
+360	A
+360,960	ARKIB
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,890	A_lih ke dalam Tong Sampah
+360,870	Ahad
+360,800	Akhir VM
+360	Aktiviti-Aktiviti
+360,890	Alamak! Ada masalah berlaku.
+360,780,800,870,890,960,980,1050	Am
+360,800	Ambil satu Warna untuk “%s”
+360,960	Anda mesti nyatakan nama bagi arkib.
+360,890	Anda pasti mahu membuka semua fail?
+360,960	Anda tidak boleh menambah arkib ke dalam dirinya sendiri.
+360,890	Anda tidak boleh mengalih folder ke dalam dirinya sendiri.
+360,890	Anda tidak boleh menyalin folder ke dalam dirinya sendiri.
+360,890	Anda tidak mempunyai keizinan untuk mencapai lokasi yang dipinta.
+360,890	Anda tidak mempunyai keizinan yang mencukupi untuk namakan semula "%s".
+360,960	Anda tidak mempunyai keizinan.
+360,960	Anda tidak mendapat keizinan untuk mencipta arkib dalam folder ini
+360,960	Apakah kriteria yang mesti digunakan untuk menyusun fail. Nilai yang mungkin: nama, saiz, jenis, masa, laluan.
+360,980	Aras Volum
+360,960	Aras pemampatan
+360,960	Aras pemampatan digunakan bila menambah fail ke dalam arkib. Nilai yang mungkin: sangat-pantas, pantas, normal, maksimum.
+360	Argumen tidak ditakrif untuk sifar
+360,960	Arkbi _Baharu
+360,960	Arkib Baharu
+360,960	Arkib tidak ditemui
+360,780	Audio;Aplikasi;Rakam;
+360	Auns
+360,800	Automatik
+360,890	B_uat Asal Cipta Folder
+360,890	B_uat Asal Duplikasi
+360,890	B_uat Asal Nama Semula
+360,890	B_uat Asal Salin
+360,890	B_uat Asal Tong Sampah
+360,890	B_uat Semula Alih
+360,960	Bagaimana hendak mengisih fail
+360	Bahagi [/]
+360	Bait
+360,1050	Bandar yang dikonfigur untuk ditunjukkan keadaan cuacanya
+360,800	Baris Perintah
+360,800,890,980,1024	Batal
+360,980	Bateri
+360	Batu
+360	Batu Nautika
+360,800	Bebas
+360,800	Benar/Lumpuhkan segar semula lancar
+360,800	Bendera
+360,800	Berjalan
+360,980	Bersambung
+360,980	Berwayar
+360,1024	Beza Jelas Tinggi
+360,800	Biasa
+360	Bilangan digit dipaparkan selepas titik numerik
+360	Bit
+360,980	Bluetooth
+360,980	Bluetooth Dimatikan
+360,980	Buang Latar Belakang
+360,890	Buat Asal
+360,890	Buat _Asal
+360,890	Buat _Asal Alih %d item
+360,890	Buat _Asal Duplikasi %d item
+360,890	Buat _Asal Salin %d item
+360,890	Buat _Semula Alih %d item
+360,890	Buat _Semula Duplikasi %d item
+360,890	Buat _Semula Salin %d item
+360	Buat pengiraan aritmatik, saintifik dan kewangan
+360,960	Buka
+360,800	Buka Fail
+360,890	Buka dalam _Tetingkap Baru
+360,890	Buka di _Tab Baharu
+360,960	Buka, ubahsuai dan cipta fail arkib termampat
+360	Bulan berikutnya
+360,780	Bulan lepas
+360	Bulan terdahulu
+360,980	Bunyi
+360	Byrn
+360,800	CPU
+360,800	CPU%d
+360,800	Cache %s
+360,890	Capai dan urus fail
+360,890	Cari
+360,780,800,870,1050	Cetak maklumat versi dan keluar
+360,960	Cipta _Folder
+360,960	Cipta dan ubah suai arkib
+360,960	Cipta folder destinasi tanpa bertanya pengesahan
+360,960	Cipta semula folder yang tersimpan dalam arkib
+360,960	Ciri-ciri
+360	Ctrm
+360,1050	Cuaca
+360,1050	Cuaca;Ramalan;
+360	Darab [*]
+360	Darjah
+360	Ddb
+360	Deduaan
+360,890	Dibintang
+360,800	Digunakan
+360,980	Dilumpuhkan
+360,800	Dimulakan
+360,800	Direktori
+360,800	Direktori untuk menyimpan fail ke
+360,800	Direktori untuk menyimpan fail. Nilai lalai direktori dokumen jika tidak ditetapkan.
+360,890,960	Diubah Suai
+360	Dua Pelengkap
+360	Ekar
+360	Eksabait
+360	Eksabit
+360	Eksbibait
+360	Eksbibit
+360	Eksponen
+360,960	Ekstrak
+360,960	Ekstrak arkib ke dalam folder yang dinyatakan kemudian keluar program
+360,960	Ekstrak arkib tanya folder destinasi dan keluar program
+360,960	Ekstrak kandungan arkib dalam folder arkib dan keluar program
+360	Ela
+360,800	Elok
+360,870	Esok
+360	Exponen [^ atau **]
+360,780	FLAC
+360,960	FOLDER
+360	Fahrenheit
+360,890	Fail
+360,960	Fail _terpilih
+360,960	Fail lain dengan nama yang sama sudah wujud dalam "%s".
+360,960	Fail sudah wujud dalam "%s". Penggantiannya akan menulis-ganti kandungannya.
+360	Faktorial
+360	Faktorial [!]
+360	Faktorkan [Ctrl+F]
+360	Fatom
+360,800	Fitur graf sumber menunjukkan selayang pandang apa yang sedang berlaku dalam komputer anda, dengan memaparkan rangkaian baru-baru ini, penggunaan ingatan dan pemproses.
+360,960	Folder
+360,890	Folder Baharu
+360,890	Folder adalah Kosong
+360,890	Folder destinasi berada di dalam folder sumber.
+360,960	Folder destinasi “%s” tidak wujud.\n\nAnda mahu menciptanya?
+360,960	Folder lalai yang digunakan untuk perintah  “--add” dan “--extract”
+360,780	Format audio disokong:
+360	Format nombor
+360	Format untuk paparkan nombor
+360	Fungsi "%s" tidak ditakrif
+360	Fungsi Ditakrif
+360	Fungsi Tambahan
+360	Fv
+360,800	Gabung sisi
+360,800	Gabung sisi (songsang)
+360	Gagal melancarkan “%s”
+360,890	Gagal mencari fail yang dipinta. Sila semak ejaan dan cuba lagi.
+360,890	Gagal mengendalikan jenis lokasi ini.
+360,800	Gagal mengimbas
+360,800	Gagal menyimpan fail
+360,960	Ganti Semu_a
+360,960	Ganti fail "%s"?
+360	Gelen AS
+360,980	Gelintar
+360,980	Gelintar rentetan
+360,1050	Gelintar sebuah bandar
+360	Gibibait
+360	Gibibit
+360	Gigabait
+360	Gigabit
+360	Gpm
+360	Gradian
+360	Gram
+360,780	Guna butang <b>Rakam</b> untuk merakam bunyi
+360,960	Guna sistem pemberitahuan untuk maklumkan pelengkapan operasi
+360,960	Guna “all-files” untuk melihat semua fail dalam arkib dengan satu senarai, guna “as-folder” untuk menavigasi arkib sebagai folder.
+360,800	Hadapan
+360	Hari
+360,800	Hari Ini %l∶%M %p
+360,870	Hari Kerja
+360	Hasil Kiraan
+360	Heksadesimal
+360	Hektar
+360,870	Henti
+360,980	Hidupkan Bluetooth dan matikan, kemudian sambung peranti anda
+360,870	Hujung Minggu
+360	I
+360,800	ID
+360,800	I_mbas
+360,980	Imbangan
+360,800	Imbas _Sisi
+360,890	Imej melangkaui saiz ini (dalam megabait) tidak akan dilakar kenitkan. Tujuan tetapan ini adalah untuk menghindari imej bersaiz besar dilakar kenitkan kerana ia mengambil masa yang lama dan menggunakan banyak ingatan.
+360	Inci
+360,800	Ingatan
+360,800	Ingatan Boleh Tulis
+360,800	Ingatan Maya
+360,800	Ingatan Residen
+360,890	Ini akan membuka %d tab berasingan.
+360,890	Ini akan membuka %d tetingkap berasingan.
+360,800	Inod
+360,980	Input
+360,890	Isih
+360	Isipadu
+360,870	Isnin
+360,890	Item tidak boleh dipulihkan kembali dari tong sampah
+360,890	Item tidak dapat dinamakan semula.
+360	J
+360,800	JPEG (termampat)
+360,870	Jam
+360,870	Jam Dunia
+360,870	Jam dunia terkonfigur
+360,870	Jam randik
+360,870	Jam untuk waktu dunia, dengan tambahan penggera, jam randik dan pemasa
+360,980	Jam;Zon Waktu;Lokasi;
+360	Jangan Ganggu
+360,960	Jangan _Ganti Apa-Apa
+360,960	Jangan tulis-ganti fail yang lebih baharu
+360,780,870	Jeda
+360,800,960	Jenis
+360,960	Jenis arkib ini tidak boleh diubah suai
+360,960	Jenis arkib tidak disokong.
+360,800	Jenis dokumen yang diimbas
+360,960	Jenis isih
+360,800	Jika BENAR, system-monitor beroperasi dalam “mod Solaris” yang mana tugas penggunaan CPU dibahagi dengan jumlah bilangan CPU. Jika tidak, ia beroperasi dalam “mod Irix”.
+360,800	Jika BENAR, system-monitor memaparkan carta CPU sebagai carta kawasan bertindan selain dari carta garis.
+360,800	Jika anda tidak menyimpan, perubahan yang telah dibuat akan hilang secara kekal.
+360,890	Jika benar, fail di dalam tetingkap baharu akan diisih dalam tertib songsang. Iaitu, jika diisih mengikut nama, maka selain dari isihan fail dari "a" ke "z", ia akan diisih terbalik dari "z" ke "a": sekiranya diisih mengikut saiz, selain dari secara menaik ia akan diisih secara menurun.
+360	Jisim
+360,870	Jumaat
+360,800	Jumlah
+360,800	Jumlah Hantar
+360	Jumlah Penyusutan Digit Tahunan
+360,800	Jumlah Terima
+360	K
+360	Kabel
+360,980	Kabel ditanggalkan
+360,980	Kad;Mikrofon;Volum;Resap;Imbangan;Bluetooth;Set Kepala;Audio;Output;Input;
+360	Kadar
+360	Kadar Tempoh Faedah
+360	Kaki
+360	Kalkulator
+360,1024	Kata laluan
+360,980	Kawal bagaimana anda sambung ke Internet
+360,980	Kawal bagaimana hendak bersambung dengan rangkaian Wi-Wi
+360,890	Ke_utamaan
+360,870	Keadaan panel
+360,1024	Kebolehcapaian
+360	Kecerahan
+360,800	Kedua-duanya
+360	Kejituan dalaman
+360	Kejituan dalaman digunakan dengan pustaka MPFR
+360,800	Kelakuan
+360,780,800,870,890,960,980,1050	Keluar
+360	Kelvin
+360,960	Keputusan Ujian
+360,800	Keutamaan
+360,980	Keutamaan;Tetapan;
+360,870	Khamis
+360	Kibibait
+360	Kibibit
+360	Kilobait
+360	Kilobit
+360	Kilogram
+360	Kilometer
+360	Kir_a
+360	Kira bilangan tempoh pembayaran yang perlu semasa terma anuiti biasa, untuk dikumpulkan ke nilai dimasa hadapan, pada kadar faedah berkala.
+360	Kira bilangan tempoh pengkompaunan yang perlu untuk tingkatkan pelaburan nilai semasa ke nilai masa hadapan, pada kadar faedah tetap per pengkompaunan.
+360	Kira elaun susutan bagi aset dalam tempoh masa yang ditentukan, menggunakan kaedah baki berkurangan-berganda.
+360	Kira harga jualan semula produk, berasaskan kos produk dan margin keuntungan kasar yang diingini.
+360	Kira nilai masa hadapan bagi pelaburan yang berasaskan siri pembayaran sekata pada kadar faedah berkala melalu bilangan tempoh pembayaran mengikut terma.
+360,870	Kiraan mengundur pemasa selesai
+360	Komponen Integer
+360	Komponen Maya
+360	Komponen Pecahan
+360	Komponen Sebenar
+360,800	Konteks Keselamatan
+360	Kosinus
+360	Kosinus Hiperbolik
+360	Kosinus hiperbolik songsang tidak ditakrif untuk nilai kurang dari nilai satu
+360	Kosinus songsang tidak ditakrif untuk nilai diluar [-1, 1]
+360	Kosong Paparan [Escape]
+360,890	Kosongkan _Sampah
+360	Kuart AS
+360,980	Kuasa
+360	Kuasa Dua [Ctrl+2]
+360	Kuasa sifar tidak ditakrif untuk eksponen negatif
+360,800	Kumpulan Kawalan
+360,800	Lajur isih bagi pandangan proses
+360,800	Lajur isihan bagi paparan cakera
+360,980	Latar Belakang
+360	Launchpad Contributions:\n  abuyop https://launchpad.net/~abuyop
+360,800	Lebar kertas dalam persepuluh mm
+360,800	Lebar kertas dalam persepuluh mm (atau 0 untuk pengesanan kertas secara automatik).
+360,960	Lebar lajur nama
+360,960	Lebar lalai bagi lajur nama dalam senarai fail.
+360,800	Lengah dalam milisaat di antara muka surat
+360,960	Lihat Semua _Fail
+360,800	Lihat dan urus sumber-sumber sistem
+360,980	Lihat maklumat berkenaan sistem anda
+360,960	Lihat palang sisi
+360,800	Lihat proses semasa dan pantau keadaan sistem
+360,960	Lihat sebagai satu F_older
+360,980	Lihat status bateri anda dan ubah tetapan penjimatan kuasa
+360	Liter
+360	Logaritma
+360	Logaritma Biasa
+360	Logaritma Dedua
+360	Logartima sifar tidak ditakrif
+360,890,960,980	Lokasi
+360,890	Lokasi "%s" tidak disokong.
+360,1050	Lokasi automatik
+360,890	Lokasi ini nampaknya bukanlah sebuah folder.
+360	Luas
+360,1050	MIMOS OpenSource \nHasbullah Bin Pit\n\nLaunchpad Contributions:\n  Ahmed Noor Kader Mustajir Md Eusoff https://launchpad.net/~sir.ade\n  Hasbullah Bin Pit https://launchpad.net/~sebol\n  abuyop https://launchpad.net/~abuyop
+360,780	MP3
+360,1024	Maaf, nampaknya tidak berjaya. Cuba sekali lagi.
+360,890	Maaf, tidak dapat namakan semula “%s” kepada “%s”: %s
+360,780	Main
+360,890	Maju
+360	Margin Keuntungan Bersih
+360,800	Masa CPU
+360,800	Masa dalam milisaat antara kemas kini graf
+360,800	Masa dalam milisaat antara kemas kini pandangan proses
+360,800	Masa dalam milisaat antara kemas kini senarai peranti
+360,870	Masa tamat!
+360,870	Matahari Terbenam
+360,870	Matahari Terbit
+360,1024	Matikan
+360	Matikan…
+360	Mebibait
+360	Mebibit
+360,800	Medan maklumat
+360	Megabait
+360	Megabit
+360	Melimpah. Cuba saiz perkataan yang lebih besar
+360,890	Memadam "%s"
+360,890	Memadam %'d fail
+360,960	Memadam fail daripada "%s"
+360,890	Membuang "%s"
+360,800	Memori Terkongsi
+360,960	Memuatkan “%s”
+360,890	Memuatkan…
+360,960	Menamakan semula fail di dalam “%s”
+360,960	Menambah fail ke dalam "%s"
+360,960	Mencipta “%s”
+360,960	Mendapatkan senarai fail
+360,890	Mengalih "%s" ke dalam "%s"
+360,890	Mengalih %'d fail ke dalam "%s"
+360,980	Mengecas
+360,960	Mengekstrak fail daripada "%s"
+360,800	Menggelintar pengimbas…
+360,890	Menggelintar…
+360,800	Mengimbas
+360	Mengira
+360,890	Mengosongkan Tong Sampah
+360,960	Menguji “%s”
+360	Menunjukkan sama ada mana-mana sifar belakang selepas titik numerik patut dipaparkan dalam paparan nilai.
+360,980	Menyahcas
+360,890	Menyalin "%s" ke dalam "%s"
+360,890	Menyalin %'d fail ke dalam "%s"
+360,980	Menyambung
+360,960	Menyimpan “%s”
+360,890	Mesej ralat tidak dikendali: %s
+360	Meter
+360	Meter Kuasa Dua
+360	Meter Padu
+360	Mikrofon
+360	Mikroliter
+360	Mikrometer
+360	Mikrosaat
+360	Mililiter
+360	Milisaat
+360	Millimeter
+360	Millimeter Kuasa Dua
+360	Minggu %V
+360,780	Minggu lepas
+360	Minit
+360,960	Mod Senarai
+360,800	Mod Solaris untuk peratusan CPU
+360	Mod kewangan menyokong beberapa pengiraan, termasuk kadar faedah berkala, nilai kini dan akan datang, dua susut nilai garis menurun dan lurus, dan lain-lain lagi.
+360,780	Mono
+360,870	Mula
+360,1024	Mula Semula
+360,800	Mula VM
+360	Mulakan dengan persamaan yang diberi
+360,890	Na_ma Semula
+360,870,890,960	Nama
+360,890	Nama "%s" sudah digunakan dalam lokasi ini. Sila guna nama lain.
+360,890	Nama "%s" terlalu panjang. Sila guna nama lain.
+360,890	Nama "%s" tidak sah. Sila guna nama lain.
+360,960	Nama baharu sama dengan yang lama, sila taip nama lain.
+360,960	Nama baharu tidak sah, sila taipkan satu nama.
+360,800	Nama fail
+360,960	Nama fail _baharu:
+360,960	Nama folder _baharu:
+360	Nama pembolehubah
+360,960	Nama “%s” tidak sah kerana ia mengandungi sekurang-kurangnya salah satu aksara berikut: %s, sila taip nama lain.
+360	Nanometer
+360	Nibbles
+360	Nilai Masa Hadapan
+360	Nilai Mutlak
+360	Nilai ketepatan
+360,800	Nilai kualiti yang digunakan untuk pemampatan JPEG
+360,800	Nilai kualiti yang digunakan untuk pemampatan JPEG.
+360	Nilai sekarang
+360	Nombor Euler
+360,800	Objek
+360,800	Ofset VM
+360	Oktal
+360,780	Opus
+360,980	Output
+360,800	PDF (dokumen berbilang-halaman)
+360,800	PNG (tak hilang)
+360,890,960	Pa_dam
+360,780,870,960	Padam
+360	Pain AS
+360	Paksa Keluar
+360	Palang Atas
+360,1050	Pandangan Dunia
+360,890	Pandangan Kandungan
+360,890	Pandangan Senarai
+360,870	Panel jam semasa.
+360,980	Panel untuk dipaparkan
+360	Panjang
+360,960	Papar jenis
+360,960	Papar lajur jenis dalam tetingkap utama.
+360,960	Papar lajur laluan dalam tetingkap utama.
+360,960	Papar lajur masa dalam tetingkap utama.
+360,960	Papar lajur saiz dalam tetingkap utama.
+360,960	Papar laluan
+360,960	Papar masa
+360,980	Papar nombor versi
+360,960	Papar saiz
+360,800	Papar versi keluaran
+360,980	Paparan
+360	Parsek
+360	Paun
+360	Pebibait
+360	Pebibit
+360,890	Pelihat folder lalai
+360,800	Pemantau Sistem
+360,800	Pemantau sistem ialah satu pelihat proses dan pemanta sistem dengan antara muka yang menarik, mudah digunakan.
+360,800	Pemantau;Sistem;Proses;CPU;Ingatan;Rangkaian;Sejarah;Penggunaan;Prestasi;Tugas;Pengurus;Aktiviti;
+360,870	Pemasa
+360,870	Pemasa Baharu
+360	Pembahagian oleh sifar tidak ditakrif
+360	Pembayaran Berkala
+360	Pembolehubah "%s" tidak diketahui
+360	Pembolehubah Ditakrifkan
+360	Pemuka
+360,800	Penerimaan
+360,980	Pengecam untuk panel Tetapan terakhir yang akan dibuka
+360,960	Pengekstrakan berjaya diselesaikan
+360,960	Pengekstrakan tidak dilbuat
+360	Pengesahihan Diperlukan
+360,870	Penggera
+360,870	Penggera Baharu
+360,800,980	Pengguna
+360,800	Penghantaran
+360,800	Pengimbas dokumen
+360,800	Pengubahsuaian dokumen
+360,960	Pengurus Arkib
+360,960	Pengurus Arkib menyokong pelbagai jenis fail arkib, termasuklah:
+360,800	Pengurusan Dokumen
+360	Pentadbir
+360,800	Penyuap dokumen kosong
+360	Penyusutan Garis Lurus
+360	Penyusutan Sum-of-the-Years’-Digit
+360,780	Perakam Bunyi
+360,780	Perakam Bunyi secara automatik mengendalikan proses penyimpanan supaya anda tidak perlu risau sekiranya terbuang rakaman terdahulu yang ada.
+360,800	Peranti
+360,980	Peranti Input
+360,980	Peranti Output
+360,800	Peranti untuk diimbas dari
+360,980	Peranti-Peranti
+360	Peratus [%]
+360,1050	Perih_al Cuaca
+360,890	Perih_al Fail
+360,870	Perih_al Jam
+360,960	Perih_al Pengurus Arkib
+360,980	Perihal
+360	Perlukan integer untuk difaktorkan
+360	Perpuluhan
+360	Pertukaran tidak diketahui
+360,800	Peta Ingatan
+360,800	Peta _Ingatan
+360	Petabait
+360	Petabit
+360,780	Petakan jenis media untuk nama praset pengekod audio.
+360,780	Petakan jenis media untuk nama praset pengekod audio. Jika tiada pemetaan ditetapkan, tetapan pengekod lalai akan digunakan.
+360	Pi [Ctrl+P]
+360,890	Pilih Semu_a
+360,980	Pilih bagaimana hendak guna monitor dan projektor bersambung
+360	Pilih bilangan _argumen
+360,780,800,870,890,960,980,1050	Pintasan Papan Kekunci
+360,870,890	Pintasan Papan _Kekunci
+360,890	Po_tong
+360,800	Prioriti
+360,800	Proses
+360	Punca kuasa sifar bagi nombor tidak ditakrif
+360	Pv
+360	R
+360,870	Rabu
+360	Radian
+360,780	Rakam
+360,780	Rakam bunyi melalui mikrofon dan mainkannya kembali
+360	Ralat aliran bawah
+360,800	Ralat berkomunikasi dengan pengimbas
+360,890	Ralat ketika memadam.
+360,890	Ralat ketika mengalih fail ke dalam tong sampah.
+360,890	Ralat ketika mengalih.
+360,890	Ralat ketika menyalin.
+360,1024	Ralat pengesahihan
+360	Ralat: bilangan kala mestilah positif
+360,980	Rangkaian
+360,980	Rangkaian;IP;LAN;Proksi;WAN;Jalur Lebar;Modem;Bluetooth;vpn;DNS;
+360,980	Rangkaian;Tanpa Wayar;Wi-Fi;Wifi;IP;LAN;Jalur Lebar;DNS;Kawasan Khas;
+360	Rankine
+360,800	Rendah
+360,980	Resap
+360,800	Resolusi _Imej
+360,800	Resolusi _Teks
+360,800	Resolusi dalam bintik-se-inci yang digunakan semasa mengimbas teks.
+360,800	Resolusi dalam titik-se-inci yang digunakan semasa mengimbas imej.
+360,800	Resolusi untuk imbasan imej
+360,800	Resolusi untuk imbasan teks
+360,890	Rumah
+360	S
+360,800	SImpan tab dilihat semasa
+360,890	Sa_lin
+360	Saat
+360,870	Sabtu
+360	Sahihkan
+360,890,960	Saiz
+360,800	Saiz VM
+360,800	Saiz _Halaman
+360,890	Saiz maksimum untuk lakaran kenit imej
+360,800	Saluran Menunggu
+360,780	Saluran tersedia
+360,800	Sama ada hendak memaparkan maklumat berkenaan semua sistem fail (termasuklah jenis seperti “autofs” dan “procfs”). Berguna untuk mendapatkan senarai bagi semua sistem fail terlekap semasa.
+360,960	Sama ada hendak memaparkan palang sisi.
+360,960	Sama ada hendak mengisih dalam arah menaik atau menurun. Nilai yang mungkin: menaik, menurun.
+360,800	Sama ada maklumat mengenai semua sistem fail patut dipaparkan
+360,890	Sama ada tetingkap navigasi seharusnya dimaksimumkan
+360,890	Sama ada tetingkap navigasi seharusnya dimaksimumkan secara lalai.
+360,980	Sambungan gagal
+360,800	Sambungan rangkaian IPv4
+360,800	Sambungan rangkaian IPv6
+360,800	Sangat Rendah
+360,800	Sangat Tinggi
+360,800	Satu fail bernama "%s" sudah wujud.  Adakah anda mahu menggantikannya?
+360,960	Satu fail bernama "%s" sudah wujud. Anda hendak gantikannya?
+360,960	Satu fail bernama “%s” sudah wujud.\n\n%s
+360,960	Satu folder bernama “%s” sudah wujud.\n\n%s
+360,960	Satu ralat berlaku ketika memadam fail daripada arkib.
+360,960	Satu ralat berlaku ketika mengekstrak fail.
+360,960	Satu ralat berlaku ketika menguji arkib.
+360,960	Satu ralat berlaku.
+360,800	Se_gar Semula
+360,1050	Sebuah aplikasi kecil yang membolehkan anda pantau keadaan cuaca semasa bandar anda, atau mana-mana lokasi di seluruh dunia.
+360,800	Sedia untuk Diimbas
+360,1050	Segar Semula
+360,800	Sejarah CPU
+360,800	Sejarah Ingatan dan Silih
+360,800	Sejarah Rangkaian
+360	Sel_it
+360,870	Selasa
+360	Selayang Pandang
+360	Selesaikan persamaan yang diberi
+360	Selsius
+360,780,870	Semalam
+360,800	Semalam %l∶%M %p
+360,800	Semua Halaman Daripada _Penyuap
+360,960	Semua arkib
+360,960	Semua fail
+360,870	Senarai jam dunia yang ditunjukkan.
+360,980	Senaraikan nama panel yang mungkin kemudian keluar
+360	Sentimeter
+360	Sentimeter Kuasa Dua
+360,980	Sepenuhnya dicas
+360,870	Setiap Hari
+360,800	Si_fat
+360	Sifar dinaikkan kepada sifar adalah undefined
+360,960	Sila nyatakan satu nama lain.
+360,800	Sila semak pengimbas anda sama ada ia bersambung dan dihidupkan
+360,800	Silih
+360,960	Simpan
+360,800	Simpan Sebagai
+360,800	Simpan dokumen sebelum keluar?
+360,800	Simpan dokumen semasa?
+360	Simpan nilai dalam pembolehubah sedia atau yang baharu
+360	Sinus
+360	Sinus Hiperbolik
+360	Sinus songsang tidak ditakrif untuk nilai diluar [-1, 1]
+360,800	Sisi halaman untuk diimbas.
+360,800	Sisi halaman untuk diimbaskan
+360	Sisip Kod Aksara
+360,980	Sistem
+360,800	Sistem Fail
+360	Sln
+360,800	Songsang
+360	Songsang [Ctrl+I]
+360,800	Status
+360,980	Status tidak diketahui
+360,780	Stereo
+360	Storan Digital
+360,980	Subwufer
+360	Sudut
+360	Suhu
+360,800	Sumber
+360,980	Sumber Input
+360,870	Sunting Penggera
+360	Susut Nilai Bergaris-Lurus
+360	Susut Nilai Penurunan Berganda
+360	Susut Nilai Penurunan-Berganda
+360	Syd
+360	Tahun
+360	Tahun Cahaya
+360,780	Tahun lepas
+360,890	Tam_pal
+360,960	Tambah Fail
+360,780	Tambah Rakaman
+360	Tambah [+]
+360,960	Tambah fail ke dalam arkib tertentu kemudian keluar program
+360,960	Tambah fail tanya nama bagi arkib dan keluar program
+360	Tan
+360	Tangen
+360	Tangen Hiperbolik
+360	Tangen hiperbolik songsang tidak ditakrif untuk nilai diluar [-1, 1]
+360	Tangen tidak ditakrif untuk sudut yang dikali dengan n (180°) dari π∕2 (90°)
+360	Tangguh
+360,980	Tarikh & Waktu
+360	Tebibait
+360	Tebibit
+360,1024	Teks Besar
+360,1050	Tempat
+360	Tempoh
+360	Tempoh Pembayaran
+360,800	Tentukan proses manakah mahu ditunjukkan.
+360	Terabait
+360	Terabit
+360,890	Terakhir _Diubah Suai
+360,890	Terdapat ralat ketika mencipta direktori di dalam %s.
+360,890	Terdapat ralat ketika mengalih fail ke dalam %s.
+360,890	Terdapat ralat ketika menyalin fail ke dalam %s.
+360,800	Terhenti
+360	Terma Kewangan
+360	Terma Pengkompaunan
+360,800	Tersedia
+360,800	Tertib Semula Halaman
+360,800	Tertib isih bagi pandangan proses
+360,890	Tertib isih lalai
+360,890	Tertib isih songsang dalam tetingkap baharu
+360,800	Tertib isihan bagi paparan cakera
+360,800	Tertib lajur pandangan proses
+360,800	Tertib lajur paparan cakera
+360,870	Tetap Semula
+360,980	Tetapan
+360,980	Tetapan ialah antara muka utama untuk Mengkonfigur sistem anda.
+360,870	Tetapkan pemasa untuk membantu masak dengan sempurna
+360,870	Tetapkan penggera untuk membantu anda bangun tidur
+360	Tetingkap
+360,890	Tetingkap Baharu
+360,1024	Tetingkap Daftar Masuk
+360,980	Tiada
+360,890	Tiada "%s" dalam lokasi ini. Mungkin ia baru sahaja dialih atau dipadam?
+360,980	Tiada Bluetooth Ditemui
+360,890	Tiada Keputusan Ditemui
+360	Tiada nilai yang boleh disimpan
+360	Tiada sejarah buat asal
+360	Tiada sejarah buat semula
+360,890	Tidak Dapat Memaparkan "%s"
+360,800	Tidak Disampuk
+360,980	Tidak Diurus
+360,800	Tidak boleh memulakan imbasan
+360,890	Tidak boleh mencapai "%s"
+360,800	Tidak boleh menyambung dengan pengimbas
+360,960	Tidak dapat membuat operasi
+360,960	Tidak dapat membuka “%s”
+360,960	Tidak dapat menamakan semula fail
+360,960	Tidak dapat menamakan semula folder
+360,960	Tidak dapat menambah fail ke dalam arkib
+360,960	Tidak dapat mencipta arkib
+360,960	Tidak dapat mencipta folder destinasi: %s.
+360,800	Tidak dapat mengekod halaman %i
+360,960	Tidak dapat menyimpan arkib “%s”
+360,890	Tidak dapat tentukan lokasi asal "%s"\u{20}
+360,980	Tidak dicas
+360,980	Tidak diketahui
+360,1024	Tidak tersenarai?
+360,800	Tidur
+360,870	Tidur Sekejap
+360,800	Tinggi
+360,800	Tinggi kertas dalam persepuluh mm
+360,800	Tinggi kertas dalam persepuluh mm (atau 0 untuk pengesanan kertas secara automatik).
+360	Tolak [-]
+360,890	Tong Sampah
+360,890	Tong Sampah Kosong
+360,890	Tong sampahkan %'d fail
+360,960	Tukarnama
+360	Tunggu
+360,890	Tunjuk Fail Terse_mbunyi
+360,800	Tunjuk _Dependensi
+360,800	Tunjuk carta CPU sebagai carta kawasan bertindan
+360,800	Tunjuk dialog amaran bila membunuh proses
+360,1050	Tunjuk keadaan dan ramalan cuaca
+360,800	Tunjuk proses dependensi dalam bentuk pepohon
+360,800	Tunjuk tab Proses
+360,800	Tunjuk tab Sistem Fail
+360,800	Tunjuk tab Sumber
+360,800	Tunjuk trafik rangkaian dalam bait
+360,960	Tunjuk versi
+360,890	Tunjuk versi program.
+360,870	Tunjuk waktu bandar-bandar yang berbeza di serata dunia
+360,1024	Tutup
+360,980	Ubah aras bunyi, input, output, dan bunyi amaran
+360,870	Ukur masa berlalu dengan jam randik yang tepat
+360,890	Undur
+360	Ungkapan cacat
+360	Unit Astronomi
+360,980	Volum
+360,800	Warna CPU
+360,800	Warna ingatan graf lalai
+360,800	Warna silih graf lalai
+360,800	Warna trafik rangkaian keluar graf lalai
+360,800	Warna trafik rangkaian masuk graf lalai
+360,980	Wi-Fi
+360	Yobibait
+360	Yobibit
+360	Yottabait
+360	Yottabit
+360,980	Z_on Waktu
+360	Zebibait
+360	Zebibit
+360	Zettabait
+360	Zettabit
+360,800	Zombie
+360,890	[URI...]
+360,960	[baca-saja]
+360,890	_A-Z
+360,870,890,960,980	_Bantuan
+360,800,870,890,960	_Batal
+360,890	_Buat Asal Alih
+360,890	_Buat Semula
+360,890	_Buat Semula Cipta Folder
+360,890	_Buat Semula Duplikasi
+360,890	_Buat Semula Nama Semula
+360,890	_Buat Semula Salin
+360,890	_Buat Semula Tong Sampah
+360,890,960	_Buka
+360,960	_Buka Arkib
+360,960	_Buka Dengan
+360,960	_Cipta
+360,960	_Ekstrak
+360,960	_Fail:
+360,890	_Folder Baharu
+360,980	_Format Waktu
+360,800,960	_Ganti
+360,800	_Halaman Berbilang Daripada Pengimbas Rata
+360,800	_Henti
+360,800	_Imej
+360,960	_Jangan tulis-ganti fail lebih baharu
+360,890	_Jenis
+360,960	_Kekalkan struktur direktori
+360,800	_Keutamaan
+360,960	_Langkau
+360,980	_Nama
+360,960	_Papar Fail
+360,890	_Pertama Diubah Suai
+360,890	_Pulih Dari Tong Sampah
+360,800	_Putar & Kerat
+360,890	_Saiz
+360,800	_Satu Halaman
+360,870	_Selesai
+360,960	_Semua fail
+360,800	_Simpan
+360,800	_Suai
+360,800	_Surat
+360,800	_Tamatkan
+360,870	_Tambah
+360,800	_Teks
+360	_Tetingkap Baharu
+360,800	_Tiada
+360,890,960	_Tukarnama
+360,800,960	_Tutup
+360,960	_Uji Integriti
+360,800	_Undang-undang
+360,890	_Z-A
+360,780,870	abuyop
+360,800	abuyop\nAhmed Noor Kader Mustajir Md Eusoff\nHasbullah Bin Pit
+360,960	abuyop\nAhmed Noor Kader Mustajir Md Eusoff <\nUmarzuki Bin Mochlis Moktar
+360,890	abuyop\nAhmed Noor Kader Mustajir Md Eusoff https://launchpad.net/~sir.ade\nHasbullah Bin Pit https://launchpad.net/~sebol
+360,800	abuyop\nNoor Azurah Anuar
+360,960	arkib gzip (.tar.gz, .tgz)
+360,960	arkib xz (.tar.xz)
+360,960	arkib zip (.zip)
+360	au
+360	auns,auns,oz
+360	bait,bait,B
+360	batu,batu,bt
+360	batu,bt,batu
+360	bit,bit,b
+360	cm²
+360	dalam
+360	darjah,darjah,darj
+360,870	di
+360	ekar,ekar
+360	eksabait,eksabait,EB
+360	eksabit,eksabit,Eb
+360	eksbibait,eksbibait,EiB
+360	eksbibit,eksbibit,Eib
+360	ela,ela,ela
+360,800	fail
+360	fatom,fatom,ftm
+360,890	folder;pengurus;layar;cakera;sistemfail;
+360	ft²
+360	gelen,gelen,gal
+360	gibibaait,gibibait,GiB
+360	gibibit,gibibit,Gib
+360	gigabait,gigabait,GB
+360	gigabit,gigabit,Gb
+360	gradian,gradian,grad
+360	gram,gram,gram,gram,g
+360	hari,hari
+360	hektar,hektar,ha
+360,800	imbas;pengimbas;rata;adf;
+360	inci,inci,in
+360	jam,jam
+360,800	jenis tidak diketahui
+360	k,K,Kelvin,kelvin
+360	kabel,kabel,kb
+360	kaki,kaki,kaki
+360	ke
+360	kibibait,kibibait,KiB
+360	kibibit,kibibit,Kib
+360	kilobait,kilobait,kB,KB
+360	kilobit,kilobit,kb,Kb
+360	kilogram,kilogram,kilogram,kilogram,kg,kg
+360	kilometer,kilometer,km,km
+360,980	kongsi;perkongsian;bluetooth;obex;
+360	kuart,kuart,qt
+360	liter,liter,liter,liter,L
+360	mebibait,mebibait,MiB
+360	mebibit,mebibit,Mib
+360	megabait,megabait,MB
+360	megabit,megabit,Mb
+360	meter,meter,m
+360	mikrometer,mikrometer,μm
+360	mikrosaat,mikrosaat,μs,μs
+360	mililiter,mililiter,mililiter,mililiter,mL,cm³
+360	milimeter,milimeter,mm
+360	milisaat,milisaat,ms
+360	minit,minit
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	nanometer,nanometer,nm
+360	nibble,nibble
+360	nmi
+360	pain,pain,pt
+360,800	paip
+360	parsek,parsek,pc
+360	pebibait,pebibait,PiB
+360	pebibit,pebibit,Pib
+360	pengiraan;aritmatik;saintifik;kewangan;
+360	petabait,petabait,PB
+360	petabit,petabit,Pb
+360	point,pt,points,pts
+360	radian,radian,rad
+360	saat,saat,s
+360	sentimeter,sentimeter,sm,sm
+360,800	soket setempat
+360	tahun,tahun
+360	tahuncahaya,tahuncahaya,tc
+360	tan,tan
+360	tebibait,tebibait,TiB
+360	tebibit,tebibit,Tib
+360	terabait,terabait,TB
+360	terabit,terabit,Tb
+360,800	tidak tersedia
+360,870	waktu;pemasa;penggera;jam dunia;jam randik;zon waktu;
+360	x
+360	yobibait,yobibait,YiB
+360	yobibit,yobibit,Yib
+360	yottabait,yottabait,YB
+360	yottabit,yottabit,Yb
+360	zebibait,zebibait,ZiB
+360	zebibit,zebibit,Zib
+360	zettabait,zettabait,ZB
+360	zettabit,zettabit,Zb
+360,960	zip;tar;ekstrak;nyahpek;
+360,960	“%s” berjaya dicipta

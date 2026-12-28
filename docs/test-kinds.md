@@ -72,10 +72,11 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-clocks-interface | yes | no -- what it shares is held where it is used: the service's tests on a private bus and the Clocks' window tests | yes | no -- the bytes of a file or a call are GLib's to read into a value of its type, and the records it holds the model's, fuzzed in the model's target |
 | atomos-clocks-alarms | yes | yes | no -- what follows a reading of the clocks is the model's schedule, held by its property tests across zones, daylight saving time and clocks set | no -- the records of its file and its calls are the model's to read, fuzzed in the model's target, and their bytes GLib's |
 | atomos-doc-model | yes | yes | yes | yes |
-| atomos-document-scanner | no -- every module held through its public interface, by the window tests on a headless display and the tests of `tests/` | yes | no -- what the scan service and a draft hand it is the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-document-scanner-model |
-| atomos-document-scanner-model | no -- every module held through its public interface, by the tests of `tests/`, as the app and the fuzz targets use it | yes | yes | yes |
+| atomos-document-scanner | yes | yes | no -- what the scan service and a draft hand it is the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-document-scanner-model |
+| atomos-document-scanner-model | yes | yes | yes | yes |
 | atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-files-model and atomos-files-thumbnailer |
 | atomos-files-model | yes | yes | yes | yes |
+| atomos-trash | yes | yes | yes | yes |
 | atomos-files-thumbnailer | no -- its work is the helper confined in a process of its own, run whole by its integration tests, the reference trace and the breakers | yes | no -- the protocol it speaks is the model's, held by the model's property tests and the read_thumbnail fuzz target | yes |
 | atomos-conformance | yes | yes | yes | yes |
 | atomos-secret-patterns | yes | no -- each function reads a string or a file's bytes handed to it, held by its unit tests; the secrets stage and the test kit's records that read through it hold it in theirs | yes | yes |
@@ -92,7 +93,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pulseaudio | yes | no -- held against PipeWire's own `PulseAudio` server by the Settings' `tests/pulse.rs`, whose test daemon the Sound page's window tests share | yes | yes |
 | atomos-system-settings-model | yes | yes | yes | yes |
 | atomos-console | yes | yes | no -- what a program writes into the terminal is VTE's to frame and the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-console-model and atomos-console-host |
-| atomos-console-model | no -- every module held through its public interface, by the tests of `tests/`, as the app, the host service and the fuzz targets use it | yes | yes | yes |
+| atomos-console-model | yes | yes | yes | yes |
 | atomos-console-host | yes | yes | yes | yes |
 | atomos-activation | no -- its whole surface is public and held by `tests/`: names, paths, platform data and each request's form, and the call on a private bus by the desktop kit's `activation` test | yes | yes | no -- it reads nothing: a desktop file ID is the caller's, checked against the D-Bus Specification's name rules, which the property tests cover |
 | atomos-matching | yes | yes | yes | yes |
@@ -209,6 +210,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-terminal-text | yes | yes | yes | yes |
 | atomos-node-health | yes | yes | yes | yes |
 | atomos-test-setup | no -- each of its modes is run whole by its integration tests, against a software TPM | yes | no -- it reads its own words and files whole; the installation it makes is atomos-tpm's, and the files it writes atomos-tpm's and atomos-vault's, held by those crates' property tests, and the NV indices it defines are atomos-tpm's too, held by its software-TPM oracles | no -- what it writes is read by atomos-tpm and atomos-vault, which read_vault_seal, read_device_master_wrap and read_device_key_escrow fuzz |
+| atomos-text | yes | yes | no -- its tests compare every code point of the whole code space, which a property test would only sample; the generator of the table they read is property-tested in atomos-conformance | no -- it reads no input: its data is compiled in, and the database's reader is fuzzed through atomos-conformance (`read_character_database`) |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-forecasts-interface | yes | yes | yes | yes |
@@ -242,6 +244,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-unbound-reload | yes | yes | no -- it reads nothing but Unbound's two answers, read by the client's reader, which the client's property tests hold to any bytes | no -- it parses nothing of its own: the client's reply reader is fuzzed (`read_unbound_control_reply`) |
 | atomos-resample | no -- its filter and transfer are private behind `resized`, and held through it by the crate's tests: the light averaged, a transparent pixel's colour kept out, the bands' pixels the same in any number | yes | yes | yes |
 | atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor draw by: tiles against the whole page, blend modes against the W3C formulas, groups, glyphs, images, paints and stops | yes | yes | yes |
+| atomos-scene | yes | yes | yes | yes |
 | atomos-pdf-lab | yes | yes | yes | yes |
 | atomos-directories | yes | yes | yes | yes |
 | atomos-pdf-image | no -- every module held through its public interface, by the tests of `tests/`, as the interpreter decodes an image through the syntax | yes | yes | yes |
@@ -261,6 +264,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-vault | yes | yes | yes | yes |
 | atomos-version | yes | no -- three constants and a line, held by its unit tests and by every program's own test of what it says to `--version` | no -- reads nothing; the revision stated is read by `atomos-revision`, which has them | no -- reads nothing |
 | atomos-motion | yes | no -- two curves and three constants, pure functions held by its unit and property tests; the desktop kit's motion test holds both curves to libadwaita's own easings, and the compositor's tests its overview and flash | yes | no -- reads nothing; a curve is a function of a number, held by its property test over every number |
+| atomos-layout | yes | yes | yes | no -- it reads nothing: a tree is built by the view runtime's code, never from bytes, and a leaf's measures are its content's, a paragraph's from atomos-text, which reads and fuzzes the text |
+| atomos-semantics | yes | yes | yes | no -- it reads nothing: a tree is read from the nodes of the app's own runtime, never from bytes, and its text is written, not read back; its wire form went with accessibility (decision 0393) |
+| atomos-view | yes | yes | yes | no -- it reads no input: a view's state and elements are the program's own values, never bytes, and its changes are handed on, not read back |
 | atomos-namespace | yes | yes | yes | no -- it reads no input from outside the repository: every name it checks is a constant of a program, checked as the program is compiled, or a file a crate ships, read by its test; its property tests hold the check over arbitrary text |
 | atomos-palette | yes | no -- an enumeration and constants: the desktop test kit holds each accent's bytes to libadwaita's own `adw_accent_color_to_rgba`, the compositor's window tests read its background back from the screen, the portal's settings tests the accents it serves, and the desktop's QEMU test the backdrop and the accent | yes | no -- a word is looked up among nine, which its property test holds over any text; the untrusted word a provider sends is read through `atomos-shell-model`, whose target `read_provided_items` fuzzes it |
 | atomos-monitor | yes | yes | yes | yes |
@@ -277,6 +283,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-reflect | yes | yes | yes | yes |
 | atomos-usb | yes | yes | yes | yes |
 | atomos-portal | yes | yes | yes | yes |
+| atomos-portal-interface | yes | no -- two values and the controls of each, held by its unit tests; the portal's tests hold them as it tells them, the desktop's harness as GTK draws them | no -- a locale's name is read by its language and territory alone, every class held by the unit tests' partitions | no -- it reads no bytes from outside but a locale's name, by a total function over any text |
 | atomos-scanner-interface | no -- every module held through its public interface, by the tests of `tests/`: the client against the real scan service and the eSCL simulator, and each reply read | yes | yes | yes |
 | atomos-ipp | yes | yes | yes | yes |
 | atomos-printd | yes | yes | yes | yes |
@@ -309,6 +316,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-protobuf | yes | no -- a leaf of functions with no input or output: its unit tests read and write every wire type, error and bound within the crate, and the KMS plugin and the OTLP agent test it through their messages | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-recovery | yes | yes | yes | yes |
+| atomos-app-id | yes | no -- one library with no program and no file it reads: its unit tests are its whole surface | yes | yes |
+| atomos-app-profile | yes | yes | yes | yes |
 | atomos-statistics | yes | yes | yes | no -- it reads no text and no bytes: its inputs are numbers, each refused where it is not finite, and its properties and simulations are its tests (decision 0343) |
 | atomos-status | yes | yes | yes | yes |
 | atomos-system-clock | yes | yes | yes | no -- it reads nothing a person or a file hands it: the kernel's timers say a count, and the zone is jiff's to read |
@@ -321,3 +330,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-tree-digest | no -- its one function is held through its public interface, by the tests of `tests/`, as every reader of a tree calls it | yes | yes | no -- it parses nothing: a tree is handed to it typed, entry by entry, and its property tests drive it over any tree read in any order |
 | atomos-identity | yes | yes | yes | no -- it reads no serialized form: an act, a name and a published configuration are typed values its callers make, the names by the configuration's reader of names (fuzzed there); the management API's reader of a request is roadmap M9.17's |
 | atomos-quic | yes | yes | yes | yes |
+| atomos-mime | yes | yes | yes | yes |

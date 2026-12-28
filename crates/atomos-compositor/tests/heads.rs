@@ -17,14 +17,15 @@
 //! program full screen on the primary monitor wherever the monitors go,
 //! the others showing the background, every monitor turned off together
 //! for want of input, one plugged while they are off kept off, and input
-//! turning them all on again.
+//! turning them all on again; and an app's motion counted on the monitors
+//! that show its window alone.
 
 mod common;
 
 use std::rc::Rc;
 use std::sync::mpsc;
 
-use atomos_compositor::capture::{self, Asked, Delivery, FLASH_US, Picture};
+use atomos_compositor::capture::{self, Asked, Delivery, FLASH_US};
 use atomos_compositor::desktop::{
     ANIMATION_US, Desktop, Drawn, Mode, RETIRED_FOR, SUSPEND_AFTER_US, Side, Snap, Suspension,
 };
@@ -39,17 +40,19 @@ use atomos_display_scale::Scale;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland_protocols::atomos_motion::client::atomos_motion_manager_v1;
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_output;
 
-use common::captures::taken_picture;
+use common::captures::{pixel_of, taken_picture};
 use common::clock::{START_US, Stepped};
 use common::devices::{FakeDevices, Queued};
 use common::keyboard::us;
 use common::logind::{Bus, Keeping, LogindStandIn, Say, seat, seat_with};
-use common::world::{Told, Window, World, background, id, last_configure, near, pixel};
+use common::motion::BLACK;
+use common::world::{Told, Window, World, background, id, last_configure, near};
 
 /// The Super key, which a window is dragged by.
 const KEY_LEFTMETA: u32 = 125;
@@ -364,11 +367,6 @@ fn clock_states(world: &World<Pair>) -> Vec<atomos_compositor::frame_clock::Stat
         .collect()
 }
 
-/// The pixel at `x`, `y` of `picture`, as RGBA.
-fn pixel_of(picture: &Picture, x: u32, y: u32) -> [u8; 4] {
-    pixel(&picture.pixels, picture.width, x, y)
-}
-
 /// The area of the window `world`'s desktop shows first.
 fn first_window(world: &World<Pair>) -> Rectangle<Logical> {
     let desktop = world.session.desktop();
@@ -470,6 +468,41 @@ fn the_attribution_waits_for_no_monitor_unplugged_and_no_surface_destroyed() {
     world.until_session(
         |session| session.desktop().attribution_waiting() == 0,
         "nothing waiting for the window destroyed",
+    );
+}
+
+#[test]
+fn a_motion_counts_the_frames_of_the_monitors_that_show_it_alone() {
+    // Requirement (the counters of the motions, the brief's item 5; the
+    // review of this block, finding 2): a monitor's frame counts as drawn
+    // for a motion only where it shows the motion's window. Technique: a
+    // pulse on the left monitor, the right one kept drawing by a window of
+    // its own. Oracle: the frames each monitor drew.
+    let mut world = pair();
+    world.point(100.0, 100.0);
+    let pulsing = world.shown(40, 30, 0xffff_ffff);
+    world.point(480.0, 100.0);
+    let other = world.shown(40, 30, 0xff00_00ff);
+    let layer = world.layer(&pulsing.surface, (5, 5), (10, 10), BLACK);
+    let _pulse = world.run(
+        &layer.surface,
+        atomos_motion_manager_v1::Motion::Pulse,
+        (0, 0),
+    );
+    layer.surface.commit();
+    world.pump();
+    let frames = world.session.statistics().motion_frames();
+    let drawn = world.session.screen().drawn;
+    for blue in 0..30_u32 {
+        world.show(&other.surface, 40, 30, 0xff00_0000 | blue);
+    }
+    let counted = world.session.statistics().motion_frames() - frames;
+    let after = world.session.screen().drawn;
+    let (left, right) = (after[0] - drawn[0], after[1] - drawn[1]);
+    assert!(right >= 30, "{drawn:?} then {after:?}");
+    assert!(
+        counted > 0 && counted <= u64::try_from(left).expect("a count"),
+        "{counted} counted, {left} drawn on the left, {right} on the right"
     );
 }
 

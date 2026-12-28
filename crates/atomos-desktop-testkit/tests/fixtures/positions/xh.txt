@@ -1,0 +1,111 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `xh`:
+# 106 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	=
+360	Alikho ixabiso le-sane elingagcinwa
+360,890	Awunako ukukopela isiqulathi-zifayili kwisiqu saso.
+360,890	Awunako ukusishenxisela isiqulathi-zifayili kwiqu saso.
+360,980	Ayaziwa
+360,960	Ayikwazi ukwakha isiqulathi seefayili esisisiphelo: %s.
+360,960	Ayikwazi ukwakha uvimba
+360,960	Ayinakho ukongeza iifayili kuvimba
+360,960	Ayinakho ukunika ifayili igama elitsha
+360,960	Ayinakho ukunika isiqulathi seefayili igama elitsha
+360,960	Ayinakho ukwenza umsebenzi
+360,890	Bonisa Iifayili _Ezifihlakeleyo
+360,960	Bonke oovimba
+360,960	Buka Zonke_Iifayili
+360,960	Buka njengeSiqulathi_Seefayili
+360,890	Canonical Ltd <translations@canonical.com>
+360,890	Chitha _Umgqomo
+360,960	Cima
+360	Ctrm
+360	Ddb
+360	E_yenzululwazi
+360	Esisiseko
+360	Ezezimali
+360,890	Ezi zinto ziya kuvula iifestile ezahlukeneyo ze %d.
+360	Fv
+360,960	Gcina
+360,890	Guqula ukulandelelana kokhetho kwiifestile ezintsha
+360,980	I-keyboard
+360,960	ISIQULATHI SEEFAYILI
+360,890	Igama
+360,960	Iifayili
+360,890,960,980	Iindlela eziNqumlayo ze-Keyboard
+360	Ikhaltyuleyitha
+360,890	Impazamo xa ibicima.
+360,890	Impazamo xa ibihamba.
+360,890	Impazamo xa ibikopa.
+360,960	Indawo
+360	Intetho engemanga kakuhle
+360,890	Into ayikwazanga kuthiywa kwakhona.
+360	Ipesenti
+360,980	Isandi
+360	Isantya
+360,890	Isibonakalisi sesiqulathi-zifayili esimiselweyo
+360,890	Isibonisi Somthamo
+360,960	Isiphumo Sovavanyo
+360,890	Isiqulathi-zifayili sendawo ekusingiselwa kuyo singaphakathi kwesiqulathi-zifayili somthombo.
+360,960	Isiqulatho seefayili
+360	Ixesha elibekiweyo
+360,980	Khangela
+360,890	Khetha _Konke
+360,960	Khupha oovimba ababuza isiqulathi seefayili esisisiphelo uze uphume kwinkqubo
+360,960	Khupha oovimba ubase kwisiqulathi seefayili esichaziweyo uze uphume kwinkqubo
+360,960	Kwenzeke impazamo ngelixa kucinywa iifayili kuvimba.
+360,960	Kwenzeke impazamo ngelixa kuhlolwa uvimba.
+360,960	Kwenzeke impazamo ngelixa kukhutshwa iifayili.
+360,890	Le nto iya kuvula ifestile eyahlukeneyo ye %d.
+360,960	Nceda sebenzisa igama elahlukileyo.
+360,960	Nika elinye igama
+360,890	Obona bukhulu bobungakanani bomfanekiso obenzelwe ukutyhila ngokukhawuleza
+360,890	Okubonakalayo Kuluhlu
+360	Pmt
+360	Pv
+360,890	Rhoxisa
+360	Sln
+360	Syd
+360	Thabatha
+360	U-Backspace
+360,960	UVIMBA
+360,890	Ubungakanani
+360,960	Ufanele uchaze igama lovimba.
+360,960	Uhlobo
+360,960	Uhlobo lovimba ongenankxaso.
+360,980	Ukhubazekile
+360,960	Ukhupho alwenzekanga
+360,960	Ukufumana uluhlu lweefayili
+360,890	Ukulandelelana kohlobo olumiselweyo
+360,890	Umgqomo
+360,960	Umphathi Kavimba
+360,890	Uqinisekile ukuba ufuna ukuzivula zonke iifayili?
+360	Veza ozero abalandelayo
+360,960	Y_akha
+360,960	Yakha isiqulathi seefayili esisisiphelo ungakhange ucele isiqinisekiso
+360,960	Yakha uze ulungise uvimba
+360,960	Yakha_Isiqulathi seefayili
+360,890	Yi_ya Emgqomeni
+360	Yongeza
+360,960	Yongeza iifayili ezibuza igama lovimba uze uphume kwinkqubo
+360,960	Yongeza iifayili kuvimba ochaziweyo uze uphume kwinkqubo
+360,960	Zonke iifayili
+360,960	[efundekayo kuphela]
+360,890	_Chitha
+360,890	_Cima
+360	_Faka
+360,960	_Iifayili ezikhethiweyo
+360,960	_Iifayili:
+360,960	_Khupha
+360,890,960	_Nceda
+360,890	_Ngemva
+360,960	_Nika elinye igama
+360	_Uncedo
+360,890	_Vala
+360,960	_Vavanya Imfezeko
+360,890	_Vula
+360,960	_Zonke iifayili
+360	i-Bitwise OR
+360	i-Factorial

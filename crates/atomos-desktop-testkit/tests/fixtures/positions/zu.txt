@@ -1,0 +1,140 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `zu`:
+# 135 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,980	Akwaziwa
+360,960	Ama_fayela:
+360,960	Amafolda
+360,960	Ayikwazanga ukudala ifolda okufikelwa kuyo: %s.
+360,960	Ayikwazanga ukudala ingobo yomlando
+360,960	Ayikwazanga ukungeza amafayela kwingobo yomlando
+360,960	Ayikwazanga ukuqamba futhi ifayela
+360,960	Ayikwazanga ukuqamba futhi ifolda
+360,960	Ayikwazanga ukwenza
+360,980	Ayinamandla
+360,960	Buka njengef_olda
+360,960	Buka wonke ama_fayela
+360,890	Buyisela emuva uhlelo lokuhlunga kwifasitela elisha
+360,890	Cima
+360,1050	Cinga i
+360,1050	Cingela inxuluma noma izwe
+360,960	D_ala
+360,960	Dala futhi ulungise ingobo yomlando
+360,960	Dala i_folda
+360,960	Dala ifolda okufikelwa kuyo ngaphandle kokubuza isicinisekiso
+360,1050	Ekuseni
+360,960	Engeza amafayela abuza igama lengobo yomlando bese uyeka uhlelo
+360,960	Engeze amafayela ukucacisa ingobo yomlando bese iyeka uhlelo
+360,890	Hambi_sa kudoti
+360,960	IFOLDA
+360,960	INGOBO YOMLANDO
+360,960	Ifolda
+360,890,960	Igama
+360,890	Ihlamvu aluqambekanga futhi.
+360,960	Ileveli yokucindezeleka
+360,890	Imgekhone ukukopela isibaya usisekuso.
+360,960	Imiphumela yokuhlola
+360,980	Imithombo Yokungenisa
+360,960	Indawo
+360,980	Indlela
+360,890	Iphutha lesibonisi lesibaya
+360,890	Iphutha lohlelo lokuhlunga
+360,890	Iphutha makucishwa.
+360,890	Iphutha makuhanjiswa.
+360,890	Iphutha uma kukotshelwa.
+360,960	Isayizi
+360,890	Isibaya sokufikela singaphakathi kwesibaya-msuka.
+360,980	Isibhalisi
+360,1050	Isibikezelo sosuku
+360,1050	Isibikizelo Sehora
+360,1050	Isibikizelo;Sezulu;
+360,890	Isibonisi Sohlu
+360,890	Isibonisi sokuqukethwe
+360,980	Isicikizi Sokungenisa
+360,980	Ivolumu
+360,980	Izibuko
+360,980	Izicikizi
+360,980	Izilungiselelo
+360,1050	Izindawo
+360,980	Izinga Lamandla
+360,960	Izingobo zomlando zonke
+360,890,960,980,1050	Izinqamulo zendawo yokushaya uma ubhala
+360,1050	Izulu
+360,980	Khetha Isithombe
+360,890	Khetha _Konke
+360,1050	Khetha indawo ukuqala.
+360,960	Khipha izingobo zomlando ezibuza indawo yokufikela kwefolda bese uyeka uhlelo
+360,960	Khipha izingobo zomlando kwifolda ecacisiswe bese uyeka uhlelo
+360,960	Khipha okuqukethwe kwezingobo zomlando kwifolda yengobo yomlando bese uyeka uhlelo
+360,1050	Khombisa isimo sezulu nesibikizelo
+360,960	Kumele ucacise igama lengobo yomlando.
+360,1050	Kusihlwa
+360,960	Kutholwa uhlu lwefayela
+360,1050	Kuvuselelwe manje.
+360,960	Kwenzeke iphutha uma kuhlolwa ingobo yomlando.
+360,960	Kwenzeke iphutha uma kukhishwa amafayela.
+360,960	Kwenzeke iphutha uma kususwa amafayela kwingobo yomlando.
+360,960	Kwenzeke iphutha.
+360,890	Lokhu kuzovula %d amafasitela ehlukile.
+360,890	Lokhu kuzovula %d ifasitela elehlukile.
+360,1050	Manje
+360,980	Mayelana
+360,980	Misa
+360,1050	Ntambama
+360,980	Okuphumayo
+360,980	Phequlula
+360,960	Priscilla Mahlangu
+360,960	Qamba futhi
+360,960	Sicela usebenzise igama elihlukile.
+360,960	Susa
+360,980	Susa ingemuva
+360,890	Thulula _Udoti
+360,890	Tshengisa Ohele _Abafihlekile
+360,890	Ubukhulu bokugcwala kwesithombe masishicelelwa
+360,890	Ubungako
+360,1050	Ubusuku
+360,890	Udoti
+360,980	Uhlakahlelo
+360,1050	Uhlelwana olukuvumela ukuhlola isimo sezulu sesimanje endaweni yakho nanoma kuphi emhlabeni.
+360,960	Uhlobo
+360,960	Uhlobo lwengobo yomlando aluxhasiwe.
+360,960	Uhlobo lwengobo yomlando ayikwazi ukulungisiwa
+360,890,960,980,1050	Uhlu Lokuqala
+360,1050	Ukubuka umhlaba
+360,960	Ukukhipha akwenziwanga
+360,960	Ukukhishwa kuqedwe ngempumelelo
+360,980	Ukungenisa
+360,960	Umphathi wengobo yomlando
+360,980	Umsindo
+360,960	Ungabhali phezulu amafayela amasha
+360,890	Ungekhone ukuhambisa isibaya usisekuso.
+360,890	Uqinisekilw ufuna ukuvula ohele bonke?
+360,980	Usuku Nesikhathi
+360,980	Uxhaxha
+360,1050	Vuselela
+360,1050	Wamukelekile kwiZulu!
+360,960	Wonke amafayela
+360,960	[funda kuphela]
+360,980	_Abasebenzisi
+360,960	_Amafayela akhethiwe
+360,960	_Bonisa amafayela
+360,890	_Cima
+360,890	_Emuva
+360,960	_Hlola ukuzimisela
+360,980	_Hoxisa
+360,980	_Imvamisa
+360,960	_Khipha
+360,980	_Mayelana
+360,1050	_Mayelana neZulu
+360,960	_Qamba futhi
+360,890	_Siza
+360,980	_Ukulingana
+360,890	_Ungenzi
+360,960,980	_Usizo
+360,890	_Vala
+360,980	_Vivinya
+360,890	_Vula
+360,960	_Vula ingobo yomlando
+360,960	_Wonke amafayela
+360,980	iBluetooth

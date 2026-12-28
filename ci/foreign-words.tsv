@@ -21,6 +21,8 @@ Initializing	gtk-rs's subclass::InitializingObject, which a template's class_ini
 maximized	GTK's GtkWindow property maximized (is_maximized, set_maximized), whose state upstream's settings key window-maximized keeps
 color_scheme	libadwaita's adw::ColorScheme and its StyleManager's color-scheme property
 color_dialog	GTK's GtkColorDialog and GtkColorDialogButton, the colour chooser the System Monitor's graph colours use
+accent_color	libadwaita's adw::AccentColor, the accent colour a person chooses, and its StyleManager's accent-color property
+initialized_main_thread	gtk-rs's gtk::is_initialized_main_thread, whether GTK was started on the calling thread
 path_buf	std's PathBuf and Path::to_path_buf
 buf_read	std::io::BufRead
 buf_reader	std::io::BufReader
@@ -49,6 +51,8 @@ crates/atomos-matching/src/lib.rs:unicode_normalization	the unicode-normalizatio
 crates/atomos-matching/src/folding/mod.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust
 crates/atomos-system-clock/src/timer.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
 crates/atomos-terminal-text/tests/sources.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, whose Unicode version the width table is held to
+crates/atomos-text/src/bidirectional.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, whose canonical decomposition a bracket is compared in
+crates/atomos-text/tests/character_database.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, whose Unicode version the properties' table is held to
 crates/atomos-graphics/src/raw.rs:color	the Khronos headers' glClearColor, GL_COLOR_BUFFER_BIT and GL_COLOR_ATTACHMENT0 (gl2.h)
 crates/atomos-graphics/src/raw.rs:initialize	the Khronos headers' eglInitialize (egl.h)
 crates/atomos-graphics/src/raw.rs:dma_buf	the Khronos EGL_EXT_image_dma_buf_import's EGL_LINUX_DMA_BUF_EXT (eglext.h)

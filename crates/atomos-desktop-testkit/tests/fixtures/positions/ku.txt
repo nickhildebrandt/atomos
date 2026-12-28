@@ -1,0 +1,154 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `ku`:
+# 149 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,800	%b %d %Y
+360,800	%s/ç
+360,800	4×6
+360	=
+360,960	ARŞÎV
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,980	Alav
+360,800	Amade
+360,960	Arşîv pêk nehat
+360,960	Arşîvekê çêbike an jî biguherîne
+360,890	Bavêje _çopê
+360,890,1024	Betal
+360,960	Biafirîne
+360,800	Bikarhêner
+360,800	Bikêrhatî
+360	Bingehîn
+360,800	Bireser
+360,800	Bixwe
+360,960	Bêyî ku tu erêkirinê bipirse peldanka hedef çêbike
+360,800	Bîra Farazî
+360,800	Bîra Parvekirî
+360,800	Bîra Tê Nivîsîn
+360,890,960,980	Cih
+360,800,960	Cure
+360,960	Cureyê arşîvê nayê destekkirin.
+360,800	Cîhaz
+360	D
+360,960	Dema arşîv dihate ceribandin çewtî çêbû.
+360,890	Dema dihate guheztin çewtî çêbû.
+360,960	Dema ji arşîvê pel dihatin jêbirin çewtiyek çêbû.
+360,960	Dema pel dihatin vekirin çewtiyek çêbû.
+360,890	Dema pel hatin avêtin copê çewtî çêbû.
+360,980	Demjimêr;Herêma demê;Cih;
+360,980	Deng
+360	Derxistin
+360,800	Dest pê kirî
+360,890	Di jêbirinê de çewtî.
+360,890	Di kopîkirinê de çewtî.
+360,1024	Di listê de tune?
+360,800	Dimeşe
+360,960	Divê tu navê arşîvekê diyar bike.
+360,980	Dîmender
+360,800	Dîroka CPU
+360,890	Dîtina Naverokê
+360,960	Encama Ceribandinê
+360,800	Erdal Ronahî
+360,890	Ev %d paceya cuda vedike
+360,890	Ev %d paceyên cuda vedike
+360,800	Helwest
+360,960	Hemû _Pelan Nîşan Bide
+360,960	Hemû arşîv
+360,960	Hemû pel
+360,890	Hemûyî _Hilbijêre
+360,890	Hêman ji nû ve nehate binavkirin.
+360,800	ID
+360,960	Ji kerema xwe re navekî din binivîse.
+360,960	Jê bibe
+360,960	Kar nehate kirin
+360,960	Karê vekirinê nehate kirin
+360,980	Klavye
+360,890	Koma PCKurd
+360,800	Launchpad Contributions:\n  Euphrates https://launchpad.net/~euphrates\n  Rokar ✌ https://launchpad.net/~rokarali
+360,980	Lê bigere
+360	Lê zêde bike
+360,890	Lêgerîn
+360,960	Lîsteya pelan tê stendin
+360	Malî
+360,890	Mezinahî
+360,890	Nav
+360,960	Nav biguherîne
+360,800	Navê pelî
+360,980	Nenas
+360,980	Neçalak
+360,800	Nice
+360	Nx
+360,890	Nîşandana Lîsteyê
+360,890	Nîşanderê peldankên standard
+360	P
+360,960	PELDANK
+360,890	P_aş
+360,1024	Paceya têketinê
+360,960	Pel
+360,960	Pel ji nû ve nehate binavkirin
+360,960	Pel li arşîvê nehatin zêdekirin
+360,960	Pelan li arşîva ku te li navê wê dipirsî zêde bike û ji bernameyê derkeve
+360,960	Pelan li peldanka hedef ya te li navê wê dipirsî veke û ji bernameyê derkeve
+360,960	Pelan li peldankan ku hatiye diyarkirin veke û ji bernameyê derkeve
+360,960	Pelan têxe arşîva ku hatiye diyarkirin û ji bernameyê derkeve.
+360,960	Peldank
+360,960	Peldank ji nû ve nehate binavkirin
+360,890	Peldanka hedef di hundirê peldanka çavkanî de ye.
+360,960	Peldanka hedef ya te diyar kiribû pêk nehat: %s.
+360,800	Pelrêç
+360,960	Pelên _hilbijartî
+360,890	Pelên _veşartî nîşan bide
+360,800	Pelên vekirî
+360,980	Pergal
+360,890	Pergala rêzkirina vajî ya di paceyên nû de
+360,890	Pergala rêzkirinê ya standard
+360,800	Pêvajo
+360,800	Pêş
+360,800	Radize
+360,800	Rewş
+360	Riza Seçkin, Erdal Ronahi
+360	Rêje
+360,960	Rêveberê Arşîvê
+360,980	Rûerd
+360	S
+360,800	Sekinandin
+360,800	Sekinî
+360,960	Spasiya wergêran
+360,800	Temaşekerê Pergalê
+360,960	Tomar bike
+360,890	Tu bawer î ku hemû pelan vekî?
+360,890	Tu nikarî peldankekê di hundirê de ji ber bigire.
+360,890	Tu nikarî peldankekê di hundirê wê de bikşîne.
+360,800	Vala
+360,960	Wekî P_eldank Nîşan Bide
+360	Xew
+360	Y
+360,800	Zombî
+360,960	[tenê tê xwendin]
+360,800,890,960	_Alîkarî
+360,960	_Arşîvê Veke
+360,800	_Betal
+360,800,890	_Bigire
+360,960	_Hemû pel
+360,960	_Nav biguherîne
+360,890	_Paceyeke nû
+360,960	_Pel:
+360,960	_Peldankê Çêke
+360,890	_Rake
+360,800	_Taybet
+360,800	_Tomar bike
+360,800	_Tune
+360,890	_Vegerîne
+360,890	_Veke
+360	_Zanistî
+360,800	cureyê nenas
+360,800	pel
+360	Ç
+360,890	Çop
+360,890	Çop te valakirin
+360,890	Çopê _vala bike
+360	Î
+360,800	îlan version bibînin
+360	Ş

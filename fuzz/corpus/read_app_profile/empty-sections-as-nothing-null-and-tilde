@@ -1,0 +1,6 @@
+0# atomos-app-profile
+# The Clocks.
+app: "de.ts13.atomos.Clocks"
+bus:
+confinement: null
+network: ~

@@ -38,7 +38,7 @@ planned.
 | Upstream file (lines) | Content | Rust target | Notes |
 |---|---|---|---|
 | src/main.vala (30) | `setlocale`, `textdomain`, application name | app `main.rs`, `application::run` | no `setlocale`, no `textdomain` (R9.1) |
-| src/application.vala (177) | `Clocks.Application`: `--version`, `app.stop-alarm`/`snooze-alarm`/`add-location`, search provider and Shell world clocks on D-Bus, notification list, accelerators | app `application.rs` | D-Bus services dropped (§8); `app.add-location` dropped with them |
+| src/application.vala (177) | `Clocks.Application`: `--version`, `app.stop-alarm`/`snooze-alarm`/`add-location`, search provider and Shell world clocks on D-Bus, notification list, accelerators | app `application.rs`, model `command_line.rs` (the tree) | D-Bus services dropped (§8); `app.add-location` dropped with them |
 | src/window.vala (367) | window: panels, `set-page`, navigation, standalone and ringing subpages, help, about, window state | app `window/` | help, about and the window's size from the kit (R23.11 to R23.13); the face written when it changes (F12) |
 | src/header-bar.vala (68), data/ui/header-bar.ui | header bar with the "new" button and the view switcher | app `window.ui` | folded into the window's template: the bar's two properties were the window's |
 | src/clock.vala (38) | `PanelId`, `Clock` interface (`button_mode`, `new_label`, `activate_new`, `escape_pressed`) | app `panel.rs` | a Rust enum over the four faces (R6.3: no GObject interface of our own) |
@@ -253,6 +253,30 @@ files ring the sound chooser's previews through, and the alarm service's
 2026-12-25, measurement 0347), with the types that write GLib's unlocked
 table of value transformations as they are first used, so that no
 streaming thread of GStreamer's writes it beside GTK (measurement 0345).
+The alarm service shows the Clocks by D-Bus activation
+(`atomos-activation`), never by a command line.
+
+The tree is declared in the model, `atomos-clocks-model`'s `command_line`
+(`COMMAND_LINE`, D-20261223-0659-4), and is what the program will read its
+words by, as GNU's `getopt_long` reads them and before the toolkit sees
+any, once the own application library takes the hand-over to the first
+instance (uiapplication1); until then GLib reads the command line as
+above. The tree says `atomos-clocks [OPTION]...`: no option of the Clocks'
+own and no operand, so that every launch it takes is an activation, which
+shows the window. `--help` is written from the tree, in English as every
+atomos command line's help (CLI-074); `--version` prints `atomos-clocks`
+and the version and exits 0; a word the tree does not take is refused on
+standard error in GNU's words, with status 2. Its unit tests read each
+word through it.
+
+What the tree changes, and why: the version is GNU's `--version` alone, as
+in every program of atomos, and the app's `-v` is refused; none of
+GApplication's own options is taken but `--gapplication-service`, the
+switch every app's unit starts it with, which every app's tree takes from
+its one declaration beside the help and the version
+(`atomos_arguments::APP_SERVICE`, decision 0239): its name is GLib's as
+long as GLib reads the words, and the own application library changes that
+one declaration (uiapplication1).
 
 ## 6. Tests
 
@@ -596,7 +620,7 @@ set.
 | R16.1 budgets | held (measurement 0104, against Debian's GNOME Clocks 48): the start equal within the runs' spread, the memory smaller in every run, with both renderers |
 | R22.9 budgets | exceeded on this machine with the default renderer (545.8 ms, 151.5 MiB), as by upstream (545.5 ms, 161.0 MiB); inside with Cairo (110.3 ms, 39.1 MiB); the verdict waits for reference hardware (DQ-8) |
 | R20.3, R22.12 fluidity | no fluidity harness exists yet (DQ-7); the reference interactions will be the stopwatch running and scrolling the world clocks |
-| R22.14, R22.15 sandbox | no `sandbox.toml` and no seccomp list: the sandbox helper and its profile format do not exist yet |
+| R22.14, R22.15 sandbox | its app profile is laid with every section at the closed end ([the app profile](../app-profile.md)); no right in it and no seccomp list until the sandbox (M22.3) |
 | R22.18 media | the sound chooser's preview plays through `GtkMediaFile`, GTK's GStreamer backend, as upstream; the alarms' and timers' bell is the alarm service's, a GStreamer pipeline of its own; the playback stack is `[pending DQ-2]` |
 
 ## 12. Interaction review

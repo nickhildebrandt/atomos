@@ -1,0 +1,518 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `fo`:
+# 513 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,980	%d baksýni strikað
+360,980	%d baksýni strikaði
+360	%d-bit
+360,980	%e. %B %Y, %I:%M %p
+360,980	%e. %B %Y, %R
+360	%s
+360	16-bit
+360	32-bit
+360	64-bit
+360	8-bit
+360	=
+360,980	AM / _PM
+360,890	A_ngra
+360,890	Aftur
+360	Amerikanskur gallon
+360	Amerikanskur pint
+360	Amerikanskur quart
+360,890	Angra
+360,890	Angra _Flyt %d lut
+360,890	Angra _Flyt %d lutir
+360	Arkuskosinus er ikki skilmerka fyri viriði uttanfyri [-1, 1]
+360	Arkussinus er ikki skilmerka fyri viriði uttanfyri [-1, 1]
+360,890,980	Atsetur
+360,980	Avløðir
+360,980	Avlýs
+360	Avrika talfrøðiskar, vísindaligar ella fíggjarligar útrokningar
+360,890	Avritar %'d fílu til “%s”
+360,890	Avritar %'d fílur til “%s”
+360,890	Avritar “%s” til “%s”
+360	Avskepla framsøgn
+360,980	Baksýni
+360,980	Baksýni strikað
+360,980	Baksýni;Bakmynd;Bakgrund;Skíggja;Skíggi;Skriviborð;Stílur;Ljóst;Myrkt;Útsjónd;
+360,980	Battarí
+360	Bit
+360,980	Bluetooth
+360,980	Bluetooth er sløkt
+360	Brigdlarnavn
+360	Brotpartur
+360,980	Broyt knappaborðssnarvegir og set skrivistillingar, knappaborðssnið, og inntøkukeldur
+360,980	Broyt tína bakmynd ella litirnir á nýtslumótinum
+360,890	Broytt
+360,1024	Brúkaranavn
+360,980	Brúkarar
+360	Byrja við verandi líkning
+360	Být
+360	Být [/]
+360	Býting við null er ikki smilmarka
+360	Celsius
+360,980	Dafesting &amp; klokku_tíð
+360	Dagar
+360,980	Dagfesting og klokkutíð
+360	Drag frá [-]
+360,890	Ein villa íkom undir avriting av fíluni inn í %s.
+360,890	Ein villa íkom undir stovning av skjáttuni í %s.
+360,890	Ein villa íkom, undir flyting av fíluni, inn í %s.
+360	Einfalt
+360,980	Eingar inntakseindir
+360,890	Eingi úrslit funnin
+360	Eingin angrisøga
+360,980	Einki Bluetooth funnið
+360	Einki gildugt virði at goyma
+360	Eksabit
+360	Eksabýt
+360	Eksbibit
+360	Eksbibýt
+360,890	Endurstovna úr _ruskílatinum
+360,890	Ert tú vís(ur) í, at tú vilt opna allar fílurnar?
+360	Fahrenheit
+360	Falda [*]
+360	Faldirað [!]
+360,890	Far til og skipa fílur
+360	Favnar
+360	Fermetrar
+360	Fermillimetrar
+360	Ferningur [Ctrl+2]
+360	Fersentimetrar
+360	Ferð
+360	Fleiri funkur
+360,890	Fly_t í ruskílatið
+360,890	Flytur %'d fílu til “%s”
+360,890	Flytur %'d fílur til “%s”
+360,890	Flytur “%s” til “%s”
+360	Forritan
+360,890	Forsett raðfylgja
+360,890	Fram
+360	Framtíðarvirði
+360	Funkan “%s” er ikki skilmarka
+360	Fíggjarligt
+360,890	Fílur
+360	Fót
+360,890	Gekk ikki at fáa atgongd til “%s”
+360,890	Ger flyting _umaftur
+360	Gibibit
+360	Gibibýt
+360	Gigabit
+360	Gigabýt
+360	Gigahertz
+360	Goym virði í verandi brigdil ella ein nýggjan brigdil
+360	Gradianir
+360	Gramm
+360,890	Har er einki “%s” á hesum atsetrinum. Kanska er tað vorið flutt ella strikað?
+360	Heiltalspartur
+360,890	Heim
+360	Hektarar
+360	Hertz
+360,890	Hetta atsetrið sær ikki út til at vera ein skjátta.
+360,890	Hetta opnar %d einstakan glugga.
+360,890	Hetta opnar %d einstakar gluggar.
+360,890	Hetta opnar %d serstakan glugga og skiljiblað.
+360,890	Hetta opnar %d serstakar gluggar og skiljibløð.
+360,890	Hetta opnar %d serstakt skiljiblað.
+360,890	Hetta opnar %d serstøk skiljibløð.
+360	Hitastig
+360	Hyperbolskst kosinus
+360	Hyperbolskt sinus
+360	Hyperbolskt tangens
+360	Hálvbýt
+360,890	Hámark fyri myndarstødd til smámyndarframleiðslu
+360	Hæddareindir
+360,890,980	Høvuðsvalmynd
+360,980	Ikki tøkt
+360	Innanneyvleiki
+360	Innanneyvleikin brúkt av MPFR-savninum
+360,890	Innihaldssýning
+360,1024	Innritingargluggi
+360,980	Inntøkukeldur
+360	Jobibit
+360	Jobibýt
+360	Jottabit
+360	Jottabýt
+360,890	Kann ikki handfara slík atsetur.
+360	Kaðallongdir
+360	Kelvin
+360,980	Kervi
+360	Kibibit
+360	Kibibýt
+360	Kilobit
+360	Kilobýt
+360	Kilogramm
+360	Kilohertz
+360	Kilometur
+360,890	Kli_pp
+360,980	Knappaborð
+360,890,980	Knappaborðssnarvegir
+360	Kosinus
+360,890	Koyrur %'d fílu í ruskílatið
+360,890	Koyrur %'d fílur í ruskílatið
+360,890	Koyrur “%s” í rúskílatið
+360	Krevur eitt heiltal fyri at táttarloysa
+360,890	Kundi ikki avgera hvør upprunaliga aseturin á “%s” er\u{20}
+360,890	Kundi ikki finna eftirspurdu fílu. Vinarliga kanna um tað er rætt stava og royn aftur.
+360,890	Kundi ikki finna “%s”. Vinarliga kanna um tað er rætt stava og royn aftur.
+360,890	Kundi ikki vísa “%s”
+360,890	Lat _aftur
+360,890	Launchpad Contributions:\n  Bogi https://launchpad.net/~boginw\n  Jógvan Olsen https://launchpad.net/~jeggy\n  Magnus Olsen https://launchpad.net/~mucilago-8\n  jakupl https://launchpad.net/~jakuplutzen\nTalgilt Føroyskt:\n  Heimasíða: https://umset.fo\n  T-postur: <samband@umset.fo@umset.fo>
+360	Legg afturat
+360,980	Legg eina mynd _afturat…
+360,890,980	Leita
+360,980	Leita í stillingum
+360,890	Leitar…
+360,890	Listasýning
+360	Litrar
+360	Ljósár
+360,980	Ljóð
+360	Logaritma
+360	Logaritman av null er ikki skilmarka
+360	Longd
+360	Loys verandi líkning
+360,890	Luturin kundi ikki endurstovnast úr ruskílatinum
+360,890	Luturin kundi ikki nýnevnast.
+360,980	Løðir
+360	Massi
+360	Mebibit
+360	Mebibýt
+360	Megabit
+360	Megabýt
+360	Megahertz
+360	Metrakoppur
+360	Metur
+360	Mikrolitur
+360	Mikrometur
+360	Mikrosekundir
+360	Millilitrar
+360	Millimetrar
+360	Millisekundir
+360	Minuttir
+360	Mongdin av tølum, ið verða víst eftir kommaðið
+360,890	Myndir ið eru størri enn hetta (í megabýtum) fáa ikki framleitt smámynd. Endamáli við hesum er at sleppa undan at framleiða smámyndir fyri stórar myndir sum kunnu taka langa tíð at taka inn ella brúka nógv minni.
+360,890	Málsskjáttan er inni í kelduskjáttuni.
+360	Mánaðir
+360	Míl
+360	Nanometur
+360	Natúrlig logaritma
+360,890	Navn
+360,890	Navnið “%s” er longu í nýtslu á hesum atsetrinum. Vinarliga nýt eitt annað navn.
+360,890	Navnið “%s” er ov langt. Vinarliga nýt eitt annað navn.
+360,890	Navnið “%s” er ógilt. Vinarliga nýt eitt annað navn.
+360,980	Net
+360,980	Netverk;Tráðleyst;Wi-Fi;Wifi;IP;LAN;Breiðband;DNS;Hotspot;Teingispunkt;
+360	Neyvleika virði
+360	Null sett á stig null er ikki smilmarka
+360	Núverandi virði
+360,890	Ný_ggj skjátta
+360,890	Nýggjan glugga
+360,890	Nýnevn fílu
+360,890	Nýnevn skjáttu
+360,890	Nýtt fílunavn
+360,890	Ongar seinastu fílur
+360,890	Ongar stjørnumerktar fílur
+360,890	Opna í nýggjum _glugga
+360,890	Opna í nýggjum _skiljiblaðið
+360,980	Orkustig á battaríi
+360	Parsek
+360	Pebibit
+360	Pebibýt
+360	Petabit
+360	Petabýt
+360	Pi [Ctrl+P]
+360	Prosent [%]
+360	Pund
+360	R_okna
+360	Radianir
+360,890	Raðan
+360	Reglubundi rentustøði
+360	Reglubundin gjalding
+360	Reinsa skýggjan [Escape]
+360	Rentutilskrivingsskeið
+360	Rokna úrslit
+360	Roknimaskina
+360	Roknimaskinan er eitt forrit, ið loysir støddfrøðiligar líkningar. Hóast, at tað við fyrsta eygna bragd sær út sum ein einføld roknimaskina, ið einans hevur einfaldar rokningarháttir, so kanst tú, við at skifta til tí framkomna-, fíggjarligarliga-, ella forritanar-støðuna, finna eina stórfingna mongd av funkum.
+360,980	Royn hátalarar
+360,890	Ruskílat
+360,890	Ruskílatið er tómt
+360	Rúmd
+360	Rúmmetrar
+360,890	S_lag
+360,980	Sambundi
+360	Sebibit
+360	Sebibýt
+360,890	Seinastu
+360	Sekstantalsskipan
+360	Sekundir
+360	Sentimetrar
+360,890	Set _inn
+360,980	Set ein dongul í fyri at nýta Bluetooth
+360	Set inn stavkotu
+360	Settabit
+360	Settabýt
+360	Sinus
+360	Sjálvirk_andi
+360,980	Sjálvvirkandi _dagseting &amp; klokkutíð
+360	Sjómíl
+360	Skilmarkaðar funkur
+360	Skilmarkaðir brigdlar
+360,890	Skjáttan er tóm
+360,980	Skíggjar
+360,980	Snarveg;Genvej;Shortcut;Arbeiðisøki;Workspace;Vindeya;Surra;Zoom;Stødd;Resize;Kontrast;Contrast;Inntøka;Input;Kelda;Source;Lás;Læs;Lock;Ljóð;Styrki;Volume;Hotkey;Samanseting;Stavir;
+360	Sniðið sum tøl verða víst í
+360	Stig
+360	Stigvísi [^ ella **]
+360,980	Stillingar
+360	Stjørnufrøðiligar eindir
+360,890	Stjørnumerking tikin av “%s”
+360,890	Stjørnumerkng tikin av %d fíli
+360,890	Stjørnumerkng tikin av %d fílum
+360,890	Stjørnumerkt
+360,890	Stovna skjáttu
+360,980	Streymur
+360,890	Strika ævin_liga
+360,890	Strikar %'d fílu
+360,890	Strikar %'d fílur
+360,890	Strikar “%s”
+360,980	Stílur
+360,890	Stødd
+360,890	Stýrikervi
+360,890	Sýnsvalmøguleikar
+360,980	Tak baksýni burtur
+360	Talgild goymsla
+360	Talið Eulers
+360	Talsnið
+360	Tangens
+360	Tangens er ikki skilmarka fyri vinklar sum eru margfald av π (180°) frá π∕2 (90°)
+360	Tann fíggjarliga roknimaskinan kann útføra mangar útrokningar. Herundir: reglubundin rentustøði, núverandi og framtíðar virði, tvífalt lækkandi avskriving (double declining balance deprecation), beinlinju-avskriving (straight-line depreciation), og nógvar aðrar.
+360	Tann nulta rótin av einum negativum talið er ikki skilmarka
+360	Tebibit
+360	Tebibýt
+360,980	Teingir
+360,890	Tekur inn…
+360,980	Tendra ella sløkk Bluetooth og sambind tínar tóleindir
+360	Terabit
+360	Terabýt
+360	Terahertz
+360	Tons
+360,980	Tráðleyst net
+360	Tummar
+360	Tveyara-fylling
+360	Tveytalsskipan
+360	Tvítals-logaritma
+360,890	Tá ið ein skjátta verur vitja, verður hesin vísarin nýttur. Møgulig virði eru “list-view” og “icon-view”.
+360	Tídd
+360	Tíggjutalsskipan
+360	Tímar
+360,980	Tín konta
+360,890	Tíverri, bar ikki til at nýnevna “%s” til “%s”: %s
+360	Tíðarlongd
+360,980	Tíðarsnið
+360,980	Tól
+360,890	Tøm _ruskílatið
+360,890	Tømir ruskílatið
+360,890	Tú hevur ikki tær neyðugu heimildirnar til at nýnevna “%s”.
+360,890	Tú hevur ikki tær neyðugu heimildirnar til at vitja eftirspurda atsetur.
+360,890	Tú kanst ikki avrita eina skjáttu í seg sjálva.
+360,890	Tú kanst ikki flyta eina skjáttu í seg sjálva.
+360,980	Um
+360,890	Um kagagluggin skal verða mestaður sum standari.
+360,890	Um sett til "true" verða fílur í nýggjum gluggum raðaðar í øvutari raðfylgju. T.d. tá ið raða verur eftir navni, verða fílurnar raðaðar frá “ø” til “a”, í staðin fyri frá “a” til “ø”; tá ið raða verur eftir stødd verða fílurnar raðaðar hækkandi, í staðin fyri lækkandi.
+360,890	Um stýrigluggin skal verða mestaður
+360,890	Undanvaldi skjáttusýnari
+360	Undirflotsvilla
+360,980	Upplýsingar um ritbúnað
+360,890	Ups! Okkurt gekk gali.
+360,980	Ur;Klokka;Tíðarsona;Staðseting;Tíðarøki;
+360,890	Vel _Alt
+360,980	Vel ein hátalara
+360,980	Vel mynd
+360	Vel talið av ávirkum
+360	Veldir av null eru ikki skilmarka tá ið talan er um negativar veldisvísar
+360,890	Vend raðfylgju øvut í nýggjum gluggum
+360	Verkfrøð_is
+360	Veruligur partur
+360	Vikur
+360,890	Villa íkom undir avriting.
+360,890	Villa íkom undir flyting av fílur til ruskílatið.
+360,890	Villa íkom undir flyting.
+360,890	Villa íkom undir strikan.
+360,890	Villa, ið ikki varð avgreidd, við villuboðunum: %s
+360	Villa: Talið av skeiðum skal vera positivt.
+360	Vinkul
+360,980	Við kaðli
+360	Vídd
+360,890	Vís _fjaldar fílur
+360,980	Vís upplýsingar um tína skipan
+360,890	Vís útgavuna av forritinum.
+360	Vís útlatna útgávu
+360	Vísur á um null, ið koma eftir kommaði, skulu vera partur av tí vísta virðinum.
+360	Yvirflot: Royna at økja um word-støddina
+360	Yvirflotsvilla
+360,890	[URI …]
+360,980	_24-tíma
+360,890	_A-Ø
+360,890,980	_Angra
+360,890	_Angra Avrita
+360,890	_Angra Avrita %d lut
+360,890	_Angra Avrita %d lutir
+360,890	_Angra Flyt í ruskílatið
+360,890	_Angra Nýnevn
+360,890	_Angra Stovna skjáttu
+360,890	_Angra Tvífalda
+360,890	_Angra Tvífalda %d lut
+360,890	_Angra Tvífalda %d lutir
+360,890	_Angra flyting
+360,980	_Avrik
+360,890	_Avrita
+360,980	_Brúkarar
+360,890	_Endurtak Avrita
+360,890	_Endurtak Avrita %d lut
+360,890	_Endurtak Avrita %d lutir
+360,890	_Endurtak Flyt %d lut
+360,890	_Endurtak Flyt %d lutir
+360,890	_Endurtak Flyt í ruskílatið
+360,890	_Endurtak Nýnevn
+360,890	_Endurtak Stovna skjáttu
+360,890	_Endurtak Tvífalda
+360,890	_Endurtak Tvífalda %d lut
+360,890	_Endurtak Tvífalda %d lutir
+360	_Fastur
+360,980	_Forsett
+360,890	_Fyrst broytt
+360,890	_Ger umaftur
+360,980	_Heiti
+360,890,980	_Hjálp
+360,980	_Inntakseind
+360,980	_Javnvigað
+360,980	_Javnvágur
+360,890,980	_Knappaborðssnarvegir
+360,980	_Lj́oðstyrki á inntøku
+360,980	_Myrkt
+360	_Nýggjur gluggi
+360,890	_Nýnevn
+360,890	_Opna
+360,890	_Opna allar
+360,980	_Royn
+360,890	_Seinast broytt
+360,890	_Stillingar
+360,890	_Strika
+360,890	_Stødd
+360,980	_Tíðarøki
+360,980	_Um
+360,890	_Um Fílur
+360,980	_Um stillingar
+360,980	_Uppsetan
+360	_Vísindarlig
+360,890	_Ø-A
+360	bit,bit,b
+360	být,být,B
+360	cm²
+360	dag,dagar
+360,980	deila;býta;bluetooth;obex;
+360	eksabit,eksabit,Eb
+360	eksabýt,eksabýt,EB
+360	eksbibit,eksbibit,Eib
+360	eksbibýt,eksbibýt,EiB
+360	f/s,fót um sekundi,fót/s
+360	favn,favnar,favnar
+360	gibibit,gibibit,Gib
+360	gibibýt,gibibýt,GiB
+360	gigabit,gigabit,Gb
+360	gigabýt,gigabýt,GB
+360	gigahertz,GHz
+360	gradian,gradianir,grad
+360	gramm,gramm,gramm,gramm,g
+360	hektari,hektarar,ha
+360	hertz,Hz
+360	hálvbýt,hálvbýt
+360	jobibit,jobibit,Yib
+360	jobibýt,jobibýt,YiB
+360	jottabit,jottabit,Yb
+360	jottabýt,jottabýt,YB
+360	k,K,Kelvin,kelvin
+360	kaðallongd,kaðallongdir,kl
+360	kibibit,kibibit,Kib
+360	kibibýt,kibibýt,KiB
+360	kilobit,kilobit,kb,Kb
+360	kilobýt,kilobýt,kB,KB
+360	kilogramm,kilogramm,kilogramm,kilogramm,kg,kg
+360	kilohertz,kHz
+360	kilometrar um tíman,km/t,km/t,km/t
+360	kilometur,kilometrar,km,km
+360	koppur,koppar
+360	litur,litrar,litur,litrar,L
+360	ljósár,ljósár,lá
+360	mebibit,mebibit,Mib
+360	mebibýt,mebibýt,MiB
+360	megabit,megabit,Mb
+360	megabýt,megabýt,MB
+360	megahertz,MHz
+360	metrar um sekundi,m/s
+360	metur,metrar,m
+360	mikrometur,mikrometrar,um
+360	mikrosekund,mikrosekundir,us,μs
+360	millilitur,millilitrar,millilitur,millilitrar,mL,cm³
+360	millimetur,millimetrar,mm
+360	millisekund,millisekundir,ms
+360	minutt,minuttir
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	mánaður,mánaðir
+360	míl,míl,mí
+360	míl/t,míl um tíman,mí/t,mí/t,mí/t
+360	nanometur,nanometrar,nm
+360	parsek,parsek,pc
+360	pebibit,pebibit,Pib
+360	pebibýt,pebibýt,PiB
+360	petabit,petabit,Pb
+360	petabýt,petabýt,PB
+360	pund,lb,lbs
+360	punkt,pt,punktir,pt
+360	radian,radianir,rad
+360	se
+360	sebibit,sebibit,Zib
+360	sebibýt,sebibýt,ZiB
+360	sekund,sekundir,s
+360	sentimetur,sentimetrar,cm,cm
+360	settabit,settabit,Zb
+360	settabýt,settabýt,ZB
+360	sm
+360	tebibit,tebibit,Tib
+360	tebibýt,tebibýt,TiB
+360	terabit,terabit,Tb
+360	terabýt,terabýt,TB
+360	terahertz,THz
+360	til
+360	tons,tons
+360	tummi,tummar,"
+360	tími,tímar
+360,980	tól;tóleind;skipan;upplýsingar;info;staklutir;vertsnavn;minni;ram;geril;cpu;útgáva;versjón;forrit;ritbúnaður;stýriskipan;os;model;tóleind;mál;øki;format;land;tøl;eindir;tíð;klokka;tíðarsona;tíðarøki;dato;dagfesting;atsetur;stað;fjar;fjarskriviborð;rdp;vnc;ssh;
+360	vika,vikur
+360	x
+360	Ár
+360	Áratíggju
+360	Áttatalsskipan
+360	Ávirki av null er ikki skilmarka
+360	Ímyndaður partur
+360,980	Ókend støða
+360	Ókend umrokning
+360	Ókendur brigdil “%s”
+360,980	Ókent
+360,980	Óvirki
+360	Øldir
+360	Øvut [Ctrl+I]
+360,980	Ú_ttakseind
+360	Útroknar
+360,980	Útsjónd
+360	ár,ár
+360	áratíggju,áratíggju
+360	í
+360	øld,øldir
+360	útrokning;talfrøði;vísindaligur;fíggjarligur;rokning;lummaroknari;støddfrøði;
+360,890	“%s” koyrt í ruskílatið
+360,890	“%s”-atsetur eru ikki styðjaðar.

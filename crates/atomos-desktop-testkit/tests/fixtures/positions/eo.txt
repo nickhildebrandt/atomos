@@ -1,0 +1,1982 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `eo`:
+# 1977 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%-d
+360	%-d-a de %B %Y
+360,800	%-d-a de %b %Y
+360,800	%-d-a de %b %l:%M %p
+360,980	%-e-a de %B %Y, %R
+360,980	%-e-a de %B %Y, %l:%M %p
+360,1050	%-e-a de %b
+360,1024	%-e-a de %b_%R
+360	%-e-a de %b_%R:%S
+360	%-e-a de %b_%l:%M %p
+360	%-e-a de %b_%l:%M:%S %p
+360	%A, %-d-a de %B %Y
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%a %-e-a de %b_%R
+360	%a %-e-a de %b_%R:%S
+360	%a %-e-a de %b_%l:%M %p
+360	%a %-e-a de %b_%l:%M:%S %p
+360	%a %R
+360	%a %R:%S
+360,800	%a %l:%M %p
+360	%a %l:%M:%S %p
+360,980	%d %%
+360,890	%d dosiero movita al rubujo
+360,890	%d dosieroj movitaj al rubujo
+360,980	%d fono forigita
+360,980	%d fonoj forigitaj
+360,800	%d punktoj en colo
+360,800	%d punktoj en colo (alta distingivo)
+360,800	%d punktoj en colo (implicite)
+360,800	%d punktoj en colo (malneto)
+360	%d-bita
+360	%d-bitaj
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - Tekstredaktilo
+360	%s (Administranto)
+360,800	%s (Procezidentigilo %u)
+360	%s (nova)
+360,1050	%s / %s
+360,870	%s horo
+360,870	%s horo antaŭe
+360,870	%s horo malantaŭe
+360,870	%s horoj
+360,870	%s horoj antaŭe
+360,870	%s horoj malantaŭe
+360,870	%s minuto
+360,870	%s minutoj
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: Paŭzigita ĝis %s
+360	%u el %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%us%ut
+360,800	%ut%02uh
+360	06
+360,870	1 h
+360,870	1 m
+360,870	1 minuto
+360,870	10 minutoj
+360,800	10s
+360,870	15 m
+360,870	15 minutoj
+360	16-bita
+360,870	2 m
+360,870	20 minutoj
+360,870	3 m
+360,870	30 m
+360,870	30 minutoj
+360	32-bita
+360,800	3s
+360,870	45 m
+360,800	4×6
+360,870	5 m
+360,870	5 minutoj
+360	64-bita
+360	8-bita
+360,720	<b>Malsukcesis lanĉi</b> — %s
+360,720	<b>Nurlega</b> — La komando eliris
+360,720	<b>Nurlega</b> — La komando eliris kun kodo %i
+360	=
+360,960	ARĤIVO
+360,980	ATM / _PTM
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,980	A_gordo
+360	Abona reĝimo [Alt]
+360	Absoluta valoro
+360	Absoluta valoro [||]
+360	Adiaŭi…
+360	Adicii [+]
+360	Administranto
+360,890	Agoj
+360,800	Agordas montrotajn procezojn.
+360,870	Agordi alarmojn por veki vin
+360,720	Agordi la komencan fenestran titolon
+360,720	Agordi la laboran dosierujon
+360,870	Agordi ĝisnombrilojn por ĝuste kuiri vian manĝaĵon
+360,870	Agordi ĝisnombrilon
+360,870	Agorditaj mondaj horloĝoj
+360,1050	Agorditaj urboj por kiuj montri la veteron
+360,800,980	Agordoj
+360,980	Agordoj de horzono kaj horloĝo
+360,980	Agordoj estas la ĉefa fasado por agordi vian sistemon.
+360,960	Akirante la dosierliston
+360	Akreoj
+360,870	Aktuala horloĝa reĝimo.
+360,870	Aktuala horzono
+360,800,1050	Aktualigi
+360,890	Aktualigi rigardon
+360,870	Ala_rmoj
+360,870	Alarma sono
+360,870	Alarma sonorado
+360,870	Alarmo
+360,870	Alarmo estis maltrafita
+360,870	Alarmo starigita por %s de nun
+360	Aldonaj funkcioj
+360,960	Aldonante la dosierojn al “%s”
+360,870	Aldoni a_larmon
+360,870	Aldoni alarmon
+360,960	Aldoni dosierojn
+360,960	Aldoni dosierojn al la specifita arĥivo kaj fermi la programon
+360	Aldoni funkcion
+360,870	Aldoni mondhorloĝon
+360,780	Aldoni registraĵojn
+360,720,890	Alglui
+360	Alglui tekston el la tondujo
+360,960	Alia dosiero kun la sama nomo jam ekzistas en “%s”.
+360	Aliaj dokumentaj tipoj
+360,960	Alinomante la dosierojn en “%s”
+360,890,960	Alinomi
+360,890	Alinomi dosieron
+360,890	Alinomi dosierujon
+360,800	Alta
+360,1024	Alta kontrasto
+360,980	Alta rendimento kaj elektro-uzado
+360,800	Alto de papero en dekonaj millimetroj
+360	Angulo
+360	Angulunuo: %s
+360	Anstataŭigi
+360,960	Anstataŭigi _nenion
+360	Anstataŭigi _ĉiujn
+360,960	Anstataŭigi ĉ_iujn
+360,780	Antau %d semajno
+360,780	Antau %d semajnoj
+360,780	Antaŭ %d jaro
+360,780	Antaŭ %d jaroj
+360,780	Antaŭ %d monato
+360,780	Antaŭ %d monatoj
+360,780	Antaŭ %d tago
+360,780	Antaŭ %d tagoj
+360	Antaŭ unu horo
+360	Antaŭa ekvacio
+360	Antaŭa kongruo
+360,720	Antaŭa langeto
+360	Antaŭa monato
+360,720	Antaŭa trovo
+360,890	Antaŭen
+360,980	Aparataj detaloj kaj programaraj versioj
+360,800	Aparato
+360,800	Aparato el kiu skani
+360,980	Aparatoj
+360,720	Aplikaĵo
+360	Apliki agordojn per modelinioj, editorconfig, aŭ prudentaj defaŭltoj
+360	Areo
+360	Argumento ne difinita por nulo
+360,960	Arĥivilo
+360,960	Arĥivilo subtenas multajn diversajn arĥivo-dosierojn, kiel:
+360,960	Arĥivo ne trovita
+360,960	Arĥivtipo ne subtenata.
+360,980	Aspekto
+360	Astronomiaj unuoj
+360	Atendi
+360,800	Atentanta kanalo
+360,1024	Atingeblo
+360,890	Atingi kaj organizi dosierojn
+360	Atoma masunuo
+360	Atomfiziko kaj nuklea fiziko
+360,780	Atribuas aŭdovidajn tipojn al implicitaj nomoj de la sonkodilo.
+360,780	Atribuas aŭdovidajn tipojn al implicitaj nomoj de la sonkodilo. Se mankas atribuo, la implicita agordaro estos uzata.f
+360,960	Atributoj
+360,800	Averti antaŭ ol fini aŭ _forte haltigi procezojn
+360	Avogadro-nombro
+360	Aŭtentigi
+360	Aŭtentigo bezonata
+360,1024	Aŭtentigo-eraro
+360,800	Aŭtomata
+360,980	Aŭtomata _dato &amp; horo
+360	Aŭtomata _indentigo
+360	Aŭtomata indentigo
+360	Aŭtomata konserva prokrasto
+360,1050	Aŭtomata lokado
+360	Aŭtomate indentigi novajn liniojn kopiante la indentigon de la antaŭa linio.
+360	Bajtoj
+360	Bar,bar
+360	Barfos\nJoseph SCHWENKER\nManuel\nMichael MORONI\nTiffany ANTOPOLSKI\nBehrouz SOROUSHIAN\nKristjan SCHMIDT\nDaniel PUENTES\nCarmen Bianca BAKKER\nTirifto
+360	Baroj
+360,980	Bas-laŭtparolilo
+360	Baskuligi anstataŭigon
+360	Baskuligi tekstan envolvadon
+360	Baskuligi videblecon de enmeta signo
+360,980	Baterinivelo
+360,980	Baterio
+360,890	Bedaŭrinde ne eblis alinomi na “%s” al “%s”: %s
+360	Bezonas entjeron por faktorigi
+360,800	Bilda formato
+360,800	Bilda reĝimo
+360,890	Bildoj super tiu grando (en bajtoj) ne estos bildetigitaj. La celo de tiu agordo estas eviti bildetigi grandajn bildojn kiuj bezonos longan tempon por ŝargiĝi kaj uzas multan memoron.
+360,870	Bip-Bip
+360,870	Birdo
+360	Biteca AŬO (OR)
+360	Biteca KAJO (AND)
+360	Biteca NE-AŬO (NOR)
+360	Biteca NEO (NOT)
+360	Biteca NEO-KAJO (NAND)
+360	Biteca ekskluziva AŬO (XOR)
+360	Biteca ekvivalenta NE-EKSKLUZIVA AŬO (XNOR)
+360	Bitkvaroj
+360	Bitoj
+360,980	Bludento
+360,980	Bludento estas malŝaltita
+360	Boltzmann-a konstanto
+360,1050	Bonvenon al Vetero!
+360,800	Bonvolu kontroli, ke via skanilo estas konektita kaj ŝaltita
+360,960	Bonvolu uzi alian nomon.
+360	Brileco
+360	Britaj galjonoj
+360	Britaj pajntoj
+360	Britaj termikaj unuoj
+360,870	Brulstako
+360,870	Budwaro
+360,960	Celdosierujo “%s” ne ekzistas.\n\nĈu vi volas krei ĝin?
+360	Celsio
+360	Centimetroj
+360,720	Certigu vin, ke vi scias, kion faras la komando:\n%s
+360	Cifereca konservado
+360	Colo da hidrargo,colo da hidrargo,inHg
+360	Coloj
+360	Coloj da hidrargo
+360,870	D
+360,720,960	DOSIERUJO
+360,800	DP
+360,870	D_aŭrigi
+360,780	Daniel PUENTES\nKristjan SCHMIDT\nTirifto\nCarmen Bianca BAKKER
+360,980	Dato & horo
+360,980	Dato &amp; _horo
+360,800	Daŭ_rigi
+360	Daŭro
+360,870	Daŭro de paŭzigo
+360,870	Daŭro de sonorado
+360	Dds
+360,800	Defaŭlta diagrama koloro pri ricevanta reta trafiko
+360,800	Defaŭlta diagrama koloro pri sendanta reta trafiko
+360,800	Defaŭlta diagrama virtualmemora koloro
+360,800	Defaŭlta koloro de diagrama disko-lego
+360,800	Defaŭlta koloro de diagrama disko-skribo
+360,800	Defaŭlta koloro de la diagrama memoro
+360,890	Definitive forigitajn erojn ne eblas restaŭri
+360,870	Dek kvin minutoj
+360	Deksesuma
+360	Dekstra marĝeno-pozicio
+360	Dekstra ŝovo [>>]
+360	Dekuma
+360	Dekuma eksponenta funkcio
+360	Dekuma logaritmo
+360,960	Demandinte la celdosierujon elpaki arĥivojn kaj fermi la programon
+360,800	Densigo
+360,800	Dependecoj
+360	Desegni Spacojn
+360,800	Detaloj
+360,980	Detektite, ke la aparato estas sur genuoj: rendimenta reĝimo provizore nedisponeblas. Movu la aparaton al firma surfaco por restarigi.
+360	Devige ĉesigi
+360	Difinitaj funkcioj
+360	Difinitaj variabloj
+360,870	Digitono
+360,870	Dimanĉe
+360,800	Disko
+360,800	Diskolego
+360,800	Diskoskribo
+360,800	Disponebla
+360,780	Disponeblaj kanaloj
+360,980	Dissi_ĝi
+360,980	Dissolvo
+360,800	Distingivo por bildskanoj
+360,800	Distingivo por tekstoskanoj
+360	Diversaj
+360	Dividi (÷)
+360	Dividi [/]
+360	Divido per nulo ne estas difinita
+360	Doko
+360,800	Dokumenta administrado
+360,800	Dokumenta modifo
+360	Dokumenta tipo
+360	Dokumentaj atributoj
+360,800	Dokumentenmetilo malplenas
+360,800	Dokumento konservita
+360	Dokumento restaŭrata
+360	Dokumentoj
+360,800	Dokumentoskanilo
+360,800	Donald ROGERS, Kristjan SCHMIDT, Leo ARIAS, Manuel ORTEGA, Michael MORONI, Patrick (Petriko) OUDEJANS, Robert ANCELL, Tiffany ANTOLPOLSKI, Sébastien (Sezuo) ZURFLUH, Tirifto
+360,800	Dormante
+360,870	Dormeti
+360,870	Dormumi
+360,800	Dosierformo kiu estas uzata por konservi bildojn
+360,800	Dosiernomo
+360,890	Dosiernomo estas tro longa
+360,890	Dosiernomoj ne povas enhavi “/”
+360,960	Dosiero kun nomo “%s” jam ekzistas.\n\n%s
+360,890	Dosiero kun tiu nomo jam ekzistas
+360,960	Dosiero nomita “%s” jam ekzistas.  Ĉu vi volas anstataŭigi ĝin?
+360	Dosiero ŝanĝiĝis sur disko
+360	Dosiero: %s
+360,890	Dosieroj
+360,890	Dosieroj kun “.” komence de sia nomo estas kaŝitaj
+360,800	Dosiersistemoj
+360,890	Dosieruja nomo estas tro longa
+360,890	Dosierujnomoj ne povas enhavi “/”
+360,800,960	Dosierujo
+360,800	Dosierujo al kiu konservi
+360,890	Dosierujo estas malplena
+360,960	Dosierujo kun nomo “%s” jam ekzistas.\n\n%s
+360,890	Dosierujo kun tiu nomo jam ekzistas
+360,960	Dosierujoj
+360,890	Dosierujoj kun “.” komence de sia nomo estas kaŝitaj
+360,980	Drata
+360,870	Du minutoj
+360,780	Dukanala
+360	Duoble dekliancanta malplivaloriĝo
+360	Duoble deklinacianta malplivaloriĝo
+360	Duum-baza eksponenta funkcio
+360	Duuma
+360	Duuma logaritmo
+360,980	E_kvilibra
+360,980	E_nergiŝpara
+360,800	Ebligi _glatan aktualigon
+360,870	Ebligi alarmon
+360	Ebligi fragmentojn
+360	Ebligi la uzon de fragmentoj registritaj per GtkSourceView en la redaktilo.
+360,800	Ebligi sonregistradon
+360	Ebligitaj kompletigoj
+360,890	Ed GLEZ\nAntono VASILJEV\nKristjan SCHMIDT\nTiffany ANTOPOLSKI\nRyan LORTIE, Aisano\nBaptiste DARTHENAY\nDiego SOUZA\nJohano\nMichael MORONI\nPatrick (Petriko) OUDEJANS\nSergio Ĥlutĉin\nCarmen Bianca BAKKER\nTirifto
+360,960	Ed GLEZ\nMichael MORONI\nPatrick (Petriko) OUDEJANS\nKristjan SCHMIDT\nTiffany ANTOPOLSKI\nRyan LORTIE\nDaniel PUENTES\nCarmen Bianca BAKKER
+360	Ekbibajtoj
+360,980	Ekranoj
+360	Eksabajtoj
+360	Eksabitoj
+360	Eksbibitoj
+360	Eksponento [^ aŭ **]
+360	Ekvacio
+360,980	Ekvilibro
+360,890	El_tondi
+360	Elcentaĵo
+360	Elcento [%]
+360,890	Elekti
+360	Elekti aktualan linion
+360,980	Elekti bildon
+360	Elekti ĉiujn
+360,800	Elekti kameraon
+360,800	Elekti koloron por “%s”
+360,980	Elekti laŭtparolilon
+360,890	Elekti ĉ_ion
+360,890	Elekti ĉion
+360	Elektoj
+360,980	Elektro
+360,980	Elektro-reĝimo
+360	Elektromagnetismo
+360	Elektronvoltoj
+360	Elektu nombron da argumentoj
+360	Elementa ŝargo
+360,980	Eliga aparato
+360,980	Eliga laŭte_co
+360,720,780,800,870,1050	Eligi versian informon kaj ĉesi
+360,980	Eligo
+360,800	Eliri
+360,720	Eliri el _plenekrano
+360,960	Elpakante la dosierojn el “%s”
+360,960	Elpaki
+360,960	Elpaki arĥivojn al la specifita dosierujo kaj fermi la programon
+360,960	Elpaki la enhavon de la arĥivoj en la arĥiv-dosierujo kaj fermi la programon
+360,960	Elpako ne plenumiĝis
+360,960	Elpako sukcese efektiviĝis
+360,800	Elporti
+360,890	Eltondi
+360	Elzomi
+360	Emfazi aktualan linion
+360	Emfazi kongruajn krampojn
+360	Emfazi kongruajn krampojn.
+360,980	En_iga laŭteco
+360,800	Enalti/Elŝalti glatan aktualigon
+360	Energio
+360,980	Energiŝpara reĝimo aktivigita de “%s”
+360,980	Energiŝparo ebligita pro malalta baterio. La antaŭa reĝimo restariĝos kiam la baterio estos ŝargita.
+360,890	Enhava vido
+360,800	Enhavo
+360,980	Eniga aparato
+360,980	Enigaj fontoj
+360	Enigi emoĝion en dokumenton
+360,890	Enigi lokon
+360	Enigi nombrojn en scienca formo
+360	Enigi subindicitajn nombrojn
+360	Enigi superindician minus-signon
+360	Enigi superindicitajn nombrojn
+360,980	Enigo
+360	Enkonstruitaj ŝlosilvortoj
+360	Enmet_i
+360	Enmeti
+360	Enmeti signokodon
+360	Entjera parto
+360	Enzomi
+360,890	Eraro dum forigado.
+360,890	Eraro dum kopiado.
+360,890	Eraro dum movado de dosieroj rubujen.
+360,890	Eraro dum movado.
+360,800	Eraro kiam konektanta kun skanilo
+360,890	Eraro okazis dum kreado de dosierujo “%s”.
+360,960	Eraro okazis.
+360	Eraro: la kvanto de periodoj devas esti pozitiva
+360	Ergoj
+360	Estas nekonservitaj dokumentoj
+360	Estonta valoro
+360,1050	Eta aplikaĵo, kiu permesas al vi observi la nunajn veterajn kondiĉojn de via urbo, aŭ ie ajn en la mondo.
+360	Ev
+360	Eŭlera konstanto
+360,780	FLAC
+360,800	Fabio SANTOS\nKristjan SCHMIDT\nMichael MORONI\nDaniel PUENTES\nCarmen Bianca BAKKER\nVictor Grousset/tuxayo
+360	Fajn-struktura konstanto
+360	Faktorialo [!]
+360	Faktorigi
+360	Faktorigi [Ktrl+F]
+360	Farenhejto
+360	Fari Malpligrandigon
+360	Fari aritmetikajn, sciencajn aŭ financajn kalkulojn
+360,800	Fari bildon
+360,800	Fari bildon aŭ ekregistri
+360,800	Fari fotojn kaj videojn
+360,800	Fari fotojn kaj videojn sur via komputilo, tabulkomputilo aŭ telefono.
+360,870	Fari serĉon
+360,870,1050	Fenestro maksimumigita
+360	Fenestroj
+360,890	Fenestroj kaj Langetoj
+360,890	Fermi _aliajn langetojn
+360	Fermi aliajn _langetojn
+360	Fermi dokumenton
+360,720,780,800,870,960,980,1050	Fermi fenestron
+360,890	Fermi fenestron aŭ langeton
+360	Fermi la serĉon
+360,720,780,800,870,890,960,980,1050	Fermi langeton
+360	Financa
+360	Financa periodo
+360	Financa reĝimo subtenas plurajn komputadojn, inkluzive periodan interesan indicon, nunan kaj estontan valoron, duoblan malpliiĝon kaj linearan amortizon, kaj multajn aliajn.
+360,800	Fini procezoj povas kaŭzi datuman perdon, kraŝojn kaj sistemajn fiaskojn.
+360,800	Flagoj
+360	Foliumi por malfermi dokumenton
+360,980	Fono
+360,980	Fono forigita
+360,720	Fonto
+360,890	Forigado de %'d dosiero
+360,890	Forigado de %'d dosieroj
+360,890	Forigado de “%s”
+360,960	Forigante la dosierojn el “%s”
+360,780,870,960	Forigi
+360	Forigi de kursoro ĝis alinea fino
+360	Forigi de kursoro ĝis alinea komenco
+360	Forigi de kursoro ĝis vortfino
+360	Forigi de kursoro ĝis vortkomenco
+360,800	Forigi elektitan paĝon
+360,980	Forigi fonon
+360,800	Forigi paĝon
+360	Forigo
+360	Forlasi plenekranan reĝimon
+360,800	Forta haltigo de procezoj povas kaŭzi datuman perdon, kraŝojn kaj sistemajn fiaskojn.
+360,800	Foto de {date}
+360	Frakcia parto
+360	Funkcio “%s” bezonas %d argumentojn
+360	Funkcio “%s” bezonas %d argumenton
+360	Funkcio “%s” bezonas 1 argumenton
+360	Funkcio “%s” bezonas 1 aŭ 2 argumentojn
+360	Funkcio “%s” bezonas almenaŭ 2 argumentojn
+360	Funkcio “%s” mankas argumentoj
+360	Funkcio “%s” ne estas difinita
+360	Funkcionomo ne povas komenci per cifero
+360	Funkcionomo rajtas enhavi nur ciferojn, literojn kaj substrekojn
+360	Funto po kvadrata colo,funto po kvadrata colo,psi
+360	Funtoj
+360	Funtoj po kvadrata colo
+360	Fut-funtoj
+360	Futo
+360	Futoj sekunde
+360,800	Galerio
+360	Gibibajtoj
+360	Gibibitoj
+360	Gigabajtoj
+360	Gigabitoj
+360	Gigahertz
+360,870	Gitaro
+360,870	Gojplena
+360	Grado (°)
+360	Gradoj
+360	Gradoj (G°M′S″)
+360	Gradoj (dekumaj)
+360	Gradoj, minutoj, sekundoj
+360	Gradusoj
+360	Gramoj
+360,1024	Granda teksto
+360,890,960	Grando
+360	Gravitadkonstanto
+360	Gravitado
+360	Grupegi [()]
+360	Halteti
+360,800,870	Haltigi
+360,800	Haltigi skanon en progreso
+360,800	Haltigita
+360,890	Hejmo
+360	Hektaroj
+360	Hektopaskalo,hektopaskalo,hPa
+360	Hektopaskaloj
+360,800	Helpo
+360	Hertz
+360,780,870	Hieraŭ
+360,800	Hieraŭ %l:%M %p
+360	Hiperbola kosinuso
+360	Hiperbola sinuso
+360	Hiperbola tangento
+360,800	Hodiaŭ %l:%M %p
+360,1050	Hora prognozo
+360,870	Horloĝo
+360,980	Horloĝo;Horo;Horzono;Loko;
+360,870	Horloĝoj
+360,870	Horloĝoj por mondaj horoj, plus alarmoj, klikhorloĝo kaj ĝisnombrilo
+360,870	Horo
+360,870	Horoj
+360,980	Horz_ono
+360,800	ID
+360,800	IPv4-retkonekto
+360,800	IPv6-retkonekto
+360	Identeco
+360,800	Identigilo de laste uzita kamerao
+360,800	Identigilo reprezentanta la laste uzitan kameraon
+360	Imaga parto
+360	Imaga unuo
+360	Impedanco de vakuo
+360,890	Implicita dosiera vidilo
+360,890	Implicita ordiga ordo
+360,960	Implicite uzenda dosierujo por la komandoj “--add” kaj “--extract”
+360,800	Indeksnodo
+360	Indentigo
+360	Indikas ĉu iuj ajn finaj nuloj devus montriĝi post la onmarko.
+360,800	Informkampoj
+360,980	Informoj pri programaro
+360	Interna precizeco
+360,800	Intervalo por skani plurajn paĝojn
+360	Inversa [Ktrl+I]
+360	Inversa hiperbola kosinuso
+360	Inversa hiperbola sinuso
+360	Inversa hiperbola tangento
+360	Inversa kosinuso
+360	Inversa kosinuso ne definita por valoroj preter [-1, 1]
+360	Inversa modifilo [Maj]
+360	Inversa sinuso
+360	Inversa sinuso ne definitas por valoroj preter [-1, 1]
+360	Inversa tangento
+360	Inversa tangento estas nedifinita por valoroj i kaj -i
+360,800	Inversigi
+360	Inverso (⁻¹)
+360	Inverso hiperbola kosinuso ne definita por valoroj malpli ol unu
+360	Inverso hiperbola tangento ne definita por valoroj preter [-1, 1]
+360	Iri
+360,890	Iri al antaŭa langeto
+360,890	Iri al hejma dosierujo
+360,870	Iri al la alarama sekcio
+360,870	Iri al la antaŭa sekcio
+360,870	Iri al la kronometra sekcio
+360,870	Iri al la monda sekcio
+360,870	Iri al la sekva sekcio
+360	Iri al linio
+360,890	Iri al sekva langeto
+360,890	Iri supren
+360,870	Iru al la ĝisnombrila sekcio
+360,800	JPEG (densigita)
+360	Jarcentoj
+360	Jardekoj
+360	Jardoj
+360	Jaroj
+360	Jobibajtoj
+360	Jobibitoj
+360,980	Joop EGGEN\nEd GLEZ\nBrian CROOM\nOlivier WEB\nMichael MORONI\nSamir RIBIĆ\nTiffany ANTOPOLSKI\nRyan LORTIE\nDaniel PUENTES\nCarmen Bianca BAKKER\nKristjan SCHMIDT
+360	Jotabajtoj
+360	Jotabitoj
+360	Joule,J,joule,joules
+360	KJ,kiloĵuloj,kiloĵulo
+360,720	KOMANDO
+360	K_alkuli
+360,960	K_rei
+360,980	Kablo ne konektita
+360	Kabloj
+360	Kalkulanta
+360	Kalkulas la kvanton de la perioda pago de prunto, kiam pagoj estas farataj fine de ĉiu pagperiodo.
+360	Kalkulas la kvanton de malplivaloriĝo de aktivo dum specifa periodo, uzante la metodon Sumo-de-la-Jaroj-ciferoj. Tiu metodo akcelas la ritmon de malplivaloriĝo, tiel ke pli da malplivaloriĝa elspezo okazas en fruaj periodoj ol en postaj. La utila vivo estas la nombro de periodoj, tipe jaroj, dum kiuj aktivo malplivaloriĝas.
+360	Kalkulas la linearan malplivaloriĝon de aktivo dum unu periodo. La lineara metodo de malplivaloriĝo dividas la malplivaloriĝeblan koston egale laŭ la utila vivo de aktivo. La utila vivo estas la nombro de periodoj, tipe jaroj, dum kiuj aktivo malplivaloriĝas.
+360	Kalkulas la nunan valoron de investaĵo bazita sur serio de egalaj pagoj diskontitaj je perioda rentumo tra la nombro de pagperiodoj de la tuta daŭro.
+360	Kalkulas la periodan rentumon necesan por kreskigi investaĵon ĝis estonta valoro, tra la nombro de kapitaligaj periodoj.
+360	Kalkulas la revendan prezon de produkto, surbaze prezo de la produkto kaj la dezirata malneta profitmarĝeno.
+360	Kalkuli asignaĵon por kompensi malplivaloriĝon de aktivo dum iu specifa perioda, uzante la metodon 'duoble deklinacianta saldo'.
+360	Kalkuli kiom da kunmetantaj periodoj necesas por pliigi investaĵon de estanta valoro al estonta valoro, je neŝanganta rentumo por ĉiu kunmetanta periodo.
+360	Kalkuli kiom pagperiodaj necesas dum la daŭro de ordinara anuitato, por havigi iun estontan valoron, per perioda rentumo.
+360	Kalkuli la estontan valoron de investaĵo bazita sur serio de egalaj pagoj per perioda rentumo super la nombro de pagperiodoj dum tuta periodo de la investaĵo.
+360	Kalkuli rezulton
+360	Kalkulilo
+360	Kalkulilo estas aplikaĵo, kiu solvas matematikajn egalaĵojn. Kvankam ĝi unue ŝajnas esti simpla kalkulilo kun nura bazaj aritmetikaj operacioj, vi povas ŝanĝi al altnivela, financa aŭ programada reĝimo por trovi surprizan aron de kapabloj.
+360	Kalorioj
+360,800	Kamerao
+360,800	Kapta reĝimo
+360,980	Karto;Mikrofono;Laŭteco;Dissolvo;Ekvilibro;Bludento;Kapaŭskultilo;Sono;Enigo;Eliro;
+360,800	Kaŝmemoro %s
+360,720	Kelkaj komandoj ankoraŭ rulas, fermante tiun fenestron vi mortigos ilin kaj eble kreas neatenditajn rezultojn
+360,720	Kelkaj komandoj ankoraŭ rulas, fermante tiun langeton vi mortigos ilin kaj eble kreas neatenditajn rezultojn
+360	Kelvino
+360	Kiam Tekstredaktilo startas, restaŭri la antaŭan sesion.
+360,890	Kiam dosierujo estas vizitata, tiu ĉi vidilo estas uzata. Eblaj valoroj estas "listo-vido", kaj "bildsimbola-vido".
+360	Kibibajtoj
+360	Kibibitoj
+360,960	Kiel ordigi dosierojn
+360	Kilobajtoj
+360	Kilobitoj
+360	Kilogramoj
+360	Kilohertz
+360	Kilokalorioj
+360	Kilometroj
+360	Kilometroj hore
+360	Kilopaskalo,kilopaskalo,kPa
+360	Kilopaskaloj
+360	Kilovat-horoj
+360	Kiloĵuloj
+360,960	Kiun kriterion uzi por aranĝi dosierojn. Eblaj valoroj: 'name' (nomo), 'size' (grando), 'type' (speco), 'time' (tempo), 'path' (vojo).
+360	Klafto
+360,870	Klasa Sono
+360	Klavara enigo
+360,800	Klavarfuŝkombinoj
+360,980	Klavaro
+360,980	Klavkombino;Laborspaco;Fenestro;Aligrandigi;Zomi;Kontrasto;Enigo;Fonto;Ŝlosi;Laŭteco;Fulmoklavo;Komponi;Signo;
+360,720,780,800,870,890,960,980,1050	Klavkombinoj
+360	Klavoligoj
+360,870	Klikhorloĝo
+360	Kodado UTF-16
+360	Kodado UTF-8
+360,800	Kodo detektita
+360	Kol
+360,800	Komandlinio
+360,800	Kombini flankojn
+360,800	Kombini flankojn (inverse)
+360	Kombino
+360	Kombino estas difinita nur por ne-negativaj entjeroj
+360	Kombino estas nedifinita se n estas malpli ol r
+360,870	Komenci
+360	Komenci kun la donita egalaĵo
+360,800	Komenci novan dokumenton
+360,800	Komenci registron
+360	Komparo (Kronecker-delto)
+360	Kompleksa
+360	Kompleksa argumento
+360	Kompleksa konjugito
+360	Komplemento ĝis du
+360	Komplemento ĝis du estas difinita nur por ne-negativaj entjeroj
+360,800	Kon_servi
+360,800	Konduto
+360,980	Konektante
+360,980	Konektita
+360,980	Konekto malsukcesis
+360,800	Konektu kameraan aparaton
+360,980	Konektu ricevilon por uzi Bludenton
+360	Kongrui nur _tutvorte
+360,960	Konservante “%s”
+360,800	Konservas la aktuale vidigatan langeton
+360,960	Konservi
+360	Konservi _kiel
+360,800	Konservi kiel
+360,800	Konservi la nunan dokumenton?
+360,870	Konservi la tempon
+360,800	Konservi skanitan dokumenton
+360	Konservi valoron kiel ekzista aŭ nova variablo
+360,720	Konsolo
+360	Konstantoj
+360,800	Kontrolgrupo
+360	Konverti al
+360	Konverto
+360,890	Kopiado de %'d dosiero al “%s”
+360,890	Kopiado de %'d dosieroj al “%s”
+360,890	Kopiado de “%s” al “%s”
+360,720,890	Kopii
+360,720	Kopii _ligilon
+360,800	Kopii al tondujo
+360	Kopii elektitan tekston al tondujo
+360	Kopii kaj enmeti
+360	Kopii ĉion al tondujo
+360,800	Kopiita en tondujo
+360,890	Kopio
+360,890	Kopio %zu
+360	Kosinuso
+360	Kosto
+360,890	Krada vido
+360,960	Kreante “%s”
+360,960	Krei _dosierujon
+360,960	Krei celdosierujon sen peti permeson
+360,800	Krei ciferecan kopion de viaj fotaĵoj kaj dokumentoj
+360,890	Krei dosierujon
+360,960	Krei kaj modifi arĥivon
+360	Kreu novan dokumenton (Ctrl+N), aŭ malfermu ekzistantan (Ctrl+O)
+360,720,800	Kristjan SCHMIDT
+360,1050	Kristjan SCHMIDT\nDaniel PUENTES\nNicolas MAIA\nTirifto\nCarmen Bianca BAKKER <carmen@carmenbianca.eu>
+360,870	Kristjan SCHMIDT\nRyan LORTIE\nBaptiste DARTHENAY\nDaniel PUENTES\nCarmen Bianca BAKKER\nTirifto
+360	Ktrm
+360	Kubaj metroj
+360,800	Kunhava memoro
+360,800	Kunhavata malpura
+360,800	Kunhavata pura
+360	Kunmetanta Periodo
+360,980	Kurento;Elektro;Dormeti;Pasivumigi;Baterio;Heleco;Malheligi;Malplena;Ekrano;DPMS;Senokupo;
+360	Kvadrata radiko
+360	Kvadrata radiko (√)
+360	Kvadrata radiko [Ktrl+R]
+360	Kvadrataj centimetroj
+360	Kvadrataj futoj
+360	Kvadrataj kilometroj
+360	Kvadrataj mejloj
+360	Kvadrataj metroj
+360	Kvadrataj milimetroj
+360	Kvadrato (²)
+360	Kvadrato [Ktrl+2]
+360,800	Kvalito
+360,800	Kvalito por JPEG-densigo
+360,800	Kvalito por JPEG-densigo.
+360,870	Kvardek kvin minutoj
+360,870	Kvin minutoj
+360,870	L
+360,870	La alarmo %s estis maltrafita
+360	La altnivela kalkulilo subtenas multajn operaciojn, inkluzive: logaritmojn, faktorialojn, trigonometriajn kaj hiperbolajn funkciojn, modulan dividon, kompleksajn nombrojn, generadon de hazardaj nombroj kaj priman faktorigon.
+360,800	La alto de la papero en dekonoj de millimetro (aŭ 0 por aŭtomata detekti).
+360,1050	La alto de la ĉefa fenestro.
+360,800	La daŭro de la retrokalkulo por preni fotojn, en sekundoj
+360,960	La defaŭlta larĝo de la noma kolumno en la dosiera listo.
+360,890	La destina dosierujo estas interne de la fonta dosierujo.
+360,800	La distingivo en punktoj en coloj uzi kiam skanantaj teksto.
+360,800	La distingivo en punktoj-po-colo por uzi dum skanado de bildoj.
+360	La diversaj tipoj de spacoj por desegni en la redaktilo.
+360	La dosiero estis ŝanĝita de alia programo.
+360,960	La dosiero jam ekzistas en “%s”.  Anstataŭigi ĝin anstataŭigos sian enhavon.
+360,800	La dosiero nomata  “%s” jam ekzistas. Ĉu vi volas anstataŭigi ĝin?
+360,800	La dosierujo al kiu konservi dosierojn. La dokument-dosierujo estas la defaŭlto, se malagordi.
+360	La dosierujo laste uzita en dialogo pri konservado aŭ konservado kiel.
+360,890	La elemento ne povas esti alinomita.
+360,890	La ero ne restaŭrebla el rubujo
+360	La formo en kiu montri nombrojn
+360,980	La identifilo por la stircentra panelo, kiu malfermendiĝas laste
+360	La interna precizeco uzata je la biblioteko MPFR
+360	La klavoligoj uzeblaj en la Tekstredaktilo.
+360	La kvanto da ciferoj montritaj post la onmarko
+360,800	La larĝo de la papero en dekonoj de millimetro (aŭ 0 por aŭtomata detekti).
+360,1050	La larĝo de la ĉefa fenestro.
+360	La linialteco uzebla por la elektita tiparo.
+360	La loko en signoj, kie la dekstra marĝeno devas esti montrata.
+360	La nombro de spacaj signoj reprezentataj per unu tabo.
+360	La nombro de spacoj por indentigi aŭ -1 por uzi tabo-larĝon.
+360,890	La nomo “%s” estas tro longa. Bonvolu uzi alian nomon.
+360,890	La nomo “%s” jam estas uzata en ĉi tiu loko. Bonvolu uzi alian nomon.
+360,890	La nomo “%s” ne validas. Bonvolu uzi alian nomon.
+360	La nula radiko de nombro estas nedifinita
+360	La potenco de nulo ne difinitas por negativa eksponento
+360	La prokrasta tempo en sekundoj atendota antaŭ aŭtomate konservado de malneto.
+360	La rezulto estas tro longa por montri en fiksa formato. Provu aliajn rezultformatojn
+360,800	La rimedografa funkcio montras al vi rapidan superrigardon pri la stato de via komputilo, montrante freŝdatan retan, memoran kaj procesoran uzadon.
+360,870	La serĉrezultoj aperos ĉi tie
+360,800	La skanota paĝoflanko.
+360	La tipoj de kompletigaj proponoj montrendaj en la aŭtomata kompletiga listo.
+360	Labortablaj eldonpunktoj
+360,720	Langeto %i
+360,720	Langetoj
+360	Lanĉi novan instancon de la Tekstredaktilo (implicas --ignore-session)
+360	Larĝo de indentigo
+360,800	Larĝo de papero en dekonaj millimetroj
+360	Larĝo de tabo
+360	Lasta konservita dosierujo
+360,890	Lastatempaj
+360,890	Lastatempaj dosieroj
+360	Lastatempe uzitaj dokumentoj
+360,890	Laste _modifite
+360,780	Lastjare
+360,780	Lastmonate
+360,780	Lastsemajne
+360,980	Laŭtecaj niveloj
+360,980	Laŭteco
+360,800	Legante
+360,870	Lernejsonorilo
+360,800	Libera
+360	Lineara malplivaloriĝo
+360	Linialteco
+360	Linioj
+360,960	Lista reĝimo
+360,890	Lista vido
+360,980	Listigi eblajn panelnomojn kaj eliri
+360,870	Listo de mondaj horloĝoj por montri.
+360,720	Listo de procesoj
+360	Litroj
+360	Ln
+360	Ln %u, Kol %u
+360	Logaritmo
+360	Logaritmo de nulo ne estas difinita
+360	Logaritmo kun bazo 0 aŭ 1 estas nedifinita
+360,960,980	Loko
+360,890	Lokobreto kun hejma loko
+360,890	Lokobreto kun radika loko
+360,1050	Lokoj
+360	Longo
+360,780	Ludi
+360,720	Ludi _sonon
+360,800	Ludi fermilan sonon
+360,870	Ludiloj
+360	Luma rapido
+360	Lumjaroj
+360,870	Lunde
+360,870	M
+360	MJ,megaĵuloj,megaĵulo
+360,780	MP3
+360,960	M_ontri la dosierojn
+360	Mac OS Classic (CR)
+360,890	Maksimuma bilda grando por bildetado
+360	Maksimuma valoro
+360	Maksimuma valoro estas difinita nur por realaj nombroj
+360	Mal_fermi
+360,960	Mal_fermi per
+360,800	Malalta
+360	Maldekstra ŝovo [<<]
+360,800	Maleblas kodi paĝon %i
+360,890	Malfari
+360	Malfari antaŭan komandon
+360	Malfari kaj refari
+360,890,960	Malfermi
+360,800	Malfermi agordojn
+360	Malfermi dokumentajn atributojn
+360	Malfermi dokumenton
+360,800	Malfermi dosierojn
+360	Malfermi en dosiermastrumilo
+360,720	Malfermi en konzolo
+360,890	Malfermi en nova _fenestro
+360,890	Malfermi en nova _langeto
+360,890	Malfermi en nova fenestro
+360,890	Malfermi en nova langeto
+360	Malfermi kiel _adminstranto
+360,890	Malfermi kuntekstan menuon
+360,890	Malfermi langeton
+360,800	Malfermi ligilon
+360,800,870	Malfermi menuon
+360	Malfermi novan dokumenton
+360	Malfermi novan fenestron
+360,890	Malfermi personan dosierujon
+360	Malfermi provizatajn dosierojn en nova fenestro
+360,890	Malfermi rubujon
+360,960	Malfermi, aliigi kaj krei densigitajn arĥivo-dosierojn
+360	Malfermitaj dokumentoj enhavas nekonservitajn ŝanĝojn. Ŝanĝoj kiuj ne estas konservitaj estos por ĉiam perditaj.
+360,800	Malfermitaj dosieroj
+360,800	Malfruo en milisekundoj inter paĝoj
+360,720	Malgrandigi tekston
+360	Malkovri dosierajn agordojn
+360	Malnetaj ŝanĝoj reestigitaj
+360	Malneto
+360	Malneto: %s
+360	Malnetoprofito marĝeno
+360,890	Malplenigado de la rubujo
+360,890	Malplenigi _rubujon
+360	Malpliigi nombron ĉe kursoro
+360,980	Malpliigita rendimento kaj elektro-uzado
+360,870	Malsamo
+360,980	Malsilentigi
+360,890	Malsteligis %d dosierojn
+360,890	Malsteligis %d dosieron
+360	Malsukcesis konservi la dokumenton
+360	Malsukcesis lanĉi “%s”
+360	Maltroa eraro
+360,1024	Malŝalta menuo
+360,1024	Malŝalti
+360,980	Malŝaltita
+360	Malŝalti…
+360,980	Malŝargante
+360,720	Mankas argumento por --komando
+360	Mankas ciferoj post minus-signo
+360	Mankas ciferoj post onmarko
+360	Mankas dua simbolo (″)
+360	Mankas minuta simbolo (′)
+360,800	Mankas permeso por kamerao
+360,870	Marde
+360	Marmejlo
+360	Marĝeno
+360	Maso
+360	Maso de elektrono
+360	Maso de protono
+360	Matematiko
+360,1050	Mateno
+360	Mebibajtoj
+360	Mebibitoj
+360	Mediano
+360	Mediano estas difinita nur por realaj nombroj
+360	Megabitoj
+360	Megahertz
+360	Megaĵuloj
+360	Mejloj
+360	Mejloj hore
+360,800	Memormapoj
+360,800	Memoro
+360,800	Memoro kaj permuto
+360,870	Merkrede
+360	Metrikaj tasoj
+360	Metroj
+360	Metroj sekunde
+360	Mezumo
+360,870	Mezuri pasitan tempon per preciza klikhorloĝo
+360	Mikrofono
+360	Mikrogramoj
+360	Mikrolitroj
+360	Mikrometroj
+360	Mikrosekundoj
+360	Miligramoj
+360	Mililitroj
+360	Milimetro da hidrargo,milimetro da hidrargo,mmHg
+360	Milimetroj
+360	Milimetroj da hidrargo
+360,800	Milisekunda tempo inter diagramaj ĝisdatigoj
+360,800	Milisekunda tempo inter procezvida ĝisdatigoj
+360,800	Milisekunda tempo inter ĝisdatigoj de aparataj listo
+360	Milisekundoj
+360,800	Minimuma grando
+360	Minimuma valoro
+360	Minimuma valoro estas difinita nur por realaj nombroj
+360,870	Minutoj
+360	Misformita esprimo
+360,870	Mistero
+360,890	Mo_vi rubujen
+360,890	Modifita
+360	Modula potencigo
+360	Modulusdivido
+360	Mola gaskonstanto
+360	Monatoj
+360,1050	Monda vido
+360,870	Mondaj horloĝoj
+360,800	Monitoro;Sistemo;Procezo;Ĉefprocesoro;Memoro;Reto;Historio;Uzo;Rendimento;Tasko;Administrilo;Aktiveco;
+360,800	Montras aktualajn procezojn kaj sistemstaton
+360	Montri _dekstran marĝenon
+360,800	Montri _dependecojn
+360,890	Montri _kaŝitajn dosierojn
+360	Montri _lininumerojn
+360	Montri _superrigardan mapon
+360,720,780,870,890,960,980,1050	Montri agordojn
+360,800	Montri avertan dialogon kiam ĉesigante procezojn
+360	Montri dekstran marĝenon
+360,800	Montri diagramojn kiel _glatajn grafikaĵojn
+360,800	Montri eldonversion
+360,720	Montri en _dosieroj
+360,890	Montri flankan breton
+360,960	Montri grandon
+360,720,780,800,870,890,960,980,1050	Montri helpon
+360,960	Montri horon
+360	Montri informon pri versio kaj eliri
+360,980	Montri informon pri via sistemo
+360,960	Montri kiel dosier_ujon
+360,800	Montri klavkombinojn
+360,800	Montri komponajn gvidliniojn
+360,960	Montri la grando-kolumnon en la ĉefa fenstro.
+360,960	Montri la horo-kolumnon en la ĉefa fenstro.
+360,800	Montri la langeton de dosiersistemoj
+360,800	Montri la langeton de procezoj
+360,800	Montri la langeton de rimedoj
+360,960	Montri la speco-kolumnon en la ĉefa fenstro.
+360,960	Montri la statobreton
+360,870	Montri la tempon en malsamaj urboj ĉirkaŭ la mondo
+360,890	Montri la version de la programo.
+360,960	Montri la vojo-kolumnon en la ĉefa fenstro.
+360	Montri lininumerojn
+360,800	Montri memoron en IEC
+360,800	Montri memoron en logaritma skalo
+360,800	Montri memoron kaj permutmemoron en IEC
+360,800	Montri memoron kaj permuton laŭ IEC
+360,800	Montri preferojn
+360,800	Montri procezajn dependecojn je arba formo
+360,800	Montri retajn _sumojn bite
+360,800	Montri retajn sumojn en bitoj
+360,800	Montri retan datumtrafikon bite
+360,960	Montri specon
+360	Montri superrigardan mapon
+360,960	Montri version
+360	Montri version de eldono
+360,980	Montri versionumeron
+360,1050	Montri veterkondiĉojn kaj prognozojn
+360,960	Montri vojon
+360,960	Montri ĉ_iujn dosierojn
+360,800	Montri ĉefprocesorajn, memorajn, retajn kaj diskajn diagramojn kiel glatajn kurbojn per Bezier-kurboj
+360,800	Montri ĉefprocesoran diagramon kiel staplita area diagramo
+360,800	Montri ĉi_ujn dosiersistemojn
+360,720	Montri ĉiujn _langetojn
+360,720,890	Montri ĉiujn langetojn
+360,800	Montri/Kaŝi gvidliniojn pri komponado
+360,890	Montri/kaŝi flankbreton
+360,890	Montri/kaŝi kaŝitajn dosierojn
+360,870	Morgaŭ
+360,800	Mortigo malsukcesis por %i: %s
+360,890	Movado de %'d dosiero al “%s”
+360,890	Movado de %'d dosieroj al “%s”
+360,890	Movado de “%s” al “%s”
+360,890	Movado rubejen de “%s”
+360	Movi aktualajn aŭ elektitajn liniojn malsupren
+360	Movi aktualajn aŭ elektitajn liniojn supren
+360,890	Movi al _nova fenestro
+360	Movi al antaŭa langeto
+360	Movi al la fino de la dokumento
+360	Movi al la fino de la sekva alineo
+360	Movi al la komenco de la antaŭa alineo
+360	Movi al la komenco de la dokumento
+360,890	Movi al rubujo
+360	Movi al sekva langeto
+360	Movi la dokumenton al nova fenestro
+360,720,890	Movi langeton dekstren
+360,720,890	Movi langeton maldekstren
+360,800	Movi paĝon dekstren
+360,800	Movi paĝon maldekstren
+360	Movoj
+360	Mpm
+360	N-a radiko
+360	Nanometroj
+360	Nanosekundoj
+360	Natura eksponenta funkcio
+360	Natura logaritmo
+360,890	Navigado
+360,960	Ne _anstataŭigi pli novajn dosierojn
+360,960	Ne anstataŭigi pli novajn dosierojn
+360,960	Ne eblas aldoni arĥivon al si mem.
+360,890	Ne eblas alglui dosierojn en Lastatempaj
+360,890	Ne eblas alglui dosierojn en Rubujo
+360,890	Ne eblas alglui dosierojn en Stelitaj
+360,890	Ne eblas atingi “%s”
+360,960	Ne eblas modifi tiun arĥivotipon
+360,890	Ne eblas montri “%s”
+360,890	Ne eblas nomi dosieron “.” aŭ “..”
+360,890	Ne eblas nomi dosierujon “.” aŭ “..”
+360,890	Ne eblas trakti ĉi tian lokon.
+360,890	Ne eblas trovi la petitan dosieron. Bonvolu kontroli vian literumadon kaj klopodu denove.
+360,890	Ne eblas trovi “%s”. Bonvolu kontroli la literumon kaj provi denove.
+360	Ne eblas uzi nomojn de difinitaj funkcioj aŭ operatoroj
+360	Ne eblas uzi nomojn de difinitaj variabloj aŭ konstantoj
+360	Ne eblas uzi nomojn de enkonstruitaj funkcioj aŭ operatoroj
+360	Ne eblas uzi nomojn de enkonstruitaj variabloj aŭ konstantoj
+360,960	Ne eblis aldoni la dosierojn al la arĥivo
+360,720	Ne eblis alglui tekston
+360,960	Ne eblis alinomi la dosieron
+360,960	Ne eblis alinomi la dosierujon
+360,890	Ne eblis alinomi “%s” ĉar procezo uzas ĝin. Se ĝi estas malfermita en alia aplikaĵo, fermu ĝin antaŭ ol alinomi ĝin.
+360,890	Ne eblis determini la originan lokon de “%s”\u{20}
+360,960	Ne eblis konservi la arĥivon “%s”
+360,960	Ne eblis krei la arĥivon
+360,960	Ne eblis krei la celdosierujon: %s.
+360,960	Ne eblis lanĉi la operacion
+360,720	Ne eblis malfermi dosierujon
+360	Ne eblis malfermi la dosieron
+360,720	Ne eblis malfermi ligilon
+360,960	Ne eblis malfermi “%s”
+360,890	Ne ekzistas “%s” en ĉi tiu loko. Ĉu eble ĝi ĵus estis movita aŭ forigita?
+360	Ne interrompu
+360,800	Ne povas komenci skani
+360,800	Ne povas konekto kun skanilo
+360,800	Ne povas mortigi procezon
+360,720	Ne povas uzi kaj --komando kaj pozician parametrojn samtempe
+360,800	Ne povis ludi la kameran fluon
+360,800	Ne povis preni bildon
+360,800	Ne povis registri videon
+360	Ne restaŭri sesion ĉe lanĉo
+360,800	Ne sukcesis konservi la dosieron
+360,800	Ne sukcesis skani
+360,980	Ne trovis Bludenton
+360,890	Ne trovis rezultojn
+360,980	Ne ŝargante
+360,960	Necesas specifigi arĥiv-nomon.
+360,980	Nedisponeble
+360,800	Neinterrompebla
+360,980	Nekonata
+360	Nekonata konverto
+360,980	Nekonata stato
+360	Nekonata unuo “%s”
+360	Nekonata variablo “%s”
+360	Nekonservita dokumento estis restaŭrata.
+360	Nekonservitaj ŝanĝoj al la dokumento estis restaŭritaj.
+360	Nekonservitaj ŝanĝoj estos por ĉiam perditaj.
+360,980	Nemastrumita
+360,800	Neniu
+360,890	Neniu aplikaĵo instalita por dosieroj de tipo “%s”
+360,980	Neniu eniga aparato
+360,720	Neniu fonto agordita
+360,800	Neniu kamerao trovita
+360	Neniu malfara historio
+360	Neniu refara historia
+360	Neniu rezulto troviĝis
+360,980	Neniu sono ludas
+360	Neniu valida valoro por konservi
+360,980	Neniuj eliraj aparatoj
+360	Neniuj lastaj dokumentoj
+360,890	Neniuj lastaj dosieroj
+360,870	Neniuj rezultoj trovitaj
+360,800	Neniuj skaniloj troviĝis
+360,890	Neniuj steligitaj dosieroj
+360	Nesigna dekstra ŝovo [>>>]
+360,890	Netraktita erarmesaĝo: %s
+360	Nevalidaj signoj detektitaj
+360,800	Nice
+360,960	Nivelo de densigo
+360,960	Nivelo de densigo uzita kiam aldoni dosierojn al arĥivo. Eblaj valoroj: 'very-fast' (rapidege), 'fast' (rapide), 'normal' (norme), 'maximum' (maksimume).
+360	Nodoj
+360,1050	Nokto
+360,960	Noma kolumna larĝo
+360	Nombra bazo
+360	Nombra formo
+360	Nombro da _decimaloj
+360	Nombro de periodoj
+360,800,870,890,960	Nomo
+360	Nomo de funkcio
+360,960	Nomo “%s” ne estas valida ĉar ĝi enhavas almenaŭ unu de la sekvaj signoj: %s, bonvolu tajpi alian nomon.
+360	Normaj atmosferoj
+360,800	Normala
+360,980	Normala rendimento kaj elektro-uzado
+360,890	Nova _dosierujo
+360,720,890	Nova _fenestro
+360,890	Nova _langeto
+360,870	Nova alarmo
+360,960	Nova arĥivo
+360	Nova dokumento
+360,890	Nova dosiernomo
+360,890	Nova dosierujo
+360,720,890	Nova fenestro
+360,720,890	Nova langeto
+360,960	Nova nomo estas sama kiel la malnova nomo, bonvolu tajpi alian nomon.
+360,960	Nova nomo estas vaka, bonvolu tajpi nomon.
+360,870	Nova ĝisnombrilo
+360,800,890,980,1024	Nuligi
+360,980	Nuligi serĉon
+360,890	Nuligita
+360	Nulo potencigita per nulo estas nedifinita
+360,1050	Nun
+360	Nuna valoro
+360	Nur nun
+360	Nv
+360,800	Objekto
+360	Obligi (×)
+360	Obligi [*]
+360	Ofteco
+360,960	Okazis eraro dum elpakado de dosieroj.
+360,960	Okazis eraro dum forigo de dosieroj el la arĥivo.
+360	Okazis eraro dum kodkonverto, do anstataŭa signo estis uzata.
+360,890	Okazis eraro dum kopiado de la dosiero en na %s.
+360,890	Okazis eraro dum kreo de la dosierujo en %s.
+360,890	Okazis eraro dum movo de la dosiero en na %s.
+360,960	Okazis eraro dum testado de la arĥivo.
+360	Okuma
+360,890	Operaciumo
+360,780	Opus
+360	Ora proporcio
+360,960	Ordig-tipo
+360,800	Ordiga kolumno de diskvido
+360,800	Ordiga kolumno el procezvido
+360,800	Ordiga ordo el procezvido
+360,890	Ordigi
+360,800	Ordo de kolumnoj de diskvido
+360,800	Ordo de kolumnoj el diskvido
+360,800	Ordo de kolumnoj el procezvido
+360,800	PDF (multpaĝa dokumento)
+360,800	PNG (senperda)
+360	Pagperiodo
+360,870	Panela stato
+360,980	Panelo por montri
+360,980	Paneloj
+360,1024	Pardonon, tio ne funkciis. Bonvolu provi denove.
+360	Parsekoj
+360	Paskalo,paskalo,Pa
+360	Paskaloj
+360,1024	Pasvorto
+360	Paĝo %N el %Q
+360,800	Paĝoflankon skani
+360,780,870	Paŭzigi
+360,870	Paŭzigi ĉiujn
+360,870	Paŭzigita ĝis %s
+360	Pebibajtoj
+360	Pebibitoj
+360,870	Pepado
+360	Perioda pago
+360	Perioda rentumo
+360	Periodo
+360	Permeablo de vakuo
+360	Permesiveco de vakuo
+360,800	Permesu uzi la kameraon en Agordoj
+360	Permuti bajtordon
+360	Permuti bajtordon eblas nur por entjeroj
+360,800	Permuto
+360	Permuto estas difinita nur por ne-negativaj entjeroj
+360	Permuto estas nedifinita se n estas malpli ol r
+360	Petabajtoj
+360	Petabitoj
+360,960	Peti la nomon por la arĥivo, aldoni dosierojn kaj fermi la programon
+360	Petita norma enigo plurfoje. Ignoras la peton.
+360	Pi
+360	Pi (π)
+360	Pi [Ktrl+P]
+360,870	Ping Ping
+360	Plafona
+360	Plafona funkcio estas difinita nur por realaj nombroj
+360	Plafono (⌈⌉)
+360	Plafono [Ktrl+[]]
+360	Planck-a konstanto
+360	Planka
+360	Planka funkcio estas difinita nur por realaj nombroj
+360	Planko (⌊⌋)
+360	Planko [Alt+[]]
+360	Plej granda komuna divizoro
+360	Plej granda komuna divizoro estas difinita nur por entjeroj
+360	Plej malgranda komuna oblo estas difinita nur por entjeroj
+360	Plejmulta komuna oblo
+360,800	Plena detalo
+360	Plenekrana reĝimo
+360,720	Plenumi la argumenton de tiu opcio en la terminalo
+360,800	Pliaj agoj
+360,720	Pligrandigi tekston
+360	Pliigi nombron ĉe kursoro
+360	Populacia norma devio
+360	Populacia varianco
+360,1050	Por komenci, elektu lokon.
+360,1050	Posttagmezo
+360	Ppg
+360	Precizeca valoro
+360,980	Preferoj;Agordoj;
+360	Premo
+360,720	Premu Ctrl-kaj-kliku por malfermi:\n%s
+360,800	Pretas skani
+360,980	Pri
+360,800	Prioritato
+360,800	Privata malpura
+360,800	Privata pura
+360,800	Proceza ID
+360,800	Procezoj
+360	Programada reĝimo
+360	Programado
+360	Proksimume antaŭ %u jaro
+360	Proksimume antaŭ %u jaroj
+360	Proksimume antaŭ jaro
+360,720	Propra _fonto
+360	Propra tiparo
+360	Propra tiparo por uzi en la redaktilo.
+360	Prova norma devio
+360	Prova varianco
+360,870	Provu alian serĉon
+360,800	QR-koda skanreĝimo
+360,980	R_endimenta
+360	Radianoj
+360	Rakaj unuoj
+360	Rankajna
+360,870	Rapida komenco
+360	Rapideco
+360	Re_gulaj esprimoj
+360	Redaktado
+360	Redakti
+360,870	Redakti alarmon
+360	Redakti tekstajn dosierojn
+360	Reela parto
+360,890	Reen
+360,890	Refari
+360	Refari antaŭan komandon
+360,800	Refreŝigi liston de aparatoj
+360,980	Regi kiel vi konektas al la interreto
+360,800	Registrada reĝimo
+360,800	Registrado de {date}
+360,780	Registri
+360,780	Registri per la mikrofono kaj legi la sonregistradon
+360,980	Regu kiel vi konektas al vifiaj retoj
+360,980	Reiri al antaŭa panelo
+360	Reiri al via antaŭa sesio kiam Tekstredaktilo estas lanĉita
+360,870	Rekomencigi
+360,960	Rekrei la dosierujojn konservite en la arĥivo
+360,980	Rendimenta reĝimo aktivigita de “%s”
+360,980	Rendimenta reĝimo provizore malebligita
+360,980	Rendimenta reĝimo provizore malebligita pro alta labortemperaturo
+360,890	Renversas ordigan ordon en novaj fenestroj
+360	Reordigi antaŭ la antaŭa langeto
+360,800	Reordigi paĝojn
+360	Reordigi post la sekva langeto
+360	Resta valoro
+360	Restarigi antaŭe fermitan langeton
+360,890	Restarigi fermitan langeton
+360,720	Restarigi grandecon
+360	Restarigi zomon
+360,1024	Restartigi
+360	Restartigi…
+360	Restaŭri la _sesion
+360	Restaŭri sesion
+360,800,980	Reto
+360,980	Reto;Sendrata;Vifio;IP;LAN;Larĝkapacita;DNS;Retkaptejo;
+360,980	Reto;Vifio;IP;LAN;Prokurilo;WAN;Larĝkapacita;Modemo;Bludento;VPR;DNS;
+360,800	Retrokalkula tempigilo
+360,800	Retrokalkulo
+360	Retropaŝo
+360,870	Revado
+360,800	Rezida memoro
+360	Rezulta formato
+360,800	Ricevante
+360,800	Rimedoj
+360,870	Ripeti
+360,870	Ripetoj
+360	Rondigi
+360	Rondigi [[]]
+360	Rondigo
+360	Rondigo estas difinita nur por realaj nombroj
+360,870	Rondo %i
+360,890	Rubujenigo de %'d dosiero
+360,890	Rubujenigo de %'d dosieroj
+360,890	Rubujo
+360,890	Rubujo estas malplena
+360,800	Rulante
+360,870	S
+360,870	Sabate
+360,870	Saltanta
+360,1024	Salutfenestro
+360,800	Se VERA, sistema monitoro montras la CPU-diagramon kiel staplitan arean diagramon anstataŭ linia diagramo.
+360,800	Se VERA, sistema monitoro montras la ĉefprocesorajn, memorajn, retajn kaj diskajn diagramojn kiel glatigitajn kurbojn; alikaze kiel liniajn diagramojn.
+360,800	Se VERA, system-monitor funkcias en “Solaris-reĝimo”, tio estas, procesora uzado de tasko estas dividita per sumo de procesoroj. Alikaze, ĝi funkcias en “Irix-reĝimo”.
+360	Se ebligite, Tekstredaktilo provos malkovri dosierajn agordojn el modelinioj, editorconfig aŭ laŭlingvaj defaŭltoj.
+360	Se ebligite, aktuala linio estas emfaza.
+360	Se ebligite, supervidiga mapo de la dosiero estos montrata apud la redaktilo.
+360,890	Se vera, dosieroj en novaj fenestroj estos ordigataj renverse. Ekz., se ordigataj laŭ nomo, tiam anstataŭ ordigi la dosierojn de “a” al “z”, ili estos ordigataj de “z” al “a”; se ordigataj laŭ grando, anstataŭ kreskante ili estos ordigataj malkreskante.
+360,800	Se vi ne konservas, ŝanĝoj estos perditaj permanente.
+360,870	Sekundoj
+360,800	Sekureca kunteksto
+360	Sekva ekvacio
+360	Sekva kongruo
+360,720	Sekva langeto
+360	Sekva monato
+360,720	Sekva trovo
+360,870	Semajnfine
+360	Semajno %V
+360	Semajnoj
+360,870	Semajntage
+360,800	Sendante
+360,1050	Sentas kvazaŭ %.0f°
+360,800	Serĉi
+360,890	Serĉado…
+360,980	Serĉagordoj
+360	Serĉaj opcioj
+360,800	Serĉante skanilojn…
+360,720,800,890,980	Serĉi
+360	Serĉi & anstataŭigi
+360	Serĉi dokumentojn
+360,890	Serĉi en aktuala dosierujo
+360	Serĉi en la dokumento
+360,720	Serĉi en terminalo
+360	Serĉi kaj anstataŭigi en la dokumento
+360	Serĉi kodigojn
+360,980	Serĉi la ĉenon
+360,800	Serĉi procezojn kaj uzantojn
+360,720	Serĉi tekston
+360,870,1050	Serĉi urbon
+360,1050	Serĉi urbon aŭ landon
+360	Serĉi/Anstataŭigi
+360,980	Serĉo
+360	Signo
+360	Signoj, sen spacoj
+360	Signumo
+360,870	Silenta
+360,980	Silentigi
+360,870	Simpla kaj eleganta horloĝa aplikaĵo. Ĝi enhavas mondajn horloĝojn, alarmojn, kronometron kaj ĝisnombrilon.
+360,720	Simpla kaj uzantoamika terminalemulilo por la GNOME-labortablo.
+360	Simpla teksto
+360,870	Singardaj Paŝoj
+360	Sinuso
+360,800	Sistemmonitoro
+360,800	Sistemmonitoro estas procezvidigilo kaj monitoro, kun alloga kaj facile uzebla fasado.
+360,980	Sistemo
+360	Sjc
+360,800	Skanado
+360,800	Skanaj opcioj
+360,800	Skanendaj _flankojn
+360,800	Skani ade el la plato-skanilo
+360,800	Skani plurajn paĝojn
+360,800	Skani unuopan paĝon
+360,800	Skani ĉiujn paĝojn el la dokument-enmetilo
+360,800	Skanita dokumento
+360,870	Skintilanta
+360,800	Skribante
+360,800	Skribebla memoro
+360	Sln
+360,800	Solaris-a reĝimo por ĉefprocesora elcento
+360	Solvi donitan egalaĵon
+360	Sona eligo
+360	Sona enigo
+360,870	Sonaro
+360,980	Sono
+360,780	Sono;Aplikaĵo;Registri;
+360,780	Sonregistrilo
+360,780	Sonregistrilo aŭtomate traktas la konservo-procezon por ke vi ne maltrankviliĝu pri akcidenta forĵeto de la antaŭa registraĵo.
+360,870	Sorĉanta
+360	Spaco
+360	Spacoj per _indentigo
+360	Spacoj per _tabo
+360,800	Speco
+360,800	Speco de dokumento kiu estas skanata
+360	Standarda atmosfero,Standarda atmosfero,standarda atmosfero,Atm,atm
+360,800	Startigita
+360	Statistiko
+360	Statistikoj
+360,800	Stato
+360	Stefan-Boltzmann-a konstanto
+360,890	Steligita
+360,890	Steligitaj dosieroj
+360,980	Stilo
+360	Stilo de indentigo
+360,800	Stuci elektitan paĝon
+360,780	Subtenataj sonaj formoj:
+360	Subtrahi [-]
+360,800	Suma
+360,800	Sume legita
+360,800	Sume ricevita
+360,800	Sume sendita
+360,800	Sume skribita
+360	Sumo
+360	Sumo de kvadratoj
+360	Sumo de la jaraj cifroj malplivaloriĝo
+360	Sumo-de-la-Jaroj-ciferoj malplivaloriĝo
+360,870	Sunleviĝo
+360,870	Sunsubiro
+360	Superrigardo
+360	Superskriba reĝimo [Ktrl]
+360	Supra breto
+360,720	TITOLO
+360	Tabo
+360,1050	Taga prognozo
+360	Tagoj
+360	Tajpu por serĉi
+360	Tangento
+360	Tangento ne estas difinita por anguloj kiuj estas obloj de π (180°) ekde π∕2 (90°)
+360	Taŭ
+360	Tebibajtoj
+360	Tebibitoj
+360	Teksta envolvado
+360	Tekstredaktilo
+360	Temperaturo
+360,870	Tempo estas pasinta!
+360,980	Tempo-_formo
+360,800	Tempokvanto de datenpunktoj en la rimedgrafeoj
+360	Ter-akcelado
+360	Terabajtoj
+360	Terabitoj
+360	Terahertz
+360,720	Terminala kloŝo
+360,720	Terminalemulilo
+360,720	Terminalo
+360	Termodinamiko
+360,960	Testante “%s”
+360,980	Testi laŭtparolilojn
+360,960	Testrezulto
+360,870	Tinglanta
+360,890	Tio malfermos %d apartajn fenestrojn.
+360,890	Tio malfermos %d apartan fenestron.
+360,890	Tio malfermos %d en aparta langeto.
+360,890	Tio malfermos %d en apartaj langetoj.
+360,960	Tipo
+360	Tipo de _dokumento
+360	Tiu ago ne povas esti malfarita
+360,890	Tiu loko ne ŝajnas esti dosierujo.
+360,800	Totala diskolego
+360,800	Totala diskoskribo
+360,800	Trajtoj
+360	Tranĉi elektitan tekston al tondujo
+360,870	Traversa Sonorilo
+360,800	Tre alta
+360,800	Tre malalta
+360,870	Tri minutoj
+360,870	Tridek minutoj
+360	Trigonometrio
+360	Troa eraro
+360	Troaj uncoj
+360	Troo. Provu pli grandan vortlongon
+360	Trovi dokumenton laŭ nomo
+360	Troy ounce,Troy ounces,ozt
+360	Tunoj
+360,800	Turni dekstren (dekstrume)
+360,800	Turni maldekstren (maldekstrume)
+360,800	Turni neparajn paĝojn renverse
+360,800	Turni paĝon dekstren (dekstrume)
+360,800	Turni paĝon maldekstren (maldekstrume)
+360,980	Tute ŝargita
+360	U
+360,800	US Le_gal
+360,800	US _Letter
+360	Uncoj
+360	Unikoda kodpunkto
+360	Unikso/Linukso (LF)
+360,870	Unu horo
+360,720	Unu komando ankoraŭ rulas, fermante tiun fenestron vi mortigos ĝin kaj eble kreas neatenditajn rezultojn
+360,720	Unu komando ankoraŭ rulas, fermante tiun langeton vi mortigos ĝin kaj eble kreas neatenditajn rezultojn
+360,870	Unu minuto
+360,780	Unukanala
+360,890	Ups! Io fiaskis.
+360	Usonaj galjonoj
+360	Usonaj kvartoj
+360	Usonaj pajntoj
+360,800	Uzado
+360,800	Uzanto
+360,980	Uzantoj
+360,1024	Uzantonomo
+360,800	Uzata
+360,720	Uzi _sisteman defaŭlton
+360,960	Uzi la sciiga sistemo por sciigi pri operacia kompleteco
+360	Uzi la sistemfonton
+360,960	Uzi “all-files” por vidi ĉiujn dosierojn en la arĥivo kiel unuobla listo. Uzi “as-folder” por navigi en la arĥivo kiel dosierujoj.
+360,780	Uzu la butonon <b>Registri</b> por sonregistri
+360,870	V
+360	Vakigi ekranon
+360	Vakigi ekranon [Eskapa klavo]
+360	Vakigi historion
+360	Vakigi kampon
+360	Variabloj kaj konstantoj
+360	Variablonomo
+360	Variablonomo ne povas komenci per cifero
+360	Variablonomo povas enhavi nur ciferojn, literojn kaj substrekojn
+360,870	Vendrede
+360,1050	Vespero
+360,1050	Vetero
+360,1050	Vetero;Prognozo;
+360,720	Vi algluas komandon, kiu funkcias kiel administranto
+360,870	Vi jam havas alarmon por ĉi tiu tempo
+360,890	Vi ne havas la bezonatan permeson por alinomi “%s”.
+360,960	Vi ne havas la ĝustajn rajtojn.
+360,890	Vi ne havas permeson por atingi la petitan lokon.
+360,960	Vi ne havas rajton krei arĥivon en tiu dosierujo
+360,890	Vi ne povas kopii dosierojn en ĝin mem.
+360,890	Vi ne povas movi dosierojn en ĝin mem.
+360,980	Via konto
+360,890	Vidaj agordoj
+360,800	Videa registrado
+360	Vidi kaj redakti tekstajn dosierojn
+360,800	Vidigi kaj administri sistemrizurcojn
+360,890	Vido
+360,800	Vidoj
+360,980	Vidu vian baterian staton kaj elektu elektroŝparajn funkciojn
+360,980	Vifio
+360	Vindozo (CR+LF)
+360,800	Virtuala memoro
+360,800	Virtualmemora deŝovo
+360,800	Virtualmemora fino
+360,800	Virtualmemora grando
+360,800	Virtualmemora starto
+360,870	Vitrsonorilo
+360	Vivo
+360	Volumeno
+360	Vortoj
+360	Vostaj _nuloj
+360	Zebibajtoj
+360	Zebibitoj
+360	Zetabajtoj
+360	Zetabitoj
+360,800	Zombio
+360	Zomi
+360	[DOSIEROJ…]
+360,890	[URI…]
+360,960	[nur legi]
+360,980	_24-hora
+360,890	_A-Z
+360,980	_Agordo
+360,720,800,890	_Agordoj
+360,800	_Aktivaj procezoj
+360,800	_Aktualigi
+360,870	_Aldoni
+360,980	_Aldoni bildon…
+360,870	_Aldoni mondhorloĝon
+360,720,890	_Alglui
+360,890,960	_Alinomi
+360,800,960	_Anstataŭigi
+360,800	_Atributoj
+360	_Aŭtomata
+360	_Aŭtomate envolvi liniojn (Alt+W)
+360,980	_Bas-laŭtparolilo
+360	_Baza
+360,800	_Bilda distingo
+360,800	_Bildo
+360,980	_Dato &amp; horo
+360,890	_Dato de unua modifo
+360,890	_Daŭre forigi
+360,800	_Dividi ĉefprocesoran uzon laŭ ĉefprocesora kalkulo
+360,960	_Dosieroj:
+360,800	_Dosiersistemoj
+360,890	_Dosieruja nomo
+360,980	_Ekvilibro
+360,720	_Elekti ĉion
+360,960	_Elektitaj dosieroj
+360,980	_Eliga aparato
+360,960	_Elpaki
+360	_Emfazi aktualan linion
+360,980	_Eniga aparato
+360,720,800,890,960	_Fermi
+360,800	_Fermi sen konservi
+360,800	_Fermila sono
+360	_Fiksite
+360,800	_Fini
+360,800	_Fini procezon
+360,890,960	_Forigi
+360,870	_Forigi alarmon
+360	_Forigi la historion
+360	_Forigi ĉion
+360,800	_Forte haltigi
+360	_Forĵeti Ŝanĝojn kaj reŝargi
+360	_Forĵeti ŝanĝojn
+360,800	_Grafikaj punktoj
+360,890	_Grando
+360,800	_Gvidlinioj pri komponado
+360,800	_Halti
+360,800,870,890,960,980	_Helpo
+360	_Ignori
+360	_Ignori ĉiujn
+360,800	_Ignori ŝanĝojn
+360,980	_Implicita
+360	_Inĝeniera
+360,720,800,870,890,980	_Klavkombinoj
+360	_Kodigo
+360,870	_Komenci
+360	_Konservi
+360,720,890	_Kopii
+360,890	_Krei
+360,870	_Kronometro
+360	_Linfino
+360,890,980	_Malfari
+360,890	_Malfari alinomadon
+360,890	_Malfari duobligon
+360,890	_Malfari duobligon de %d elemento
+360,890	_Malfari duobligon de %d elementoj
+360,890	_Malfari kopion
+360,890	_Malfari kopion de %d ero
+360,890	_Malfari kopion de %d eroj
+360,890	_Malfari kreon de dosierujo
+360,890	_Malfari la movojn de %d eroj
+360,890	_Malfari la movon de %d ero
+360,890	_Malfari movon
+360,890	_Malfari rubejenigadon
+360,890,960	_Malfermi
+360,960	_Malfermi la arĥivon
+360,720	_Malfermi ligilon
+360,890	_Malfermi ĉiujn
+360,800	_Malfermitaj dosieroj
+360,980	_Malhela
+360	_Malkovri dokumentajn agordojn
+360,890	_Malplenigi rubujon
+360	_Marĝena pozicio
+360,800	_Memormapoj
+360,800	_Miaj procezoj
+360,870	_Mondo
+360,800	_Montri retan rapidon bite
+360,800	_Montri ĉefprocesoran diagramon kiel staplitan arean diagramon
+360,800	_Neniu
+360,980	_Nomo
+360,960	_Nova arĥivo
+360,960	_Nova dosiernomo:
+360,960	_Nova dosieruja nomo:
+360	_Nova fenestro
+360	_Nova malplena dosiero
+360,720,800,870,890	_Nuligi
+360,800	_Paĝgrando
+360,870	_Paŭzo
+360,720	_Plenekrano
+360,870	_Plenumita
+360,800	_Pluraj paĝoj el plato-skanilo
+360	_Presi
+360,960	_Preterpasi
+360,980	_Pri
+360,980	_Pri Agordoj
+360,960	_Pri Arĥivilo
+360,800	_Pri Dokumentoskanilo
+360,890	_Pri Dosieroj
+360,870	_Pri Horloĝoj
+360	_Pri Kalkulilo
+360,800	_Pri Kamerao
+360,720	_Pri Konsolo
+360,800	_Pri Sistemmonitoro
+360	_Pri Tekstredaktilo
+360,1050	_Pri Vetero
+360,800	_Procezoj
+360,800	_Prokrasto en sekundoj
+360	_Propra tiparo
+360,800	_Propre
+360,890	_Refari
+360,890	_Refari alinomadon
+360,890	_Refari duobligon
+360,890	_Refari duobligon de %d elemento
+360,890	_Refari duobligon de %d elementoj
+360,890	_Refari kopion
+360,890	_Refari kopion de %d ero
+360,890	_Refari kopion de %d eroj
+360,890	_Refari kreon de dosierujo
+360,890	_Refari la movojn de %d eroj
+360,890	_Refari la movon de %d ero
+360,890	_Refari movon
+360,890	_Refari rubejenigadon
+360,800	_Registri sonon
+360,800	_Reordigi paĝojn
+360	_Reprovi
+360,890	_Restaŭri el rubujo
+360,800,960	_Rezigni
+360,800	_Rimedoj
+360,870	_Rondo
+360,720	_Rulvicaj linioj
+360	_Scienca
+360,720	_Senlima rulvico
+360	_Serĉi/Anstataŭigi
+360	_Signo
+360,800	_Skani
+360,800	_Teksta distingo
+360,800	_Teksto
+360,960	_Teni dosierujan strukturon
+360,980	_Testi
+360,960	_Testi integrecon
+360,890	_Tipo
+360,800	_Turni la stuc-kadron
+360,800	_Unuopa paĝo
+360	_Usklecodistinga
+360,980	_Uzantoj
+360,870	_Vakigi
+360	_Vakigi la historion
+360,720	_Videblaj efektoj
+360,890	_Z-A
+360	akreo,akreoj
+360	al
+360,980	aparato;sistemo;informoj;aparatnomo;gastignomo;memoro;procezoro;versio;implicita;aplikaĵo;ŝatata;preferita;kd;dvd;usb;sono;video;disko;demetebla;datumportilo;aŭtomata;lanĉo;vinver;
+360,980	aparato;sistemo;informoj;detaloj;aparatnomo;gastignomo;memoro;procezoro;versio;programaro;operaciumo;os;modelo;lingvo;regiono;lando;formoj;numeroj;unuoj;horloĝo;horzono;dato;loko;fora;labortablo;rdp;vnc;ssh;
+360	bajto,bajtoj,B
+360,800	bildo;fotoj;kamerao;retkamerao;momentfoto;
+360	bitkvaro,bitkvaroj
+360	bito,bitoj,b
+360	btu,BTU
+360	centimetro,centimetroj,cm,cm
+360	cm²
+360	colo,coloj,co
+360	degC,°C,˚C,C,c,Celsio,celsio
+360	degF,°F,˚F,F,f,Farenhejto,farenhejto
+360	degR,°R,˚R,°Ra,˚Ra,r,R,Rankajna,rankajna
+360,800	dosiero
+360	du pajntoj, du pajntoj, qt
+360,800	dukto
+360	eksabajto,eksabajtoj,EB
+360	eksabito,exabitoj,Eb
+360	eksbibajto,eksbibatoj,EiB
+360	eksbibito,eksbibitoj,Eib
+360	elektronvolto,elektronvoltoj,ev
+360,870	en
+360	ergs,erg
+360,980	fono;ekranfono;ekrano;labortablo;stilo;hela;malhela;aspekto;
+360	forigi la aktualan linion
+360	fps, piedoj dum sekundo, piedoj
+360	ft²
+360	funto, funtoj, lb, lbs
+360	futo,futoj,ft
+360	galjono,galjonoj,gal
+360	gibibajto,gibibajtoj,GiB
+360	gibibito,gibibitoj,Gib
+360	gigabajto,gigabajtoj,GB
+360	gigabito,gigabitoj,Gb
+360	gigahertz,GHz
+360	grado,gradoj,deg
+360	graduso,gradusoj,gono
+360	gramo,gramoj,gram,grams,g
+360,960	gzip-arĥivoj (.tar.gz, .tgz)
+360	hektaro,hektaroj,ha
+360	hertz,Hz
+360	horo, horoj
+360,870	horo;tempmezurilo;ĝisnombrilo;alarmo;monda horloĝo;kronometro;klikhorloĝo;horzono;
+360	imp_gallon,imp_gallons,imp_gal
+360	imp_pint,imp_pints,imp_pt
+360	jarcento, jarcentoj
+360	jardeko, jardekoj
+360	jardo,jardoj,yd
+360	jaro,jaroj
+360	jobibajto,jobibajtoj,YiB
+360	jobibito,jobibitoj,Yib
+360	jotabajto,jotabajtoj,YB
+360	jotabito,jotabitoj,Yb
+360	k,K,Kelvino,kelvino
+360	kablo,kabloj,kb
+360	kalkulado;aritmetiko;scienca;financa;
+360	kalorioj,kalorio,kal
+360	kibibajto,kibibajtoj,KiB
+360	kibibito,kibibitoj,Kib
+360	kilobajto,kilobajtoj,kB,KB
+360	kilobito,kilobitoj,kb,Kb
+360	kilogramo,kilogramoj,kilogram,kilograms,kg,kgj
+360	kilohertz,kHz
+360	kilokalorioj,kilokalorio,kcal
+360	kilometro,kilometroj,km,kmj
+360	kilometroj dum horo,kmph,kmh,kph
+360	klafto,klaftoj,kft
+360	km²
+360,720	komando;prompto;cmd;komentlinio;lanĉi;ŝelo;terminalo;
+360	kt,kn,nd,nodo,nodoj
+360,980	kunhavigi;kunhavigado;bludento;obex;
+360	kwh,kWh,kilowatt-hour,kilowatthour
+360	litro,litroj,liter,liters,l
+360,800	loka konektilo
+360	lumjaro,lumjaroj,lj
+360	mebibajto,mebibajtoj,MiB
+360	mebibito,mebibitoj,Mib
+360	megabajto,megabajtoj,MB
+360	megabito,megabitoj,Mb
+360	megahertz,MHz
+360	mejlo,mejloj,mi
+360	metro,metroj,m
+360	metroj dum sekundo, mps
+360	mikrogramo,mikrogramoj,microgram,micrograms,µg,ug
+360	mikrometro,mikrometroj,µm
+360	mikrosekundo,microsekundoj,us,µs
+360	milesph,mejloj dum horo,mi/h,miph,mph
+360	miligramo,miligramoj,milligram,milligrams,mg
+360	mililitro,mililitroj,millimeter,millimeter,mL,cm³
+360	milimetro,milimetroj,mm
+360	milisekundo,milisekundoj,ms
+360	minuto,minutoj
+360	mi²
+360	mm²
+360	mm³,µl,ul
+360	monato, monatoj
+360	m²
+360	m³
+360	nanometro,nanometroj,nm
+360	nanosekundo,nanosekundoj,ns
+360,800	nedisponeble
+360,800	nekonata tipo
+360	nmi
+360	pajnto,pajntoj,pt
+360	parseko,parsekoj,pc
+360	pebibajto,pebibajtoj,PiB
+360	pebibito,pebibitoj,Pib
+360	petabajto,petabajtoj,PB
+360	petabito,petabitoj,Pb
+360	pied-funto, pied-funtoj, ft-lb,ft-lbs
+360	punkto,pt,punktoj,ptj
+360	radiano,radianoj,rad
+360,980	saluto;nomo;fingrospuro;avataro;emblemo;vizaĝo;pasvorto;gepatra;limigoj;uzado;ido;infano;
+360	sekundo,sekundoj,s
+360	semajno, semajnoj
+360	skribi;notbloko;
+360	tago,tagoj
+360	taso, tasoj, cp
+360	tebibajto,tebibajtoj,TiB
+360	tebibito,tebibitoj,Tib
+360	terabajto,terabajtoj,TB
+360	terabito,terabitoj,Tb
+360	terahertz,THz
+360	tuno,tunoj
+360	ua
+360	unco,uncoj,oz
+360	x
+360,960	xz-arĥivoj (.tar.xz)
+360	zebibajto,zebibajtoj,ZiB
+360	zebibito,zebibitoj,Zib
+360	zetabajto,zetabajtoj,ZB
+360	zetabito,zetabitoj,Zb
+360,960	zip-arĥivoj (.zip)
+360,960	zip;tar;eltiri;malkompaktigi;malpaki;elpaki;
+360,720,780,800,870,890,960,980,1050	Ĉefa menuo
+360	Ĉefa sumo
+360,800	Ĉefprocesora daŭro
+360,800	Ĉefprocesoraj koloroj
+360,800	Ĉefprocesoro
+360,800	Ĉefprocesoro%d
+360,720,780,800,870,890,960,980,1050	Ĉesi
+360,800	Ĉesi registron
+360	Ĉesigi la apon
+360,890	Ĉi tio malfermos %d apartajn langetojn kaj fenestrojn.
+360,890	Ĉi tio malfermos %d apartan langeton kaj fenestron.
+360,1050	Ĉiu_hora
+360,1050	Ĉiu_taga
+360,800	Ĉiuj _procezoj
+360,960	Ĉiuj arĥivoj
+360,960	Ĉiuj d_osieroj
+360,960	Ĉiuj dosieroj
+360,890	Ĉiuj elementoj de la rubujo estos definitive forigitaj
+360,800	Ĉiuj paĝoj el _dokumentenmetilo
+360	Ĉiuj signoj
+360,870	Ĉiutage
+360,800	Ĉu _fini %s?
+360,800	Ĉu _haltigi %s?
+360,960	Ĉu anstataŭigi dosieron “%s”?
+360,890	Ĉu definitive forigi %'d elektitajn erojn?
+360,890	Ĉu definitive forigi %'d elektitan eron?
+360,890	Ĉu definitive forigi “%s”?
+360,720	Ĉu fermi la fenestron?
+360,720	Ĉu fermi la langeton?
+360,800	Ĉu fini la %d elektitajn procezojn?
+360,800	Ĉu fini la elektitan procezon?
+360	Ĉu forigi dosierhistorion?
+360	Ĉu forigi ŝanĝojn en “%s”?
+360,800	Ĉu forte haltigi la %d elektitajn procezojn?
+360,800	Ĉu forte haltigi la elektitan procezon?
+360,800	Ĉu konservi bildojn kiel png aŭ jpeg
+360,800	Ĉu konservi la dokumenton antaŭ ol fermi?
+360	Ĉu konservi ŝanĝojn en “%s”?
+360	Ĉu konservi ŝanĝojn?
+360	Ĉu la defaŭlta sistema monospaca tiparo estu uzata.
+360,870,1050	Ĉu la fenestro estas maksimumigita.
+360,890	Ĉu la naviga fenestro estu implcite maksimumigita.
+360,890	Ĉu la naviga fenestro estu maksimumigita
+360	Ĉu la redaktilo enigu plurajn spacajn signojn anstataŭ taboj?
+360	Ĉu lininumeroj estu montrataj apud ĉiu linio.
+360,800	Ĉu ludi fermilan sonon dum preni bildojn
+360,890	Ĉu malplenigi rubujon?
+360	Ĉu marĝenlinio estu montrata dekstre de la redaktilo.
+360,800	Ĉu montri informon pri ĉiuj dosiersistemoj
+360,800	Ĉu montri informon pri ĉiuj dosiersistemoj (ekzemple, “autofs” kaj “procfs”). Utila dum listado de la aktuale surmetitaj dosiersistemoj.
+360,800	Ĉu montri komponajn gvidliniojn dum uzi la kameraon
+360,960	Ĉu montri la flankan breton.
+360,1024	Ĉu ne en listo?
+360,960	Ĉu ordigi kreske aŭ malkreske. Eblaj valoroj: 'ascending' (kreske), 'descending' (malkreske).
+360,800	Ĉu preni bildojn aŭ videojn
+360,800	Ĉu registri sonon dum registri videon
+360	Ĉu teksto estu envolvata.
+360,890	Ĉu vi certe deziras malfermi ĉiujn dosierojn?
+360,800	Ĝ_isdatig-intervalo en sekundoj
+360,870	Ĝ_isnombrilo
+360,720,780,800,870,890,960,980,1050	Ĝenerala
+360,1050	Ĝisdatiĝis antaŭ %d horo.
+360,1050	Ĝisdatiĝis antaŭ %d horoj.
+360,1050	Ĝisdatiĝis antaŭ %d minuto.
+360,1050	Ĝisdatiĝis antaŭ %d minutoj.
+360,1050	Ĝisdatiĝis antaŭ %d monato.
+360,1050	Ĝisdatiĝis antaŭ %d monatoj.
+360,1050	Ĝisdatiĝis antaŭ %d semajno.
+360,1050	Ĝisdatiĝis antaŭ %d semajnoj.
+360,1050	Ĝisdatiĝis antaŭ %d tago.
+360,1050	Ĝisdatiĝis antaŭ %d tagoj.
+360,870	Ĝisnombrado finita
+360,870	Ĝisnombrilo
+360,870	Ĵ
+360,870	Ĵaŭde
+360	Ĵuloj
+360,1050	Ĵus ĝisdatiĝis.
+360,800	Ŝalti al dosiersistemoj
+360,720	Ŝalti al langeto 10
+360,720	Ŝalti al langeto 1–9
+360,800	Ŝalti al procezoj
+360,800	Ŝalti al rimedoj
+360,980	Ŝalti kaj malŝalti Bludenton kaj konekti viajn aparatojn
+360	Ŝanĝi _kodigon
+360	Ŝanĝi al deksesuma
+360	Ŝanĝi al dekuma
+360	Ŝanĝi al duuma
+360	Ŝanĝi al okuma
+360	Ŝanĝi bazon
+360	Ŝanĝi dokumenttipon
+360,800	Ŝanĝi kameraon
+360,980	Ŝanĝi klavarajn klavkombinojn kaj agordi viajn tajpajn preferojn, klavarajn aranĝojn kaj enigajn fontojn
+360	Ŝanĝi kodigon
+360	Ŝanĝi konvertajn unuojn
+360	Ŝanĝi signon
+360,980	Ŝanĝi sonan laŭtecon, enigojn, eligojn, kaj avertajn sonojn
+360,980	Ŝanĝi vian fonbildon aŭ la uzantinterfacajn kolorojn
+360	Ŝanĝi vortlongon
+360,960	Ŝanĝita
+360,980	Ŝargante
+360,960	Ŝargante “%s”
+360,890	Ŝarĝado…
+360	Ŝovo eblas nur por entjeroj
+360	Ŝtonoj
+360	ŝtono,st,ŝtonoj
+360,960	“%s” kreita sukcese
+360,890	“%s” lokoj ne subtenas.
+360,890	“%s” malsteligita
+360,890	“%s” movita al rubujo

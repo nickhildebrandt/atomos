@@ -24,7 +24,8 @@
 
 use std::time::Duration;
 
-use atomos_peer::unit::{APP_SLICE, app_named};
+use atomos_app_id::app_named;
+use atomos_peer::unit::APP_SLICE;
 
 use crate::command::Settings;
 use crate::energy::{self, Reading};
@@ -52,7 +53,7 @@ pub const PERSONS: &str = "/sys/fs/cgroup/user.slice";
 
 /// The apps that run on `machine`, by their units' names, sorted: each
 /// unit of a person's app slice that names an app
-/// ([`atomos_peer::unit::app_named`]) and whose control group holds a
+/// ([`atomos_app_id::app_named`]) and whose control group holds a
 /// process (`populated 1` in its `cgroup.events`).
 fn apps_running(machine: &Machine) -> Vec<String> {
     let mut apps = Vec::new();

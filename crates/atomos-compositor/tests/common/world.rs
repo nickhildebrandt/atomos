@@ -33,6 +33,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::socket::Accepted;
+use atomos_wayland_protocols::atomos_keys::client::{atomos_keyboard_v1, atomos_keys_v1};
 use atomos_wayland_protocols::input_method::client::{
     zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2,
 };
@@ -201,6 +202,9 @@ pub(crate) struct Told {
     /// The pings told, in order: the `xdg_wm_base` asking and the serial,
     /// for a silent client to answer late.
     pub(crate) pings: Vec<(xdg_wm_base::XdgWmBase, u32)>,
+    /// Each motion's end told (`atomos_motion_v1.done`), in order: the
+    /// motion object's protocol id and the time, in microseconds.
+    pub(crate) motions_ended: Vec<(u32, u64)>,
 }
 
 /// What a presentation feedback was told.
@@ -254,6 +258,11 @@ pub(crate) struct World<S: Screen = Headless> {
     /// How many steps in a row found the session's time already reached
     /// ([`World::step`]).
     unmoved: u32,
+    /// The empty directory the session places its clients' processes and
+    /// ends their apps' units under unless a test names its own: Force
+    /// Quit reaches nothing of the machine the test runs on (CONTRIBUTING
+    /// §7), whatever unit the test runs in.
+    _unplaced: tempfile::TempDir,
 }
 
 /// A window of the client: its surface, roles and buffer.
@@ -395,11 +404,18 @@ impl<S: Screen> World<S> {
     /// `session` and its client on `connection`, introduced -- on
     /// `stepped` already, where the test moves the screen's clock.
     fn of_client(
-        session: Session<S>,
+        mut session: Session<S>,
         connection: Connection,
         queue: EventQueue<Told>,
         stepped: Option<Stepped>,
     ) -> Self {
+        let unplaced = tempfile::tempdir().expect("an empty directory");
+        session
+            .desktop_mut()
+            .place_units_under(atomos_compositor::desktop::Placing {
+                processes: unplaced.path().to_owned(),
+                groups: unplaced.path().to_owned(),
+            });
         let mut world = Self {
             session,
             connection,
@@ -407,6 +423,7 @@ impl<S: Screen> World<S> {
             told: Told::default(),
             stepped,
             unmoved: 0,
+            _unplaced: unplaced,
         };
         world.introduce();
         world
@@ -606,9 +623,18 @@ impl<S: Screen> World<S> {
     /// bus's --, the stepped clock runs on from deadline to deadline as fast
     /// as the session meets them: a test may judge what the session did
     /// with an answer, never how much of its time passed before it came.
+    /// The one deadline it is not moved on to by itself is the input
+    /// method's watchdog (`Session::input_method_deadline`): it measures
+    /// how long the input method's answer takes, which a thread of the test
+    /// sends in no time of the session's, so the clock stands while it is
+    /// next, and a test that means the input method to stall moves the
+    /// clock there itself ([`World::reach`]).
     pub(crate) fn rest(&mut self) {
         let deadline = self.session.deadline();
-        if let (Some(clock), Some(deadline)) = (&self.stepped, deadline) {
+        let watched = deadline.is_some() && deadline == self.session.input_method_deadline();
+        if let (Some(clock), Some(deadline)) = (&self.stepped, deadline)
+            && !watched
+        {
             clock.reach(deadline);
             return;
         }
@@ -687,6 +713,17 @@ impl<S: Screen> World<S> {
             "the keymap and the repeat",
         );
         (seat, keyboard, pointer)
+    }
+
+    /// The keys of `keyboard` resolved by `atomos_keys_v1`, from here on.
+    pub(crate) fn resolving(
+        &mut self,
+        keyboard: &wl_keyboard::WlKeyboard,
+    ) -> atomos_keyboard_v1::AtomosKeyboardV1 {
+        let keys: atomos_keys_v1::AtomosKeysV1 = self.bind("atomos_keys_v1", 1);
+        let resolving = keys.get_keyboard(keyboard, &self.handle(), ());
+        self.pump();
+        resolving
     }
 
     /// A window of `width` x `height`, every pixel `pixel`, shown: mapped
@@ -1427,6 +1464,51 @@ pub(crate) fn near(one: [u8; 4], other: [u8; 4]) -> bool {
 }
 
 delegate_noop!(Told: zwp_text_input_manager_v3::ZwpTextInputManagerV3);
+delegate_noop!(Told: atomos_keys_v1::AtomosKeysV1);
+
+/// What a client that reads keys by `atomos_keys_v1` hears: a key as
+/// `resolved <code> <keysym> <latin keysym> <modifiers> <consumed>
+/// <handling> <text>`, the numbers in hexadecimal and the text quoted, and
+/// the composition pending as `composing <text>`.
+impl Dispatch<atomos_keyboard_v1::AtomosKeyboardV1, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _keyboard: &atomos_keyboard_v1::AtomosKeyboardV1,
+        event: atomos_keyboard_v1::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            atomos_keyboard_v1::Event::Key {
+                key,
+                keysym,
+                latin_keysym,
+                modifiers,
+                consumed,
+                handling,
+                text,
+            } => {
+                let bits = |modifiers: WEnum<atomos_keyboard_v1::Modifier>| match modifiers {
+                    WEnum::Value(modifiers) => modifiers.bits(),
+                    WEnum::Unknown(bits) => bits,
+                };
+                let handling = match handling {
+                    WEnum::Value(atomos_keyboard_v1::Handling::Client) => "client",
+                    WEnum::Value(atomos_keyboard_v1::Handling::Composer) => "composer",
+                    _ => "unknown",
+                };
+                format!(
+                    "resolved {key} {keysym:#x} {latin_keysym:#x} {:#x} {:#x} {handling} {text:?}",
+                    bits(modifiers),
+                    bits(consumed)
+                )
+            }
+            atomos_keyboard_v1::Event::Composing { text } => format!("composing {text:?}"),
+        };
+        told.heard.push(line);
+    }
+}
 delegate_noop!(Told: zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
 delegate_noop!(Told: zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1);
 delegate_noop!(Told: zwp_input_method_manager_v2::ZwpInputMethodManagerV2);
@@ -1499,6 +1581,13 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for Told {
                 after_length,
             } => format!("delete {before_length} {after_length}"),
             zwp_text_input_v3::Event::Done { serial } => format!("text done {serial}"),
+            zwp_text_input_v3::Event::Action { action, serial } => {
+                format!("action {} {serial}", u32::from(action))
+            }
+            zwp_text_input_v3::Event::Language { language } => format!("language {language}"),
+            zwp_text_input_v3::Event::PreeditHint { start, end, hint } => {
+                format!("preedit hint {start} {end} {}", u32::from(hint))
+            }
         };
         told.heard.push(line);
     }

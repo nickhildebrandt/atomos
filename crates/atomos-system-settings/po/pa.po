@@ -125,6 +125,15 @@ msgstr "ਹਾਰਡਵੇਅਰ ਵੇਰਵੇ ਅਤੇ ਸਾਫਟਵੇਅ
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
 
+msgid "Appearance"
+msgstr "ਦਿੱਖ"
+
+msgid "Change your background image or the UI colors"
+msgstr "ਆਪਣੇ ਬੈਕਗਰਾਊਂਡ ਚਿੱਤਰ ਜਾਂ UI ਨੂੰ ਬਦਲੋ"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "ਬੈਕਗਰਾਊਂਡ;ਵਾਲਪੇਪਰ;ਸਕਰੀਨ;ਡੈਸਕਟਾਪ;ਕੰਧ-ਚਿੱਤਰ;ਹਲਕਾ;ਗੂੜ੍ਹਾ;ਫਿੱਕਾ;ਪਿਛੋਕੜ;ਕੰਧ-ਚਿੱਤਰ;ਦਿੱਖ;"
+
 msgid "Battery Level"
 msgstr "ਬੈਟਰੀ ਦਾ ਪੱਧਰ"
 
@@ -437,6 +446,39 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "ਸਟਾਈਲ"
+
+msgid "_Default"
+msgstr "ਮੂਲ(_D)"
+
+msgid "Da_rk"
+msgstr "ਗੂੜ੍ਹਾ(_r)"
+
+msgid "Background"
+msgstr "ਬੈਕਗਰਾਊਂਡ"
+
+msgid "_Add Picture…"
+msgstr "…ਤਸਵੀਰ ਜੋੜੋ(_A)"
+
+msgid "Select Picture"
+msgstr "ਤਸਵੀਰ ਚੁਣੋ"
+
+msgid "Remove Background"
+msgstr "ਬੈਕਗਰਾਊਂਡ ਨੂੰ ਹਟਾਓ"
+
+msgid "Background removed"
+msgstr "ਬੈਕਗਰਾਊਂਡ ਨੂੰ ਹਟਾਇਆ"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d ਬੈਕਗਰਾਊਂਡ ਨੂੰ ਹਟਾਇਆ ਗਿਆ"
+msgstr[1] "%d ਬੈਕਗਰਾਊਂਡਾਂ ਨੂੰ ਹਟਾਇਆ ਗਿਆ"
+
+msgid "_Undo"
+msgstr "ਵਾਪਸ(_U)"
 
 msgid "This setting is not available yet."
 msgstr ""
