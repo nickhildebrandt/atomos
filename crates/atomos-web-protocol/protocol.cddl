@@ -1,0 +1,821 @@
+; SPDX-License-Identifier: Apache-2.0
+;
+; The browser's seam protocol (roadmap M22.701):
+; what the surface (`atomos-web`, Rust) and the engine host
+; (`atomos-web-engine`, C++ beside Chromium's tree) say to each other over
+; one `SOCK_SEQPACKET` pair, written once in CDDL (RFC 8610) and generated
+; for both sides by `cargo xtask generate web-protocol`.
+;
+; One message is one record of the socket, a CBOR array (RFC 8949) in the
+; deterministic form, whose first member is its kind. Every length is
+; bounded here, and no message can take more than 65,536 bytes encoded:
+; the generator computes each message's most from these bounds and
+; refuses a schema that would break it. What is larger -- a page state, a
+; favicon, a printed document, a list of the ad blocker's rules -- travels
+; as a sealed memory file beside the message (`SCM_RIGHTS`), named by a
+; `sealed-file`; the engine's Wayland connection travels so too, named by
+; a `socket`. The descriptors a message names are numbered from 0 in the
+; order they come, whatever their kind, and the receiver holds each to
+; its kind: a sealed file to every seal, a socket to being one.
+;
+; The first message each side sends is its hello, carrying the FNV-1a of
+; 128 bits of this schema; a side that reads another digest, or another
+; first message, ends the connection before it says anything else. A
+; request carries an id its sender chose, and its answer names it. A
+; request the engine makes of the surface carries a deadline, after which
+; the engine host takes the refusing answer. The surface reads every
+; message of the engine as untrusted input: each is decoded by the one
+; generated reader, and an origin the engine names is the one it stamped
+; from the frame's committed origin
+; (`RenderFrameHost::GetLastCommittedOrigin`), never one a page wrote.
+
+; The two sides' messages.
+
+; What the surface says to the engine host.
+command = hello-engine / open-profile / quit / create-window / create-tab /
+  close-tab / show-tab-in-window / set-visibility / freeze / discard /
+  load / back / forward / go-to-entry / reload / stop / prerender /
+  preconnect / classify-input / format-url / find / find-stop / zoom /
+  print-to-pdf / save-page / edit / thumbnail / open-devtools /
+  exit-fullscreen / media-control / permission-answer / dialog-answer /
+  auth-answer / certificate-problem-answer / file-choice / download-target /
+  webauthn-answer / new-window-answer / notification-clicked /
+  notification-closed / site-settings / filter-engine / filter-site-switch /
+  safety-list / https-exception / network-settings / pki-metadata /
+  fill / reader-extract
+
+; What the engine host says to the surface.
+event = hello-surface / window-ready / navigation-started /
+  navigation-redirected / navigation-committed / navigation-failed /
+  title-changed / favicon-changed / theme-colour-changed / load-progress /
+  audible-changed / media-session / fullscreen-changed / renderer-gone /
+  requests-blocked / popup-blocked / dangerous-page / https-fallback /
+  permission-request / javascript-dialog / http-auth / certificate-problem /
+  file-chooser / context-menu / download-started / download-progress /
+  download-done / new-window-request / notification-show /
+  notification-close / webauthn-request / external-protocol / page-agent /
+  input-classified / url-formatted / find-result / pdf-printed /
+  page-saved / thumbnail-taken / reader-extracted / filled
+
+; The values the messages are made of.
+
+; An index into the descriptors that travel beside the message, a memory
+; file sealed against writing, growing and shrinking: the kernel carries at
+; most 253 descriptors with one `sendmsg(2)` (`SCM_MAX_FD`).
+sealed-file = uint .le 252
+
+; An index into the descriptors that travel beside the message, a socket.
+socket = uint .le 252
+
+; The FNV-1a of 128 bits of this schema, its most significant byte first.
+digest = bstr .size 16
+
+; A request's id, chosen by the side that asks; its answer names it.
+; Chromium's `cbor::Value` holds integers as `int64_t`.
+request = 0..9223372036854775807
+
+; How long the surface has to answer the engine's request, in
+; milliseconds from its sending: past it the engine host refuses.
+deadline = 1..3600000
+
+; A profile, numbered by the surface: one browser context of the engine.
+profile = 1..65535
+
+; A window of the surface, numbered by the surface.
+window = 1..4294967295
+
+; A tab, numbered by the surface.
+tab = 1..4294967295
+
+; A navigation, numbered by the engine (content's
+; `NavigationHandle::GetNavigationId`).
+navigation = 1..9223372036854775807
+
+; A frame, numbered by the engine host for as long as it lives.
+frame = 1..9223372036854775807
+
+; A download, numbered by the engine (`download::DownloadItem::GetId`).
+download = 1..4294967295
+
+; A notification, numbered by the engine host.
+notification = 1..9223372036854775807
+
+; An entry of a tab's history, counted from 0, the oldest.
+entry = 0..255
+
+; A URL as content holds it (a `GURL`'s spec: ASCII). Content shows at
+; most 32,768 characters of one (`content::kMaxURLDisplayChars`); the
+; engine host cuts a longer one at 16,384 bytes, whole in the page state.
+url = tstr .size (0..16384)
+
+; An origin, serialised (`url::Origin::Serialize`): `null` for an opaque
+; one.
+origin = tstr .size (1..2048)
+
+; A page's title: content takes at most 4,096 UTF-16 units of one
+; (`blink::mojom::kMaxTitleChars`), at most three bytes of UTF-8 each.
+title = tstr .size (0..12288)
+
+; A file's path, as the file chooser portal gives it.
+path = tstr .size (1..1024)
+
+; A short text: a name, a realm, a media type.
+label = tstr .size (0..1024)
+
+; A dialog's text: Chromium shows at most 32 rows of 132 characters of a
+; message (`components/javascript_dialogs`), each at most three bytes.
+dialog-text = tstr .size (0..16384)
+
+; A count of bytes.
+bytes-count = 0..9223372036854775807
+
+; A colour, its red, green, blue and alpha a byte each, red the highest.
+colour = 0..4294967295
+
+; A count.
+count = 0..4294967295
+
+; A length on the screen, in logical pixels.
+extent = 1..16384
+
+; A place on the screen, in logical pixels from the page's top left corner.
+offset = -32768..32767
+
+; A network error, as net's `net_error_list.h` numbers it.
+net-error = -1000..-1
+
+; Hello: the first message of each side.
+
+; The surface's hello: the schema's digest, and the engine's own Wayland
+; connection, one end of a socket pair the compositor made for it
+; (`atomos_web_engine_v1`), which the engine host hands Chromium as
+; `WAYLAND_SOCKET`; none where the engine runs headless.
+hello-engine = [0, schema: digest, display: socket / null]
+
+; The engine host's hello: the schema's digest, and Chromium's version.
+hello-surface = [0, schema: digest, engine: tstr .size (1..64)]
+
+; Profiles and the engine's life.
+
+; How a profile keeps what it stores.
+profile-storage = persistent-profile / private-profile / app-profile
+
+; The person's profile, kept on disk.
+persistent-profile = [0]
+
+; A private profile, kept in memory and dropped when it closes.
+private-profile = [1]
+
+; An installed web app's own profile.
+app-profile = [2, app: tstr .size (1..255)]
+
+; Open a profile: a browser context of the engine.
+open-profile = [1, profile: profile, storage: profile-storage]
+
+; End the engine host.
+quit = [2]
+
+; Windows and tabs.
+
+; Make an engine window for a window of the surface: an aura window tree
+; host on the engine's connection, which `window-ready` announces.
+create-window = [3, window: window, profile: profile]
+
+; How a new tab begins.
+tab-start = blank-start / load-start / restore-start
+
+; An empty page.
+blank-start = [0]
+
+; A page loaded.
+load-start = [1, url: url]
+
+; A history restored (content's `NavigationController::Restore`): a
+; `history` in the sealed memory file, and the entry to show.
+restore-start = [2, history: sealed-file, current: entry]
+
+; Make a tab.
+create-tab = [4, tab: tab, window: window, profile: profile, start: tab-start]
+
+; Close a tab.
+close-tab = [5, tab: tab]
+
+; Show a tab in a window: its page is the window's content.
+show-tab-in-window = [6, tab: tab, window: window]
+
+; Whether a tab is seen.
+set-visibility = [7, tab: tab, visible: bool]
+
+; Freeze a tab's page, or let it run again.
+freeze = [8, tab: tab, frozen: bool]
+
+; Drop a hidden tab's page, keeping its history.
+discard = [9, tab: tab]
+
+; Navigation.
+
+; How a navigation was asked for (content's `ui::PageTransition`).
+transition = &(
+  ; Typed into the address field.
+  typed: 0,
+  ; A bookmark.
+  bookmark: 1,
+  ; A suggestion of the address field.
+  suggestion: 2,
+  ; The start page.
+  start-page: 3,
+  ; A link the surface opened.
+  link: 4
+)
+
+; Load a URL.
+load = [10, tab: tab, url: url, transition: transition]
+
+; Go back.
+back = [11, tab: tab]
+
+; Go forward.
+forward = [12, tab: tab]
+
+; Go to an entry of the history.
+go-to-entry = [13, tab: tab, entry: entry]
+
+; Load the page again.
+reload = [14, tab: tab, bypass-cache: bool]
+
+; Stop loading.
+stop = [15, tab: tab]
+
+; Load a page before it is asked for, to show it at once.
+prerender = [16, tab: tab, url: url]
+
+; Open a connection to an origin before it is asked for.
+preconnect = [17, profile: profile, origin: origin]
+
+; Ask whether text typed into the address field is a URL or a search
+; (`url_formatter`, Chromium's one WHATWG parser); `input-classified`
+; answers.
+classify-input = [18, request: request, text: tstr .size (0..4096)]
+
+; Ask for a URL's display form, its IDN spoofing checked
+; (`url_formatter::FormatUrl`); `url-formatted` answers.
+format-url = [19, request: request, url: url]
+
+; The page.
+
+; Find text in the page; `find-result` answers, once or more.
+find = [20, tab: tab, request: request, text: tstr .size (1..1024),
+  forward: bool, match-case: bool, new-session: bool]
+
+; What becomes of the selection when finding stops.
+find-selection = &(
+  ; Cleared.
+  clear: 0,
+  ; Kept.
+  keep: 1,
+  ; Kept, and its link activated.
+  activate: 2
+)
+
+; Stop finding.
+find-stop = [21, tab: tab, selection: find-selection]
+
+; Set the page's zoom, in per cent of its size.
+zoom = [22, tab: tab, percent: 25..500]
+
+; Print the page to PDF; `pdf-printed` answers.
+print-to-pdf = [23, tab: tab, request: request]
+
+; Save the page as one MHTML archive; `page-saved` answers.
+save-page = [24, tab: tab, request: request]
+
+; An edit of the focused field or the selection.
+edit-action = &(
+  ; Cut.
+  cut: 0,
+  ; Copy.
+  copy: 1,
+  ; Paste.
+  paste: 2,
+  ; Undo.
+  undo: 3,
+  ; Redo.
+  redo: 4,
+  ; Select everything.
+  select-all: 5
+)
+
+; Edit.
+edit = [25, tab: tab, action: edit-action]
+
+; Take a picture of the page at most `width` by `height`;
+; `thumbnail-taken` answers.
+thumbnail = [26, tab: tab, request: request, width: extent, height: extent]
+
+; Open the developer tools of a tab.
+open-devtools = [27, tab: tab]
+
+; Leave full screen: the person pressed Esc, which the surface takes
+; before the page.
+exit-fullscreen = [28, tab: tab]
+
+; An action of a media session.
+media-action = &(
+  ; Play.
+  play: 0,
+  ; Pause.
+  pause: 1,
+  ; Stop.
+  stop: 2,
+  ; The previous track.
+  previous-track: 3,
+  ; The next track.
+  next-track: 4,
+  ; Back by a few seconds.
+  seek-backward: 5,
+  ; On by a few seconds.
+  seek-forward: 6
+)
+
+; Act on a tab's media session: from the clock menu's media controls.
+media-control = [29, tab: tab, action: media-action]
+
+; Answers to the engine's requests.
+
+; What the person decided of a permission.
+permission-decision = &(
+  ; Granted.
+  granted: 0,
+  ; Denied.
+  denied: 1,
+  ; Dismissed without a decision.
+  dismissed: 2
+)
+
+; Answer a `permission-request`.
+permission-answer = [30, request: request, decision: permission-decision]
+
+; Answer a `javascript-dialog`: accepted or not, and a prompt's text.
+dialog-answer = [31, request: request, accepted: bool, text: dialog-text / null]
+
+; A user name and its password.
+credentials = [user: label, password: label]
+
+; Answer an `http-auth`: the credentials, or none to cancel.
+auth-answer = [32, request: request, credentials: credentials / null]
+
+; Answer a `certificate-problem`: whether to proceed.
+certificate-problem-answer = [33, request: request, proceed: bool]
+
+; Answer a `file-chooser`: the files chosen, none where the person
+; cancelled.
+file-choice = [34, request: request, files: [0*48 path]]
+
+; Answer a `download-started`: where the download goes, or none to
+; cancel it.
+download-target = [35, request: request, path: path / null]
+
+; The person's answer to an authenticator's prompt.
+webauthn-reply = webauthn-pin / webauthn-account / webauthn-cancel
+
+; A PIN, as CTAP 2.1 bounds one: 4 to 63 bytes. A secret: its name says
+; so, and the generator holds every text of the record to saying it.
+webauthn-pin = [0, secret: tstr .size (4..63)]
+
+; An account of the ones offered, by its place in their list.
+webauthn-account = [1, account: 0..15]
+
+; The person cancelled.
+webauthn-cancel = [2]
+
+; Answer a `webauthn-request`.
+webauthn-answer = [36, request: request, reply: webauthn-reply]
+
+; Where a new window's page goes: a tab of a window of the surface.
+placement = [tab: tab, window: window]
+
+; Answer a `new-window-request`: where its page goes, or none to refuse.
+new-window-answer = [37, request: request, placement: placement / null]
+
+; The person clicked a notification, or one of its actions.
+notification-clicked = [38, notification: notification, action: 0..3 / null]
+
+; A notification was closed.
+notification-closed = [39, notification: notification, by-person: bool]
+
+; State the surface keeps and pushes down.
+
+; A permission a site may ask for.
+permission-kind = &(
+  ; Notifications.
+  notifications: 0,
+  ; The device's place, through the location portal.
+  geolocation: 1,
+  ; A camera, through the camera portal.
+  camera: 2,
+  ; A microphone.
+  microphone: 3,
+  ; Reading the clipboard.
+  clipboard-read: 4,
+  ; Opening pop-ups.
+  popups: 5,
+  ; Storage that is not cleared under pressure.
+  persistent-storage: 6,
+  ; Storage access across sites.
+  storage-access: 7,
+  ; The idle detector.
+  idle-detection: 8,
+  ; Window placement on several screens.
+  window-management: 9,
+  ; Local fonts.
+  local-fonts: 10,
+  ; MIDI with system-exclusive messages.
+  midi-sysex: 11,
+  ; Pointer lock.
+  pointer-lock: 12,
+  ; Keyboard lock.
+  keyboard-lock: 13
+)
+
+; What a site's setting of a permission is.
+setting-state = &(
+  ; Asked each time.
+  ask: 0,
+  ; Allowed.
+  allow: 1,
+  ; Blocked.
+  block: 2
+)
+
+; One permission's setting.
+permission-setting = [permission: permission-kind, state: setting-state]
+
+; A site's settings: what the permission controller answers from.
+site-settings = [40, profile: profile, origin: origin,
+  permissions: [0*24 permission-setting]]
+
+; The ad blocker's compiled engine, in a sealed memory file; none to stop
+; blocking.
+filter-engine = [41, engine: sealed-file / null]
+
+; Whether the ad blocker works on a site.
+filter-site-switch = [42, profile: profile, origin: origin, filtering: bool]
+
+; The list of dangerous sites, in a sealed memory file.
+safety-list = [43, list: sealed-file]
+
+; Whether a site may be loaded without HTTPS, after the person's warning.
+https-exception = [44, profile: profile, origin: origin, excepted: bool]
+
+; The network's settings: a proxy's rules (net's `ProxyConfig` rules), a
+; resolver's DNS over HTTPS template, and further trust anchors (PEM, in a
+; sealed memory file); none of each for the system's own.
+network-settings = [45, proxy: label / null, resolver: label / null,
+  anchors: sealed-file / null]
+
+; The PKI metadata (Certificate Transparency's logs, the pins), in a
+; sealed memory file.
+pki-metadata = [46, metadata: sealed-file]
+
+; The page agent. The draft seam's `cosmetics{frame, css, scriptlets}` is
+; not here: the ad blocker's cosmetic filters are applied inside the engine
+; host, which holds the engine (04-webfilter's brief, item 3), so nothing
+; of them crosses the seam.
+
+; A form field's value to fill: the field as the agent's report numbered
+; it, and its value, a secret where the field is a password -- the
+; password manager's: its name says so, and the generator holds every
+; text of the record to saying it.
+field-value = [field: count, secret: tstr .size (0..4096)]
+
+; Fill fields of a frame, only while its committed origin is `origin`;
+; `filled` answers.
+fill = [47, request: request, tab: tab, frame: frame, origin: origin,
+  fields: [0*12 field-value]]
+
+; Take a frame's article out for the reader; `reader-extracted` answers.
+reader-extract = [48, request: request, tab: tab, frame: frame]
+
+; Events of a tab.
+
+; An engine window is shown on the engine's connection, for a window of
+; the surface: the compositor gave the surface its object.
+window-ready = [1, window: window]
+
+; A navigation started.
+navigation-started = [2, tab: tab, navigation: navigation, url: url,
+  renderer-initiated: bool]
+
+; A navigation was redirected.
+navigation-redirected = [3, tab: tab, navigation: navigation, url: url]
+
+; How safe a committed page's connection is.
+security-level = &(
+  ; No security: not HTTPS.
+  none: 0,
+  ; HTTPS with a valid certificate.
+  secure: 1,
+  ; HTTPS with a weakness: content that is not secure.
+  warning: 2,
+  ; Dangerous: a certificate error passed by the person, or a dangerous
+  ; site.
+  dangerous: 3
+)
+
+; A navigation committed: its URL, origin and place in the history, and
+; the entry's page state in a sealed memory file, which a restore hands
+; back.
+navigation-committed = [4, tab: tab, navigation: navigation, url: url,
+  origin: origin, entry: entry, entries: 1..256, page-state: sealed-file,
+  security: security-level, same-document: bool]
+
+; A navigation failed.
+navigation-failed = [5, tab: tab, navigation: navigation, url: url,
+  net-error: net-error]
+
+; The page's title changed.
+title-changed = [6, tab: tab, title: title]
+
+; The page's icon changed: its picture (PNG) in a sealed memory file, or
+; none.
+favicon-changed = [7, tab: tab, picture: sealed-file / null]
+
+; The page's theme colour changed.
+theme-colour-changed = [8, tab: tab, colour: colour / null]
+
+; How far the page has loaded, in thousandths.
+load-progress = [9, tab: tab, permille: 0..1000]
+
+; Whether the tab plays sound.
+audible-changed = [10, tab: tab, audible: bool]
+
+; What a media session plays.
+media-metadata = [title: label, artist: label, album: label]
+
+; Whether a media session plays.
+playback-state = &(
+  ; Nothing.
+  none: 0,
+  ; Paused.
+  paused: 1,
+  ; Playing.
+  playing: 2
+)
+
+; A tab's media session: what plays, its artwork (PNG) in a sealed memory
+; file, whether it plays, and the actions it takes.
+media-session = [11, tab: tab, metadata: media-metadata / null,
+  artwork: sealed-file / null, playback: playback-state,
+  actions: [0*7 media-action]]
+
+; The page entered or left full screen.
+fullscreen-changed = [12, tab: tab, entered: bool]
+
+; Why a renderer ended (`base::TerminationStatus`).
+termination = &(
+  ; It ended normally.
+  normal: 0,
+  ; It ended with an error.
+  abnormal: 1,
+  ; It was killed.
+  killed: 2,
+  ; It crashed.
+  crashed: 3,
+  ; It ran out of memory.
+  out-of-memory: 4,
+  ; It could not start.
+  launch-failed: 5
+)
+
+; A tab's renderer ended.
+renderer-gone = [13, tab: tab, reason: termination]
+
+; The ad blocker has blocked this many requests of the tab's page.
+requests-blocked = [14, tab: tab, count: count]
+
+; A pop-up was blocked.
+popup-blocked = [15, tab: tab, url: url]
+
+; Why a site is dangerous.
+threat = &(
+  ; Malware.
+  malware: 0,
+  ; Phishing.
+  phishing: 1,
+  ; Unwanted software.
+  unwanted: 2,
+  ; Billing fraud.
+  billing: 3
+)
+
+; A navigation to a dangerous site was stopped.
+dangerous-page = [16, tab: tab, url: url, threat: threat]
+
+; A site without HTTPS was stopped, as HTTPS everywhere holds.
+https-fallback = [17, tab: tab, url: url]
+
+; Requests of the engine, each answered.
+
+; A site asks for a permission; `permission-answer` answers.
+permission-request = [18, request: request, deadline: deadline, tab: tab,
+  origin: origin, permission: permission-kind]
+
+; A JavaScript dialog.
+dialog-kind = &(
+  ; `alert`.
+  alert: 0,
+  ; `confirm`.
+  confirm: 1,
+  ; `prompt`.
+  prompt: 2,
+  ; Leaving a page that asks first (`beforeunload`).
+  before-unload: 3
+)
+
+; A page shows a dialog; `dialog-answer` answers.
+javascript-dialog = [19, request: request, deadline: deadline, tab: tab,
+  origin: origin, dialog: dialog-kind, message: dialog-text,
+  default-text: dialog-text]
+
+; A site or a proxy asks for credentials; `auth-answer` answers.
+http-auth = [20, request: request, deadline: deadline, tab: tab,
+  origin: origin, realm: label, proxy: bool]
+
+; A certificate was refused; `certificate-problem-answer` answers. The
+; certificate chain (DER) is in a sealed memory file.
+certificate-problem = [21, request: request, deadline: deadline, tab: tab,
+  url: url, net-error: net-error, certificates: sealed-file / null]
+
+; What a file chooser chooses.
+chooser-mode = &(
+  ; One file to open.
+  open: 0,
+  ; Files to open.
+  open-multiple: 1,
+  ; A folder.
+  folder: 2,
+  ; A file to save.
+  save: 3
+)
+
+; A page asks for files; `file-choice` answers.
+file-chooser = [22, request: request, tab: tab, mode: chooser-mode,
+  accept: [0*32 tstr .size (1..255)], default-name: tstr .size (0..255)]
+
+; What the context menu was opened on.
+context-media = &(
+  ; No medium.
+  none: 0,
+  ; A picture.
+  image: 1,
+  ; A video.
+  video: 2,
+  ; Sound.
+  audio: 3,
+  ; A canvas.
+  canvas: 4,
+  ; A plug-in.
+  plugin: 5
+)
+
+; The page's context menu: where, on what link, picture or text, and the
+; edit commands the focused field takes (content's
+; `blink::ContextMenuDataEditFlags`).
+context-menu = [23, tab: tab, x: offset, y: offset, link: url / null,
+  source: url / null, media: context-media,
+  selection: tstr .size (0..8192), editable: bool, edit-flags: 0..65535]
+
+; How dangerous a download is (`download::DownloadDangerType`, as the
+; engine host classifies it).
+danger = &(
+  ; Not dangerous.
+  none: 0,
+  ; A file of a dangerous type.
+  dangerous-file: 1,
+  ; From a dangerous site.
+  dangerous-url: 2,
+  ; Rarely downloaded.
+  uncommon: 3
+)
+
+; A download begins; `download-target` answers where it goes.
+download-started = [24, request: request, deadline: deadline,
+  download: download, tab: tab / null, url: url,
+  suggested-name: tstr .size (0..255), media-type: label,
+  total: bytes-count / null, danger: danger]
+
+; How far a download is.
+download-progress = [25, download: download, received: bytes-count,
+  total: bytes-count / null]
+
+; How a download ended.
+download-outcome = &(
+  ; Completed.
+  completed: 0,
+  ; Cancelled.
+  cancelled: 1,
+  ; Interrupted.
+  interrupted: 2
+)
+
+; A download ended.
+download-done = [26, download: download, outcome: download-outcome]
+
+; Where a page asks a new window to open (`WindowOpenDisposition`).
+disposition = &(
+  ; A tab in the foreground.
+  foreground-tab: 0,
+  ; A tab in the background.
+  background-tab: 1,
+  ; A pop-up.
+  popup: 2,
+  ; A new window.
+  new-window: 3
+)
+
+; A page asks to open a window; `new-window-answer` answers.
+new-window-request = [27, request: request, deadline: deadline,
+  opener: tab, url: url, disposition: disposition, user-gesture: bool]
+
+; Show a notification: its icon (PNG) in a sealed memory file.
+notification-show = [28, notification: notification, profile: profile,
+  origin: origin, title: label, body: tstr .size (0..4096),
+  icon: sealed-file / null, silent: bool,
+  actions: [0*4 tstr .size (1..256)]]
+
+; Close a notification.
+notification-close = [29, notification: notification]
+
+; What an authenticator asks of the person.
+webauthn-prompt = pin-prompt / account-prompt / touch-prompt
+
+; The authenticator's PIN, and the attempts left where it says.
+pin-prompt = [0, attempts: 0..8 / null]
+
+; One of the accounts the authenticator holds.
+account-prompt = [1, accounts: [1*16 tstr .size (0..512)]]
+
+; A touch of the authenticator.
+touch-prompt = [2]
+
+; A WebAuthn ceremony needs the person; `webauthn-answer` answers.
+webauthn-request = [30, request: request, deadline: deadline, tab: tab,
+  origin: origin, prompt: webauthn-prompt]
+
+; A page opens a URL of a scheme the engine does not load: the surface
+; hands it to the system through its portal.
+external-protocol = [31, tab: tab, url: url, user-gesture: bool]
+
+; The page agent of a frame reports (forms, a submission, an article): its
+; report in a sealed memory file, the frame's committed origin and the top
+; frame's stamped by the engine host.
+page-agent = [32, tab: tab, frame: frame, origin: origin,
+  top-origin: origin, report: sealed-file]
+
+; Answers to the surface's requests.
+
+; Answers `classify-input`: the URL the text is, or none for a search.
+input-classified = [33, request: request, destination: url / null]
+
+; Answers `format-url`: the URL's display form.
+url-formatted = [34, request: request, display: url]
+
+; Answers `find`: the matches so far, the active one, and whether the
+; search has ended.
+find-result = [35, request: request, matches: count, active: count,
+  ended: bool]
+
+; Answers `print-to-pdf`: the document in a sealed memory file, or none
+; where it failed.
+pdf-printed = [36, request: request, document: sealed-file / null]
+
+; Answers `save-page`: the MHTML archive in a sealed memory file, or none
+; where it failed.
+page-saved = [37, request: request, archive: sealed-file / null]
+
+; A picture of a page: its pixels (premultiplied ARGB, eight bits each,
+; native byte order) in a sealed memory file.
+picture = [pixels: sealed-file, width: extent, height: extent,
+  stride: 4..65536]
+
+; Answers `thumbnail`: the picture, or none where it failed.
+thumbnail-taken = [38, request: request, picture: picture / null]
+
+; Answers `reader-extract`: the article (the reader's extraction) in a
+; sealed memory file, or none where the frame holds no article.
+reader-extracted = [39, request: request, article: sealed-file / null]
+
+; Answers `fill`: whether the fields were filled, which the agent refuses
+; where the frame's origin is no longer the one named.
+filled = [40, request: request, filled: bool]
+
+; What travels in a sealed memory file.
+
+; An entry of a tab's history: its URL, title and page state (content's
+; `blink::PageState`, its encoded data).
+history-entry = [url: url, title: title,
+  page-state: bstr .size (0..1048576)]
+
+; A tab's history, to restore: content keeps at most 50 entries
+; (`content::NavigationControllerImpl::max_entry_count`).
+history = [entries: [1*50 history-entry]]

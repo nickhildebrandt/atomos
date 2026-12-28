@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld"
+description = "The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld; and the words that name a secret in a field's name, by which no derived Debug prints one (CONTRIBUTING §5d rule 48)"
 
 [package.metadata.atomos]
 domain = "foundation"
