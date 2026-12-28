@@ -144,7 +144,8 @@ atomos-qemu = { workspace = true }
 # scenarios are held to: a scenario waits for a row not done yet.
 atomos-roadmap = { workspace = true }
 # fanotify(7), which tells the sweep's test of arming who opened and read
-# its fingerprint while it was armed (measurement 0413).
+# its fingerprint while it was armed (measurement 0413); and statvfs(3),
+# the size of the tmpfs a bench's test holds below its seeds.
 atomos-syscall = { workspace = true }
 # A program a test starts, written by a process of its own (§5d rule 36),
 # and whether the run compares with its golden files or blesses them, the
