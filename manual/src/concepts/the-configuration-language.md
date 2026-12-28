@@ -127,7 +127,7 @@ A block or a list written empty -- `~`, `null`, `[]`, `{}` or a key with
 nothing after it -- is the absent field with more letters, and is refused.
 The exceptions are the fields where emptiness says something of its own: a
 test's `reachable: []`, no port answers; `updates.reachable_from: []`,
-versions arrive by an installer stick alone; and the project's
+versions arrive by an installation medium alone; and the project's
 `threats: []`, no threat feed is taken.
 
 Each word is of one kind wherever a file writes it: `reachable_from` is an
@@ -167,7 +167,7 @@ network, it never sleeps.
 
 ## Variables, filled before the file is read
 
-A configuration can name values that are looked up on the build machine,
+A configuration can name values that are looked up on the build host,
 in its `variables` list: a release number written once, the commit the
 project is at, the contents of a file beside it. Each variable is an entry
 with its `name` and exactly one source -- a literal `value`, a `file` or a

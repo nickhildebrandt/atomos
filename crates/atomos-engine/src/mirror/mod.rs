@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where a build machine reaches Debian's archives (Q-571 as Q-635 Q2
+//! Where a build host reaches Debian's archives (Q-571 as Q-635 Q2
 //! refines it, [decision 0357]).
 //!
 //! **A file of Debian's archives is named by its path, never by an
@@ -13,25 +13,25 @@
 //! what snapshot.debian.org keeps the history of, archive by archive, under
 //! the same names ([`is_path`]).
 //!
-//! **Which host serves an archive is the build machine's fact.** The
+//! **Which host serves an archive is the build host's fact.** The
 //! network a builder stands in decides which mirror is near, and every byte
 //! taken from any of them is held to what Debian signed -- a release file to
 //! Debian's keyring, its own suite and the dates this machine and the lock
 //! list hold it to; an index and a package to the hash the verified release
 //! file names -- so a mirror changes no output. A project says nothing of
-//! it: [`Mirrors`] is made where a build starts, from the build machine's
+//! it: [`Mirrors`] is made where a build starts, from the build host's
 //! own word or by a race ([`race`]), and only the fetch asks it.
 //!
 //! **Debian's own content delivery network stands behind a raced mirror.**
 //! A file is asked of the mirror first and of deb.debian.org after it: a
 //! mirror a few hours behind the archive lacks a package a lock list written
 //! elsewhere pins, or serves a release file older than one this machine
-//! verified; the network has it. **A mirror the build machine names stands
+//! verified; the network has it. **A mirror the build host names stands
 //! alone** ([`Mirrors::named`]): a builder names its own where it may reach
 //! nothing else, behind a firewall, and a request past it would leak and
 //! wait out its time. **The security archive is never raced** (the owner,
 //! 2026-12-21 07:50): its updates come from Debian's network, unless the
-//! build machine names a mirror of it itself.
+//! build host names a mirror of it itself.
 //!
 //! [decision 0357]: ../../../../docs/decisions/0357-the-archive-mirror-is-the-build-machine-s.md
 
@@ -44,7 +44,7 @@ use atomos_config::warnings::{self, Warning};
 use crate::upstream::{Fetch, Unfetched};
 
 /// Debian's content delivery network: the root of Debian's archives each
-/// file's path is below, what a build machine that names no mirror and won
+/// file's path is below, what a build host that names no mirror and won
 /// no race fetches from, and what stands behind every raced mirror.
 pub const NETWORK: &str = "http://deb.debian.org";
 
@@ -55,10 +55,10 @@ pub const ARCHIVES: [&str; 2] = ["debian", "debian-security"];
 
 /// The archive a race chooses a mirror of: the release's, which every
 /// official mirror carries. The security archive is taken from Debian's
-/// network, where the build machine names no mirror of it.
+/// network, where the build host names no mirror of it.
 pub const RACED: &str = "debian";
 
-/// Where a build machine reaches each of Debian's archives: a mirror of an
+/// Where a build host reaches each of Debian's archives: a mirror of an
 /// archive, or Debian's network.
 ///
 /// Its field is private: a base is held to be an address with no trailing
@@ -113,7 +113,7 @@ impl Mirrors {
     }
 
     /// The same, the archive `archive` taken from `base` alone: a mirror
-    /// the build machine names, past which nothing is asked.
+    /// the build host names, past which nothing is asked.
     #[must_use]
     pub fn named(self, archive: &str, base: &str) -> Self {
         self.set(archive, base, false)
@@ -135,7 +135,7 @@ impl Mirrors {
         self
     }
 
-    /// The address the archive `archive` is under for this build machine.
+    /// The address the archive `archive` is under for this build host.
     #[must_use]
     pub fn base(&self, archive: &str) -> String {
         self.bases
@@ -224,7 +224,7 @@ pub fn passed_over_warning(passed: &[PassedOver]) -> Option<Warning> {
     ))
 }
 
-/// What a build says of a mirror of Debian's archive the build machine
+/// What a build says of a mirror of Debian's archive the build host
 /// names (`chosen`), where the newest of the archive's release files it
 /// verified (`upstream`'s) is older than [`race::EXPIRY`] at `now`: a
 /// mirror that stopped following holds back every update that is not a
@@ -302,7 +302,7 @@ pub fn named_by(bytes: &[u8], named: &str) -> Result<(), Error> {
 
 /// Debian's network's address of the file at `path`: what a record and a
 /// bill of materials name as where a package is published, the same
-/// whichever mirror the build machine fetched it from.
+/// whichever mirror the build host fetched it from.
 #[must_use]
 pub fn address(path: &str) -> String {
     format!("{NETWORK}/{path}")
@@ -357,7 +357,7 @@ mod tests {
     use crate::upstream::{Asked, ReleaseFile, Unfetched};
 
     // Requirement D-20261221-0750 (a stuck mirror holds back at most a
-    // week): a mirror the build machine names whose newest release file of
+    // week): a mirror the build host names whose newest release file of
     // Debian's archive is older than a week is warned of at every build,
     // named with its date. Technique: boundary values of the newest date's
     // age; oracle: the owner's week. Breaker: a raced mirror, and the

@@ -177,7 +177,7 @@ const SNAKEOIL_NOT_MADE: &str = "nothing atomos configures reads it, and a self-
 /// Every kind of material a maintainer script makes for one machine that
 /// atomos knows of, in Debian trixie, and what the image has instead.
 ///
-/// Found by reading every maintainer script of the packages a build machine
+/// Found by reading every maintainer script of the packages a build host
 /// had installed (3,204, 2026-12-12) for what makes a key, a certificate or
 /// an identity: ssl-cert's, openssh-server's, systemd's and dbus-daemon's
 /// make one. systemd's own two secrets are made by no script today, and are

@@ -108,7 +108,7 @@ fn one_of_everything() -> Rootfs {
 fn what_goes_in_carries_only_the_attributes_that_come_back_out() {
     // None on a link, where the attribute would be set through the link on
     // whatever it names before the root is changed, and none of the build
-    // machine's namespaces: what goes in is what a step hands back, so a step
+    // host's namespaces: what goes in is what a step hands back, so a step
     // that runs the sandbox changes no attribute by running it.
     let workspace = common::directory("attributes");
     let mut tree = one_of_everything();

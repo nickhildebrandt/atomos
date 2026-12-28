@@ -225,7 +225,7 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     // of the decoders R22.18 refuses. The sound stack, once WirePlumber has
     // made the card's sink the default, said nothing at `warning` or worse
     // since the boot (M22.420): read before the tone, so that a stream a
-    // loaded build machine interrupts is the tone's oracle's to judge, and
+    // loaded build host interrupts is the tone's oracle's to judge, and
     // before the fault. Then the fault: PipeWire killed
     // by SIGKILL, started again as a new process, and the tone plays again.
     use crate::acceptance::media::{

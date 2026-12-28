@@ -305,7 +305,7 @@ impl Legacy for Telemetry {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // A project that names a receiver, a machine whose vault opens at
         // boot -- nothing else would give the program its certificate --
-        // and no class's device: elsewhere nothing of it is written, and
+        // and no class's machine: elsewhere nothing of it is written, and
         // the warning `unbuilt-telemetry` says so.
         let Some(telemetry) = config
             .telemetry

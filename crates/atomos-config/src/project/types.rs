@@ -22,7 +22,7 @@ use crate::substitution::Scope;
 /// The project file's name, one in a project's directory.
 pub const FILE: &str = "atomos.project.yaml";
 
-/// What each device of a class adds to the class's name to make its host
+/// What each machine of a class adds to the class's name to make its host
 /// name (Q-273): a dash, and eight digits that `atomos-init` fills from the
 /// device's machine ID at every boot.
 pub const DEVICE: &str = "-????????";
@@ -162,7 +162,7 @@ pub struct Project {
     /// where a machine of it has a desktop session (decision 0201).
     #[serde(default)]
     pub location: Option<Spanned<crate::schema::location::Location>>,
-    /// How much of the build machine's disk the project's builds may keep
+    /// How much of the build host's disk the project's builds may keep
     /// in atomos's cache; without it, what an image or a record still uses
     /// is kept and nothing else (the owner, 2026-12-15).
     #[serde(default)]
@@ -571,7 +571,7 @@ pub struct Attachment {
     /// provider routes to a way out (Q-272).
     #[serde(default)]
     pub way_out: Option<Spanned<bool>>,
-    /// The router, beside a fixed address on a network the internet is behind
+    /// The router, beside a static address on a network the internet is behind
     /// (Q-275).
     #[serde(default)]
     pub gateway: Option<Spanned<String>>,

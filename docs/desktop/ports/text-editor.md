@@ -326,7 +326,7 @@ The owner's wishes of 2026-12-20 (roadmap M12.22; desktop unification
   `utf-16le` are GtkSourceView's encodings of those names, written without
   a byte order mark. GtkSourceView 5.16's loader keeps a UTF-8 file's byte
   order mark as the text's first character, U+FEFF, and its saver writes it
-  as any other (measured on a build machine, 2026-12-22): the port writes
+  as any other (measured on a build host, 2026-12-22): the port writes
   `utf-8-bom` by putting the mark there before the save where it is
   missing, and `utf-8` and `latin1` by taking it away -- ISO 8859-1 has no
   character for it -- one step to undo, and on a save by hand alone, as

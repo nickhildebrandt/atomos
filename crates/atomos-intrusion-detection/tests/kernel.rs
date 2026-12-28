@@ -15,7 +15,7 @@
 //! unfragmented datagram on the same wire: what the kernel joins comes
 //! before it, and nothing waits on a clock.
 //!
-//! The kernel is the build machine's. Its reassembly is the pinned
+//! The kernel is the build host's. Its reassembly is the pinned
 //! release's (Linux 7.3.10) in each line these cases reach --
 //! `inet_frag_queue_insert`, the ends of `ip_frag_queue` and
 //! `ip6_frag_queue` --; the two cases where 6.12 and 7.3.10 differ, an IPv6
@@ -334,7 +334,7 @@ fn read_until(socket: &UdpSocket, probe: &[u8]) -> Vec<Vec<u8>> {
 }
 
 /// Verifies: REQ-IDS-17. Technique: scenario. Oracle: reference
-/// implementation (the build machine's Linux, its reassembly that of the
+/// implementation (the build host's Linux, its reassembly that of the
 /// pinned release's in every line the cases reach).
 /// Each case in both versions: Linux delivers the datagram or not as the
 /// case says, the engine joins the same bytes or none, and it discards as

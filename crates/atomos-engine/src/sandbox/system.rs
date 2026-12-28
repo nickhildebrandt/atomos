@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The sandbox's own `/sys`: an empty filesystem, read-only, with nothing of
-//! the build machine's in it.
+//! the build host's in it.
 
 use std::path::Path;
 
@@ -31,12 +31,12 @@ const SEALED: atomos_syscall::mount::MountFlags = atomos_syscall::mount::MountFl
 /// part of it that hides what is there and no flag weaker than the one it
 /// has locked (`mount_too_revealing` in fs/namespace.c) -- which a
 /// container's masks of `/sys/firmware`, or lxcfs's of the processors,
-/// refuse -- and it shows the build machine's devices: its maker, model and
+/// refuse -- and it shows the build host's devices: its maker, model and
 /// firmware's version, its disks, its processors, which a maintainer script
 /// could write into an image (the review of 2026-12-17, M4).
 ///
 /// An empty one is what nothing of the machine's decides: a tmpfs any user
-/// namespace mounts, and the same on every build machine. The images of the
+/// namespace mounts, and the same on every build host. The images of the
 /// four representative configurations built with it, with a sysfs of the
 /// sandbox's own and with the machine's bound in are each the same bytes
 /// ([measurement 0099]): no package's script asked `/sys` for anything that

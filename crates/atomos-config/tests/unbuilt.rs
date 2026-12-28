@@ -102,7 +102,7 @@ fn a_vault_that_opens_at_boot_is_said_to_wait_for_setup_and_held_on_the_tpm_s_wa
             false,
             &[
                 "wraps it under the key the passphrase gives",
-                "`atomos install`, an installer medium and Setup itself refuse the machine",
+                "`atomos install`, an installation medium and Setup itself refuse the machine",
                 "Said, and not held as on the TPM's way",
             ][..],
         ),
@@ -276,7 +276,7 @@ fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
     // administrator pushes to its single machines on the networks their
     // files name; one with no vault runs no receiver, and says so -- one
     // with a vault, which opens at boot however it opens, or one updated by
-    // stick alone, says nothing of it. A class runs none either, its devices sharing one key,
+    // stick alone, says nothing of it. A class runs none either, its machines sharing one key,
     // and says so as well.
     let pushed = |file: &str, class: bool| {
         let mut config = desk_of_an_office(class);
@@ -341,7 +341,7 @@ fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
         ]
     );
     assert_eq!(said[1].part.entry.id, "unbuilt-receiver");
-    for way in ["installer stick", "Management Server", "M18.32"] {
+    for way in ["installation medium", "Management Server", "M18.32"] {
         assert!(said[1].instead.contains(way), "{way}: {}", said[1].instead);
     }
 }
@@ -403,9 +403,9 @@ fn a_class_s_device_ships_no_journal_and_says_why() {
     assert_eq!(said.part.entry.id, "unbuilt-telemetry");
     assert_eq!(
         said.instead,
-        "a class's devices would prove who they are to the receiver with one certificate between \
+        "a class's machines would prove who they are to the receiver with one certificate between \
          them, which a stolen device would give away for every other: a key each device's TPM \
-         makes for itself is not built (M18.10) -- until then a class's devices keep their \
+         makes for itself is not built (M18.10) -- until then a class's machines keep their \
          journal and ship none of it"
     );
 }

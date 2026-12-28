@@ -192,7 +192,7 @@ pub struct Test {
     #[serde(default)]
     pub method: Option<Spanned<String>>,
     /// The file a page's request carries as its content: a path on the build
-    /// machine, relative to the file that names it, or absolute. Read by
+    /// host, relative to the file that names it, or absolute. Read by
     /// `atomos test` when it tests the machine and handed to the prober
     /// alone, never put into the image (Q-146).
     #[serde(default)]
@@ -288,7 +288,7 @@ pub struct Test {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TestFile {
-    /// Source path on the build machine, relative to the file that names
+    /// Source path on the build host, relative to the file that names
     /// it: the machine's, or the project's for a test the project writes.
     pub from: Spanned<String>,
 
@@ -1201,7 +1201,7 @@ const LONGEST_METHOD: usize = 32;
 /// What a page's request is and what its answer is held to beside its
 /// status: a method of RFC 9110's grammar, in capitals as every registered
 /// one is; a body only with a method whose request carries content, and
-/// only as a path on the build machine; a JSONPath query RFC 9535 reads,
+/// only as a path on the build host; a JSONPath query RFC 9535 reads,
 /// never beside `contains` -- one text is never read two ways
 /// (rules.md): `contains` is the page's, and a part of a node's text is
 /// RFC 9535's own `search()` -- and nothing of an answer's content where
@@ -1313,7 +1313,7 @@ fn a_method(value: &str) -> bool {
             .all(|byte| byte.is_ascii_uppercase() || byte == b'-')
 }
 
-/// A path on the build machine (rules.md, "Values"): relative to the file
+/// A path on the build host (rules.md, "Values"): relative to the file
 /// that names it, never climbing out of its directory, or absolute -- no
 /// `~`, no variable of the shell, no character a line would end at.
 fn built_here(path: &str, written: &Spanned<String>) -> Result<(), Error> {
@@ -1331,7 +1331,7 @@ fn built_here(path: &str, written: &Spanned<String>) -> Result<(), Error> {
         path,
         at(written),
         "tests.body",
-        "not a file on the build machine",
+        "not a file on the build host",
         "a path relative to the file that names it, with no .. in it, or absolute: \
          ./tests/calibration.json",
         format!("{value:?}"),

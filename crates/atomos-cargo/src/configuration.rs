@@ -150,7 +150,7 @@ const CODEGEN: [&str; 2] = ["target-cpu=", "target-feature="];
 const C_FLAGS: [&str; 2] = ["-march=", "-mtune="];
 
 /// The processor no setting may name: the one that compiles, whatever it
-/// is -- a build machine's processor would reach the programs, and two
+/// is -- a build host's processor would reach the programs, and two
 /// machines would build two programs.
 const HOST_DEPENDENT: &str = "native";
 

@@ -11,7 +11,7 @@ manual: [Backups](../../manual/src/concepts/backups.md).
 
 **The hub is the machine with a pool that `holds: [backups]`.** It pulls every
 single machine of its site (`instances: one`) that has a pool and reaches it
-at a fixed address on a network both are on; never a class's device, never
+at a static address on a network both are on; never a class's machine, never
 itself; one hub per site. Every pool of a machine it pulls must be encrypted
 (refused otherwise: ZFS sends a dataset that is not encrypted only in the
 clear). Every vault opens at boot, the TPM's too
@@ -645,7 +645,7 @@ hands the test program to run as root: a model that drifts from OpenZFS, or an
 OpenZFS that answers otherwise, fails there. Both machines say what
 their pools hold after each summary ([what its pools
 hold](../boot/testd.md#what-its-pools-hold)), which a failed run keeps.
-`files` holds a fixed address on `lab`, which nobody runs and which is no way
+`files` holds a static address on `lab`, which nobody runs and which is no way
 out: told no name server, it claims `dns:the_machine_asks_nobody`.
 
 **Across the machine's starts (L4, roadmap M10.43).** A restore order
@@ -859,7 +859,7 @@ backup:
 ```
 
 The hub, whose pool holds the backups -- every single machine with a pool
-added to the site at a fixed address on `lan` is pulled by it, each of its
+added to the site at a static address on `lan` is pulled by it, each of its
 pools `encrypted: true`:
 
 ```yaml

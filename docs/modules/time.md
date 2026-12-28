@@ -536,7 +536,7 @@ records what it was asked to install:
 | A router's socket unit: `ListenDatagram=` on 123 and `ListenStream=` on 4460 at its address on each network it runs, `FreeBind=yes`, `IPAddressAllow=192.168.10.0/24 10.20.16.0/20`, `IPAddressDeny=any`, `Accept=no`, wanted by `sockets.target` | Served exactly where addresses are served, as the network and not the address |
 | The server: `atomos-time serve`, its own account, `Restart=on-failure`, requiring the keyring and its socket unit, `PrivateNetwork=yes`, `AF_UNIX` alone, the same addresses allowed, an empty bounding set, `ProtectClock=yes`, `nts.pem` and `nts.key` from the keyring; the keyring's table `0600`, issuing to `atomos-time-serve.service` | The server binds nothing, holds nothing, and is issued its certificate |
 | A serving step that names no names (no domain): the datagram sockets alone, no credential, no keyring | Plain NTP where no CA vouches for the machine (Q-278) |
-| A network the machine only uses is not served, even at a fixed address | Serving follows the role |
+| A network the machine only uses is not served, even at a static address | Serving follows the role |
 | A router pair's member binds its own address and the pair's on each network, `FreeBind=yes`, and is certified for both names | Decision 0128 |
 | The step's summary names how it keeps time and where it serves | The build log says what was decided |
 | A machine told of its router's clock asks it first, `nearby`; one whose router reaches nothing asks nobody first | Q-243 |

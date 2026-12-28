@@ -454,10 +454,10 @@ fn weakened_datasets(config: &Config) -> Vec<Warning> {
 fn without_backup(config: &Config) -> Option<Warning> {
     let first = config.pools.first()?;
     if let Some(why) = crate::risk::backup(config) {
-        // A hub pulls each single machine of its site at its fixed address;
-        // a class's devices have none, and no hub pulls them (Q-454).
+        // A hub pulls each single machine of its site at its static address;
+        // a class's machines have none, and no hub pulls them (Q-454).
         let remedy = if config.device_of().is_some() {
-            "this is a class, whose devices no hub pulls -- they have no fixed address it \
+            "this is a class, whose machines no hub pulls -- they have no static address it \
              reaches them at: keep what matters on a single machine of the site its hub pulls, a \
              file server the devices use, and a device's pool for what is made again"
         } else {
@@ -593,7 +593,7 @@ fn pools_on_external_disks(config: &Config) -> Vec<Warning> {
         .collect()
 }
 
-/// Versions by an installer stick alone (decision 0098): the machine is
+/// Versions by an installation medium alone (decision 0098): the machine is
 /// reached by nobody for its updates, so each, a fix of a flaw among them,
 /// waits for somebody at the machine -- a weakening the configuration
 /// acknowledges with why. Raised where the project admits an administrator,
@@ -612,7 +612,7 @@ fn updates_by_stick_alone(config: &Config) -> Option<Warning> {
             &warnings::UPDATES_BY_STICK_ALONE,
             "updates.reachable_from: []",
             format!(
-                "versions reach this machine by an installer stick alone \
+                "versions reach this machine by an installation medium alone \
                  (updates.reachable_from: [], line {}): no administrator pushes one to it, so \
                  every version -- a fix of a flaw among them -- waits until somebody is at the \
                  machine",

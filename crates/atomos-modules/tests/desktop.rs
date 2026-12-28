@@ -1058,7 +1058,7 @@ fn systemd_verifies_the_consoles_unit_and_what_is_laid_over_the_rescue_modes_and
     // systemd ships, and over atomos Setup's own unit (the third the one
     // writer lays it over, decision 0269 point 3 as amended 2026-12-28),
     // read by systemd itself; atomos-init and atomos-setup stood in for by
-    // the build machine's `env`, as verify asks that the program is there.
+    // the build host's `env`, as verify asks that the program is there.
     let image = build(&desktop(""), &Recording::default());
     let temporary = tempfile::Builder::new()
         .prefix("atomos-desktop-consoles-")

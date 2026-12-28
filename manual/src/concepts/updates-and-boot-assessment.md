@@ -203,8 +203,8 @@ by its TPM, which atomos Setup seals the vault to when it installs the
 machine, and a virtual machine's by its hypervisor's credential. A machine
 with no vault has nothing to give, and neither has one whose vault fails to
 open. Such a machine runs no receiver, the build warns (`unbuilt-receiver`),
-and `atomos publish` refuses to push to it: update it with its installer
-stick.
+and `atomos publish` refuses to push to it: update it with its installation
+medium.
 
 ## Trying the new version
 

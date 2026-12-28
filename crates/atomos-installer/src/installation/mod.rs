@@ -10,7 +10,7 @@
 //!    roadmap M8.30); the settings, read and
 //!    held to who names the machine and to the
 //!    socket rule, as the image declares both ([`crate::declared`]): a
-//!    class's device's settings name no machine, a single machine's name
+//!    class's machine's settings name no machine, a single machine's name
 //!    it, and a socket with no network untagged carries the image's PPPoE
 //!    sessions alone (Q-121).
 //! 2. Each disk they name: as the front end names it, or found by its
@@ -179,7 +179,7 @@ pub struct Disks<'a> {
 /// has no default (roadmap M8.50), so that no front end installs without
 /// saying how -- `atomos install` by the machine's name typed, or
 /// `--yes`; atomos Setup by the machine chosen in the medium's menu, each
-/// disk it writes over named first and one that holds another machine's
+/// disk it erases named first and one that holds another machine's
 /// installation refused. A front end that says nothing of it is refused by
 /// the compiler:
 ///
@@ -332,7 +332,7 @@ impl Installed {
 /// installer asks, a virtual machine's disk too, without exception
 /// (archreview-r91). The first hold of an installation ([`admitted`]),
 /// which every front end asks before anything else as well: Setup before it reads the system it started, `atomos install` and
-/// an installer medium before they build.
+/// an installation medium before they build.
 ///
 /// # Errors
 ///

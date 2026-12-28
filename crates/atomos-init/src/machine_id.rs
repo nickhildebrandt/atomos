@@ -152,9 +152,10 @@ pub(crate) enum Error {
     NoSlot,
     /// The system on another disk than the one the machine started from.
     #[error(
-        "the system the command line names is on a disk the machine did not start from -- an \
-         installation medium of the same build, or another machine's disk -- and on none it did \
-         within {} s: it is not started from there",
+        "the system the command line names is on a disk the machine did not start from -- the \
+         same build's {}, or another machine's disk -- and on none it did within {} s: it is \
+         not started from there",
+        atomos_terms::INSTALLATION_MEDIUM,
         PATIENCE.as_secs()
     )]
     NotOnTheBootedDisk,
@@ -307,7 +308,7 @@ pub(crate) fn keep(lower: &Path, root: &Path) {
     crate::say(priority, &said);
 }
 
-/// A class's device named from its ID (Q-273), under `root`: the `?` of the
+/// A class's machine named from its ID (Q-273), under `root`: the `?` of the
 /// host name the build wrote filled with the ID's digits, in `/etc/hostname`
 /// and in the hosts file's line, before systemd reads either. A machine whose
 /// ID could not be kept is given one for this boot, so that its name and its
@@ -1173,6 +1174,16 @@ mod tests {
         Error, Kernel, Modules, Priority, each_forgotten, esp, made, read_or_make, read_variable,
         repairs,
     };
+
+    #[test]
+    fn a_system_found_only_off_the_disk_started_from_names_the_installation_medium() {
+        assert_eq!(
+            Error::NotOnTheBootedDisk.to_string(),
+            "the system the command line names is on a disk the machine did not start from -- the \
+             same build's installation medium, or another machine's disk -- and on none it did \
+             within 15 s: it is not started from there"
+        );
+    }
 
     /// The size of the ESP the tests make.
     const BYTES: u64 = 1 << 30;

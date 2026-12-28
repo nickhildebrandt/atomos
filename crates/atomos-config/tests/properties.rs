@@ -103,7 +103,7 @@ impl Sources {
     }
 }
 
-/// A fixed address's range, `192.168.<o>.1` in it, and whether the address
+/// A static address's range, `192.168.<o>.1` in it, and whether the address
 /// is the range's first host.
 fn range_of((octet, prefix): (u8, u8)) -> (String, bool) {
     let own = u32::from(std::net::Ipv4Addr::new(192, 168, octet, 1));
@@ -148,7 +148,7 @@ fn write_networks(
         if role != "provider" || !first {
             let _ = writeln!(machine, "    address: 192.168.{}.1", fixed.0);
         }
-        // A fixed address on the exposed network names its router (Q-275):
+        // A static address on the exposed network names its router (Q-275):
         // one beside it, in its network.
         if let Some(gateway) = public.then(|| router_beside(fixed)).flatten() {
             let _ = writeln!(machine, "    gateway: {gateway}");
@@ -348,7 +348,7 @@ fn the_generator_actually_reaches_the_derivation() {
     );
 }
 
-/// A router for a fixed address, `192.168.<o>.1` in a range of prefix length
+/// A router for a static address, `192.168.<o>.1` in a range of prefix length
 /// `p`: the network's first host, or its second where the first is the
 /// address itself. None for a network with no room for a second host.
 fn router_beside((octet, prefix): (u8, u8)) -> Option<String> {

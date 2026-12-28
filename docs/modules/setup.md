@@ -36,9 +36,9 @@ very sequence `atomos install` runs. **The consent is the choice of a
 machine in the medium's menu** -- the menu waits for one and starts
 nothing by itself (`timeout menu-force`, decision 0133 as amended
 2026-12-27) -- and, once chosen, Setup says before anything is written
-each disk it writes over and what it holds, and refuses one that holds
+each disk it erases and what it holds, and refuses one that holds
 another machine's installation (step 7 below, roadmap M8.50). It is started
-from the project's installer medium -- each machine's entry there starts
+from the project's installation medium -- each machine's entry there starts
 its UKI in this profile ([decision
 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md),
 `atomos installer write`) -- or from an installed disk's own entry; the
@@ -84,7 +84,7 @@ them. Any other entry is refused, nothing written:
 3. the settings on that ESP (`EFI/ATOMOS/SETTINGS.YML`, or on a medium
    the machine's `settings.yml`, which `atomos installer write` held to
    the same rules before it wrote them), held to the image:
-   a single machine's name it, a class's device's name none (its image
+   a single machine's name it, a class's machine's name none (its image
    does), and a socket with no network untagged carries the image's PPPoE
    sessions alone (Q-121);
 4. each disk the settings name found by udev's link naming its serial in
@@ -131,7 +131,7 @@ them. Any other entry is refused, nothing written:
    machine's ID, the machine its settings there name;
 7. the consent's second half (roadmap M8.50, the installation's
    `FrontEnd::confirmed`, which every front end has to say): each disk
-   written over said on the console by the one description of a disk --
+   erased said on the console by the one description of a disk --
    its maker and model, its size and its serial, as the machine's
    hardware record reads them (`atomos_installer::device::said`) --
    and what it holds: `which holds no partition table`, `which holds
@@ -141,7 +141,7 @@ them. Any other entry is refused, nothing written:
    the one chosen -- its partition table's own GUID none atomos draws for
    the chosen machine and the disk's serial
    (`atomos_installer::layout::disk_guid`), whatever its settings name, a
-   name or none -- is refused before any disk is said to be written over,
+   name or none -- is refused before any disk is said to be erased,
    naming what it holds, nothing written
    ([`disk-of-another-machine`](../warnings/disk-of-another-machine.md));
    the chosen machine's own disk, whose table bears that GUID, is installed
@@ -192,7 +192,7 @@ the build's audit), and the unit is stopped by `SIGTERM`, never by
 Before it ends it says how far it came: before its first write, that no
 disk has been written -- and, while it waited for a disk, that the
 machine's next start is Setup again; from its first write on, which disks
-it was writing over, the writer's lines before saying how far each came,
+it was erasing, the writer's lines before saying how far each came,
 and that the machine is not taken as installed -- neither the mark the
 restart starts on nor a boot entry is written, as both come last. Its next
 start treats a disk half written by the rule it has for every disk: it is
@@ -308,9 +308,9 @@ answers by ending at once (`X-AtomosStopAnswered=`).
   operator's word -- the disk Setup runs from is refused, one that holds
   another machine's atomos installation is refused, and every other is
   written, each named with what it holds first. A blank disk, or one that
-  holds another system's partitions, is written over: the console names
+  holds another system's partitions, is erased: the console names
   it, and nobody is asked. Whose installation a disk holds is its table's
-  GUID, never its settings' name: a class's device's names none, and
+  GUID, never its settings' name: a class's machine's names none, and
   settings may be damaged or gone.
 - **The writer lays each disk out in memory first**: the program's
   directory of `/run`, on a tmpfs of a fifth of the RAM, holds a disk's

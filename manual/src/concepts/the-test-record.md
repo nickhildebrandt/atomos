@@ -186,7 +186,7 @@ machine's connections are taken into the record as its first round ends.
   which no machine's surface counts yet.
 
 A run that keeps no capture -- of an image that claims nothing of what
-crosses its wires -- says so, and so does a test of a class's device, whose
+crosses its wires -- says so, and so does a test of a class's machine, whose
 name is made at boot: the record holds nothing of either.
 
 Where the record is [a coverage

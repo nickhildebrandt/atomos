@@ -340,7 +340,7 @@ kiosk:
 ```
 
 `chromium_goes_where_the_kiosk_s_list_says_and_nowhere_else` asks Chromium
-itself — Debian's, on the build machine, in a user and mount namespace of the
+itself — Debian's, on the build host, in a user and mount namespace of the
 test's own with the build's policy laid over `/etc/chromium` and a home of its
 own — about twenty addresses under two lists, every name answered by a server
 of the test's on the loopback: a host and its domain, paths that start alike,

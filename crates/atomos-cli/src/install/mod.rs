@@ -514,7 +514,7 @@ fn sockets_here(root: &Path) -> std::collections::BTreeSet<String> {
 /// Where an installation writes what it builds and the images of the
 /// devices it writes: a directory of its own under the cache -- the one
 /// named, or the user's, as a build's -- that nobody else may write to. Never
-/// the system's temporary directory: an installation writing over a device
+/// the system's temporary directory: an installation erasing a disk
 /// runs as root, and a name there every user can predict is one another can
 /// make first, a link to a file root would then write over.
 ///
@@ -574,8 +574,8 @@ fn named_disks(named: &[String]) -> Result<BTreeMap<String, PathBuf>, Error> {
     Ok(out)
 }
 
-/// The machine's name typed out, after every disk to be written over is said
-/// by name (Q-139) ([`overwritten`]), as `ask` asks it
+/// The machine's name typed out, after every disk to be erased is said by
+/// name (Q-139) ([`erased`]), as `ask` asks it
 /// ([`atomos_tui::confirm`], at the terminal).
 fn confirmed(
     hostname: &str,
@@ -583,14 +583,14 @@ fn confirmed(
     output: &Output,
     ask: &dyn Fn(&str, &str) -> Result<bool, atomos_tui::Error>,
 ) -> Result<(), Error> {
-    typed_by(&overwritten(hostname, targets), hostname, output, ask)
+    typed_by(&erased(hostname, targets), hostname, output, ask)
 }
 
 /// What installing `hostname` onto `targets` is confirmed by: every disk
-/// written over said by its path, what it is and the disk it is installed
+/// it erases said by its path, what it is and the disk it is installed
 /// as; and each that no serial identifies said so, as the disk `--disk`
 /// names it alone, with every serial shown of it.
-fn overwritten(hostname: &str, targets: &[Target]) -> String {
+fn erased(hostname: &str, targets: &[Target]) -> String {
     use std::fmt::Write as _;
     let disks = targets
         .iter()
@@ -605,7 +605,7 @@ fn overwritten(hostname: &str, targets: &[Target]) -> String {
         })
         .collect::<Vec<_>>()
         .join("; ");
-    let mut question = format!("Everything on {disks} will be overwritten to install {hostname}.");
+    let mut question = format!("Installing {hostname} erases everything on {disks}.");
     for target in targets {
         let atomos_installer::serial::Identification::Unidentified { shown } =
             &target.identification
@@ -695,8 +695,8 @@ mod tests {
             let said = super::confirmed("gw", std::slice::from_ref(&target), &output, &ask);
             assert_eq!(
                 asked.borrow().as_str(),
-                "Everything on /dev/sdx (a test's, 64.0 GiB), the disk \
-                 S3Z8NB0KA12345 of the pool data will be overwritten to install gw."
+                "Installing gw erases everything on /dev/sdx (a test's, 64.0 GiB), the disk \
+                 S3Z8NB0KA12345 of the pool data."
             );
             match said {
                 Ok(()) => assert!(confirms, "{typed:?} confirmed it"),
@@ -845,13 +845,13 @@ mod tests {
             ),
         ];
         assert_eq!(
-            super::overwritten("box", &targets),
-            "Everything on /dev/vd1 (vd1: 1.0 GiB), the disk S1 of the pool data; /dev/vd2 (vd2: \
-             1.0 GiB), the disk S2 of the pool data; /dev/vd3 (vd3: 1.0 GiB), the disk S3 of the \
-             pool data will be overwritten to install box. No serial identifies /dev/vd2: it is \
-             the disk S2 only as --disk names it. No serial identifies /dev/vd3 as the disk S3: \
-             it is that disk only as --disk names it, and its USB bridge shows the serial B; udev \
-             names it ata-M_X in /dev/disk/by-id."
+            super::erased("box", &targets),
+            "Installing box erases everything on /dev/vd1 (vd1: 1.0 GiB), the disk S1 of the pool \
+             data; /dev/vd2 (vd2: 1.0 GiB), the disk S2 of the pool data; /dev/vd3 (vd3: 1.0 GiB), \
+             the disk S3 of the pool data. No serial identifies /dev/vd2: it is the disk S2 only \
+             as --disk names it. No serial identifies /dev/vd3 as the disk S3: it is that disk \
+             only as --disk names it, and its USB bridge shows the serial B; udev names it \
+             ata-M_X in /dev/disk/by-id."
         );
     }
 

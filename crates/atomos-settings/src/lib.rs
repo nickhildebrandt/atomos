@@ -144,7 +144,7 @@ impl Refused {
 pub enum Naming {
     /// A single machine: its settings name it.
     Itself,
-    /// A device of a class: its image names it at boot, by the class's name
+    /// A machine of a class: its image names it at boot, by the class's name
     /// and its machine ID (Q-273), and its settings name nothing -- a name
     /// written there would be one device's in the image every device boots.
     ByItsImage,
@@ -157,7 +157,7 @@ pub struct Settings {
     ///
     /// Here rather than in the image, because a name is the property of a
     /// machine and not of a system: two machines built from one configuration
-    /// are two machines. A single machine's settings name it; a device of a
+    /// are two machines. A single machine's settings name it; a machine of a
     /// class is named by its image at boot, by the class's name and its
     /// machine ID (Q-273), and its settings name nothing -- which only the
     /// image can say ([`Settings::read_for`]).
@@ -329,12 +329,12 @@ impl Settings {
     }
 
     /// [`Settings::read`], for a machine `naming` says who names: a single
-    /// machine's settings name it, and a class's device's name nothing.
+    /// machine's settings name it, and a class's machine's name nothing.
     ///
     /// # Errors
     ///
     /// As [`Settings::read`]; and a single machine's settings without a
-    /// `hostname`, or a class's device's with one, at its line.
+    /// `hostname`, or a class's machine's with one, at its line.
     pub fn read_for(written: &str, naming: Naming) -> Result<Self, Refused> {
         let (settings, places) = text::read(written)?;
         check::everything(&settings)
@@ -396,7 +396,7 @@ impl Settings {
     /// The machine a settings file names, read from its `hostname` alone:
     /// every other key let be, whatever it holds, so that a file of an
     /// earlier or a later form of the settings still tells whose it is --
-    /// what atomos Setup asks of a disk before it writes over it (roadmap
+    /// what atomos Setup asks of a disk before it erases it (roadmap
     /// M8.50). None where the text is no YAML, names no machine, or names
     /// one by a name no configuration gives.
     #[must_use]

@@ -51,7 +51,7 @@
 //! machine starts from the disk** ([`super::firmware::starts_from`]): its
 //! firmware started it from the disk's ESP, another of its entries names
 //! that ESP, or its root is on the disk. A disk that is a file -- an image
-//! made on a build machine -- or one the command says is for another
+//! made on a build host -- or one the command says is for another
 //! machine (`--for-another-machine`) is started by that machine's firmware,
 //! never by this one's, and its summary says which entry that firmware
 //! needs, by its description and its path, where the fallback path is
@@ -300,7 +300,7 @@ fn esp_medium<'a>(
 }
 
 /// A run that would stop to ask, with nobody there to answer, refused
-/// before the build (§6b): a device is written over only when confirmed.
+/// before the build (§6b): a disk is written to only when confirmed.
 fn told(device: bool, yes: bool, machine: &str, at: &Path) -> Result<(), Error> {
     if device && !yes && !atomos_tui::attended() {
         return Err(atomos_tui::Error::Unattended(format!(

@@ -2389,7 +2389,7 @@ fn a_hub_s_two_links_each_carry_its_site_to_the_hub_and_back() {
     // provider and the internet between them. Every end's key is made into
     // the project's vault at once, by the first build of any end, with the
     // root the routers' clocks are served over NTS from (Q-263); Berlin dials
-    // Hamburg and Munich at their fixed addresses, beside the router each
+    // Hamburg and Munich at their static addresses, beside the router each
     // one's provider named, keeps each way open, and each link carries both
     // ways -- Hamburg and Munich answer Berlin's echo through their own link,
     // from Berlin's address there -- each tunnel listening on the port its
@@ -2442,7 +2442,7 @@ fn a_hub_s_two_links_each_carry_its_site_to_the_hub_and_back() {
 
 #[test]
 fn a_router_goes_out_by_its_next_way_when_the_first_fails_and_by_the_first_again() {
-    // Multi-WAN (Q-272): fibre at the fixed address its provider gave it
+    // Multi-WAN (Q-272): fibre at the static address its provider gave it
     // first, LTE behind its carrier's address translation next, the prober
     // both providers and the internet behind them. Once every claim held,
     // the fibre's cable is pulled out: the router's traffic -- a question to
@@ -2503,7 +2503,7 @@ fn a_router_goes_out_by_its_next_way_when_the_first_fails_and_by_the_first_again
 fn a_link_follows_the_dialling_end_to_its_next_way_out_and_back() {
     // A link between sites whose dialling end goes out by two ways (Q-274,
     // Q-272): Berlin's router by its fibre first and by LTE next, Hamburg's
-    // beside it at its fixed address. Once every claim held, Berlin's fibre
+    // beside it at its static address. Once every claim held, Berlin's fibre
     // cable is pulled out: Berlin goes out by LTE within half a minute, and
     // the link carries again by it within a minute -- Hamburg takes the
     // address it arrives from, as WireGuard does, nothing dialled again;
@@ -2746,7 +2746,7 @@ fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
     );
     // A degraded link's rounds are the project test's to prove
     // (`atomos_test_boots_a_project_s_machines_beside_each_other`): here what
-    // is asked is that two devices of a class keep out of each other's way.
+    // is asked is that two machines of a class keep out of each other's way.
     let (said, passed) = atomos_test_told(
         &project.join("desk.atomos.yaml"),
         &at,
@@ -2768,7 +2768,7 @@ fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
         "the desk's alone:\n{said}"
     );
     assert!(
-        !said.contains("one device of the class is booted, not two"),
+        !said.contains("one machine of the class is booted, not two"),
         "both desks were booted:\n{said}"
     );
     for claim in [

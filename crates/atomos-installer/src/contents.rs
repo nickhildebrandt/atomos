@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a disk holds before it is written over (roadmap M8.50): read once,
+//! What a disk holds before it is erased (roadmap M8.50): read once,
 //! through what its admission opened, before anything is written -- the
 //! descriptor [`crate::admission::WholeDiskExclusive`] holds for this
 //! program alone, never the disk's name again -- so that atomos Setup says
-//! it of each disk it writes over, and refuses a disk that holds the atomos
+//! it of each disk it erases, and refuses a disk that holds the atomos
 //! installation of another machine than the one it installs. `atomos
 //! install`, whose disks a person types by their paths, reads it all the
 //! same and shows it not yet.
@@ -44,7 +44,7 @@ use atomos_image::sector;
 /// machine here.
 pub const SETTINGS_LONGEST: u32 = 1 << 20;
 
-/// What a disk holds, as it is read before it is written over.
+/// What a disk holds, as it is read before it is erased.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Holds {
     /// No partition table: a blank disk, or one no table is at the front
@@ -60,7 +60,7 @@ pub enum Holds {
         /// ([`crate::layout::disk_guid`]): what tells whose it is.
         disk: Guid,
         /// The machine its ESP's settings name, where they name one -- a
-        /// class's device's name none, its image does -- and can be read:
+        /// class's machine's name none, its image does -- and can be read:
         /// what it is called to a person.
         machine: Option<String>,
     },
@@ -71,7 +71,7 @@ impl Holds {
     /// `machine` on the disk the settings name by `serial`: its table's
     /// GUID none atomos writes there for `machine`
     /// ([`crate::layout::disk_guid`]), whatever its ESP names -- a name,
-    /// none, or no ESP at all. What atomos Setup refuses to write over; a
+    /// none, or no ESP at all. What atomos Setup refuses to erase; a
     /// blank disk, or one without an atomos table, is no machine's.
     #[must_use]
     pub fn of_another(&self, machine: &str, serial: &str) -> bool {
@@ -385,12 +385,12 @@ mod tests {
 
     #[test]
     fn what_a_disk_holds_is_read_from_its_table_and_its_esp() {
-        // Requirement: roadmap M8.50, each disk written over said with what
+        // Requirement: roadmap M8.50, each disk erased said with what
         // it holds -- an atomos installation named as one, with its
         // machine's name where its ESP tells it, anything else as
         // partitions. Technique: partition, tables laid out as files --
         // none, DOS, another system's, an atomos installation of a machine
-        // its settings name, of a class's device, one whose ID or settings
+        // its settings name, of a class's machine, one whose ID or settings
         // are past their bounds or do not read, a pool's member alone, an
         // ESP that is no FAT volume, a table whose checksum fails -- in
         // sectors of 512 and 4096 bytes. Oracle: the ESP's settings and

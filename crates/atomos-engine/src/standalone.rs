@@ -62,7 +62,7 @@ pub struct Means<'a> {
     /// Fetching a file of at most so many bytes: the archive's, and a
     /// source's list of checksums.
     pub download: &'a Download<'a>,
-    /// Where the build machine reaches Debian's archives
+    /// Where the build host reaches Debian's archives
     /// ([`crate::mirror`]).
     pub mirrors: &'a crate::mirror::Mirrors,
     /// What has a file of a known hash in its place: a package of the

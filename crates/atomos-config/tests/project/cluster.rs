@@ -431,7 +431,7 @@ fn an_even_cluster_is_built_and_said_to_add_no_fault_tolerance() {
          answers, on lab at 10.9.1.11"
     );
     assert!(
-        cluster.because.contains("at a fixed address"),
+        cluster.because.contains("at a static address"),
         "{cluster:?}"
     );
     // Six, as five; three, four and five nothing of it; the desk nothing.
@@ -610,7 +610,7 @@ fn the_cluster_s_network_is_the_one_shared_or_the_one_written() {
         (refusal.field.as_str(), refusal.problem.as_str()),
         (
             "sites.cluster.network",
-            "a network not every member is on at a fixed address"
+            "a network not every member is on at a static address"
         )
     );
     // Written where the one shared follows.
@@ -638,7 +638,7 @@ fn members_that_share_no_network_at_fixed_addresses_are_refused() {
         (refusal.field.as_str(), refusal.problem.as_str()),
         (
             "sites.cluster.machines",
-            "members that share no network at fixed addresses"
+            "members that share no network at static addresses"
         ),
         "{refusal:?}"
     );
@@ -987,7 +987,7 @@ fn an_access_on_a_member_is_refused_on_the_port_the_pods_tunnel_answers_on() {
 }
 
 /// The lab of [`LAB`] and a branch beside it, its router `gw-branch` at a
-/// fixed address, joined by the link `lab-branch` -- `port` its `port:`
+/// static address, joined by the link `lab-branch` -- `port` its `port:`
 /// line, or none -- whose end in the lab is `node2`, a member of the
 /// cluster that runs the lab's network.
 fn linked_lab(port: &str) -> Result<Vec<atomos_config::schema::Config>, Error> {

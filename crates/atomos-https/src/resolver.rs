@@ -28,7 +28,7 @@ const FIRST_PAUSE: Duration = Duration::from_secs(1);
 /// keeps its code (atomos-syscall's `netdb`) -- an address written as one
 /// is its own answer. The resolver is asked again where its code says its
 /// failure is temporary (`EAI_AGAIN`): three
-/// times at most, a second and then two between. Seen on a build machine
+/// times at most, a second and then two between. Seen on a build host
 /// whose router loses a question now and then: four of one night's gate
 /// runs failed on a name that answered when it was asked again. A name
 /// that is not there, or any other failure, is said at once.

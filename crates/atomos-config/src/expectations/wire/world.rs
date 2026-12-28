@@ -64,7 +64,7 @@ pub struct World {
     /// The WLANs it joins, whose access points a test stands for on radios
     /// of its own.
     pub radios: Vec<Radio>,
-    /// Each way out the machine is on at a fixed address, with the
+    /// Each way out the machine is on at a static address, with the
     /// router it leaves through (Q-275): where the world stands
     /// on it.
     pub gateways: Vec<(String, String)>,
@@ -985,7 +985,7 @@ fn fed_read(line: usize, word: &str, entry: &str, collection: &str) -> Result<Fe
     })
 }
 
-/// What of the world is in front of `network`: the router its fixed
+/// What of the world is in front of `network`: the router its static
 /// address leaves through, the provider it dials, or the access point of the
 /// WLAN it joins -- each with the vault entry the secret is in, never the
 /// secret.

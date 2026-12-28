@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! How much of the build machine's cache what the project's own builds
+//! How much of the build host's cache what the project's own builds
 //! alone use may take (the owner, 2026-12-15; decision 0091).
 //!
 //! ```yaml
@@ -20,7 +20,7 @@
 //!
 //! The one field of a configuration that is about where a machine is built
 //! rather than what it is: the owner's, who wanted a project to be able to
-//! say how much of a disk its builds may take. A build machine's operator
+//! say how much of a disk its builds may take. A build host's operator
 //! bounds the whole cache with `--cache-size` or `ATOMOS_CACHE_SIZE`
 //! (Q-213), beside it: each cap is met by taking what it bounds.
 

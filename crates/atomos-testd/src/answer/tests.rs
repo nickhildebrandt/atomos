@@ -1910,7 +1910,7 @@ fn the_machine_id_is_kept_where_atomos_init_said_it_kept_it_and_nowhere_else() {
     );
     let made_now = "made now and kept on /dev/vda1, which is at /efi for the machine";
     assert_eq!(kept_as_said(&made, id), held(made_now));
-    // A class's device says its name after the ID, which is no word of
+    // A class's machine says its name after the ID, which is no word of
     // the ID's keeping (Q-273).
     let named = format!(
         "{made}atomos-init: the host name is desk-4f1c2b8a: the class's, with the first \

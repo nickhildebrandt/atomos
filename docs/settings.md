@@ -133,7 +133,7 @@ machine, and give each file to the machine of the project whose name its
 is bound by its own file and never by another's (roadmap M3.198,
 [each machine its own settings](../manual/src/concepts/projects-machines-and-settings.md#each-machine-its-own-settings)). A file naming no
 machine the command builds, two files for one machine, and a file without a
-name where several machines are built are refused. A class's device's
+name where several machines are built are refused. A class's machine's
 settings carry no name ([below](#what-the-file-cannot-say)): such a file
 goes to the one machine a command builds, and where several are built, the
 class's networks are bound by the `socket:` its own file names, alike for
@@ -271,7 +271,7 @@ networks:
   list on the ESP names it by ([decision
   0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md),
   Q-370).
-- **A class derives none**: a class's devices are told apart by whoever
+- **A class derives none**: a class's machines are told apart by whoever
   makes each, never by its image (rule 4); nor does a machine whose file
   binds every network itself.
 
@@ -299,7 +299,7 @@ somebody is still standing in front of the machine.
 | --- | --- |
 | A hostname the kernel would not take | One label, `a-z0-9-`, not starting or ending with a hyphen, and not a fully qualified name — the domain is the image's |
 | A single machine's settings without a `hostname` | Its settings name it |
-| A class's device's settings with a `hostname`, at its line | Its image names it at boot, by the class's name and its machine ID ([Q-273](QUESTIONS.md)); a name here would be one device's in the image every device boots. Its settings carry its wiring and disks alone. Which of the two a file is, only the image says: `atomos build` and `atomos install` ask it, `atomos machine check` does not |
+| A class's machine's settings with a `hostname`, at its line | Its image names it at boot, by the class's name and its machine ID ([Q-273](QUESTIONS.md)); a name here would be one device's in the image every device boots. Its settings carry its wiring and disks alone. Which of the two a file is, only the image says: `atomos build` and `atomos install` ask it, `atomos machine check` does not |
 | A `socket` that is not a hardware address, a PCI slot, nor a bond | Six lowercase hex pairs, or `pci-` with the domain, bus, device and function in lowercase hex as udev writes them, so that what the installer writes into a `.link` file matches — or the name of a bond under `bonds` |
 | A bond of fewer than two sockets | One socket is written on its own, by its address or its slot |
 | A socket in two bonds, or in a bond and bound to a network as well | A socket in a bond carries the bond and nothing else |

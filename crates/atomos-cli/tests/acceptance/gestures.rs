@@ -74,7 +74,7 @@ const CENTRE: (u32, u32) = (640, 400);
 const PROGRAM: &str = "/run/atomos-hardware-harness/atomos-hardware-harness";
 
 /// The longest a GTK program is waited for to make its gesture objects,
-/// in seconds: its start on a loaded build machine.
+/// in seconds: its start on a loaded build host.
 const STARTED_WITHIN: u32 = 120;
 
 /// What libwayland writes for each event its client receives, after the

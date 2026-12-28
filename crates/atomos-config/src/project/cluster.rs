@@ -44,7 +44,7 @@
 //!   another machine's, which a pod would ask in the clear
 //!   ([`PODS_RESOLVER`], `Config::pods_resolver`).
 //! - **The network the members speak on**: the one network every member is
-//!   on at a fixed address -- a consequence, printed as a decision; where
+//!   on at a static address -- a consequence, printed as a decision; where
 //!   they share several, which is a choice, `network:` written.
 //! - **The founder**: the first machine the block names. It founds the
 //!   cluster where its own data is empty and no other member answers; any
@@ -293,7 +293,7 @@ pub struct Block {
     /// first named founds it.
     pub machines: Vec<Spanned<String>>,
     /// The network its members speak on, where they share several at
-    /// fixed addresses: a choice there, and a consequence elsewhere.
+    /// static addresses: a choice there, and a consequence elsewhere.
     #[serde(default)]
     pub network: Option<Spanned<String>>,
 }
@@ -315,7 +315,7 @@ pub struct Cluster {
     /// The network its members speak on.
     pub network: String,
     /// Whether the network is written in the block, rather than the one
-    /// network every member shares at a fixed address.
+    /// network every member shares at a static address.
     pub network_written: bool,
     /// Every member, in the order the block names them: the first the
     /// founder.
@@ -467,7 +467,7 @@ pub(super) fn check(project: &Project, path: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// A member is one machine: a class's devices are many, which a voter of
+/// A member is one machine: a class's machines are many, which a voter of
 /// etcd cannot be, and a pair is two machines of one entry.
 fn single(path: &str, named: &Spanned<String>, entry: &Entry) -> Result<(), Error> {
     if entry.instances.value == Instances::One {
@@ -483,7 +483,7 @@ fn single(path: &str, named: &Spanned<String>, entry: &Entry) -> Result<(), Erro
         ),
         format!("{:?}, of {:?}", named.value, entry.instances.value),
         "each member is a voter of the cluster's etcd, known by its name and its address: a \
-         class's devices are any number of one image, and a pair is two machines under one \
+         class's machines are any number of one image, and a pair is two machines under one \
          name. Name a machine of `instances: one`",
     ))
 }
@@ -559,7 +559,7 @@ fn voters(path: &str, block: &Spanned<Block>) -> Result<(), Error> {
 /// # Errors
 ///
 /// [`Error::Invalid`] at the block in the project file `path`: a member not
-/// read with the others, one that has no pool, members that share no network at fixed addresses,
+/// read with the others, one that has no pool, members that share no network at static addresses,
 /// or several where the block names none, a network written that is one
 /// consequence or none of theirs, or a network within the pods' or the
 /// services' addresses.
@@ -659,7 +659,7 @@ fn kept(path: &str, named: &Spanned<String>, config: &Config) -> Result<(), Erro
     Ok(())
 }
 
-/// A member's fixed address on `network`, without the prefix length: none
+/// A member's static address on `network`, without the prefix length: none
 /// where it is not on it, or takes its address by DHCP or a session.
 fn fixed(config: &Config, network: &str) -> Option<std::net::Ipv4Addr> {
     let on = config
@@ -672,7 +672,7 @@ fn fixed(config: &Config, network: &str) -> Option<std::net::Ipv4Addr> {
         .map(crate::schema::networks::Fixed::host)
 }
 
-/// The networks every member is on at a fixed address, in the first
+/// The networks every member is on at a static address, in the first
 /// member's order.
 fn shared<'c>(members: &[(&Spanned<String>, &'c Config)]) -> Vec<&'c str> {
     members
@@ -689,7 +689,7 @@ fn shared<'c>(members: &[(&Spanned<String>, &'c Config)]) -> Vec<&'c str> {
 }
 
 /// The network the members speak on, and whether the block writes it: the
-/// one they share at fixed addresses, or the one written among several.
+/// one they share at static addresses, or the one written among several.
 fn network<'c>(
     path: &str,
     block: &Spanned<Block>,
@@ -709,7 +709,7 @@ fn network<'c>(
             at(block),
             "sites.cluster.machines",
             (
-                "members that share no network at fixed addresses",
+                "members that share no network at static addresses",
                 "a network every member is on, each at an address of its own",
             ),
             "none".to_owned(),
@@ -739,7 +739,7 @@ fn network<'c>(
                 "no `network:`: the one network they share is it",
             ),
             format!("{:?}, where {one:?} is the only one", written.value),
-            "the members share one network at fixed addresses, and that is the cluster's: take \
+            "the members share one network at static addresses, and that is the cluster's: take \
              `network:` out",
         )),
         (Some(written), several) => several
@@ -752,7 +752,7 @@ fn network<'c>(
                     at(written),
                     "sites.cluster.network",
                     (
-                        "a network not every member is on at a fixed address",
+                        "a network not every member is on at a static address",
                         "one of the networks they share",
                     ),
                     format!("{:?}; they share {}", written.value, listed()),

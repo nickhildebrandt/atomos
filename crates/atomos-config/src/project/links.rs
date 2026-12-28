@@ -285,7 +285,7 @@ impl Project {
                     ),
                     format!("{:?}, a class", written.value),
                     "a link's end is one machine, with one key and one address: a class's \
-                     devices are any number",
+                     machines are any number",
                 ));
             }
             if entry.instances.value == Instances::Pair {
@@ -526,7 +526,7 @@ pub(super) fn linked(
                     "{} and {}, each on an address its provider hands it",
                     halves[1].peer.name, halves[0].peer.name
                 ),
-                "give one end a fixed address on its exposed network, or keep the domain \
+                "give one end a static address on its exposed network, or keep the domain \
                  pointing at it: the other dials it",
             ));
         }

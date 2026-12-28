@@ -38,6 +38,10 @@ atomos-fat = { workspace = true }
 # set up with: atomos-init's (§5, as atomos-pools reads a partition table by
 # PID 1's reader).
 atomos-init = { workspace = true }
+# The one terminology's words (manual/terminology.yaml), which its messages
+# name the installation medium and the firmware settings by: a leaf that
+# depends on nothing.
+atomos-terms = { workspace = true }
 # What a version is written as (`20261209t0130z`): an image admitted says
 # one in its signed os-release (roadmap M8.51).
 atomos-update-interface = { workspace = true }

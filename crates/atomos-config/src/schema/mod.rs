@@ -492,7 +492,7 @@ impl Config {
     }
 
     /// The networks this machine provides on a wire -- not a `WireGuard`
-    /// tunnel -- each with its fixed address there, in the order the
+    /// tunnel -- each with its static address there, in the order the
     /// configuration declares them: the links its own frames are judged on
     /// (`traffic:encrypted`), and the only ones its reflector takes part in
     /// (decision 0284), so that every reverse name the reflector passes on
@@ -747,7 +747,7 @@ impl Config {
 
     /// The resolver the backend's profile of `network` names: its
     /// provider's address, where the machine asks the resolvers its
-    /// networks name and that one is told it beside a fixed address. None
+    /// networks name and that one is told it beside a static address. None
     /// anywhere else -- a server or a session hands its own with the
     /// address, and a machine that runs its own resolver asks that.
     #[must_use]
@@ -896,8 +896,8 @@ impl Config {
     /// Whether this machine ships its journal to the project's telemetry
     /// receiver (roadmap M7.5): its project names one, its vault opens at
     /// boot -- the keyring gives the shipper the certificate the machine
-    /// proves who it is with -- and it is no class's device, whose devices
-    /// would share one certificate between them, so that one device stolen
+    /// proves who it is with -- and it is no class's machine, whose machines
+    /// would share one certificate between them, so that one machine stolen
     /// would give every other away (M18.10 ends that).
     #[must_use]
     pub fn ships_its_journal(&self) -> bool {
@@ -946,7 +946,7 @@ impl Config {
     /// The administrators who push a version to this machine (decision
     /// 0098): the project's, where a network reaches its receiver
     /// ([`Config::pushed_from`]) and it is a single machine. A class's
-    /// devices would answer with one key between them, which a stolen one
+    /// machines would answer with one key between them, which a stolen one
     /// would give away for all, and so run no receiver until each has a key
     /// of its own (`unbuilt-receiver`).
     #[must_use]
@@ -1013,7 +1013,7 @@ impl Config {
             .collect()
     }
 
-    /// Whether versions reach this single machine by an installer stick
+    /// Whether versions reach this single machine by an installation medium
     /// alone (decision 0098): its project admits an administrator, and no
     /// network reaches its receiver -- its file says none, or it is on no
     /// network at all. A class runs no receiver whatever is written, which
@@ -1172,7 +1172,7 @@ impl Config {
         })
     }
 
-    /// What a class's device is called before the digits it fills from its
+    /// What a class's machine is called before the digits it fills from its
     /// machine ID at boot (Q-273): none where the machine is a single one.
     #[must_use]
     pub fn device_of(&self) -> Option<&str> {
@@ -1743,7 +1743,7 @@ impl Config {
         // telemetry receiver, which the build issues in the project's vault
         // where it lacks it, and the keyring gives the shipper (roadmap
         // M7.5): carried wherever the machine has a vault and is no class's
-        // device, given where the vault opens at boot.
+        // machine, given where the vault opens at boot.
         if let (Some(telemetry), Some(_), None) = (&self.telemetry, &self.vault, self.device_of()) {
             out.push(Reference {
                 field: "telemetry",

@@ -1109,7 +1109,7 @@ impl Document {
     /// is one, as one step to undo. GtkSourceView 5.16's loader keeps a
     /// UTF-8 file's mark as the text's first character and its saver writes
     /// it as any other, so that the mark a file is written with is the
-    /// text's own (measured on a build machine, 2026-12-22).
+    /// text's own (measured on a build host, 2026-12-22).
     fn mark_byte_order(&self, marked: bool) {
         let mut start = self.start_iter();
         let mut end = start;

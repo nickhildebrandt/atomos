@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! atomos Setup's install program (roadmap M8.29), on OVMF under Secure
-//! Boot, started from the project's installer medium (decision 0133 as
+//! Boot, started from the project's installation medium (decision 0133 as
 //! amended 2026-12-26): the medium `atomos installer write` wrote of the
 //! machine's finished build and its settings starts the machine's entry,
 //! which starts its UKI in Setup's profile; Setup installs the image it
@@ -132,7 +132,7 @@ fn medium_with(at: &Path, desktop: Option<(&str, &str)>) -> (PathBuf, PathBuf, S
         "--cache".as_ref(),
         cache.as_os_str(),
     ]);
-    assert!(said.contains("Installer medium written"), "{said}");
+    assert!(said.contains("Installation medium written"), "{said}");
     (project, medium, version.clone())
 }
 
@@ -648,7 +648,7 @@ fn atomos_setup_refuses_a_disk_installed_for_another_machine_before_anything_is_
     // Roadmap M8.50: the medium chosen for `box` beside a disk that holds
     // the atomos installation of `other` -- the serial `box`'s settings
     // name, its table written for `other` -- refuses it before a byte is
-    // written and before any disk is said to be written over, naming the
+    // written and before any disk is said to be erased, naming the
     // disk by the one description and what it holds, and says the way
     // out.
     // Technique: scenario, the disk laid out as an installation leaves its
@@ -685,8 +685,8 @@ fn atomos_setup_refuses_a_disk_installed_for_another_machine_before_anything_is_
     ] {
         assert!(said.contains(words), "{words:?} not said:\n{said}");
     }
-    // No disk is said to be written over that is refused.
-    assert!(!said.contains("atomos Setup writes over"), "{said}");
+    // No disk is said to be erased that is refused.
+    assert!(!said.contains("atomos Setup erases"), "{said}");
     drop(machine);
     assert!(as_it_is(&target) == before, "the disk was written");
 }
@@ -992,8 +992,8 @@ fn blank(file: &Path) -> bool {
 fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
     // Decision 0133 as amended 2026-12-26 (the coordinator's ruling on the
     // review of mediumsetup, (a)): a medium never begins an installation by
-    // itself -- its menu waits for a choice, which is the consent to write
-    // over the disks. Technique: scenario, the stick left in at power on,
+    // itself -- its menu waits for a choice, which is the consent to erase
+    // the disks. Technique: scenario, the stick left in at power on,
     // nothing chosen, beside the blank disk the settings name. Oracle: the
     // menu's own state as systemd-boot draws it -- every machine's entry
     // and no countdown, which a timeout draws with the menu ("Boot in 10

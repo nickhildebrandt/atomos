@@ -264,8 +264,9 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
         "atomos.project.yaml: `organisation` is not written",
         "  | organisation: <organisation>  # the organisation the project is of, as it names \
          itself",
-        "  = every choice is written where it applies (rules.md, D7); nothing is recommended \
-         here: the organisation a project is of is a fact only the project knows",
+        // A fact, and no choice: said as one (rules.md, S-CLASS-9).
+        "  = a fact atomos cannot know is written, never assumed (rules.md, D4); nothing is \
+         recommended here: the organisation a project is of is a fact only the project knows",
         "  = or run, once the assistant is built (M3.61):\n      atomos project set \
          organisation=<organisation>",
         "atomos.project.yaml: `title` is not written",

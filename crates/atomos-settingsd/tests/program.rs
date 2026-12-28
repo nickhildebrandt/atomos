@@ -14,7 +14,7 @@
 //! starts its threads first), a user namespace that maps its user to
 //! itself and a mount namespace of its own, and lays a tmpfs at
 //! `/run/systemd` holding the one record -- every program the test starts
-//! runs in them, and nothing of the build machine's logind is read or
+//! runs in them, and nothing of the build host's logind is read or
 //! needed.
 
 mod common;

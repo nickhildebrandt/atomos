@@ -195,7 +195,7 @@
 //! bus does not start: `at_console`, an include out of the policy's
 //! directories, a file that does not read. One compiler at two moments:
 //! the build runs the same one over the image's own files -- never the
-//! build machine's -- with the image's own accounts, so a file a package
+//! build host's -- with the image's own accounts, so a file a package
 //! or a module ships that the bus would refuse is refused here first, the
 //! file, its line and why named.
 //!
@@ -678,7 +678,7 @@ pub enum Carries {
         by: String,
     },
 
-    /// An identity the build machine or its sandbox decided.
+    /// An identity the build host or its sandbox decided.
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
          image was built -- so every machine built from this configuration would be that same \

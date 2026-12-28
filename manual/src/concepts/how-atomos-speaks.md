@@ -126,7 +126,7 @@ step, the command checks that it can finish without a person: what such a
 run would lack is said then, naming every answer that is missing, and never
 as a question halfway through.
 
-Writing over a disk cannot be undone, so a person confirms it.
+Erasing a disk cannot be undone, so a person confirms it.
 `atomos installer write` asks you to type the disk's name. Under `--yes`,
 the name is the option's value, written with an equals sign: `--yes=sdb`.
 If the name is that of another disk, or no name is given, nothing is
@@ -161,7 +161,7 @@ is never acknowledged.
 
 Some questions cannot be answered from the machine that builds. Whether a
 DNS resolver answers depends on the network the machine runs on, and
-the build machine may be on a different network, behind a different
+the build host may be on a different network, behind a different
 firewall or in a different country. A build that refused an image over
 that would refuse it for a network it was never on. So `atomos validate`
 asks, says what it found as a note, `resolver-silent-from-here`, with the

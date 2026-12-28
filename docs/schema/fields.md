@@ -220,7 +220,7 @@ row of each.
 | `tests.address` | fact | none: any address it is answered with |
 | `tests.audit` | fact | none: a kind of test, one of which each test writes |
 | `tests.authenticated` | fact | false: any answer, authenticated or not |
-| `tests.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image |
 | `tests.by` | fact | none: the test is asked as a client of `from` asks |
 | `tests.command` | fact | none: a kind of test, one of which each test writes |
 | `tests.contains` | fact | none: whatever the answer holds |
@@ -268,7 +268,7 @@ row of each.
 | `tests.steps.address` | fact | none: any address it is answered with |
 | `tests.steps.audit` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.authenticated` | fact | false: any answer, authenticated or not |
-| `tests.steps.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.steps.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image |
 | `tests.steps.command` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.contains` | fact | none: whatever the answer holds |
 | `tests.steps.dhcp` | fact | none: a kind of test, one of which a step writes where it writes no act |
@@ -422,7 +422,7 @@ row of each.
 | `buckets.backed_up` | standard | backed up, the standard; written only `false`, for content its workload fetches or rebuilds -- the warning `not-backed-up`; `true`, the standard written, is turned away |
 | `buckets.name` | identity | Refused: the bucket's name, and its name in the S3 API; one namespace with the databases, key-value stores and volumes |
 | `cache` | settings | its defaults: no cap |
-| `cache.size` | tuning | none: reachability alone decides what the build machine's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well |
+| `cache.size` | tuning | none: reachability alone decides what the build host's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well |
 | `cryptographic_exceptions` | list | none: every server the machines ask, and every visitor of a site they serve, is asked as atomos's cryptography says -- SecP384r1MLKEM1024 between atomos's machines, with X25519MLKEM768 towards the outside -- and one that offers less is refused, but for the servers atomos itself fetches from, which it approves without an exception (decision 0066 as amended) |
 | `cryptographic_exceptions.allows` | fact | Refused: what the server or site is let in with -- `classical_key_agreement` or `tls_1_2`, a site's never `tls_1_2` |
 | `cryptographic_exceptions.served` | fact | none; one of `server` and `served` is written |
@@ -534,7 +534,7 @@ row of each.
 | `sites` | list | choice-not-written: a project writes its sites, each its clock |
 | `sites.cluster` | feature | none: the site runs no cluster, and no machine of it runs k3s (decision 0148) |
 | `sites.cluster.machines` | fact | Refused: the machines that run the site's cluster, each a server and a voter of its etcd, the first its founder; nothing else says which machines are the servers |
-| `sites.cluster.network` | fact | the one network every member is on at a fixed address, derived; refused where they share several, as only the operator knows which carries the cluster |
+| `sites.cluster.network` | fact | the one network every member is on at a static address, derived; refused where they share several, as only the operator knows which carries the cluster |
 | `sites.country` | fact | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4) |
 | `sites.hours` | fact | assumed `always`, the conservative answer: closing hours assumed would make an outage look free; a weekly time, `monday-friday 07:00-19:00`, when the site's people work, within which the continuity model counts an outage's hours (decision 0084) |
 | `sites.name` | identity | Refused: the site's name, which a machine's `site` names |
@@ -557,7 +557,7 @@ row of each.
 | `tests.address` | fact | none: any address it is answered with |
 | `tests.audit` | fact | none: a kind of test, one of which each test writes |
 | `tests.authenticated` | fact | false: any answer, authenticated or not |
-| `tests.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image |
 | `tests.by` | fact | none: the test is asked as a client of `from` asks |
 | `tests.command` | fact | none: a kind of test, one of which each test writes |
 | `tests.contains` | fact | none: whatever the answer holds |
@@ -605,7 +605,7 @@ row of each.
 | `tests.steps.address` | fact | none: any address it is answered with |
 | `tests.steps.audit` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.authenticated` | fact | false: any answer, authenticated or not |
-| `tests.steps.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.steps.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image |
 | `tests.steps.command` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.contains` | fact | none: whatever the answer holds |
 | `tests.steps.dhcp` | fact | none: a kind of test, one of which a step writes where it writes no act |

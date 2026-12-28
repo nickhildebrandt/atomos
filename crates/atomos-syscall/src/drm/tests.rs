@@ -1554,7 +1554,7 @@ fn the_vkms_card_is_the_card_of_the_platform_device_vkms_and_none_without_one() 
 /// an atomic mode set tested and made, page flips committed and their
 /// events, and what the kernel refuses. They run where the vkms driver
 /// is loaded and nothing else holds DRM's master of its card -- a guest,
-/// never a build machine -- with the `kms` feature, as measurement 0143
+/// never a build host -- with the `kms` feature, as measurement 0143
 /// records (decision 0157).
 #[cfg(feature = "kms")]
 mod vkms {
@@ -1584,7 +1584,7 @@ mod vkms {
 
     /// The vkms device's card node ([`super::vkms_card`]), opened for
     /// reading and writing and told it is spoken to atomically. On a
-    /// machine without one -- a build machine, a person's own -- the test
+    /// machine without one -- a build host, a person's own -- the test
     /// fails saying where it runs: a test runs or fails, saying what
     /// installs what it lacks, and prints no skip of its own
     /// (CONTRIBUTING, "The allowed skips are held both ways").
@@ -1593,7 +1593,7 @@ mod vkms {
             panic!(
                 "no vkms card: the kms feature's tests run in a guest whose kernel has the \
                  vkms driver loaded (decision 0157, measurement 0143), never on a build \
-                 machine, whose cloud kernel has no DRM"
+                 host, whose cloud kernel has no DRM"
             );
         };
         let card = File::options()

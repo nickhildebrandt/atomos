@@ -7,7 +7,7 @@
 //! follows from nothing written: the UKI and the system for its slot, of
 //! every target alike. Every delivery is the installer's, laid out for its
 //! destination (decisions 0133 and 0141): an installation's disks by
-//! `atomos install`, its installer medium and a virtual machine's disk by
+//! `atomos install`, its installation medium and a virtual machine's disk by
 //! `atomos installer write`, as the one raw image every hypervisor imports.
 
 use serde::Deserialize;

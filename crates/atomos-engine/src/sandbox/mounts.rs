@@ -34,7 +34,7 @@ pub(super) struct Mounted {
 /// layer takes everything the programs change (Q-117). Every place something
 /// is mounted on is found through [`place`], a part at a time: the tree is the
 /// image's, and a link in it -- `var/cache/atomos` pointing at a directory of the
-/// build machine's, say -- would put a mount, or a new directory, wherever it
+/// build host's, say -- would put a mount, or a new directory, wherever it
 /// pointed.
 pub(super) fn mount_the_system(
     work: &Path,
@@ -51,7 +51,7 @@ pub(super) fn mount_the_system(
             why: format!("{what}: {}{}", said(&error), denied(error)),
         }
     };
-    // Nothing mounted from here on reaches back out to the build machine's
+    // Nothing mounted from here on reaches back out to the build host's
     // mount table.
     atomos_syscall::mount::mount_change(
         "/",
@@ -66,7 +66,7 @@ pub(super) fn mount_the_system(
     let root = root.as_path();
 
     // An empty /sys of the sandbox's own, read-only, because a package has
-    // nothing to tell the build machine's kernel, and nothing of the
+    // nothing to tell the build host's kernel, and nothing of the
     // machine's to read: no cgroups of the build's, which a script could
     // otherwise freeze, no debugfs, no tracefs, no devices.
     system::a_sys_of_its_own(&place(root, "sys")?)?;
@@ -101,7 +101,7 @@ pub(super) fn mount_the_system(
 /// Its memory is the run's alone, and goes with it.
 ///
 /// Mounted with the layers named relative to where they are, so that no path
-/// of the build machine's -- a home directory with a comma or a colon in it --
+/// of the build host's -- a home directory with a comma or a colon in it --
 /// is read as overlayfs's own punctuation. And `volatile`: taken down, an
 /// overlay otherwise syncs the file system its upper layer is on, which a
 /// tmpfs has nothing to sync to ([measurement 0030]).
@@ -177,7 +177,7 @@ fn not_overlaid(error: atomos_syscall_process::Errno) -> Error {
 
 /// A `/dev` of the sandbox's own: an empty filesystem with [`DEVICES`] bound
 /// onto it one by one, the links every program expects, and shared memory
-/// that is not the build machine's.
+/// that is not the build host's.
 pub(super) fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
     let io = |path: &Path| {
         let path = path.display().to_string();
@@ -214,7 +214,7 @@ pub(super) fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
     // The consoles the machine the image is for will have, by name and not as
     // devices: Debian's console-setup writes a script for every
     // `/dev/tty[1-6]` it finds while it is installed, and finding the build
-    // machine's made an image depend on the machine it was built on (§13),
+    // host's made an image depend on the machine it was built on (§13),
     // while finding none ships a script that sets up no console at all.
     for console in 1..=6 {
         let target = dev.join(format!("tty{console}"));

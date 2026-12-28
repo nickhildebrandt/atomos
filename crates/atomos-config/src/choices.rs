@@ -169,6 +169,16 @@ pub enum Fill {
     Platform(crate::workload::choices::Fill),
 }
 
+impl Fill {
+    /// Whether the field is a fact only the project knows -- its
+    /// organisation, its title, a site's people -- and no choice: its
+    /// refusal says so (rules.md, S-CLASS-9, D4).
+    #[must_use]
+    pub const fn is_fact(&self) -> bool {
+        matches!(self, Self::Organisation | Self::Title | Self::People(_))
+    }
+}
+
 /// The files refused: every choice they do not write where it applies.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub struct Unwritten {
@@ -211,6 +221,13 @@ impl Missing {
         said.inserted = Some(atomos_output::Verbatim::new(&self.text));
         said.notes = vec![
             match &self.recommended {
+                // A fact only the project knows is no choice (rules.md,
+                // S-CLASS-9): refused where nothing derives it, never assumed.
+                None if self.fill.is_fact() => format!(
+                    "a fact atomos cannot know is written, never assumed (rules.md, D4); nothing \
+                     is recommended here: {}",
+                    self.why
+                ),
                 Some(value) => format!(
                     "every choice is written where it applies (rules.md, D7); {value} is \
                      recommended: {}",
@@ -731,9 +748,9 @@ impl Asked<'_> {
     fn updates(&self, missing: &mut Vec<Missing>) -> Result<(), Error> {
         let not_applying = if self.entry.instances.value == Instances::Many {
             Some(
-                "a class runs no receiver: its devices would answer with one key between them, \
+                "a class runs no receiver: its machines would answer with one key between them, \
                  which a stolen one would give away for all, and take their versions by their \
-                 installer stick, or from a Management Server once there is one",
+                 installation medium, or from a Management Server once there is one",
             )
         } else if self.machine.networks.is_empty() {
             Some("the machine is on no network, so nothing reaches it to push a version")

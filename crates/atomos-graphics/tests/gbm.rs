@@ -2,7 +2,7 @@
 
 //! A display on a GBM device and a surface on it, presented frame after
 //! frame: what the KMS backend does, on the machine's render node. No build
-//! machine has one, so it is a measurement run by hand: how long a present
+//! host has one, so it is a measurement run by hand: how long a present
 //! (swap and lock) takes, that a surface runs out of buffers while every
 //! one is held for scanout, and a cursor buffer's life. That a display
 //! with no GBM device makes no cursor buffer runs everywhere.

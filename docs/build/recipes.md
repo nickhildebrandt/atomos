@@ -1545,7 +1545,7 @@ the project's server again for a source it has: a project that takes a
 release down, moves its files or goes away leaves every pinned build of
 atomos buildable. It is also what the corresponding source of every (L)GPL
 output is published from beside a release. There is no mirror service: the
-store is the build machine's own directory, filled by the builds that need
+store is the build host's own directory, filled by the builds that need
 it.
 
 Its size on the build VMs, by an HTTP `HEAD` of every release the base

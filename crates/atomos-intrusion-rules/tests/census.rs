@@ -310,7 +310,7 @@ fn the_vendored_archive_is_the_pinned_one() {
 }
 
 /// The limit of the set read whole: half as much again as the least of
-/// 19 reads in a test build on a shared build machine, 2.84 s
+/// 19 reads in a test build on a shared build host, 2.84 s
 /// (`atomos-build7`, 2026-12-27), where Suricata 8.0.9 took 20.4 s of
 /// processor time to load the same set (the comparison lab).
 const READ: Duration = Duration::from_millis(4_300);

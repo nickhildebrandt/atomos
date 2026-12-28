@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Which mirror a build machine takes Debian's archive from: its own word,
+//! Which mirror a build host takes Debian's archive from: its own word,
 //! or the fastest honest one it found ([decision 0357], Q-635 Q2).
 //!
-//! - **The build machine's word stands.** An archive it names a mirror of in
+//! - **The build host's word stands.** An archive it names a mirror of in
 //!   [`VARIABLE`] -- `debian=http://mirror.example/debian` -- is taken from
 //!   it alone, and nothing is raced for it ([`Setting`]).
 //! - **Otherwise the candidates are raced on a file the build needs
 //!   anyway.** The release's own signed release file,
 //!   `debian/dists/trixie/InRelease`, is asked of every candidate at once:
 //!   Debian's content delivery network, and the official mirror of the
-//!   country of the build machine's time zone (`ftp.<country>.debian.org`,
+//!   country of the build host's time zone (`ftp.<country>.debian.org`,
 //!   Debian's own name for a country's mirror). **The first answer that
 //!   holds wins**: signed by the keys the module carries, of the suite its
 //!   path names, inside its own dates, no older than the newest this build
-//!   machine verified -- and no older than Debian's network's own answer
+//!   host verified -- and no older than Debian's network's own answer
 //!   in the same race, so that a mirror that froze or withholds never wins
 //!   by being near ([`race`]). Every other candidate is let go: nobody waits
 //!   for its answer.
-//! - **The winner is remembered per build machine**, in its store, and
+//! - **The winner is remembered per build host**, in its store, and
 //!   raced again after [`EXPIRY`] -- a week, the most the owner accepts a
 //!   stuck mirror to hold back what is not a security update
 //!   (2026-12-21 07:50) -- or at the next build after one to which it
@@ -66,12 +66,12 @@ pub const SLOWER: u32 = 3;
 /// line: round trips and the scheduler's own turns.
 pub const MEASURED_FROM: Duration = Duration::from_millis(250);
 
-/// The environment variable a build machine names its mirrors in, as
+/// The environment variable a build host names its mirrors in, as
 /// [`read`] reads them: every command of atomos that fetches from Debian's
 /// archives takes it, as it takes the proxy variables.
 pub const VARIABLE: &str = "ATOMOS_MIRROR";
 
-/// What a build machine says of where it reaches Debian's archives.
+/// What a build host says of where it reaches Debian's archives.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Setting {
     /// Each archive it names a mirror of itself, by name, with the address
@@ -116,7 +116,7 @@ impl Setting {
     }
 }
 
-/// Why a build machine's word on its mirrors does not read.
+/// Why a build host's word on its mirrors does not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// A word that is not `<archive>=<address>`.
@@ -145,7 +145,7 @@ pub enum Error {
     /// The security archive, which comes from Debian directly.
     #[error(
         "{VARIABLE}: `{SECURITY}` is taken from Debian directly, never from a mirror: security \
-         updates wait on nobody's copy (D-20261221-0750); a build machine behind a firewall \
+         updates wait on nobody's copy (D-20261221-0750); a build host behind a firewall \
          reaches Debian through its proxy (`http_proxy`)"
     )]
     Security,
@@ -157,11 +157,11 @@ pub enum Error {
     },
 }
 
-/// The archive a build machine may not name a mirror of: its security
+/// The archive a build host may not name a mirror of: its security
 /// updates come from Debian itself.
 pub const SECURITY: &str = "debian-security";
 
-/// The mirrors a build machine names: words of `<archive>=<address>`
+/// The mirrors a build host names: words of `<archive>=<address>`
 /// between white space, as [`VARIABLE`] holds them -- a mirror of
 /// Debian's main archive alone.
 ///
@@ -286,7 +286,7 @@ pub struct Chosen {
 /// How the raced archive's mirror was chosen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum How {
-    /// As the build machine named it.
+    /// As the build host named it.
     Named,
     /// As this machine's last race chose it, at that moment.
     Remembered {
@@ -384,9 +384,9 @@ impl Chosen {
 impl std::fmt::Display for Chosen {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let how = match &self.how {
-            How::Named => ", as the build machine names it".to_owned(),
+            How::Named => ", as the build host names it".to_owned(),
             How::Remembered { raced, .. } => format!(
-                ", the winner of this build machine's race at {}",
+                ", the winner of this build host's race at {}",
                 crate::moment::readable(*raced)
             ),
             How::Raced {
@@ -412,7 +412,7 @@ impl std::fmt::Display for Chosen {
     }
 }
 
-/// A winner, as a build machine's store keeps it.
+/// A winner, as a build host's store keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kept {
     /// The mirror's address.
@@ -436,7 +436,7 @@ pub type Owned = Arc<dyn Fn(&str) -> Result<Vec<u8>, Unfetched> + Send + Sync>;
 /// it.
 pub type Accept = Arc<dyn Fn(&[u8]) -> Result<u64, String> + Send + Sync>;
 
-/// Where this build machine reaches Debian's archives, as `setting` says:
+/// Where this build host reaches Debian's archives, as `setting` says:
 /// the archives it names, from where it names them; the raced one from the
 /// winner `cache` remembers, where it still stands at `now`, else from the
 /// winner of a race run now on `rest` -- the release file's path below the
@@ -511,7 +511,7 @@ pub fn chosen(
 }
 
 /// How a build reaches Debian's archives where nothing is raced: as the
-/// build machine names its mirrors, and otherwise from Debian's network.
+/// build host names its mirrors, and otherwise from Debian's network.
 #[must_use]
 pub fn unraced(setting: &Setting) -> Chosen {
     Chosen {
@@ -868,7 +868,7 @@ mod tests {
         drop(hold);
     }
 
-    // Requirement: a build machine names its mirror of Debian's archive,
+    // Requirement: a build host names its mirror of Debian's archive,
     // with no credentials in what the log shows, and never one of the
     // security archive (D-20261221-0750). Technique: equivalence classes of
     // each refusal, boundary of the address's grammar; oracle: decision
@@ -1383,9 +1383,9 @@ mod tests {
                 raced: std::time::UNIX_EPOCH,
                 took: Duration::ZERO
             })
-            .contains("the winner of this build machine's race at 1970-01-01"),
+            .contains("the winner of this build host's race at 1970-01-01"),
         );
-        assert!(said(How::Named).contains(", as the build machine names it"));
+        assert!(said(How::Named).contains(", as the build host names it"));
         assert!(said(How::Unwon { candidates: 2 }).contains("no other of 2 candidates"));
         assert_eq!(
             Chosen::network().to_string(),

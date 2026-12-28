@@ -5,7 +5,7 @@
 //!
 //! A project's file says nothing of where its updates come from: there are
 //! two ways (decision 0098, the owner's of 2026-12-16), and neither is a
-//! field. Without a Management Server, an administrator's `atomos publish`
+//! field. Where the project has no Management Plane, an administrator's `atomos publish`
 //! builds each machine and pushes its image to it, over mutual TLS, to the
 //! machine's receiver, which hands it to its writer; with one, the
 //! Management Server builds and rolls out, and machines fetch from it (not
@@ -22,7 +22,7 @@
 //! device -- a network for guests, until `for: guests` names one -- and one
 //! whose clients are kept apart where it has no address of its own
 //! ([`crate::choices`]). Written empty, no network reaches it, and
-//! versions reach the machine by an installer stick alone, which weakens it
+//! versions reach the machine by an installation medium alone, which weakens it
 //! (`updates-by-stick-alone`) and so is acknowledged with why.
 
 use atomos_yaml::Spanned;
@@ -36,7 +36,7 @@ use atomos_yaml::Spanned;
 pub struct Updates {
     /// The networks the machine's receiver answers on ([`RECEIVER`], on
     /// [`RECEIVE_PORT`]), where an administrator's `atomos publish`
-    /// reaches it from. Written empty, none: by an installer stick alone --
+    /// reaches it from. Written empty, none: by an installation medium alone --
     /// no receiver, no account, no opening, and every version, a fix of a
     /// flaw among them, waits for somebody at the machine. Where the list
     /// itself was written, too, so that an empty one can be pointed at.

@@ -33,7 +33,7 @@ use atomos_config::workload::{Context, Declared, Platform};
 const MACHINES: [&str; 3] = ["alpha", "beta", "gamma"];
 
 /// A project of the first `machines` of [`MACHINES`] and a class of kiosks
-/// -- whose devices hold no workload's data -- on the network `lan`, its
+/// -- whose machines hold no workload's data -- on the network `lan`, its
 /// blocks `tail` after them.
 fn project_of_machines(machines: usize, tail: &str) -> String {
     let mut source = String::from(

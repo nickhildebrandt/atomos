@@ -56,10 +56,10 @@ variables:
     # The value itself: any YAML value, but null. One of value, file or command.
     value: 2026.12
   - name: maintainer
-    # A file on the build machine, relative to this file, read as text.
+    # A file on the build host, relative to this file, read as text.
     file: maintainer.txt
   - name: generated
-    # A program by its absolute path and its arguments, run on the build machine.
+    # A program by its absolute path and its arguments, run on the build host.
     command: [/usr/bin/printf, "%s", "2026-12-13"]
     # Where the program runs. Default: this file's own directory.
     working_directory: .
@@ -198,7 +198,7 @@ sites:
       # named founds the cluster. Required.
       machines: [node]
       # The network the members speak on. Written only where they share
-      # several at fixed addresses, as node does; default: the one network
+      # several at static addresses, as node does; default: the one network
       # they share.
       network: lan
   - name: vaduz
@@ -484,7 +484,7 @@ brake:
     # Machines contained: counted, never blocked. Default: [10/h, 20/d].
     containment: [10/h, 20/d]
 
-# How much of the build machine's cache what this project's builds alone use
+# How much of the build host's cache what this project's builds alone use
 # may take. What an image, a project or a record still uses stays, and what
 # none of them does goes once every command that builds ends; past this size,
 # what only this project's records reach goes too, longest unused first --

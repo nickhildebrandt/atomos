@@ -232,7 +232,7 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
     // Requirement: M15.71 -- one reader of what a module says of itself.
     // Technique: differential; oracle: kmod's own reader -- the image's,
     // Debian's pinned (decision 0077) -- over every module the build
-    // machine's kernel has: the same `depends`, `softdep` and `firmware`,
+    // host's kernel has: the same `depends`, `softdep` and `firmware`,
     // module by module, as the build reads from the image's.
     use std::io::Read as _;
 

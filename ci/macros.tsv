@@ -11,6 +11,7 @@
 # kind: data
 # columns:	path	macros	why
 crates/atomos-camera/tests/common/decoder.rs	1	repetition: the tests' decoder for each way a graphics processor's fails, one type each, since GStreamer keeps one factory per type
+crates/atomos-cli/src/command_line/arguments.rs	5	repetition: each help text that names a term written once for the two attributes that take it, clap's help and the doc comment, which take a literal and never a constant, so the term comes through atomos-terms' macro (CONTRIBUTING §8a)
 crates/atomos-cli/tests/qemu/warmed.rs	1	repetition: a test for each example built from a checkout, written with its row of the one table of how each is built, which the release tier's test builds again
 crates/atomos-config/src/block.rs	1	repetition: each block of a machine's configuration, one type each with its key, its module and the seal, written once as a table
 crates/atomos-config/src/expectations/asks.rs	1	repetition: the TLS groups as one literal, which concat! joins into several scripts and takes from a macro alone
@@ -64,6 +65,7 @@ crates/atomos-quic/src/frame/mod.rs	1	repetition: each frame type of RFC 9000 se
 crates/atomos-quic/src/transport_error.rs	1	repetition: each transport error code of RFC 9000 section 20 written once, its constant, constructor, name and description made from the one list
 crates/atomos-status/src/table.rs	1	repetition: each row of the table of items a static of its own and every one of them in ALL, written once so that no row can be missing from either
 crates/atomos-syscall/src/drm/tests.rs	1	repetition: the test that holds each ioctl structure's fields to the kernel's header lists every field's name, offset and size, offset_of! taking a field by name alone
+crates/atomos-terms/src/lib.rs	210	generated: one macro of each term's literal, written by cargo xtask generate vocabulary from manual/terminology.yaml beside the term's constant, for the help and the doc attributes that take a literal and never a constant (CONTRIBUTING §8a); its count is the terminology's terms and moves with them
 crates/atomos-trusted-list/src/anchors.rs	1	repetition: the words a trusted list's URIs and attributes end in -- a service's status, its kind, its usage, a qualifier, a key usage bit, a criteria list's assertion -- each an enum with its word, its URI's prefix and the ways from both, written for six sets of TS 119 612's words
 crates/atomos-wake-interface/src/lib.rs	1	repetition: the alarm service's unit's name as one literal, which concat! joins into the unit the broker answers and takes from a macro alone, beside the name the desktop writes the unit by
 crates/atomos-wayland-server/src/dispatch/mod.rs	2	repetition: delegate_dispatch! and delegate_make!, one interface's Dispatch, or its Make, handed from a compositor's state type to the module that serves it, delegate_dispatch! adopted from wayland-server

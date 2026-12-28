@@ -231,7 +231,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
         "atomos cache",
         &[Example {
-            does: "Show what the build machine's cache holds.",
+            does: "Show what the build host's cache holds.",
             line: "atomos cache show",
             runs: Runs::InTheProject,
         }],
@@ -239,7 +239,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
         "atomos cache clean",
         &[Example {
-            does: "Empty the build machine's cache.",
+            does: "Empty the build host's cache.",
             line: "atomos cache clean",
             runs: Runs::InTheProject,
         }],
@@ -452,7 +452,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
         "atomos installer",
         &[Example {
-            does: "Write the project's installer medium onto a stick.",
+            does: "Write the project's installation medium onto a stick.",
             line: "atomos installer write /dev/sdb --settings gw01=gw01.yaml",
             runs: Runs::Elsewhere(DISKS),
         }],
@@ -460,7 +460,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
         "atomos installer write",
         &[Example {
-            does: "Write the project's installer medium onto a stick.",
+            does: "Write the project's installation medium onto a stick.",
             line: "atomos installer write /dev/sdb --settings gw01=gw01.yaml",
             runs: Runs::Elsewhere(DISKS),
         }],

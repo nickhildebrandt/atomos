@@ -82,7 +82,7 @@ pub struct Target {
     /// What it is as it is confirmed: a device's name as the kernel gives
     /// it and what it is as a person recognises it, a file's size.
     pub said: String,
-    /// What it holds before it is written over, read as it was admitted
+    /// What it holds before it is erased, read as it was admitted
     /// ([`crate::contents`]).
     pub holds: crate::contents::Holds,
 }

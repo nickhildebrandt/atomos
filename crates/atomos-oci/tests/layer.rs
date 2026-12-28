@@ -405,8 +405,8 @@ fn a_name_that_is_not_text_is_refused_rather_than_changed() {
 
 #[test]
 fn a_name_that_climbs_out_of_the_image_is_refused() {
-    // The first package step writes the tree out onto the build machine, and
-    // `..` there is the build machine.
+    // The first package step writes the tree out onto the build host, and
+    // `..` there is the build host.
     for (name, flag, link) in [
         ("../escaped", b'0', ""),
         ("etc/../../escaped", b'0', ""),

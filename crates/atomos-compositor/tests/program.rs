@@ -290,7 +290,7 @@ fn a_compositor_drawing_as_its_units_were_started_for_says_nothing_of_it() {
 fn asked_what_the_machine_draws_with_it_writes_one_of_the_two_environments_and_says_which() {
     // Technique: the program as `atomos-drawing.service` starts it, on
     // whatever machine runs the test -- a GPU's, or none, the build
-    // machines'. Oracle: the two environments the coordinator's ruling of
+    // hosts'. Oracle: the two environments the coordinator's ruling of
     // 2026-12-24 allows, and the line that names the one written.
     use atomos_compositor::drawing::SOFTWARE;
     let directory = tempfile::tempdir().expect("a directory");

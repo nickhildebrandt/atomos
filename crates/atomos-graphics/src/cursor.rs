@@ -21,7 +21,7 @@
 //! GBM's calls a buffer makes are one trait's, [`CursorDevice`], whose one
 //! implementation on a machine is a renderer on a GBM display (in
 //! [`crate::gbm`], with the rest of what needs a DRM node, which no build
-//! machine has). What a buffer does with their answers -- refused where
+//! host has). What a buffer does with their answers -- refused where
 //! the display has no GBM device, where GBM refuses the buffer or its
 //! mapping, or where the pixels are not its size; how rows of one stride
 //! go into rows of another -- is this file's, tested here on a device of

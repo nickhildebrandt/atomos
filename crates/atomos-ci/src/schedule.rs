@@ -86,10 +86,10 @@ pub enum Place {
     GateMachines,
     /// The router's VM, which runs it as a service of its own.
     RouterVm,
-    /// The build machines' idle class: work that yields to every gate, on
+    /// The build hosts' idle class: work that yields to every gate, on
     /// the machines that run them (decision 0059, amended 2026-12-28: the
     /// router's disk holds fuzzing alone).
-    IdleBuildMachines,
+    IdleBuildHosts,
     /// The release VM, which runs the release lane's steps as units of
     /// their own (decision 0115).
     ReleaseVm,
@@ -106,7 +106,7 @@ impl Place {
         match self {
             Self::GateMachines => "every machine that runs stages 1 and 2",
             Self::RouterVm => "the router's VM",
-            Self::IdleBuildMachines => "the build machines' idle class",
+            Self::IdleBuildHosts => "the build hosts' idle class",
             Self::ReleaseVm => "the release VM, `atomos-build4`",
             Self::TestLaptop => {
                 "the test laptop, which keeps the release key, a file the owner looks after"
@@ -205,7 +205,7 @@ pub const MUTATION: Job = Job {
     work: Work::Stage(Stage::Mutation),
     schedule: Schedule::Continuous,
     needs: "`cargo-mutants`",
-    place: Place::IdleBuildMachines,
+    place: Place::IdleBuildHosts,
 };
 
 /// The whole tree's coverage on `develop`, at least once a day (decision

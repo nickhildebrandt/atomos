@@ -33,7 +33,7 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
         ),
     )
     .expect("the sites assemble");
-    // Berlin is reached nowhere: it dials Hamburg's fixed address and keeps
+    // Berlin is reached nowhere: it dials Hamburg's static address and keeps
     // the way open; Hamburg answers what Berlin sends.
     assert_eq!(
         machines[0].links,
@@ -473,7 +473,7 @@ fn a_link_is_refused_on_a_port_an_access_of_its_end_answers_on() {
 
 /// A project whose Berlin router is the hub of a link to each spoke of
 /// `spokes` -- the link's name and its `port:` line, or none -- each spoke
-/// a site of its own with its router at a fixed address, and `on_lan_ber`
+/// a site of its own with its router at a static address, and `on_lan_ber`
 /// at the end of Berlin's network; and the machines' files in the
 /// project's order, Berlin's first and the desks' last.
 fn hub_of(on_lan_ber: &str, spokes: &[(&str, &str)]) -> (String, Vec<String>) {
@@ -581,7 +581,7 @@ fn a_hub_answers_each_of_its_links_on_the_port_its_name_leads_to() {
                 (*link, *port),
                 "the spoke's end of {link}"
             );
-            // The hub dials each spoke at its fixed address, on that port.
+            // The hub dials each spoke at its static address, on that port.
             assert_eq!(
                 machines[0].links[index].peer.endpoint,
                 Some(format!("198.51.100.{}:{port}", 30 + index)),

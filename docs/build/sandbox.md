@@ -70,7 +70,7 @@ costs what the programs change, not what the image is:
    bounded by the kernel** to the room the step declares (below). The
    machine has the name the image's own `/etc/hostname` gives it, or
    `localhost`: a maintainer script that asks for the machine's name writes
-   what it hears into the image, and it must not hear the build machine's.
+   what it hears into the image, and it must not hear the build host's.
 3. **Read back what changed.** The upper layer comes back as entries: what the
    programs wrote, the directories above it the overlay copied up on the way,
    a *whiteout* where they took something away, and an *opaque* directory
@@ -82,8 +82,8 @@ costs what the programs change, not what the image is:
    copies a file up to change it — and the names nobody changed keep what it
    held. Of the extended attributes only the ones an image carries come back —
    a file's capabilities and the `user.` namespace, without overlayfs's own
-   marks in it; an `SELinux` label or an ACL the build machine gave a file it
-   saw made is the build machine's, not the image's.
+   marks in it; an `SELinux` label or an ACL the build host gave a file it
+   saw made is the build host's, not the image's.
 4. **Let the layer go.** The upper layer goes with its tmpfs, at once. The
    tree on disk stays the image as it was before the programs ran, and what
    they changed reaches it as what modules change does: staged from the image
@@ -126,7 +126,7 @@ the places it mounts on, the marks overlayfs keeps. The tmpfs is never
 mounted again with another size: a remount is no mount the sandbox's
 `AppArmor` profile allows (`packaging/apparmor/atomos`), so the sandbox's
 places are given before it lays them, and what it leaves of them the
-programs may write too. What the bound guards is the build machine's
+programs may write too. What the bound guards is the build host's
 memory, which a mebibyte more does not change. A program that writes past
 the bound is refused by the kernel, `ENOSPC`, and a run that fails says
 what its programs held of the bound -- the room and the sandbox's own
@@ -136,12 +136,12 @@ step. A tmpfs counts an
 extended attribute against its files, a file's worth for each kibibyte. Every
 run starts with its whole room; the last one's went with it.
 
-**What a build machine needs.** The overlay is mounted in the user
+**What a build host needs.** The overlay is mounted in the user
 namespace, which Linux allows from 5.11 on, over a tmpfs that keeps extended
 attributes in the `user.` namespace, which overlayfs marks an upper layer
 with there -- which Linux's tmpfs does **from 6.6 on**. The build's first
 stage refuses an older kernel, naming its release. What the programs write
-is held in memory, and in swap where the kernel moves it: the build machine
+is held in memory, and in swap where the kernel moves it: the build host
 needs **memory and swap together of at least the largest room** of a step
 that runs, which a build checks before it fetches anything for one, naming
 the room and what the machine has. And it needs **that much free as each
@@ -253,7 +253,7 @@ marks (`;;`) they are told apart by, and nothing else -- so an argument that
 
 Reading the tree back, each file's owner is its owner on disk as the
 namespace sees it: the id the image means, whichever subordinate id the
-build machine keeps it under. An id the namespace does not map cannot be
+build host keeps it under. An id the namespace does not map cannot be
 given to a file inside it -- `chown` past 65535 is `EINVAL`, and the step
 with it -- so every owner read back is one the range holds.
 
@@ -308,7 +308,7 @@ script set with `setcap` ([no privilege raised](#no-privilege-raised)). The
 sandbox's own tests make
 an account the way a `postinst` does, give it a directory and write there as
 it, and find each owner in the image and, under the range, on the build
-machine.
+host.
 
 ### Ubuntu
 
@@ -432,7 +432,7 @@ the exit's stage B5 (M24.29).
 
 ### The machine a recipe's build sees
 
-A recipe's build sees one machine, the same on every build machine, made by
+A recipe's build sees one machine, the same on every build host, made by
 construction (roadmap M24.72; [decision 0056](../decisions/0056-the-build-sandbox-a-central-facility.md)
 as amended 2026-12-24: one build environment for atomos itself, the same on
 every host, with only the host's kernel used and no virtualisation). What a
@@ -442,14 +442,14 @@ program could read of the machine it runs on, and what it reads instead
 | What | What a program sees | How |
 | --- | --- | --- |
 | The kernel's names | Linux, release `6.6.0`, version `#1 SMP PREEMPT_DYNAMIC Mon Oct 30 00:00:00 UTC 2023`, `x86_64`, host name `localhost`, domain `(none)` | `uname(2)` waits in the filter's listener, which writes the names into the caller's buffer and answers `0`; the host and domain names are the UTS namespace's own |
-| The kernel's calls | Linux 6.6's table and no later call -- not 454 to 462 (`futex_wake`, `futex_wait`, `futex_requeue`, `statmount`, `listmount`, the three `lsm_` calls, `mseal`) | the program actions' filter answers every number past the floor's table `ENOSYS` ([decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) as amended 2026-12-26); the floor is Q-308's, the oldest kernel a build machine runs, and one constant (`atomos_syscall::seccomp::FLOOR`) gives the filter its calls and the build its release. A build machine whose kernel is older is refused by name before anything is laid. `uretprobe` (335) the filter never sees (below) |
+| The kernel's calls | Linux 6.6's table and no later call -- not 454 to 462 (`futex_wake`, `futex_wait`, `futex_requeue`, `statmount`, `listmount`, the three `lsm_` calls, `mseal`) | the program actions' filter answers every number past the floor's table `ENOSYS` ([decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) as amended 2026-12-26); the floor is Q-308's, the oldest kernel a build host runs, and one constant (`atomos_syscall::seccomp::FLOOR`) gives the filter its calls and the build its release. A build host whose kernel is older is refused by name before anything is laid. `uretprobe` (335) the filter never sees (below) |
 | The processors | one, of x86-64's third level | `sched_getaffinity(2)` answered by the listener; `/proc/cpuinfo` and `/proc/stat` files of the sandbox's own. Parallelism is the job server's, never a count of processors |
 | The memory | 32 GiB, half of it free, no swap | `sysinfo(2)` answered by the listener; `/proc/meminfo` a file of the sandbox's own |
-| procfs's other files | `version`, `cmdline`, `loadavg`, `uptime`, and the kernel's settings a build reads under `sys/` (the release, the boot's ID, `pid_max`, the limits of files and maps, inotify's) | files of the sandbox's own, bound read-only over the kernel's where the build machine has them |
+| procfs's other files | `version`, `cmdline`, `loadavg`, `uptime`, and the kernel's settings a build reads under `sys/` (the release, the boot's ID, `pid_max`, the limits of files and maps, inotify's) | files of the sandbox's own, bound read-only over the kernel's where the build host has them |
 | The account | id 0, `root`, of a passwd(5) and group(5) of that one account, its home `/tmp/home`, empty | the account's files bound over the root's; the home made empty in the build's own `/tmp` before the first program |
 | The environment | the build's own variables with `TZ=UTC`, `LANG` and `LC_ALL` `C.UTF-8`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR` and the hash seeds `PYTHONHASHSEED`, `PERL_HASH_SEED`, `PERL_PERTURB_KEYS` 0 over them, and `PATH` `/tools/bin:/opt/llvm/bin:/usr/bin` where the build names none -- the executor's rule and its search path; in the order of their names' bytes; the mask 022 | the programs' process starts each program with them; a `PATH` a recipe names is data its key holds |
-| The places | `/source` (the sources, mode 0644 and time 0), `/build`, `/destination` and `/tmp` -- the plan executor's names (`atomos_recipe::plan`), one layout whichever way a recipe builds -- directories of one file system in memory, bound at each; `/dev/shm` the sandbox's own | the file system is held to the room of the step the recipe is built for, as a run's upper layer is (Q-308, above): its bytes and its files, besides what the recipe's sources take -- each its bytes in whole pages, and a file -- and a mebibyte and 32 files for the sandbox's own places, never the build machine's disk; a room more than the build machine has free as the build starts is refused before anything is laid, and a build that writes past its room fails, saying it filled it |
-| The limits | open files 1024, raisable to 524288, the pair systemd gives every service; a stack of 8 MiB, raisable without bound, the kernel's pair; beside the program actions' others | a build machine whose hard limit of either is lower refuses the build by name, never shows it a lower one |
+| The places | `/source` (the sources, mode 0644 and time 0), `/build`, `/destination` and `/tmp` -- the plan executor's names (`atomos_recipe::plan`), one layout whichever way a recipe builds -- directories of one file system in memory, bound at each; `/dev/shm` the sandbox's own | the file system is held to the room of the step the recipe is built for, as a run's upper layer is (Q-308, above): its bytes and its files, besides what the recipe's sources take -- each its bytes in whole pages, and a file -- and a mebibyte and 32 files for the sandbox's own places, never the build host's disk; a room more than the build host has free as the build starts is refused before anything is laid, and a build that writes past its room fails, saying it filled it |
+| The limits | open files 1024, raisable to 524288, the pair systemd gives every service; a stack of 8 MiB, raisable without bound, the kernel's pair; beside the program actions' others | a build host whose hard limit of either is lower refuses the build by name, never shows it a lower one |
 
 **The description.** What a build sees is read back by the sandbox itself,
 from inside, where the programs run, as a program would read it -- the
@@ -483,7 +483,7 @@ virtual machine):
   and native processor options stay refused;
 - the vDSO's clock, `getcpu` and `getrandom`, which no filter sees: a
   thread's `getcpu`, and the processor `rseq` writes into its `cpu_id`,
-  are the build machine's -- processor 37 where the build sees one
+  are the build host's -- processor 37 where the build sees one
   processor --, and so are `Cpus_allowed` and `Cpus_allowed_list` of
   `/proc/self/status`. A program that indexes an array it sized by the
   processors it was told of, by the processor it runs on, reads past it;
@@ -491,13 +491,13 @@ virtual machine):
   filter sees it, and called outside a uprobe it ends its caller by
   `SIGILL` (measured on 6.12.122), where a kernel of 6.6 answers `ENOSYS`.
   No program of a build calls it; a probe that did would see the build
-  machine's kernel;
+  host's kernel;
 - a newer flag of a floor call, those in a structure (`clone3`'s,
   `openat2`'s) and `statx`'s mask;
 - procfs's files beyond those bound, `mountinfo`'s sources and file
   systems' options (a tmpfs's `uid=` is the builder's own ID outside) and
   the outer side of the id maps, which the description leaves out;
-- the root's file system -- a read-only bind of the build machine's
+- the root's file system -- a read-only bind of the build host's
   directory, whose `statfs(2)`, and whose directories' order, are that
   disk's;
 - the limits the sandbox does not set (pending signals, locked memory,
@@ -533,14 +533,14 @@ recipe's build there fails, saying so. Where the listener
 cannot write a caller's memory -- Yama's `ptrace_scope` 3, a security
 module that refuses the trace, or a program that made itself undumpable
 under AppArmor's profile, which grants no `sys_ptrace` -- the call is let
-run and the build fails, naming the call: the build machine's answer is
+run and the build fails, naming the call: the build host's answer is
 never taken silently. The thread that answers runs in the programs'
 process under the programs' own filter, without the listener, and
 `no_new_privs` (`atomos_confinement::notify::Answering`).
 
 ## What a program inside can reach
 
-The tree, and nothing of the build machine's beyond what is listed here — the
+The tree, and nothing of the build host's beyond what is listed here — the
 sandbox is a boundary, not a directory (§15.5). A maintainer script runs as the
 person building or one of their subordinate ids, from the kernel's point of
 view, so anything it could reach would be theirs to lose.
@@ -549,8 +549,8 @@ view, so anything it could reach would be theirs to lose.
   namespace of their own with nothing in it but its loopback, which the
   sandbox brings up before they start: a program that serves and asks
   itself -- a test suite, a build tool's own server -- reaches itself, and
-  nothing else: not the mirror, not the build machine, not anything the
-  build machine can reach. What they install from, the build fetches for
+  nothing else: not the mirror, not the build host, not anything the
+  build host can reach. What they install from, the build fetches for
   them before they run (below), so nothing a maintainer script does can
   reach out — or be reached.
 - **Confined as a program action** (roadmap M15.93): each process holds at
@@ -584,11 +584,11 @@ view, so anything it could reach would be theirs to lose.
   `null`, `zero`, `full`, `random`, `urandom`, `tty` — terminals and shared
   memory of its own, and the six consoles the image's machine will have, as
   names: Debian's `console-setup` writes a script for every `/dev/tty[1-6]` it
-  finds, and finding the build machine's made an image depend on the machine
+  finds, and finding the build host's made an image depend on the machine
   it was built on.
 - **An empty `/sys` of its own, read-only** — a tmpfs with nothing in it
   and room for nothing, mounted without set-user-ID programs, devices or
-  programs. Nothing of the build machine's is there: not the cgroups the
+  programs. Nothing of the build host's is there: not the cgroups the
   build runs in, which a script could otherwise freeze or kill, not debugfs
   or tracefs, not its devices -- its maker, model and firmware's version,
   its disks and processors, which a script could write into an image -- and
@@ -610,13 +610,13 @@ view, so anything it could reach would be theirs to lose.
   a script can write escape sequences to or read a person's keys from.
 - **Nothing the sandbox does after them follows a link they left.** The first
   process does not stand in the tree, so a link there would be the build
-  machine's path: every path into the kept tree is checked a directory at a
+  host's path: every path into the kept tree is checked a directory at a
   time without following one — nothing runs while it is, so the answer holds —
   a directory the programs replaced a link with hides nothing below the link,
   and what is removed or put back in the tree is resolved inside it.
 - **Every place something is mounted is checked a part at a time.** The tree is
   the image's, and a link in it — `var/cache/atomos` pointing at a directory
-  of the build machine's, say — would put a mount wherever it pointed; a mount
+  of the build host's, say — would put a mount wherever it pointed; a mount
   point that is not a directory all the way stops the build, naming it. The
   machine's name is read once the tree is the root, so an `/etc/hostname` that
   is a link leads somewhere in the image.
@@ -644,7 +644,7 @@ asserts exactly that, because it is the kind of thing that would go unnoticed
 for a long time.
 
 **And `/etc/resolv.conf`** is the image's, as it is: the programs reach no
-network, so they are given no resolver. It once was the build machine's, bound
+network, so they are given no resolver. It once was the build host's, bound
 over the image's for the run, because apt resolved the mirror from in here;
 before even that, `debian:trixie-slim`'s own file named Cloudflare, so every
 build resolved through a third party nobody had asked, and every image shipped
@@ -754,14 +754,14 @@ a time, each level's directories on every core, and the directories
 themselves after, deepest first. On a tree of
 a finished image's size it takes what the removal path by path on every core
 took, and a fifth to a quarter of the time one path after another takes:
-about 0.15 s against 0.7 s on a build machine's XFS
+about 0.15 s against 0.7 s on a build host's XFS
 ([measurement 0206](../measurements/0206-the-tree-taken-away-through-descriptors.md)).
 
 The same warden, let go as soon as it has its ids, is **the one way** a tree
 only a namespace can remove is removed: the tree written anew after a run that
 failed, a killed build's directory the next build finds (below), and a test's
 directory an earlier run left -- what a run killed together with its warden
-leaves, a gate stopped by `SIGKILL` to its whole group or a build machine taken
+leaves, a gate stopped by `SIGKILL` to its whole group or a build host taken
 away -- which the test harness asks `atomos` to take away
 (`atomos __sandbox <path> take-away`).
 
@@ -830,7 +830,7 @@ Details that were decided rather than found:
   neither waited (`each_its_own`, `crates/atomos-engine/tests/sandbox.rs`).
 - **A failed unmount stops the sandbox.** The overlay is taken down with
   everything still mounted in it, and what is read back then would be read
-  through a bind of the build machine's. So no unmount is best effort: one that
+  through a bind of the build host's. So no unmount is best effort: one that
   fails stops the step before anything is read back, and leaves the tree as it
   is.
 - **A program that fails changes nothing.** What it changed is in the upper

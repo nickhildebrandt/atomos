@@ -115,7 +115,7 @@ const COMPONENTS: &str = "main contrib non-free non-free-firmware";
 /// Where the packages come from: Debian's archive, by its name below the
 /// root every mirror serves -- what a build asks first, and `atomos
 /// doctor`'s build role asks whether it answers. Which host serves it is
-/// the build machine's fact, never the project's (decision 0357).
+/// the build host's fact, never the project's (decision 0357).
 pub const ARCHIVE: &str = "debian";
 
 /// And where the security updates do, which is a different archive rather than
@@ -161,7 +161,7 @@ exit 101
 ///
 /// `/var/cache/ldconfig` is there for a sharper reason, and a test found it:
 /// `ldconfig`'s auxiliary cache records the **inode numbers and timestamps** of
-/// the libraries it scanned, which on a build machine are the numbers of a
+/// the libraries it scanned, which on a build host are the numbers of a
 /// temporary sandbox that will not exist again. Two installations of the same
 /// package a second apart produced two different files, which made every image
 /// differ from the last one for a reason nobody could see (§13). `ldconfig`

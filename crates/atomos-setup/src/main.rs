@@ -4,10 +4,10 @@
 //! its service runs once `atomos-setup.target` is reached (decision 0260).
 //! It installs the image the machine started from onto the disks the
 //! settings on its ESP name -- an installed disk's, or, on the project's
-//! installer medium, the settings of the machine whose entry started it
+//! installation medium, the settings of the machine whose entry started it
 //! ([`started::Origin`]), the choice of that entry in the medium's menu the
 //! consent (decision 0133 as amended 2026-12-27). Before anything is
-//! written it names each disk it writes over and what the disk holds, and
+//! written it names each disk it erases and what the disk holds, and
 //! refuses a disk that holds the atomos installation of another machine
 //! than the one chosen (roadmap M8.50, [`Setup::confirmed`]): the UKI and the system as
 //! `atomos-init` found them ([`started`]), what the image declares
@@ -159,7 +159,7 @@ enum Reached<'a> {
     /// Waiting for a disk not attached yet, its own entry the machine's
     /// next start ([`one_shot`]).
     Waiting,
-    /// Writing over the disks named, from its first write on.
+    /// Writing the disks named, which erases them, from its first write on.
     Writing(&'a [String]),
     /// Every disk written and read back, and the boot entries written where
     /// they were: the machine not started again yet.
@@ -205,7 +205,7 @@ fn stopped(error: &Error) -> String {
 }
 
 /// atomos Setup as the installation's front end: the disks laid out in the
-/// memory it runs in, each disk it writes over named before anything is
+/// memory it runs in, each disk it erases named before anything is
 /// written and one of another machine's installation refused
 /// ([`Setup::confirmed`]), and its own entry the machine's next start while
 /// it waits for a disk ([`one_shot`]).
@@ -220,7 +220,7 @@ struct Setup<'o> {
     output: &'o Output,
     /// What it says where a stop ends it, kept up to date as it goes.
     said: AtItsStop,
-    /// Each disk it writes over, named, once confirmed.
+    /// Each disk it erases, named, once confirmed.
     disks: Vec<String>,
 }
 
@@ -247,7 +247,7 @@ impl<'o> Setup<'o> {
 #[derive(Debug, thiserror::Error)]
 #[error(
     "{path} ({said}), the disk {serial} of the pool {pool}, {holds}, whose partition table \
-     atomos wrote for another machine than {machine}: atomos Setup never writes over another \
+     atomos wrote for another machine than {machine}: atomos Setup never erases another \
      machine's installation, and nothing has been written -- name {machine}'s own disks in its \
      settings (`{finding}`)",
     finding = atomos_hardware::DISK_OF_ANOTHER_MACHINE
@@ -299,8 +299,8 @@ impl FrontEnd for Setup<'_> {
     /// that holds the atomos installation of another machine than
     /// `machine` -- its table written for another, whatever its settings
     /// name ([`atomos_installer::contents::Holds::of_another`]) -- is
-    /// refused, nothing written and no disk said to be written over; else
-    /// each disk written over is named -- what it is, by the one
+    /// refused, nothing written and no disk said to be erased; else each
+    /// disk it erases is named -- what it is, by the one
     /// description, and what it holds. The machine's own disk is installed
     /// again.
     fn confirmed(
@@ -325,7 +325,7 @@ impl FrontEnd for Setup<'_> {
         }
         for target in targets {
             self.output.note(&format!(
-                "atomos Setup writes over {} ({}), the disk {} of the pool {}, which {}",
+                "atomos Setup erases {} ({}), the disk {} of the pool {}, which {}",
                 target.path.display(),
                 target.said,
                 target.serial,
@@ -711,11 +711,11 @@ mod tests {
         // Requirement: M8.29, Setup installs the image it started -- its UKI
         // beside the settings and the machine's ID on the disk's ESP -- onto
         // the disks the settings on its ESP name, by the installer's one
-        // installation. Technique: example, end to end, of a class's device
+        // installation. Technique: example, end to end, of a class's machine
         // laid out under a root of the test's, its one disk a file. Oracle:
         // the disk read back by the image crate's reader.
         let directory = tempfile::tempdir().expect("a directory");
-        // No hostname: a class's device, the machine the image declares.
+        // No hostname: a class's machine, the machine the image declares.
         let settings = "pools:\n  - pool: data\n    disks: [S1]\n";
         let (laid, named) = started(
             directory.path(),
@@ -928,7 +928,7 @@ mod tests {
     #[test]
     fn a_disk_of_a_class_device_named_by_nobody_is_refused_to_another_machine() {
         // Requirement: roadmap M8.50 (setupconsent review, finding 1): the
-        // disk of a class's device, whose settings name no machine, is
+        // disk of a class's machine, whose settings name no machine, is
         // another machine's by its table -- refused to `box`, nothing
         // written. Technique: scenario, end to end -- the disk installed
         // for the device `desk01`, then the program run for `box` over it.
@@ -999,7 +999,7 @@ mod tests {
     #[test]
     fn each_disk_is_named_with_what_it_holds_before_one_of_another_machine_is_refused() {
         // Requirement: roadmap M8.50, Setup says before anything is written
-        // each disk it writes over and what it holds; the refusal says the
+        // each disk it erases and what it holds; the refusal says the
         // disk, the machine whose installation it holds and the one
         // installed, and its finding. Technique: example. Oracle: the
         // words written out.
@@ -1025,7 +1025,7 @@ mod tests {
             atomos_error::said(&refused),
             "/dev/sdb (QEMU HARDDISK, 24.0 GiB, serial S1), the disk S1 of the pool data, holds \
              the atomos installation of other, whose partition table atomos wrote for another \
-             machine than box: atomos Setup never writes over another machine's installation, \
+             machine than box: atomos Setup never erases another machine's installation, \
              and nothing has been written -- name box's own disks in its settings \
              (`disk-of-another-machine`)"
         );
@@ -1075,7 +1075,7 @@ mod tests {
         // Requirement: roadmap M8.50 (the setupconsent review, finding 2) --
         // stopped before its first write, Setup says nothing was written;
         // from its first write on, that it ended as a power cut would, the
-        // disks it was writing over, and that the machine is not taken as
+        // disks it was erasing, and that the machine is not taken as
         // installed. Technique: state-transition, the front end's moments
         // in the installation's order -- a disk refused, the disks
         // confirmed, and where they are laid out asked, the last moment

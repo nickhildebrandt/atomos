@@ -805,7 +805,7 @@ fn own_unit_against(shown: &[(&str, &str)], present: &[&str]) -> (bool, String) 
     fake.push_str("  *) echo ;;\nesac\n");
     atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
     // The paths it asks after, under the test's root rather than the
-    // machine's: the build machine's own are not the image's.
+    // machine's: the build host's own are not the image's.
     let script = argv[2].replace("test ! -e /", &format!("test ! -e {}/", root.display()));
     let out = atomos_testkit::run::command(&argv[0])
         .args([&argv[1], &script])

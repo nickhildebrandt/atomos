@@ -125,7 +125,7 @@ pub struct Means<'a> {
     pub sandbox: &'a dyn Sandbox,
     /// Fetching a release file or an index of at most so many bytes.
     pub download: &'a Download<'a>,
-    /// Where the build machine reaches Debian's archives
+    /// Where the build host reaches Debian's archives
     /// ([`crate::mirror`]).
     pub mirrors: &'a crate::mirror::Mirrors,
     /// What has a package in the pool: the invocation's fetch scheduler

@@ -48,7 +48,7 @@ use crate::history::{self, Row};
 use crate::process::Program;
 
 /// What a project's recipes may take at most: OpenZFS compiled on a busy
-/// build machine, with the steps before it, is minutes.
+/// build host, with the steps before it, is minutes.
 const WITHIN: Duration = Duration::from_mins(40);
 
 /// The name the job's runs are kept under in its history.
