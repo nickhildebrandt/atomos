@@ -484,12 +484,15 @@ const THINNING: &str = "atomos_thinning";
 /// What a hub received thinned, by its unit, to its end -- and thinned as
 /// its keeping says, asked of a part of the claim's own below [`RECEIVED`]
 /// ([`THINNING`]): an earlier generation and the current one, a snapshot
-/// each, both received, by the hub's clock, at the epoch's first second.
-/// Once the unit ran, the earlier generation is gone, its snapshot past
-/// keeping and then the generation holding nothing, and the current one's
-/// newest stays, however old: what the next pull continues from. The part
-/// is taken away again however the claim ends; nothing the hub received of
-/// a machine is touched.
+/// each, both received, by the hub's clock, at the epoch's first second,
+/// and before the current one's another with no received time. Once the
+/// unit ran, the earlier generation is gone, its snapshot past keeping and
+/// then the generation holding nothing; the current one's newest stays,
+/// however old: what the next pull continues from; and the one with no
+/// received time stays, dated by the trusted time it ran by -- by the
+/// power to set a property the hub's thinning is given. The part is taken
+/// away again however the claim ends; nothing the hub received of a
+/// machine is touched.
 fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
     let part = format!("{}/{RECEIVED}/{THINNING}/pool/data", holding.pool);
     let (earlier, current) = (
@@ -512,13 +515,16 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
         check: script(format!(
             "grep -qx {keep} {SETTINGS} && {{ zfs destroy -r {probe} 2>/dev/null || true; }} && \
              zfs create -u -p {earlier} && zfs create -u {current} && zfs snapshot \
-             {earlier}@{SNAPSHOT_PREFIX}1 {current}@{SNAPSHOT_PREFIX}2 && zfs set \
-             {RECEIVED_AT}=1 {earlier}@{SNAPSHOT_PREFIX}1 {current}@{SNAPSHOT_PREFIX}2 && \
-             systemctl start {thin}; ran=$?; left=$(zfs list -H -o name -t all -r {part} | \
-             tr '\\n' ' '); zfs destroy -r {probe}; [ \"$ran\" = 0 ] || exit 1; case $left in \
-             *{earlier}*) echo \"the thinning left what is past keeping: $left\" >&2; exit 1 ;; \
-             esac; case $left in *{current}@{SNAPSHOT_PREFIX}2*) ;; *) echo \"the thinning took \
-             the newest of the current generation: $left\" >&2; exit 1 ;; esac",
+             {current}@{SNAPSHOT_PREFIX}0 && zfs snapshot {earlier}@{SNAPSHOT_PREFIX}1 \
+             {current}@{SNAPSHOT_PREFIX}2 && zfs set {RECEIVED_AT}=1 {earlier}@{SNAPSHOT_PREFIX}1 \
+             {current}@{SNAPSHOT_PREFIX}2 && systemctl start {thin}; ran=$?; left=$(zfs list -H \
+             -o name -t all -r {part} | tr '\\n' ' '); dated=$(zfs get -H -p -o value -s local \
+             {RECEIVED_AT} {current}@{SNAPSHOT_PREFIX}0 2>/dev/null); zfs destroy -r {probe}; [ \
+             \"$ran\" = 0 ] || exit 1; case $left in *{earlier}*) echo \"the thinning left what is \
+             past keeping: $left\" >&2; exit 1 ;; esac; case $left in \
+             *{current}@{SNAPSHOT_PREFIX}2*) ;; *) echo \"the thinning took the newest of the \
+             current generation: $left\" >&2; exit 1 ;; esac; case $dated in ''|*[!0-9]*) echo \
+             \"the thinning dated nothing it received with no time: $dated\" >&2; exit 1 ;; esac",
             keep = quoted(&format!("keep={}", backup.keep)),
             thin = quoted(THIN_UNIT)
         )),
