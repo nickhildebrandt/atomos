@@ -10,8 +10,9 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_gettext::Message;
+use atomos_hardware_address::HardwareAddress;
 use atomos_output::Output;
-use atomos_qemu::machine::{Capture, Card, HardwareAddress};
+use atomos_qemu::machine::{Capture, Card};
 use atomos_qemu::reservation::Reservation;
 use atomos_secret::SecretBox;
 use atomos_test_image::fitting::{
@@ -755,14 +756,15 @@ fn probers_cards(
         .collect()
 }
 
-/// A card's hardware address as the plan writes one, which it drew or
-/// found in the settings as the description takes one.
+/// A card's hardware address as the plan writes one, in lower case: one it
+/// drew, or found in the settings, which hold that form alone.
 ///
 /// # Errors
 ///
-/// It is none: a plan of another rule than the description's.
+/// It is none: a plan of another rule than the settings'.
 fn address(written: &str) -> Result<HardwareAddress, Error> {
-    Ok(written.parse()?)
+    HardwareAddress::read_lower_case(written)
+        .with_context(|| format!("the plan's card {written:?}"))
 }
 
 /// The image under test, booted from `disk` with a card on each wire, and

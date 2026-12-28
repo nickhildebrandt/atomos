@@ -7,10 +7,10 @@
 use std::net::Ipv4Addr;
 
 use atomos_dhcp::message::{
-    self, CLIENT_PORT, Error, Field, HardwareAddress, Kind, MINIMUM_LENGTH, Message, Op, Options,
-    SERVER_PORT,
+    self, CLIENT_PORT, Error, Field, Kind, MINIMUM_LENGTH, Message, Op, Options, SERVER_PORT,
 };
 use atomos_dhcp::{option, search};
+use atomos_hardware_address::HardwareAddress;
 use proptest::prelude::*;
 
 /// The card of the messages written by hand here.
@@ -346,13 +346,6 @@ fn every_message_type_is_its_code_and_its_name() {
     }
     assert_eq!(Kind::of(0), None);
     assert_eq!(Kind::of(10), None);
-}
-
-#[test]
-fn a_card_s_address_is_said_in_six_pairs_of_hexadecimal_digits() {
-    let card = HardwareAddress([0x02, 0x00, 0x5e, 0x0a, 0xbc, 0xff]);
-    assert_eq!(card.to_string(), "02:00:5e:0a:bc:ff");
-    assert_eq!(HardwareAddress::BROADCAST.to_string(), "ff:ff:ff:ff:ff:ff");
 }
 
 #[test]
