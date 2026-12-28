@@ -185,6 +185,10 @@ atomos-replication = { workspace = true }
 # A copy's security documents read by their one reader, recognised by
 # content and held to the bytes copied (decision 0281, R3): a pure leaf.
 atomos-security-documents = { workspace = true }
+# The default a credential is handed where its source gave nothing, which
+# the claim that reads the updater's units' credentials names: one sentence
+# for the units that hand it and the readers that judge it (decision 0337).
+atomos-secret = { workspace = true }
 # The world file and the line every file a test image is handed is written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).
