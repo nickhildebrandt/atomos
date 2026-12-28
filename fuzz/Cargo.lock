@@ -141,6 +141,7 @@ dependencies = [
  "atomos-archive-methods",
  "atomos-arguments",
  "atomos-confinement",
+ "atomos-fnmatch",
  "atomos-matching",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -356,6 +357,7 @@ name = "atomos-cargo-workspace"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo",
+ "atomos-fnmatch",
  "atomos-uri",
  "thiserror",
  "toml",
@@ -415,6 +417,7 @@ dependencies = [
  "atomos-elf",
  "atomos-error",
  "atomos-example-operation",
+ "atomos-fnmatch",
  "atomos-frametrace",
  "atomos-gettext",
  "atomos-hexadecimal",
@@ -583,6 +586,7 @@ dependencies = [
  "atomos-dyndns-interface",
  "atomos-error",
  "atomos-feeds",
+ "atomos-fnmatch",
  "atomos-gettext",
  "atomos-grafana",
  "atomos-graph",
@@ -652,6 +656,7 @@ dependencies = [
  "atomos-cddl",
  "atomos-ecmascript-pattern",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-gettext",
  "atomos-hexadecimal",
  "atomos-intake",
@@ -1223,6 +1228,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-fnmatch"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-font"
 version = "0.1.0"
 dependencies = [
@@ -1369,6 +1378,7 @@ dependencies = [
  "atomos-files-thumbnailer-interface",
  "atomos-firewall",
  "atomos-firewall-interface",
+ "atomos-fnmatch",
  "atomos-font",
  "atomos-forecasts",
  "atomos-forecasts-interface",
@@ -1722,6 +1732,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-fat",
+ "atomos-fnmatch",
  "atomos-hexadecimal",
  "atomos-init",
  "atomos-namespace",
@@ -1981,6 +1992,7 @@ name = "atomos-kernel-modules"
 version = "0.1.0"
 dependencies = [
  "atomos-elf",
+ "atomos-fnmatch",
  "thiserror",
 ]
 
@@ -2209,6 +2221,7 @@ dependencies = [
  "atomos-config",
  "atomos-database-terms",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-graph",
  "atomos-ingress-definition",
  "atomos-objects",
@@ -2417,6 +2430,7 @@ name = "atomos-objects"
 version = "0.1.0"
 dependencies = [
  "atomos-debian",
+ "atomos-fnmatch",
  "atomos-namespace",
  "atomos-uri",
  "serde",

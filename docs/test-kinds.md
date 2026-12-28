@@ -147,6 +147,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-checksum | yes | yes | yes | yes |
 | atomos-monotonic | yes | no -- a seam of a few readings, its two clocks and a deadline, held by its unit tests and by every caller's tests on a moved clock: the waits of atomos-cli and atomos-testd, the compositor's screens, the clients' windows, the network service's clock | yes | yes |
 | atomos-erasure | yes | yes | yes | yes |
+| atomos-fnmatch | yes | yes | yes | yes |
 | atomos-png | yes | yes | yes | yes |
 | atomos-append | yes | yes | yes | yes |
 | atomos-json | yes | yes | yes | yes |

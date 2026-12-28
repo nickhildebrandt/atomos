@@ -59,6 +59,19 @@ which must be refused in the same words.
 
 ## Requirements
 
+`atomos-fnmatch` (roadmap M0.560; [decision
+0200](../decisions/0200-the-ci-in-rust.md), amended 2026-12-28) matches a
+name against a shell pattern for every caller: systemd's presets, dpkg's
+path filters, kmod's aliases, the sysctl globs, the hardening claims'
+units, Cargo's members, the CI's list of allowed skips and the rules'
+places (REQ-FORMAT-269 and REQ-FORMAT-270 in the table below). Its
+reference is the GNU C library's `fnmatch(3)`, which the programs atomos
+follows match with; its oracle test asks the library itself. A pattern
+is read from files atomos writes and from packages it installs, so a
+pattern that makes the matching slow must not stall the build; and a
+wrong answer passes a hardening claim that should fail, so
+the matching's level is critical (decision 0259, section 6).
+
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
 | REQ-FORMAT-1 | `atomos-gettext` shall read a PO file as GNU gettext's lexer does -- contexts, plural forms, every escape, `#, fuzzy`, obsolete entries left out, UTF-8 alone -- naming its line in every refusal. | [0105](../decisions/0105-the-message-catalogues-are-ours.md) | in force | functional.correctness | major | test: syntax, property, differential |
@@ -321,6 +334,8 @@ which must be refused in the same words.
 | REQ-FORMAT-258 | If a JPEG's data break the standard or end early, then `atomos-jpeg` shall refuse it where the caller asks (`Damage::Refused`, the decode helper's) and otherwise give the rows it decoded with the rest concealed (`Damage::Concealed`, PDF's); a frame of fewer components than a colour model has (bands) it shall read only where damage is concealed and give only as its components, and a frame with no height before its scan it shall not decode. | [0247](../decisions/0247-the-decode-helper.md) §6, amended 2026-12-26; [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md), amended 2026-12-26; ITU-T T.81 | in force | security.resistance | major | test: partition, property; analysis: fuzz target `decode_jpeg` |
 | REQ-FORMAT-259 | When a JPEG is asked for at a size (`Size::AtLeast`), `atomos-jpeg` shall decode it at the smallest scale of its inverse DCT -- an eighth, a quarter or a half -- whose size is at least the size asked for on both sides, and whole where none is. | [0247](../decisions/0247-the-decode-helper.md) §6, amended 2026-12-26; ITU-T T.81 | in force | performance.resource-utilisation | major | test: boundary, metamorphic |
 | REQ-FORMAT-260 | If `atomos-jpeg` refuses a picture's decode because the decode helper's budget of bytes does not hold it, then the helper shall answer that the picture holds too many pixels; every other refusal of the decoder it shall answer as a corrupt picture. | [0247](../decisions/0247-the-decode-helper.md), amended 2026-12-26 | in force | reliability.fault-tolerance | major | test: partition |
+| REQ-FORMAT-269 | The matcher shall decide whether a name matches a pattern whole as glibc 2.41's `fnmatch(3)` decides it in the C locale -- `*`, `?`, a set with its ranges, complement by `!` or `^`, classes, equivalence classes and collating symbols of one character, `\` escaping, a `[` no `]` closes as itself, and the flags `FNM_PATHNAME`, `FNM_NOESCAPE` and `FNM_PERIOD` -- over bytes byte by byte and over text character by character, a class holding ASCII alone and a range ordering characters by their code points; and the literal pattern of a text shall match that text alone. | roadmap M0.560; POSIX.1-2024 XCU 2.14; glibc 2.41 `posix/fnmatch_loop.c` | in force | functional.correctness | critical | test: partition, boundary, property, differential |
+| REQ-FORMAT-270 | The matcher shall answer in a number of steps bounded by the product of the pattern's and the name's lengths, the pattern's taken twice where a `[` no `]` closes, never exponential in the pattern's stars. | roadmap M0.560 | in force | performance.time-behaviour | major | test: boundary, property |
 | REQ-FORMAT-271 | `atomos-uri` shall read a form encoded as `application/x-www-form-urlencoded` -- a form's body or a request's query -- as the WHATWG URL Standard's parser reads it: its fields in their order, `&` between two and the first `=` between a name and its value, each decoded once by the one percent decoder with a `+` a space, an empty element passed over, a field without `=` given the empty value and a name given twice read as two fields. | M5.223; the WHATWG URL Standard, section 5.1 | in force | functional.correctness | major | test: partition, property |
 | REQ-FORMAT-272 | If a form holds what two readers of forms in use read differently (a `%` not followed by two hexadecimal digits, a `;`, a field without a name, a zero byte written or escaped, or a name or value that does not decode to UTF-8), then `atomos-uri` shall refuse it, naming the byte the refusal stands at. | M5.223 | in force | security.integrity | major | test: partition, property |
 | REQ-FORMAT-273 | If a form holds more fields than its reader's limit, or a name or a value that decodes to more bytes than its limit, then `atomos-uri` shall refuse it, each with a refusal of its own. | M5.223 | in force | security.resistance | major | test: boundary, property |
