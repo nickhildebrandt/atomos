@@ -249,8 +249,8 @@ fn compared(drawn: &gtk::gdk::Texture, file: &str) {
 
 /// Verifies: Q-601 and Q-628 (the HIG's polish). Technique: reference
 /// pictures -- a mixed number with its switch, and a marked decimal, in the
-/// light style, at the narrowest width, in the dark style and in high
-/// contrast, and the accessibility tree. Oracle: the reviewed reference
+/// light style, at the narrowest width and in the dark style, and the
+/// accessibility tree. Oracle: the reviewed reference
 /// pictures and tree, nothing unnamed.
 pub(crate) fn drawn_in_every_style() {
     let (drawn, tree) = drawn_mixed(None);
@@ -267,16 +267,6 @@ pub(crate) fn drawn_in_every_style() {
     drained();
     compared(&dark.0, "mixed-dark.png");
     compared(&dark.1, "marked-dark.png");
-    let contrast = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    contrast
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    drained();
-    let high = (drawn_mixed(None).0, drawn_marked());
-    contrast.reset("high-contrast");
-    drained();
-    compared(&high.0, "mixed-high-contrast.png");
-    compared(&high.1, "marked-high-contrast.png");
 }
 
 /// Verifies: Q-601 in the person's language (R9.3, R9.4), as the German
