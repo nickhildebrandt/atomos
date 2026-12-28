@@ -737,7 +737,7 @@ mod tests {
 
     /// The terms `atomos test` hands for `protocol`, written into `at`.
     fn handed(at: &Path, protocol: Protocol, server: &str, secret: &str) -> Terms {
-        let provided = atomos_engine::world::provided(
+        let provided = atomos_test_image::world::provided(
             &Keeper {
                 protocol,
                 server: server.to_owned(),
@@ -1288,17 +1288,14 @@ mod tests {
             why.starts_with(&format!("{}: ", certificate.display())),
             "{why}"
         );
-        let world = atomos_engine::world::signed(
+        let world = atomos_test_image::world::signed(
             std::time::SystemTime::now(),
             &["ns1.example.net".to_owned()],
         )
         .expect("the world");
-        let key_at = world
-            .clock
-            .find("-----BEGIN PRIVATE KEY-----")
-            .expect("a key");
-        std::fs::write(&certificate, &world.clock[..key_at]).expect("written");
-        std::fs::write(at.join(crate::probe::KEY), &world.clock[key_at..]).expect("written");
+        let certified = world.certified.expect("certified");
+        std::fs::write(&certificate, &certified.certificate).expect("written");
+        std::fs::write(at.join(crate::probe::KEY), certified.key.expose_secret()).expect("written");
         // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
         let why = serve("192.0.2.1:853", at).expect_err("no address to bind");
         assert!(
