@@ -116,11 +116,11 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // The agent: logins, the journal's retention and shipping, the
     // security events' shipping, the machine's health -- the grant of
     // realtime scheduling among it, whose canary guards the processors
-    // against realtime threads --, its updates, its backups, its domain,
-    // the feeds it fetches, atomos Setup's install program and the restart
-    // after it (roadmap M8.29), and the watch of a cluster member's pods'
-    // tasks, which says a pod at its bound while the workload holds every
-    // task (decision 0152 §4 as amended 2026-12-28).
+    // against realtime threads --, its status (decision 0302), its updates,
+    // its backups, its domain, the feeds it fetches, atomos Setup's install
+    // program and the restart after it (roadmap M8.29), and the watch of a
+    // cluster member's pods' tasks, which says a pod at its bound while the
+    // workload holds every task (decision 0152 §4 as amended 2026-12-28).
     ("ssh.service", true, Layer::Agent),
     ("atomos-desktop-console.service", true, Layer::Agent),
     ("atomos-kiosk-console.service", true, Layer::Agent),
@@ -129,6 +129,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-time-retain-journal.service", true, Layer::Agent),
     ("atomos-node-journal.service", true, Layer::Agent),
     ("atomos-node-security.service", true, Layer::Agent),
+    ("atomos-node-status.service", true, Layer::Agent),
     ("atomos-node-health.service", true, Layer::Agent),
     ("atomos-realtime.service", true, Layer::Agent),
     ("smartmontools.service", true, Layer::Agent),

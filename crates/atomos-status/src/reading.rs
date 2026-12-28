@@ -14,6 +14,7 @@
 //! with why and where to look, given no verdict at all -- never fine, and
 //! never a problem of this machine's.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use atomos_catalogue::status::Verdict;
@@ -60,8 +61,9 @@ pub enum Unreadable {
 /// What the machine cannot know, and where it is known.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Absence {
-    /// Why this machine cannot know it: from the item's catalogue entry.
-    pub because: &'static str,
+    /// Why this machine cannot know it: from the item's catalogue entry, or
+    /// read back from the agent's answer.
+    pub because: Cow<'static, str>,
     /// Where it is known: a command, a machine, a page.
     pub look: String,
 }
@@ -165,6 +167,11 @@ pub enum Assessment {
     Unknown(Cause),
     /// Not this machine's to know.
     Absent(Absence),
+    /// Its value is for a tier above the caller's, and only its verdict was
+    /// told: what a caller reads back from the agent's answer for an item
+    /// it does not see ([`crate::wire::read`]), and nothing else makes --
+    /// none for what the machine cannot know.
+    Withheld(Option<Verdict>),
 }
 
 /// A reading judged: made by [`judge`] alone. It holds the entry it was
@@ -174,7 +181,7 @@ pub enum Assessment {
 pub struct Judged {
     assessment: Assessment,
     entry: Option<&'static Entry>,
-    state: Option<&'static str>,
+    state: Option<Cow<'static, str>>,
 }
 
 impl Judged {
@@ -191,6 +198,7 @@ impl Judged {
             Assessment::Judged { verdict, .. } => Some(*verdict),
             Assessment::Unknown(_) => Some(Verdict::Unknown),
             Assessment::Absent(_) => None,
+            Assessment::Withheld(verdict) => *verdict,
         }
     }
 
@@ -203,16 +211,30 @@ impl Judged {
     /// The source's word for the state it was read in, where its rule
     /// judges states.
     #[must_use]
-    pub fn state(&self) -> Option<&'static str> {
-        self.state
+    pub fn state(&self) -> Option<&str> {
+        self.state.as_deref()
+    }
+
+    /// A judgement as the agent made it and told it, read back: the one
+    /// way besides [`judge`], for [`crate::wire::read`] alone.
+    pub(crate) fn told(
+        assessment: Assessment,
+        entry: Option<&'static Entry>,
+        state: Option<Cow<'static, str>>,
+    ) -> Self {
+        Self {
+            assessment,
+            entry,
+            state,
+        }
     }
 
     /// The state its source was read in as a person reads it: what it
     /// means, the source's word beside it (`stopped with an error: ...
     /// (systemd: failed)`); none where its rule judges no states.
     #[must_use]
-    pub fn stated(&self) -> Option<runtime::Meant<'static>> {
-        match (self.state, &self.entry?.check?.rule) {
+    pub fn stated(&self) -> Option<runtime::Meant<'_>> {
+        match (self.state.as_deref(), &self.entry?.check?.rule) {
             (Some(word), runtime::Rule::States(states)) => Some(states.of(word)),
             _ => None,
         }
@@ -233,11 +255,14 @@ impl Judged {
         let mut said = check.rule.remedies().into_iter().filter(|remedy| {
             remedy.verdict == verdict
                 && (remedy.state.is_none()
-                    || self.state.is_none_or(|word| remedy.state == Some(word)))
+                    || self
+                        .state
+                        .as_deref()
+                        .is_none_or(|word| remedy.state == Some(word)))
         });
         match (said.next(), said.next()) {
             (Some(remedy), None) => Some(remedy.action),
-            (None, _) if verdict == Verdict::Unknown => Some(match (self.state, &check.rule) {
+            (None, _) if verdict == Verdict::Unknown => Some(match (&self.state, &check.rule) {
                 (Some(_), runtime::Rule::States(states)) => states.unlisted,
                 _ => check.unreadable,
             }),
@@ -272,7 +297,7 @@ pub fn judge<T: Facts>(reading: &Reading<T>, rule: &impl Rule<T>, now: Timestamp
             {
                 Assessment::Unknown(expired)
             } else {
-                state = rule.state(value);
+                state = rule.state(value).map(Cow::Borrowed);
                 Assessment::Judged {
                     verdict: rule.verdict(value),
                     facts: value.facts(),
