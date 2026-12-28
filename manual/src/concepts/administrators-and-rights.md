@@ -509,8 +509,14 @@ majority of its sites.
   name. A wiped machine is not unlocked: it is revoked, and then the
   revocation lifted.
 - **Each act is judged before anything is written.** `-n`/`--dry-run`
-  rehearses an act: it is made, signed and judged against the register as
-  it stands, and the standing it would leave is said; nothing is written.
+  rehearses an act: it is made and judged against the register as it
+  stands, as your key would sign it -- known by its public half beside it,
+  `<key>.pub` -- and the standing it would leave is said with the
+  administrator whose key would sign it. Nothing is asked and nothing
+  signed: no passphrase, and no name typed to confirm a lock, whose name
+  given as `--yes=<machine>` is checked as the act checks it. Nothing is
+  written. `atomos admin set` and `atomos admin confirm` rehearse alike,
+  saying who would sign by the same public half.
   An act past one of the brake's limits is still logged, as the one
   administrator holds `full`, and is said as an alert; one at half a limit
   is said as a note. `atomos publish` reads the register before every push
