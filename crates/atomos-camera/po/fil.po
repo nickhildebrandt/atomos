@@ -34,7 +34,7 @@ msgid "Pictures"
 msgstr ""
 
 msgid "_Picture Format"
-msgstr ""
+msgstr "_Format ng larawan"
 
 msgid "Picture _Quality"
 msgstr ""
@@ -255,7 +255,7 @@ msgid "The processor does the work: a heavy load that drains the battery faster"
 msgstr ""
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Mga Shortcut Pang-Keyboard"
 
 msgid "translator-credits"
 msgstr ""
@@ -269,7 +269,7 @@ msgstr "Pangkalahatan"
 
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Mga Shortcut Pang-Keyboard"
 
 msgctxt "shortcut window"
 msgid "Show Help"
@@ -479,15 +479,15 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Camera"
-msgstr ""
+msgstr "Kamera"
 
 msgctxt "shortcut window"
 msgid "Picture Mode"
-msgstr ""
+msgstr "Mode Panlarawan"
 
 msgctxt "shortcut window"
 msgid "Recording Mode"
-msgstr ""
+msgstr "Mode Pangrekord"
 
 msgctxt "shortcut window"
 msgid "Take Picture or Start Recording"

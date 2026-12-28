@@ -701,11 +701,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Procesos"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Buscar"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Actualizar"
 
@@ -713,7 +713,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Dependencias"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Propiedades"
 

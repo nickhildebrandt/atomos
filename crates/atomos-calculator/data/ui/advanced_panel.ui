@@ -373,7 +373,7 @@
                 <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
                 <property name="label">√</property>
                 <property name="focus-on-click">false</property>
-                <property name="tooltip-text" translatable="yes">Square Root [Ctrl+R]</property>
+                <property name="tooltip-text" translatable="yes">Square Root</property>
                 <property name="action-name">cal.insert-symbol-before</property>
                 <property name="action-target">'√'</property>
                 <accessibility>
@@ -771,7 +771,7 @@
               <object class="GtkButton" id="calc_pi_button">
                 <property name="label">π</property>
                 <property name="focus-on-click">false</property>
-                <property name="tooltip-text" translatable="yes">Pi [Ctrl+P]</property>
+                <property name="tooltip-text" translatable="yes">Pi</property>
                 <property name="action-name">cal.insert-alpha</property>
                 <property name="action-target">'π'</property>
                 <accessibility>
@@ -828,7 +828,7 @@
               <object class="GtkButton" id="calc_factor_button">
                 <property name="label">a×b</property>
                 <property name="focus-on-click">false</property>
-                <property name="tooltip-text" translatable="yes">Factorize [Ctrl+F]</property>
+                <property name="tooltip-text" translatable="yes">Factorize</property>
                 <property name="action-name">cal.factorize</property>
                 <accessibility>
                   <property name="label" translatable="yes" context="shortcuts dialog">Factorize</property>

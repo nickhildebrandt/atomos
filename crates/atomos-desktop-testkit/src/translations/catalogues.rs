@@ -132,7 +132,7 @@ impl Catalogues {
                     source,
                 })?;
             if mode == Mode::Bless {
-                catalogue = merged(&wanted, &catalogue, template.commands());
+                catalogue = merged(&wanted, &catalogue, template.commands(), &name);
                 written = catalogue.po();
                 blessed(&path, &written)?;
             }
@@ -487,18 +487,35 @@ impl Catalogues {
         found
     }
 
-    /// Each menu ([`Template::menus`]) that, in English -- the template's
-    /// identifiers -- or in a language `LINGUAS` names, has two items with
-    /// one access key -- the character after the first `_` that is not
-    /// doubled, in either case, as GTK matches it -- or an item whose label
-    /// has one in English and none, or more than one, translated. In a menu
-    /// GTK builds ([`Menu::gtk`]) an item of the program's has no
-    /// access key in any language: GTK's catalogues give GTK's own items
-    /// theirs, and no catalogue of the app's can keep clear of them. A
-    /// message left untranslated is shown in English.
+    /// Each item of a menu ([`Template::menus`]) whose label, in English --
+    /// the template's identifiers -- or in a language `LINGUAS` names, has
+    /// an access key -- the character after the first `_` that is not
+    /// doubled, in either case, as GTK matches it -- in English and none, or
+    /// more than one, translated. In a menu GTK builds ([`Menu::gtk`]) an
+    /// item of the program's has no access key in any language: GTK's
+    /// catalogues give GTK's own items theirs, and no catalogue of the
+    /// app's can keep clear of them. A message left untranslated is shown
+    /// in English. Two items of a menu with one key are no finding but a
+    /// note ([`Self::access_key_notes`]).
     #[must_use]
     pub fn access_key_findings(&self) -> Vec<String> {
+        self.access_keys_said().0
+    }
+
+    /// Each two items of a menu that, in English or in a language
+    /// `LINGUAS` names, have one access key: GTK goes round between them at
+    /// each press of the key, so the menu works, and an app's test prints
+    /// them for the translator rather than fails.
+    #[must_use]
+    pub fn access_key_notes(&self) -> Vec<String> {
+        self.access_keys_said().1
+    }
+
+    /// What [`Self::access_key_findings`] and [`Self::access_key_notes`]
+    /// say, in that order.
+    fn access_keys_said(&self) -> (Vec<String>, Vec<String>) {
         let mut found = Vec::new();
+        let mut notes = Vec::new();
         let english = std::iter::once(("en", None));
         let languages = self
             .languages
@@ -507,10 +524,12 @@ impl Catalogues {
             .map(|language| (language.name.as_str(), Some(&language.catalogue)));
         for (name, catalogue) in english.chain(languages) {
             for menu in &self.menus {
-                found.extend(menu_findings(name, catalogue, menu));
+                let (menu_found, menu_notes) = menu_findings(name, catalogue, menu);
+                found.extend(menu_found);
+                notes.extend(menu_notes);
             }
         }
-        found
+        (found, notes)
     }
 
     /// The languages that translate every message `untranslated.tsv` does
@@ -541,9 +560,15 @@ impl Catalogues {
 
 /// What [`Catalogues::access_key_findings`] finds in `menu` in the
 /// language `name`, its labels as `catalogue` translates them, or as the
-/// template says them where it is none.
-fn menu_findings(name: &str, catalogue: Option<&Catalogue>, menu: &Menu) -> Vec<String> {
+/// template says them where it is none, and what
+/// [`Catalogues::access_key_notes`] notes there.
+fn menu_findings(
+    name: &str,
+    catalogue: Option<&Catalogue>,
+    menu: &Menu,
+) -> (Vec<String>, Vec<String>) {
     let mut found = Vec::new();
+    let mut notes = Vec::new();
     let mut keys: Vec<(String, String)> = Vec::new();
     for (context, identifier) in &menu.labels {
         let shown = catalogue
@@ -572,8 +597,8 @@ fn menu_findings(name: &str, catalogue: Option<&Catalogue>, menu: &Menu) -> Vec<
         match &shown_keys[..] {
             [key] => {
                 if let Some((other, _)) = keys.iter().find(|(_, known)| known == key) {
-                    found.push(format!(
-                        "{name}: {}: {shown:?} and {other:?} have one access key, {key:?}; give one another",
+                    notes.push(format!(
+                        "{name}: {}: {shown:?} and {other:?} have one access key, {key:?}, which GTK goes round between",
                         menu.name
                     ));
                 }
@@ -585,7 +610,7 @@ fn menu_findings(name: &str, catalogue: Option<&Catalogue>, menu: &Menu) -> Vec<
             )),
         }
     }
-    found
+    (found, notes)
 }
 
 /// The access keys of a label as GTK reads them: the character after
@@ -852,15 +877,18 @@ fn differences(template: &Catalogue, catalogue: &Catalogue) -> Vec<String> {
 /// where it has one, said in a form at least -- marked fuzzy where its
 /// plural changed --, else upstream's translation of the message with the
 /// ellipsis the port dropped, without it
-/// ([`Catalogue::translations_without_ellipsis`]), and untranslated, in as
-/// many forms as the language has, where neither. A catalogue without a
-/// header takes the template's, its comments -- the template's mark --
-/// left out. A translation of a command's label, one of `commands`, is kept
-/// without an ellipsis ([`atomos_gettext::without_ellipsis`]).
+/// ([`Catalogue::translations_without_ellipsis`]), else the translation of
+/// the same words spelled otherwise in the language `language`
+/// ([`respelled`]), and untranslated, in as many forms as the language has,
+/// where none. A catalogue without a header takes the template's, its
+/// comments -- the template's mark -- left out. A translation of a
+/// command's label, one of `commands`, is kept without an ellipsis
+/// ([`atomos_gettext::without_ellipsis`]).
 fn merged(
     template: &Catalogue,
     catalogue: &Catalogue,
     commands: &[(Option<String>, String)],
+    language: &str,
 ) -> Catalogue {
     let forms = catalogue.plural_forms().unwrap_or(2);
     // A catalogue without a header takes the template's, without the
@@ -895,6 +923,7 @@ fn merged(
         let derived = || {
             catalogue
                 .translations_without_ellipsis(wanted)
+                .or_else(|| respelled(catalogue, wanted, language))
                 .map_or_else(untranslated, |translations| {
                     (translations, false, Vec::new())
                 })
@@ -926,6 +955,147 @@ fn merged(
     Catalogue { entries }
 }
 
+/// The two contexts GNOME's apps give the name of a shortcut, the one of
+/// `GtkShortcutsWindow`'s and the one of `AdwShortcutsDialog`'s: a name in
+/// the one is the same name in the other.
+const SHORTCUT_CONTEXTS: [&str; 2] = ["shortcut window", "shortcuts dialog"];
+
+/// The translations of `wanted` taken from the catalogue's message of the
+/// same words spelled otherwise: its identifier and its plural `wanted`'s
+/// but for the case of ASCII letters -- the port's title case of a
+/// command's name (the rulebook, R23.6) --, the mnemonic's mark `wanted`
+/// adds, and the ellipsis a command's label dropped ([`plain`]); in
+/// `wanted`'s context, or, for the name of a shortcut, in the other context
+/// of a shortcut's name ([`SHORTCUT_CONTEXTS`]) or in none, a button's or a
+/// menu's words -- so that the desktop's one name of an act keeps the
+/// translations an app had for it. A message whose access key is marked as
+/// `wanted`'s is taken before one that differs. A translation is never
+/// taken as it is where its mark and `wanted`'s differ: one without a mark
+/// for `wanted` with one is given one, and one with a mark for `wanted`
+/// without one loses it ([`keyed`], in `language`). Each form without an
+/// ellipsis; `None` where no complete translation is.
+fn respelled(catalogue: &Catalogue, wanted: &Entry, language: &str) -> Option<Vec<String>> {
+    let shortcut =
+        |context: Option<&str>| context.is_some_and(|name| SHORTCUT_CONTEXTS.contains(&name));
+    let marked = |text: &str| !access_keys(text).is_empty();
+    let spelled: Vec<&Entry> = catalogue
+        .entries
+        .iter()
+        .filter(|message| {
+            !same(message, wanted)
+                && (message.context == wanted.context
+                    || (shortcut(wanted.context.as_deref())
+                        && (message.context.is_none() || shortcut(message.context.as_deref()))))
+                && plain(&message.identifier) == plain(&wanted.identifier)
+                && message.plural.as_deref().map(plain) == wanted.plural.as_deref().map(plain)
+                && message.translated()
+        })
+        .collect();
+    spelled
+        .iter()
+        .find(|message| marked(&message.identifier) == marked(&wanted.identifier))
+        .or_else(|| spelled.first())
+        .map(|message| {
+            message
+                .translations
+                .iter()
+                .map(|form| {
+                    keyed(
+                        &wanted.identifier,
+                        &atomos_gettext::without_ellipsis(form),
+                        language,
+                        &[],
+                    )
+                })
+                .collect()
+        })
+}
+
+/// The languages whose script puts no letter of theirs on a key, as
+/// GNOME's own catalogues of them write an access key: the source's letter
+/// in brackets after the label, `(_V)`.
+const BRACKETED: [&str; 5] = ["ja", "ko", "zh_CN", "zh_HK", "zh_TW"];
+
+/// `translation`, a translation of `source` in `language`, with an access
+/// key exactly where `source` has one -- a pure function of its four
+/// arguments. Where `source` has none, a mark of `translation`'s goes
+/// (a doubled `__`, an underscore shown, stays). Where `source` has one and
+/// `translation` none, the mark goes before: `source`'s own key letter in
+/// `translation`, case ignored, at the start of a word first; else the
+/// first letter of a word, then any letter, that is not the key of a
+/// sibling, one of `taken` (lower case, as [`access_keys`] says them --
+/// empty where the menu is not known); else any letter. In a language of
+/// [`BRACKETED`], and where `translation` has no letter, the key is
+/// `source`'s letter in brackets after the text, before an ellipsis or a
+/// colon that ends it. A translation with a key of its own is kept as it is.
+fn keyed(source: &str, translation: &str, language: &str, taken: &[String]) -> String {
+    let Some(key) = access_keys(source).into_iter().next() else {
+        return unmarked(translation);
+    };
+    if !access_keys(translation).is_empty() {
+        return translation.to_owned();
+    }
+    let letters: Vec<(usize, char, bool)> = translation
+        .char_indices()
+        .scan(None, |previous: &mut Option<char>, (at, character)| {
+            let starts = !previous.is_some_and(char::is_alphanumeric);
+            *previous = Some(character);
+            Some((at, character, starts))
+        })
+        .filter(|(_, character, _)| character.is_alphabetic())
+        .collect();
+    let lower = |character: char| character.to_lowercase().collect::<String>();
+    let free = |character: char| !taken.contains(&lower(character));
+    let own = |character: char| lower(character) == key;
+    let placed = (!BRACKETED.contains(&language))
+        .then(|| {
+            letters
+                .iter()
+                .find(|(_, character, starts)| *starts && own(*character))
+                .or_else(|| letters.iter().find(|(_, character, _)| own(*character)))
+                .or_else(|| {
+                    letters
+                        .iter()
+                        .find(|(_, character, starts)| *starts && free(*character))
+                })
+                .or_else(|| letters.iter().find(|(_, character, _)| free(*character)))
+                .or_else(|| letters.first())
+        })
+        .flatten();
+    if let Some((at, _, _)) = placed {
+        return format!("{}_{}", &translation[..*at], &translation[*at..]);
+    }
+    let end = ["\u{2026}", "...", ":", "\u{ff1a}"]
+        .iter()
+        .find_map(|tail| translation.strip_suffix(tail).map(|text| (text, *tail)));
+    let (text, tail) = end.unwrap_or((translation, ""));
+    format!("{text}(_{}){tail}", key.to_uppercase())
+}
+
+/// `text` without the marks of its access keys: each `_` that is not
+/// doubled goes, a doubled one stays as it is.
+fn unmarked(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut characters = text.chars().peekable();
+    while let Some(character) = characters.next() {
+        if character != '_' {
+            out.push(character);
+        } else if characters.peek() == Some(&'_') {
+            out.push_str("__");
+            characters.next();
+        }
+    }
+    out
+}
+
+/// `text`'s words as [`respelled`] compares them: without an ellipsis at
+/// its end and without a mnemonic's mark, in ASCII lower case.
+fn plain(text: &str) -> String {
+    atomos_gettext::without_ellipsis(text)
+        .replace('_', "")
+        .to_ascii_lowercase()
+}
+
 /// The rows of the list `path` ([`pending::rows`]).
 fn rows(path: &Path) -> Result<Vec<Row>, Error> {
     let text = std::fs::read_to_string(path).map_err(unreadable(path))?;
@@ -954,15 +1124,15 @@ mod tests {
     use atomos_gettext::{Catalogue, Entry, Message};
     use tempfile::TempDir;
 
-    use super::{Catalogues, Mode, golden};
+    use super::{Catalogues, Mode, golden, merged};
     use crate::translations::{Error, Template};
 
     const OPEN: Message = Message::new("Open");
     const SAVE: Message = Message::new("Save");
     const FILES: Message = Message {
         context: None,
-        identifier: "%d file",
-        plural: Some("%d files"),
+        identifier: "%d File",
+        plural: Some("%d Files"),
     };
 
     /// The template of the tests: Open, with a note, Save, and a plural.
@@ -1021,8 +1191,8 @@ mod tests {
                     ("Open", None, &["\u{d6}ffnen"], false),
                     ("Save", None, &["Speichern"], false),
                     (
-                        "%d file",
-                        Some("%d files"),
+                        "%d File",
+                        Some("%d Files"),
                         &["%d Datei", "%d Dateien"],
                         false,
                     ),
@@ -1035,8 +1205,8 @@ mod tests {
                     ("Open", None, &["Ouvrir"], false),
                     ("Save", None, &[""], false),
                     (
-                        "%d file",
-                        Some("%d files"),
+                        "%d File",
+                        Some("%d Files"),
                         &["%d fichier", "%d fichiers"],
                         false,
                     ),
@@ -1049,7 +1219,7 @@ mod tests {
                 catalogue(&[
                     ("Open", None, &[""], false),
                     ("Save", None, &["Salva"], false),
-                    ("%d file", Some("%d files"), &["%d file", "%d file"], false),
+                    ("%d File", Some("%d Files"), &["%d File", "%d File"], false),
                 ]),
             ),
             (
@@ -1444,14 +1614,15 @@ mod tests {
         );
         assert_eq!(
             read.access_key_findings(),
-            [
-                format!(
-                    "fr: {menu}: \"Enregistrer\" has not exactly one access key, as \"_Save\" has"
-                ),
-                format!(
-                    "fr: {menu}: \"_ouvrir\" and \"_Ouvrir\" have one access key, \"o\"; give one another"
-                ),
-            ]
+            [format!(
+                "fr: {menu}: \"Enregistrer\" has not exactly one access key, as \"_Save\" has"
+            )]
+        );
+        assert_eq!(
+            read.access_key_notes(),
+            [format!(
+                "fr: {menu}: \"_ouvrir\" and \"_Ouvrir\" have one access key, \"o\", which GTK goes round between"
+            )]
         );
     }
 
@@ -1529,13 +1700,16 @@ mod tests {
         assert_eq!(
             read.access_key_findings(),
             [
-                format!(
-                    "en: {menu}: \"_Other\" and \"_Open\" have one access key, \"o\"; give one another"
-                ),
                 format!("en: {gtk}: \"Tr_im\" {keyed}"),
                 format!("de: {gtk}: \"_K\u{fc}rzen\" {keyed}"),
                 format!("de: {gtk}: \"Ab_schneiden\" {keyed}"),
             ]
+        );
+        assert_eq!(
+            read.access_key_notes(),
+            [format!(
+                "en: {menu}: \"_Other\" and \"_Open\" have one access key, \"o\", which GTK goes round between"
+            )]
         );
     }
 
@@ -1603,7 +1777,7 @@ mod tests {
             &catalogue(&[
                 ("Gone", None, &["Andato"], false),
                 ("Open", None, &["Apri"], false),
-                ("%d file", None, &["%d file"], false),
+                ("%d File", None, &["%d File"], false),
             ]),
         );
         written(directory.path(), "LINGUAS", b"it\n");
@@ -1631,7 +1805,7 @@ mod tests {
             [
                 ("Open", &["Apri".to_owned()][..], false),
                 ("Save", &[String::new()][..], false),
-                ("%d file", &[String::new(), String::new()][..], false),
+                ("%d File", &[String::new(), String::new()][..], false),
             ]
         );
         let listed = std::fs::read_to_string(directory.path().join("LINGUAS"))
@@ -1700,6 +1874,211 @@ mod tests {
     }
 
     #[test]
+    fn blessing_takes_the_translation_of_the_same_words_spelled_otherwise() {
+        let entry = |context: Option<&str>, identifier: &str, translation: &str| Entry {
+            context: context.map(str::to_owned),
+            identifier: identifier.to_owned(),
+            translations: vec![translation.to_owned()],
+            ..Entry::default()
+        };
+        let header = entry(None, "", "Plural-Forms: nplurals=2; plural=(n != 1);\n");
+        let template = Catalogue {
+            entries: vec![
+                header.clone(),
+                entry(Some("shortcut window"), "Find", ""),
+                entry(None, "Select All Lines", ""),
+                entry(Some("menu"), "Open", ""),
+                entry(Some("shortcut window"), "Reset", ""),
+                entry(Some("shortcut window"), "Refresh", ""),
+                entry(None, "_Restart", ""),
+                entry(Some("shortcut window"), "Paste", ""),
+                Entry {
+                    plural: Some("%d Files".to_owned()),
+                    ..entry(None, "%d File", "")
+                },
+            ],
+        };
+        let catalogue = Catalogue {
+            entries: vec![
+                header,
+                // A shortcut's name in the other context of shortcuts.
+                entry(Some("shortcuts dialog"), "Find", "Suchen"),
+                // The port's title case of upstream's words.
+                entry(None, "Select all lines", "Alle Zeilen ausw\u{e4}hlen"),
+                // Neither another context nor an untranslated message.
+                entry(Some("verb"), "Open", "\u{d6}ffnen"),
+                entry(Some("shortcuts dialog"), "reset", ""),
+                // A shortcut's name in a button's words, without a context.
+                entry(None, "Refresh", "Aktualisieren"),
+                // A command's label given its mnemonic, upstream's ellipsis
+                // dropped from the words and from the translation.
+                entry(None, "Restart\u{2026}", "Neustart \u{2026}"),
+                // A mnemonic's mark, which the name of a shortcut would
+                // show: it goes.
+                entry(None, "_Paste", "_Einf\u{fc}gen"),
+                // Nor a message whose plural differs.
+                Entry {
+                    plural: Some("%d folders".to_owned()),
+                    translations: vec!["%d Datei".to_owned(), "%d Dateien".to_owned()],
+                    ..entry(None, "%d file", "")
+                },
+            ],
+        };
+        let found: Vec<(String, Vec<String>)> = merged(&template, &catalogue, &[], "de")
+            .entries
+            .into_iter()
+            .skip(1)
+            .map(|entry| (entry.identifier, entry.translations))
+            .collect();
+        let forms = |forms: &[&str]| forms.iter().map(|form| (*form).to_owned()).collect();
+        assert_eq!(
+            found,
+            [
+                ("Find".to_owned(), forms(&["Suchen"])),
+                (
+                    "Select All Lines".to_owned(),
+                    forms(&["Alle Zeilen ausw\u{e4}hlen"])
+                ),
+                ("Open".to_owned(), forms(&[""])),
+                ("Reset".to_owned(), forms(&[""])),
+                ("Refresh".to_owned(), forms(&["Aktualisieren"])),
+                // The key's own letter, where no word begins with it.
+                ("_Restart".to_owned(), forms(&["Neusta_rt"])),
+                ("Paste".to_owned(), forms(&["Einf\u{fc}gen"])),
+                ("%d File".to_owned(), forms(&["", ""])),
+            ]
+        );
+    }
+
+    /// Verifies: R9.5. Technique: equivalence partitioning -- one word of
+    /// each script the shipped catalogues write, the key's own letter at a
+    /// word's start and inside one, a bracketed script with an ellipsis and
+    /// a colon, and a translation with a key of its own. Oracle: GTK's
+    /// reading of a mnemonic, and GNOME's catalogues' form of a key in
+    /// Chinese, Japanese and Korean, `(_V)` after the text.
+    #[test]
+    fn a_translation_respelled_is_given_an_access_key_exactly_where_its_message_has_one() {
+        let view = "_View Options";
+        for (language, translation, keyed) in [
+            ("de", "Ansichtsoptionen", "_Ansichtsoptionen"),
+            (
+                "it",
+                "Opzioni di visualizzazione",
+                "Opzioni di _visualizzazione",
+            ),
+            ("nl", "Weergaveopties", "Weerga_veopties"),
+            (
+                "ru",
+                "\u{41f}\u{430}\u{440}\u{430}\u{43c}\u{435}\u{442}\u{440}\u{44b}",
+                "_\u{41f}\u{430}\u{440}\u{430}\u{43c}\u{435}\u{442}\u{440}\u{44b}",
+            ),
+            (
+                "el",
+                "\u{395}\u{3c0}\u{3b9}\u{3bb}\u{3bf}\u{3b3}\u{3ad}\u{3c2}",
+                "_\u{395}\u{3c0}\u{3b9}\u{3bb}\u{3bf}\u{3b3}\u{3ad}\u{3c2}",
+            ),
+            (
+                "ar",
+                "\u{62e}\u{64a}\u{627}\u{631}\u{627}\u{62a}",
+                "_\u{62e}\u{64a}\u{627}\u{631}\u{627}\u{62a}",
+            ),
+            (
+                "he",
+                "\u{5d0}\u{5e4}\u{5e9}\u{5e8}\u{5d5}\u{5d9}\u{5d5}\u{5ea}",
+                "_\u{5d0}\u{5e4}\u{5e9}\u{5e8}\u{5d5}\u{5d9}\u{5d5}\u{5ea}",
+            ),
+            (
+                "hi",
+                "\u{926}\u{943}\u{936}\u{94d}\u{92f}",
+                "_\u{926}\u{943}\u{936}\u{94d}\u{92f}",
+            ),
+            (
+                "bn",
+                "\u{9a6}\u{9c3}\u{9b6}\u{9cd}\u{9af}",
+                "_\u{9a6}\u{9c3}\u{9b6}\u{9cd}\u{9af}",
+            ),
+            (
+                "ta",
+                "\u{b95}\u{bbe}\u{b9f}\u{bcd}\u{b9a}\u{bbf}",
+                "_\u{b95}\u{bbe}\u{b9f}\u{bcd}\u{b9a}\u{bbf}",
+            ),
+            (
+                "th",
+                "\u{e15}\u{e31}\u{e27}\u{e40}\u{e25}\u{e37}\u{e2d}\u{e01}",
+                "_\u{e15}\u{e31}\u{e27}\u{e40}\u{e25}\u{e37}\u{e2d}\u{e01}",
+            ),
+            (
+                "ka",
+                "\u{10ee}\u{10d4}\u{10d3}\u{10d8}",
+                "_\u{10ee}\u{10d4}\u{10d3}\u{10d8}",
+            ),
+            (
+                "hy",
+                "\u{534}\u{56b}\u{57f}\u{574}\u{561}\u{576}",
+                "_\u{534}\u{56b}\u{57f}\u{574}\u{561}\u{576}",
+            ),
+            (
+                "am",
+                "\u{12e8}\u{12a5}\u{12ed}\u{1273}",
+                "_\u{12e8}\u{12a5}\u{12ed}\u{1273}",
+            ),
+            (
+                "zh_CN",
+                "\u{89c6}\u{56fe}\u{9009}\u{9879}",
+                "\u{89c6}\u{56fe}\u{9009}\u{9879}(_V)",
+            ),
+            (
+                "ja",
+                "\u{8868}\u{793a}\u{2026}",
+                "\u{8868}\u{793a}(_V)\u{2026}",
+            ),
+            (
+                "ko",
+                "\u{bcf4}\u{ae30} \u{c635}\u{c158}:",
+                "\u{bcf4}\u{ae30} \u{c635}\u{c158}(_V):",
+            ),
+            // A key of its own is the translator's, kept as it is.
+            ("de", "Ansic_htsoptionen", "Ansic_htsoptionen"),
+        ] {
+            assert_eq!(
+                super::keyed(view, translation, language, &[]),
+                keyed,
+                "{language}"
+            );
+        }
+    }
+
+    /// Verifies: R9.5. Technique: equivalence partitioning -- a sibling's
+    /// key, the key's own letter a sibling holds, a message without a key,
+    /// and a translation without a letter. Oracle: GTK's reading of a
+    /// mnemonic, a doubled `_` an underscore shown.
+    #[test]
+    fn a_respelled_key_keeps_clear_of_its_siblings_and_a_mark_without_a_key_goes() {
+        let view = "_View Options";
+        // A sibling's key is not taken: the next word's first letter, then
+        // any letter.
+        let taken = ["a".to_owned(), "o".to_owned()];
+        assert_eq!(
+            super::keyed(view, "Ansicht Optionen", "de", &taken),
+            "A_nsicht Optionen"
+        );
+        // Its own letter goes first, whatever a sibling holds.
+        assert_eq!(
+            super::keyed(view, "Weergaveopties", "nl", &["v".to_owned()]),
+            "Weerga_veopties"
+        );
+        // A message without a key: the translation's mark goes, a doubled
+        // one, an underscore shown, stays.
+        assert_eq!(
+            super::keyed("Paste", "_Einf\u{fc}gen", "de", &[]),
+            "Einf\u{fc}gen"
+        );
+        assert_eq!(super::keyed("Paste", "A__B_c", "de", &[]), "A__Bc");
+        // No letter at all: the key in brackets, as in Chinese.
+        assert_eq!(super::keyed(view, "123", "de", &[]), "123(_V)");
+    }
+
+    #[test]
     fn a_command_s_translation_ends_in_no_ellipsis_and_blessing_drops_one() {
         let directory = directory();
         // Open and the files are commands' labels, Quit one the template
@@ -1710,7 +2089,7 @@ mod tests {
                 "the tests",
                 [
                     Label::new("Open"),
-                    Label::counted("%d file", "%d files"),
+                    Label::counted("%d File", "%d Files"),
                     Label::new("_Quit"),
                 ],
             )
@@ -1723,7 +2102,7 @@ mod tests {
             .skip(1)
             .map(|entry| entry.identifier.clone())
             .collect();
-        assert_eq!(identifiers, ["Open", "Save", "%d file", "_Quit"]);
+        assert_eq!(identifiers, ["Open", "Save", "%d File", "_Quit"]);
         written(
             directory.path(),
             "it.po",
@@ -1731,9 +2110,9 @@ mod tests {
                 ("Open", None, &["Apri \u{2026}"], false),
                 ("Save", None, &["Salva..."], true),
                 (
-                    "%d file",
-                    Some("%d files"),
-                    &["%d file\u{2026}", "%d file"],
+                    "%d File",
+                    Some("%d Files"),
+                    &["%d File\u{2026}", "%d File"],
                     true,
                 ),
             ]),
@@ -1746,7 +2125,7 @@ mod tests {
             load(Mode::Compare).ellipsized_commands(),
             [
                 "it: the command \"Open\" is translated as \"Apri \u{2026}\", which ends in an ellipsis; drop it, as ATOMOS_BLESS=1 does",
-                "it: the command \"%d file\" is translated as \"%d file\u{2026}\", which ends in an ellipsis; drop it, as ATOMOS_BLESS=1 does",
+                "it: the command \"%d File\" is translated as \"%d File\u{2026}\", which ends in an ellipsis; drop it, as ATOMOS_BLESS=1 does",
             ]
         );
         assert_eq!(
@@ -1765,7 +2144,7 @@ mod tests {
             [
                 ("Open", &["Apri".to_owned()][..]),
                 ("Save", &["Salva...".to_owned()][..]),
-                ("%d file", &["%d file".to_owned(), "%d file".to_owned()][..]),
+                ("%d File", &["%d File".to_owned(), "%d File".to_owned()][..]),
                 ("_Quit", &[String::new()][..]),
             ]
         );
@@ -1778,9 +2157,9 @@ mod tests {
             directory.path(),
             "it.po",
             &catalogue(&[(
-                "%d file",
+                "%d File",
                 Some("%d old files"),
-                &["%d file", "%d file"],
+                &["%d File", "%d File"],
                 false,
             )]),
         );
@@ -1790,7 +2169,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let italian = String::from_utf8_lossy(&italian);
         assert!(
-            italian.contains("#, fuzzy\nmsgid \"%d file\"\nmsgid_plural \"%d files\""),
+            italian.contains("#, fuzzy\nmsgid \"%d File\"\nmsgid_plural \"%d Files\""),
             "{italian}"
         );
     }
@@ -1845,7 +2224,7 @@ mod tests {
                 &[
                     "the first entry is not the header",
                     "missing: \"Save\"",
-                    "missing: \"%d file\"",
+                    "missing: \"%d File\"",
                 ],
             ),
             (
@@ -1855,7 +2234,7 @@ mod tests {
                 ]),
                 &[
                     "missing: \"Save\"",
-                    "missing: \"%d file\"",
+                    "missing: \"%d File\"",
                     "not in the template: \"Extra\"",
                 ],
             ),
@@ -1863,7 +2242,7 @@ mod tests {
                 &catalogue(&[
                     ("Save", None, &["x"], false),
                     ("Open", None, &["x"], false),
-                    ("%d file", Some("%d files"), &["x", "y"], false),
+                    ("%d File", Some("%d Files"), &["x", "y"], false),
                 ]),
                 &[
                     "out of the template's order from message 1: \"Save\" where the template has \"Open\"",
@@ -1873,24 +2252,24 @@ mod tests {
                 &catalogue(&[
                     ("Open", None, &["x"], false),
                     ("Save", None, &["x"], false),
-                    ("%d file", Some("%d other files"), &["x", "y"], false),
+                    ("%d File", Some("%d Other Files"), &["x", "y"], false),
                 ]),
                 &[
-                    "\"%d file\": the plural is Some(\"%d other files\"), the template's Some(\"%d files\")",
+                    "\"%d File\": the plural is Some(\"%d Other Files\"), the template's Some(\"%d Files\")",
                 ],
             ),
             (
                 &catalogue(&[
                     ("Open", None, &["x"], false),
                     ("Save", None, &["x"], false),
-                    ("%d file", Some("%d files"), &["x", "y", "z"], false),
+                    ("%d File", Some("%d Files"), &["x", "y", "z"], false),
                 ]),
-                &["\"%d file\": 3 forms, where the language has 2"],
+                &["\"%d File\": 3 forms, where the language has 2"],
             ),
             (
                 b"msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n\n\
                   msgid \"Open\"\nmsgstr \"x\"\n\nmsgid \"Save\"\nmsgstr \"x\"\n\n\
-                  msgid \"%d file\"\nmsgid_plural \"%d files\"\nmsgstr[0] \"x\"\nmsgstr[1] \"y\"\n",
+                  msgid \"%d File\"\nmsgid_plural \"%d Files\"\nmsgstr[0] \"x\"\nmsgstr[1] \"y\"\n",
                 &["\"Open\": the notes are [], the template's [\"A verb.\"]"],
             ),
         ];
@@ -1938,7 +2317,7 @@ mod tests {
             directory.path(),
             "untranslated.tsv",
             b"\tSave\tnew\n\tOpen\tbefore Save\nmenu\tSave\tno such context\n\tSave\tafter Open\n\tSave\ttwice\n\
-              \t%d file\tlast\n",
+              \t%d File\tlast\n",
         );
         let misplaced = |line, name| {
             format!(
@@ -1997,7 +2376,7 @@ mod tests {
             &catalogue(&[
                 ("Open", None, &["\u{d6}ffnen %f"], false),
                 ("Save", None, &["Speichern %f"], true),
-                ("%d file", Some("%d files"), &["%d Datei", "Dateien"], false),
+                ("%d File", Some("%d Files"), &["%d Datei", "Dateien"], false),
                 (kit.identifier, None, &["_Weiterlaufen %f"], false),
             ]),
         );

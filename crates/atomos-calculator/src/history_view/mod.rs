@@ -11,8 +11,9 @@
 //! it (`key-capture-widget`), and Escape ends the search. Once the history
 //! holds more than a screenful the search bar shows by itself and stays:
 //! Escape then clears the query, and the bar shows without taking the
-//! focus (R23.4). Ctrl+F is upstream's Factorize, and a search toggle
-//! beside the history's own would cut the mode's title in the header. The
+//! focus (R23.4). Ctrl+F, upstream's Factorize, is the desktop's Find
+//! (R23.9), which the pane does not yet take; a search toggle beside the
+//! history's own would cut the mode's title in the header. The
 //! rows, the search's results and the page shown are the window's
 //! [`History`]'s; the pane binds them.
 

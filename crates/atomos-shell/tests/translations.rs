@@ -16,7 +16,10 @@
 //! 2. the engine's messages, [`atomos_shell_model::text::messages`], with
 //!    their notes ([`atomos_shell_model::text::note`]): gnome-shell's
 //!    calendar and gnome-desktop's clock formats;
-//! 3. the program's own, [`atomos_shell::messages::ALL`], with their notes.
+//! 3. the program's own, [`atomos_shell::messages::ALL`], with their notes;
+//! 4. the commands' labels its code sets, [`atomos_shell::messages::LABELS`]:
+//!    the desktop's session acts, whose catalogues end them in no ellipsis
+//!    in any language.
 //!
 //! The shell shows none of the kit's messages, and has no desktop entry or
 //! metainfo: it is no app a person starts. Its settings schema names no
@@ -63,8 +66,16 @@ use atomos_shell::messages;
 /// Verifies: R9.4, R9.5. Technique: property over every shipped catalogue of
 /// the app. Oracle: the test kit's checks, each finding named.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv): the access keys two items of a menu share, a note for the translator"
+)]
 fn the_catalogues_keep_the_rulebook() {
-    assert_eq!(catalogues().findings(), Vec::<String>::new());
+    let catalogues = catalogues();
+    for note in catalogues.access_key_notes() {
+        eprintln!("note: {note}");
+    }
+    assert_eq!(catalogues.findings(), Vec::<String>::new());
 }
 
 #[test]
@@ -96,6 +107,7 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
         )?
         .messages("the program's messages", messages::ALL, |message| {
             messages::note(&message)
-        })?;
+        })?
+        .labels("the program's labels", messages::LABELS)?;
     Catalogues::load(&directory.join("po"), &template)
 }

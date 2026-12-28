@@ -63,6 +63,9 @@ atomos-desktop-kit = { workspace = true }
 # The scale a variant of the look's references is drawn at, the desktop's
 # one type of it (decision 0341).
 atomos-display-scale = { workspace = true }
+# The desktop's one vocabulary of acts: the check every key table is held
+# to without a toolkit, which the key check runs beside GTK's own.
+atomos-desktop-vocabulary = { workspace = true }
 # An error a check finds, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # An app's PO file compiled into the MO file the C library reads, for a

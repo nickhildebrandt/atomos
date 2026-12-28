@@ -87,8 +87,16 @@ fn every_translation_of_a_filled_message_leaves_no_placeholder() {
 /// Verifies: R9.4, R9.5. Technique: property over every shipped catalogue of
 /// the app. Oracle: the test kit's checks, each finding named.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv): the access keys two items of a menu share, a note for the translator"
+)]
 fn the_catalogues_keep_the_rulebook() {
-    assert_eq!(catalogues().findings(), Vec::<String>::new());
+    let catalogues = catalogues();
+    for note in catalogues.access_key_notes() {
+        eprintln!("note: {note}");
+    }
+    assert_eq!(catalogues.findings(), Vec::<String>::new());
 }
 
 /// The crate's `po/` directory, read against the template its sources make

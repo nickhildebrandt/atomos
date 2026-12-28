@@ -50,10 +50,10 @@ msgid "_Redo"
 msgstr "_Qayta qiling"
 
 msgid "_View Options"
-msgstr ""
+msgstr "_Ko‘rish parametrlari"
 
 msgid "_List View"
-msgstr ""
+msgstr "_Roʻyxat koʻrinishi"
 
 msgid "_Grid View"
 msgstr ""
@@ -170,7 +170,7 @@ msgid "List View"
 msgstr "Roʻyxat koʻrinishi"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klaviatura yorliqlari"
 
 msgid "translator-credits"
 msgstr ""
@@ -304,7 +304,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 msgid "_Back"
-msgstr ""
+msgstr "_Orqaga"
 
 msgid "Search"
 msgstr "Qidirish"
@@ -487,8 +487,8 @@ msgid_plural "Permanently Delete %'d Selected Items?"
 msgstr[0] "%'d tanlangan element butunlay o'chirilsinmi?"
 msgstr[1] "%'d tanlangan element butunlay o'chirilsinmi?"
 
-msgid "Permanently deleted items can not be restored"
-msgstr "Doimiy o'chirilgan narsalarni qayta tiklab bo'lmaydi"
+msgid "This cannot be undone."
+msgstr ""
 
 msgid "_Delete"
 msgstr "_Oʻchirish"
@@ -499,8 +499,8 @@ msgstr "_Bekor qilish"
 msgid "Empty Trash?"
 msgstr "Chiqindi bo'shatilsinmi?"
 
-msgid "All items in the Trash will be permanently deleted"
-msgstr "Chiqindidagi barcha elementlar butunlay oʻchirib tashlanadi"
+msgid "All items in the Trash will be permanently deleted."
+msgstr ""
 
 msgid "Emptying Trash"
 msgstr "Chiqindi tozalanmoqda"
@@ -623,93 +623,93 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "Qidirish"
 
 msgctxt "shortcuts dialog"
 msgid "Windows & Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Open"
-msgstr ""
+msgstr "Oching"
 
 msgctxt "shortcuts dialog"
 msgid "Open Context Menu"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Create Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "New Folder"
+msgstr "Yangi jild"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Cut"
-msgstr ""
+msgstr "Kesmoq"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Copy"
-msgstr ""
+msgstr "Nusxalash"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Paste"
-msgstr ""
+msgstr "Qo'yish"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Rename"
-msgstr ""
+msgstr "Qayta nomlash"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Undo"
-msgstr ""
+msgstr "Oldingi buyruqni bekor qilish"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Redo"
-msgstr ""
+msgstr "Qayta qiling"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Move to Trash"
-msgstr ""
+msgstr "Chiqindiga ko'chirish"
 
 msgctxt "shortcuts dialog"
 msgid "List View"
-msgstr ""
+msgstr "Roʻyxat koʻrinishi"
 
 msgctxt "shortcuts dialog"
 msgid "Grid View"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Refresh View"
+msgctxt "shortcut window"
+msgid "Refresh"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Show/Hide Hidden Files"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Show Hidden Files"
+msgstr "Yashirin fayllarni ko'rsatish"
 
 msgctxt "shortcuts dialog"
 msgid "Show/Hide Sidebar"
 msgstr ""
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Select All"
+msgstr "Hammasini tanlang"
+
+msgctxt "shortcut window"
+msgid "Back"
+msgstr "Orqaga"
+
+msgctxt "shortcut window"
+msgid "Forward"
+msgstr "Oldinga oʼtish"
+
+msgctxt "shortcut window"
+msgid "Up"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go Back"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Home"
+msgstr "Uy"
 
-msgctxt "shortcuts dialog"
-msgid "Go Forward"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go Up"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Go to Home Folder"
-msgstr ""
-
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Enter Location"
 msgstr ""
 
@@ -721,40 +721,40 @@ msgctxt "shortcuts dialog"
 msgid "Location Bar With Home Location"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Search Current Folder"
-msgstr ""
+msgctxt "shortcut window"
+msgid "Search"
+msgstr "Qidirish"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Window"
-msgstr ""
+msgstr "Yangi oyna"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Tab"
-msgstr ""
+msgstr "Yangi tabda oching"
 
 msgctxt "shortcuts dialog"
 msgid "Open in New Window"
-msgstr ""
+msgstr "Yangi oyna oching"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "New Tab"
-msgstr ""
+msgstr "Yangi tab"
 
 msgctxt "shortcuts dialog"
 msgid "Show All Tabs"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Restore Closed Tab"
+msgctxt "shortcut window"
+msgid "Reopen Closed Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Previous Tab"
+msgctxt "shortcut window"
+msgid "Previous Tab"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "Go to Next Tab"
+msgctxt "shortcut window"
+msgid "Next Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -992,7 +992,7 @@ msgid "If true, files in new windows will be sorted in reverse order. I.e., if s
 msgstr "Agar rost bo'lsa, yangi oynalardagi fayllar teskari tartibda tartiblanadi. Ya'ni, agar nom bo'yicha tartiblangan bo'lsa, unda fayllarni \"a\" dan \"z\" ga saralash o'rniga, ular \"z\" dan \"a\" gacha tartiblanadi; Agar o'lcham bo'yicha tartiblangan bo'lsa, ular bosqichma-bosqich emas, balki kamayuvchi tartibda tartiblanadi."
 
 msgid "Show hidden files"
-msgstr ""
+msgstr "Yashirin fayllarni ko'rsatish"
 
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
 msgstr ""
