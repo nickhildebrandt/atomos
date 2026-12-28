@@ -7,3 +7,4 @@ error[value-refused]: telemetry.to: not the address of a receiver over HTTPS
   = found:    https://telemetry.office.example.com:4318/v1, with a query (not shown)
   = help: write where the receiver of OTLP/HTTP is: the journal leaves a machine encrypted, to an address whose certificate the machine checks, with no account or password in it -- the machine proves who it is with its certificate
 error: refused: 1 refusal above
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html

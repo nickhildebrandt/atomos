@@ -395,15 +395,14 @@ mod tests {
         subject: None,
         title: "A test of the capture said a line",
         impact: None,
-        check: None,
-        message_id: Some(atomos_catalogue::journal::MessageId::new(
-            0x5c1d_0e4b_8a37_4f62_b9c5_2d71_e8f0_3a96,
-        )),
-        logged: Some(&atomos_catalogue::journal::Logged {
+        explanation: atomos_catalogue::Explanation::Logged(&atomos_catalogue::journal::Logged {
             explanation: "A line the capture's own tests say.",
             remedy: "Nothing.",
             finding: None,
         }),
+        message_id: Some(atomos_catalogue::journal::MessageId::new(
+            0x5c1d_0e4b_8a37_4f62_b9c5_2d71_e8f0_3a96,
+        )),
     };
 
     /// Another message, which a test asks for besides [`SAID`].
@@ -415,15 +414,14 @@ mod tests {
         subject: None,
         title: "A test of the capture said another line",
         impact: None,
-        check: None,
-        message_id: Some(atomos_catalogue::journal::MessageId::new(
-            0x9e02_6b7d_41c8_4d1a_a5f3_7c90_2b6e_d154,
-        )),
-        logged: Some(&atomos_catalogue::journal::Logged {
+        explanation: atomos_catalogue::Explanation::Logged(&atomos_catalogue::journal::Logged {
             explanation: "Another line the capture's own tests say.",
             remedy: "Nothing.",
             finding: None,
         }),
+        message_id: Some(atomos_catalogue::journal::MessageId::new(
+            0x9e02_6b7d_41c8_4d1a_a5f3_7c90_2b6e_d154,
+        )),
     };
 
     /// A line as a capture keeps one said here, an instance of [`SAID`] of
@@ -515,15 +513,16 @@ mod tests {
             subject: None,
             title: "No test of the capture says this",
             impact: None,
-            check: None,
+            explanation: atomos_catalogue::Explanation::Logged(
+                &atomos_catalogue::journal::Logged {
+                    explanation: "A message the capture's own tests say nothing of.",
+                    remedy: "Nothing.",
+                    finding: None,
+                },
+            ),
             message_id: Some(atomos_catalogue::journal::MessageId::new(
                 0x2f8a_63d0_c51e_4b97_8e46_0a1c_d7b2_95e3,
             )),
-            logged: Some(&atomos_catalogue::journal::Logged {
-                explanation: "A message the capture's own tests say nothing of.",
-                remedy: "Nothing.",
-                finding: None,
-            }),
         };
         let log = listen();
         atomos_journal::event!(Notice, &SAID, "said with \x1b[2J in it");

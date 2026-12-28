@@ -2839,6 +2839,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-error",
  "atomos-json",
+ "atomos-namespace",
  "atomos-quantity-notation",
  "atomos-syscall-process",
  "atomos-terminal-text",

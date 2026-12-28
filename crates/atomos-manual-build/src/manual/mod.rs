@@ -26,6 +26,7 @@ pub(crate) mod terminology;
 pub(crate) mod theme;
 mod transcripts;
 mod warned;
+mod warnings;
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt as _;
@@ -303,9 +304,9 @@ pub(crate) fn links(directory: &Path, output: &Output) -> Result<(), Error> {
 }
 
 /// Where `check` writes, under its scratch directory, the text the build
-/// generates -- the command reference, the glossary's entries -- for the
-/// stage that runs Vale on the manual to read it as it reads `src/`: the
-/// help of every command is the manual's prose too (§8a).
+/// generates -- the command reference, the warnings' pages, the glossary's
+/// entries -- for the stage that runs Vale on the manual to read it as it
+/// reads `src/`: the help of every command is the manual's prose too (§8a).
 pub(crate) const GENERATED: &str = "generated";
 
 /// The pages the build generates for the manual in `source`, from
@@ -320,7 +321,10 @@ fn copied_generated(
     into: &Path,
 ) -> Result<(), Error> {
     emptied(into)?;
-    for (path, page) in commands::pages(grammar) {
+    for (path, page) in commands::pages(grammar)
+        .into_iter()
+        .chain(warnings::pages())
+    {
         write(&into.join(path), page.content.as_bytes())?;
     }
     let rendered = target.join(diagrams::RENDERED);

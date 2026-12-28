@@ -10,3 +10,4 @@ error[value-refused]: dyndns.dyndns2: not a server the record can be kept throug
    = found:    https://dyndns.example.net/nic/update, with a query (not shown)
    = help: HTTPS, because the request carries the password; no user, password or query in it -- the service writes those itself
 error: refused: 1 refusal above
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html

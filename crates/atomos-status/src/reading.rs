@@ -234,7 +234,7 @@ impl Judged {
     /// (systemd: failed)`); none where its rule judges no states.
     #[must_use]
     pub fn stated(&self) -> Option<runtime::Meant<'_>> {
-        match (self.state.as_deref(), &self.entry?.check?.rule) {
+        match (self.state.as_deref(), &self.entry?.check()?.rule) {
             (Some(word), runtime::Rule::States(states)) => Some(states.of(word)),
             _ => None,
         }
@@ -250,7 +250,7 @@ impl Judged {
     /// none for what the machine cannot know, or an entry without a check.
     #[must_use]
     pub fn remedy(&self) -> Option<runtime::Action> {
-        let check = self.entry?.check?;
+        let check = self.entry?.check()?;
         let verdict = self.verdict()?;
         let mut said = check.rule.remedies().into_iter().filter(|remedy| {
             remedy.verdict == verdict

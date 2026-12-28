@@ -732,7 +732,7 @@ mod tests {
         assert_eq!(verdict(unmarked(true, None)), Some(Fault));
         // Asked of the check itself, an unmarked reading says why it is
         // absent, not that the sensor could not be read.
-        let check = TEMPERATURE_HIGH.check.expect("its check");
+        let check = TEMPERATURE_HIGH.check().expect("its check");
         let Rule::Marks(marks) = check.rule else {
             panic!("temperature is judged by its marks");
         };
@@ -775,7 +775,7 @@ mod tests {
         let unread = intrusion_detected("intrusion0", None);
         assert_eq!(
             (unread.verdict, unread.remedy),
-            (Unknown, unread.entry.check.map(|check| check.unreadable))
+            (Unknown, unread.entry.check().map(|check| check.unreadable))
         );
         // Too cold by the lower critical mark; a sensor without a low mark
         // is absent, never fine.
@@ -826,7 +826,7 @@ mod tests {
         let source = include_str!("evaluate.rs");
         for each in ENTRIES {
             assert_eq!(entry(each.id), Some(*each));
-            let evaluator = each.check.expect("a check").evaluator;
+            let evaluator = each.check().expect("a check").evaluator;
             assert!(
                 source.contains(&format!("pub fn {evaluator}(")),
                 "{evaluator}"
@@ -848,9 +848,13 @@ mod tests {
             subject: None,
             title: "A finding",
             impact: None,
-            check: None,
+            explanation: crate::Explanation::Written(&crate::Written {
+                says: "It says something.",
+                matters: "It matters.",
+                example: None,
+                remedy: "Mend it.",
+            }),
             message_id: None,
-            logged: None,
         };
         let judged = Judged::of(&BUILT, None, &crate::runtime::Observed::Unreadable);
         assert_eq!((judged.verdict, judged.item()), (Unknown, None));
@@ -948,7 +952,7 @@ mod tests {
             unread.iter().map(|judged| judged.entry.id).collect();
         assert_eq!(evaluated.len(), ENTRIES.len());
         for judged in unread {
-            let check = judged.entry.check.expect("a check");
+            let check = judged.entry.check().expect("a check");
             assert_eq!(
                 (judged.verdict, judged.remedy),
                 (Unknown, Some(check.unreadable)),
