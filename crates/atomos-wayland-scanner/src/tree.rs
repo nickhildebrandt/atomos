@@ -419,17 +419,17 @@ const IMPORTS: &[(&str, &str, &[Side])] = &[
     ),
     (
         "InvalidId",
-        "wayland_backend::server::InvalidId",
+        "atomos_wayland_server::InvalidId",
         &[Side::Server],
     ),
     (
         "ObjectId",
-        "wayland_backend::server::ObjectId",
+        "atomos_wayland_server::ObjectId",
         &[Side::Server],
     ),
     (
         "WeakHandle",
-        "wayland_backend::server::WeakHandle",
+        "atomos_wayland_server::WeakHandle",
         &[Side::Server],
     ),
     (
@@ -476,24 +476,36 @@ const IMPORTS: &[(&str, &str, &[Side])] = &[
         &[Side::Client],
     ),
     ("Weak", "wayland_client::Weak", &[Side::Client]),
-    (
-        "DispatchError",
-        "wayland_server::DispatchError",
-        &[Side::Server],
-    ),
+    ("Unread", "atomos_wayland_server::Unread", &[Side::Server]),
     (
         "DisplayHandle",
-        "wayland_server::DisplayHandle",
+        "atomos_wayland_server::DisplayHandle",
         &[Side::Server],
     ),
-    ("New", "wayland_server::New", &[Side::Server]),
-    ("Resource", "wayland_server::Resource", &[Side::Server]),
+    ("New", "atomos_wayland_server::New", &[Side::Server]),
+    ("Client", "atomos_wayland_server::Client", &[Side::Server]),
+    (
+        "DataInit",
+        "atomos_wayland_server::DataInit",
+        &[Side::Server],
+    ),
+    ("Kept", "atomos_wayland_server::Kept", &[Side::Server]),
+    ("Make", "atomos_wayland_server::Make", &[Side::Server]),
+    ("Parsed", "atomos_wayland_server::Parsed", &[Side::Server]),
+    ("Permit", "atomos_wayland_server::Permit", &[Side::Server]),
+    ("Served", "atomos_wayland_server::Served", &[Side::Server]),
+    ("Taken", "atomos_wayland_server::Taken", &[Side::Server]),
+    (
+        "Resource",
+        "atomos_wayland_server::Resource",
+        &[Side::Server],
+    ),
     (
         "ResourceData",
-        "wayland_server::ResourceData",
+        "atomos_wayland_server::ResourceData",
         &[Side::Server],
     ),
-    ("Weak", "wayland_server::Weak", &[Side::Server]),
+    ("Weak", "atomos_wayland_server::Weak", &[Side::Server]),
 ];
 
 /// The `use` items of a file: the names `items` uses of the libraries,
@@ -521,15 +533,24 @@ fn imports(items: &TokenStream, side: Side, imported: &[(Vec<String>, String)]) 
     let (own, foreign): (Vec<_>, Vec<_>) = modules
         .into_iter()
         .partition(|(module, _)| module.first().is_some_and(|first| first == "crate"));
-    let uses = foreign.into_iter().chain(own).map(|(module, names)| {
-        let module = module.iter().map(|part| ident(part));
-        let members: Vec<_> = names.iter().map(|name| ident(name)).collect();
-        if let [member] = members.as_slice() {
-            quote!(use #(#module::)* #member;)
-        } else {
-            quote!(use #(#module::)* {#(#members),*};)
-        }
-    });
+    // The standard library's first, whatever the other crates' names: the
+    // groups of CONTRIBUTING.md section 5d rule 25.
+    let (standard, others): (Vec<_>, Vec<_>) = foreign
+        .into_iter()
+        .partition(|(module, _)| module.first().is_some_and(|first| first == "std"));
+    let uses = standard
+        .into_iter()
+        .chain(others)
+        .chain(own)
+        .map(|(module, names)| {
+            let module = module.iter().map(|part| ident(part));
+            let members: Vec<_> = names.iter().map(|name| ident(name)).collect();
+            if let [member] = members.as_slice() {
+                quote!(use #(#module::)* #member;)
+            } else {
+                quote!(use #(#module::)* {#(#members),*};)
+            }
+        });
     quote!(#(#uses)*)
 }
 
@@ -644,10 +665,10 @@ mod tests {
 
     #[test]
     fn imports_are_grouped_and_set_apart() {
-        let text = "//! A module.\nuse std::sync::Arc;\nuse wayland_server::New;\nuse crate::a::b;\npub struct S;\n";
+        let text = "//! A module.\nuse std::sync::Arc;\nuse atomos_wayland_server::New;\nuse crate::a::b;\npub struct S;\n";
         assert_eq!(
             spaced(text),
-            "//! A module.\n\nuse std::sync::Arc;\n\nuse wayland_server::New;\n\nuse crate::a::b;\n\npub struct S;\n"
+            "//! A module.\n\nuse std::sync::Arc;\n\nuse atomos_wayland_server::New;\n\nuse crate::a::b;\n\npub struct S;\n"
         );
     }
 

@@ -355,8 +355,9 @@ pub(crate) fn app_started(
         port,
         key,
         &format!(
-            "cat /proc/stat && systemctl --user stop {unit} && systemctl --user reset-failed \
-             {unit} && systemctl --user show -p ActiveState {unit}"
+            "cat /proc/stat && systemctl --user stop {unit} && {{ ! systemctl --user is-failed \
+             --quiet {unit} || systemctl --user reset-failed {unit}; }} && systemctl --user show \
+             -p ActiveState {unit}"
         ),
         &format!("{} could not be stopped", app.name),
     );
