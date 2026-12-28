@@ -1298,7 +1298,9 @@ fn within_the_workload_s_tasks(
 ) -> Result<(), Error> {
     let least = crate::manifest::needed(config, bootable).minimum.memory;
     let kept = atomos_config::memory::Shares::of(config).kept();
-    let Some(finding) = atomos_config::requirements::tasks_beyond_the_bound(tasking, least, kept)
+    let own = atomos_config::requirements::own(config);
+    let Some(finding) =
+        atomos_config::requirements::tasks_beyond_the_bound(tasking, least, kept, &own)
     else {
         return Ok(());
     };
@@ -2034,11 +2036,13 @@ mod tests {
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         let least = crate::manifest::needed(&config, b"").minimum.memory;
         let kept = atomos_config::memory::Shares::of(&config).kept();
+        let own = atomos_config::requirements::own(&config);
         let bound = atomos_config::layers::workload_tasks(
             atomos_config::requirements::mem_total(least),
             kept,
+            &own,
         );
-        let installed = atomos_config::layers::workload_tasks(least, kept);
+        let installed = atomos_config::layers::workload_tasks(least, kept, &own);
         assert!(installed > bound, "{installed} against {bound}");
         let units = |most: u64| {
             [

@@ -163,9 +163,10 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         "#\n# The unit is not atomos's -- a package's, or a generator's; this is the baseline\n\
          # every unit of atomos's carries (§12), and what this daemon is granted on top of it."
     );
-    // The layer's slice, as every unit atomos writes is placed (decision
-    // 0152).
+    // The layer's slice, as every unit atomos writes is placed, and the
+    // weight the kernel kills its layer's processes by (decision 0152).
     let _ = writeln!(out, "Slice={}", daemon.layer.slice());
+    let _ = writeln!(out, "OOMScoreAdjust={}", daemon.layer.oom_score_adjust());
     for (directive, value) in BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
             continue;
@@ -1046,6 +1047,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         out.push_str("[Service]\n");
         if let Some(layer) = changed.slice {
             let _ = writeln!(out, "Slice={}", layer.slice());
+            let _ = writeln!(out, "OOMScoreAdjust={}", layer.oom_score_adjust());
         }
         for before in changed.start_before {
             let _ = writeln!(out, "ExecStartPre={}", command(before));
@@ -1761,9 +1763,10 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0152 §2 -- a package's service run as shipped
-    /// is placed in its layer's slice by a drop-in that says that alone,
-    /// and nothing that is no service's name is placed. Technique:
+    /// Requirement: decision 0152 §2 and §5 as amended 2026-12-27 -- a
+    /// package's service run as shipped is placed in its layer's slice, at
+    /// its layer's weight to the kernel's killer, by a drop-in that says
+    /// that alone, and nothing that is no service's name is placed. Technique:
     /// equivalence partitioning -- a service, a unit of another kind, a
     /// name no unit has. Oracle: systemd.resource-control(5), `Slice=` under
     /// `[Service]`, and systemd.unit(5)'s drop-in directories.
@@ -1782,7 +1785,11 @@ mod tests {
             .collect();
         assert_eq!(
             directives,
-            ["[Service]", "Slice=base-network.slice"],
+            [
+                "[Service]",
+                "Slice=base-network.slice",
+                "OOMScoreAdjust=-999"
+            ],
             "{drop_in}"
         );
         for unit in ["nftables.timer", "nft tables.service", "../x.service"] {

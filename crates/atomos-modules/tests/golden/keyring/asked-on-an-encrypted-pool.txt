@@ -9,6 +9,7 @@ ConditionPathExists=/dev/ttyS0
 [Service]
 Type=simple
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/bin/systemd-tty-ask-password-agent --watch --console=/dev/ttyS0
 Restart=no
 # As root (§12b): this unit answers a question for a passphrase of a unit of root's, on the socket the question names.
@@ -64,6 +65,7 @@ Before=atomos-early-key.service shutdown.target
 [Service]
 Type=notify
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 StandardError=journal+console
 ExecStartPre=/bin/sh -c "/usr/sbin/zfs get -H -o value atomos:early-key data > /run/atomos-early/sealed"
 ExecStart=/usr/lib/atomos/atomos-keyring early passphrase /run/atomos-early/sealed
@@ -124,6 +126,7 @@ Before=systemd-ask-password-wall.service
 [Service]
 Type=notify
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-keyring passphrase /var/lib/atomos-keyring/vault
 Restart=no
