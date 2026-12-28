@@ -6,11 +6,15 @@
 //! A name is a claim's id, or -- ending in `/` or `:`, the end of a part of
 //! an id -- the beginning of every id it begins ([`names`]). A test hands
 //! the claims it says fail where it boots the machine -- a world it does
-//! not stand for, a partner it boots later, a member of a pool it took
-//! away -- to the machine's daemon as the system credential
-//! `atomos.failing` (docs/boot/testd.md); the daemon asks and says each as
-//! any other and does not give the machine its time to settle for them,
-//! and the test checks that each failed and excuses those failures alone.
+//! not stand for, a member of a pool it took away -- to the machine's
+//! daemon as the system credential `atomos.failing` (docs/boot/testd.md);
+//! the daemon asks and says each as any other and does not give the machine
+//! its time to settle for them, and the test checks that each failed and
+//! excuses those failures alone. A claim another machine the test starts
+//! later answers for -- a bond's partner -- is no such claim: the test
+//! defers the machine's round until that machine stands, by the credential
+//! `atomos.deferred` (docs/boot/testd.md, "Asked on its line"), and the
+//! claim holds when it is asked.
 //! A test that leaves claims out names them -- or, judging some alone, every
 //! other -- and expands the names into the ids it hands the daemon as
 //! `atomos.left-out`, which the daemon reads by id and never asks; `atomos
