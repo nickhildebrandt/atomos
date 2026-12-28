@@ -51,7 +51,7 @@ use atomos_cryptography::tls::Fingerprint;
 use atomos_device_simulator::port::Kept;
 use atomos_device_simulator::usb::Bus;
 use atomos_device_simulator::{
-    Answer, DeviceServer, DeviceState, LOOPBACK, Manner, Request, Unstarted,
+    Answer, DeviceServer, DeviceState, LOOPBACK, Manner, Request, Unheard, Unstarted,
 };
 
 /// The capabilities of the owner's Canon `LiDE 400`, as it answered them
@@ -487,10 +487,14 @@ impl Log {
     /// [`Scanner::requests`] says them, waited for until there is one --
     /// none once the scanner is dropped with nothing more heard: whoever
     /// logs what the scanner hears waits for its word, never in a loop of
-    /// its own, and never past the scanner.
-    #[must_use]
-    pub fn after(&self, beyond: usize) -> Option<Vec<String>> {
-        self.0.after(beyond)
+    /// its own, never past the scanner, and never past `within`.
+    ///
+    /// # Errors
+    ///
+    /// [`Unheard`] where nothing more came within `within`: what was waited
+    /// for, and every request heard or refused.
+    pub fn after(&self, beyond: usize, within: Duration) -> Result<Option<Vec<String>>, Unheard> {
+        self.0.after(beyond, within)
     }
 }
 
@@ -679,8 +683,8 @@ mod tests {
     use std::time::Duration;
 
     use atomos_cryptography::tls::{Client, Uninterrupted};
-    use atomos_device_simulator::Unstarted;
     use atomos_device_simulator::usb::{Bus, UsbFaults};
+    use atomos_device_simulator::{PATIENCE, Unstarted};
     use atomos_testkit::timeout::Timeout;
 
     use super::{Device, Faults, PAGE, Scanner};
@@ -1554,13 +1558,13 @@ mod tests {
         let log = scanner.log();
         assert_eq!(asked(&scanner, "GET", "/eSCL/ScannerStatus").status, 200);
         assert_eq!(
-            log.after(0),
-            Some(vec!["GET /eSCL/ScannerStatus".to_owned()])
+            log.after(0, PATIENCE),
+            Ok(Some(vec!["GET /eSCL/ScannerStatus".to_owned()]))
         );
         // One more, heard on another thread while this one waits for it.
         let waiting = std::thread::spawn({
             let log = log.clone();
-            move || log.after(1)
+            move || log.after(1, PATIENCE)
         });
         assert_eq!(
             asked(&scanner, "GET", "/eSCL/ScannerCapabilities").status,
@@ -1568,22 +1572,22 @@ mod tests {
         );
         assert_eq!(
             waiting.join().expect("the waiting thread"),
-            Some(vec!["GET /eSCL/ScannerCapabilities".to_owned()])
+            Ok(Some(vec!["GET /eSCL/ScannerCapabilities".to_owned()]))
         );
         // Dropped: what was heard and not read yet is still told, and then
         // nothing is waited for.
         assert_eq!(asked(&scanner, "GET", "/eSCL/ScannerStatus").status, 200);
         let waiting = std::thread::spawn({
             let log = log.clone();
-            move || log.after(3)
+            move || log.after(3, PATIENCE)
         });
         drop(scanner);
         assert_eq!(
-            log.after(2),
-            Some(vec!["GET /eSCL/ScannerStatus".to_owned()])
+            log.after(2, PATIENCE),
+            Ok(Some(vec!["GET /eSCL/ScannerStatus".to_owned()]))
         );
-        assert_eq!(waiting.join().expect("the waiting thread"), None);
-        assert_eq!(log.after(3), None);
+        assert_eq!(waiting.join().expect("the waiting thread"), Ok(None));
+        assert_eq!(log.after(3, PATIENCE), Ok(None));
     }
 
     #[test]
