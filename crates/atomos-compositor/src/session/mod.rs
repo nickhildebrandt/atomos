@@ -75,15 +75,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use atomos_graphics::{Readbacks, Ticket};
-use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::entry::Entry;
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::compositor::{
     BOUND, CLIENT_PID, COMPOSITOR_CLIENT_DISCONNECTED, COMPOSITOR_CLIENT_HELD,
     COMPOSITOR_CLIENT_NOT_SERVED, COMPOSITOR_CONCEALED_LATE, COMPOSITOR_DAMAGE_DIFFERS,
     COMPOSITOR_FIRMWARE_LOGO, COMPOSITOR_FLIP_OVERDUE, COMPOSITOR_FRAME_DROPPED,
-    COMPOSITOR_FRAME_FAULT, COMPOSITOR_FRAME_RECORDS, COMPOSITOR_FRAMES_TIMED_BY_COMMITS,
-    COMPOSITOR_FRAMES_TIMED_BY_FENCES, COMPOSITOR_HANDOVER_FRAME_LEFT,
-    COMPOSITOR_HANDOVER_FRAME_NOT_LEFT, COMPOSITOR_IMAGE_NOT_DRAWN, COMPOSITOR_INPUT_HELD_BACK,
-    COMPOSITOR_KIOSK_CLIENT_REFUSED, COMPOSITOR_KIOSK_FIRST_FRAME,
+    COMPOSITOR_FRAME_FAULT, COMPOSITOR_FRAMES_TIMED_BY_COMMITS, COMPOSITOR_FRAMES_TIMED_BY_FENCES,
+    COMPOSITOR_HANDOVER_FRAME_LEFT, COMPOSITOR_HANDOVER_FRAME_NOT_LEFT, COMPOSITOR_IMAGE_NOT_DRAWN,
+    COMPOSITOR_INPUT_HELD_BACK, COMPOSITOR_KIOSK_CLIENT_REFUSED, COMPOSITOR_KIOSK_FIRST_FRAME,
     COMPOSITOR_KIOSK_PROGRAM_CONNECTED, COMPOSITOR_KIOSK_PROGRAM_LEFT,
     COMPOSITOR_LOGIND_ANSWERED_AGAIN, COMPOSITOR_LOGIND_UNANSWERED, COMPOSITOR_MONITORS_LAID_OUT,
     COMPOSITOR_SANDBOX_SOCKET_LOST, COMPOSITOR_SCREEN_FAILURE, COMPOSITOR_SCREEN_NOT_OFF,
@@ -135,7 +135,7 @@ use crate::statistics::{Statistics, is_late};
 use crate::time::callback_time;
 use first_frames::FirstShown;
 use heads::{laid_out, screen_space};
-use switches::Switched;
+use switches::{Diagnosed, Switched};
 
 pub use captures::watch_read_backs;
 pub use questions::watch_questions;
@@ -450,7 +450,14 @@ pub struct Session<S> {
     /// Each output's frames, drops and their causes.
     frames: FrameRecord,
     switched: Switched,
+    /// How much the session says: its diagnosis at debug.
+    detail: atomos_journal::detail::Detail,
+    /// The diagnosis's lines made and not said yet, made only at debug.
+    diagnosed: Vec<Diagnosed>,
     said: Vec<Said>,
+    /// The frames' records kept and not said yet: what an entry of the
+    /// journal holds each.
+    frame_records: Vec<String>,
     /// The attribution's summaries not said yet.
     attributed: Vec<Summary>,
     /// The clients disconnected for what they did since the last
@@ -537,7 +544,10 @@ impl<S: Screen> Session<S> {
             statistics: Statistics::new(),
             frames,
             switched: Switched::default(),
+            detail: atomos_journal::detail::process(),
+            diagnosed: Vec::new(),
             said: untold,
+            frame_records: Vec::new(),
             attributed: Vec::new(),
             dropped: Vec::new(),
             presented: Vec::new(),
@@ -960,26 +970,36 @@ impl<S: Screen> Session<S> {
         self.seat.is_some()
     }
 
-    /// Says the entries said since the last call: the debug detail
-    /// ([`Session::set_debug_detail`]) to `journal`, from a line of the
-    /// source of its own, and every other entry through `record` -- the
+    /// Says the entries said since the last call: the diagnosis
+    /// ([`Session::say_diagnosed`]), the overview's component held ready
+    /// and each opening ([`crate::desktop::OverviewSaid`]) and the frames'
+    /// records kept since
+    /// ([`Session::set_debug_detail`]) to `journal`, at debug where its
+    /// detail is debug (decision 0352), the records each an entry of
+    /// [`frame_record::MESSAGE`] whose field [`frame_record::FIELD`] holds
+    /// them, a line each, from a line of the source of its own; and every other entry through `record` -- the
     /// clients disconnected since, each with its process and the bound it
     /// passed as fields of their own ([`CLIENT_PID`], [`BOUND`]), and the
     /// windows' first presentations since ([`Session::take_presented`]).
     /// The journal's limit is a line of the source's (decision 0256): the
-    /// detail of a busy session -- a record for every frame, a line for
-    /// every client's end -- spends its own share, never the share of the
+    /// detail of a busy session -- a record for every frame -- spends its
+    /// own share, never the share of the
     /// entries a person and a test read, such as being asked to stop and
     /// each step of the end. And it records each answer a client owed for
     /// a quarter second or longer since as its entry of the catalogue
     /// ([`Desktop::take_overdue`]).
     pub fn say_said(&mut self, record: &mut impl FnMut(&Entry<'_>), journal: &mut dyn Journal) {
         for (priority, message, line) in self.take_said() {
-            if priority == Priority::Debug {
-                journal.record(&Entry::new(priority, message, &line));
-            } else {
-                record(&Entry::new(priority, message, &line));
-            }
+            record(&Entry::new(priority, message, &line));
+        }
+        self.say_diagnosed(journal);
+        for said in self.desktop.take_overview_said() {
+            atomos_journal::debug_to(journal, said.text(), || said.fields());
+        }
+        for records in self.take_frame_records() {
+            atomos_journal::debug_to(journal, frame_record::MESSAGE, || {
+                vec![Field::new(frame_record::FIELD, &Technical(&records))]
+            });
         }
         for dropped in std::mem::take(&mut self.dropped) {
             let line = dropped.to_string();
@@ -999,6 +1019,13 @@ impl<S: Screen> Session<S> {
         for overdue in self.desktop.take_overdue() {
             overdue.say();
         }
+    }
+
+    /// The frames' records kept since the last call, taken: each what an
+    /// entry of the journal holds, FL-15's objects a line each
+    /// ([`crate::frame_record`]).
+    pub fn take_frame_records(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.frame_records)
     }
 
     /// The entries said since the last call, taken.
@@ -2060,8 +2087,7 @@ impl<S: Screen> Session<S> {
         self.desktop.send_pings(now_us);
         self.frames.advance(now_us);
         if let Some(lines) = self.frames.take_lines(false) {
-            self.said
-                .push((Priority::Debug, &COMPOSITOR_FRAME_RECORDS, lines));
+            self.frame_records.push(lines);
         }
         self.flush();
         Ok(())
@@ -2475,9 +2501,9 @@ impl<S: Screen> Session<S> {
     }
 
     /// What the frame just drawn on the head at `index`, of `view`, cost in
-    /// `took_us`, counted: said where the diagnosis is on, toward the pace
-    /// unless it drew the handover frame alone (`neutral`), in the frame
-    /// statistics, and as a motion's frame where it shows one.
+    /// `took_us`, counted: said where the session's detail is debug, toward
+    /// the pace unless it drew the handover frame alone (`neutral`), in the
+    /// frame statistics, and as a motion's frame where it shows one.
     fn count_drawn(&mut self, index: usize, view: &View, neutral: bool, took_us: i64) {
         let output = u64::from(view.size.width) * u64::from(view.size.height);
         let painted = self.screen.painted(index);
@@ -2961,14 +2987,11 @@ pub const STOP_BOUND_US: i64 = crate::desktop::handover::PASSAGE_US + 2 * SLOW_F
 
 /// The fields of the entry of a client `dropped`: the bound it passed
 /// ([`BOUND`]) and, where the kernel said it, its process, `pid`
-/// ([`CLIENT_PID`]).
-fn disconnection<'a>(
-    dropped: &clients::Dropped,
-    pid: Option<&'a str>,
-) -> Vec<(FieldName, &'a str)> {
-    let mut fields = vec![(BOUND, dropped.word())];
+/// ([`CLIENT_PID`]), each technical.
+fn disconnection(dropped: &clients::Dropped, pid: Option<&str>) -> Vec<Field> {
+    let mut fields = vec![Field::new(BOUND, &Technical(dropped.word()))];
     if let Some(pid) = pid {
-        fields.push((CLIENT_PID, pid));
+        fields.push(Field::new(CLIENT_PID, &Technical(pid)));
     }
     fields
 }

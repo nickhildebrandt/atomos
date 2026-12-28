@@ -24,6 +24,10 @@
 //!   has been read.
 //! - **T5.** A `${name}` no file declares is refused at its `${`, naming the
 //!   names near it; a refusal of a value put in names its `${`.
+//! - **T6.** A field the file must write as it is ([`WRITTEN_AS_IS`]) takes
+//!   no variable: a `${name}` there is refused at its `${`. Such a field is
+//!   bounded by the build it is judged at, and a variable a command makes
+//!   anew on each build would move it on with every one.
 //!
 //! This module runs nothing and reads nothing: the values come from the
 //! resolution phase (`atomos-engine`'s `variables`), which alone may run a
@@ -64,6 +68,11 @@ pub struct Inherited<'s> {
 
 /// The key a file declares its variables under.
 const VARIABLES: &str = "variables";
+
+/// The fields a file writes as they are, never by a variable (T6):
+/// `diagnostics.expires`, the day raised detail ends, which the build
+/// judges against its own day and the 90 days after it (decision 0352).
+pub const WRITTEN_AS_IS: &[&str] = &["diagnostics.expires"];
 
 /// `source` read as a `T`, every `${name}` in it substituted from `scope`.
 ///
@@ -291,6 +300,24 @@ impl<'s> Substituting<'_, 's> {
         })?;
         if !read.escaped && read.references().next().is_none() {
             return Ok(None);
+        }
+        let field = field_of(scalar.path);
+        if let Some((index, name)) = read.references().next()
+            && WRITTEN_AS_IS.contains(&field.as_str())
+        {
+            return Err(Invalid {
+                path: self.path.to_owned(),
+                location: place(&self.lines, scalar, &places, index),
+                field,
+                problem: "a variable in a field written as it is".to_owned(),
+                expected: "the value itself, as the file writes it".to_owned(),
+                found: format!("`${{{name}}}`"),
+                remedy: "the day raised detail ends is bounded by the day the image is built \
+                         on: a variable a command makes on each build would move it on with \
+                         every one; write the day itself"
+                    .to_owned(),
+            }
+            .at());
         }
         if let [Piece::Reference(name)] = read.pieces.as_slice() {
             let at = opening(scalar, &places, 0);
