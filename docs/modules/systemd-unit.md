@@ -781,7 +781,7 @@ programs from at shutdown or around sleep,
 `SHUTDOWN_AND_SLEEP_DIRECTORIES`), and a link or a file above one of
 them, to every writer --
 `write`, `put`, `link`, and so [system-file](system-file.md)'s four --
-with `Error::UnitDirectory`: a link there is loaded as the unit it points
+with `Error::Reserved` (`Reserved::Units`): a link there is loaded as the unit it points
 at, a generator's link runs a program that writes units, and a link above
 them decides where they are. And `remove` takes away no file or link
 there -- what this module placed, a drop-in holding a package's unit to

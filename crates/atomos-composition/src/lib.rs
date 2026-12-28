@@ -49,15 +49,25 @@
 //! - [`Composition::met`]: the interfaces a composition's components meet,
 //!   the query an artefact is held to what the graph derives by.
 //! - [`module@realise`]: the realisers' interface -- each kind's
-//!   realisation a pure function of its resource and what it reads through
-//!   one [`realise::View`], every read recorded and held to the resource's
-//!   footprint ([`realisers::Realisers::realise`], roadmap M3.137) -- and
-//!   [`realisers`], the registry, with each kind's realiser's epoch made of
-//!   the code its module reaches alone (REQ-BUILD-728).
+//!   realisation a pure function of its resource, or of an instance's set
+//!   of its kind, and what it reads through one [`realise::View`], every
+//!   read recorded and held to the resources' footprints
+//!   ([`realisers::Realisers::realise`] and
+//!   [`realisers::Realisers::realise_set`], roadmap M3.137 and M3.138) --
+//!   and [`realisers`], the registry, one entry a kind that says whether
+//!   the kind is realised a resource or an instance's set at a time, with
+//!   each kind's realiser's epoch made of the code its module reaches alone
+//!   (REQ-BUILD-728); and the realisers the crate holds, each in its module
+//!   `realiser_<kind>`: the kernel's parameters and modules, an instance's
+//!   set into its file of `sysctl.d`, `modules-load.d` or `modprobe.d`
+//!   each, its lines in the order of their keys
+//!   ([`atomos_objects::KernelDirectory`], roadmap M3.138).
 //! - [`key`]: the content key of a resource's realisation (decision 0275
 //!   point 7, roadmap M15.78): its realiser's epoch, its canonical
-//!   parameters and the content of exactly what its footprint reads; and a
-//!   command's, with its program's epochs and the tree's digest before it.
+//!   parameters and the content of exactly what its footprint reads; a
+//!   set's, over its kind, its kind's epoch, its instance and its members'
+//!   keys sorted; and a command's, with its program's epochs and the
+//!   tree's digest before it.
 
 #![forbid(unsafe_code)]
 
@@ -66,10 +76,13 @@ mod declaration;
 mod effect;
 mod footprint;
 mod kernel;
+mod kernel_files;
 pub mod key;
 mod met;
 mod node;
 pub mod realise;
+mod realiser_kmod;
+mod realiser_sysctl;
 pub mod realisers;
 mod reason;
 mod record;
@@ -81,6 +94,7 @@ pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Provenance, Resou
 pub use effect::{Authentication, Effect, Method, Request, Status};
 pub use footprint::{Claim, Footprint, Grants, Need, Place, Read, Resolved};
 pub use kernel::{KernelModules, Undrawn};
+pub use kernel_files::header;
 pub use node::{
     Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node, Package,
     ResourceIdentity, ResourceKind, Slot, Tree,
