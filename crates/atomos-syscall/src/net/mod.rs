@@ -712,8 +712,12 @@ mod tests {
     /// The kernel, against vsock(7): a port below 1024 is bound only with
     /// `CAP_NET_BIND_SERVICE`, and `VMADDR_PORT_ANY` is one it chooses
     /// above them.
+    /// Any port above the reserved ones is chosen for a socket bound to
+    /// none; that port 1023 is refused without the capability is the
+    /// `processes` target's
+    /// a_vsock_port_below_1024_is_refused_without_the_capability.
     #[test]
-    fn a_vsock_port_below_1024_is_bound_only_with_the_capability_and_any_port_above_them() {
+    fn a_vsock_socket_bound_to_any_port_gets_one_above_the_reserved_ones() {
         let chosen = super::socket(AddressFamily::VSOCK, SocketType::STREAM, None).expect("made");
         super::bind(
             &chosen,
@@ -727,21 +731,6 @@ mod tests {
             (1024..SocketAddrVsock::ANY_PORT).contains(&bound.port()),
             "{bound:?}"
         );
-        // Without the capability, whoever runs the test: port 1023, the
-        // last reserved one, is refused (port 1024 and above are anyone's,
-        // and another program's on this machine may hold one).
-        let status = crate::raw::process::forked(|| {
-            crate::thread::without_capabilities()
-                && super::socket(AddressFamily::VSOCK, SocketType::STREAM, None).is_ok_and(
-                    |reserved| {
-                        super::bind(
-                            &reserved,
-                            &SocketAddrVsock::new(SocketAddrVsock::ANY_CID, 1023),
-                        ) == Err(Errno::ACCESS)
-                    },
-                )
-        });
-        assert_eq!(status, 0);
     }
 
     #[test]

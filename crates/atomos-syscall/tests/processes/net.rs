@@ -24,8 +24,8 @@ use atomos_syscall::net::sockopt::{
     set_socket_bindtodevice, set_socket_broadcast, socket_peercred,
 };
 use atomos_syscall::net::{
-    AddressFamily, RecvFlags, SocketAddrLink, SocketType, Waiting, bind, eth, getsockname, ipproto,
-    packet_socket, recv, recvfrom, send, sendto, socket,
+    AddressFamily, RecvFlags, SocketAddrLink, SocketAddrVsock, SocketType, Waiting, bind, eth,
+    getsockname, ipproto, packet_socket, recv, recvfrom, send, sendto, socket,
 };
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -91,6 +91,10 @@ pub(crate) const TESTS: &[Test] = &[
         name: "a_card_in_an_operational_state_unknown_is_called_running",
         body: a_card_in_an_operational_state_unknown_is_called_running,
     },
+    Test {
+        name: "a_vsock_port_below_1024_is_refused_without_the_capability",
+        body: a_vsock_port_below_1024_is_refused_without_the_capability,
+    },
 ];
 
 /// The topic's child parts.
@@ -150,6 +154,10 @@ pub(crate) const PARTS: &[Part] = &[
     Part {
         name: "bound_once",
         run: bound_once,
+    },
+    Part {
+        name: "vsock_reserved_refused",
+        run: vsock_reserved_refused,
     },
 ];
 
@@ -779,5 +787,26 @@ fn unknown_state_running() -> Result<(), String> {
     let none = wire::operational_state(999)?;
     check(none.is_none(), || {
         format!("a card not there in the state {none:?}")
+    })
+}
+
+/// Technique: boundary (port 1023, the last reserved one, without any
+/// capability). Oracle: vsock(7) -- a port below 1024 is bound only with
+/// `CAP_NET_BIND_SERVICE`, `EACCES` otherwise; 1024 and above are
+/// anyone's, and another program's on this machine may hold one.
+fn a_vsock_port_below_1024_is_refused_without_the_capability() -> Result<(), Failed> {
+    ran("vsock_reserved_refused", Start::bare())?.passed()
+}
+
+fn vsock_reserved_refused() -> Result<(), String> {
+    without_capabilities()?;
+    let reserved = socket(AddressFamily::VSOCK, SocketType::STREAM, None)
+        .map_err(|error| format!("a socket: {}", said(&error)))?;
+    let bound = bind(
+        &reserved,
+        &SocketAddrVsock::new(SocketAddrVsock::ANY_CID, 1023),
+    );
+    check(bound == Err(Errno::ACCESS), || {
+        format!("port 1023: {bound:?}")
     })
 }
