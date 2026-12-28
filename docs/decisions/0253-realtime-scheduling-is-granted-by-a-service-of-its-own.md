@@ -276,19 +276,27 @@ needs what that design rules out:
 Point 3 named two readings of "the person at the machine's screen" -- a
 session's `SEAT=` and `ACTIVE=1` for the compositor, the person's
 `ACTIVE_SEATS=` for the sound server -- beside the power service's third.
-They are one now: atomos-peer's `Rule::ActiveLocalSession` (decision 0216
-as amended on 2026-12-23), the caller's session as polkitd places it, in
-the foreground of a seat (`STATE=active`, `SEAT=`) and opened at the
-machine (`REMOTE=0`).
+They are read in one place now, atomos-peer's rule (decision 0216 as
+amended on 2026-12-23), and judged the same: a session in the foreground
+of a seat (`STATE=active`, `SEAT=`) and opened at the machine
+(`REMOTE=0`). The compositor's session is the caller's own, as polkitd
+places it (`Rule::ActiveLocalSession`); the sound server's is any session
+of its person's (`Rule::ActiveLocalUser`).
 
 - **The compositor**: the leader of a desktop session (`judged_session_pidfd`,
   as before), and that process of the person in front. A desktop session
   opened from afar is refused, which `ACTIVE=1` let pass.
 - **The sound server**: a process of `pipewire.service` or
-  `pipewire-pulse.service` (`Rule::PersonUnit`), and that process of the
-  person in front: placed, as a unit of the person's own manager, in their
-  display session, which must be in front -- where `ACTIVE_SEATS=` asked
-  only that some session of the person's was. A person whose display
-  session is their SSH session is at no seat's screen.
+  `pipewire-pulse.service` (`Rule::PersonUnit`), while its person is in
+  front: a session of theirs, whichever, in the foreground of a seat and
+  opened at the machine (`Rule::ActiveLocalUser`) -- what `ACTIVE_SEATS=`
+  asked, and now without a remote session on a seat. Their text console
+  in front with the desktop behind it counts: the coordinator ruled on
+  2026-12-28 ("keep what was") against judging the sound server by its
+  placement in the display session, which the block proposed. The refusal
+  protects nobody -- it is the same person at the same machine --, and it
+  can hurt: a sound server that asks while its person is on a text console
+  would run without its priority after they return. Another person in
+  front, or nobody, is refused as before.
 - `atomos_peer::seated`, `logind::active_seats`, `Record::in_foreground`
   and `InSession::foreground` are gone; the refusals keep their words.
