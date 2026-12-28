@@ -820,8 +820,7 @@ mod tests {
     use atomos_brake::kept::NAME;
 
     use super::{
-        Counted, Distance, Duration, Limit, MAIL, Malformed, Per, Rate, Share, Size, Speed,
-        is_mail,
+        Counted, Distance, Duration, Limit, MAIL, Malformed, Per, Rate, Share, Size, Speed, is_mail,
     };
 
     #[test]
@@ -1196,5 +1195,4 @@ mod tests {
             );
         }
     }
-
 }
