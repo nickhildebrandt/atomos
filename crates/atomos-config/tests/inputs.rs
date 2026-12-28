@@ -1521,3 +1521,139 @@ fn every_file_the_check_reads_beside_the_sources_is_listed_and_followed() {
         ]
     );
 }
+
+/// A machine with a desktop for `ada` whose one font is `file`, under
+/// OFL-1.1 with the embedding right `embedding`.
+fn with_a_font(file: &str, embedding: &str) -> String {
+    format!(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: \
+         [ada]\n  fonts:\n    - file: {file}\n      licence: OFL-1.1\n      embedding: \
+         {embedding}\n"
+    )
+}
+
+/// Verifies: REQ-IMAGE-358. Technique: partition. Oracle: reference (the
+/// font's own `OS/2` table states installable embedding).
+#[test]
+fn a_font_that_reads_with_the_right_its_entry_names_passes() {
+    let space = Workspace::new("font-reads");
+    fs::create_dir(space.path().join("fonts")).expect("a directory");
+    fs::write(
+        space.path().join("fonts/LiberationSans-Regular.ttf"),
+        atomos_font::Face::SansRegular.program(),
+    )
+    .expect("the font written");
+    space.passes(&with_a_font(
+        "fonts/LiberationSans-Regular.ttf",
+        "installable",
+    ));
+    // A kiosk's font is read the same way.
+    space.passes(
+        "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
+         https://example.com/\n  fonts:\n    - file: fonts/LiberationSans-Regular.ttf\n      \
+         licence: OFL-1.1\n      embedding: installable\n",
+    );
+}
+
+/// Verifies: REQ-IMAGE-358. Technique: partition. Oracle: reference.
+#[test]
+fn a_font_whose_faces_state_another_right_is_refused_saying_both() {
+    let space = Workspace::new("font-right");
+    fs::write(
+        space.path().join("Sans.ttf"),
+        atomos_font::Face::SansRegular.program(),
+    )
+    .expect("the font written");
+    let invalid = expect_invalid_inputs(&space.config(&with_a_font("Sans.ttf", "restricted")));
+    assert_eq!(invalid.field, "desktop.fonts.file");
+    assert_eq!(invalid.location.line, 8);
+    assert!(
+        invalid.found.contains(
+            "its face Liberation Sans Regular states the embedding right installable in its OS/2 \
+             table, and the entry names restricted"
+        ),
+        "{}",
+        invalid.found
+    );
+    assert!(
+        invalid
+            .problem
+            .contains("cannot carry as its entry names it"),
+        "{}",
+        invalid.problem
+    );
+}
+
+/// Verifies: REQ-IMAGE-358. Technique: partition. Oracle: specification.
+#[test]
+fn a_font_that_is_not_there_or_no_font_or_no_file_is_refused() {
+    let space = Workspace::new("font-unread");
+    space.write("notes.ttf", "a text, which is no font");
+    fs::create_dir(space.path().join("folder.ttf")).expect("a directory");
+    std::os::unix::fs::symlink("notes.ttf", space.path().join("linked.ttf")).expect("a link");
+    let _socket =
+        std::os::unix::net::UnixListener::bind(space.path().join("socket.ttf")).expect("a socket");
+    for (file, problem, found) in [
+        (
+            "missing.ttf",
+            "the font file is not there",
+            "missing.ttf: No such file or directory",
+        ),
+        (
+            "notes.ttf",
+            "a font file the image cannot carry",
+            "the file is no TrueType or OpenType font or collection the font reader reads",
+        ),
+        (
+            "folder.ttf",
+            "a font that is not a file itself",
+            "folder.ttf is a directory",
+        ),
+        (
+            "linked.ttf",
+            "a font that is not a file itself",
+            "linked.ttf is a link",
+        ),
+        (
+            "socket.ttf",
+            "a font that is not a file itself",
+            "socket.ttf is no regular file",
+        ),
+    ] {
+        let invalid = expect_invalid_inputs(&space.config(&with_a_font(file, "installable")));
+        assert_eq!(invalid.field, "desktop.fonts.file", "{file}");
+        assert!(
+            invalid.problem.contains(problem),
+            "{file}: {}",
+            invalid.problem
+        );
+        assert!(invalid.found.contains(found), "{file}: {}", invalid.found);
+    }
+}
+
+/// Verifies: REQ-IMAGE-358. Technique: partition. Oracle: specification.
+#[test]
+fn a_font_outside_the_project_is_refused_however_its_path_is_written() {
+    let space = Workspace::new("font-outside");
+    let elsewhere = Workspace::new("font-elsewhere");
+    fs::write(
+        elsewhere.path().join("Sans.ttf"),
+        atomos_font::Face::SansRegular.program(),
+    )
+    .expect("the font written");
+    std::os::unix::fs::symlink(elsewhere.path(), space.path().join("fonts")).expect("a link");
+    let absolute = elsewhere.path().join("Sans.ttf");
+    for file in [
+        "fonts/Sans.ttf",
+        absolute.to_str().expect("a path in UTF-8"),
+    ] {
+        let invalid = expect_invalid_inputs(&space.config(&with_a_font(file, "installable")));
+        assert_eq!(invalid.field, "desktop.fonts.file", "{file}");
+        assert_eq!(invalid.problem, "a font outside the project", "{file}");
+        assert!(
+            invalid.found.contains(", outside "),
+            "{file}: {}",
+            invalid.found
+        );
+    }
+}

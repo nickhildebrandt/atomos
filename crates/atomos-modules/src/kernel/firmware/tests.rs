@@ -980,8 +980,7 @@ fn a_release_is_taken_free_left_out_proprietary_and_refused_not_known_to_be_free
         let Licensing::Expression(licensed) = &mut release.licence else {
             panic!("the microcode's one licence");
         };
-        licensed.expression = atomos_recipe::value::Licence::try_from(expression.to_owned())
-            .expect("an SPDX expression");
+        licensed.expression = expression.parse().expect("an SPDX expression");
         release
     };
     let admits = |admitted, release: &Finished| {

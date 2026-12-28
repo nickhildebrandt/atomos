@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A component and what it is described by: its type, scope, hashes,
-//! properties, external references and pedigree, and an organisation by
-//! name.
+//! licences, properties, external references and pedigree, and an
+//! organisation by name.
 
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +37,11 @@ pub struct Component {
     /// Its package URL, where it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub purl: Option<String>,
+    /// The licences it is under, where said (a project's own font's,
+    /// D-20261227-1526-29). Written, never read: the reader passes over
+    /// what it does not use.
+    #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    pub licenses: Vec<Licensed>,
     /// What outside the document it refers to.
     #[serde(
         rename = "externalReferences",
@@ -69,6 +74,7 @@ impl Component {
             scope: None,
             hashes: Vec::new(),
             purl: None,
+            licenses: Vec::new(),
             external_references: Vec::new(),
             pedigree: None,
             properties: Vec::new(),
@@ -257,6 +263,14 @@ impl Algorithm {
             Self::Streebog512 => "Streebog-512",
         }
     }
+}
+
+/// A component's licence, as CycloneDX's choice of one: an SPDX licence
+/// expression.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Licensed {
+    /// The expression.
+    pub expression: String,
 }
 
 /// A name and its value: CycloneDX's own way of extending it.

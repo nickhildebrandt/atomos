@@ -40,6 +40,7 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("dig", "bind9-dnsutils"),
     ("env", "coreutils"),
     ("find", "findutils"),
+    ("fc-list", "fontconfig"),
     ("findmnt", "util-linux"),
     ("getent", "libc-bin"),
     ("grep", "grep"),

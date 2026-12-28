@@ -403,6 +403,12 @@ kiosk:
   # it blanks, a second to a day; any key or touch lights it again and is
   # not passed on. Default: never blank.
   blank_after: 30min
+  # The project's own fonts the screen draws with, as a desktop's
+  # (desk.atomos.yaml): not on `display: text`. Default: none.
+  fonts:
+    - file: fonts/LiberationMono-Regular.ttf
+      licence: OFL-1.1
+      embedding: installable
 
 # The operator's own tests, each a claim the image carries: a name and one
 # kind. Default: none.

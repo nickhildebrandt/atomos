@@ -11,9 +11,11 @@
 //! answers they are read from ([`tree`]); Cargo's configuration, `.cargo/config.toml`, the
 //! keys the repository's configuration may hold each read strictly and
 //! every other line refused ([`configuration`]); the checksum file of a
-//! crate laid as a directory source ([`vendored`]); and what of a caller's
+//! crate laid as a directory source ([`vendored`]); what of a caller's
 //! environment a build of the workspace never inherits ([`environment`]),
-//! the release's and a test's alike. A manifest and the
+//! the release's and a test's alike; and the one grammar of an SPDX licence
+//! expression, a manifest's `license`, with the one type read by it
+//! ([`licence`]). A manifest and the
 //! workspace's members are read on the `toml` crate's document by
 //! `atomos-cargo-workspace`, which no shipped program links: this crate,
 //! which the image programs' build, the recipes and the recipe runner link,
@@ -40,6 +42,7 @@
 
 pub mod configuration;
 pub mod environment;
+pub mod licence;
 pub mod lock;
 pub mod resolved;
 pub mod tree;

@@ -593,6 +593,14 @@ keys:
     reference: ddclient
     not: [url, server]
 
+  - word: embedding
+    sense: What a document made on the machine may do with one of the project's fonts, as the font's maker states it in the font, `installable`, `editable`, `preview_and_print` or `restricted`, which every face of the font is held to.
+    form: singular
+    shape: value
+    source: standard
+    reference: OpenType 1.9.1, the OS/2 table's fsType (embedding licensing rights)
+    not: [fs_type, permission, embedding_rights]
+
   - word: emergency_contacts
     sense: Whom to reach in an emergency, each by the duty they hold with a telephone number, a mailbox or both, which the project's release document names.
     form: plural
@@ -661,7 +669,7 @@ keys:
     not: [list, blocklist, source]
 
   - word: file
-    sense: A file by its path, a variable's value read and trimmed from the build machine, a machine's configuration file beside the project's, or in a test an absolute path on the machine that is to be a file.
+    sense: A file by its path, a variable's value read and trimmed from the build machine, a machine's configuration file beside the project's, one of the project's fonts by its path on the build machine, or in a test an absolute path on the machine that is to be a file.
     form: singular
     shape: value
     variations: [test_kind]
@@ -696,6 +704,13 @@ keys:
     shape: block
     source: english
     not: [filter, nftables, acl]
+
+  - word: fonts
+    sense: The project's own fonts a desktop or a graphical kiosk carries beside the image's own, each a font file of the project with its licence and its embedding right.
+    form: plural
+    shape: entries
+    source: english
+    not: [typefaces, faces, font_files]
 
   - word: free
     sense: How much space a test's `disk` is to have free at least, a size, `1GiB`.
@@ -946,6 +961,13 @@ keys:
     shape: value
     source: english
     not: [storage, partitioning]
+
+  - word: licence
+    sense: The licence the project has one of its fonts under, an SPDX licence expression, which the image's bill of materials names.
+    form: singular
+    shape: value
+    source: english
+    not: [license, licensing, terms]
 
   - word: link
     sense: In a test, a path on the machine that is a symbolic link, pointing where `to` says.
@@ -2293,6 +2315,14 @@ values:
     reference: RFC 2131
     not: [auto, dynamic]
 
+  - value: editable
+    sense: A font may be embedded in a document that is opened to be edited and its text changed (OpenType's editable embedding).
+    form: adjective
+    keys: [embedding]
+    source: standard
+    reference: OpenType 1.9.1, the OS/2 table's fsType
+    not: [edit, modifiable]
+
   - value: exposed
     sense: The internet reaches into a network, by a public address or a dialled line.
     form: participle
@@ -2342,6 +2372,14 @@ values:
     keys: [unlock]
     source: english
     not: [vm, host]
+
+  - value: installable
+    sense: A font may be embedded in a document and installed from it on the machine that receives it, no bit of its fsType's usage permission set (OpenType's installable embedding).
+    form: adjective
+    keys: [embedding]
+    source: standard
+    reference: OpenType 1.9.1, the OS/2 table's fsType
+    not: [unrestricted, embeddable]
 
   - value: installation
     sense: The image reaches its machine by the installer, written to the machine's disks.
@@ -2423,6 +2461,14 @@ values:
     source: english
     not: [password, pin]
 
+  - value: preview_and_print
+    sense: A font may be embedded in a document that is opened read-only, to be viewed or printed (OpenType's preview and print embedding).
+    form: adjective
+    keys: [embedding]
+    source: standard
+    reference: OpenType 1.9.1, the OS/2 table's fsType
+    not: [print, preview, read_only]
+
   - value: provider
     sense: A machine runs a network -- its addresses, its names, its time -- for the machines on it.
     form: singular
@@ -2437,6 +2483,14 @@ values:
     keys: [minimum_access]
     source: english
     not: [read_only, ro]
+
+  - value: restricted
+    sense: A font may not be embedded in a document at all (OpenType's restricted license embedding).
+    form: adjective
+    keys: [embedding]
+    source: standard
+    reference: OpenType 1.9.1, the OS/2 table's fsType
+    not: [forbidden, no_embedding]
 
   - value: split
     sense: A tunnel's device sends through the tunnel only what is for the network it joins.

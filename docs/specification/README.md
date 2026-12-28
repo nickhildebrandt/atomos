@@ -443,6 +443,7 @@ at the rates that measurement assumes.
 | crates/atomos-cargo/src/configuration.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md) | the one reader of Cargo's configuration, every unknown line refused; a fault refuses a build, visibly |
 | crates/atomos-cargo/src/environment.rs | major | CONTRIBUTING §13 | the variables a build of the workspace's programs does not inherit, one list the release and the tests build with; one missed lets a caller's flags into a program |
 | crates/atomos-cargo/src/lib.rs | major | CONTRIBUTING §13 | the crate's surface |
+| crates/atomos-cargo/src/licence.rs | major | REQ-IMAGE-358; D-20261227-1526-29 | the one grammar of an SPDX licence expression and the one type read by it, which a recipe's licence and a project's font's are read into; a fault admits a licence the bill of materials cannot name |
 | crates/atomos-cargo/src/lock.rs | critical | CONTRIBUTING §13; REQ-ECOSYSTEM-9 | the one reader of Cargo.lock, strict: the versions it pins for the crates a build links, and the crates a build fetches; a crate missed leaves its change out of the epoch, or out of the crates held to their checksums |
 | crates/atomos-cargo/src/resolved.rs | critical | CONTRIBUTING §13 | the features cargo resolves in each build root; a feature missed leaves its change out of the epoch |
 | crates/atomos-cargo/src/vendored.rs | critical | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md); M24.4 | the checksum file of a crate laid as cargo's directory source; a fault lets cargo hold the crate to another checksum than its lock's, or refuse it |
@@ -2170,6 +2171,7 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/nss.rs | major | Q-232 | systemd's made-up accounts found by name |
 | crates/atomos-modules/src/openssl.rs | critical | REQ-SEC-244; REQ-SEC-247 | the one writer of the machine's `openssl.cnf` and Debian's link to it; a fault leaves every program that says nothing to OpenSSL's defaults |
 | crates/atomos-modules/src/packages.rs | critical | CONTRIBUTING §5b; REQ-BUILD-85; REQ-DEP-31; REQ-MODULE-165; REQ-MODULE-166; REQ-MODULE-167 | the list of packages a system needs; it implements critical requirements |
+| crates/atomos-modules/src/project_fonts.rs | major | REQ-IMAGE-360; D-20261227-1526-29 | a project's own fonts laid where every program finds them, each held to the embedding right its entry names; a fault lays a font its maker's right does not allow, or none at all |
 | crates/atomos-modules/src/reflect.rs | major | [0284](../decisions/0284-mdns-and-ssdp-reflected-one-way.md) | the reflector's unit and its table on a machine; a fault leaves announcements unreflected, visibly |
 | crates/atomos-modules/src/rooms.rs | major | Q-308; [measurement 0382](../measurements/0382-what-a-step-s-programs-write.md) | how much a step that installs packages may write besides them; a fault fails such a step by name |
 | crates/atomos-modules/src/services.rs | major | M3.22; Q-314 | an operator's native service written through the unit module's hardening |

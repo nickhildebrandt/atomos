@@ -223,7 +223,7 @@ use self::profile::{BuildProfile, Changes, Language};
 use self::source::{Authentication, Pin, Source};
 use self::system::{Build, Directory};
 use self::tag_tree::TagTree;
-use self::value::{Citations, Licence, Moment, Name, Version, Word};
+use self::value::{Citations, Moment, Name, Version, Word};
 use self::watch::Watch;
 
 /// One recipe of the base line.
@@ -275,7 +275,8 @@ pub struct Recipe {
 #[serde(deny_unknown_fields)]
 pub struct Licensed {
     /// The SPDX expression.
-    pub expression: Licence,
+    #[serde(deserialize_with = "value::licence")]
+    pub expression: atomos_cargo::licence::Licence,
     /// Where the release's files say it.
     pub verified_in: Citations,
 }

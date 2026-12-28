@@ -9,12 +9,13 @@
 //! wrote it into, every package the image holds -- each with its version,
 //! a package URL, and, where it is known, its SHA-256 and where it came
 //! from -- and what atomos laid itself, each program with the crates it is
-//! built from ([`crates`]) -- and what it answers on, its services (roadmap
-//! M4.113): every opening of its configuration's, as the record keeps it,
-//! with its zone of trust, whether its callers prove who they are and the
-//! machine of the project it is opened for, so that whoever receives the
-//! image knows its surface of attack without taking it apart (decision
-//! 0281, Q10). The package
+//! built from ([`crates`]), and the project's own fonts, each under the
+//! licence the project names (D-20261227-1526-29) -- and what it answers
+//! on, its services (roadmap M4.113): every opening of its configuration's,
+//! as the record keeps it, with its zone of trust, whether its callers
+//! prove who they are and the machine of the project it is opened for, so
+//! that whoever receives the image knows its surface of attack without
+//! taking it apart (decision 0281, Q10). The package
 //! tooling the build installed to lay the image and took out before it was
 //! packed (decision 0064) is no component of the image: it is named as what
 //! the image was formed with, CycloneDX's `formulation`. CycloneDX because
@@ -37,7 +38,7 @@ pub mod crates;
 
 use atomos_cyclonedx_form::{
     Algorithm, Component, DataFlow, Dependency, Document, Entity, ExternalReference, Flow, Formula,
-    Hash, Kind, Lifecycle, Metadata, Pedigree, Property, Scope, Service, Tools,
+    Hash, Kind, Licensed, Lifecycle, Metadata, Pedigree, Property, Scope, Service, Tools,
 };
 use atomos_security_documents::cyclonedx::{CRATES, PART, PORT, RELATION, Relation, UNKNOWN};
 
@@ -60,6 +61,22 @@ const PATH: &str = "atomos:path";
 /// The property naming what a link a copy laid points at, exactly as it
 /// is stored (roadmap M4.105): a link has no bytes of its own to hash.
 const TARGET: &str = "atomos:target";
+
+/// The property naming a project's font's embedding right, as the project
+/// names it and every face of it states it.
+const EMBEDDING: &str = "atomos:embedding";
+
+/// The property naming a face a project's font file holds, its family and
+/// style, once for each face.
+const FACE: &str = "atomos:face";
+
+/// The property naming a face that a document may embed only whole, never a
+/// subset of: its family and style.
+const WHOLE_ONLY: &str = "atomos:embedding-whole-only";
+
+/// The property naming a face of which a document may embed only the
+/// bitmaps: its family and style.
+const BITMAPS_ONLY: &str = "atomos:embedding-bitmaps-only";
 
 /// The property naming what a formula of the image's is: `package-tooling`.
 const FORMULA: &str = "atomos:formula";
@@ -122,6 +139,12 @@ pub fn cyclonedx(record: &Manifest) -> String {
     }
     for (number, copied) in record.copied.iter().enumerate() {
         let component = copy(number, copied);
+        contained.extend(component.reference.clone());
+        components.push(component);
+    }
+    // And the project's own fonts.
+    for (number, font) in record.fonts.iter().enumerate() {
+        let component = project_font(number, font);
         contained.extend(component.reference.clone());
         components.push(component);
     }
@@ -498,6 +521,52 @@ fn reference_of(path: &str) -> String {
     path.split('/').map(encoded).collect::<Vec<_>>().join("/")
 }
 
+/// A font of the project's the image carries (D-20261227-1526-29): a file
+/// of its SHA-256 and place, supplied by nobody named -- the project brings
+/// it -- under the licence the project names it under, with its embedding
+/// right and each face it holds, and the conditions a face sets on
+/// embedding it.
+fn project_font(number: usize, font: &manifest::Font) -> Component {
+    let face = |face: &manifest::FontFace| {
+        format!("{} {}", face.family, face.style)
+            .trim_end()
+            .to_owned()
+    };
+    let faces = font
+        .faces
+        .iter()
+        .map(|held| Property::new(FACE, face(held)));
+    let whole = font
+        .faces
+        .iter()
+        .filter(|held| held.whole_only)
+        .map(|held| Property::new(WHOLE_ONLY, face(held)));
+    let bitmaps = font
+        .faces
+        .iter()
+        .filter(|held| held.bitmaps_only)
+        .map(|held| Property::new(BITMAPS_ONLY, face(held)));
+    Component {
+        reference: Some(format!(
+            "font-{number}-{}",
+            identifier(font.path.trim_start_matches('/'))
+        )),
+        hashes: sha256(&font.sha256),
+        licenses: vec![Licensed {
+            expression: font.licence.clone(),
+        }],
+        properties: [
+            Property::new(PATH, font.path.clone()),
+            Property::new(EMBEDDING, font.embedding),
+        ]
+        .into_iter()
+        .chain(faces)
+        .chain(whole)
+        .chain(bitmaps)
+        .collect(),
+        ..Component::new(Kind::File, font.path.clone())
+    }
+}
 /// A SHA-256 as CycloneDX lists hashes. Where none is known, the caller
 /// lists none.
 fn sha256(hex: &str) -> Vec<Hash> {

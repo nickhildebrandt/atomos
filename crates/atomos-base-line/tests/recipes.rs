@@ -551,8 +551,7 @@ proptest! {
             atomos_recipe::value::Citation::try_from("COPYING:1".to_owned()).expect("a citation"),
         ])
         .expect("citations");
-        unmade.licence.expression =
-            atomos_recipe::value::Licence::try_from("MIT".to_owned()).expect("a licence");
+        unmade.licence.expression = "MIT".parse().expect("a licence");
         prop_assert_eq!(base, key(&unmade, &BASE, &environment, &protocol));
         // A switch's reason is the review's text, not the build's: a
         // changed reason rebuilds nothing (brief recipeeffective, item 1).

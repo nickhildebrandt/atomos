@@ -28,6 +28,7 @@ mod engines;
 mod exhaustion;
 mod files;
 mod firewall;
+mod fonts;
 pub mod fresh_run;
 mod hardening;
 mod hardware;
@@ -2621,6 +2622,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(services::derive(config));
     out.extend(kiosk::derive(config));
     out.extend(desktop::derive(config));
+    out.extend(fonts::derive(config));
     out.extend(ssh::derive(config));
     out.extend(wireguard::derive(config));
     out.extend(vault::derive(config));

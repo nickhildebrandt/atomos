@@ -369,3 +369,114 @@ fn releases(snapshot: Option<&str>) -> Vec<ReleaseFile> {
         ),
     ]
 }
+
+/// The reference project's font (`docs/schema/reference/fonts/`), byte for
+/// byte: Liberation Mono, under the SIL Open Font License 1.1.
+fn reference_font() -> Vec<u8> {
+    std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/schema/reference/fonts/LiberationMono-Regular.ttf"
+    ))
+    .expect("the reference's font")
+}
+
+/// A desktop session for Ada with one font of the project's, under `licence`
+/// and named `embedding`.
+fn with_a_font(licence: &str, embedding: &str) -> atomos_config::schema::Config {
+    atomos_config::recommended::alone(
+        "gw.atomos.yaml",
+        "gw",
+        &format!(
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+             users: [ada]\n  fonts:\n    - file: fonts/Mono.ttf\n      licence: {licence}\n      \
+             embedding: {embedding}\n"
+        ),
+    )
+    .unwrap_or_else(|error| panic!("it reads: {}", atomos_error::said(&error)))
+}
+
+/// Verifies: REQ-IMAGE-361. Technique: partition. Oracle: reference (the
+/// reference font's SHA-256, `sha256sum`'s, and its own `name` table).
+#[test]
+fn the_record_names_each_font_of_the_project_s_as_the_finished_image_holds_it() {
+    let program = reference_font();
+    let mut image = Rootfs::new();
+    image
+        .write("/usr/share/fonts/project/Mono.ttf", &program, 0o644)
+        .expect("written");
+    let fonts = manifest::fonts(&with_a_font("OFL-1.1 OR MIT", "installable"), &image)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        fonts,
+        [manifest::Font {
+            path: "/usr/share/fonts/project/Mono.ttf".to_owned(),
+            file: "fonts/Mono.ttf".to_owned(),
+            sha256: "f2b83c763e8afd21709333370bed4774337fae82267937e2b5aea7e2fbd922c1".to_owned(),
+            licence: "OFL-1.1 OR MIT".to_owned(),
+            embedding: "installable",
+            faces: vec![manifest::FontFace {
+                family: "Liberation Mono".to_owned(),
+                style: "Regular".to_owned(),
+                whole_only: false,
+                bitmaps_only: false,
+            }],
+        }]
+    );
+    // A machine without one has none to record.
+    let plain = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    assert_eq!(
+        manifest::fonts(&plain, &image).expect("none"),
+        Vec::<manifest::Font>::new()
+    );
+}
+
+/// Verifies: REQ-IMAGE-361. Technique: partition. Oracle: specification.
+#[test]
+fn a_font_the_finished_image_does_not_hold_as_laid_is_refused() {
+    let config = with_a_font("OFL-1.1", "installable");
+    let said =
+        |image: &Rootfs| atomos_error::said(&manifest::fonts(&config, image).expect_err("refused"));
+    let missing = said(&Rootfs::new());
+    assert!(
+        missing.starts_with(
+            "the project's font /usr/share/fonts/project/Mono.ttf is not in the finished image"
+        ),
+        "{missing}"
+    );
+    let mut directory = Rootfs::new();
+    directory
+        .directory(
+            "/usr/share/fonts/project/Mono.ttf",
+            0o755,
+            atomos_modulekit::rootfs::Owner::ROOT,
+        )
+        .expect("made");
+    assert!(said(&directory).contains("is not in the finished image"));
+    let mut other = Rootfs::new();
+    other
+        .write("/usr/share/fonts/project/Mono.ttf", b"no font", 0o644)
+        .expect("written");
+    let unread = said(&other);
+    assert!(
+        unread.starts_with(
+            "the project's font /usr/share/fonts/project/Mono.ttf, as the finished image holds \
+             it: the file is no TrueType or OpenType font"
+        ),
+        "{unread}"
+    );
+    // Read, but stating another right than its entry names.
+    let mut font = Rootfs::new();
+    font.write(
+        "/usr/share/fonts/project/Mono.ttf",
+        &reference_font(),
+        0o644,
+    )
+    .expect("written");
+    let stated = atomos_error::said(
+        &manifest::fonts(&with_a_font("OFL-1.1", "editable"), &font).expect_err("refused"),
+    );
+    assert!(
+        stated.contains("states the embedding right installable in its OS/2 table"),
+        "{stated}"
+    );
+}
