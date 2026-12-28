@@ -437,8 +437,9 @@ fn a_scrub_is_refused_while_one_runs_and_cut_by_an_export_a_trim_waited_for_and_
     export.join().expect("the export");
 }
 
-/// Verifies: REQ-ZFS-4, REQ-ZFS-7, REQ-ZFS-11. Technique: equivalence partitioning
-/// and boundary values of a dataset's names, keys and properties; a
+/// Verifies: REQ-ZFS-4, REQ-ZFS-7, REQ-ZFS-11, REQ-ZFS-20. Technique: equivalence partitioning
+/// and boundary values of a dataset's names, keys and properties -- a
+/// user's read back, set, inherited and never set --; a
 /// history longer than one read of libzfs's, 1 MiB. Oracle: OpenZFS 2.4.5
 /// itself, and `zfs` of the same release.
 #[test]
@@ -518,6 +519,23 @@ fn datasets_are_made_keyed_and_set_and_each_refusal_is_said_by_zfs_s_reason() {
         "{large}"
     );
     opened.set("atomos:kept", "yes").expect("set");
+    // Read back as the dataset is opened anew, and inherited by what is
+    // below it; one never set is none.
+    let reopened = zfs.dataset(&plain).expect("opened");
+    assert_eq!(
+        reopened
+            .user_property("atomos:kept")
+            .expect("read")
+            .as_deref(),
+        Some("yes")
+    );
+    assert_eq!(reopened.user_property("atomos:none").expect("read"), None);
+    zfs.make(&format!("{plain}/below"), None).expect("made");
+    let below = zfs.dataset(&format!("{plain}/below")).expect("opened");
+    assert_eq!(
+        below.user_property("atomos:kept").expect("read").as_deref(),
+        Some("yes")
+    );
     // A history of more than 1 MiB, which libzfs reads 1 MiB at a time:
     // each record a property of 8000 bytes set, twice over 1 MiB.
     let filler = "x".repeat(8000);

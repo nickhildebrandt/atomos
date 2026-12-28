@@ -516,6 +516,9 @@ zfs_error
 # Every libzfs error (`zfs_error_t`, EZFS_*), mapped completely by the safe
 # layer.
 zfs_error_t
+# libzfs: a dataset's user properties, the list its handle keeps -- the
+# record of a pool's datasets among them.
+zfs_get_user_props
 zfs_handle
 zfs_handle_t
 zfs_keyformat

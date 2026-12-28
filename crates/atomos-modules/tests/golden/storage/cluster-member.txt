@@ -108,6 +108,8 @@ User=root
 Group=root
 PrivatePIDs=yes
 LoadCredential=key:/run/atomos-early/give
+RuntimeDirectory=atomos-pools/held
+RuntimeDirectoryPreserve=yes
 TimeoutStartSec=1min
 
 # Decided by atomos, not by the service (§12).
@@ -230,6 +232,8 @@ KillSignal=SIGKILL
 User=root
 Group=root
 PrivatePIDs=yes
+RuntimeDirectory=atomos-pools/held
+RuntimeDirectoryPreserve=yes
 TimeoutStartSec=3min
 
 # Decided by atomos, not by the service (§12).
@@ -271,6 +275,56 @@ DevicePolicy=closed
 [Install]
 WantedBy=local-fs.target
 X-AtomosStartedBecause=the pool is imported before its datasets are mounted
+== /etc/systemd/system/atomos-pool-lost-data.service  file, 0644, 0:0
+# Written by atomos: the atomos-pool-lost-data service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Say which datasets the pool data lost
+Requires=atomos-pool-import-data.service
+After=atomos-pool-import-data.service atomos-early-key.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+ExecStart=/usr/lib/atomos/atomos-pools lost data
+Restart=no
+DynamicUser=yes
+X-AtomosLeavesNothing=it reads the facts its pool's acts laid
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=what the pool lost is said at every start
 == /etc/systemd/system/atomos-pool-reserve-data.service  file, 0644, 0:0
 # Written by atomos: the atomos-pool-reserve-data service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -572,6 +626,7 @@ X-AtomosStartedBecause=the ARC is held to its share before any pool is read
 == /etc/systemd/system/local-fs.target.wants/var-lib-systemd-timers.mount  link to ../var-lib-systemd-timers.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-systemd-timesync.mount  link to ../var-lib-systemd-timesync.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-log-journal.mount  link to ../var-log-journal.mount, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-pool-lost-data.service  link to ../atomos-pool-lost-data.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/zfs.target  link to /usr/lib/systemd/system/zfs.target, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-device-errors-data.timer  link to ../atomos-device-errors-data.timer, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-pool-room-data.timer  link to ../atomos-pool-room-data.timer, 0777, 0:0
@@ -585,6 +640,7 @@ Description=The device vault, on this machine's first pool (Q-128)
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-data.service atomos-early-key.service
 After=atomos-pool-import-data.service atomos-early-key.service
+AssertPathExists=!/run/atomos-pools/held/data+atomos-keyring
 
 [Mount]
 What=data/atomos-keyring
@@ -603,6 +659,7 @@ Description=The cluster lab's state -- etcd's data, k3s's own files and the imag
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-data.service atomos-early-key.service
 After=atomos-pool-import-data.service atomos-early-key.service
+AssertPathExists=!/run/atomos-pools/held/data+atomos-k3s
 
 [Mount]
 What=data/atomos-k3s
@@ -621,6 +678,7 @@ Description=the timers' records, in a dataset of its own on the pool data (decis
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-data.service atomos-early-key.service
 After=atomos-pool-import-data.service atomos-early-key.service
+AssertPathExists=!/run/atomos-pools/held/data+atomos-timers
 
 [Mount]
 What=data/atomos-timers
@@ -639,6 +697,7 @@ Description=the last time the clock was known synchronised, in a dataset of its 
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-data.service atomos-early-key.service
 After=atomos-pool-import-data.service atomos-early-key.service
+AssertPathExists=!/run/atomos-pools/held/data+atomos-timesync
 
 [Mount]
 What=data/atomos-timesync
@@ -657,6 +716,7 @@ Description=The journal, in a dataset of its own on the pool data
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-data.service atomos-early-key.service
 After=atomos-pool-import-data.service atomos-early-key.service
+AssertPathExists=!/run/atomos-pools/held/data+atomos-journal
 
 [Mount]
 What=data/atomos-journal
@@ -792,6 +852,7 @@ enable atomos-power.socket
 enable atomos-device-errors-data.timer
 enable atomos-pool-create-data.service
 enable atomos-pool-import-data.service
+enable atomos-pool-lost-data.service
 enable atomos-pool-reserve-data.service
 enable atomos-pool-room-data.timer
 enable atomos-scrub-data.timer
