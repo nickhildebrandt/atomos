@@ -557,3 +557,10 @@ crate	liblzma-sys	liblzma	-	liblzma's binding, reached only through liblzma, the
 crate	zstd-safe	zstd	-	libzstd's safe layer, reached only through zstd, the crate built on it (CONTRIBUTING.md §4, STD-SEC-40)
 crate	zstd-sys	zstd-safe	-	libzstd's binding, reached only through zstd-safe, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)
 crate	libz-sys	flate2	-	zlib's binding, Debian's zlib (decision 0039), reached only through flate2, the safe crate built on it (CONTRIBUTING.md §4, STD-SEC-40)
+# D-20261227-1953-5: libpq is reached through atomos's own binding, and
+# Diesel's connection over it; Diesel's `postgres` feature would bring the
+# foreign binding (pq-sys, and pq-src, which builds libpq from its sources)
+# that the decision rules out. atomos-db takes Diesel's `postgres_backend`
+# alone.
+crate	pq-sys	-	-	libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding (D-20261227-1953-5, decision 0230 as amended 2026-12-23)
+crate	pq-src	-	-	libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding built from libpq's sources (D-20261227-1953-5, decision 0230 as amended 2026-12-23)

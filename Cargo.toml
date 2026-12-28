@@ -91,6 +91,8 @@ members = [
     "crates/atomos-replication",
     "crates/atomos-pgwire",
     "crates/atomos-pooler",
+    "crates/atomos-database-terms",
+    "crates/atomos-db",
     "crates/atomos-reactor",
     "crates/atomos-gettext",
     "crates/atomos-activation",
@@ -350,6 +352,13 @@ ciborium = "0.2.2"
 clap = { version = "4.6.7", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions"] }
 clap_complete = "4.6.11"
 clap_mangen = "0.3.4"
+# The one way to PostgreSQL (D-20261223-0140): Diesel's query builder and
+# its PostgreSQL backend, without its libpq binding (pq-sys), which the
+# bindings standard rules out (D-20261227-1953-5): atomos writes its own.
+# And without its serde_json feature, which a JSON value tree in a row
+# needs and DAS-700 forbids: atomos-db's checked document is jsonb's one
+# form. Pinned exactly, as a third party's backend is bound to its version.
+diesel = { version = "=2.4.1", default-features = false, features = ["postgres_backend"] }
 # The channel a desktop crate's worker thread sends what it finds to the
 # main thread through, the one GLib's futures support builds on (decision
 # 0104, amended 2026-12-22).
@@ -604,6 +613,7 @@ atomos-arguments = { path = "crates/atomos-arguments", version = "0.1.0" }
 atomos-console-host = { path = "crates/atomos-console-host", version = "0.1.0" }
 atomos-console-model = { path = "crates/atomos-console-model", version = "0.1.0" }
 atomos-bluetooth = { path = "crates/atomos-bluetooth", version = "0.1.0" }
+atomos-database-terms = { path = "crates/atomos-database-terms", version = "0.1.0" }
 atomos-dbus = { path = "crates/atomos-dbus", version = "0.1.0" }
 atomos-systemd-client = { path = "crates/atomos-systemd-client", version = "0.1.0" }
 atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
@@ -640,6 +650,7 @@ atomos-image-names = { path = "crates/atomos-image-names", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
 atomos-installer = { path = "crates/atomos-installer", version = "0.1.0" }
 atomos-pgwire = { path = "crates/atomos-pgwire", version = "0.1.0" }
+atomos-pooler = { path = "crates/atomos-pooler", version = "0.1.0" }
 atomos-pools = { path = "crates/atomos-pools", version = "0.1.0" }
 atomos-jbig2 = { path = "crates/atomos-jbig2", version = "0.1.0" }
 atomos-jinja = { path = "crates/atomos-jinja", version = "0.1.0" }
