@@ -186,15 +186,43 @@ pub enum Error {
 
 /// A file listed: its name in the source, its bytes, and where it is
 /// fetched from.
-struct Listed {
-    name: String,
-    bytes: Vec<u8>,
-    origin: String,
-    member: Option<String>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    /// Its name in the source.
+    pub name: String,
+    /// Its bytes.
+    pub bytes: Vec<u8>,
+    /// The URL it, or the archive holding it, is fetched from.
+    pub origin: String,
+    /// Its path inside that archive; none where the origin is the file.
+    pub member: Option<String>,
+}
+
+/// A source as it is published, whatever lab's table names it: what the
+/// listings below ask of it -- the picture lab's survey lists its sources
+/// by them too (roadmap M22.685), so that no lab has a fetcher of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Published<'a> {
+    /// Its name.
+    pub name: &'a str,
+    /// Its URL.
+    pub home: &'a str,
+    /// The commit, release or date it is pinned at.
+    pub version: &'a str,
+}
+
+impl<'a> From<&'a Source> for Published<'a> {
+    fn from(source: &'a Source) -> Self {
+        Self {
+            name: &source.name,
+            home: &source.home,
+            version: &source.version,
+        }
+    }
 }
 
 /// The owner and repository of a GitHub home.
-fn github(source: &Source, listing: &'static str) -> Result<(String, String), Error> {
+fn github(source: Published<'_>, listing: &'static str) -> Result<(String, String), Error> {
     source
         .home
         .strip_prefix("https://github.com/")
@@ -204,8 +232,8 @@ fn github(source: &Source, listing: &'static str) -> Result<(String, String), Er
         })
         .map(|(owner, repository)| (owner.to_owned(), repository.to_owned()))
         .ok_or_else(|| Error::NotGitHub {
-            source_name: source.name.clone(),
-            home: source.home.clone(),
+            source_name: source.name.to_owned(),
+            home: source.home.to_owned(),
             listing,
         })
 }
@@ -215,6 +243,18 @@ fn github(source: &Source, listing: &'static str) -> Result<(String, String), Er
 /// segments.
 const URL_PATH: Bare = percent::UNRESERVED.with(b"/");
 
+/// Where the file `inside` of `source`'s GitHub repository is had by
+/// itself at the source's version, on `hosts`.
+fn raw_url(source: Published<'_>, inside: &str, hosts: &Hosts) -> Result<String, Error> {
+    let (owner, repository) = github(source, "tree")?;
+    Ok(format!(
+        "{}/{owner}/{repository}/{}/{}",
+        hosts.raw,
+        source.version,
+        escaped(inside)
+    ))
+}
+
 /// `path` as a URL's path holds it (RFC 3986 section 2): every byte but
 /// [`URL_PATH`]'s written as `%` and its two hexadecimal digits, by the one
 /// percent encoder -- a space in "Isartor test files" among them.
@@ -223,9 +263,14 @@ fn escaped(path: &str) -> String {
 }
 
 /// The bytes at `url`, at most `most`, for `source`.
-fn fetched(source: &Source, url: &str, fetcher: &Fetcher, most: u64) -> Result<Vec<u8>, Error> {
+fn fetched(
+    source: Published<'_>,
+    url: &str,
+    fetcher: &Fetcher,
+    most: u64,
+) -> Result<Vec<u8>, Error> {
     fetcher.bytes(url, most).map_err(|error| Error::Fetched {
-        source_name: source.name.clone(),
+        source_name: source.name.to_owned(),
         url: url.to_owned(),
         source: error,
     })
@@ -234,7 +279,7 @@ fn fetched(source: &Source, url: &str, fetcher: &Fetcher, most: u64) -> Result<V
 /// The members of the archive at `url`, packed as `packing`, each by its
 /// path and bytes, that `wanted` takes.
 fn members(
-    source: &Source,
+    source: Published<'_>,
     url: &str,
     packing: Packing,
     fetcher: &Fetcher,
@@ -242,7 +287,7 @@ fn members(
 ) -> Result<Vec<(String, Vec<u8>)>, Error> {
     let archive = fetched(source, url, fetcher, MOST_ARCHIVE_BYTES)?;
     let unread = |why: String| Error::Unread {
-        source_name: source.name.clone(),
+        source_name: source.name.to_owned(),
         url: url.to_owned(),
         why,
     };
@@ -298,11 +343,11 @@ fn beneath<'a>(member: &'a str, path: &str) -> Option<&'a str> {
     inside.strip_prefix(path)?.strip_prefix('/')
 }
 
-/// The members of `source`'s GitHub tree at its version beneath `path` whose
-/// names `suffix` ends, each by its path beneath `path` and its path in
-/// the repository, with its bytes.
+/// The members of `source`'s GitHub tree at its version beneath `path` (`.`
+/// for all of it) whose names `suffix` takes, each by its path beneath
+/// `path` and its path in the repository, with its bytes.
 fn tree(
-    source: &Source,
+    source: Published<'_>,
     path: &str,
     suffix: &dyn Fn(&str) -> bool,
     fetcher: &Fetcher,
@@ -330,20 +375,82 @@ fn tree(
 /// What [`each_fetched`] had: the files, the URLs that could not be had
 /// with why, how many files were taken over, and the laid files that are
 /// not the table's with why.
-#[derive(Default)]
-struct Fetched {
-    had: Vec<Listed>,
-    gone: Vec<(String, String)>,
-    kept: usize,
-    damaged: Vec<(String, String)>,
+#[derive(Debug, Default)]
+pub struct Fetched {
+    /// The files had.
+    pub had: Vec<Listed>,
+    /// The URLs that could not be had, with why.
+    pub gone: Vec<(String, String)>,
+    /// How many files were taken over from a former table's store.
+    pub kept: usize,
+    /// The laid files that are not the table's, with why.
+    pub damaged: Vec<(String, String)>,
+}
+
+/// The files of `source`'s GitHub tree at its version beneath `path` (`.`
+/// for all of it) whose names `wanted` takes, each by its path beneath
+/// `path`, fetched from the tree's archive and listed with the URL it is
+/// had by itself from: the listing `tree` of every lab.
+///
+/// # Errors
+///
+/// [`Error::NotGitHub`] where the source's home is no GitHub repository,
+/// [`Error::Fetched`] where the tree's archive cannot be had,
+/// [`Error::Unread`] where it does not read.
+pub fn tree_files(
+    source: Published<'_>,
+    path: &str,
+    wanted: &dyn Fn(&str) -> bool,
+    fetcher: &Fetcher,
+    hosts: &Hosts,
+) -> Result<Vec<Listed>, Error> {
+    tree(source, path, wanted, fetcher, hosts)?
+        .into_iter()
+        .map(|(name, inside, bytes)| {
+            Ok(Listed {
+                name,
+                bytes,
+                origin: raw_url(source, &inside, hosts)?,
+                member: None,
+            })
+        })
+        .collect()
+}
+
+/// The members of the archive at `url` whose names `wanted` takes, each
+/// listed as a member of it: the listing `archive` of every lab. An
+/// archive whose URL names no packing is read as a tar archive packed with
+/// gzip.
+///
+/// # Errors
+///
+/// [`Error::Fetched`] where the archive cannot be had, [`Error::Unread`]
+/// where it does not read.
+pub fn archive_files(
+    source: Published<'_>,
+    url: &str,
+    wanted: &dyn Fn(&str) -> bool,
+    fetcher: &Fetcher,
+) -> Result<Vec<Listed>, Error> {
+    let packing = Packing::of(url).unwrap_or(Packing::TarGz);
+    Ok(members(source, url, packing, fetcher, wanted)?
+        .into_iter()
+        .map(|(member, bytes)| Listed {
+            name: member.clone(),
+            bytes,
+            origin: url.to_owned(),
+            member: Some(member),
+        })
+        .collect())
 }
 
 /// Each of `files` of `source` -- a name and the URL it is fetched from
 /// -- fetched, [`ASKING`] at once, as the store fetches, but where `kept`
 /// holds it; the URLs that could not be had and the laid files that are
 /// not the table's in their order.
-fn each_fetched(
-    (source, files): (&Source, &[(String, String)]),
+#[must_use]
+pub fn each_fetched(
+    (source, files): (Published<'_>, &[(String, String)]),
     fetcher: &Fetcher,
     kept: Option<&Kept<'_>>,
 ) -> Fetched {
@@ -396,35 +503,20 @@ fn listed(
     (fetcher, hosts, kept): (&Fetcher, &Hosts, &Kept<'_>),
     surveyed: &mut Surveyed,
 ) -> Result<Vec<Listed>, Error> {
+    let published = Published::from(source);
     let fetch_each =
         |files: Vec<(String, String)>, kept: Option<&Kept<'_>>, surveyed: &mut Surveyed| {
-            let ended = each_fetched((source, &files), fetcher, kept);
+            let ended = each_fetched((published, &files), fetcher, kept);
             surveyed.unfetched.extend(ended.gone);
             surveyed.damaged.extend(ended.damaged);
             surveyed.kept += ended.kept;
             ended.had
         };
     match &source.listing {
-        Listing::Tree(path) => {
-            let (owner, repository) = github(source, "tree")?;
-            Ok(tree(source, path, &is_pdf_name, fetcher, hosts)?
-                .into_iter()
-                .map(|(name, inside, bytes)| Listed {
-                    name,
-                    bytes,
-                    origin: format!(
-                        "{}/{owner}/{repository}/{}/{}",
-                        hosts.raw,
-                        source.version,
-                        escaped(&inside)
-                    ),
-                    member: None,
-                })
-                .collect())
-        }
+        Listing::Tree(path) => tree_files(published, path, &is_pdf_name, fetcher, hosts),
         Listing::Links(path) => {
             let links = tree(
-                source,
+                published,
                 path,
                 &|name| name.strip_suffix(".link").is_some(),
                 fetcher,
@@ -440,18 +532,7 @@ fn listed(
             .collect();
             Ok(fetch_each(links, Some(kept), surveyed))
         }
-        Listing::Archive(url) => {
-            let packing = Packing::of(url).unwrap_or(Packing::TarGz);
-            Ok(members(source, url, packing, fetcher, &is_pdf_name)?
-                .into_iter()
-                .map(|(member, bytes)| Listed {
-                    name: member.clone(),
-                    bytes,
-                    origin: url.clone(),
-                    member: Some(member),
-                })
-                .collect())
-        }
+        Listing::Archive(url) => archive_files(published, url, &is_pdf_name, fetcher),
         Listing::Hayro(kind) => {
             let named = hayro(source, kind, fetcher, hosts)?;
             Ok(fetch_each(named, Some(kept), surveyed))
@@ -468,7 +549,7 @@ fn hayro(
     fetcher: &Fetcher,
     hosts: &Hosts,
 ) -> Result<Vec<(String, String)>, Error> {
-    let (owner, repository) = github(source, "hayro")?;
+    let (owner, repository) = github(Published::from(source), "hayro")?;
     let raw = format!(
         "{}/{owner}/{repository}/{}/tests",
         hosts.raw, source.version
@@ -479,7 +560,7 @@ fn hayro(
         url: url.clone(),
         why,
     };
-    let written = fetched(source, &url, fetcher, MOST_FILE_BYTES)?;
+    let written = fetched(Published::from(source), &url, fetcher, MOST_FILE_BYTES)?;
     let items: Vec<atomos_json::Value> =
         atomos_json::from_slice(&written).map_err(|error| unread(atomos_error::said(&error)))?;
     let mut named = Vec::new();

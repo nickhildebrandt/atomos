@@ -255,11 +255,100 @@ impl<'t, const N: usize> Iterator for Rows<'_, 't, N> {
     }
 }
 
+/// A fact a table says of itself in a line of its prose: the line begins
+/// with the fact's mark (as a benchmark's readings' `# run:`), a tab, its
+/// key, a tab and its value -- the value all that follows, a tab within it
+/// its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fact<'t> {
+    /// The line, counting from one.
+    pub line: usize,
+    /// Its key, as written.
+    pub key: &'t str,
+    /// Its value, as written.
+    pub value: &'t str,
+}
+
+/// A line that begins with a fact's mark but is no fact of its form --
+/// said by its line alone, as what it holds may be anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("line {line} is no fact: write its mark, a tab, its key, a tab and its value")]
+pub struct Unstated {
+    /// The line, counting from one.
+    pub line: usize,
+}
+
+/// The facts of `text` that each line beginning with `mark` says, in their
+/// order: its key and its value, neither empty nor white space alone. A
+/// line that does not begin with `mark` is passed over, a row or prose
+/// alike.
+pub fn facts<'t>(
+    text: &'t str,
+    mark: &'t str,
+) -> impl Iterator<Item = Result<Fact<'t>, Unstated>> + 't {
+    text.lines().enumerate().filter_map(move |(index, line)| {
+        let fact = line.strip_prefix(mark)?;
+        let line = index + 1;
+        Some(
+            fact.strip_prefix('\t')
+                .and_then(|fact| fact.split_once('\t'))
+                .filter(|(key, value)| !key.trim().is_empty() && !value.trim().is_empty())
+                .map(|(key, value)| Fact { line, key, value })
+                .ok_or(Unstated { line }),
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Fields, Form, Misfit, Refused, Undeclared, Unwritable};
+    use super::{Fact, Fields, Form, Misfit, Refused, Undeclared, Unstated, Unwritable, facts};
+
+    /// Verifies: REQ-CI-6087. Technique: partition over a line's forms
+    /// -- a fact, its value holding a tab, its mark without a tab, a key
+    /// alone, an empty key, a value of white space alone, a row and prose
+    /// of another mark. Oracle: specification (the fact's form: its mark, a
+    /// tab, its key, a tab and its value), a line refused by its number
+    /// alone.
+    #[test]
+    fn a_fact_is_read_from_its_marked_line_and_a_malformed_one_refused_by_its_line() {
+        let text = "# kind: data\n# run:\tmachine\tbuild13\n# run:\tnote\ta\tb\nrow\tx\n";
+        assert_eq!(
+            facts(text, "# run:").collect::<Vec<_>>(),
+            [
+                Ok(Fact {
+                    line: 2,
+                    key: "machine",
+                    value: "build13"
+                }),
+                Ok(Fact {
+                    line: 3,
+                    key: "note",
+                    value: "a\tb"
+                }),
+            ]
+        );
+        for malformed in [
+            "# run: machine\tx",
+            "# run:\tmachine",
+            "# run:\t\tx",
+            "# run:\tmachine\t ",
+            "# run:",
+        ] {
+            let text = format!("# kind: data\n{malformed}\n");
+            assert_eq!(
+                facts(&text, "# run:").collect::<Vec<_>>(),
+                [Err(Unstated { line: 2 })],
+                "{malformed:?}"
+            );
+        }
+        assert_eq!(
+            Unstated { line: 7 }.to_string(),
+            "line 7 is no fact: write its mark, a tab, its key, a tab and its value"
+        );
+        assert_eq!(facts("", "# run:").count(), 0);
+    }
 
     const FORM: Form<3> = Form::new(["kind", "name", "why"]);
 
