@@ -10,8 +10,8 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-msgid "Change Encoding"
-msgstr "Cambiar l’encodatge"
+msgid "Reopen With Encoding"
+msgstr ""
 
 msgid "Search encodings"
 msgstr "Recèrca d’encodatges"
@@ -78,17 +78,11 @@ msgstr "Impossible de dobrir lo fichièr"
 msgid "_Retry"
 msgstr "_Tornar ensajar"
 
-msgid "Open As _Administrator"
-msgstr "Dobrir coma _administrator"
+msgid "Check the File’s Encoding"
+msgstr ""
 
-msgid "Invalid Characters Detected"
-msgstr "Caractèr invalid detectat"
-
-msgid "There was an encoding conversion error so a fallback character was used."
-msgstr "I aguèt una error de conversion de l'encodatge, doncas un caractèr de remplaçament es estat utilizat."
-
-msgid "Change _Encoding"
-msgstr "Cambiar l’encodatge"
+msgid "Reopen With _Encoding"
+msgstr ""
 
 msgid "File Has Changed on Disk"
 msgstr "Lo fichièr a cambiat sul disc"
@@ -232,9 +226,6 @@ msgstr "Tipe de _document"
 
 msgid "Change Document Type"
 msgstr "Cambiar lo tipe de document"
-
-msgid "_Encoding"
-msgstr "_Encodatge"
 
 msgid "_Line Feed"
 msgstr "Saut de _linha"
@@ -519,21 +510,45 @@ msgstr "_Precedent"
 msgid "View Options"
 msgstr "Opcions d'afichatge"
 
+#. translators: the first %s is replaced with the languages an encoding is made for, such as “Western European”, the second %s with its registered name, such as “Windows-1252”
+msgid "%s (%s)"
+msgstr ""
+
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
 msgstr "%s (%s) - Editor de tèxte"
-
-#. translators: %s is replaced with the path on the filesystem
-msgid "%s (Administrator)"
-msgstr "%s (Administrator)"
 
 #. translators: %s is replaced with the name the document will be saved as
 msgid "%s (new)"
 msgstr "%s (novèl)"
 
+#. translators: %u is replaced with how many characters, %s with the registered name of an encoding, such as “ISO-8859-1”
+msgid "%u character cannot be written in %s"
+msgid_plural "%u characters cannot be written in %s"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %u is replaced with how many characters, %s with the registered name of an encoding, such as “ISO-8859-1”
+msgid "%u character cannot be written in %s. UTF-8 holds every character."
+msgid_plural "%u characters cannot be written in %s. UTF-8 holds every character."
+msgstr[0] ""
+msgstr[1] ""
+
 #. translators: the first %u is replaced with the current position, the second with the number of search results
 msgid "%u of %u"
 msgstr "%u de %u"
+
+msgid "A device cannot be opened as a document"
+msgstr ""
+
+msgid "A folder cannot be opened as a document"
+msgstr ""
+
+msgid "A named pipe cannot be opened as a document"
+msgstr ""
+
+msgid "A socket cannot be opened as a document"
+msgstr ""
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "A_bout Text Editor"
@@ -551,6 +566,30 @@ msgstr "Fa environ un an"
 msgid "An hour ago"
 msgstr "Fa una ora"
 
+msgid "Arabic"
+msgstr ""
+
+msgid "Armenian"
+msgstr ""
+
+msgid "Baltic"
+msgstr ""
+
+msgid "Bytes no encoding read are shown as codes, such as \\89. Saving writes the codes in their place, and those bytes are lost."
+msgstr ""
+
+msgid "Celtic Languages"
+msgstr ""
+
+msgid "Central European"
+msgstr ""
+
+msgid "Chinese Simplified"
+msgstr ""
+
+msgid "Chinese Traditional"
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Escafar lo fichièr d’istoric ?"
 
@@ -564,6 +603,9 @@ msgstr "Impossible d'executar « %s »"
 
 #. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
 msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
+msgid "Cyrillic"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -587,6 +629,18 @@ msgstr "L'enregistrament del document a fracassat"
 msgid "File: %s"
 msgstr "Fichièr : %s"
 
+msgid "Georgian"
+msgstr ""
+
+msgid "Greek"
+msgstr ""
+
+msgid "Hebrew"
+msgstr ""
+
+msgid "Hebrew, Visual Order"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
 msgstr "Colorar ça que la"
@@ -599,8 +653,14 @@ msgstr "La coloracion sintaxica es desactivada per las linhas fòrça longas d�
 msgid "Highlighting is off for this large document"
 msgstr "La coloracion sintaxica es desactivada per aqueste document de talha granda"
 
+msgid "Japanese"
+msgstr ""
+
 msgid "Just now"
 msgstr "Ara meteis"
+
+msgid "Korean"
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -609,12 +669,22 @@ msgstr "Ln %u, Col %u"
 msgid "Mac OS Classic (CR)"
 msgstr "Mac OS Classic (CR)"
 
+msgid "Maltese and Esperanto"
+msgstr ""
+
 msgid "New Document"
 msgstr "Document novèl"
 
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Pagina seguenta"
+
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "No encoding of this file was found, so it was read as %s, which writes every byte back as it was. If letters look wrong, reopen it in its own encoding."
+msgstr ""
+
+msgid "Nordic"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Lo document dobèrt conten de modificacions non enregistradas. Las modificacions que son pas salvadas seràn perdudas per totjorn."
@@ -650,11 +720,21 @@ msgstr "Apercebut abans impression"
 msgid "Print settings not kept"
 msgstr "Paramètres d’impression pas conservats"
 
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "Read as %s"
+msgstr ""
+
+msgid "Reopen With a Different Encoding?"
+msgstr ""
+
 msgid "Reset Zoom"
 msgstr "Reïnicializar lo zoom"
 
 msgid "Run a new instance of Text Editor (implies --ignore-session)"
 msgstr "Aviar una instància novèla de l'Editor de tèxte (implica --ignore-session)"
+
+msgid "Russian"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Save Changes to “%s”?"
@@ -662,6 +742,25 @@ msgstr "Enregistrar las modificacions de « %s » ?"
 
 msgid "Save Changes?"
 msgstr "Enregistrar las modificacions ?"
+
+msgid "Save a _Copy"
+msgstr ""
+
+msgid "Save as UTF-8?"
+msgstr ""
+
+msgid "Save as _UTF-8"
+msgstr ""
+
+msgid "Save the Codes as Text?"
+msgstr ""
+
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "Saved as %s"
+msgstr ""
+
+msgid "South-Eastern European"
+msgstr ""
 
 msgid "Space"
 msgstr "Espaci"
@@ -674,6 +773,12 @@ msgstr "Onglet"
 
 msgid "Text Editor"
 msgstr "Editor de tèxte"
+
+msgid "Thai"
+msgstr ""
+
+msgid "The Text Editor does not open files as the administrator: the system’s own come from its configuration"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
@@ -688,6 +793,10 @@ msgstr "Lo document es estat imprimit, mas sos paramètres d’impression an pas
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
 msgstr "Lo fichièr fa %s, mai que los %s que l’Editor de tèxte dobrís"
+
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "The file was read as %s. Bytes that could not be shown as characters are shown as their codes, such as \\89, and saving writes the codes in their place."
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
@@ -716,6 +825,10 @@ msgstr "I a de documents non enregistrats"
 msgid "This cannot be undone."
 msgstr ""
 
+#. translators: %s is replaced with the type of the file as the language names it, such as “PNG image”
+msgid "This file is not text (%s)"
+msgstr ""
+
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Uèi"
@@ -724,17 +837,35 @@ msgstr "Uèi"
 msgid "Trim Trailing Whitespace"
 msgstr "Suprimir los espacis de fin de linha"
 
+msgid "Turkish"
+msgstr ""
+
+msgid "Ukrainian"
+msgstr ""
+
+msgid "Unicode"
+msgstr ""
+
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
+msgid "Vietnamese"
+msgstr ""
+
 msgid "View and edit text files"
 msgstr "Afichar e modificar de fichièrs de tèxt"
+
+msgid "Western European"
+msgstr ""
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
 
 msgid "Yesterday"
 msgstr "Ièr"
+
+msgid "You can read this file but not change it"
+msgstr ""
 
 msgid "Zoom In"
 msgstr "Zoom avant"
@@ -760,18 +891,31 @@ msgstr "_Tot escafar"
 msgid "_Discard All"
 msgstr "_Tot ignorar"
 
+msgid "_Discard Changes and Reopen"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_More Actions"
 msgstr "_Mai d'accions"
+
+msgid "_Save With Codes"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
 msgstr "la lista dels borrolhons es plena ; enregistratz o abandonatz d’autres documents non enregistrats"
 
+msgid "unknown type"
+msgstr ""
+
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
+msgstr ""
+
+#. translators: the first %s is replaced with the path of the file, the second with why it could not be read
+msgid "“%s” could not be read: %s"
 msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.

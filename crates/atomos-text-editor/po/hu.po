@@ -10,8 +10,8 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "Change Encoding"
-msgstr "Kódolás megváltoztatása"
+msgid "Reopen With Encoding"
+msgstr ""
 
 msgid "Search encodings"
 msgstr "Kódolások keresése"
@@ -78,17 +78,11 @@ msgstr "Nem sikerült megnyitni a fájlt"
 msgid "_Retry"
 msgstr "Új_rapróbálkozás"
 
-msgid "Open As _Administrator"
-msgstr "Megnyitás _rendszergazdaként"
+msgid "Check the File’s Encoding"
+msgstr ""
 
-msgid "Invalid Characters Detected"
-msgstr "Érvénytelen karakterek észlelve"
-
-msgid "There was an encoding conversion error so a fallback character was used."
-msgstr "Kódolás-átalakítási hiba történt, ezért egy tartalék karakter lett használva."
-
-msgid "Change _Encoding"
-msgstr "_Kódolás megváltoztatása"
+msgid "Reopen With _Encoding"
+msgstr ""
 
 msgid "File Has Changed on Disk"
 msgstr "A fájl megváltozott a lemezen"
@@ -232,9 +226,6 @@ msgstr "_Dokumentum típusa"
 
 msgid "Change Document Type"
 msgstr "Dokumentumtípus megváltoztatása"
-
-msgid "_Encoding"
-msgstr "_Kódolás"
 
 msgid "_Line Feed"
 msgstr "_Soremelés"
@@ -519,21 +510,45 @@ msgstr "_Vissza"
 msgid "View Options"
 msgstr "Nézet beállításai"
 
+#. translators: the first %s is replaced with the languages an encoding is made for, such as “Western European”, the second %s with its registered name, such as “Windows-1252”
+msgid "%s (%s)"
+msgstr ""
+
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
 msgstr "%s (%s) – Szövegszerkesztő"
-
-#. translators: %s is replaced with the path on the filesystem
-msgid "%s (Administrator)"
-msgstr "%s (rendszergazda)"
 
 #. translators: %s is replaced with the name the document will be saved as
 msgid "%s (new)"
 msgstr "%s (új)"
 
+#. translators: %u is replaced with how many characters, %s with the registered name of an encoding, such as “ISO-8859-1”
+msgid "%u character cannot be written in %s"
+msgid_plural "%u characters cannot be written in %s"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %u is replaced with how many characters, %s with the registered name of an encoding, such as “ISO-8859-1”
+msgid "%u character cannot be written in %s. UTF-8 holds every character."
+msgid_plural "%u characters cannot be written in %s. UTF-8 holds every character."
+msgstr[0] ""
+msgstr[1] ""
+
 #. translators: the first %u is replaced with the current position, the second with the number of search results
 msgid "%u of %u"
 msgstr "%u / %u"
+
+msgid "A device cannot be opened as a document"
+msgstr ""
+
+msgid "A folder cannot be opened as a document"
+msgstr ""
+
+msgid "A named pipe cannot be opened as a document"
+msgstr ""
+
+msgid "A socket cannot be opened as a document"
+msgstr ""
 
 msgid "A_bout Text Editor"
 msgstr "A S_zövegszerkesztő névjegye"
@@ -550,6 +565,30 @@ msgstr "Körülbelül egy évvel ezelőtt"
 msgid "An hour ago"
 msgstr "Egy órával ezelőtt"
 
+msgid "Arabic"
+msgstr ""
+
+msgid "Armenian"
+msgstr ""
+
+msgid "Baltic"
+msgstr ""
+
+msgid "Bytes no encoding read are shown as codes, such as \\89. Saving writes the codes in their place, and those bytes are lost."
+msgstr ""
+
+msgid "Celtic Languages"
+msgstr ""
+
+msgid "Central European"
+msgstr ""
+
+msgid "Chinese Simplified"
+msgstr ""
+
+msgid "Chinese Traditional"
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Törli a fájlelőzményeket?"
 
@@ -563,6 +602,9 @@ msgstr "Nem sikerült végrehajtani: „%s”"
 
 #. translators: %1$s and %2$s are keys, as the keyboard shortcuts dialog names them in your language
 msgid "Create a new document (%1$s), or open an existing one (%2$s)"
+msgstr ""
+
+msgid "Cyrillic"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -586,6 +628,18 @@ msgstr "Nem sikerült elmenteni a dokumentumot"
 msgid "File: %s"
 msgstr "Fájl: %s"
 
+msgid "Georgian"
+msgstr ""
+
+msgid "Greek"
+msgstr ""
+
+msgid "Hebrew"
+msgstr ""
+
+msgid "Hebrew, Visual Order"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
 msgstr "Kiemelés mégis"
@@ -598,8 +652,14 @@ msgstr "A kiemelés ki van kapcsolva a dokumentum nagyon hosszú sorai miatt"
 msgid "Highlighting is off for this large document"
 msgstr "A kiemelés ki van kapcsolva ennél a nagy dokumentumnál"
 
+msgid "Japanese"
+msgstr ""
+
 msgid "Just now"
 msgstr "Épp most"
+
+msgid "Korean"
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -608,12 +668,22 @@ msgstr "%u. sor, %u. oszlop"
 msgid "Mac OS Classic (CR)"
 msgstr "Klasszikus Mac OS (CR)"
 
+msgid "Maltese and Esperanto"
+msgstr ""
+
 msgid "New Document"
 msgstr "Új dokumentum"
 
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Következő oldal"
+
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "No encoding of this file was found, so it was read as %s, which writes every byte back as it was. If letters look wrong, reopen it in its own encoding."
+msgstr ""
+
+msgid "Nordic"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "A megnyitott dokumentumok mentetlen változtatásokat tartalmaznak. Az el nem mentett változtatások véglegesen el fognak veszni."
@@ -649,11 +719,21 @@ msgstr "Nyomtatási kép"
 msgid "Print settings not kept"
 msgstr "A nyomtatási beállítások nem lettek megőrizve"
 
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "Read as %s"
+msgstr ""
+
+msgid "Reopen With a Different Encoding?"
+msgstr ""
+
 msgid "Reset Zoom"
 msgstr "Nagyítás visszaállítása"
 
 msgid "Run a new instance of Text Editor (implies --ignore-session)"
 msgstr "A Szövegszerkesztő új példányának futtatása (az --ignore-session kapcsolót is maga után vonja)"
+
+msgid "Russian"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Save Changes to “%s”?"
@@ -661,6 +741,25 @@ msgstr "Menti a(z) „%s” dokumentum változtatásait?"
 
 msgid "Save Changes?"
 msgstr "Menti a változtatásokat?"
+
+msgid "Save a _Copy"
+msgstr ""
+
+msgid "Save as UTF-8?"
+msgstr ""
+
+msgid "Save as _UTF-8"
+msgstr ""
+
+msgid "Save the Codes as Text?"
+msgstr ""
+
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "Saved as %s"
+msgstr ""
+
+msgid "South-Eastern European"
+msgstr ""
 
 msgid "Space"
 msgstr "Szóköz"
@@ -673,6 +772,12 @@ msgstr "Tabulátor"
 
 msgid "Text Editor"
 msgstr "Szövegszerkesztő"
+
+msgid "Thai"
+msgstr ""
+
+msgid "The Text Editor does not open files as the administrator: the system’s own come from its configuration"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
@@ -687,6 +792,10 @@ msgstr "A dokumentum ki lett nyomtatva, de a nyomtatási beállításait nem sik
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
 msgstr "A fájl mérete %s, ami nagyobb a Szövegszerkesztő által megnyitható %s méretnél"
+
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "The file was read as %s. Bytes that could not be shown as characters are shown as their codes, such as \\89, and saving writes the codes in their place."
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
@@ -715,6 +824,10 @@ msgstr "Mentetlen dokumentumok vannak"
 msgid "This cannot be undone."
 msgstr ""
 
+#. translators: %s is replaced with the type of the file as the language names it, such as “PNG image”
+msgid "This file is not text (%s)"
+msgstr ""
+
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Ma"
@@ -723,17 +836,35 @@ msgstr "Ma"
 msgid "Trim Trailing Whitespace"
 msgstr "Záró üres karakterek eltávolítása"
 
+msgid "Turkish"
+msgstr ""
+
+msgid "Ukrainian"
+msgstr ""
+
+msgid "Unicode"
+msgstr ""
+
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
+msgid "Vietnamese"
+msgstr ""
+
 msgid "View and edit text files"
 msgstr "Szövegfájlok megtekintése és szerkesztése"
+
+msgid "Western European"
+msgstr ""
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
 
 msgid "Yesterday"
 msgstr "Tegnap"
+
+msgid "You can read this file but not change it"
+msgstr ""
 
 msgid "Zoom In"
 msgstr "Nagyítás"
@@ -759,18 +890,31 @@ msgstr "Összes _törlése"
 msgid "_Discard All"
 msgstr "Összes _elvetése"
 
+msgid "_Discard Changes and Reopen"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_More Actions"
 msgstr "T_ovábbi műveletek"
+
+msgid "_Save With Codes"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
 msgstr "a piszkozatok listája megtelt; mentse vagy vesse el a többi mentetlen dokumentumot"
 
+msgid "unknown type"
+msgstr ""
+
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
+msgstr ""
+
+#. translators: the first %s is replaced with the path of the file, the second with why it could not be read
+msgid "“%s” could not be read: %s"
 msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
