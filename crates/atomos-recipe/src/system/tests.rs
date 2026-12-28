@@ -721,7 +721,7 @@ fn a_toolchain_build_says_how_its_project_builds_it() {
         ),
         (
             format!("autotools:\n  switches:\n    - variable: 1a\n      value: b\n{reason}"),
-            "1a: a variable's name is a letter or _",
+            "1a: a configure variable's name is a letter or _",
         ),
         (
             format!(
@@ -1743,6 +1743,11 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
         ("meson:\n", "enable: sub:opt", 3),
         ("cmake:\n", "set: X:BOOL\n      value: ON", 3),
         (CARGO, "enable: a,b", 4),
+        (
+            variables.as_str(),
+            "variable: --file\n      value: x.mk",
+            13,
+        ),
     ] {
         let refused = switch(kind, written).expect_err(written);
         assert_eq!(
@@ -1794,24 +1799,6 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
         let refused = switch(kind, written).expect_err(written);
         assert_eq!(at(&refused, says), 1, "{written}");
     }
-    // A variable's name, of a Makefile or of configure's cache, at the
-    // switch's own line.
-    for (kind, written, line) in [
-        (
-            variables.as_str(),
-            "variable: --file\n      value: x.mk",
-            13,
-        ),
-        (variables.as_str(), "variable: A-B\n      value: x", 13),
-        ("autotools:\n", "variable: 1a\n      value: x", 3),
-    ] {
-        let refused = switch(kind, written).expect_err(written);
-        assert_eq!(
-            at(&refused, "a variable's name is a letter or _"),
-            line,
-            "{written}"
-        );
-    }
     // What each takes passes.
     for (kind, written) in [
         ("autotools:\n", "enable: c++\n      conditional: CXX"),
@@ -1835,6 +1822,54 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
         "variable: _cv\n      value: x\n      output: _cv",
     )
     .expect("a cache variable");
+}
+
+/// A variable's name, of a Makefile, of configure's cache or of a `CMake`
+/// project, is held to its own tool's grammar as the build is read: make's
+/// and the shell's take no `-`, `CMake`'s does (SPIRV-Tools'
+/// `SPIRV-Headers_SOURCE_DIR`), and what each takes passes. Its inputs:
+/// equivalence partitioning by kind and by the character one tool takes
+/// and another does not; what decides: GNU make's and the shell's
+/// variable names and `CMake`'s `-D<var>=<value>`.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_variable_s_name_is_held_to_its_own_tool_s_grammar() {
+    let switch = |kind: &str, written: &str| {
+        build(&format!(
+            "{kind}  switches:\n    - {written}\n      verified_in: [a:1]\n      reason: {{row: \
+             M24.18}}\n"
+        ))
+    };
+    let variables = format!(
+        "makefile:\n{DIRECTORIES}  install:\n    targets: [install]\n    verified_in: [a:1]\n"
+    );
+    for (kind, written, says) in [
+        (
+            variables.as_str(),
+            "variable: A-B\n      value: x",
+            "a makefile switch's variable is a letter or _",
+        ),
+        (
+            "autotools:\n",
+            "variable: 1a\n      value: x",
+            "a configure variable's name is a letter or _",
+        ),
+        (
+            "cmake:\n",
+            "variable: A+B\n      value: x",
+            "a cmake variable's name is a letter, digit or _",
+        ),
+    ] {
+        let refused = switch(kind, written).expect_err(written);
+        assert_eq!(at(&refused, says), 1, "{written}");
+    }
+    switch(
+        "cmake:\n",
+        "variable: SPIRV-Headers_SOURCE_DIR\n      value: /inputs/spirv-headers/usr",
+    )
+    .expect("a cmake variable");
 }
 
 /// A Go build's switch names a tag or variable of Go's grammar alone: a
