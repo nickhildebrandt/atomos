@@ -1821,11 +1821,15 @@ mod tests {
             ),
             Err(Failure::Vault(_))
         ));
-        // Said: the place that lacks the device key's wraps each time they
-        // were read, where the device's key was opened from and its
-        // fingerprint each time it opened the vault, and the image's key
-        // handed on passed over, as a warning, before the credential opened
-        // it.
+        said_by_the_ways(&heard);
+    }
+
+    /// What [`opened_by`] said over the ways the test above opened by: the
+    /// place that lacks the device key's wraps each time they were read,
+    /// where the device's key was opened from and its fingerprint each time
+    /// it opened the vault, and the image's key handed on passed over, as a
+    /// warning, before the credential opened it.
+    fn said_by_the_ways(heard: &Recording) {
         let (lacking, from, device) = (
             KEYRING_DEVICE_KEY_WRAP_LACKING.name,
             KEYRING_DEVICE_KEY_FROM_WRAPS.name,
