@@ -434,7 +434,10 @@ mod tests {
                 Some(server),
                 keys,
                 &record,
-                &Arc::new(Journal::new(Box::new(std::io::sink()))),
+                (
+                    &Arc::new(Journal::new(Box::new(std::io::sink()))),
+                    &mut atomos_journal::notify::Systemd::default(),
+                ),
             )
         });
         (ports, certificate)

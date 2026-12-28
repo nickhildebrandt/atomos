@@ -21,7 +21,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::message::Message;
@@ -34,9 +34,12 @@ use atomos_journal::message::time::{
     TIME_CONFIGURATION_UNREADABLE, TIME_SERVICE_ENDED, TIME_SERVICE_NOT_STARTED,
     TIME_STATUS_UNREADABLE,
 };
+use atomos_journal::notify::{Heartbeat, Supervisor};
 use atomos_journal::{Journal, Priority};
 use atomos_publicsuffix::SuffixList;
+use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{RecvFlags, accept, recv, send};
+use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_time_record::Status;
 use atomos_time_record::waiting::{self, Waited};
@@ -154,12 +157,13 @@ impl Context {
 /// configuration's epoch, on the socket systemd hands it as its standard
 /// input (`StandardInput=socket`, as every socket the unit builder writes
 /// is handed) -- `handed`, that descriptor taken -- answering only the
-/// socket's owner.
+/// socket's owner; `supervisor` told it is alive at every beat of its
+/// watchdog.
 pub fn steer_handed<K: Kernel>(
     context: &Context,
     handed: Result<OwnedFd, std::io::Error>,
     kernel: K,
-    journal: &mut dyn Journal,
+    (journal, supervisor): (&mut dyn Journal, &mut dyn Supervisor),
 ) -> ExitCode {
     let configuration = match configuration(&context.configuration) {
         Ok(configuration) => configuration,
@@ -191,7 +195,7 @@ pub fn steer_handed<K: Kernel>(
         }
     };
     let mut steerer = Steerer::new(kernel, Bounds::of_the_image(configuration.epoch));
-    steer(&listener, owner, &mut steerer, journal)
+    steer(&listener, owner, &mut steerer, (journal, supervisor))
 }
 
 /// The configuration at `path`, read.
@@ -956,18 +960,24 @@ fn said_held(
 /// `atomos-time steer`: every connection to `listener` -- the socket
 /// systemd made at [`Context::socket`] -- answered in turn, from the
 /// socket's owner alone: the synchronising process's account, which
-/// systemd gave the socket to. Returns only where no connection can be
-/// taken any more.
+/// systemd gave the socket to. `supervisor` is told it is alive at every
+/// beat of its watchdog, which no wait -- for a connection, for a request
+/// -- outlasts (D-20261224-1434-20). Returns only where no connection can
+/// be taken any more.
 pub fn steer<K: Kernel>(
     listener: &OwnedFd,
     owner: u32,
     steerer: &mut Steerer<K>,
-    journal: &mut dyn Journal,
+    (journal, supervisor): (&mut dyn Journal, &mut dyn Supervisor),
 ) -> ExitCode {
     // The state of the clock last said, across connections: the steerer
     // runs once a boot.
     let mut told = None;
+    let mut alive = Alive::of(supervisor);
     loop {
+        if !alive.readable(listener) {
+            continue;
+        }
         let connection = match accept(listener) {
             Ok(connection) => connection,
             Err(error) => {
@@ -985,7 +995,7 @@ pub fn steer<K: Kernel>(
         // socket, and a peer not named is answered no more than a stranger.
         let peer = atomos_peer::User::of(&connection).map(atomos_peer::User::uid);
         if peer.as_ref().is_ok_and(|uid| *uid == owner) {
-            answer(&connection, steerer, &mut told, journal);
+            answer(&connection, steerer, &mut told, (journal, &mut alive));
         } else {
             let peer = peer.map_or_else(|error| said(&error), |uid| uid.to_string());
             journal.say(
@@ -1022,16 +1032,63 @@ pub fn owner(path: &Path) -> Result<u32, Error> {
     Ok(metadata.uid())
 }
 
+/// How a wait is asked: `poll(2)` (`atomos_syscall::event::poll`), or a
+/// test's.
+type Polling<'a> = dyn FnMut(&mut [PollFd<'_>], Option<&Timespec>) -> Result<usize, Errno> + 'a;
+
+/// The steerer's sign of life: its watchdog's beat, told `supervisor`
+/// from every wait of its loop, each wait asked of `poll`.
+struct Alive<'a> {
+    heartbeat: Heartbeat,
+    supervisor: &'a mut dyn Supervisor,
+    poll: Box<Polling<'a>>,
+}
+
+impl<'a> Alive<'a> {
+    /// `supervisor`'s beat, from now on, its waits `poll(2)`'s.
+    fn of(supervisor: &'a mut dyn Supervisor) -> Self {
+        Self {
+            heartbeat: Heartbeat::of(supervisor, Instant::now()),
+            supervisor,
+            poll: Box::new(atomos_syscall::event::poll),
+        }
+    }
+
+    /// Whether `descriptor` is to be read now -- a connection, a request,
+    /// an end -- rather than waited on after the next beat, which is told
+    /// where it is due: waited for as long as nothing watches. A wait a
+    /// signal's handler interrupted (`EINTR`) is waited again by the loop,
+    /// with the time left to the beat -- never the whole of it again, which
+    /// a run of signals would put the beat off by past the watchdog
+    /// (coretech-r23). A wait that fails otherwise is no reason of its own:
+    /// the descriptor is read, and its call says what is wrong with it, or
+    /// waits, where the watchdog then sees the loop hang.
+    fn readable(&mut self, descriptor: impl AsFd) -> bool {
+        let longest = self.heartbeat.due_in(Instant::now()).map(Timespec::from);
+        let mut watched = [PollFd::new(&descriptor, PollFlags::IN)];
+        let ready = match (self.poll)(&mut watched, longest.as_ref()) {
+            Err(Errno::INTR) => false,
+            answered => answered.map_or(true, |ready| ready > 0),
+        };
+        self.heartbeat.beat(self.supervisor, Instant::now());
+        ready
+    }
+}
+
 /// Every request on `connection` answered, until the peer closes it; the
-/// state of the clock last said kept in `told`.
+/// state of the clock last said kept in `told`; `alive` told at every beat
+/// while it waits for the next.
 fn answer<K: Kernel>(
     connection: impl AsFd,
     steerer: &mut Steerer<K>,
     told: &mut Option<Leap>,
-    journal: &mut dyn Journal,
+    (journal, alive): (&mut dyn Journal, &mut Alive<'_>),
 ) {
     let mut message = [0_u8; steering::REQUEST_LENGTH + 1];
     loop {
+        if !alive.readable(&connection) {
+            continue;
+        }
         let (put, came) = match recv(&connection, &mut message, RecvFlags::TRUNC) {
             Ok((_, 0)) => return,
             Ok(received) => received,
@@ -1129,10 +1186,12 @@ mod tests {
     use atomos_journal::message::time::{
         CLOCK_STATUS_SET, JOURNAL_FILE_REMOVED, STEERING_REQUEST_FAILED,
     };
+    use atomos_journal::notify::{Heartbeat, SHORTEST_BEAT, Systemd};
     use atomos_journal::{Priority, Recording};
+    use atomos_syscall_process::Errno;
     use proptest::prelude::*;
 
-    use super::answer;
+    use super::{Alive, answer};
     use crate::steering::{Bounds, Change, Kernel, Leap, Moment, Request, Steerer};
 
     /// A kernel that takes every change and says the epoch's moment.
@@ -1157,6 +1216,60 @@ mod tests {
         }
     }
 
+    /// The beats `heard` holds, told since it was last read.
+    fn beats_in(heard: &UnixDatagram) -> usize {
+        let mut said = [0_u8; 64];
+        let mut beats = 0;
+        while let Ok(length) = heard.recv(&mut said) {
+            beats += usize::from(said.get(..length) == Some(&b"WATCHDOG=1"[..]));
+        }
+        beats
+    }
+
+    /// Requirement: D-20261224-1434-20 item 1 -- the steerer's wait, cut by
+    /// signals, beats at every beat still (coretech-r23). Technique: fault
+    /// injection, a storm of signals -- every wait ended by a handler
+    /// (`EINTR`) at once -- until three beats were heard, or
+    /// `Timeout::Answer` passed, then a failure, which the wait answers as
+    /// readable; systemd heard on a socket of the test's own. Oracle:
+    /// `signal(7)`, a `poll(2)` a handler interrupted is never restarted;
+    /// `sd_notify(3)` and `sd_watchdog_enabled(3)`, told every half of the
+    /// watchdog's time. Asked again with the whole beat, the wait would tell
+    /// nothing until the bound.
+    #[test]
+    fn a_storm_of_signals_puts_off_no_beat_of_the_steerer() {
+        let place = atomos_testkit::shallow::directory("steer").expect("a directory");
+        let notify = place.path().join("notify");
+        let heard = UnixDatagram::bind(&notify).expect("systemd's socket");
+        heard.set_nonblocking(true).expect("read without waiting");
+        let mut systemd = Systemd {
+            socket: Some(notify.display().to_string()),
+            watchdog: Some(SHORTEST_BEAT * 20),
+        };
+        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        let deadline = std::time::Instant::now() + bound;
+        let beats = std::rc::Rc::new(std::cell::Cell::new(0));
+        let counted = std::rc::Rc::clone(&beats);
+        let heartbeat = Heartbeat::of(&systemd, std::time::Instant::now());
+        let mut alive = Alive {
+            heartbeat,
+            supervisor: &mut systemd,
+            poll: Box::new(move |_, _| {
+                counted.set(counted.get() + beats_in(&heard));
+                if counted.get() < 3 && std::time::Instant::now() < deadline {
+                    Err(Errno::INTR)
+                } else {
+                    Err(Errno::IO)
+                }
+            }),
+        };
+        // Never waited on: every wait is the storm's.
+        let (descriptor, _peer) = UnixDatagram::pair().expect("a socket");
+        while !alive.readable(&descriptor) {}
+        drop(alive);
+        assert!(beats.get() >= 3, "{} beats within {bound:?}", beats.get());
+    }
+
     /// Verifies: REQ-TIME-246. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_connection_that_cannot_be_read_or_answered_is_let_go() {
@@ -1164,7 +1277,12 @@ mod tests {
         // No socket at all: nothing read.
         let file = std::fs::File::open("/dev/null").expect("opened");
         let mut journal = Recording::default();
-        answer(&file, &mut steerer, &mut None, &mut journal);
+        answer(
+            &file,
+            &mut steerer,
+            &mut None,
+            (&mut journal, &mut Alive::of(&mut Systemd::default())),
+        );
         assert_eq!(journal.said(), ["steering-request-failed"]);
         assert_eq!(journal.entries[0].priority, Priority::Warning);
         // A request whose peer left before its reply: done, the reply not
@@ -1174,7 +1292,12 @@ mod tests {
             .expect("sent");
         drop(peer);
         let mut journal = Recording::default();
-        answer(&connection, &mut steerer, &mut None, &mut journal);
+        answer(
+            &connection,
+            &mut steerer,
+            &mut None,
+            (&mut journal, &mut Alive::of(&mut Systemd::default())),
+        );
         assert_eq!(journal.of(&STEERING_REQUEST_FAILED).len(), 1, "{journal:?}");
         assert_eq!(steerer.kernel().0, [Change::Frequency(1e-6)]);
     }
@@ -1213,7 +1336,12 @@ mod tests {
             peer: watching,
             waiting: Vec::new(),
         };
-        answer(&connection, &mut steerer, &mut None, &mut journal);
+        answer(
+            &connection,
+            &mut steerer,
+            &mut None,
+            (&mut journal, &mut Alive::of(&mut Systemd::default())),
+        );
         std::io::Write::flush(&mut journal).expect("nothing held");
         assert_eq!(journal.waiting.first(), Some(&true));
         assert_eq!(steerer.kernel().0, [Change::Step(2_000_000_000)]);
@@ -1238,7 +1366,12 @@ mod tests {
                 peer.send(&Request::Leap(leap).written()).expect("sent");
             }
             peer.send(&[]).expect("sent");
-            answer(&connection, &mut steerer, &mut told, &mut journal);
+            answer(
+                &connection,
+                &mut steerer,
+                &mut told,
+                (&mut journal, &mut Alive::of(&mut Systemd::default())),
+            );
         }
         let statuses: Vec<(Priority, &str)> = journal
             .of(&CLOCK_STATUS_SET)
