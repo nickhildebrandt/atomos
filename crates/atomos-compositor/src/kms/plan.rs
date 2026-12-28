@@ -30,6 +30,8 @@ use atomos_journal::{Priority, Said};
 use atomos_monitor::edid::Edid;
 use atomos_monitor::{Candidate, Identity};
 
+use super::colour::{self, Step};
+
 /// A plane's kind, as its `type` property says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaneKind {
@@ -48,6 +50,12 @@ pub struct Crtc {
     /// has; whether a monitor can refresh at a variable rate is its
     /// connector's `vrr_capable`, not read yet. A modeset sets it off.
     pub variable_refresh: bool,
+    /// Its colour pipeline, where it has the whole of it: a modeset sets
+    /// it to its head's step, or off ([`colour`]).
+    pub colour: Option<colour::Pipeline>,
+    /// Which of the pipeline's properties it has: a modeset sets each one
+    /// off where its head is not mapped on it, also where it has not all.
+    pub colour_properties: colour::Present,
 }
 
 /// A connector as the plan needs it.
@@ -118,6 +126,8 @@ pub struct Head {
     pub scale: Scale,
     /// Who it is.
     pub identity: Identity,
+    /// What is done to its colours ([`colour::step`]).
+    pub colour: Step,
 }
 
 /// What [`plan`] could not show, and why: said, never silent.
@@ -225,6 +235,7 @@ pub fn plan(inventory: &Inventory) -> (Vec<Head>, Vec<Unshown>) {
                 found.built_in,
             ),
             identity: Identity::of(&found.name, found.edid.as_ref()),
+            colour: colour::step(found.edid.as_ref(), inventory.crtcs[crtc].colour),
         });
     }
     (heads, unshown)
@@ -331,8 +342,35 @@ pub enum Value {
     Crtc(usize),
     /// The blob of the mode of the head at this place.
     Mode(usize),
+    /// The blob of a table of the colour step of the head at this place.
+    Colour(usize, Table),
     /// The framebuffer the head at this place shows.
     Framebuffer(usize),
+}
+
+/// A table of a CRTC's colour pipeline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Table {
+    /// `DEGAMMA_LUT`: the transfer taken off.
+    Degamma,
+    /// `CTM`: the matrix.
+    Matrix,
+    /// `GAMMA_LUT`: the transfer put back.
+    Gamma,
+}
+
+/// The blobs a head's mode set names, by their IDs: its mode's, and its
+/// colour step's tables, nought where it has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Blobs {
+    /// Its mode's.
+    pub mode: u64,
+    /// Its `DEGAMMA_LUT`'s.
+    pub degamma: u64,
+    /// Its `CTM`'s.
+    pub matrix: u64,
+    /// Its `GAMMA_LUT`'s.
+    pub gamma: u64,
 }
 
 /// One property set by a commit.
@@ -391,6 +429,21 @@ pub fn modeset(inventory: &Inventory, heads: &[Head], sizes: &[(u16, u16)]) -> V
         if found.variable_refresh {
             put(object, "VRR_ENABLED", Value::Number(0));
         }
+        // Mapped by its head's step, or off: what another program set is
+        // never left, a gamma table of a CRTC without the whole pipeline
+        // as much as a whole one.
+        let mapped =
+            head_of(&|head| head.crtc == crtc).filter(|&head| heads[head].colour.on_the_crtc());
+        for ((property, table), has) in colour::PROPERTIES
+            .into_iter()
+            .zip([Table::Degamma, Table::Matrix, Table::Gamma])
+            .zip(found.colour_properties)
+        {
+            if has {
+                let value = mapped.map_or(Value::Number(0), |head| Value::Colour(head, table));
+                put(object, property, value);
+            }
+        }
     }
     for plane in 0..inventory.planes.len() {
         let object = Object::Plane(plane);
@@ -418,6 +471,27 @@ pub fn modeset(inventory: &Inventory, heads: &[Head], sizes: &[(u16, u16)]) -> V
         }
     }
     set
+}
+
+/// Whether a device takes a configuration only without its CRTCs' colour
+/// steps: its test commit with them, `test(true)`, taken is `false`; where
+/// it maps some head's colours (`mapping`) and that is refused, the same
+/// without them, `test(false)`, taken is `true`. A monitor is never given
+/// up for its colours.
+///
+/// # Errors
+///
+/// The refusal with the steps, where it maps none or the configuration is
+/// refused either way: then refused for something else, its steps kept.
+pub fn colours_refused<E>(
+    mapping: bool,
+    mut test: impl FnMut(bool) -> Result<(), E>,
+) -> Result<bool, E> {
+    match test(true) {
+        Ok(()) => Ok(false),
+        Err(error) if mapping => test(false).map(|()| true).map_err(|_| error),
+        Err(error) => Err(error),
+    }
 }
 
 /// The properties of a flip of the head at `head`, whose primary plane is
@@ -531,21 +605,25 @@ pub type FramebufferNumber = u64;
 
 /// The value `value` is set to, as the kernel takes it: a number as it
 /// is; the ID of the CRTC at its place among `crtcs`; the blob of the mode
-/// of the head at its place among `blobs`, nought for a head without one;
-/// and for a head's framebuffer, of `framebuffers` -- each head's flipping
-/// one and the one it shows --, the flipping one, which shows next, else
-/// the one shown, else nought.
+/// or of a colour table of the head at its place among `blobs`, nought for
+/// a head without one; and for a head's framebuffer, of `framebuffers` --
+/// each head's flipping one and the one it shows --, the flipping one,
+/// which shows next, else the one shown, else nought.
 #[must_use]
 pub fn resolve(
     value: Value,
     crtcs: &[u64],
-    blobs: &[u64],
+    blobs: &[Blobs],
     framebuffers: &[(Option<FramebufferNumber>, Option<FramebufferNumber>)],
 ) -> u64 {
+    let blob = |head: usize, of: fn(&Blobs) -> u64| blobs.get(head).map_or_default(of);
     match value {
         Value::Number(number) => number,
         Value::Crtc(crtc) => crtcs.get(crtc).copied().unwrap_or_default(),
-        Value::Mode(head) => blobs.get(head).copied().unwrap_or_default(),
+        Value::Mode(head) => blob(head, |blobs| blobs.mode),
+        Value::Colour(head, Table::Degamma) => blob(head, |blobs| blobs.degamma),
+        Value::Colour(head, Table::Matrix) => blob(head, |blobs| blobs.matrix),
+        Value::Colour(head, Table::Gamma) => blob(head, |blobs| blobs.gamma),
         Value::Framebuffer(head) => framebuffers
             .get(head)
             .and_then(|&(flipping, shown)| flipping.or(shown))
@@ -730,16 +808,17 @@ mod tests {
     use atomos_display_scale::Scale;
     use atomos_journal::Priority;
     use atomos_monitor::Candidate;
-    use atomos_monitor::edid::Edid;
+    use atomos_monitor::edid::{Edid, Unread};
     use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        Assignment, Carried, Connector, Crtc, Inventory, Object, Plane, PlaneKind, Unshown, Value,
-        blank_nearest, can, carry, commit_point, describe, fit, flip, flipped, goes_next, held_due,
-        hold_point, introduction, kept, link_failed, match_crtcs, modeset, plan, recent_blank,
-        resolve, size_millimetres, unchanged,
+        Assignment, Blobs, Carried, Connector, Crtc, Inventory, Object, Plane, PlaneKind, Table,
+        Unshown, Value, blank_nearest, can, carry, colours_refused, commit_point, describe, fit,
+        flip, flipped, goes_next, held_due, hold_point, introduction, kept, link_failed,
+        match_crtcs, modeset, plan, recent_blank, resolve, size_millimetres, unchanged,
     };
     use crate::frame_clock::interval_of;
+    use crate::kms::colour::{self, Step};
     use crate::kms::cursor::plan::latch_after;
 
     #[test]
@@ -962,6 +1041,8 @@ mod tests {
     fn laptop() -> Inventory {
         let crtc = Crtc {
             variable_refresh: true,
+            colour: None,
+            colour_properties: [false; 3],
         };
         let mut planes = Vec::new();
         for index in 0..3 {
@@ -1109,6 +1190,7 @@ mod tests {
             name: None,
             size_millimetres: Some((344, 194)),
             preferred: None,
+            colour: Err(Unread::Missing { named: 1, held: 0 }),
         });
         let (heads, _) = plan(&inventory);
         assert_eq!(heads[0].scale.to_string(), "1.2");
@@ -1185,6 +1267,110 @@ mod tests {
         }));
     }
 
+    /// Verifies: REQ-DISPLAY-13. Technique: partition. Oracle: specification.
+    /// The CRTC's colour pipeline set to its head's step, or off. (the kernel's
+    /// colour management properties: a blob, or nought for none).
+    #[test]
+    fn a_mode_set_maps_a_panel_s_colours_on_its_crtc_and_turns_off_every_other_pipeline() {
+        let mut inventory = laptop();
+        let pipeline = colour::Pipeline {
+            degamma: 33,
+            gamma: 1024,
+        };
+        for crtc in &mut inventory.crtcs {
+            crtc.colour = Some(pipeline);
+            crtc.colour_properties = [true; 3];
+        }
+        let path = format!(
+            "{}/../../fuzz/corpus/read_edid/hp-elitebook-650-g10-panel.edid",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let bytes = std::fs::read(path).expect("the laptop's EDID");
+        inventory.connectors[2].edid = atomos_monitor::edid::read(&bytes).ok();
+        let (heads, _) = plan(&inventory);
+        assert!(matches!(
+            heads[0].colour,
+            Step::Mapped { by: colour::By::Crtc(set), .. } if set == pipeline
+        ));
+        assert_eq!(heads[1].colour, Step::Unmapped(colour::Unmapped::NoEdid));
+        let set = modeset(&inventory, &heads, &[(1920, 1080), (1920, 1080)]);
+        let colours = |crtc| -> Vec<(&str, Value)> {
+            set.iter()
+                .filter(|assignment| {
+                    assignment.object == Object::Crtc(crtc)
+                        && ["DEGAMMA_LUT", "CTM", "GAMMA_LUT"].contains(&assignment.property)
+                })
+                .map(|assignment| (assignment.property, assignment.value))
+                .collect()
+        };
+        assert_eq!(
+            colours(0),
+            [
+                ("DEGAMMA_LUT", Value::Colour(0, Table::Degamma)),
+                ("CTM", Value::Colour(0, Table::Matrix)),
+                ("GAMMA_LUT", Value::Colour(0, Table::Gamma)),
+            ]
+        );
+        for crtc in [1, 2] {
+            assert_eq!(
+                colours(crtc),
+                [
+                    ("DEGAMMA_LUT", Value::Number(0)),
+                    ("CTM", Value::Number(0)),
+                    ("GAMMA_LUT", Value::Number(0)),
+                ],
+                "{crtc}"
+            );
+        }
+        // A CRTC with a part of the pipeline has that part set off; one
+        // with none is told of none.
+        inventory.crtcs[1].colour = None;
+        inventory.crtcs[1].colour_properties = [false, true, true];
+        inventory.crtcs[2].colour = None;
+        inventory.crtcs[2].colour_properties = [false; 3];
+        let set = modeset(&inventory, &heads, &[(1920, 1080), (1920, 1080)]);
+        let colours = |crtc| -> Vec<(&str, Value)> {
+            set.iter()
+                .filter(|assignment| {
+                    assignment.object == Object::Crtc(crtc)
+                        && colour::PROPERTIES.contains(&assignment.property)
+                })
+                .map(|assignment| (assignment.property, assignment.value))
+                .collect()
+        };
+        assert_eq!(
+            colours(1),
+            [("CTM", Value::Number(0)), ("GAMMA_LUT", Value::Number(0))]
+        );
+        assert_eq!(colours(2), []);
+    }
+
+    /// Verifies: REQ-DISPLAY-13. Technique: decision-table. Oracle: specification.
+    /// A monitor is never given up for its colours.
+    #[test]
+    fn colours_are_refused_only_where_the_configuration_is_taken_without_them() {
+        let asked = &std::cell::RefCell::new(Vec::new());
+        let answer = |with_ok: bool, without_ok: bool| {
+            move |with: bool| {
+                asked.borrow_mut().push(with);
+                if (with && with_ok) || (!with && without_ok) {
+                    Ok(())
+                } else {
+                    Err(())
+                }
+            }
+        };
+        // Nothing mapped: asked once, its refusal the configuration's.
+        assert_eq!(colours_refused(false, answer(true, true)), Ok(false));
+        assert_eq!(colours_refused(false, answer(false, true)), Err(()));
+        assert_eq!(*asked.borrow(), [true, true]);
+        asked.borrow_mut().clear();
+        assert_eq!(colours_refused(true, answer(true, true)), Ok(false));
+        assert_eq!(colours_refused(true, answer(false, true)), Ok(true));
+        assert_eq!(colours_refused(true, answer(false, false)), Err(()));
+        assert_eq!(*asked.borrow(), [true, true, false, true, false]);
+    }
+
     #[test]
     fn a_failed_link_is_trained_anew_by_a_mode_set() {
         let mut inventory = laptop();
@@ -1243,7 +1429,9 @@ mod tests {
         let inventory = Inventory {
             crtcs: vec![
                 Crtc {
-                    variable_refresh: false
+                    variable_refresh: false,
+                    colour: None,
+                    colour_properties: [false; 3],
                 };
                 1
             ],
@@ -1262,7 +1450,14 @@ mod tests {
             planes in prop::collection::vec((0_u8..3, 0_u32..16, any::<bool>()), 0..10),
         ) {
             let inventory = Inventory {
-                crtcs: vec![Crtc { variable_refresh: false }; crtcs],
+                crtcs: vec![
+                    Crtc {
+                        variable_refresh: false,
+                        colour: None,
+                        colour_properties: [false; 3],
+                    };
+                    crtcs
+                ],
                 connectors: masks
                     .iter()
                     .enumerate()
@@ -1307,14 +1502,25 @@ mod tests {
     #[test]
     fn a_value_is_resolved_and_a_head_s_flipping_framebuffer_shows_before_its_shown_one() {
         let crtcs = [61, 62];
-        let blobs = [301];
+        let blobs = [Blobs {
+            mode: 301,
+            degamma: 302,
+            matrix: 303,
+            gamma: 304,
+        }];
         let framebuffers = [(Some(91), Some(90)), (None, Some(80)), (None, None)];
         let value = |value| resolve(value, &crtcs, &blobs, &framebuffers);
         assert_eq!(value(Value::Number(7)), 7);
         assert_eq!(value(Value::Crtc(1)), 62);
         assert_eq!(value(Value::Mode(0)), 301);
+        assert_eq!(
+            [Table::Degamma, Table::Matrix, Table::Gamma]
+                .map(|table| value(Value::Colour(0, table))),
+            [302, 303, 304]
+        );
         // A head without a blob, a CRTC or a head the lists do not have.
         assert_eq!(value(Value::Mode(1)), 0);
+        assert_eq!(value(Value::Colour(1, Table::Matrix)), 0);
         assert_eq!(value(Value::Crtc(5)), 0);
         assert_eq!(value(Value::Framebuffer(0)), 91, "the flipping one first");
         assert_eq!(value(Value::Framebuffer(1)), 80, "else the one shown");
@@ -1443,6 +1649,7 @@ mod tests {
             name: Some(String::from("DELL U2720Q")),
             size_millimetres: None,
             preferred: None,
+            colour: Err(Unread::Missing { named: 1, held: 0 }),
         };
         monitor.edid = Some(edid.clone());
         let described = describe(&monitor, &heads[1], (3840, 2160), &timing, 6);

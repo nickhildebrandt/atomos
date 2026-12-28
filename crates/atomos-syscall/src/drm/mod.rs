@@ -55,8 +55,8 @@ use crate::raw;
 
 pub use atomic::{
     AtomicRequest, ClientCapability, Commit, Object, Plane, Property, PropertyKind, atomic_commit,
-    create_mode_blob, destroy_blob, get_blob, get_plane, get_plane_resources, get_properties,
-    get_property, set_client_capability,
+    create_blob, create_mode_blob, destroy_blob, get_blob, get_plane, get_plane_resources,
+    get_properties, get_property, set_client_capability,
 };
 pub use formats::FormatModifiers;
 pub use ids::{

@@ -90,6 +90,12 @@ impl Composer {
         }
     }
 
+    /// The size of the output it draws.
+    #[must_use]
+    pub const fn size(&self) -> Size {
+        self.size
+    }
+
     /// Draws the whole output at the next frame: what the target's buffers
     /// hold is unknown, as after another session had the screen.
     pub fn invalidate(&mut self) {

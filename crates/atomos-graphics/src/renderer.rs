@@ -181,6 +181,14 @@ pub(crate) struct Program {
     opaque: i32,
 }
 
+/// The program that draws a canvas onto a panel's primaries
+/// ([`Frame::draw_mapped`]), and its matrix's location.
+#[derive(Debug)]
+struct Mapped {
+    program: Program,
+    matrix: i32,
+}
+
 /// A GLES 2 renderer, its context current on the thread that made it. It
 /// is `!Send`: a GL context is current on one thread. Clients' DMA-BUFs are
 /// imported by its [`Importer`](crate::Importer).
@@ -200,6 +208,10 @@ pub struct Renderer {
     /// with.
     pub(crate) external: Option<Program>,
     solid: Program,
+    /// The program that draws a canvas onto a panel's primaries: boxed,
+    /// as a head without its CRTC's colour pipeline alone draws with it,
+    /// so that the renderer every screen holds grows by a pointer.
+    mapped: Box<Mapped>,
     /// `GL_OES_EGL_image`'s entry point, which binds a texture to an image
     /// of a client's DMA-BUFs (GR-7), where the context has it.
     pub(crate) targets: Option<raw::ImageTargets>,
@@ -228,8 +240,8 @@ impl Renderer {
         required(&extensions, "GL_OES_rgb8_rgba8")?;
         let targets = raw::image_targets(&extensions);
         let sampled_external = required(&extensions, "GL_OES_EGL_image_external").is_ok();
-        let ([textured, solid], external) = programs(
-            [shader::TEXTURED, shader::SOLID],
+        let ([textured, solid, mapped], external) = programs(
+            [shader::TEXTURED, shader::SOLID, shader::MAPPED],
             sampled_external.then_some(shader::EXTERNAL),
         )?;
         let vertices = raw::create_buffer();
@@ -238,7 +250,7 @@ impl Renderer {
         raw::vertex_pairs(CORNER);
         raw::enable_vertex_array(CORNER);
         raw::first_texture_unit();
-        for program in external.iter().chain([&textured]) {
+        for program in external.iter().chain([&textured, &mapped]) {
             raw::use_program(program.name);
             raw::uniform_integer(program.image, 0);
         }
@@ -254,6 +266,10 @@ impl Renderer {
             textured,
             external,
             solid,
+            mapped: Box::new(Mapped {
+                matrix: raw::uniform_location(mapped.name, c"matrix"),
+                program: mapped,
+            }),
             targets,
             vertices,
         };
@@ -416,6 +432,69 @@ impl Renderer {
         Frame::begin(self, target.framebuffer, None, target.size, true)
     }
 
+    /// A canvas of `size`: a framebuffer whose colour is a texture, RGBA
+    /// with eight bits a channel, its rows stored top first -- what a frame
+    /// is drawn into where a pass then draws it, mapped, into its target
+    /// ([`Frame::draw_mapped`]).
+    ///
+    /// # Errors
+    ///
+    /// When the size holds no pixel or is larger than GL takes, or the
+    /// framebuffer is not complete.
+    pub fn canvas(&mut self, size: Size) -> Result<Canvas, Error> {
+        if size.is_empty() {
+            return Err(Error::Empty { size });
+        }
+        Self::fits(size, self.maximum_texture)?;
+        self.context.current(None)?;
+        let canvas = Canvas {
+            context: Rc::clone(&self.context),
+            texture: raw::create_texture(),
+            framebuffer: raw::create_framebuffer(),
+            size,
+        };
+        raw::bind_texture(raw::GL_TEXTURE_2D, canvas.texture);
+        // Drawn pixel for pixel: nothing between two texels is sampled.
+        raw::texture_parameter(
+            raw::GL_TEXTURE_2D,
+            raw::GL_TEXTURE_MIN_FILTER,
+            raw::GL_NEAREST,
+        );
+        raw::texture_parameter(
+            raw::GL_TEXTURE_2D,
+            raw::GL_TEXTURE_MAG_FILTER,
+            raw::GL_NEAREST,
+        );
+        raw::texture_parameter(
+            raw::GL_TEXTURE_2D,
+            raw::GL_TEXTURE_WRAP_S,
+            raw::GL_CLAMP_TO_EDGE,
+        );
+        raw::texture_parameter(
+            raw::GL_TEXTURE_2D,
+            raw::GL_TEXTURE_WRAP_T,
+            raw::GL_CLAMP_TO_EDGE,
+        );
+        raw::texture_storage(size.width, size.height);
+        raw::bind_framebuffer(canvas.framebuffer);
+        raw::attach_texture(canvas.texture);
+        complete(raw::framebuffer_status())?;
+        checked(Operation::Offscreen)?;
+        Ok(canvas)
+    }
+
+    /// A frame drawn into `canvas`, from the top left, rows stored top
+    /// first.
+    ///
+    /// # Errors
+    ///
+    /// When another renderer made the canvas, or the context cannot be made
+    /// current.
+    pub fn frame_on<'r>(&'r mut self, canvas: &mut Canvas) -> Result<Frame<'r>, Error> {
+        made_here(&self.context, &canvas.context, "canvas")?;
+        Frame::begin(self, canvas.framebuffer, None, canvas.size, true)
+    }
+
     /// `rect` of `target`, RGBA bytes, rows from the top: what a frame drew.
     ///
     /// # Errors
@@ -489,7 +568,11 @@ impl Renderer {
 impl Drop for Renderer {
     fn drop(&mut self) {
         in_context(&self.context.current(None), || {
-            for program in self.external.iter().chain([&self.textured, &self.solid]) {
+            for program in
+                self.external
+                    .iter()
+                    .chain([&self.textured, &self.solid, &self.mapped.program])
+            {
                 raw::delete_program(program.name);
             }
             raw::delete_buffer(self.vertices);
@@ -597,21 +680,26 @@ fn required(extensions: &str, name: &'static str) -> Result<(), Error> {
     Err(Error::GlExtension { name })
 }
 
-/// The textured and the solid program, and the external one where it is
-/// asked for, of their fragment shaders: all, or none -- those made deleted
+/// The textured, the solid and the mapping program, and the external one
+/// where it is asked for, of their fragment shaders: all, or none -- those made deleted
 /// again where a later one fails, since a kept context outlives the
 /// renderer that failed (GR-14).
 fn programs(
-    [textured, solid]: [&str; 2],
+    [textured, solid, mapped]: [&str; 3],
     external: Option<&str>,
-) -> Result<([Program; 2], Option<Program>), Error> {
+) -> Result<([Program; 3], Option<Program>), Error> {
     let textured = program(textured)?;
     let solid = program(solid).inspect_err(|_| raw::delete_program(textured.name))?;
-    let external = external.map(program).transpose().inspect_err(|_| {
+    let mapped = program(mapped).inspect_err(|_| {
         raw::delete_program(textured.name);
         raw::delete_program(solid.name);
     })?;
-    Ok(([textured, solid], external))
+    let external = external.map(program).transpose().inspect_err(|_| {
+        raw::delete_program(textured.name);
+        raw::delete_program(solid.name);
+        raw::delete_program(mapped.name);
+    })?;
+    Ok(([textured, solid, mapped], external))
 }
 
 /// A program of the shared vertex shader and `fragment`, with its uniforms'
@@ -824,6 +912,34 @@ impl Drop for Offscreen {
     }
 }
 
+/// A framebuffer whose colour is a texture ([`Renderer::canvas`]): drawn
+/// into as a frame's target, then sampled whole by a pass.
+#[derive(Debug)]
+pub struct Canvas {
+    context: Rc<Context>,
+    texture: u32,
+    framebuffer: u32,
+    size: Size,
+}
+
+impl Canvas {
+    /// The canvas's size.
+    #[must_use]
+    pub fn size(&self) -> Size {
+        self.size
+    }
+}
+
+impl Drop for Canvas {
+    fn drop(&mut self) {
+        // GR-8: deleted in their own context.
+        in_context(&self.context.current(None), || {
+            raw::delete_framebuffer(self.framebuffer);
+            raw::delete_texture(self.texture);
+        });
+    }
+}
+
 /// A frame being drawn into a target. Each call makes the renderer's
 /// context current again before it calls GL, so that whatever another
 /// renderer, or a drop, made current in between gets none of it (GR-3), and
@@ -1006,6 +1122,32 @@ impl<'r> Frame<'r> {
         raw::use_program(program.name);
         self.place(program, rect);
         raw::uniform_quadruple(program.alpha, colour.channels());
+        self.quads(damage);
+    }
+
+    /// `canvas` drawn whole over the frame, scaled to it, onto a panel's
+    /// primaries: sRGB's transfer taken off each sample, `matrix` -- linear
+    /// sRGB to the panel's linear RGB, by rows -- applied, the transfer put
+    /// back, every pixel opaque, inside the damage (decision 0430). A canvas
+    /// another renderer made is not drawn, and fails the frame.
+    pub fn draw_mapped(&mut self, canvas: &Canvas, matrix: &[[f32; 3]; 3], damage: &[Rect]) {
+        if !self.ready(Some(&canvas.context), "canvas") {
+            return;
+        }
+        let Mapped {
+            program,
+            matrix: at,
+        } = &*self.renderer.mapped;
+        raw::use_program(program.name);
+        self.place(program, Rect::of(self.size));
+        raw::uniform_quadruple(
+            program.source,
+            sampled(Rect::of(canvas.size), canvas.size, false),
+        );
+        // GLSL's matrices are by columns.
+        let columns = std::array::from_fn(|index| matrix[index % 3][index / 3]);
+        raw::uniform_matrix3(*at, &columns);
+        raw::bind_texture(raw::GL_TEXTURE_2D, canvas.texture);
         self.quads(damage);
     }
 
@@ -1372,21 +1514,32 @@ mod tests {
         let before = live();
         let nonsense = "#version 100\nvoid main() { nonsense; }\n";
         // The second program fails, and the first goes; the third fails,
-        // and the first two go.
+        // and the first two go; the external one fails, and the three go.
         for (fragments, external) in [
-            ([shader::TEXTURED, nonsense], Some(shader::EXTERNAL)),
-            ([shader::TEXTURED, shader::SOLID], Some(nonsense)),
+            (
+                [shader::TEXTURED, nonsense, shader::MAPPED],
+                Some(shader::EXTERNAL),
+            ),
+            (
+                [shader::TEXTURED, shader::SOLID, nonsense],
+                Some(shader::EXTERNAL),
+            ),
+            (
+                [shader::TEXTURED, shader::SOLID, shader::MAPPED],
+                Some(nonsense),
+            ),
         ] {
             let failed = programs(fragments, external);
             assert!(matches!(failed, Err(Error::Shader { .. })));
             assert_eq!(live(), before);
         }
-        // Without the external one, two are made.
-        let ([textured, solid], external) =
-            programs([shader::TEXTURED, shader::SOLID], None).expect("made");
+        // Without the external one, three are made.
+        let ([textured, solid, mapped], external) =
+            programs([shader::TEXTURED, shader::SOLID, shader::MAPPED], None).expect("made");
         assert_eq!(external, None);
         raw::delete_program(textured.name);
         raw::delete_program(solid.name);
+        raw::delete_program(mapped.name);
         assert_eq!(live(), before);
     }
 
