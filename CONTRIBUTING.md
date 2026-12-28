@@ -10484,10 +10484,16 @@ still running -- none with `--keep-going`, which runs every job to its end
 and fails all the same, and which a run of the feature tier, stage 2, does
 whether asked or not (R48-5) -- and names the one to run again alone.
 Before the first job the driver checks
-every row of `ci/tools.tsv` the planned stages need -- a package, a cargo
-tool and its version, a program and its version, a device, a setting of
-the kernel -- and stops at once on any missing, naming each and `cargo
-xtask setup`.
+every row of `ci/tools.tsv` the planned stages need -- the release of Rust
+`rust-toolchain.toml` pins, a package, a cargo tool and its version, a
+program and its version, a device, a setting of the kernel -- and stops at
+once on any missing, naming each and `cargo xtask setup`. A scheduled job
+of a stage installs the person's part of it itself -- the pinned release,
+handed to rustup by name with what the file names, the cargo tools, and
+what a tool keeps for the release, each step held to a deadline -- before
+it builds, and builds under that release alone; what only
+root installs it never asks for, and fails naming it (docs/ci.md,
+"Scheduled jobs").
 
 **A gate's verdict depends on no switch of its caller's.** A job is handed
 of the caller's variables of the project's own (`ATOMOS_*`) only the inputs

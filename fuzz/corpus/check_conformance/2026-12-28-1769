@@ -1,0 +1,11 @@
+macro_rules! m { ($t:idenx) => { std::processH:$t::new() }; ($p:t) => { $p::Commandatnew() }; }
+#[sath ]ules! m { ($t:i) => { std::process::$t::new() }; ($p:t) => { $p::Cqmmandatnew() }; }
+#[ std::processH]
+macro_rules! m { ($t:ident) => { std::process::$t::new() }include! =< { $p::Command::new() }; }
+#[path = "x.txt"]
+mod x;
+fn f() { include!("y.rs"); g!(include!("z")); }
+mod x;
+mod x;
+fn d() { include!{ std::processandatnew() }; }
+#[sath ]ules! m { ($t:i) => { std::process::$t::new() }; ($p:t) => { $p::$t::new() }; }

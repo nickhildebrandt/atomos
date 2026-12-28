@@ -1,0 +1,10 @@
+Front Camera
+node.name=lon=front
+>pi.le ation=9/1
+mode image/jpeg - 640 480 0
+Åode v 30/1 15/1
+mode image/jpeg - 640 480 30
+mode image/jpeg - 640 480 3e/
+mode image/jpeg - 640 480 3e=v4l2_input.ir
+mod1
+mode image/jpeg * 640 480 30/1

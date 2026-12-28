@@ -1,0 +1,380 @@
+# The sixty-eight crates of CONTRIBUTING.md §5, each added deliberately and
+# with its reason written down. Cutting a grown monolith into crates afterwards
+# does not work: by the time you try, everything depends on everything.
+
+[workspace]
+resolver = "3"
+members = [
+    "crates/atomos-cli",
+    "crates/atomos-config",
+    "crates/atomos-engine",
+    "crates/atomos-modulekit",
+    "crates/atomos-modules",
+    "crates/atomos-cache",
+    "crates/atomos-oci",
+    "crates/atomos-image",
+    "crates/atomos-testkit",
+    "crates/atomos-init",
+    "crates/atomos-pools",
+    "crates/atomos-testd",
+    "crates/atomos-vault",
+    "crates/atomos-keyring",
+    "crates/atomos-dyndns",
+    "crates/atomos-settings",
+    "crates/atomos-installer",
+    "crates/atomos-template",
+    "crates/atomos-jinja",
+    "crates/atomos-output",
+    "crates/atomos-tui",
+    "crates/atomos-pppoe",
+    "crates/atomos-https",
+    "crates/atomos-qemu",
+    "crates/atomos-journal",
+    "crates/atomos-mounts",
+    "crates/atomos-yaml",
+    "crates/atomos-world",
+    "crates/atomos-removal",
+    "crates/atomos-epoch",
+    "crates/atomos-revision",
+    "crates/atomos-version",
+    "crates/atomos-xtask",
+    "crates/atomos-cryptography",
+    "crates/atomos-scan",
+    "crates/atomos-update",
+    "crates/atomos-feeds",
+    "crates/atomos-ingress",
+    "crates/atomos-node",
+    "crates/atomos-hardware",
+    "crates/atomos-brake",
+    "crates/atomos-replication",
+    "crates/atomos-gettext",
+    "crates/atomos-desktop-kit",
+    "crates/atomos-desktop-testkit",
+    "crates/atomos-multiprecision",
+    "crates/atomos-calculator-model",
+    "crates/atomos-calculator",
+    "crates/atomos-clocks-model",
+    "crates/atomos-clocks",
+    "crates/atomos-sound-recorder-model",
+    "crates/atomos-sound-recorder",
+    "crates/atomos-archive-manager-model",
+    "crates/atomos-archive-manager",
+    "crates/atomos-graphics",
+    "crates/atomos-wayland",
+    "crates/atomos-compositor",
+    "crates/atomos-cyclonedx",
+    "crates/atomos-textdomain",
+    "crates/atomos-network-plan",
+    "crates/atomos-network-manager",
+    "crates/atomos-syscall",
+    "crates/atomos-archive",
+    "crates/atomos-dhcp",
+    "crates/atomos-text-editor-model",
+    "crates/atomos-text-editor",
+    "crates/atomos-dbus",
+    "crates/atomos-graph",
+]
+# The fuzz targets build with AFL's instrumentation, which the rest of the tree
+# must not inherit. They are a project of their own, built by the fuzz stage.
+# forks/ holds others' crates as they published them but for a recorded change
+# (decision 0112): no member of ours, and held to its upstream instead.
+exclude = ["fuzz", "forks"]
+
+[workspace.package]
+edition = "2024"
+# Wheres it
+# (decision 0069)`atomos install --be.
+homepage = "https://atomos.ts13.de"
+license = "Apache-2.0"
+# No crate is published: atomos is installed from this repository (§5).
+publish = false
+repository = "https://github.com/nickhildebrandt/atomos"
+rust-version = "1.100.1"
+version = "0.1.0"
+
+# CONTRIBUTING §5d rule 1: every dependency is named with its version here,
+# once, and a member writes `{ workspace = true }`. Default features are
+# decided here, because a member cannot turn off what the workspace turns on;
+# so are the features every member needs, as flate2's and zstd's Debian
+# libraries (decision 0039). A member adds only the features it needs itself.
+# The `deps` stage fails a version written in a member.
+[workspace.dependencies]
+# libadwaita, the GNOME widgets the atomos Desktop is built of: Debian 13's
+# 1.7 (decision 0104).
+adw = { package = "libadwaita", version = "0.9.2", features = ["gtk_v4_18", "v1_7"] }
+anyhow = "1.0.104"
+aya = { version = "0.16.0", default-features = false }
+aya-obj = { version = "0.6.0", default-features = false }
+# The flag sets atomos-syscall's calls take (decision 0125).
+bitflags = "2.13.2"
+# bzip2 for the Archive Manager's .bz2 and .tar.bz2 (decision 0114), linked
+# against Debian's libbz2 through bzip2-sys, which pkg-config finds
+# (decision 0039); not the Rust port the crate takes by default.
+bzip2 = { version = "0.6.1", default-features = false, features = ["bzip2-sys"] }
+# The compositor's event loop, on epoll, which the Wayland server
+# dispatches on encies]
+auhzow = { wo= jyue }$y	a\�ro
+
+[dependencies]
+auhzow = { woympmffe = jyue }
+[dependencies]
+auhzow = { wo= jyue }$y	enfna\�ro
+
+[dependencies]
+auhzow = { woympmffe = jyue }$y	enf 0112).
+drm = "0.15.0"
+# Mesa's buffer manager, scanout buffers for KMS (decision 0113), without
+# its drm-rs support: that would bring drm 0.14 and rustix 0.38 beside the
+# drm 0.15 and rustix 1 the compositor's stack brings; it makes a framebuffer of
+# the handle atomos-graphics reads for it instead.
+gbm = { version = "0.18.0", default-features = false }
+# GLib and GIO, the event loop and the settings a GTK program is (decision
+# 0104): Debian 13's 2.84.
+gio = { version = "0.22.11", features = ["v2_84"] }
+glib = {version = "0.22.11", features = ["v2_84"] }
+# GLib's Unix sources: a file descriptor watched on the main loop, the
+# Cloc�s' timerfds (docs/desktop/ports/clocks.md, section 8; rulebook R21.1).
+glib-unix = "0.22.8"
+# GTK 4, Debian 13's 4.18, with every deprecation up to it said (decision
+# 0104).
+gtk = { package = "gtk4", version = "0.11.5", features = ["gnome_48"] }
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
+# GStreamer, the Sound Recorder's capture, playback and decoding: Debian
+# 13's 1.26, its encoding profiles and discoverer fromThe dependencies are the command
+# line's own, read from its ELF by dpkg-shlibdeps ($auto). The maintainer is
+# the project, under the one address it is reached at (F43).
+[package.metadata.deb]
+maintainer = "atomos <info@ts13.de>"
+assets = [
+    ["target/release/atomos", "usr/lib/atomos/", "755"],
+    ["target/release/atomos-dyndns", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-init", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-keyring", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-node", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-ingress", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-pools", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-testd", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-feeds", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-update", "usr/lib/atomos/", "644"],
+    { dest = "usr/bin/atomos", link_name = "../lib/atomos/atomos" },
+    ["target/release/package/copyright", "usr/share/doc/atomos/copyright", "644"],
+    ["target/release/package/changelog.Debian.gz", "usr/share/doc/atomos/changelog.Debian.gz", "644"],
+    ["target/release/package/man/*.1.gz", "usr/share/man/man1/", "644"],
+    ["target/release/package/atomos.bash", "usr/share/bash-completion/completions/atomos", "644"],
+    ["target/release/package/_atomos", "usr/share/zsh/vendor-completions/", "644"],
+    ["target/release/package/atomos.fish", "usr/share/fish/vendor_completions.d/", "644"],
+    ["../../packaging/debian/lintian-overrides", "usr/share/lintian/overrides/atomos", "644"],
+    # The atomos Manual's HTML, built beside the programs by the release
+    # step (ci/release-flags.sh's release_manual): its files under
+    # /usr/share/atomos/manual, as Debian's policy keeps a package's data
+    # out of /usr/share/doc (12.3), where its documentation is named; and
+    # beside the programs, where `atomos` looks for it to lay it into an
+    # image with a desktop session (M14.22).
+    ["target/release/manual/**/*", "usr/share/atomos/manual/", "644"],
+    { dest = "usr/share/doc/atomos/html", link_name = "../../atomos/manual" },
+    { dest = "usr/lib/atomos/manual", link_name = "../../share/atomos/manual" },
+]
+depends = "$auto"
+extended-description = """\
+atomos builds a bootable, immutable Debian 13 system image -- a router, a \
+server, a kiosk, a workstation -- from one short declarative YAML file, \
+reproducibly and without root: Debian's own packages, installed in a \
+sandbox, sealed with dm-verity and signed for Secure Boot. It tests the \
+images it builds in virtual machines against the claims their \
+configuration implies."""
+name = "atomos"
+priority = "optional"
+section = "admin"
+
+[[bin]]
+name = "atomos"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+# What `atomos brake` signs, and holds to the project (decision 0097).
+atomos-brake = { workspace = true }
+# How much a cache may keep where nothing says otherwise (Q-213).
+atomos-cache = { workspace = true }
+atomos-config = { workspace = true }
+# The cost a vault is made at, digests, randomness and base64: the policy's
+# (decision 0074).
+atomos-cryptography = { workspace = true }
+atomos-engine = { workspace = true }
+# `atomos dns why`: the feeds a machine fetches, fetched now as its fetcher
+# fetches them, read by its readers, and a name as they read one (decision
+# 0089).
+atomos-feeds = { workspace = true }
+# What an image needs of a machine's hardware and what this machine has:
+# the summary's profile, the installer's check before it writes, and
+# `atomos doctor` (Q-318).
+atomos-hardware = { workspace = true }
+# The proxy the build machine's environment names, read as the agents the
+# fetch scheduler makes take it (the owner's decision: atomos uses a proxy
+# it is given and hosts none); and the agent `atomos scan`'s tests fetch the
+# feeds with from the publisher they stand up, trusting that publisher alone.
+atomos-https = { workspace = true }
+# Where `atomos test` finds QEMU and its firmware, and what it does to a
+# machine's hypervisor to disturb it (Q-187): its cables, its reset button
+# and what a reboot does, over QMP.
+# The image `atomos test` is handed, read: what it is, and its UKI's
+# sections.
+atomos-image = { workspace = true }
+# Another system's ESP, written in place by `atomos install --beside`, and
+# the disk it goes through: atomos-init's, which PID 1 repairs the volume
+# with (§5).
+atomos-init = { workspace = true }
+# The top-level error, said with every cause under it as every program
+# says its last word (§5d rule 39).
+atomos-journal = { workspace = true }
+atomos-modulekit = { workspace = true }
+atomos-modules = { workspace = true }
+atomos-mounts = { workspace = true }
+# The days before a machine's certificate for the telemetry receiver ends
+# from which the build issues it anew, as the shipper warns of its end; and,
+# for the tests, what a machine that ships its journal sent the test's
+# receiver, read by the shipper's own reader of its requests (roadmap M7.5).
+atomos-node = { workspace = true }
+# The invocation's one fetch scheduler, shared by every build it runs
+# (PF-3).
+atomos-oci = { workspace = true }
+atomos-output = { workspace = true }
+# The machine's view of its disks (Q-370): what carries a disk `atomos
+# install` writes is read where the machine reads it again when it takes the
+# disk's member, through atomos-hardware -- one reading on both sides.
+atomos-pools = { workspace = true }
+# The provider `atomos test` stands in front of an image that dials one
+# (Q-157).
+atomos-pppoe = { workspace = true }
+atomos-qemu = { workspace = true }
+# A directory taken away whole -- a kept version, a test'srun -- as `cargo
+# xtask` takes the oracles' tree away (CONTRIBUTING.md §5d rule 41).
+atomos-removal = { workspace = true }
+# `atomos scan`: the feeds, the matching and the report (round 16, M4.3).
+atomos-scan = { workspace = true }
+atomos-settings = { workspace = true }
+# The kernel's calls the standard library does not make: a disk opened
+# past the page cache and alone, its data and holes, a named pipe, the
+# effective IDs (decision 0125).
+atomos-syscall = { workspace = true }
+atomos-tui = { workspace = true }
+# The manifest `atomos publish` signs, and the push and the report, as the
+# machine reads them (decisions 0067 and 0098).
+atomos-update = { workspace = true }
+atomos-vault = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
+# A field escaped as the line the prober reads it in: the public keys a
+# test hands it (§5d rule 28).
+atomos-world = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
+# Completion scripts for bash, zsh, fish, elvish and PowerShell, from the
+# parser itself: decision 0023.
+clap_complete = { workspace = true }
+# The manual pages, one a command, from the parser itself as the completion
+# scripts are, with `roff` for the sections it does not write: what
+# `atomos __manual` writes for the Debian package (decision 0071).
+clap_mangen = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
+# (decision 0053).
+hex = { workspace = true }
+roff = { workspace = true }
+secrecy = { workspace = true }
+# `atomos doctor --json`: the answer's envelope, the command's own, around
+# what atomos-hardware says of the machine (decision 0099).
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+# The client `atomos dns why` fetches the feeds with, as atomos-feeds makes
+# it and names it in what it takes: kept, not made, here.
+ureq = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+# Every choice a test leaves out written as recommended (decision 0100).
+atomos-config = { workspace = true, features = ["recommended"] }
+# The harness the acceptance test boots the example configurations with, and
+# their pairwise variants; and each command a page of the manual sh = { path = "crates/atomos-wayland", version = "0.1.0" }
+atomos-world = { path = "crates/atomos-world", version = "0.1.0" }
+
+# Lints live here so that a crate cannot quietly opt out of them. Each crate
+# carries the attributes in its root as well (§3), because an attribute in the
+# source is what a reader sees.
+[workspace.lints.rust]
+# `unsafe_code` is deliberately not here. A workspace lint cannot be softened
+# in one crate -- Cargo inherits the whole table or none of it -- and
+# atomos-init needs exactly that: `deny` at its root and one justified `allow`
+# on the syscall module (§15.1, Q-004). So the level is set at each crate root
+# instead, which the `unsafe` stage checks for by name, along with the number
+# of allows and a SAFETY comment above every use. The attribute and the stage
+# together say more than the workspace table could.
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+# `cargo llvm-cov` builds with `--cfg=coverage`: what only a build that
+# measures itself does, like the sandbox keeping its inner process's record.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
+
+[workspace.lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+# CONTRIBUTING §5d: the restriction lints that hold its rules. A module with
+# submodules is `foo/mod.rs` (9); a struct's fields are all public or all
+# private (12); a test is named without `test_` (21); a lint is suppressed
+# with `expect` and a reason (23).
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+partial_pub_fields = "deny"
+redundant_test_prefix = "deny"
+self_named_module_files = "deny"
+
+# A debug build keeps the lines and drops the rest of what a debugger reads:
+# a backtrace still names every file and line, and the workspace's tests come
+# to 6.3 GB built instead of 13.4, `atomos` 103 MB instead of 222, in 41
+# seconds instead of 45 ([measurement 0035](docs/measurements/0035-the-build-directory.md)).
+# Nothing here is read by a debugger; `split-dequginfo = "unpacked"` would
+# keep all of it at 6.7 GB, the day something is.
+[profile.dev]
+debug = "line-tables-only"
+
+# The bound on a template's work is fifty million of the engine's instructions,
+# and the tests that reach it are the bound's tests, not the engine's: with the
+# engine unoptimised, atomos-template's render and YAML tests took 4.6 and 3.3
+# seconds and the engine's own API tests 4.2; optimised, 1.8, 2.5 and 0.6. Its
+# overflow checks stay on, as a debug build has them.
+[profile.dev.package.atomos-jinja]
+opt-level = 3
+
+# The model check of the replication Lease explores 832,008 runs of three
+# agents under every fault schedule and every rule taken away: unoptimised it
+# took 35.9 seconds and 8 minutes 48 of the cores, optimised 8.7 and 2
+# minutes ([measurement 0113](docs/measurements/0113-the-replication-model-check.md)).
+# Its overflow checks stay on, as a debug build has them.
+[profile.dev.package.atomos-replication]
+opt-level = 3
+
+# What is compiled is what is optimised, not how long compiling takes. Fat LTO
+# rather than thin: no difference in speed measured, and `atomos` is seven per
+# cent smaller (docs/measurements/0012-what-is-compiled.md). The processor it
+# assumes is in .cargo/config.toml.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+# An overflow stops the build and says where, as it does in the tests and the
+# fuzz targets, rather than wrapping and carrying a wrong length into an image
+# (Q-107). Measured at no cost: a build is apt, dpkg, zstd and the cache.
+overflow-checks = true
+
+# atomos-init computes next to nothing -- it loads three modules, mounts and
+# hands over -- so what it costs at boot is what has to be loaded, and it is
+# optimised for size: the smallest of the three levels measured
+# (docs/measurements/0012-what-is-compiled.md).
+[profile.release.package.atomos-init]
+opt-level = "s"
+# Said again: cargo gives a package's own profile the default for `strip`,
+# which keeps the symbol table, rather than the release profile's. Without it
+# atom�-init carried its 828 symbols into every initramfs and the package
+# (lintian: unstripped-binary-or-object).
+strip = "symbols"

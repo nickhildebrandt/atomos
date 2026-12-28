@@ -1346,7 +1346,7 @@ fn unread_by_either(mut first: Vec<String>, again: Vec<String>) -> Vec<String> {
 fn ready(plan: &Plan, root: &Path, output: &Output) -> Result<bool, Error> {
     let listed = tools::read_file(&root.join(tools::LIST))?;
     let planned: Vec<Stage> = plan.jobs.iter().map(|job| job.stage).collect();
-    let missing = tools::missing(&listed, &planned);
+    let missing = tools::missing(root, &listed, &planned);
     if !missing.is_empty() {
         output.error(&tools::said_missing(&missing));
         return Ok(false);
@@ -2748,7 +2748,14 @@ fn setup(arguments: &[String]) -> ExitCode {
     let result = crate::repository::root(&here)
         .map_err(Error::from)
         .and_then(|root| {
-            let set_up = tools::setup(&root, check, &stages, &output, &tools::Host::this)?;
+            let installs = if check {
+                tools::Installs::Nothing
+            } else {
+                tools::Installs::Everything
+            };
+            let set_up = tools::setup(&root, installs, &stages, &output, &|| {
+                tools::Host::of(&root)
+            })?;
             // What the list fails to declare no setup can install: said, and
             // the setup fails, so that the list is mended.
             let listed = tools::read_file(&root.join(tools::LIST))?;

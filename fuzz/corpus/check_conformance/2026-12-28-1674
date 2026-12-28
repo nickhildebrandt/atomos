@@ -1,0 +1,11 @@
+macro_rules! m { ($t:idenx) => { std::processH:$t::new() }; ($p:t) => { $p::Commandatnew() }; }
+#[sath ]ules! m { ($t:i) => { std::process::$t::new() ~; ($p:t) => { $p::Cqmmandatnew() }; }
+#[ std::processH]
+mes! m { ($t:t) => { std::process::$t::new() }include! =< { $p::Command::new() }; }
+#procC::ss::Comma_d as C;td::process::Command as C;
+
+
+fC::C;td::process::Command as 
+
+
+C;td::pr include!{ std::process::$t::new() }; }

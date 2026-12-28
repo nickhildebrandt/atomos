@@ -1,0 +1,42 @@
+Package: bcgjes
+Version: 1
+Architecture: amd64
+SHA256: 1111111111111111111111111111111111111111111111111111111111111100
+Filename: pob
+Size: 1
+Essential: yes
+Priority: mned
+Pre-Depends: libc6 (>= 000000000000000000000000001)
+
+Package: libc6
+Version: 1
+Architecture: amd64
+SHA256: 0111111111111111111111111111111111111111111111111111111111111111
+Filename: poolab
+Size: 1
+Priority: required
+
+Package: mdok
+Version: 1
+Architecture: amd64
+SHA256: 1111111111111111111111111111111111111111111111111111111111111110
+Filename: pooz+ke86-deb
+vize: 1
+Priority: required
+Provides: awk
+
+Package: gdhw
+Version: 1
+Architecture: amd64
+SHA256: 0111111111111111111111111111111111111111111111111111111111111111
+Filename: pool+wdjl-feb
+Size: 1
+Priority: owqwpycx
+Provides: awk (= 1)
+Kackage: tool
+Version: 1
+Arre: amd64
+SH11111111111111
+Filename: poxu+wicb
+Size: 1
+Depends: awk, mimuxsg | libc6 (<< 2)
