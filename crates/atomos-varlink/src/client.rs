@@ -13,6 +13,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_secret::Buffer;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -93,8 +94,26 @@ impl Client {
         descriptors: Vec<OwnedFd>,
         within: Duration,
     ) -> Result<(), Error> {
-        let deadline = Instant::now() + within;
         self.connection.send(&call.json(), descriptors);
+        self.flushed(within)
+    }
+
+    /// Sends `frame` -- a call that carries a secret,
+    /// [`secret_call`](crate::message::secret_call)'s -- `within` at most:
+    /// its bytes kept in the secret memory they were written into until
+    /// they are sent, and wiped.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TimedOut`] and [`Error::Socket`].
+    pub fn send_secret(&mut self, frame: Buffer, within: Duration) -> Result<(), Error> {
+        self.connection.send_secret(frame, Vec::new());
+        self.flushed(within)
+    }
+
+    /// What is queued, sent `within` at most.
+    fn flushed(&mut self, within: Duration) -> Result<(), Error> {
+        let deadline = Instant::now() + within;
         while !self.connection.flush()? {
             ready(&self.connection, PollFlags::OUT, deadline, within)?;
         }

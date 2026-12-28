@@ -228,17 +228,33 @@ returns. At most eight run at once, and a Begin beyond them is answered
 `Unavailable`.
 
 The daemon's own copies of a password are
-wiped when they go: the bytes read from the connection, the frame, the
-answer handed to PAM, and the answer PAM holds. So are the copies made for
-PAM when a later one of the same round could not be made. Three copies
-it does not control are not wiped:
+wiped when they go: the bytes read from the connection, read straight
+into secret memory, the frame, the answer handed to PAM, and the answer
+PAM holds. So are the copies made for PAM when a later one of the same
+round could not be made; a call the daemon refuses -- no call, a method
+it does not have, a parameter it does not take, a password where the
+method takes none or in a form it does not take -- and every parameter
+it does not hand on; and a reply, written into secret memory, that says back what
+the caller sent, as Varlink's own interface does with the interface it
+was asked to describe. A test scans the daemon's memory for a password
+it was sent, case by case. Three kinds of copies it does not control are
+not wiped:
 
-- When the JSON string holds an escape sequence, atomos-json's reader
-  builds the decoded string in a scratch buffer of its own, which it does
-  not wipe.
-- A call the protocol refuses -- a method it does not have, a parameter
-  it does not take -- is dropped as atomos-json's reader parsed it. A password sent
-  under a wrong name stays in freed memory.
+- What atomos-json's reader makes and drops itself (roadmap M3.104 is
+  their carrier): a JSON string that holds an escape sequence is decoded
+  into a scratch buffer of its own; a member named twice in one object
+  has its first value replaced by the second; what was parsed of a frame
+  that is no JSON, where it breaks off; and, where a frame is no JSON or
+  has bytes after its call, the pieces of it the search for the error's
+  line leaves on the reading thread's stack. A password sent so stays in
+  freed memory or on that stack.
+- What the normaliser of the `unicode-normalization` crate holds itself,
+  while an answer is brought into its one form: where a character
+  decomposes into more than four, as U+FDFA does into eighteen, or more
+  than four combining marks stand in a row, it moves the characters it
+  holds to the heap, and every character after them passes through that
+  room, which it frees unwiped. The answer's normal form itself is
+  written into a string made at its size, never moved, and wiped.
 - Each PAM module keeps whatever copies it makes itself.
 
 PAM's helpers -- `unix_chkpwd`, a program `pam_exec` runs -- are started

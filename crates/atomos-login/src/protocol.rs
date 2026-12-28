@@ -14,7 +14,7 @@
 use std::sync::LazyLock;
 
 use atomos_json::{Map, Value};
-use atomos_secret::SecretString;
+use atomos_secret::{Buffer, SecretString};
 use atomos_varlink::message::{self, Message};
 use atomos_varlink::service::{Failure, Info, Interface};
 use serde::{Deserialize, Serialize};
@@ -104,7 +104,9 @@ pub enum Unreadable {
 }
 
 /// The parameters of one call, taken one by one: each read once, by its
-/// name, and any left over refused.
+/// name, and any left over refused -- and wiped as they go, taken or not,
+/// as is any that is refused: a client may send a password where the
+/// method takes none, or in a form it does not take.
 struct Parameters(Map<String, Value>);
 
 impl Parameters {
@@ -113,7 +115,12 @@ impl Parameters {
         match self.0.remove(name) {
             Some(Value::String(text)) => Ok(Some(text)),
             None | Some(Value::Null) if optional => Ok(None),
-            _ => Err(Failure::InvalidParameter(name.to_owned())),
+            refused => {
+                if let Some(value) = refused {
+                    message::wiped(value);
+                }
+                Err(Failure::InvalidParameter(name.to_owned()))
+            }
         }
     }
 
@@ -127,6 +134,12 @@ impl Parameters {
     }
 }
 
+impl Drop for Parameters {
+    fn drop(&mut self) {
+        message::wiped(Value::Object(std::mem::take(&mut self.0)));
+    }
+}
+
 /// The call a frame holds -- its bytes before the NUL.
 ///
 /// # Errors
@@ -136,32 +149,46 @@ impl Parameters {
 /// interface or a method it does not have, a parameter it does not take,
 /// `upgrade` or `more`, which none of its methods offers.
 pub fn read(frame: &[u8]) -> Result<Call, Unreadable> {
-    let Ok(Message::Call(call)) = message::read(frame) else {
-        return Err(Unreadable::Malformed);
+    let call = match message::read(frame) {
+        Ok(Message::Call(call)) => call,
+        Ok(Message::Reply(reply)) => {
+            message::wiped(Value::Object(reply.parameters));
+            return Err(Unreadable::Malformed);
+        }
+        Err(_) => return Err(Unreadable::Malformed),
     };
+    let answered = INFO.answer(&call);
+    // Taken apart, not copied: an answer's text is held once, and wiped;
+    // every parameter is wiped as it goes, whatever the call is answered
+    // with.
+    let message::Call {
+        method: name,
+        parameters,
+        oneway,
+        more,
+        upgrade,
+    } = call;
+    let mut parameters = Parameters(parameters);
     let refused = Unreadable::Refused;
-    for (flag, set) in [("upgrade", call.upgrade), ("more", call.more)] {
+    for (flag, set) in [("upgrade", upgrade), ("more", more)] {
         if set {
+            // Varlink's own answer, which may say back what was sent,
+            // goes unsent: wiped.
+            if let Some(reply) = answered {
+                message::wiped(Value::Object(reply.parameters));
+            }
             return Err(refused(Failure::InvalidParameter(flag.to_owned())));
         }
     }
-    let oneway = call.oneway;
-    if let Some(reply) = INFO.answer(&call) {
+    if let Some(reply) = answered {
         return Ok(Call {
             method: Method::Service(reply),
             oneway,
         });
     }
-    // Taken apart, not copied: an answer's text is held once, and wiped.
-    let message::Call {
-        method: name,
-        parameters,
-        ..
-    } = call;
     // `message::read` takes no method that is not an interface's name and
     // a member's.
     let (interface, member) = message::split(&name).unwrap_or_default();
-    let mut parameters = Parameters(parameters);
     let method = match (interface, member) {
         (INTERFACE, "ListPeople") => Method::ListPeople,
         (INTERFACE, "Begin") => Method::Begin {
@@ -327,9 +354,13 @@ pub enum Reply {
     Varlink(message::Reply),
 }
 
-/// The reply's frame: its JSON object and the NUL after it.
+/// The reply's frame: its JSON object and the NUL after it, written into
+/// secret memory, and every text the reply held wiped. A reply may say
+/// back what the caller sent -- Varlink's own, the interface asked for,
+/// which may be a password sent in its place --, so it is written where
+/// it is wiped when it goes, from the reply moved, never copied.
 #[must_use]
-pub fn write(reply: &Reply) -> Vec<u8> {
+pub fn write(reply: Reply) -> Buffer {
     let message = match reply {
         Reply::People(people) => message::Reply::new(one("people", atomos_json::json!(people))),
         Reply::Step(step) => message::Reply::new(one("step", atomos_json::json!(step))),
@@ -338,10 +369,10 @@ pub fn write(reply: &Reply) -> Vec<u8> {
             let (name, parameters) = error.wire();
             message::Reply::failed(&format!("{INTERFACE}.{name}"), parameters)
         }
-        Reply::Varlink(reply) => reply.clone(),
+        Reply::Varlink(reply) => reply,
     };
-    let mut frame = message.json();
-    frame.push(0);
+    let frame = message.secret_frame();
+    message::wiped(Value::Object(message.parameters));
     frame
 }
 
@@ -373,8 +404,9 @@ mod tests {
         }
     }
 
-    fn written(reply: &Reply) -> Value {
-        let frame = write(reply);
+    fn written(reply: Reply) -> Value {
+        let written = write(reply);
+        let frame = written.expose_secret();
         assert_eq!(frame.last(), Some(&0), "ended by a NUL");
         atomos_json::from_slice(&frame[..frame.len() - 1]).expect("JSON")
     }
@@ -538,6 +570,11 @@ mod tests {
             r#"{"method":"de.ts13.atomos.Login.Cancel","more":true}"#,
             invalid("more"),
         );
+        // Varlink's own interface, asked for more: its answer goes unsent.
+        refused(
+            r#"{"method":"org.varlink.service.GetInterfaceDescription","parameters":{"interface":"x"},"more":true}"#,
+            invalid("more"),
+        );
         refused(
             r#"{"method":"org.example.Cancel"}"#,
             Failure::InterfaceNotFound("org.example".to_owned()),
@@ -571,7 +608,7 @@ mod tests {
             name: "Alice".to_owned(),
         };
         assert_eq!(
-            written(&Reply::People(vec![person])),
+            written(Reply::People(vec![person])),
             json!({"parameters": {"people": [{"account": "alice", "name": "Alice"}]}})
         );
         let note = Note {
@@ -586,22 +623,22 @@ mod tests {
             }),
         };
         assert_eq!(
-            written(&Reply::Step(step)),
+            written(Reply::Step(step)),
             json!({"parameters": {"step": {
                 "notes": [{"kind": "information", "text": "Welcome"}],
                 "prompt": {"style": "secret", "text": "Password: "},
             }}})
         );
         assert_eq!(
-            written(&Reply::Step(Step {
+            written(Reply::Step(Step {
                 notes: Vec::new(),
                 prompt: None
             })),
             json!({"parameters": {"step": {"notes": []}}})
         );
-        assert_eq!(written(&Reply::Done), json!({"parameters": {}}));
+        assert_eq!(written(Reply::Done), json!({"parameters": {}}));
         assert_eq!(
-            written(&Reply::Varlink(Failure::PermissionDenied.reply())),
+            written(Reply::Varlink(Failure::PermissionDenied.reply())),
             json!({"parameters": {}, "error": "org.varlink.service.PermissionDenied"})
         );
     }
@@ -650,7 +687,7 @@ mod tests {
         for ((error, name, parameters), said) in cases.into_iter().zip(said) {
             assert_eq!(error.to_string(), said);
             assert_eq!(
-                written(&Reply::Error(error)),
+                written(Reply::Error(error)),
                 json!({"error": format!("de.ts13.atomos.Login.{name}"), "parameters": parameters})
             );
         }
@@ -658,7 +695,8 @@ mod tests {
 
     #[test]
     fn a_reply_written_is_one_varlink_reads() {
-        let frame = write(&Reply::Error(Error::LockedOut { seconds: 3 }));
+        let written = write(Reply::Error(Error::LockedOut { seconds: 3 }));
+        let frame = written.expose_secret();
         let mut parameters = Map::new();
         parameters.insert("seconds".to_owned(), Value::from(3));
         assert_eq!(
