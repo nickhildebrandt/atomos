@@ -6,11 +6,13 @@
 //! by the one rule of `atomos_testkit::transcript` (CONTRIBUTING.md §8,
 //! §8a).
 //!
-//! A transcript is written as trycmd writes one: `$ ` before each command,
-//! `? failed` or `? <status>` after it where it does not succeed, then what
-//! it prints -- standard output and standard error together, as a terminal
-//! shows them.
+//! A transcript is written as trycmd writes one and read into its commands
+//! by `atomos_terminal_text::transcript`, where the notation is read and
+//! rendered for readers too: `$ ` before each command, `? failed` or
+//! `? <status>` after it where it does not succeed, then what it prints --
+//! standard output and standard error together, as a terminal shows them.
 
+use atomos_terminal_text::transcript::{Status, Transcript};
 use atomos_testkit::transcript::holds;
 
 use super::command_lines::commands_of;
@@ -27,43 +29,22 @@ pub(crate) struct Shown {
     pub(crate) output: String,
 }
 
-/// The status a page says a command exits with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Status {
-    /// No `? ` line: it succeeds.
-    Succeeds,
-    /// `? failed`: any status but success.
-    Fails,
-    /// `? <n>`: that status.
-    Exits(i32),
-}
-
 /// The commands of a block, each with its status and output.
 #[must_use]
 pub(crate) fn shown(block: &str) -> Vec<Shown> {
-    let mut found: Vec<Shown> = Vec::new();
-    for line in block.lines() {
-        if let Some(command) = line.strip_prefix("$ ") {
-            found.push(Shown {
-                command: words_of(command),
-                status: Status::Succeeds,
-                output: String::new(),
-            });
-            continue;
-        }
-        let Some(last) = found.last_mut() else {
-            continue;
-        };
-        if last.output.is_empty()
-            && let Some(status) = line.strip_prefix("? ")
-        {
-            last.status = status.trim().parse().map_or(Status::Fails, Status::Exits);
-            continue;
-        }
-        last.output.push_str(line);
-        last.output.push('\n');
-    }
-    found
+    Transcript::read(block)
+        .commands
+        .into_iter()
+        .map(|command| Shown {
+            command: words_of(command.typed),
+            status: command.status,
+            output: command
+                .output
+                .iter()
+                .flat_map(|line| [*line, "\n"])
+                .collect(),
+        })
+        .collect()
 }
 
 /// The words of the one command typed after a `$ `, as
