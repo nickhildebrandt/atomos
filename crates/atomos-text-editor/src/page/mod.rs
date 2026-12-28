@@ -21,6 +21,7 @@ use atomos_text_editor_model::{path, position};
 use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 
+use crate::consent::{self, Consent};
 use crate::document::{Document, LargeFileMode};
 use crate::messages::{self, filled, translated};
 use crate::page_settings::PageSettings;
@@ -156,6 +157,7 @@ impl Page {
         self.update_info_bar();
         self.update_large_file_mode();
         self.update_remnant_banner();
+        self.update_read_only_banner();
     }
 
     /// Binds the page's settings onto the view, `map` and the document.
@@ -313,18 +315,20 @@ impl Page {
                 self.update_info_bar();
                 self.update_actions();
             }
-            "externally-modified" => {
+            "externally-modified" | "had-error" => {
                 self.update_info_bar();
                 self.update_actions();
             }
-            "had-error" | "was-restored" | "suggest-admin" => {
+            "was-restored" | "last-resort" => {
                 self.update_info_bar();
             }
+            "read-only" => self.update_read_only_banner(),
             "draft-failed" => self.update_draft_banner(),
             "remnant" => self.update_remnant_banner(),
             "file" => {
                 self.update_title();
                 self.update_info_bar();
+                self.update_actions();
             }
             "language" => self.notify("language-name"),
             "large-file" => self.update_large_file_mode(),
@@ -377,6 +381,29 @@ impl Page {
             banner.set_title(&filled(messages::REMNANT, &[&document.title()]));
         }
         banner.set_revealed(document.remnant());
+    }
+
+    /// Says, in a banner over the text, that the person may not change the
+    /// document's file, as long as they may not (R13.2: a banner for a state
+    /// that lasts): from its read on, before a key is typed -- the document
+    /// takes no edit of theirs meanwhile (`Document::read_only`) -- with
+    /// "Save a Copy", which saves the text as another file, theirs to
+    /// change. The banner is made the first time it is needed.
+    fn update_read_only_banner(&self) {
+        let imp = self.imp();
+        let read_only = self.document().read_only();
+        if !read_only && imp.read_only_banner.get().is_none() {
+            return;
+        }
+        let banner = imp.read_only_banner.get_or_init(|| {
+            let banner = adw::Banner::new(&translated(messages::READ_ONLY));
+            label::set_banner_button(&banner, messages::SAVE_A_COPY, translated);
+            banner.set_action_name(Some("page.save-as"));
+            imp.column
+                .insert_child_after(&banner, Some(&*imp.info_revealer));
+            banner
+        });
+        banner.set_revealed(read_only);
     }
 
     /// Shows the document's large-file mode as it changes: in
@@ -489,6 +516,9 @@ impl Page {
             discardable: document.externally_modified()
                 || (document.is_modified() && !document.is_draft()),
             zoomed: self.view().font_scale() != 0,
+            has_file: !document.is_draft(),
+            failed: document.read_failed(),
+            changed: document.externally_modified(),
         };
         for (name, action) in &self.actions().named {
             action.set_enabled(actions::enabled(name, conditions));
@@ -504,8 +534,10 @@ impl Page {
     }
 
     /// Shows the info bar's state for the document, none while it is busy
-    /// (upstream's flapping guard): a failed load, characters the encoding
-    /// could not read, a file changed elsewhere, a restored draft.
+    /// (upstream's flapping guard): a failed load, with Retry only where a
+    /// read again may succeed (`document::retriable`); bytes read as their
+    /// codes, naming the encoding read and what saving writes, with Reopen
+    /// With Encoding; a file changed elsewhere; a restored draft.
     fn update_info_bar(&self) {
         let imp = self.imp();
         let document = self.document();
@@ -513,11 +545,15 @@ impl Page {
             None
         } else if let Some(failure) = document.failure() {
             if failure.matches(sourceview5::FileLoaderError::ConversionFallback) {
+                imp.shown_label.set_label(&filled(
+                    messages::BYTES_SHOWN,
+                    &[&crate::encoding_dialog::name_of(&document.charset())],
+                ));
                 Some("encoding")
             } else {
                 imp.failure_label.set_label(failure.message());
-                imp.administrator_button
-                    .set_visible(document.suggest_admin());
+                imp.retry_button
+                    .set_visible(crate::document::retriable(&failure));
                 Some("failed")
             }
         } else if document.externally_modified() {
@@ -528,6 +564,12 @@ impl Page {
             } else {
                 "restored-file"
             })
+        } else if document.last_resort() {
+            imp.shown_label.set_label(&filled(
+                messages::LAST_RESORT,
+                &[&crate::encoding_dialog::name_of(&document.charset())],
+            ));
+            Some("encoding")
         } else {
             None
         };
@@ -659,7 +701,80 @@ impl Page {
         if document.is_draft() {
             return self.save_as().await;
         }
-        self.saved(document.save(None).await)
+        let kept = document.charset();
+        if !self.encodable().await {
+            return false;
+        }
+        self.saved_or_kept(&kept, document.save(None).await)
+    }
+
+    /// Whether the document's encoding holds every character of its text,
+    /// or the person had it saved as UTF-8 instead, once asked: a save in
+    /// an encoding that cannot hold a character asks first, naming how
+    /// many, with "Save as UTF-8", the default, and Cancel (Kate's "Possible
+    /// Data Loss" before such a save, with the way out it lacks); the
+    /// document itself refuses the save it would not hold
+    /// (`Document::save`). A text showing bytes as their codes is asked
+    /// about first ([`Self::codes_saved_as_asked`]).
+    async fn encodable(&self) -> bool {
+        let document = self.document();
+        if document.shows_codes() && !self.codes_saved_as_asked().await {
+            return false;
+        }
+        let count = document.unencodable();
+        if count == 0 {
+            return true;
+        }
+        let charset = document.encoding().charset();
+        let name = atomos_text_editor_model::encoding::find(&charset)
+            .map_or_else(|| charset.to_string(), |found| found.registered.to_owned());
+        let dialog = adw::AlertDialog::new(
+            Some(&translated(messages::SAVE_AS_UTF8_HEADING)),
+            Some(&messages::counted(
+                messages::UNENCODABLE_ASKED,
+                u64::try_from(count).unwrap_or(u64::MAX),
+                &[&count.to_string(), &name],
+            )),
+        );
+        label::add_responses(
+            &dialog,
+            &[
+                ("cancel", messages::CANCEL),
+                ("utf-8", messages::SAVE_AS_UTF8),
+            ],
+            translated,
+        );
+        dialog.set_response_appearance("utf-8", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("utf-8"));
+        dialog.set_close_response("cancel");
+        if dialog.choose_future(Some(self)).await != "utf-8" {
+            return false;
+        }
+        document.set_charset(atomos_text_editor_model::encoding::UTF_8.charset.to_owned());
+        true
+    }
+
+    /// Whether the person has the codes shown in the place of bytes no
+    /// encoding read saved as text, once asked: the save writes the codes,
+    /// and those bytes are lost (the coordinator's ruling of 2026-12-28 on
+    /// the review's finding 1). Cancel, the default, saves nothing.
+    async fn codes_saved_as_asked(&self) -> bool {
+        let dialog = adw::AlertDialog::new(
+            Some(&translated(messages::SAVE_CODES_HEADING)),
+            Some(&translated(messages::SAVE_CODES_ASKED)),
+        );
+        label::add_responses(
+            &dialog,
+            &[
+                ("cancel", messages::CANCEL),
+                ("codes", messages::SAVE_CODES),
+            ],
+            translated,
+        );
+        dialog.set_response_appearance("codes", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        dialog.choose_future(Some(self)).await == "codes"
     }
 
     /// Saves the document as the question before closing does: to its file,
@@ -670,16 +785,21 @@ impl Page {
     /// it was saved; a failure is said, and the closing stops.
     pub async fn save_on_closing(&self) -> bool {
         let document = self.document();
+        document.until_idle().await;
+        let kept = document.charset();
+        if !self.encodable().await {
+            return false;
+        }
         if !document.is_draft() {
-            return self.saved(idle_save(&document, None).await);
+            return self.saved_or_kept(&kept, idle_save(&document, None).await);
         }
         match crate::save_changes::target(&document).await {
             Ok(target) => {
                 let saved = idle_save(&document, Some(&target)).await;
                 target.release().await;
-                self.saved(saved)
+                self.saved_or_kept(&kept, saved)
             }
-            Err(error) => self.saved(Err(error)),
+            Err(error) => self.saved_or_kept(&kept, Err(error)),
         }
     }
 
@@ -713,11 +833,17 @@ impl Page {
         // encoding and line ends chosen are set only for the save that
         // follows it at once, which is not refused then.
         document.until_idle().await;
+        let kept = document.charset();
         if !encoding.is_empty()
             && encoding != "automatic"
             && sourceview5::Encoding::from_charset(&encoding).is_some()
         {
             document.set_charset(encoding.to_string());
+        }
+        if !self.encodable().await {
+            // Not saved: the encoding it is saved in stays the one it was.
+            document.set_charset(kept);
+            return false;
         }
         match line_ends.as_str() {
             "\n" => document.set_newline_type(sourceview5::NewlineType::Lf),
@@ -725,7 +851,19 @@ impl Page {
             "\r" => document.set_newline_type(sourceview5::NewlineType::Cr),
             _ => {}
         }
-        self.saved(document.save(Some(&file)).await)
+        self.saved_or_kept(&kept, document.save(Some(&file)).await)
+    }
+
+    /// After a save asked for in the encoding the document had, `kept`, or
+    /// another -- chosen in Save As, or UTF-8 for one that could not hold
+    /// the text -- as [`Self::saved`], the encoding `kept` the document's
+    /// again where nothing was written: the properties go on saying the
+    /// encoding the file is in. Whether it was saved.
+    fn saved_or_kept(&self, kept: &str, result: Result<(), glib::Error>) -> bool {
+        if result.is_err() {
+            self.document().set_charset(kept.to_owned());
+        }
+        self.saved(result)
     }
 
     /// After a save: the language guessed where none was, or a failure
@@ -765,43 +903,23 @@ impl Page {
         // The document saves itself not while the person is asked, nor
         // before the text is read again.
         self.hold_autosave();
-        if !document.is_modified() || self.confirm_discard().await {
+        if let Some(consent) = consent::ask(self, &document, consent::DISCARD).await {
             // A read or save begun while the person was asked ends first,
             // and the reading again follows it at once, unrefused.
             document.until_idle().await;
-            self.reload().await;
+            let _ = document.reload(consent, None).await;
         }
         self.release_autosave();
     }
 
-    /// Asks whether the changes are to be discarded.
-    async fn confirm_discard(&self) -> bool {
-        let title = self.document().title();
-        let dialog = adw::AlertDialog::new(
-            Some(&filled(messages::DISCARD_CHANGES_TO, &[&title])),
-            Some(&translated(messages::CANNOT_BE_UNDONE)),
-        );
-        label::add_responses(
-            &dialog,
-            &[("cancel", messages::CANCEL), ("discard", messages::DISCARD)],
-            translated,
-        );
-        dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
-        dialog.set_default_response(Some("cancel"));
-        dialog.set_close_response("cancel");
-        dialog.choose_future(Some(self)).await == "discard"
-    }
-
-    /// Reads the document again from its file without asking; the document
-    /// refuses it while another read or save runs, and a draft has no file
-    /// to read (`Document::reload`). A failure is the document's to show.
-    pub async fn reload(&self) {
-        let _ = self.document().reload(None).await;
-    }
-
-    /// Reads the document again as the administrator.
-    pub async fn open_as_administrator(&self) {
-        let _ = self.document().load_as_administrator().await;
+    /// Reads the document again from its file without a further question,
+    /// as the button that says it discards the changes and reloads asks;
+    /// the document refuses it while another read or save runs, and a
+    /// draft has no file to read (`Document::reload`). A failure is the
+    /// document's to show.
+    pub(crate) async fn reload(&self) {
+        let document = self.document();
+        let _ = document.reload(Consent::pressed(&document), None).await;
     }
 
     /// Prints the document; a failure is said in an alert, headed by what
@@ -843,20 +961,12 @@ pub fn language_name(document: &Document) -> String {
 }
 
 /// Where `document`'s file lies, as the header bar shows it: its directory,
-/// home-relative; marked where reached as the administrator; "Draft" where
-/// it has none.
+/// home-relative; "Draft" where it has none.
 #[must_use]
 pub fn subtitle(document: &Document) -> String {
     let Some(directory) = document.file().and_then(|file| file.parent()) else {
         return translated(messages::DRAFT);
     };
-    if directory.has_uri_scheme("admin") {
-        let uri = directory.uri();
-        let local = uri.trim_start_matches("admin://");
-        let unescaped = glib::Uri::unescape_string(local, None::<&str>)
-            .map_or_else(|| local.to_owned(), |text| text.to_string());
-        return filled(messages::ADMINISTRATOR, &[&collapse(&unescaped)]);
-    }
     match directory.path() {
         Some(path) if directory.is_native() => collapse(&path.to_string_lossy()),
         _ => glib::Uri::unescape_string(&directory.uri(), None::<&str>)
