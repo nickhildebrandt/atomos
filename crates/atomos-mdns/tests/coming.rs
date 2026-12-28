@@ -19,7 +19,7 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketAddrLink, SocketType, eth};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::card;
-use atomos_testkit::network_namespace::Test;
+use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
 
 use common::{Card, Responder, complete, reply, sent, uscan};

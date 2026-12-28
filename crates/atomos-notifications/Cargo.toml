@@ -27,6 +27,14 @@ name = "gnome-shell"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
 version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
 
+# The target `program`'s test process runs in a control group namespace of
+# its own, so that the daemon it starts tells it as the host wherever the
+# runner placed it: its `main` enters it before any thread is made
+# (atomos_testkit::peers::run_rooted).
+[[test]]
+harness = false
+name = "program"
+
 [dependencies]
 # The session bus, through atomos's own client: the daemon links no GLib
 # (decision 0150).

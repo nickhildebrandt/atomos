@@ -12,7 +12,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::process::ExitCode;
 
 use atomos_mdns::admission::{admits, is_local, is_own};
-use atomos_testkit::network_namespace::Test;
+use atomos_testkit::namespaces::Test;
 
 /// The machine's own addresses in the test's network: a private IPv4
 /// address (RFC 1918) and a unique local IPv6 one (RFC 4193), both of the

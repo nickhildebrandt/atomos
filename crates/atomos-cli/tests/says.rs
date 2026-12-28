@@ -20,7 +20,7 @@ mod common;
 use std::process::ExitCode;
 use std::process::Output;
 
-use atomos_testkit::network_namespace::Test;
+use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
 
 use common::Workspace;
