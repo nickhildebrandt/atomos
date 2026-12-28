@@ -138,11 +138,7 @@ fn machines(changed: &dyn Fn(&str, &mut Seen)) -> Vec<Taken> {
         one("router", &[Place::RouterVm], true),
         one(
             "atomos-build4",
-            &[
-                Place::ReleaseVm,
-                Place::GateMachines,
-                Place::IdleBuildMachines,
-            ],
+            &[Place::ReleaseVm, Place::GateMachines, Place::IdleBuildHosts],
             false,
         ),
         one(
@@ -236,7 +232,7 @@ fn each_way_a_job_is_not_where_it_should_run_is_an_item() {
     // of its own, and neither is owed there.
     for (job, place) in [
         ("advisory-snapshot", Place::GateMachines),
-        ("mutation", Place::IdleBuildMachines),
+        ("mutation", Place::IdleBuildHosts),
     ] {
         let there = judged_of(&machines(&move |at, seen| {
             if at == "router" && seen.job == job {
@@ -298,7 +294,7 @@ fn a_gate_machine_s_job_with_no_gate_machine_read_is_an_item() {
     let unread = judged_of(&machines(&|_, _| {})[..1]);
     for job in JOBS.iter().filter(|job| {
         job.schedule.period().is_some()
-            && matches!(job.place, Place::GateMachines | Place::IdleBuildMachines)
+            && matches!(job.place, Place::GateMachines | Place::IdleBuildHosts)
     }) {
         assert!(
             unread.contains(&format!(

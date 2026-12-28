@@ -44,7 +44,7 @@ entries! {
                   running version already proves the machine carries, so that a reader that \
                   misreads can never hold a machine back from the update that fixes the reader.",
         remedy: "Give the machine what the image needs -- more memory, a processor of the level \
-                 named, the capability switched on in the firmware's setup where it is there and \
+                 named, the capability switched on in the firmware settings where it is there and \
                  off -- or build the image for hardware the machine is, with a smaller minimum. \
                  What falls short of the *recommended* level alone is no error: it is a held \
                  finding of its own, `below-recommended-memory` and its siblings, acknowledged \
@@ -59,7 +59,7 @@ entries! {
                given or none, and exits with 4:\n\n```text\nerror[secure-boot-not-enforced]: \
                Secure Boot is off: the firmware starts whatever it is given, with whatever command \
                line a boot entry hands it, and nothing holds the machine to atomos's signed images \
-               -- turn it on in the firmware's setup\n```\n\nOn an installed machine the unit that \
+               -- turn it on in the firmware settings\n```\n\nOn an installed machine the unit that \
                reads its hardware at every start says it at the highest priority too, and fails, \
                an alarm ([decision 0099](../decisions/0099-hardware-requirements-per-image.md)). A \
                firmware without Secure Boot at all is not this error: the image's minimum, which \
@@ -72,8 +72,8 @@ entries! {
                   enrol their own keys. Updates are not refused for it -- that would leave an \
                   exposed machine on an old version as well (the owner, 2026-12-17) -- so it is \
                   said as an error and an alarm instead, never silently.",
-        remedy: "Turn Secure Boot on in the firmware's setup. In setup mode, enrol the project's \
-                 keys -- `atomos install` says how -- or leave setup mode in the firmware's setup.";
+        remedy: "Turn Secure Boot on in the firmware settings. In setup mode, enrol the project's \
+                 keys -- `atomos install` says how -- or leave setup mode in the firmware settings.";
 
     /// A disk the settings name that holds anything -- an atomos
     /// installation or anything else atomos recognises -- whose erasure was

@@ -1400,7 +1400,7 @@ fn way_out(config: &Config, network: &Network, subsystem: Subsystem) -> Vec<Expe
         breaker: unreachable(&away.to_string()),
         id: format!("networks:way_out/{}", network.name.value),
         level: Level::Three,
-        // Of the router's line, where a fixed address names it (Q-275); of
+        // Of the router's line, where a static address names it (Q-275); of
         // the machine's `way_out`, where a machine of a project says which of
         // its networks it is (Q-272).
         // Of its `priority`, where it is the first of several (Q-272).
@@ -1414,7 +1414,7 @@ fn way_out(config: &Config, network: &Network, subsystem: Subsystem) -> Vec<Expe
         // of a worse metric is not the way out. To an address that is nobody's,
         // so that asking sends nothing -- and the device whole, so that `wan`
         // cannot pass on `wan_lte`.
-        // Through the provider's router, where a fixed address names it
+        // Through the provider's router, where a static address names it
         // (Q-275).
         // Asked of the kernel's rules and tables, as a packet would be.
         check: Check::Routed {
@@ -1651,7 +1651,7 @@ fn ordered(config: &Config, network: &Network) -> Vec<Expectation> {
 
 /// An address only the default route leads to: the first of the three the
 /// documentation ranges keep for nobody (RFC 5737) that no declared network
-/// holds -- by its fixed address or its written range -- as one that does
+/// holds -- by its static address or its written range -- as one that does
 /// is answered on that network, or by the machine itself.
 fn nobodys(config: &Config) -> std::net::IpAddr {
     const NOBODYS: [[u8; 4]; 3] = [[192, 0, 2, 1], [198, 51, 100, 1], [203, 0, 113, 1]];

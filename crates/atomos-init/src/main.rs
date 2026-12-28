@@ -858,7 +858,7 @@ fn run(seen: &mut atomos_init::esp::Seen<PathBuf>) -> Result<(), Failure> {
     if run.is_ok() {
         machine_id::record(Path::new(MERGED), &slot.carried);
     }
-    // A class's device named of it, before systemd reads its name.
+    // A class's machine named of it, before systemd reads its name.
     machine_id::name(Path::new(MERGED));
     // And the firmware asked to overwrite memory after every reset, an
     // orderly stop's included, before systemd starts anything that holds a

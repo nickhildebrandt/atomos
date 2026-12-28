@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-26
 **Question:** How far apart are two runs of the same version in wall time
-on a shared build machine, and what does that make of the owner's 2 %
+on a shared build host, and what does that make of the owner's 2 %
 ([decision
 0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md),
 question 12.1: a wall-clock slowdown above 2 % whose 95 % interval excludes

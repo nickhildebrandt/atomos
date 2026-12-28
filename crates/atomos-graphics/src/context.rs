@@ -967,7 +967,7 @@ mod tests {
         // A context that is asked whether it was reset loses itself on one,
         // as GL says (`GL_RESET_NOTIFICATION_STRATEGY`): llvmpipe's display
         // offers robustness, and its context is of 3.2 (measured on the
-        // build machines, strategy 0x8252).
+        // build hosts, strategy 0x8252).
         let display = Display::surfaceless().expect("the surfaceless display");
         let context = Context::new(&display).expect("a context");
         context.egl.current(None).expect("current");

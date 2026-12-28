@@ -339,7 +339,7 @@ fn a_link_s_other_end_at_a_fixed_address_is_answered_from_the_start() {
     // where it is fixed, is counted on what WireGuard answers it from the
     // ruleset's load -- a constant set, which no program changes -- and
     // an end reached by its domain alone is answered once WireGuard has.
-    // Technique: equivalence classes, an end at a fixed address and one at
+    // Technique: equivalence classes, an end at a static address and one at
     // a name. Oracle: the project, Hamburg's uplink at 198.51.100.20.
     let berlin = common::files::rules(&common::built_assembled(common::linked_router()).image);
     for rule in [

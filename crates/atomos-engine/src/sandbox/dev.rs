@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A `/dev` of the sandbox's own, for every shape of the sandbox: the
-//! build machine's harmless devices bound one by one, and nothing that
+//! build host's harmless devices bound one by one, and nothing that
 //! reaches its disks, its terminals or its shared memory.
 
 use std::path::Path;
@@ -10,14 +10,14 @@ use atomos_error::said;
 
 use super::{Error, Step};
 
-/// The devices a `/dev` of the sandbox's own carries: the build machine's,
+/// The devices a `/dev` of the sandbox's own carries: the build host's,
 /// one by one, and nothing that reaches its disks, its terminals or its
 /// shared memory.
 const DEVICES: &[&str] = &["null", "zero", "full", "random", "urandom", "tty"];
 
 /// A `/dev` of the sandbox's own: an empty filesystem with [`DEVICES`] bound
 /// onto it one by one, the links every program expects, and shared memory
-/// that is not the build machine's.
+/// that is not the build host's.
 pub(super) fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
     atomos_syscall::mount::mount(
         "tmpfs",
