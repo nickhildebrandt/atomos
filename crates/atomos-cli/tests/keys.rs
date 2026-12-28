@@ -172,19 +172,24 @@ fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key(
         .expect("a machine");
     }
     atomos_config::recommended::write(&office).expect("its choices written");
-    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
+    let programs = common::stand_ins(
+        &at,
+        &[
+            "atomos-init",
+            "atomos-time",
+            "atomos-setup",
+            "atomos-power",
+            "atomos-node-health",
+        ],
+    );
     let build = |machine: &str| {
         run(
             &at,
             &[
                 "build",
                 &format!("office/{machine}.atomos.yaml"),
-                "--program",
-                "atomos-init=program",
-                "--program",
-                "atomos-time=program",
-                "--program",
-                "atomos-setup=program",
+                "--programs",
+                programs.as_str(),
                 "--cache",
                 "cache",
             ],
