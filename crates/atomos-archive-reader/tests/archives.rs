@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_archive::name::Name;
 use atomos_archive::{tar, zip};
+use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
 use atomos_archive_manager_model::codec::Level;
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::destination::Destination;
@@ -446,7 +447,11 @@ fn an_archive_written_names_no_owner_whoever_writes_it() {
     let root = scratch();
     let path = project_archive(root.path(), ".tar.gz");
     let file = fs::File::open(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut archive = atomos_archive_read::tar::Reader::new(flate2::read::GzDecoder::new(file));
+    let bounds = Bounds {
+        expanded_bytes: u64::MAX,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let mut archive = atomos_archive_read::tar::Reader::new(Decoder::new(Gzip, file, bounds));
     let mut seen = 0;
     while let Some(member) = archive
         .next_member()

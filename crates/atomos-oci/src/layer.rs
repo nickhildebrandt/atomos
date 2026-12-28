@@ -30,7 +30,7 @@ use std::io::Read;
 
 use atomos_archive::name::{Bounds, Form, Name, Refusal};
 use atomos_archive::tar::Kind as TarKind;
-use atomos_archive_decoder::{Decoder, Gzip, PRESET_MEMORY};
+use atomos_archive_decoder::{Decoder, Encoding, Gzip, PRESET_MEMORY};
 use atomos_archive_read::limits::Limits;
 use atomos_archive_read::tar;
 
@@ -257,7 +257,7 @@ const DECODED_AT_ONCE: usize = 256 * 1024;
 /// be carried; [`Error::TooLarge`] when it takes the image past its
 /// allowance.
 pub fn read(compressed: &[u8], allowance: &mut Allowance) -> Result<Vec<Entry>, Error> {
-    if !compressed.starts_with(&[0x1f, 0x8b]) {
+    if Encoding::of(compressed) != Some(Encoding::Gzip) {
         return Err(Error::NotGzip {
             start: compressed.iter().take(4).copied().collect(),
         });
@@ -606,12 +606,14 @@ fn remove_below(tree: &mut BTreeMap<String, Present>, path: &str) {
 
 #[cfg(test)]
 mod tests {
+    use atomos_archive_encoder::{Encoder, Encoding};
+
     use super::{Allowance, Error, read, within_ceiling};
 
     /// What a few kilobytes of gzip can say: two thousand zeros.
     fn zeros() -> Vec<u8> {
         use std::io::Write as _;
-        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut encoder = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
         encoder.write_all(&[0u8; 2000]).expect("in memory");
         encoder.finish().expect("in memory")
     }

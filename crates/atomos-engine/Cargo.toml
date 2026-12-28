@@ -53,7 +53,7 @@ atomos-archive = { workspace = true }
 # xz or gzip, a crate's gzip and a toolchain's xz tarball -- decoded by the
 # one bounded decoder (roadmap M4.80), Debian's liblzma and zlib, linked
 # dynamically (decision 0039).
-atomos-archive-decoder = { workspace = true }
+atomos-archive-decoder = { features = ["deflate", "xz"], workspace = true }
 # A package's data.tar, read one member at a time: atomos's own reader of
 # ustar, pax and GNU's tar (decision 0135).
 atomos-archive-read = { workspace = true }
@@ -226,6 +226,9 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Indexes, packages and tarballs compressed as Debian and the upstreams
+# compress them, by the one encoder (C-FORMATS-1).
+atomos-archive-encoder = { features = ["deflate", "xz"], workspace = true }
 # The line's recipes, its toolchain and the keys they name: the base laid
 # from the line's own outputs, each release's pin held to its project's key,
 # and the toolchain's root held to no file of the environment (roadmap
@@ -257,10 +260,6 @@ atomos-namespace = { workspace = true }
 atomos-test-harness = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
-# Indexes, packages and tarballs compressed as Debian and the upstreams
-# compress them.
-flate2 = { workspace = true }
-liblzma = { workspace = true }
 # The order of a build's steps is a property of any graph of them, not of the
 # few a fixture shows (Q-106).
 proptest = { workspace = true }

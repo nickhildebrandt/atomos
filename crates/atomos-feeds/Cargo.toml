@@ -21,7 +21,7 @@ kind = "own"
 [dependencies]
 # DB-IP's database of countries, packed with gzip (decision 0092), unpacked
 # by the one bounded decoder (roadmap M4.80), Debian's zlib (decision 0039).
-atomos-archive-decoder = { workspace = true }
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # A zone's serial, from the SHA-256 of its entries: the policy's (§4,
 # decision 0074); and Mozilla's content signature over a Remote Settings
 # changeset, with the root Firefox holds it to (roadmap M4.270).
@@ -89,6 +89,9 @@ netlink-packet-core = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A database packed with gzip, as DB-IP packs it, by the one encoder
+# (C-FORMATS-1).
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # A Varlink call's parameters.
 atomos-json = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039), and
@@ -96,8 +99,6 @@ atomos-json = { workspace = true }
 atomos-testkit = { workspace = true }
 # A reader's calls of `metrics`, as atomos-node makes them.
 atomos-varlink = { workspace = true }
-# A database packed with gzip, as DB-IP packs it.
-flate2 = { workspace = true }
 # Its readers held to any input (§7); the afl target is
 # fuzz/targets/read_threat_feeds.rs.
 proptest = { workspace = true }

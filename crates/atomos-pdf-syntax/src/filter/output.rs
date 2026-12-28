@@ -95,34 +95,14 @@ impl Output {
         Ok(())
     }
 
-    /// Appends the `length` bytes written from `start` on (LZW's strings,
-    /// which are each an earlier string and one byte); a range reaching
-    /// past what is written is cut to it.
-    pub(crate) fn extend_from_within(
-        &mut self,
-        start: usize,
-        length: usize,
-    ) -> Result<(), Exhausted> {
-        let end = start.saturating_add(length).min(self.bytes.len());
-        self.make_room(end.saturating_sub(start))?;
-        self.bytes.extend_from_within(start.min(end)..end);
-        Ok(())
-    }
-
     /// The buffer's spare capacity appended as zeros, for a writer that
-    /// fills a slice (the Brotli decoder); [`Self::truncate`] then cuts it
-    /// to what was written. Its bytes are reserved already.
+    /// fills a slice (a decoder of compressed data, read into it);
+    /// [`Self::truncate`] then cuts it to what was written. Its bytes are
+    /// reserved already.
     pub(crate) fn spare_zeroed(&mut self) -> &mut [u8] {
         let start = self.bytes.len();
         self.bytes.resize(self.bytes.capacity(), 0);
         self.bytes.get_mut(start..).unwrap_or_default()
-    }
-
-    /// The buffer, for a writer that fills its spare capacity itself
-    /// (`flate2`'s `decompress_vec`, which writes no further than the
-    /// capacity [`Self::make_room`] reserved).
-    pub(crate) fn vec_with_room(&mut self) -> &mut Vec<u8> {
-        &mut self.bytes
     }
 
     /// The bytes so far, to be changed in place (the predictors).
