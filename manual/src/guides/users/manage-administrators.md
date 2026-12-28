@@ -42,7 +42,7 @@ $ atomos admin list
 │                   the first, admitted by themselves [..]
 │ the recovery key  made [..], vouched for by reader [..]
 │                   SHA256:[..] [..]
-│                   used 0 time(s), 0 not confirmed [..]
+│                   used 0 times, 0 not confirmed [..]
 └─[..]
 ```
 

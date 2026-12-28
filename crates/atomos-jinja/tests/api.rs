@@ -377,7 +377,7 @@ fn a_source_past_sixteen_mebibytes_is_refused() {
         .expect_err("too long");
     assert_eq!(error.kind(), ErrorKind::InvalidOperation);
     assert!(
-        error.to_string().contains("16 MiB"),
+        error.to_string().contains("16\u{a0}MiB"),
         "{}",
         atomos_error::said(&error)
     );
@@ -421,7 +421,7 @@ fn text_a_filter_makes_past_sixteen_mebibytes_is_refused() {
         let error = refused(template, context(&[("text", Value::from(text))]));
         assert_eq!(error.kind(), ErrorKind::InvalidOperation, "{template}");
         assert!(
-            error.to_string().contains("16 MiB"),
+            error.to_string().contains("16\u{a0}MiB"),
             "{template}: {}",
             atomos_error::said(&error)
         );
@@ -1129,13 +1129,13 @@ fn printing_a_value_writes_it_as_it_streams() {
     let outer = Value::from(vec![inner; 100_000]);
     let error = refused("{{ v }}", context(&[("v", outer.clone())]));
     assert!(
-        error.to_string().contains("16 MiB"),
+        error.to_string().contains("16\u{a0}MiB"),
         "{}",
         atomos_error::said(&error)
     );
     let error = refused("{{ v|string }}", context(&[("v", outer)]));
     assert!(
-        error.to_string().contains("16 MiB"),
+        error.to_string().contains("16\u{a0}MiB"),
         "{}",
         atomos_error::said(&error)
     );

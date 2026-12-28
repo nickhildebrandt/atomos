@@ -56,8 +56,14 @@ mod tests {
             // a full stop, no grouping, and weeks from Sunday.
             assert_eq!(numbers::radix(), '.');
             assert_eq!(numbers::group_separator(), None);
-            assert_eq!(numbers::one_decimal(12.25), "12.2");
-            assert_eq!(numbers::one_decimal(0.06), "0.1");
+            assert_eq!(
+                atomos_quantity_notation::Share::tenths(12.25).written(&numbers::notation()),
+                "12.3%"
+            );
+            assert_eq!(
+                atomos_quantity_notation::Count(12_345).written(&numbers::notation()),
+                "12345"
+            );
             assert_eq!(calendar::first_weekday(), Weekday::Sunday);
             return;
         }
@@ -87,8 +93,11 @@ mod tests {
         let unknown = Unread::Unknown(std::io::Error::from_raw_os_error(2));
         assert_eq!(held(Err(unknown)), Conventions::C);
         let german = Conventions {
-            radix: ',',
-            group_separator: Some('.'),
+            numbers: atomos_quantity_notation::Numbers {
+                radix: ',',
+                group_separator: Some('.'),
+            },
+            measurement: atomos_quantity_notation::Measurement::Metric,
             first_weekday: Weekday::Monday,
         };
         assert_eq!(held(Ok(german)), german);

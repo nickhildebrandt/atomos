@@ -21,13 +21,14 @@
 //! shows the days. The [`Scale`] is in the reader's degrees, whole, a
 //! degree beyond the band at each end.
 
+use atomos_quantity_notation::Measurement;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 
 use crate::condition::Symbol;
 use crate::forecast::{Forecast, Length};
 use crate::text::{self, Clock, Text};
-use crate::units::System;
+use crate::units;
 
 /// The hours the graph shows at most.
 pub const HOURS: i64 = 48;
@@ -95,10 +96,15 @@ impl Point {
     }
 }
 
-/// The hours of `forecast` from `now`, in `zone`, scaled in `system`'s
-/// units.
+/// The hours of `forecast` from `now`, in `zone`, scaled in
+/// `measurement`'s units.
 #[must_use]
-pub fn hours(forecast: &Forecast, now: Timestamp, zone: &TimeZone, system: System) -> Hours {
+pub fn hours(
+    forecast: &Forecast,
+    now: Timestamp,
+    zone: &TimeZone,
+    measurement: Measurement,
+) -> Hours {
     let in_force = forecast.step_at(now).map(|step| step.time);
     let end = now.checked_add(SignedDuration::from_hours(HOURS)).ok();
     let points: Vec<Point> = forecast
@@ -120,12 +126,12 @@ pub fn hours(forecast: &Forecast, now: Timestamp, zone: &TimeZone, system: Syste
             })
         })
         .collect();
-    let scale = scale(&points, system);
+    let scale = scale(&points, measurement);
     Hours { points, scale }
 }
 
-/// The scale of `points` in `system`'s units.
-fn scale(points: &[Point], system: System) -> Option<Scale> {
+/// The scale of `points` in `measurement`'s units.
+fn scale(points: &[Point], measurement: Measurement) -> Option<Scale> {
     let temperatures = points.iter().flat_map(|point| {
         [
             Some(point.temperature),
@@ -134,7 +140,7 @@ fn scale(points: &[Point], system: System) -> Option<Scale> {
         ]
         .into_iter()
         .flatten()
-        .map(move |celsius| system.temperature(celsius))
+        .map(move |celsius| measurement.degrees(celsius))
     });
     let lowest = temperatures.clone().reduce(f64::min)?;
     let highest = temperatures.reduce(f64::max)?;
@@ -145,6 +151,6 @@ fn scale(points: &[Point], system: System) -> Option<Scale> {
     Some(Scale {
         lowest: lowest.floor() - 1.0,
         highest: highest.ceil() + 1.0,
-        wettest: system.precipitation(wettest),
+        wettest: units::precipitation_in(measurement, wettest),
     })
 }

@@ -18,6 +18,9 @@ kind = "own"
 # An error said whole (§5d rule 39): why a run's directory or a file of it
 # does not read.
 atomos-error = { workspace = true }
+# A count with its noun in its plural, by the one message type (§5d rule
+# 54, the coordinator's R9-2): a leaf.
+atomos-gettext = { workspace = true }
 # The one JSON (roadmap M3.104): what an image carries, as its run's
 # directory holds it.
 atomos-json = { workspace = true }

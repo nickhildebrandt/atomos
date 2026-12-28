@@ -166,7 +166,7 @@ fn a_whole_run_or_runs_of_stages_that_together_are_the_plan_prove_the_tree() {
     assert_eq!(
         one.said,
         [format!(
-            "run: the whole tier, the feature tier, on build3 (64 cores, 256 GiB), the tree {TREE}"
+            "run: the whole tier, the feature tier, on build3 (64 cores, 256\u{a0}GiB), the tree {TREE}"
         )]
     );
     assert!(

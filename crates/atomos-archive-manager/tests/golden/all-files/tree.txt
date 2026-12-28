@@ -39,7 +39,7 @@ Window AtomosArchiveManagerWindow [named]
                                       Generic GtkBox
                                         Label GtkLabel "data.bin" [named]
                                   GridCell GtkColumnViewCellWidget
-                                    Label GtkLabel "3 bytes" [named]
+                                    Label GtkLabel "3\u{a0}B" [named]
                                   GridCell GtkColumnViewCellWidget
                                     Label GtkLabel "Unknown" [named]
                                   GridCell GtkColumnViewCellWidget
@@ -51,7 +51,7 @@ Window AtomosArchiveManagerWindow [named]
                                       Generic GtkBox
                                         Label GtkLabel "intro.txt" [named]
                                   GridCell GtkColumnViewCellWidget
-                                    Label GtkLabel "17 bytes" [named]
+                                    Label GtkLabel "17\u{a0}B" [named]
                                   GridCell GtkColumnViewCellWidget
                                     Label GtkLabel "Plain text document" [named]
                                   GridCell GtkColumnViewCellWidget
@@ -63,7 +63,7 @@ Window AtomosArchiveManagerWindow [named]
                                       Generic GtkBox
                                         Label GtkLabel "main.rs" [named]
                                   GridCell GtkColumnViewCellWidget
-                                    Label GtkLabel "13 bytes" [named]
+                                    Label GtkLabel "13\u{a0}B" [named]
                                   GridCell GtkColumnViewCellWidget
                                     Label GtkLabel "Rust source code" [named]
                                   GridCell GtkColumnViewCellWidget
@@ -75,7 +75,7 @@ Window AtomosArchiveManagerWindow [named]
                                       Generic GtkBox
                                         Label GtkLabel "notes.txt" [named]
                                   GridCell GtkColumnViewCellWidget
-                                    Label GtkLabel "7 bytes" [named]
+                                    Label GtkLabel "7\u{a0}B" [named]
                                   GridCell GtkColumnViewCellWidget
                                     Label GtkLabel "Plain text document" [named]
                                   GridCell GtkColumnViewCellWidget
@@ -87,7 +87,7 @@ Window AtomosArchiveManagerWindow [named]
                                       Generic GtkBox
                                         Label GtkLabel "readme.txt" [named]
                                   GridCell GtkColumnViewCellWidget
-                                    Label GtkLabel "15 bytes" [named]
+                                    Label GtkLabel "15\u{a0}B" [named]
                                   GridCell GtkColumnViewCellWidget
                                     Label GtkLabel "Plain text document" [named]
                                   GridCell GtkColumnViewCellWidget

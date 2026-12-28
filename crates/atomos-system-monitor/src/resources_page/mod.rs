@@ -17,9 +17,12 @@
 //! What the preferences choose reaches the page through the settings it is
 //! bound to ([`ResourcesPage::bind_settings`]): the points a graph holds,
 //! smooth curves and the processors' stacked chart are the graphs' own
-//! properties, bound; the units of memory and of the network and the
-//! memory graph's logarithmic scale are read as the page draws, and a
-//! change draws the last resources again at once. Each series' colour is
+//! properties, bound; the memory graph's logarithmic scale is read as the
+//! page draws, and a change draws the last resources again at once. Every
+//! figure is written by the one writer of its kind, by one fixed rule
+//! without a switch (§5d rule 55): a processor's share to a tenth, memory
+//! in binary units, a network's speed in bits a second, what the network
+//! and the disks moved and the disks' rates in decimal bytes. Each series' colour is
 //! its legend's colour button, as upstream's colour pickers in its legends:
 //! the memory's, the swap's, the network's and the disks' bound to their
 //! settings, the processors' -- one a processor, made in code -- written
@@ -30,10 +33,12 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::numbers;
+use atomos_quantity_notation::{NOT_KNOWN, Stored};
 use atomos_system_monitor_model::resources::{self, Resources, Series};
 
 use crate::graph::{self, Graph, Line};
-use crate::messages::{self, Units};
+use crate::messages;
 use crate::settings::{self, keys};
 
 glib::wrapper! {
@@ -51,14 +56,8 @@ const CPU_COLOURS: [&str; 16] = [
     "#9141ac", "#c061cb", "#ffbe6f", "#f9f06b", "#8ff0a4", "#2ec27e", "#1a5fb4", "#c061cb",
 ];
 
-/// The settings whose change draws the last resources again: the units
-/// and the scale the page reads as it draws.
-const REDRAWN: [&str; 4] = [
-    keys::RESOURCES_MEMORY_IN_IEC,
-    keys::LOGARITHMIC_SCALE,
-    keys::NETWORK_IN_BITS,
-    keys::NETWORK_TOTAL_IN_BITS,
-];
+/// A legend's writer of a value: a rate, or a total.
+type Written<'a, T> = &'a dyn Fn(T) -> String;
 
 impl ResourcesPage {
     /// Names the graphs and titles the colour buttons' dialogs.
@@ -122,7 +121,7 @@ impl ResourcesPage {
     }
 
     /// Follows `settings` from now on: the graphs' points and drawing, the
-    /// series' colours, the units and the memory graph's scale. Nothing is
+    /// series' colours and the memory graph's scale. Nothing is
     /// drawn before.
     pub fn bind_settings(&self, settings: &gio::Settings) {
         let imp = self.imp();
@@ -168,16 +167,16 @@ impl ResourcesPage {
                 })
                 .build();
         }
-        for key in REDRAWN {
-            settings.connect_changed(
-                Some(key),
-                glib::clone!(
-                    #[weak(rename_to = page)]
-                    self,
-                    move |_, _| page.redrawn()
-                ),
-            );
-        }
+        // The scale the page reads as it draws: a change draws the last
+        // resources again.
+        settings.connect_changed(
+            Some(keys::LOGARITHMIC_SCALE),
+            glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move |_, _| page.redrawn()
+            ),
+        );
         settings.connect_changed(
             Some(keys::CPU_COLOURS),
             glib::clone!(
@@ -200,7 +199,7 @@ impl ResourcesPage {
         imp.last.replace(Some(resources.clone()));
         self.show_processors(resources.cpus(), settings);
         self.show_memory(resources, settings);
-        self.show_rates(resources, settings);
+        self.show_rates(resources);
     }
 
     /// Draws the last resources again, where there are any: a unit, a
@@ -247,9 +246,10 @@ impl ResourcesPage {
                 ));
             }
         }
+        let notation = numbers::notation();
         let mut said = Vec::with_capacity(cpus.len());
         for (series, value) in cpus.iter().zip(imp.cpu_values.borrow().iter()) {
-            let text = messages::percentage(series.latest().unwrap_or(0.0) * 100.0);
+            let text = messages::processor_share(series.latest(), &notation);
             value.set_label(&text);
             said.push(text);
         }
@@ -309,24 +309,21 @@ impl ResourcesPage {
         self.redrawn();
     }
 
-    /// The memory's and the swap's graph and legend, in the memory's units
-    /// and on the scale chosen.
+    /// The memory's and the swap's graph and legend, in binary units and on
+    /// the scale chosen.
     fn show_memory(&self, resources: &Resources, settings: &gio::Settings) {
         let imp = self.imp();
-        let units = Units {
-            iec: settings.boolean(keys::RESOURCES_MEMORY_IN_IEC),
-            bits: false,
-        };
-        let memory = used(resources.memory_now(), units);
+        let notation = numbers::notation();
+        let memory = messages::used_of(resources.memory_now(), &notation);
         let cache = resources
             .cache_now()
-            .map(|cache| messages::filled(messages::CACHE, &[&messages::amount(cache, units)]));
+            .map(|cache| messages::filled(messages::CACHE, &[&messages::memory(cache, &notation)]));
         let memory_text = match cache {
             Some(cache) => format!("{memory}\n{cache}"),
             None => memory,
         };
         imp.memory_value.set_label(&memory_text);
-        let swap = used(resources.swap_now(), units);
+        let swap = messages::used_of(resources.swap_now(), &notation);
         imp.swap_value.set_label(&swap);
         let logarithmic = settings.boolean(keys::LOGARITHMIC_SCALE);
         let scaled = |series: &Series| -> Vec<f64> {
@@ -351,20 +348,18 @@ impl ResourcesPage {
     }
 
     /// The network's and the disks' graphs and legends, each scaled to its
-    /// points' ceiling, the network's in the units chosen.
-    fn show_rates(&self, resources: &Resources, settings: &gio::Settings) {
+    /// points' ceiling, the network's speeds in bits a second and its totals
+    /// and the disks' in decimal bytes, each by the one writer's kind of it
+    /// (§5d rule 55).
+    fn show_rates(&self, resources: &Resources) {
         let imp = self.imp();
         let totals = resources.totals();
-        let speed = Units {
-            iec: false,
-            bits: settings.boolean(keys::NETWORK_IN_BITS),
-        };
-        let total = Units {
-            iec: false,
-            bits: settings.boolean(keys::NETWORK_TOTAL_IN_BITS),
-        };
-        let disk = Units::default();
-        let pairs = [
+        let notation = numbers::notation();
+        let network = |rate: Option<f64>| messages::network_rate(rate, &notation);
+        let disk = |rate: Option<f64>| messages::disk_rate(rate, &notation);
+        let network_total = |sum: u64| messages::network_total(sum, &notation);
+        let disk_total = |sum: u64| Stored(sum).written(&notation);
+        let pairs: [(_, _, _, Written<'_, Option<f64>>, Written<'_, u64>); 2] = [
             (
                 &imp.network_graph,
                 [
@@ -379,7 +374,8 @@ impl ResourcesPage {
                     (totals.map(|totals| totals.received), &imp.received_total),
                     (totals.map(|totals| totals.sent), &imp.sent_total),
                 ],
-                (speed, total),
+                &network,
+                &network_total,
             ),
             (
                 &imp.disk_graph,
@@ -391,10 +387,11 @@ impl ResourcesPage {
                     (totals.map(|totals| totals.read), &imp.read_total),
                     (totals.map(|totals| totals.written), &imp.written_total),
                 ],
-                (disk, disk),
+                &disk,
+                &disk_total,
             ),
         ];
-        for (graph, rates, sums, (rate_units, sum_units)) in pairs {
+        for (graph, rates, sums, rate, total) in pairs {
             let ceiling = resources::ceiling(
                 rates
                     .iter()
@@ -403,15 +400,12 @@ impl ResourcesPage {
             );
             let mut said = Vec::new();
             for (series, label, _) in &rates {
-                let text = messages::rate(series.latest(), rate_units);
+                let text = rate(series.latest());
                 label.set_label(&text);
                 said.push(text);
             }
             for (sum, label) in &sums {
-                label.set_label(&sum.map_or_else(
-                    || messages::NONE.to_owned(),
-                    |sum| messages::size(sum, sum_units),
-                ));
+                label.set_label(&sum.map_or_else(|| NOT_KNOWN.to_owned(), total));
             }
             let lines = rates
                 .iter()
@@ -435,30 +429,6 @@ impl ResourcesPage {
         let mut buttons = self.imp().cpu_buttons.borrow().clone();
         buttons.extend(self.swatches().into_iter().map(|(_, button, _)| button));
         buttons
-    }
-}
-
-/// A memory's use as upstream's legend says it, `%s (%.1f%%) of %s`, in
-/// `units`; [`messages::NOT_AVAILABLE`] for none, as a machine without
-/// swap has.
-fn used(usage: Option<resources::Usage>, units: Units) -> String {
-    match usage {
-        Some(usage) if usage.total > 0 => {
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "a percentage needs no more than f64's 52 bits of a byte count"
-            )]
-            let percent = usage.used as f64 * 100.0 / usage.total as f64;
-            messages::filled(
-                messages::USED_OF,
-                &[
-                    &messages::amount(usage.used, units),
-                    &atomos_desktop_kit::numbers::one_decimal(percent),
-                    &messages::amount(usage.total, units),
-                ],
-            )
-        }
-        _ => messages::translated(messages::NOT_AVAILABLE),
     }
 }
 

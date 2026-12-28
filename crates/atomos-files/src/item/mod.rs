@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use adw::subclass::prelude::*;
 use atomos_files_model::listing::{Entry, Kind};
 use atomos_matching::file_collation_key;
+use atomos_quantity_notation::Stored;
 
 use crate::format;
 
@@ -51,7 +52,7 @@ impl Item {
         self.set_size_text(if folder {
             String::new()
         } else {
-            glib::format_size(entry.size).to_string()
+            Stored(entry.size).written(&atomos_desktop_kit::numbers::notation())
         });
         self.set_modified(modified);
         self.set_modified_text(entry.modified.map_or_else(String::new, format::date));

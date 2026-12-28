@@ -10,9 +10,10 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_document_scanner::messages;
 use atomos_document_scanner::preferences::{
-    self, DELAYS, PAPERS, Preferences, RESOLUTIONS, SIDES, resolution_label,
+    self, DELAYS, Preferences, RESOLUTIONS, SIDES, resolution_label,
 };
 use atomos_document_scanner::settings::keys;
+use atomos_quantity_notation::{Notation, Numbers};
 
 use super::service::{ScanService, Script};
 use super::{dialog_of, drained, fresh_settings, opened, registered, said, text};
@@ -135,9 +136,37 @@ fn paper_bound() {
         .find(|(_, key)| *key == keys::PAPER_WIDTH)
         .unwrap_or_else(|| panic!("the paper's row"));
     assert_eq!(key, keys::PAPER_WIDTH);
-    assert_eq!(items_offered(&row).len(), PAPERS.len());
+    let papers = preferences::papers();
+    // The papers are the one catalogue's, by its names, and the sizes the
+    // settings keep in tenths of a millimetre upstream's (§5d rule 55).
+    assert_eq!(
+        items_offered(&row),
+        [
+            "Automatic",
+            "A6",
+            "A5",
+            "A4",
+            "A3",
+            "US Letter",
+            "US Legal",
+            "10 \u{d7} 15 cm (4 \u{d7} 6 in)",
+        ]
+    );
+    assert_eq!(
+        papers,
+        [
+            (0, 0),
+            (1050, 1480),
+            (1480, 2100),
+            (2100, 2970),
+            (2970, 4200),
+            (2159, 2794),
+            (2159, 3556),
+            (1016, 1524),
+        ]
+    );
     assert_eq!(row.selected(), 0);
-    for (position, (width, height)) in PAPERS.iter().enumerate().rev() {
+    for (position, (width, height)) in papers.iter().enumerate().rev() {
         row.set_selected(u32::try_from(position).unwrap_or_default());
         assert_eq!(
             (
@@ -147,7 +176,7 @@ fn paper_bound() {
             (*width, *height)
         );
     }
-    for (position, (width, height)) in PAPERS.iter().enumerate() {
+    for (position, (width, height)) in papers.iter().enumerate() {
         settings
             .set_int(keys::PAPER_WIDTH, *width)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -199,12 +228,12 @@ fn labelled() {
     };
     let text_labels: Vec<String> = RESOLUTIONS
         .iter()
-        .map(|dpi| resolution_label(*dpi, 150))
+        .map(|dpi| resolution_label(*dpi, 150, &Notation::ENGLISH))
         .collect();
     assert_eq!(items_offered(&row_of(keys::TEXT_DPI)), text_labels);
     let photo_labels: Vec<String> = RESOLUTIONS
         .iter()
-        .map(|dpi| resolution_label(*dpi, 300))
+        .map(|dpi| resolution_label(*dpi, 300, &Notation::ENGLISH))
         .collect();
     assert_eq!(items_offered(&row_of(keys::PHOTO_DPI)), photo_labels);
     assert_eq!(
@@ -212,14 +241,31 @@ fn labelled() {
         [
             messages::filled(messages::DPI_DRAFT, &["75"]),
             messages::filled(messages::DPI_DEFAULT, &["150"]),
-            messages::filled(messages::DPI, &["200"]),
-            messages::filled(messages::DPI, &["300"]),
-            messages::filled(messages::DPI, &["600"]),
+            "200\u{a0}dpi".to_owned(),
+            "300\u{a0}dpi".to_owned(),
+            "600\u{a0}dpi".to_owned(),
             messages::filled(messages::DPI_HIGH, &["1200"]),
-            messages::filled(messages::DPI, &["2400"]),
+            "2400\u{a0}dpi".to_owned(),
         ]
     );
-    assert_eq!(resolution_label(300, 300), "300 dpi (default)");
+    assert_eq!(
+        resolution_label(300, 300, &Notation::ENGLISH),
+        "300 dpi (default)"
+    );
+    // In a locale that groups its digits, the number is grouped in every
+    // label alike: German's full stop.
+    let german = Notation {
+        numbers: Numbers {
+            radix: ',',
+            group_separator: Some('.'),
+        },
+        ..Notation::ENGLISH
+    };
+    assert_eq!(
+        resolution_label(1200, 300, &german),
+        "1.200 dpi (high resolution)"
+    );
+    assert_eq!(resolution_label(2400, 300, &german), "2.400\u{a0}dpi");
 }
 
 /// The application's preferences action shows them over the scanner's

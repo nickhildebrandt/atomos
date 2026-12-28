@@ -25,7 +25,11 @@
        twentieth of a second would be measured over five of them.
      - Upstream's resources-*-expanded, X Server Memory's column and the memory map's and
        open files' sort keys are not kept: the port's Resources page has no expanders, there
-       is no X server, and the two dialogs open sorted as upstream's open by default. -->
+       is no X server, and the two dialogs open sorted as upstream's open by default.
+     - Upstream's process-memory-in-iec, resources-memory-in-iec, network-in-bits and
+       network-total-in-bits are not kept: every quantity is written by one fixed rule, memory
+       in binary units, what is stored or sent in decimal bytes, a network's speed in bits a
+       second (CONTRIBUTING §5d rule 55; Nick, 2026-12-27 15:26, D-20261227-1526-23). -->
 <schemalist>
   <schema id="de.ts13.atomos.SystemMonitor" path="/de/ts13/atomos/SystemMonitor/" gettext-domain="atomos-system-monitor">
     <child name="processes" schema="de.ts13.atomos.SystemMonitor.processes"/>
@@ -59,11 +63,6 @@
       <default>true</default>
       <summary>Solaris mode for CPU percentage</summary>
       <description>If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”.</description>
-    </key>
-    <key name="process-memory-in-iec" type="b">
-      <default>false</default>
-      <summary>Show memory in IEC</summary>
-      <description>Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB).</description>
     </key>
     <key name="smooth-refresh" type="b">
       <default>true</default>
@@ -114,25 +113,10 @@
       <summary>Show CPU chart as stacked area chart</summary>
       <description>If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart.</description>
     </key>
-    <key name="resources-memory-in-iec" type="b">
-      <default>false</default>
-      <summary>Show memory and swap in IEC</summary>
-      <description>Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB).</description>
-    </key>
     <key name="logarithmic-scale" type="b">
       <default>false</default>
       <summary>Show memory in logarithmic scale</summary>
       <description>Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole.</description>
-    </key>
-    <key name="network-in-bits" type="b">
-      <default>false</default>
-      <summary>Show network traffic in bits</summary>
-      <description>Whether the network's speeds are written in bits a second rather than bytes.</description>
-    </key>
-    <key name="network-total-in-bits" type="b">
-      <default>false</default>
-      <summary>Show network totals in bits</summary>
-      <description>Whether the network's totals received and sent are written in bits rather than bytes.</description>
     </key>
     <key name="cpu-colours" type="as">
       <default>[]</default>

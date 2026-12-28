@@ -388,11 +388,6 @@ msgstr "_Закрити"
 msgid "No Font Set"
 msgstr "Шрифт не встановлено"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %s is the text's size as a percentage, as in "120%".
-msgid "%s%%"
-msgstr "%s%%"
-
 msgid "Set the working directory"
 msgstr "Встановити робочий каталог"
 

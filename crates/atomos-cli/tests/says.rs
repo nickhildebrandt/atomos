@@ -355,7 +355,7 @@ fn an_installation_nobody_is_there_to_confirm_is_refused_before_its_build_or_its
     assert!(
         !ran.status.success()
             && said.contains(
-                "installing gw onto 1 disk(s) has to be confirmed by a person, and there is no \
+                "installing gw onto 1 disk has to be confirmed by a person, and there is no \
                  terminal to ask one on: --yes confirms it in advance"
             ),
         "{said}"

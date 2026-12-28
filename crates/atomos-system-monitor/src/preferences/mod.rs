@@ -2,12 +2,14 @@
 
 //! The preferences (upstream's `src/prefsdialog.cpp` and
 //! `data/preferences.ui`): how often the graphs, the processes and the file
-//! systems are read, how many points a graph holds, the units of memory and
-//! of the network, smooth refresh, the question before ending a process and
-//! how a process's processor share is counted -- each bound to its setting
-//! and written the moment it is changed (R8.3). How the graphs are drawn is
-//! view state, the Resources page's view options (R23.10). The dialog opens
-//! on the page of the window's page, as upstream's does.
+//! systems are read, how many points a graph holds, smooth refresh, the
+//! question before ending a process and how a process's processor share is
+//! counted -- each bound to its setting and written the moment it is
+//! changed (R8.3). How the graphs are drawn is view state, the Resources
+//! page's view options (R23.10). The dialog opens on the page of the
+//! window's page, as upstream's does. Upstream's switches of units are not
+//! kept: every quantity is written by one fixed rule (§5d rule 55; Nick,
+//! 2026-12-27 15:26).
 //!
 //! The intervals are kept in milliseconds, as upstream keeps them, and
 //! shown in seconds, as upstream shows them; the binding converts either
@@ -74,19 +76,12 @@ impl Preferences {
     }
 
     /// Each switch, with the key it is bound to.
-    fn switches(&self) -> [(&'static str, adw::SwitchRow); 7] {
+    fn switches(&self) -> [(&'static str, adw::SwitchRow); 3] {
         let imp = self.imp();
         [
-            (
-                keys::RESOURCES_MEMORY_IN_IEC,
-                imp.resources_memory_in_iec.get(),
-            ),
-            (keys::NETWORK_IN_BITS, imp.network_in_bits.get()),
-            (keys::NETWORK_TOTAL_IN_BITS, imp.network_total_in_bits.get()),
             (keys::SMOOTH_REFRESH, imp.smooth_refresh.get()),
             (keys::KILL_DIALOG, imp.kill_dialog.get()),
             (keys::SOLARIS_MODE, imp.solaris_mode.get()),
-            (keys::PROCESS_MEMORY_IN_IEC, imp.process_memory_in_iec.get()),
         ]
     }
 

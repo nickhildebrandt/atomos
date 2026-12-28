@@ -718,7 +718,7 @@ mod tests {
     #[test]
     fn repeating_text_is_refused_past_sixteen_mib_and_made_up_to_it() {
         let too_long =
-            "invalid operation: the text is longer than 16 MiB, which no template comes near";
+            "invalid operation: the text is longer than 16\u{a0}MiB, which no template comes near";
         let error = mul(&Value::from("ab"), &Value::from(8_388_609usize)).unwrap_err();
         assert_eq!(error.to_string(), too_long);
         let error = mul(&Value::from("ab"), &Value::from(usize::MAX)).unwrap_err();

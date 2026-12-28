@@ -17,7 +17,7 @@ use super::{
     Asking, BuiltWith, Given, Guard, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT,
     Reason, anchor_now, beside, carried, delete, existing, generations, held_to,
     kept_off_the_machine, key_file_from, locked, made_by, names, of_the_machine, opened,
-    opened_as_read, read_secret, rename, secret_of, set, shadow, strong, verify, witness,
+    opened_as_read, read_secret, rename, secret_of, set, shadow, strong, unasked, verify, witness,
     witnessed_as_kept,
 };
 use crate::material::tests::let_go_while_waited;
@@ -43,6 +43,24 @@ fn a_machine_s_vault_never_holds_the_backup_key_or_the_ssh_host_authority() {
         );
     }
     assert!(kept_off_the_machine("gw", &["wifi".to_owned()]).is_ok());
+}
+
+#[test]
+fn yes_at_the_terminal_names_each_answer_it_would_read_in_its_number() {
+    // Requirement: §6b, a refusal says what it needed; the plural said
+    // per word (R9-2). Technique: one answer and two; oracle: the
+    // message's two forms.
+    assert_eq!(
+        unasked(&["the passphrase"]),
+        "--yes says nobody is there to ask, so the passphrase comes from standard input, on \
+         a line -- and standard input is this terminal. Pipe it in"
+    );
+    assert_eq!(
+        unasked(&["the passphrase", "its repetition"]),
+        "--yes says nobody is there to ask, so the passphrase, then its repetition come from \
+         standard input, a line each, in that order -- and standard input is this terminal. \
+         Pipe them in"
+    );
 }
 
 /// What `strong` says of `passphrase`: `None` where it is taken.
@@ -1735,7 +1753,7 @@ fn under_yes_a_terminal_on_standard_input_is_refused_naming_every_answer() {
     );
     assert!(
         said.contains(
-            "so the passphrase of your key, then the secret for \"isp\" come(s) from standard \
+            "so the passphrase of your key, then the secret for \"isp\" come from standard \
              input"
         ) && said.ends_with("Pipe them in"),
         "{said}"

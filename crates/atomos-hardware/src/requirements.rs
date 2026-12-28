@@ -29,12 +29,10 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
+use atomos_quantity_notation::{Memory, Notation, Rounding, Stored};
 use serde::{Deserialize, Serialize};
 
 use crate::capability::Capability;
-
-/// A mebibyte, which memory is said in.
-pub const MEBIBYTE: u64 = 1 << 20;
 
 /// Where an image that takes updates carries its floor: the least its
 /// configuration alone holds the machine to (`atomos_config::requirements::floor`,
@@ -215,10 +213,10 @@ impl Requirements {
                 "Memory".to_owned(),
                 format!(
                     "{} to boot and run, {} of it the boot's at its peak{}",
-                    mebibytes(minimum.memory),
-                    mebibytes(minimum.boot),
+                    needed_memory(minimum.memory),
+                    needed_memory(minimum.boot),
                     more(
-                        mebibytes(recommended.memory),
+                        needed_memory(recommended.memory),
                         recommended.memory > minimum.memory
                     )
                 ),
@@ -268,33 +266,16 @@ impl Requirements {
     }
 }
 
-/// `bytes` in mebibytes, rounded up: `1280 MiB`.
-#[must_use]
-pub fn mebibytes(bytes: u64) -> String {
-    format!("{} MiB", bytes.div_ceil(MEBIBYTE))
+/// Memory needed, as a person reads it: in binary units, rounded up, so
+/// that what is asked is never said below it (§5d rule 55).
+fn needed_memory(bytes: u64) -> String {
+    Memory(bytes).written_rounded(Rounding::Up, &Notation::ENGLISH)
 }
 
-/// `bytes` in gigabytes, as disks are sold, to a tenth, rounded up:
-/// `20.0 GB`.
-#[must_use]
-pub fn gigabytes(bytes: u64) -> String {
-    let tenths = bytes.div_ceil(100_000_000);
-    format!("{}.{} GB", tenths / 10, tenths % 10)
-}
-
-/// `bytes` in mebibytes, rounded down: what a machine has, never said
-/// past it.
-#[must_use]
-pub fn mebibytes_down(bytes: u64) -> String {
-    format!("{} MiB", bytes / MEBIBYTE)
-}
-
-/// `bytes` in gigabytes to a tenth, rounded down: what a machine has,
-/// never said past it.
-#[must_use]
-pub fn gigabytes_down(bytes: u64) -> String {
-    let tenths = bytes / 100_000_000;
-    format!("{}.{} GB", tenths / 10, tenths % 10)
+/// A disk's size needed, as a person reads it: in decimal units, as disks
+/// are sold, rounded up (§5d rule 55).
+fn needed_disk(bytes: u64) -> String {
+    Stored(bytes).written_rounded(Rounding::Up, &Notation::ENGLISH)
 }
 
 /// Capabilities as a person reads a list of them.
@@ -316,7 +297,11 @@ fn listed(capabilities: &[Capability]) -> String {
 /// A level's disks as a person reads them: how many, the least each
 /// holds, and the least the one on `NVMe` holds where it asks for one.
 fn disks(level: &Level) -> String {
-    let sizes: Vec<String> = level.disks.iter().map(|bytes| gigabytes(*bytes)).collect();
+    let sizes: Vec<String> = level
+        .disks
+        .iter()
+        .map(|bytes| needed_disk(*bytes))
+        .collect();
     let listed = match sizes.as_slice() {
         [] => None,
         [one] => Some(format!("1 of at least {one}")),
@@ -329,7 +314,7 @@ fn disks(level: &Level) -> String {
             first.join(", ")
         )),
     };
-    let nvme = gigabytes(level.nvme);
+    let nvme = needed_disk(level.nvme);
     match (listed, level.nvme > 0) {
         (None, false) => "none".to_owned(),
         (None, true) => format!("1 on NVMe of at least {nvme}"),
@@ -492,7 +477,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Bound, Error, LARGEST, Level, Requirements, gigabytes, mebibytes, read};
+    use super::{Bound, Error, LARGEST, Level, Requirements, needed_disk, needed_memory, read};
     use crate::capability::Capability;
 
     const GIB: u64 = 1 << 30;
@@ -659,12 +644,12 @@ mod tests {
         assert_eq!(
             said,
             [
-                "Memory: 1280 MiB to boot and run, 384 MiB of it the boot's at its peak; 2048 \
-                 MiB recommended",
+                "Memory: 1.3\u{a0}GiB to boot and run, 384\u{a0}MiB of it the boot's at its peak; \
+                 2\u{a0}GiB recommended",
                 "Processors: 1; 2 recommended",
                 "Capabilities: x86-64-v3, AES-NI, TPM 2.0, UEFI and Secure Boot; VT-x or AMD-V \
                  enabled recommended",
-                "Disks: 1 of at least 20.0 GB",
+                "Disks: 1 of at least 20\u{a0}GB",
                 "Network ports: 2",
             ]
         );
@@ -688,7 +673,7 @@ mod tests {
         assert_eq!(rows[2][1], "AES-NI");
         assert_eq!(
             rows[3][1],
-            "2 of at least 21.1 GB and 20.0 GB; 2 of at least 40.0 GB each recommended"
+            "2 of at least 21.1\u{a0}GB and 20\u{a0}GB; 2 of at least 40\u{a0}GB each recommended"
         );
         assert_eq!(rows[4][1], "1; 3 recommended");
         assert_eq!(Bound::Recommended.word(), "recommended");
@@ -802,7 +787,7 @@ mod tests {
         };
         assert_eq!(
             disks(&plane(), &Level::default()),
-            "1 of at least 20.0 GB, one of them on NVMe of at least 256.0 GB"
+            "1 of at least 20\u{a0}GB, one of them on NVMe of at least 256\u{a0}GB"
         );
         assert_eq!(
             disks(
@@ -812,7 +797,7 @@ mod tests {
                 },
                 &Level::default()
             ),
-            "1 on NVMe of at least 256.0 GB"
+            "1 on NVMe of at least 256\u{a0}GB"
         );
         assert_eq!(
             disks(
@@ -822,8 +807,8 @@ mod tests {
                     ..Level::default()
                 }
             ),
-            "1 of at least 20.0 GB, one of them on NVMe of at least 256.0 GB; 1 of at least 20.0 \
-             GB, one of them on NVMe of at least 512.0 GB recommended"
+            "1 of at least 20\u{a0}GB, one of them on NVMe of at least 256\u{a0}GB; 1 of at least \
+             20\u{a0}GB, one of them on NVMe of at least 512\u{a0}GB recommended"
         );
         assert_eq!(
             disks(
@@ -833,16 +818,18 @@ mod tests {
                 },
                 &Level::default()
             ),
-            "1 of at least 20.0 GB"
+            "1 of at least 20\u{a0}GB"
         );
     }
 
     #[test]
-    fn sizes_are_said_rounded_up() {
-        assert_eq!(mebibytes(1), "1 MiB");
-        assert_eq!(mebibytes(1 << 20), "1 MiB");
-        assert_eq!(gigabytes(19_999_999_999), "20.0 GB");
-        assert_eq!(gigabytes(20_000_000_001), "20.1 GB");
+    fn what_is_needed_is_said_rounded_up_memory_binary_and_a_disk_decimal() {
+        assert_eq!(needed_memory(1), "1\u{a0}B");
+        assert_eq!(needed_memory(1 << 20), "1\u{a0}MiB");
+        assert_eq!(needed_memory((1 << 30) + 1), "1.1\u{a0}GiB");
+        assert_eq!(needed_disk(19_999_999_999), "20.0\u{a0}GB");
+        assert_eq!(needed_disk(20_000_000_000), "20\u{a0}GB");
+        assert_eq!(needed_disk(20_000_000_001), "20.1\u{a0}GB");
     }
 
     #[test]

@@ -14,6 +14,10 @@
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
+use atomos_quantity_notation::{
+    BitRate, ByteRate, Memory, NOT_KNOWN, Notation, Precision, Share, Stored,
+};
+use atomos_system_monitor_model::resources::Usage;
 use atomos_system_monitor_model::signal::{self, Action};
 use atomos_system_monitor_model::text::Text;
 
@@ -92,18 +96,17 @@ pub const OBJECT: Message = Message::new("Object");
 pub const CPU_NUMBERED: Message = Message::new("CPU%d");
 /// The CPU graph's line of a machine of one processor.
 pub const CPU: Message = Message::new("CPU");
-/// A rate, `%s` a size (upstream's `src/util.cpp`).
-pub const RATE: Message = Message::new("%s/s");
 /// The memory's cache, `%s` its size (upstream's `src/load-graph.cpp`).
 pub const CACHE: Message = Message::new("Cache %s");
 /// A memory or swap without any, as a machine without swap has none
 /// (upstream's `src/load-graph.cpp`).
 pub const NOT_AVAILABLE: Message = Message::new("not available");
-/// The amount used of a memory, `%1$s` the size used, `%2$s` its
-/// percentage, `%3$s` the whole (new in the port: upstream's `%s (%.1f%%)
-/// of %s` has a placeholder the desktop's filler does not fill, as every
-/// number reaches it written in the locale's own digits).
-pub const USED_OF: Message = Message::new("%1$s (%2$s%%) of %3$s");
+/// The amount used of a memory, `%1$s` the size used, `%2$s` its share of
+/// the whole, `%3$s` the whole (new in the port: upstream's `%s (%.1f%%) of
+/// %s` has a placeholder the desktop's filler does not fill, as every
+/// number reaches it written in the locale's own digits; the share is the
+/// one writer's, in the language's percent pattern, §5d rule 55).
+pub const USED_OF: Message = Message::new("%1$s (%2$s) of %3$s");
 
 /// The title of a series' colour dialog, and its button's accessible
 /// name, `%s` the series' title (upstream's `src/interface.cpp`).
@@ -205,7 +208,6 @@ pub fn all() -> Vec<Message> {
         OBJECT,
         CPU_NUMBERED,
         CPU,
-        RATE,
         CACHE,
         NOT_AVAILABLE,
         USED_OF,
@@ -239,67 +241,85 @@ pub fn all() -> Vec<Message> {
     all
 }
 
-/// What a cell shows for a value of nought or one not known, upstream's
-/// em dash (`src/util.cpp`).
-pub const NONE: &str = "\u{2014}";
-
-/// How a size or a rate is written: in binary units (KiB, MiB) where
-/// `iec`, else in decimal ones (kB, MB), GNOME's default; in bits where
-/// `bits` -- upstream's preferences "Show Memory in IEC" and "Show Network
-/// Speed in Bits" (`src/util.cpp`, `format_size` and `format_byte_size`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Units {
-    /// Binary units.
-    pub iec: bool,
-    /// Bits, eight to a byte.
-    pub bits: bool,
+/// `bytes` of memory -- a process's, the machine's, a map's -- by
+/// [`Memory`], in binary units (KiB, MiB, GiB), the one rule without a
+/// switch (§5d rule 55; Nick, 2026-12-27 15:26). A measured nought is
+/// "0 B".
+#[must_use]
+pub fn memory(bytes: u64, notation: &Notation<'_>) -> String {
+    Memory(bytes).written(notation)
 }
 
-/// `bytes` as GLib writes a size in `units`; [`NONE`] for nought, as a
-/// cell shows nothing.
+/// `bytes` a second through a network, by [`BitRate`] in bits per second;
+/// [`NOT_KNOWN`] for a rate not yet measured. A measured nought is nought.
 #[must_use]
-pub fn size(bytes: u64, units: Units) -> String {
-    if bytes == 0 {
-        return NONE.to_owned();
-    }
-    amount(bytes, units)
+pub fn network_rate(bytes: Option<f64>, notation: &Notation<'_>) -> String {
+    measured(bytes).map_or_else(
+        || NOT_KNOWN.to_owned(),
+        |bytes| BitRate(whole(bytes * 8.0)).written(notation),
+    )
 }
 
-/// `bytes` as GLib writes a size in `units`, nought too: what a legend
-/// says of a memory or a total.
+/// `bytes` a network moved, an amount sent, by [`Stored`] in decimal
+/// bytes. Nought is nought.
 #[must_use]
-pub fn amount(bytes: u64, units: Units) -> String {
-    let mut flags = glib::FormatSizeFlags::DEFAULT;
-    if units.iec {
-        flags |= glib::FormatSizeFlags::IEC_UNITS;
-    }
-    let value = if units.bits {
-        flags |= glib::FormatSizeFlags::BITS;
-        bytes.saturating_mul(8)
-    } else {
-        bytes
-    };
-    glib::format_size_full(value, flags).to_string()
+pub fn network_total(bytes: u64, notation: &Notation<'_>) -> String {
+    Stored(bytes).written(notation)
 }
 
-/// `bytes` a second in `units`, as upstream's `format_rate` writes a rate;
-/// [`NONE`] for none, or for one not known.
+/// `bytes` a second read or written by a disk or a process, by
+/// [`ByteRate`]; [`NOT_KNOWN`] for a rate not known. A measured nought is
+/// "0 B/s".
 #[must_use]
-pub fn rate(bytes: Option<f64>, units: Units) -> String {
-    match bytes {
-        Some(bytes) if bytes >= 1.0 => filled(RATE, &[&size(whole(bytes), units)]),
-        _ => NONE.to_owned(),
+pub fn disk_rate(bytes: Option<f64>, notation: &Notation<'_>) -> String {
+    measured(bytes).map_or_else(
+        || NOT_KNOWN.to_owned(),
+        |bytes| ByteRate(whole(bytes)).written(notation),
+    )
+}
+
+/// `percent` of a processor, measured to a tenth, by [`Share`] in the
+/// language's percent pattern: "12.5%", German "12,5 %".
+#[must_use]
+pub fn share(percent: f64, notation: &Notation<'_>) -> String {
+    Share::tenths(percent).written(notation)
+}
+
+/// A processor's `load`, its share of the time busy from nought to one,
+/// as its legend writes it by [`share`]; [`NOT_KNOWN`] before a first
+/// reading.
+#[must_use]
+pub fn processor_share(load: Option<f64>, notation: &Notation<'_>) -> String {
+    load.map_or_else(
+        || NOT_KNOWN.to_owned(),
+        |load| share(load * 100.0, notation),
+    )
+}
+
+/// A memory's use as the legend says it, [`USED_OF`]: the amount used and
+/// the whole by [`memory`], each to the nearest (no free amount is shown
+/// that the two would have to add up with), and
+/// the share in the language's percent pattern; [`NOT_AVAILABLE`] for none,
+/// as a machine without swap has.
+#[must_use]
+pub fn used_of(usage: Option<Usage>, notation: &Notation<'_>) -> String {
+    match usage {
+        Some(usage) if usage.total > 0 => {
+            // A reading of the used amount above the whole (the swap read
+            // between two of the kernel's counts) is the whole used.
+            let held = usage.used.min(usage.total);
+            let amount = |bytes| memory(bytes, notation);
+            let share = Share::of(held, usage.total, Precision::Tenths).written(notation);
+            filled(USED_OF, &[&amount(held), &share, &amount(usage.total)])
+        }
+        _ => translated(NOT_AVAILABLE),
     }
 }
 
-/// `percent` as upstream's `percentage_cell_data_func` writes it, `%.1f
-/// %%`, in the locale's radix; [`NONE`] below a tenth.
-#[must_use]
-pub fn percentage(percent: f64) -> String {
-    if percent < 0.1 {
-        return NONE.to_owned();
-    }
-    format!("{} %", atomos_desktop_kit::numbers::one_decimal(percent))
+/// `bytes`, where it is a number a rate can be: none where it is not known
+/// or no finite number.
+fn measured(bytes: Option<f64>) -> Option<f64> {
+    bytes.filter(|bytes| bytes.is_finite())
 }
 
 /// Why a call failed with the error number `errno`, in the person's
@@ -315,12 +335,12 @@ pub fn reason(errno: i32) -> String {
         .map_or_else(|| written.clone(), str::to_owned)
 }
 
-/// `value` rounded to a whole number of bytes, nought for anything below
-/// one or not a number.
+/// `value` rounded to a whole number, nought for anything below one half
+/// or not a number.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    reason = "a rate is rounded to whole bytes; a negative or NaN rate is nought, a huge one saturates"
+    reason = "a rate is rounded to whole bytes or bits; a negative or NaN rate is nought, a huge one saturates"
 )]
 fn whole(value: f64) -> u64 {
     value.round() as u64
@@ -370,13 +390,12 @@ pub fn note(message: Message) -> Option<&'static str> {
             Some("shared memory that has not been modified since it has been allocated")
         }
         SHARED_DIRTY => Some("shared memory that has been modified since it has been allocated"),
-        RATE => Some("xgettext: rate, 10MiB/s or 10Mbit/s"),
         PICK_A_COLOUR => {
             Some("Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending")
         }
         CACHE => Some("Translators: %s is the size of the memory's cache."),
         USED_OF => Some(
-            "Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.",
+            "Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.",
         ),
         _ => atomos_system_monitor_model::text::note(message),
     }
@@ -405,9 +424,15 @@ pub const fn sending(action: Action) -> Option<Label> {
 #[cfg(test)]
 mod tests {
     use atomos_desktop_kit::label::Label;
+    use atomos_quantity_notation::{NOT_KNOWN, Notation};
+    use atomos_system_monitor_model::resources::Usage;
     use atomos_system_monitor_model::signal::Action;
 
-    use super::{NONE, Units, amount, rate, sending, size};
+    use super::{
+        disk_rate, memory, network_rate, network_total, processor_share, sending, share, used_of,
+    };
+
+    const ENGLISH: Notation<'static> = Notation::ENGLISH;
 
     /// The button a confirmation sends a signal by is the one the model
     /// words it with, for every action; Resume asks nothing.
@@ -430,37 +455,62 @@ mod tests {
     }
 
     #[test]
-    fn nought_bytes_show_the_dash() {
-        assert_eq!(size(0, Units::default()), NONE);
-        assert_eq!(size(1000, Units::default()), "1.0\u{a0}kB");
-        // GLib's own words for nought bytes, never the dash a cell shows.
-        let nought = amount(0, Units::default());
-        assert!(
-            nought.starts_with('0') && nought.ends_with("bytes"),
-            "{nought}"
-        );
+    fn memory_is_binary_and_a_measured_nought_is_nought() {
+        assert_eq!(memory(2048, &ENGLISH), "2\u{a0}KiB");
+        assert_eq!(memory(1000, &ENGLISH), "1000\u{a0}B");
+        assert_eq!(memory(0, &ENGLISH), "0\u{a0}B");
+        assert_eq!(memory(1536 << 20, &ENGLISH), "1.5\u{a0}GiB");
     }
 
     #[test]
-    fn units_choose_binary_prefixes_and_bits() {
-        let iec = Units {
-            iec: true,
-            bits: false,
+    fn a_network_s_rate_is_in_bits_and_its_total_in_bytes() {
+        assert_eq!(network_rate(Some(2_500_000.0), &ENGLISH), "20\u{a0}Mbit/s");
+        assert_eq!(network_rate(Some(0.0), &ENGLISH), "0\u{a0}bit/s");
+        assert_eq!(network_rate(None, &ENGLISH), NOT_KNOWN);
+        assert_eq!(network_rate(Some(f64::NAN), &ENGLISH), NOT_KNOWN);
+        assert_eq!(network_total(82_000_000, &ENGLISH), "82\u{a0}MB");
+        assert_eq!(network_total(0, &ENGLISH), "0\u{a0}B");
+        assert_eq!(processor_share(Some(0.125), &ENGLISH), "12.5%");
+        assert_eq!(processor_share(None, &ENGLISH), NOT_KNOWN);
+    }
+
+    #[test]
+    fn a_disk_s_rate_is_in_bytes_and_a_measured_nought_is_nought() {
+        assert_eq!(disk_rate(Some(1_500_000.0), &ENGLISH), "1.5\u{a0}MB/s");
+        assert_eq!(disk_rate(Some(0.0), &ENGLISH), "0\u{a0}B/s");
+        assert_eq!(disk_rate(None, &ENGLISH), NOT_KNOWN);
+    }
+
+    #[test]
+    fn a_processor_s_share_is_written_to_a_tenth_and_nought_as_nought() {
+        assert_eq!(share(35.0, &ENGLISH), "35.0%");
+        assert_eq!(share(0.0, &ENGLISH), "0.0%");
+    }
+
+    #[test]
+    fn the_amount_used_and_the_whole_are_written_together() {
+        let usage = Usage {
+            used: 6 << 30,
+            total: 16 << 30,
         };
-        let bits = Units {
-            iec: false,
-            bits: true,
-        };
-        let both = Units {
-            iec: true,
-            bits: true,
-        };
-        assert_eq!(size(2048, iec), "2.0\u{a0}KiB");
-        assert_eq!(size(1000, bits), "8.0\u{a0}kbit");
-        assert_eq!(size(1024, both), "8.0\u{a0}Kibit");
-        assert_eq!(rate(Some(2048.0), iec), "2.0\u{a0}KiB/s");
-        assert_eq!(rate(Some(1000.0), bits), "8.0\u{a0}kbit/s");
-        assert_eq!(rate(Some(0.5), bits), NONE);
-        assert_eq!(rate(None, iec), NONE);
+        assert_eq!(
+            used_of(Some(usage), &ENGLISH),
+            "6\u{a0}GiB (37.5%) of 16\u{a0}GiB"
+        );
+        assert_eq!(
+            used_of(
+                Some(Usage {
+                    used: 5 << 30,
+                    total: 4 << 30,
+                }),
+                &ENGLISH
+            ),
+            "4\u{a0}GiB (100.0%) of 4\u{a0}GiB"
+        );
+        assert_eq!(
+            used_of(Some(Usage { used: 0, total: 0 }), &ENGLISH),
+            "not available"
+        );
+        assert_eq!(used_of(None, &ENGLISH), "not available");
     }
 }

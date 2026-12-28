@@ -46,21 +46,6 @@ msgstr "_Intervalo de atualização em segundos"
 msgid "_Chart Data Points"
 msgstr "Pontos de dados do gráfi_co"
 
-msgid "Memory and Swap"
-msgstr "Memória e swap"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Mostrar Memória e swap em IEC"
-
-msgid "Network"
-msgstr "Rede"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Mostrar velocidade da rede em bits"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Mostrar tráfego _total da rede em bits"
-
 msgid "Processes"
 msgstr "Processos"
 
@@ -72,9 +57,6 @@ msgstr "_Alertar antes de encerrar ou forçar a parada de processos"
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Dividir uso da CPU pela contagem de CPU"
-
-msgid "Show Memory in IEC"
-msgstr "Mostrar memória em IEC"
 
 msgid "File Systems"
 msgstr "Sistemas de arquivos"
@@ -167,8 +149,14 @@ msgstr "_Encerrar processo"
 msgid "More Actions"
 msgstr "Mais ações"
 
+msgid "Memory and Swap"
+msgstr "Memória e swap"
+
 msgid "Swap"
 msgstr "Swap"
+
+msgid "Network"
+msgstr "Rede"
 
 msgid "Receiving"
 msgstr "Recebidos"
@@ -664,10 +652,6 @@ msgstr "Objeto"
 msgid "CPU%d"
 msgstr "CPU%d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Cache %s"
@@ -676,9 +660,9 @@ msgid "not available"
 msgstr "não disponível"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
-msgstr "%1$s (%2$s%%) de %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
+msgstr "%1$s (%2$s) de %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -833,13 +817,6 @@ msgstr "Modo Solaris para porcentagem de CPU"
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Se VERDADEIRO, o monitor do sistema opera no “modo Solaris” onde o uso da cpu pela tarefa é dividido pelo número total de CPUs. Caso contrário, opera no “modo Irix”."
 
-msgid "Show memory in IEC"
-msgstr "Mostra memória em IEC"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Se a memória dos processos é escrita em unidades binárias (KiB, MiB, GiB) em vez de decimais (kB, MB, GB)."
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Habilita/desabilita a atualização suave"
 
@@ -900,33 +877,12 @@ msgstr "Mostra o gráfico de CPU como gráfico de área empilhada"
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Se VERDADEIRO, o monitor do sistema mostra o gráfico da CPU como um gráfico de área empilhada ao invés de um gráfico de linhas."
 
-msgid "Show memory and swap in IEC"
-msgstr "Mostra memória e swap em IEC"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Se a página Recursos escreve memória e swap em unidades binárias (KiB, MiB, GiB) em vez de decimais (kB, MB, GB)."
-
 msgid "Show memory in logarithmic scale"
 msgstr "Mostra memória em escala logarítmica"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
 msgstr "Se o gráfico de memória e swap é desenhado em escala logarítmica, de modo que um uso pequeno seja visível ao lado de um total grande."
-
-msgid "Show network traffic in bits"
-msgstr "Mostra o tráfego da rede em bits"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr "Se as velocidades da rede são escritas em bits por segundo em vez de bytes."
-
-msgid "Show network totals in bits"
-msgstr "Mostra o tráfego total da rede em bits"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr "Se os totais recebidos e enviados da rede são escritos em bits em vez de bytes."
 
 msgid "CPU colors"
 msgstr "Cores da CPU"

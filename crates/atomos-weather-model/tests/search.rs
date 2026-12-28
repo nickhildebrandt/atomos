@@ -9,9 +9,10 @@
 mod common;
 
 use atomos_places::{Name, Place, Table};
+use atomos_quantity_notation::{Measurement, Numbers};
 use atomos_weather_model::search::{Candidate, Found, Searched, TERMS, Unnamed, description, name};
 use atomos_weather_model::text::Domain;
-use atomos_weather_model::units::{System, Units};
+use atomos_weather_model::units::Units;
 use proptest::prelude::*;
 
 use common::forecasts::{oslo, utc};
@@ -274,8 +275,8 @@ fn a_result_s_name_reads_back() {
 fn a_result_is_described_by_the_held_forecast() {
     let forecast = oslo();
     let metric = Units {
-        system: System::Metric,
-        radix: '.',
+        measurement: Measurement::Metric,
+        numbers: Numbers::C,
     };
     let (text, icon) = description(&forecast, forecast.fetched, metric).expect("a step in force");
     assert_eq!(text.to_string(), "Cloudy, 3\u{a0}\u{b0}C");

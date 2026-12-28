@@ -36,6 +36,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_image::disk::OwnedSystem;
 use atomos_image::verity;
+use atomos_quantity_notation::{Memory, Notation, Rounding};
 
 /// Where the kernel lists its block devices, each device-mapper device's
 /// name beside it, as `atomos-init` found the root it made.
@@ -471,8 +472,8 @@ fn held_in_memory(root: &Path, (device, bytes): (&Path, u64)) -> Result<(), Erro
              it, and the machine has {free} bytes ({}) free: the system does not fit, until the \
              installer streams it onto the disk (roadmap M8.44)",
             device.display(),
-            atomos_installer::install::gibibytes(bytes),
-            atomos_installer::install::gibibytes(free)
+            Memory(bytes).written_rounded(Rounding::Up, &Notation::ENGLISH),
+            Memory(free).written_rounded(Rounding::Down, &Notation::ENGLISH)
         )));
     }
     Ok(())
@@ -886,8 +887,8 @@ pub(crate) mod tests {
         assert_eq!(
             said(root),
             format!(
-                "{} is the system, 65536 bytes (0.0 GiB), which atomos Setup holds in memory to \
-                 install it, and the machine has 32768 bytes (0.0 GiB) free: the system does not \
+                "{} is the system, 65536 bytes (64\u{a0}KiB), which atomos Setup holds in memory \
+                 to install it, and the machine has 32768 bytes (32\u{a0}KiB) free: the system does not \
                  fit, until the installer streams it onto the disk (roadmap M8.44): nothing has \
                  been written",
                 device.display()

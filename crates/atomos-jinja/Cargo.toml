@@ -23,6 +23,11 @@ published = "3.1.0"
 source = "git+https://github.com/mitsuhiko/minijinja"
 version = "f42734b6e4458aa3bfc8c7b8a05ea4eb84f474db"
 
+[dependencies]
+# The template engine's limits said in the one writer's binary
+# units (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
+
 [dev-dependencies]
 # An error a test reports, said with every cause under it
 # (§5d rule 39).

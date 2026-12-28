@@ -31,6 +31,9 @@ atomos-error = { workspace = true }
 # timeline's events, each written as atomos-json writes a value; and, in the
 # tests, the timeline read back as JSON (roadmap M0.268).
 atomos-json = { workspace = true }
+# The bytes a step has moved, written for a person by the one writer of a
+# quantity (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # How wide the terminal is, as the kernel says (TIOCGWINSZ; decision
 # 0125), through the leaf beneath atomos-syscall, so that every tool -- the
 # CI's driver among them -- shows its work while atomos-syscall does not

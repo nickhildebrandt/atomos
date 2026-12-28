@@ -282,10 +282,10 @@ fn within(what: &str, kib: u64, budget: u64) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "{what} holds {} MiB, past its budget of {} MiB \
+            "{what} holds {}, past its budget of {} \
              (tests/fixtures/desktop/memory-budgets.tsv): what it holds is said above",
-            memory::mebibytes(kib),
-            budget / 1024
+            memory::held(kib),
+            memory::held(budget)
         ))
     }
 }
@@ -431,13 +431,13 @@ pub(crate) fn an_app_s_memory(
     let drawn = drawn_as_it_may(main, &gpus, app.name).unwrap_or_else(|why| panic!("{why}"));
     let budget = budget_of(budgets, app.name);
     println!(
-        "{}: {} KiB ({} MiB) proportional set size in {} process(es), budget {} MiB; it \
+        "{}: {} KiB ({}) proportional set size in {} process(es), budget {}; it \
          draws {drawn}",
         app.name,
         pss,
-        memory::mebibytes(pss),
+        memory::held(pss),
         all.len(),
-        budget / 1024
+        memory::held(budget)
     );
     within(app.name, pss, budget).unwrap_or_else(|why| panic!("{why}"));
     if !broken {
@@ -643,11 +643,7 @@ fn accounted(said: &str, person: &Person) -> (u64, String) {
         ("the shell's parts, proportional", person.shell),
         ("the person's other processes, proportional", person.others),
     ] {
-        let _ = writeln!(
-            account,
-            "  {what}: {kib} KiB ({} MiB)",
-            memory::mebibytes(kib)
-        );
+        let _ = writeln!(account, "  {what}: {kib} KiB ({})", memory::held(kib));
     }
     (held, account)
 }
@@ -732,13 +728,13 @@ pub(crate) fn the_session_s_memory(
     let figures =
         |held: u64, person: &Person| [held, person.compositor, person.shell, person.others];
     println!(
-        "{SESSION}: the machine's memory, accounted:\n{account}  budgets: {} MiB held, {} MiB \
-         for the compositor's login session, {} MiB for the shell's parts, {} MiB for the \
+        "{SESSION}: the machine's memory, accounted:\n{account}  budgets: {} held, {} \
+         for the compositor's login session, {} for the shell's parts, {} for the \
          person's other processes",
-        budget_of(budgets, SESSION) / 1024,
-        budget_of(budgets, COMPOSITOR_SESSION) / 1024,
-        budget_of(budgets, SHELL_PARTS) / 1024,
-        budget_of(budgets, SESSION_PROCESSES) / 1024
+        memory::held(budget_of(budgets, SESSION)),
+        memory::held(budget_of(budgets, COMPOSITOR_SESSION)),
+        memory::held(budget_of(budgets, SHELL_PARTS)),
+        memory::held(budget_of(budgets, SESSION_PROCESSES))
     );
     for ((what, row), kib) in rows.iter().zip(figures(held, &person)) {
         within(what, kib, budget_of(budgets, row)).unwrap_or_else(|why| panic!("{why}"));
@@ -824,14 +820,14 @@ fn at_rest(said: &str) -> (memory::Account, String) {
         memory::measuring(process, None)
     });
     let mut lines = format!(
-        "  {} processes: {} MiB held -- the logins {} MiB, the system {} MiB; {} MiB of their \
-         anonymous memory in transparent huge pages; the measuring's own {} MiB apart\n",
+        "  {} processes: {} held -- the logins {}, the system {}; {} of their \
+         anonymous memory in transparent huge pages; the measuring's own {} apart\n",
         account.processes,
-        memory::mebibytes(account.held),
-        memory::mebibytes(account.session),
-        memory::mebibytes(account.system),
-        memory::mebibytes(account.huge),
-        memory::mebibytes(account.measuring)
+        memory::held(account.held),
+        memory::held(account.session),
+        memory::held(account.system),
+        memory::held(account.huge),
+        memory::held(account.measuring)
     );
     for line in said.lines() {
         // EVERY's own lines of the huge pages: the setting with its
@@ -906,9 +902,9 @@ pub(crate) fn the_desktop_s_memory_at_rest(
     );
     let (open, lines) = at_rest(&said);
     println!(
-        "{IDLE_DESKTOP}: with every app the session's stand-in for the dock opens, {} MiB, not \
+        "{IDLE_DESKTOP}: with every app the session's stand-in for the dock opens, {}, not \
          judged:\n{lines}",
-        memory::mebibytes(open.held)
+        memory::held(open.held)
     );
     stopped();
     #[expect(
@@ -918,9 +914,9 @@ pub(crate) fn the_desktop_s_memory_at_rest(
     std::thread::sleep(Duration::from_secs(u64::from(memory::SECONDS)));
     let (rested, lines) = at_rest(&read("the desktop at rest five minutes, no app"));
     println!(
-        "{IDLE_DESKTOP}: at rest, {} MiB, its row {} MiB (GNOME's on this machine):\n{lines}",
-        memory::mebibytes(rested.held),
-        budget / 1024
+        "{IDLE_DESKTOP}: at rest, {}, its row {} (GNOME's on this machine):\n{lines}",
+        memory::held(rested.held),
+        memory::held(budget)
     );
     assert_eq!(
         rested.apps,

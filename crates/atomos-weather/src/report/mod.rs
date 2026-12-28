@@ -110,7 +110,7 @@ impl Report {
         imp.days.replace(Some(store));
         let _ = imp
             .hours
-            .set(hours::hours(&forecast, now, &zone, units.system));
+            .set(hours::hours(&forecast, now, &zone, units.measurement));
         let hourly = imp
             .hours
             .get()
@@ -135,7 +135,7 @@ impl Report {
                 .map(|symbol| symbol.icon().large().to_owned()),
         );
         imp.temperature.replace(messages::text(
-            &units.degrees(current.map(|current| current.temperature)),
+            &units.temperature(current.map(|current| current.temperature)),
         ));
         imp.apparent.replace(
             current

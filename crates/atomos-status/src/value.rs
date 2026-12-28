@@ -6,10 +6,12 @@
 //!
 //! A value is said in the units the metrics are named in (Prometheus's base
 //! units, roadmap M7.57) and written for a person by one function each: a
-//! size by `atomos_output::size`, a span of time by `atomos_output::span`.
+//! size by the one writer of a quantity (`atomos_quantity_notation`, §5d
+//! rule 55), a span of time by `atomos_output::span`.
 
 use std::time::Duration;
 
+use atomos_quantity_notation::{Notation, Stored};
 use atomos_terminal_text::Foreign;
 use jiff::Timestamp;
 
@@ -20,7 +22,8 @@ use crate::item::Tier;
 pub enum Value {
     /// How many: units failed, devices well.
     Count(u64),
-    /// A size, in bytes.
+    /// A size, in bytes: what is stored, written in decimal units as a
+    /// drive is sold (§5d rule 55).
     Bytes(u64),
     /// A rate, in bytes a second: a link's speed.
     BytesPerSecond(u64),
@@ -53,7 +56,7 @@ impl Value {
     pub fn text(&self) -> String {
         match self {
             Self::Count(count) => count.to_string(),
-            Self::Bytes(bytes) => atomos_output::size(*bytes),
+            Self::Bytes(bytes) => Stored(*bytes).written(&Notation::ENGLISH),
             Self::BytesPerSecond(rate) => bits_per_second(*rate),
             Self::Ratio { part, whole } => percent(*part, *whole),
             Self::Duration(span) => atomos_output::span(*span),
@@ -163,7 +166,7 @@ mod tests {
         let moment = Timestamp::from_second(1_796_133_720).expect("a moment");
         let cases = [
             (Value::Count(3), "3"),
-            (Value::Bytes(3 << 30), "3.0 GiB"),
+            (Value::Bytes(3 << 30), "3.2\u{a0}GB"),
             (Value::BytesPerSecond(124), "992 bit/s"),
             (Value::BytesPerSecond(125), "1 kbit/s"),
             (Value::BytesPerSecond(12_500_000), "100 Mbit/s"),

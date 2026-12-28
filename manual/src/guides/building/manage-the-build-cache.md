@@ -32,7 +32,7 @@ looks at a cache nothing has been built in yet:
 $ atomos cache show --cache cache
 ┌─ Cache ──────────────────────────────────────────────────────────────────────────────────────────┐
 │ Cache           [..]                                                                             │
-│ Holds           0 B                                                                              │
+│ Holds           0 B                                                                              │
 │ Running builds  none                                                                             │
 ├─ Places ─────────────────────────────────────────────────────────────────────────────────────────┤
 │ steps          nothing kept, nothing used lately, nothing the next collection takes              │
@@ -109,7 +109,7 @@ them. To collect now, without waiting for a build:
 $ atomos cache prune
 ┌─ Cache pruned ─[..]
 │ Cache   [..]/.cache/atomos [..]
-│ Pruned  nothing freed; 0 B kept [..]
+│ Pruned  nothing freed; 0 B kept [..]
 └─[..]
 ```
 
@@ -123,7 +123,7 @@ everything no running build holds:
 $ atomos cache clean
 ┌─ Cache cleaned ─[..]
 │ Cache   [..]/.cache/atomos [..]
-│ Pruned  nothing freed; 0 B kept [..]
+│ Pruned  nothing freed; 0 B kept [..]
 └─[..]
 ```
 
