@@ -547,6 +547,14 @@ impl Tested {
             test: test.to_owned(),
         })
     }
+
+    /// The scope that names the test, as an absolute budget's row writes
+    /// it and [`Tested::written`] reads it back:
+    /// `test:<crate>/<target>/<test>`.
+    #[must_use]
+    pub fn scope(&self) -> String {
+        format!("test:{}/{}/{}", self.krate, self.target, self.test)
+    }
 }
 
 /// A row out of the table's form: its line, from one (nought for the table
@@ -1802,6 +1810,18 @@ mod tests {
                 "way::tests::the_frame_is_converted".to_owned()
             ))
         );
+        // Each scope read is written back as it was.
+        for scope in [
+            "test:atomos-a/test/speed/the_work_keeps_its_budget",
+            "test:atomos-a/lib/atomos_a/way::tests::the_frame_is_converted",
+        ] {
+            assert_eq!(
+                Tested::written(scope)
+                    .map(|tested| tested.scope())
+                    .as_deref(),
+                Some(scope)
+            );
+        }
         for refused in [
             "test:atomos-a/test/speed",
             "test:atomos-a//speed/the_work",
