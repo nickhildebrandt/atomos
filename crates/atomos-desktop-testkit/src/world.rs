@@ -55,7 +55,7 @@ use std::time::{Duration, Instant};
 
 use atomos_display_scale::Scale;
 use atomos_event_loop::{
-    EventLoop, Generic, PostAction, Received, Refused, Sender, TimeoutAction, Timer,
+    EventLoop, Generic, PostAction, Readiness, Received, Refused, Sender, TimeoutAction, Timer,
 };
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::ClientAccess;
@@ -66,7 +66,7 @@ use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::retained::{Retained, RetainedHandler};
-use atomos_wayland::seat::{CursorImage, KeymapFile, Repeat, SeatHandler, SeatState};
+use atomos_wayland::seat::{CursorImage, KeymapFile, Repeat, ResolvedKey, SeatHandler, SeatState};
 use atomos_wayland::selection::SelectionHandler;
 use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::shell::{Area, PIECE_BYTES, ShellHandler, ShellState};
@@ -77,6 +77,7 @@ use atomos_wayland::xdg::{
     PopupConfigure, PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
 use atomos_wayland_protocols::WireString;
+use atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::{Handling, Modifier};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
@@ -624,7 +625,7 @@ enum Failed {
 
 /// The clients' requests dispatched, as the display's descriptor says
 /// there are some.
-fn dispatched((): (), served: &mut Served) -> Result<PostAction, std::io::Error> {
+fn dispatched(_: Readiness, served: &mut Served) -> Result<PostAction, std::io::Error> {
     let dispatched = served.display.dispatch_clients(&mut served.compositor);
     dispatched
         .map(|_| PostAction::Continue)
@@ -648,6 +649,7 @@ impl Served {
                 || String::from("a connection was refused"),
                 |(_, line)| line,
             ),
+            Accepted::Shut((_, line)) => line,
         }
     }
 
@@ -722,7 +724,7 @@ impl Compositor {
                 }
             }
             Input::Key { code, pressed } => {
-                let _serial = self.seat.key(time, code, pressed);
+                let _serial = self.seat.key(time, code, pressed, &unresolved());
             }
         }
     }
@@ -1139,6 +1141,21 @@ impl ShellHandler for Compositor {
 
     fn set_caption(&mut self, window: u32, _icon: WlSurface, _title: WlSurface) {
         self.said.push(format!("asked: window {window}'s caption"));
+    }
+}
+
+/// A key that means nothing to the world: no keysym, no modifier, no
+/// text, the client's to read -- the world resolves no keymap of its own,
+/// and a component of the shell reads what a key means by its keymap.
+const fn unresolved() -> ResolvedKey {
+    ResolvedKey {
+        keysym: 0,
+        latin_keysym: 0,
+        modifiers: Modifier::empty(),
+        consumed: Modifier::empty(),
+        handling: Handling::Client,
+        text: String::new(),
+        composing: None,
     }
 }
 
