@@ -63,7 +63,7 @@
               "transformations": []
             }
           },
-          "description": "The workload's state, as the plane judges it.",
+          "description": "The workload's verdict, as the plane judges it.",
           "id": 1,
           "links": [],
           "title": "Verdict",
@@ -72,7 +72,40 @@
             "kind": "VizConfig",
             "spec": {
               "fieldConfig": {
-                "defaults": {},
+                "defaults": {
+                  "mappings": [
+                    {
+                      "options": {
+                        "0": {
+                          "color": "green",
+                          "index": 0,
+                          "text": "fine"
+                        },
+                        "1": {
+                          "color": "blue",
+                          "index": 1,
+                          "text": "notice"
+                        },
+                        "2": {
+                          "color": "orange",
+                          "index": 2,
+                          "text": "warning"
+                        },
+                        "3": {
+                          "color": "#808080",
+                          "index": 3,
+                          "text": "unknown"
+                        },
+                        "4": {
+                          "color": "red",
+                          "index": 4,
+                          "text": "fault"
+                        }
+                      },
+                      "type": "value"
+                    }
+                  ]
+                },
                 "overrides": [
                   {
                     "matcher": {
@@ -82,7 +115,7 @@
                     "properties": [
                       {
                         "id": "displayName",
-                        "value": "not assessable"
+                        "value": "unknown"
                       },
                       {
                         "id": "mappings",
@@ -90,9 +123,9 @@
                           {
                             "options": {
                               "1": {
-                                "color": "orange",
+                                "color": "#808080",
                                 "index": 0,
-                                "text": "not assessable: the plane's judgement (roadmap M7.18) sends nothing"
+                                "text": "unknown: the plane's judgement (roadmap M7.18) sends nothing"
                               }
                             },
                             "type": "value"
@@ -179,7 +212,7 @@
                     "properties": [
                       {
                         "id": "displayName",
-                        "value": "not assessable"
+                        "value": "unknown"
                       },
                       {
                         "id": "mappings",
@@ -187,9 +220,9 @@
                           {
                             "options": {
                               "1": {
-                                "color": "orange",
+                                "color": "#808080",
                                 "index": 0,
-                                "text": "not assessable: the plane's judgement (roadmap M7.18) sends nothing"
+                                "text": "unknown: the plane's judgement (roadmap M7.18) sends nothing"
                               }
                             },
                             "type": "value"
@@ -278,7 +311,7 @@
                     "properties": [
                       {
                         "id": "displayName",
-                        "value": "not assessable"
+                        "value": "unknown"
                       },
                       {
                         "id": "mappings",
@@ -286,9 +319,9 @@
                           {
                             "options": {
                               "1": {
-                                "color": "orange",
+                                "color": "#808080",
                                 "index": 0,
-                                "text": "not assessable: atomos-node, from the unit's control group sends nothing"
+                                "text": "unknown: atomos-node, from the unit's control group sends nothing"
                               }
                             },
                             "type": "value"
@@ -377,7 +410,7 @@
                     "properties": [
                       {
                         "id": "displayName",
-                        "value": "not assessable"
+                        "value": "unknown"
                       },
                       {
                         "id": "mappings",
@@ -385,9 +418,9 @@
                           {
                             "options": {
                               "1": {
-                                "color": "orange",
+                                "color": "#808080",
                                 "index": 0,
-                                "text": "not assessable: atomos-node, from the unit's control group sends nothing"
+                                "text": "unknown: atomos-node, from the unit's control group sends nothing"
                               }
                             },
                             "type": "value"
@@ -476,7 +509,7 @@
                     "properties": [
                       {
                         "id": "displayName",
-                        "value": "not assessable"
+                        "value": "unknown"
                       },
                       {
                         "id": "mappings",
@@ -484,9 +517,9 @@
                           {
                             "options": {
                               "1": {
-                                "color": "orange",
+                                "color": "#808080",
                                 "index": 0,
-                                "text": "not assessable: atomos-node, from systemd sends nothing"
+                                "text": "unknown: atomos-node, from systemd sends nothing"
                               }
                             },
                             "type": "value"
@@ -577,7 +610,7 @@
                     "properties": [
                       {
                         "id": "displayName",
-                        "value": "not assessable"
+                        "value": "unknown"
                       },
                       {
                         "id": "mappings",
@@ -585,9 +618,9 @@
                           {
                             "options": {
                               "1": {
-                                "color": "orange",
+                                "color": "#808080",
                                 "index": 0,
-                                "text": "not assessable: atomos-node, from the unit's journal sends nothing"
+                                "text": "unknown: atomos-node, from the unit's journal sends nothing"
                               }
                             },
                             "type": "value"
@@ -675,7 +708,7 @@
                     "properties": [
                       {
                         "id": "displayName",
-                        "value": "not assessable"
+                        "value": "unknown"
                       },
                       {
                         "id": "mappings",
@@ -683,9 +716,9 @@
                           {
                             "options": {
                               "1": {
-                                "color": "orange",
+                                "color": "#808080",
                                 "index": 0,
-                                "text": "not assessable: atomos-node, from the unit's journal sends nothing"
+                                "text": "unknown: atomos-node, from the unit's journal sends nothing"
                               }
                             },
                             "type": "value"
