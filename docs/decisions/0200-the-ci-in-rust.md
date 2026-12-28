@@ -606,8 +606,8 @@ coordinator, 2026-12-22), so that one row owns it.
   index's pin, which a commit carries to everyone, is what the stage
   holds.
 - **`openat2` moved beneath `atomos-syscall`**, into
-  `atomos-syscall-process`, with its `unsafe` unchanged: `cargo xtask ci
-  --fix` opens each file it writes beneath the repository's root through
+  `atomos-syscall-process`, with its `unsafe` unchanged: `cargo xtask
+  fix` (`cargo xtask ci --fix` until block xtaskfix) opens each file it writes beneath the repository's root through
   no symbolic link, and the driver links no `atomos-syscall`.
   `atomos-syscall`'s typed `fs::openat2` makes the call there. The move
   adds one `unsafe` site, the descriptor the call returns owned in the
