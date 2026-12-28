@@ -1830,16 +1830,23 @@ fn the_machine_s_journal_is_heard_from_now_once_listened_to() {
 
 /// Verifies: M22.33. Technique: exhaustive. Oracle: specification.
 ///
-/// The unit the tests drive is the one the kit's table starts the
-/// Camera by.
+/// The unit the tests drive is the one the table of programs starts the
+/// Camera by, whether or not an image carries it yet.
 #[test]
 fn the_kit_s_camera_runs_as_the_unit_its_tests_drive() {
-    let kit = app_memory::kit();
-    let camera = kit
-        .iter()
-        .find(|app| app.name == PROGRAM)
-        .expect("the Camera is an app of the kit");
-    assert_eq!(camera.unit, UNIT);
+    assert_eq!(the_camera().name, PROGRAM);
+    assert_eq!(the_camera().unit, UNIT);
+}
+
+/// The Camera as the kit would hold it, from the table of programs: what
+/// the claim is asked with once an image carries it.
+fn the_camera() -> app_memory::App {
+    let camera = &atomos_programs::CAMERA;
+    app_memory::App {
+        name: camera.name.to_owned(),
+        unit: atomos_peer::unit::app_unit(camera.identifier.expect("an app's identifier").word()),
+        program: camera.path.to_owned(),
+    }
 }
 
 /// A machine whose compositor runs for the user `uid`, at home in
@@ -1863,30 +1870,36 @@ fn session(uid: u32) -> (tempfile::TempDir, Machine) {
 
 /// Verifies: M22.33. Technique: partition. Oracle: specification.
 ///
-/// Asked of a machine: unmet without a session or a person's, invalid
-/// where the Camera is no app of the kit or the person's manager is not
-/// reached, and the person's own Camera, running, never stopped.
+/// Asked of a machine: unmet while no image carries the Camera; then, the
+/// Camera in the kit, unmet without a session or a person's, invalid where
+/// the Camera is no app of the kit or the person's manager is not reached,
+/// and the person's own Camera, running, never stopped.
 #[test]
 fn asked_of_a_machine_the_claim_needs_a_person_s_session_and_manager() {
+    let kit = [the_camera()];
     let (_greeter_directory, greeter) = session(117);
     let record = run(Use::Path, &greeter, &Settings::default());
+    assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
+    assert!(says(&record, "no image carries the Camera"));
+    let record = asked(Use::Path, &greeter, &Settings::default(), &kit);
     assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
     assert!(says(&record, "runs for no person"));
     let (_directory, machine) = session(1000);
     let record = asked(Use::Record, &machine, &Settings::default(), &[]);
     assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
     assert!(says(&record, "atomos-camera is no app of the kit's table"));
-    let record = run(Use::Record, &machine, &Settings::default());
+    let record = asked(Use::Record, &machine, &Settings::default(), &kit);
     assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
     assert!(says(&record, "the person's manager at unix:path="));
     let served = crate::manager::tests::played(&machine, crate::manager::tests::Played::Running);
-    let record = run(
+    let record = asked(
         Use::Path,
         &machine,
         &Settings {
             seconds: Some(3),
             ..Settings::default()
         },
+        &kit,
     );
     assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
     assert!(says(

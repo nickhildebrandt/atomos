@@ -453,7 +453,6 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `zfs.target` | the machine's | storage | as its package's `[Install]` says, enabled by the image's preset | the pools' units and zed are wanted by it, and it by every start |
 | `app-de.ts13.atomos.ArchiveManager.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.ArchiveManager` |  |
 | `app-de.ts13.atomos.Calculator.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.Calculator` |  |
-| `app-de.ts13.atomos.Camera.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.Camera` |  |
 | `app-de.ts13.atomos.Clocks.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.Clocks` |  |
 | `app-de.ts13.atomos.Console.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.Console` |  |
 | `app-de.ts13.atomos.Files.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.Files` |  |

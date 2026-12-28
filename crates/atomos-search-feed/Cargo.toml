@@ -15,7 +15,7 @@ domain = "desktop/session/search"
 # what it needs, whether an image carries it yet.
 opens_beneath = true
 role = "service"
-serves = ["SearchFeed"]
+serves = ["de.ts13.atomos.SearchFeed"]
 
 [package.metadata.atomos.origin]
 kind = "own"

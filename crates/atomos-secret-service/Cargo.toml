@@ -15,6 +15,16 @@ domain = "desktop/session/secret-service"
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 role = "service"
+# freedesktop.org's Secret Service: its bus name, its interfaces, and the
+# portal's back end of an app's secret.
+serves = [
+    "org.freedesktop.Secret.Collection",
+    "org.freedesktop.Secret.Item",
+    "org.freedesktop.Secret.Service",
+    "org.freedesktop.Secret.Session",
+    "org.freedesktop.impl.portal.Secret",
+    "org.freedesktop.secrets",
+]
 
 [package.metadata.atomos.origin]
 kind = "own"
