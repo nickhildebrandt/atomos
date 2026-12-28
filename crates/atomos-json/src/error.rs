@@ -6,15 +6,24 @@
 
 //! What goes wrong reading or writing JSON: the error, its position and its
 //! category.
+//!
+//! A refusal says what it found by its kind alone -- text, an integer, a
+//! map -- with its place and what the type took there, never the value or
+//! the word it read: whatever was read may be a secret written in the wrong
+//! place, and a refusal goes to terminals, logs, reports and, from a server,
+//! to its peer (CONTRIBUTING §6, rules C-REFUSALS-1 and C-SECRET-1;
+//! D-20261225-0413-6). serde's own forms write the value -- its
+//! `Unexpected` as `string "<the text>"`, the unknown variant or field it
+//! was handed -- so each is said here by atomos's words: the kind by
+//! [`ValueKind`], a word none of a type's by the words the type takes.
 
 use std::error;
 use std::fmt::{self, Debug, Display};
 use std::io;
 use std::io::ErrorKind;
-use std::str::FromStr;
 use std::string::{String, ToString};
 
-use atomos_text_location::Location;
+use atomos_text_location::{Location, ValueKind};
 use serde::{de, ser};
 
 /// This type represents all possible errors that can occur when serializing or
@@ -112,6 +121,17 @@ impl Error {
             Category::Syntax => "it is no JSON",
             Category::Io => "it could not be read",
         }
+    }
+
+    /// What went wrong as the error's `Display` says it, without the place
+    /// it puts after: for a wrapper that says the place itself, once
+    /// (clarity-r23 C23-a), and keeps the words a type's own refusal chose
+    /// -- "a nonce is base64url and not empty" -- where [`Self::fault`]'s
+    /// four would lose them. Like the `Display`, it never says what was
+    /// read.
+    #[must_use]
+    pub fn words(&self) -> impl Display + '_ {
+        &self.inner.code
     }
 }
 
@@ -418,19 +438,69 @@ impl de::Error for Error {
     #[cold]
     fn invalid_type(unexp: de::Unexpected, exp: &dyn de::Expected) -> Self {
         Error::custom(format_args!(
-            "invalid type: {}, expected {}",
-            JsonUnexpected(unexp),
-            exp,
+            "invalid type: {}, expected {exp}",
+            ValueKind::of(&unexp),
         ))
     }
 
     #[cold]
     fn invalid_value(unexp: de::Unexpected, exp: &dyn de::Expected) -> Self {
         Error::custom(format_args!(
-            "invalid value: {}, expected {}",
-            JsonUnexpected(unexp),
-            exp,
+            "invalid value: {}, expected {exp}",
+            ValueKind::of(&unexp),
         ))
+    }
+
+    /// A word none of an enum's: the words it takes, never the one read.
+    #[cold]
+    fn unknown_variant(_variant: &str, expected: &'static [&'static str]) -> Self {
+        Error::custom(format_args!(
+            "unknown variant, {}",
+            Taken {
+                names: expected,
+                none: "there are no variants",
+            }
+        ))
+    }
+
+    /// A member none of a struct's: the fields it takes, never the name
+    /// read.
+    #[cold]
+    fn unknown_field(_field: &str, expected: &'static [&'static str]) -> Self {
+        Error::custom(format_args!(
+            "unknown field, {}",
+            Taken {
+                names: expected,
+                none: "there are no fields",
+            }
+        ))
+    }
+}
+
+/// The names a type takes where it was handed none of them, as serde says
+/// them: `` expected `a` ``, `` expected `a` or `b` ``, `` expected one of
+/// `a`, `b`, `c` ``, or `none` where it takes no name at all.
+struct Taken {
+    /// The names, as the type declares them.
+    names: &'static [&'static str],
+    /// What is said where there are none.
+    none: &'static str,
+}
+
+impl Display for Taken {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        match self.names {
+            [] => formatter.write_str(self.none),
+            [one] => write!(formatter, "expected `{one}`"),
+            [one, other] => write!(formatter, "expected `{one}` or `{other}`"),
+            [first, rest @ ..] => {
+                write!(formatter, "expected one of `{first}`")?;
+                for name in rest {
+                    write!(formatter, ", `{name}`")?;
+                }
+                Ok(())
+            }
+        }
     }
 }
 
@@ -441,82 +511,16 @@ impl ser::Error for Error {
     }
 }
 
-struct JsonUnexpected<'a>(de::Unexpected<'a>);
-
-impl Display for JsonUnexpected<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        match self.0 {
-            de::Unexpected::Unit => formatter.write_str("null"),
-            de::Unexpected::Float(value) => write!(
-                formatter,
-                "floating point `{}`",
-                zmij::Buffer::new().format(value),
-            ),
-            unexp => Display::fmt(&unexp, formatter),
-        }
-    }
-}
-
-// Parse our own error message that looks like "{} at line {} column {}" to work
-// around erased-serde round-tripping the error through de::Error::custom.
-fn make_error(mut message: String) -> Error {
-    // A place said back in a message has its line and column alone: no
-    // byte offset came with it.
-    let at = parse_line_col(&mut message).map_or(Location::UNKNOWN, |(line, column)| {
-        Location::new(
-            u64::try_from(line).unwrap_or(u64::MAX),
-            u64::try_from(column).unwrap_or(u64::MAX),
-            0,
-        )
-    });
+/// A message of a type's own, at no place yet: the reader puts it at the
+/// place where it was refused. Nothing is read back out of the message's
+/// text -- a message ending in "at line 7 column 9" says those words and
+/// moves nothing (clarity-r23 C23-a: the place is said once, by whoever
+/// knows it).
+fn make_error(message: String) -> Error {
     Error {
         inner: Box::new(ErrorImpl {
             code: ErrorCode::Message(message.into_boxed_str()),
-            at,
+            at: Location::UNKNOWN,
         }),
-    }
-}
-
-fn parse_line_col(message: &mut String) -> Option<(usize, usize)> {
-    let start_of_suffix = message.rfind(" at line ")?;
-
-    // Find start and end of line number.
-    let start_of_line = start_of_suffix + " at line ".len();
-    let mut end_of_line = start_of_line;
-    while starts_with_digit(&message[end_of_line..]) {
-        end_of_line += 1;
-    }
-
-    if !message[end_of_line..].starts_with(" column ") {
-        return None;
-    }
-
-    // Find start and end of column number.
-    let start_of_column = end_of_line + " column ".len();
-    let mut end_of_column = start_of_column;
-    while starts_with_digit(&message[end_of_column..]) {
-        end_of_column += 1;
-    }
-
-    if end_of_column < message.len() {
-        return None;
-    }
-
-    // Parse numbers.
-    let Ok(line) = usize::from_str(&message[start_of_line..end_of_line]) else {
-        return None;
-    };
-    let Ok(column) = usize::from_str(&message[start_of_column..end_of_column]) else {
-        return None;
-    };
-
-    message.truncate(start_of_suffix);
-    Some((line, column))
-}
-
-fn starts_with_digit(slice: &str) -> bool {
-    match slice.as_bytes().first() {
-        None => false,
-        Some(&byte) => byte.is_ascii_digit(),
     }
 }

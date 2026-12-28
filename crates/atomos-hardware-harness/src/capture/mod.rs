@@ -213,8 +213,9 @@ pub struct Captured {
 ///
 /// The record is said too, to the journal and to the developer, whatever
 /// its verdict: it names members withheld, and an unread source by its
-/// path, which can hold an identifier (a userdb record is named for its
-/// person; a member is named only where its name holds none). So every
+/// path, which can hold an identifier (a userdb record, named for its
+/// person, is said by its number instead; a member is named only where its
+/// name holds none). So every
 /// record is held to the check of every identifier that can be searched
 /// for, and one that would say an identifier says only that it was
 /// withheld.
@@ -1456,12 +1457,34 @@ mod tests {
         );
         assert_eq!(record.measures, Vec::new());
         assert!(!machine.path(&Topic::Display.archive()).exists());
+        // A person named so: the record is withheld alike, and nothing is
+        // said of renaming the machine.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(
+            directory.path(),
+            &[
+                (
+                    "/etc/passwd",
+                    b"connectors:x:1000:1000::/home/connectors:/bin/sh\n",
+                ),
+                ("/sys/class/drm/card0-Virtual-1/status", b"connected\n"),
+            ],
+        );
+        let record = run(Topic::Display, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
+        assert_eq!(
+            record.evidence,
+            [
+                "the capture's own record held a user name of the machine, as text: its evidence is withheld, and no archive is left"
+            ]
+        );
     }
 
     #[test]
-    fn an_unread_source_whose_path_names_a_person_is_withheld() {
+    fn an_unread_source_whose_path_names_a_person_is_said_by_its_number() {
         // A userdb record is named for its person; one that cannot be read
-        // makes the capture invalid, and its path is not said.
+        // makes the capture invalid, and is said by its number among its
+        // directory's records, never by its path.
         let directory = tempfile::tempdir().expect("a directory");
         let machine = laid_out(
             directory.path(),
@@ -1477,9 +1500,13 @@ mod tests {
         assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
         assert_eq!(record.evidence.len(), 1, "{record:?}");
         assert!(
-            record.evidence[0].starts_with("the capture's own record held a user name"),
+            record.evidence[0].starts_with(
+                "not every user name of the machine was gathered: /etc/userdb, user record 1 \
+                 of 1 is there and was not read ("
+            ),
             "{record:?}"
         );
+        assert!(!record.evidence[0].contains("grace"), "{record:?}");
     }
 
     #[test]

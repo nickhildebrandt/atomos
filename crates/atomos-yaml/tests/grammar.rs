@@ -721,13 +721,13 @@ fn a_key_written_twice_names_both_of_its_lines() {
     let error = events::read("a: 1\nb: 2\na: 3\n").expect_err("twice");
     assert_eq!(
         error.to_string(),
-        "line 3, column 1: the key `a` is written twice in one table, first on line 1"
+        "line 3, column 1: a key is written twice in one table, first on line 1"
     );
     // A quoted key is the same key as the word it holds.
     let error = events::read("{a: 1, 'a': 2}").expect_err("twice");
     assert_eq!(
         error.to_string(),
-        "line 1, column 8: the key `a` is written twice in one table, first on line 1"
+        "line 1, column 8: a key is written twice in one table, first on line 1"
     );
     // Two tables may each have the key.
     assert!(events::read("x:\n  a: 1\ny:\n  a: 1\n").is_ok());

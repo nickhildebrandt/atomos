@@ -16,7 +16,7 @@ use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
-use atomos_text_location::{Lines, Location};
+use atomos_text_location::{Lines, Location, ValueKind};
 use serde::de::value::SeqDeserializer;
 use serde::de::{
     self, DeserializeSeed, EnumAccess, IntoDeserializer, MapAccess, SeqAccess, VariantAccess,
@@ -108,6 +108,24 @@ impl<'n, 'a> Reader<'n, 'a> {
     fn is_null(&self) -> bool {
         self.plain()
             .is_some_and(|text| resolution(text) == Resolution::Null)
+    }
+
+    /// The kind of value the node is, as a refusal names it in place of
+    /// the value: a plain scalar by what YAML resolves it as, any other
+    /// scalar as text.
+    pub(crate) fn kind(&self) -> ValueKind {
+        match &self.node.shape {
+            Shape::Mapping(_) => ValueKind::Map,
+            Shape::Sequence(_) => ValueKind::Sequence,
+            Shape::Scalar(text, Style::Plain) => match resolution(text) {
+                Resolution::Null => ValueKind::Null,
+                Resolution::Boolean(_) => ValueKind::Boolean,
+                Resolution::Integer => ValueKind::Integer,
+                Resolution::Float => ValueKind::Float,
+                Resolution::Text => ValueKind::Text,
+            },
+            Shape::Scalar(..) => ValueKind::Text,
+        }
     }
 
     /// The refusal of the node where the field takes `expected`.
@@ -432,7 +450,7 @@ impl<'a> de::Deserializer<'a> for Reader<'_, 'a> {
             self.placed(visitor.visit_unit())
         } else {
             Err(self.refuse(Kind::Invalid {
-                found: "a value".to_owned(),
+                found: self.kind(),
                 expected: "nothing, `~` or `null`".to_owned(),
             }))
         }
@@ -690,5 +708,31 @@ impl<'n, 'a> Choice<'n, 'a> {
                 "`{word}` takes a value: write it as `{word}:` with the value after it"
             )))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_text_location::ValueKind;
+
+    use crate::document::Document;
+
+    /// Each shape and each plain scalar's resolution is named by its kind,
+    /// a quoted scalar as text whatever it says: never by what is written.
+    #[test]
+    fn a_node_is_named_by_its_kind() {
+        for (text, kind) in [
+            ("{a: 1}", ValueKind::Map),
+            ("[1]", ValueKind::Sequence),
+            ("~", ValueKind::Null),
+            ("true", ValueKind::Boolean),
+            ("300", ValueKind::Integer),
+            ("2.5", ValueKind::Float),
+            ("hunter2", ValueKind::Text),
+            ("'300'", ValueKind::Text),
+        ] {
+            let document = Document::read(text).expect("reads");
+            assert_eq!(document.kind(), kind, "{text}");
+        }
     }
 }

@@ -236,7 +236,7 @@ entered by the block that adds it.
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-ACME-16, REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
 | [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-26 | in force | REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8; owed: BUILD |
 | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md) | - | in force | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253 |
-| [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md) | - | in force | REQ-ACME-1, REQ-ACME-2, REQ-ACME-3, REQ-ACME-4, REQ-ACME-5, REQ-ACME-6, REQ-ACME-7, REQ-ACME-8, REQ-ACME-9, REQ-ACME-10, REQ-ACME-11, REQ-ACME-12, REQ-ACME-13, REQ-ACME-14, REQ-ACME-15, REQ-ACME-16, REQ-ACME-17, REQ-ACME-18, REQ-ACME-19, REQ-ACME-20 |
+| [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md) | - | in force | REQ-ACME-1, REQ-ACME-2, REQ-ACME-3, REQ-ACME-4, REQ-ACME-5, REQ-ACME-6, REQ-ACME-7, REQ-ACME-8, REQ-ACME-9, REQ-ACME-10, REQ-ACME-11, REQ-ACME-12, REQ-ACME-13, REQ-ACME-14, REQ-ACME-15, REQ-ACME-16, REQ-ACME-17, REQ-ACME-18, REQ-ACME-19, REQ-ACME-20, REQ-ACME-21 |
 | [0339](../decisions/0339-the-rar-reader-adopted-from-rar-reader.md) | - | in force | owed: FORMAT, DEP |
 | [0341](../decisions/0341-every-set-of-monitors-remembered.md) | - | in force | REQ-DISPLAY-1, REQ-DISPLAY-2, REQ-DISPLAY-3, REQ-DISPLAY-4, REQ-DISPLAY-5, REQ-DISPLAY-6, REQ-DISPLAY-7, REQ-DISPLAY-8, REQ-DISPLAY-9, REQ-DISPLAY-10, REQ-DISPLAY-11, REQ-DISPLAY-12; owed: DESKTOP |
 | [0358](../decisions/0358-what-stops-a-landing.md) | - | in force | REQ-CI-778, REQ-CI-779, REQ-CI-780, REQ-CI-781 |
@@ -2393,7 +2393,7 @@ entered by the block that adds it.
 | CONTRIBUTING §5d "Writing" | - | in force | REQ-CI-543, REQ-CI-544, REQ-CI-545 |
 | CONTRIBUTING §5d "Tests" | amended 2026-12-21 | in force | REQ-CI-446, REQ-CI-479, REQ-CI-480, REQ-CI-496, REQ-CI-501, REQ-CI-546, REQ-CI-547, REQ-CI-548, REQ-CI-549, REQ-CI-550, REQ-CI-551, REQ-CI-552, REQ-CI-553, REQ-CI-567, REQ-CI-584; owed: TEST |
 | CONTRIBUTING §5d "The glossary" | - | in force | none: every area it names records why it yields none there |
-| CONTRIBUTING §6 | - | in force | REQ-CI-375, REQ-VAULT-45; owed: CLI |
+| CONTRIBUTING §6 | - | in force | REQ-ACME-21, REQ-CI-375, REQ-FORMAT-261, REQ-VAULT-45; owed: CLI |
 | CONTRIBUTING §6 "Error messages are a product feature" | - | in force | owed: CLI, CONFIG |
 | CONTRIBUTING §6a | amended by [0100](../decisions/0100-no-implicit-choices.md) | in force | REQ-FIREWALL-14; owed: CONFIG, CLI |
 | CONTRIBUTING §6a "A decision the build derives is a decision it says out loud" | - | in force | owed: CLI, CONFIG |
