@@ -10,3 +10,4 @@ error[value-refused]: networks.network: a network the project does not declare
    = found:    "admn"
    = help: did you mean `admin`? A network is declared once, in the project, and a machine says here that it is on it
 error: refused: 1 refusal above
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html
