@@ -263,13 +263,19 @@ pub const SHOW_AS_DECIMAL: Message = Message::new("Show as Decimal");
 pub const SHOW_AS_FRACTION: Message = Message::new("Show as Fraction");
 /// The switch of the result's form, where it shows the mixed number next.
 pub const SHOW_AS_MIXED_NUMBER: Message = Message::new("Show as Mixed Number");
+/// The switch's label where it shows the result as a recurring decimal,
+/// its period overlined.
+pub const SHOW_AS_RECURRING_DECIMAL: Message = Message::new("Show as Recurring Decimal");
 
 /// What switching the result shows it as, when the next form is `form`:
 /// the switch's tooltip and accessible name, translated.
 #[must_use]
 pub fn switch_label(form: Form) -> String {
     translated(match form {
-        Form::Decimal => SHOW_AS_DECIMAL,
+        // The switch never goes to a continued fraction, which only a
+        // function asks for: from one it goes on to the decimal.
+        Form::Decimal | Form::ContinuedFraction => SHOW_AS_DECIMAL,
+        Form::RecurringDecimal => SHOW_AS_RECURRING_DECIMAL,
         Form::ImproperFraction => SHOW_AS_FRACTION,
         Form::MixedNumber => SHOW_AS_MIXED_NUMBER,
     })
@@ -378,6 +384,7 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_FACTORISE.message(),
         SHORTCUT_SWITCH_FORM.message(),
         SHOW_AS_DECIMAL,
+        SHOW_AS_RECURRING_DECIMAL,
         SHOW_AS_FRACTION,
         SHOW_AS_MIXED_NUMBER,
     ]

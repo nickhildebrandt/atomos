@@ -82,6 +82,8 @@ pub struct HistoryEntry {
     pub base: u32,
     /// The base the answer is written in.
     pub representation_base: u32,
+    /// The form the display shows the answer in first.
+    pub form: Form,
     /// The solve's number among the editor's solves, one more each solve:
     /// the identity by which the display's result names its calculation
     /// ([`Editor::shown_solve`]).
@@ -262,8 +264,10 @@ impl Editor {
 
     /// The forms the display's result can be switched between
     /// ([`Editor::switch_form`]): those the answer offers in the base it is
-    /// written in, while the display shows the answer and nothing else;
-    /// none otherwise.
+    /// written in, and last the one it is shown in where that is none of
+    /// them -- the continued fraction `cfrac` asks for -- so that the
+    /// switch leaves it; while the display shows the answer and nothing
+    /// else; none otherwise.
     #[must_use]
     pub fn forms(&self) -> Vec<Form> {
         if !self.is_result() {
@@ -272,10 +276,14 @@ impl Editor {
         let mut serialiser = self.serialiser.clone();
         serialiser.representation_base =
             self.state.record.answer_base.unwrap_or(self.settings.base);
-        serialiser.forms(
+        let mut forms = serialiser.forms(
             &self.state.record.answer,
             &Budget::new(Limits::interactive()),
-        )
+        );
+        if !forms.contains(&self.presentation.form) {
+            forms.push(self.presentation.form);
+        }
+        forms
     }
 
     /// A number shown as the display shows numbers, in `base` and in
@@ -297,8 +305,8 @@ impl Editor {
     }
 
     /// The forms a number offers as the display shows numbers, in `base`
-    /// (Q-601): the decimal, and the fractions of an exact rational that is
-    /// no integer.
+    /// (Q-601): the decimal, and the fractions and the recurring decimal of
+    /// an exact rational that is no integer.
     #[must_use]
     pub fn forms_in_base(&self, number: &Number, base: u32) -> Vec<Form> {
         let mut serialiser = self.serialiser.clone();
