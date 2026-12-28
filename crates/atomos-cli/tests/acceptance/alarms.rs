@@ -310,7 +310,6 @@ pub(crate) fn a_desktop_with(
             &enrolled_firmware(&at.join("keys"), at),
             at,
             &machine::Machine {
-
                 ports: vec![asked(at)],
                 ..hardware(network, booted_from(&disk))
             },

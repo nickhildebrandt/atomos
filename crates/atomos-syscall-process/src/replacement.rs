@@ -1067,7 +1067,10 @@ mod tests {
     use proptest::prelude::{any, prop, proptest};
 
     use super::{
-        Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, MOVING_PREFIX, Name, Observer, Owner, Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted, Unflushed, Unowned, directory_of, exchanged, moved, moved_across, moved_across_with, moved_with, replace, staged_in, without_unnamed_files,
+        Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, MOVING_PREFIX, Name,
+        Observer, Owner, Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted,
+        Unflushed, Unowned, directory_of, exchanged, moved, moved_across, moved_across_with,
+        moved_with, replace, staged_in, without_unnamed_files,
     };
     use crate::Errno;
     use crate::file::renameat2;

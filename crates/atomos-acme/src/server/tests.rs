@@ -3,8 +3,8 @@
 //! The server half driven by the client half and by requests of a test's
 //! own, against the reference store and authority.
 
-use atomos_cryptography::jose::Signer as _;
 use atomos_cryptography::base64::encode_url;
+use atomos_cryptography::jose::Signer as _;
 use atomos_cryptography::mac;
 use atomos_testkit::withheld::{part_said, secret, secret_number};
 use jiff::{SignedDuration, Timestamp};

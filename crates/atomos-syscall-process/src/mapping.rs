@@ -13,9 +13,7 @@
 
 use std::os::fd::BorrowedFd;
 
-use crate::Errno;
-
-pub use crate::raw::mapping::{Mapping, map};
+pub use crate::raw::mapping::{Mapping, Reservation, map};
 
 /// The smallest page Linux has on any machine, in bytes: a mapping has at
 /// most one page for each of these ([`Mapping::resident`]).
@@ -69,27 +67,6 @@ pub enum Kind<'a> {
     },
 }
 
-/// Address space reserved by the one call as [`Kind::Reserved`] and owned
-/// by this value alone: the one place a mapping is laid at an address of
-/// the caller's ([`Kind::SecretOver`]), so that it replaces nothing but
-/// pages of its own. Made by this crate alone, for its secret memory.
-#[derive(Debug)]
-pub struct Reservation {
-    /// The reservation's mapping, unmapped when it is dropped unused.
-    pub(crate) mapping: Mapping,
-}
-
-impl Reservation {
-    /// `length` bytes of address space reserved, untouchable.
-    ///
-    /// # Errors
-    ///
-    /// The kernel's.
-    pub(crate) fn new(length: usize) -> Result<Self, Errno> {
-        map(length, Kind::Reserved).map(|mapping| Self { mapping })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
@@ -108,15 +85,33 @@ mod tests {
         (directory, path)
     }
 
-    /// Whether the process maps `length` bytes at `address`, its line in
-    /// the kernel's list naming `what` -- a file's path, or the protection:
-    /// the range and what it is, so that a mapping another test lays at the
-    /// same address once this one is gone is not taken for it.
-    fn mapped(address: usize, length: usize, what: &str) -> bool {
-        let maps = std::fs::read_to_string("/proc/self/maps").expect("the maps");
-        let range = format!("{address:x}-{:x} ", address + length);
-        maps.lines()
-            .any(|line| line.starts_with(&range) && line.contains(what))
+    /// The kernel's list of the process's mappings, a line each.
+    fn maps() -> String {
+        std::fs::read_to_string("/proc/self/maps").expect("the maps")
+    }
+
+    /// Whether any mapping of the process is of the file at `path`: a path
+    /// of the test's own, which no other test maps, so that what another
+    /// test lays at a freed address is never taken for it.
+    fn named(path: &std::path::Path) -> bool {
+        let path = path.to_str().expect("a path of UTF-8");
+        maps().lines().any(|line| line.ends_with(path))
+    }
+
+    /// The line of the mapping that holds `address`: its range, protection
+    /// and what it maps -- found by the address it holds, as a neighbour
+    /// of the same protection may have merged with it.
+    fn holding(address: usize) -> Option<String> {
+        maps()
+            .lines()
+            .find(|line| {
+                let range = line.split_whitespace().next().unwrap_or_default();
+                let (start, end) = range.split_once('-').unwrap_or_default();
+                let bound = |word| usize::from_str_radix(word, 16).ok();
+                bound(start).is_some_and(|start| start <= address)
+                    && bound(end).is_some_and(|end| address < end)
+            })
+            .map(str::to_owned)
     }
 
     /// A file mapped shared is locked whole, asked which of its pages are in
@@ -147,13 +142,11 @@ mod tests {
         assert!(pages[..4].iter().all(|page| page & 1 == 1), "{pages:?}");
         // One byte short is refused before the kernel is asked.
         assert_eq!(mapping.resident(&mut [0; 3]), Err(Errno::INVAL));
-        // The kernel's list names a mapping's whole pages.
-        let page = crate::memory::page_size().expect("a page size");
-        let (address, pages) = (mapping.at(), mapping.mapped().next_multiple_of(page));
-        let named = path.to_str().expect("a path of UTF-8");
-        assert!(mapped(address, pages, named), "mapped at {address:x}");
+        let address = mapping.at();
+        let line = holding(address).expect("a mapping there");
+        assert!(line.ends_with(path.to_str().expect("UTF-8")), "{line}");
         drop(mapping);
-        assert!(!mapped(address, pages, named), "still mapped at {address:x}");
+        assert!(!named(&path), "still mapped:\n{}", maps());
     }
 
     /// A writable mapping is refused a file open for reading alone, an
@@ -192,8 +185,9 @@ mod tests {
 
     /// Secret memory is laid only inside the reservation it takes: a run
     /// that would reach past its end, or of no bytes, is refused before the
-    /// kernel is asked, and the reservation goes with it; laid, the answer
-    /// is the reservation's own mapping, unmapped whole by its end.
+    /// kernel is asked; laid, the answer is the reservation's own mapping,
+    /// its pages before the file's still untouchable, and its end unmaps
+    /// the file with it.
     ///
     /// Verifies: SC-20
     #[test]
@@ -205,12 +199,10 @@ mod tests {
             .write(true)
             .open(&path)
             .expect("opened for both");
-        // Seven pages: a length no other test reserves, so that the kernel's
-        // list tells this reservation apart.
-        let reserved = 7 * page;
+        let reserved = 3 * page;
         let over = |length, offset| {
             let within = Reservation::new(reserved).expect("reserved");
-            let at = within.mapping.at();
+            let at = within.at();
             let laid = map(
                 length,
                 Kind::SecretOver {
@@ -223,24 +215,23 @@ mod tests {
         };
         for (length, offset) in [
             (page, reserved),
-            (2 * page, 6 * page),
+            (2 * page, 2 * page),
             (0, page),
             (page, usize::MAX),
         ] {
-            let (at, laid) = over(length, offset);
+            let (_, laid) = over(length, offset);
             assert_eq!(laid.map(drop), Err(Errno::INVAL), "{length} at {offset}");
-            assert!(!mapped(at, reserved, "---p"), "the reservation at {at:x} kept");
         }
-        // Laid a page in, the answer is the reservation's mapping, whole:
-        // its first page still untouchable, the file over the second.
+        assert!(!named(&path), "mapped by a refusal:\n{}", maps());
+        // Laid a page in, the answer is the reservation's mapping, whole.
         let (at, laid) = over(page, page);
         let mapping = laid.expect("laid");
         assert_eq!((mapping.at(), mapping.mapped()), (at, reserved));
-        let named = path.to_str().expect("a path of UTF-8");
-        assert!(mapped(at, page, "---p"), "no guard page at {at:x}");
-        assert!(mapped(at + page, page, named), "no file at {:x}", at + page);
+        let guard = holding(at).expect("the first page");
+        assert!(guard.split_whitespace().nth(1) == Some("---p"), "{guard}");
+        let laid = holding(at + page).expect("the file's page");
+        assert!(laid.ends_with(path.to_str().expect("UTF-8")), "{laid}");
         drop(mapping);
-        assert!(!mapped(at, page, "---p"), "still reserved at {at:x}");
-        assert!(!mapped(at + page, page, named), "still mapped at {:x}", at + page);
+        assert!(!named(&path), "still mapped:\n{}", maps());
     }
 }

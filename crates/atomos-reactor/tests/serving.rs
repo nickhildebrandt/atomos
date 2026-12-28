@@ -596,7 +596,11 @@ fn connections_that_find_the_pool_lent_out_are_served_once_blocks_are_given_back
     let mut third = connected(&reactor);
     third.write_all(b"c\n").expect("written");
     for which in ["the first", "the second", "the third"] {
-        assert_eq!(received(&admitting, Timeout::Answer), Ok(()), "{which} taken in");
+        assert_eq!(
+            received(&admitting, Timeout::Answer),
+            Ok(()),
+            "{which} taken in"
+        );
     }
     // The first goes, its answer unread -- reset, its block given back:
     // the second is answered in it.

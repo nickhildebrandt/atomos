@@ -119,7 +119,9 @@ impl Region {
             .ok_or(Errno::NOMEM)?;
         let reservation = Reservation::new(guarded.get())?;
         // A page into the reservation, its secret memory: within it, as
-        // `length` and two pages are its length, which `map` holds it to.
+        // `length` and two pages are its length, which `map` holds it to;
+        // the file holds `length` bytes, given before (`ftruncate`), so no
+        // page laid lies past its end (SC-17).
         let mapping = map(
             length.get(),
             Kind::SecretOver {

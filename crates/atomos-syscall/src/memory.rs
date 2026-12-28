@@ -67,7 +67,9 @@ impl Mapping {
     ///
     /// As [`atomos_syscall_process::memory::page_size`].
     pub fn pages(&self) -> Result<usize, Errno> {
-        Ok(self.length().div_ceil(atomos_syscall_process::memory::page_size()?))
+        Ok(self
+            .length()
+            .div_ceil(atomos_syscall_process::memory::page_size()?))
     }
 
     /// Every page of it read into memory where it was not, and kept there

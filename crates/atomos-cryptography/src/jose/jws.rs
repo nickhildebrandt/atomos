@@ -613,10 +613,7 @@ mod tests {
         );
         let key = String::from_utf8(crate::jose::write_json(&a3())).expect("UTF-8");
         for (text, refusal) in [
-            (
-                r#"{"alg":"none"}"#.to_owned(),
-                Error::Algorithm,
-            ),
+            (r#"{"alg":"none"}"#.to_owned(), Error::Algorithm),
             (
                 r#"{"alg":"ES256","crit":["b64"]}"#.to_owned(),
                 Error::Critical,

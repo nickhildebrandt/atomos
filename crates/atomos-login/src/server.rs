@@ -40,8 +40,8 @@ use crate::places::{Held, Places};
 use crate::protocol::{
     self, Call, Error, Method, Note, NoteKind, PromptStyle, Reply, Step, Unreadable,
 };
-use crate::session::Sessions;
 use crate::say;
+use crate::session::Sessions;
 
 /// The most connections served at once: the greeter's and lock screens',
 /// with room for a restart of either while the old connection closes. The

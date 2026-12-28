@@ -348,9 +348,8 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-time-retain-journal.service` | the machine's | journal | by its timer |  |
 | `atomos-time-serve.service` | the machine's | time | at every boot, `multi-user.target`; by its socket | the clock is served to the networks from the start |
 | `atomos-time-steer.service` | the machine's | time | by its socket |  |
-| `atomos-time-synchronised.service` | the machine's | time | at every boot, `multi-user.target` | what waits for a synchronised clock is started when the time service says so |
 | `atomos-time-wait.service` | the machine's | time | at every boot, `multi-user.target` | time-sync.target is reached once the clock is set, which the boot's timers wait for |
-| `atomos-time.service` | the machine's | time | at every boot, `multi-user.target`; by its socket | the clock is kept for as long as the machine runs |
+| `atomos-time.service` | the machine's | time | at every boot, `multi-user.target` | the clock is kept for as long as the machine runs |
 | `atomos-trim-data.service` | the machine's | storage | by its timer |  |
 | `atomos-trim-system.service` | the machine's | storage | by its timer |  |
 | `atomos-update-brake-clock.service` | the machine's | updates | when another unit or a program asks for it |  |
@@ -367,7 +366,6 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-vault-opened.service` | the machine's | keyring | at every boot, `multi-user.target` | what needs a secret of the vault is held back at every start until the vault is open |
 | `atomos-wake.service` | the machine's | desktop | by its socket |  |
 | `atomos-zfs-arc.service` | the machine's | storage | at every boot, `local-fs.target` | the ARC is held to its share before any pool is read |
-| `atomos-zfs-hostid.service` | the machine's | storage | at every boot, `local-fs.target` | the machine's own host ID is written before its pools are created or imported |
 | `console-setup.service` | the machine's | keyboard | as its package's `[Install]` says, enabled by the image's preset | every console shows the machine's font and takes its keyboard's layout once the system is up |
 | `echo.service` | the machine's | services | at every boot, `multi-user.target` | a service the configuration declares runs from the start, as it declares |
 | `fstrim.timer` | the machine's | apt | as its package's `[Install]` says, enabled by the image's preset | the blocks freed on the data partition are told to its disk once a week |

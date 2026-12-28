@@ -279,10 +279,7 @@ mod tests {
         // HS256 is the policy's one MAC.
         assert_eq!(policy::MAC.digest, policy::Digest::Sha256);
         for refused in ["none", "es384", "RS256", "EdDSA", "HS512", "ES512", ""] {
-            assert_eq!(
-                refused.parse::<Algorithm>(),
-                Err(Error::Algorithm)
-            );
+            assert_eq!(refused.parse::<Algorithm>(), Err(Error::Algorithm));
         }
         assert_eq!(
             Error::Algorithm.to_string(),

@@ -92,7 +92,10 @@
 //!   which only this crate makes), checked to hold it, that the call is
 //!   given by value: what it answers is the reservation's own `Mapping`,
 //!   the memory laid fixed over it unmapped only with it, once, by its
-//!   `Drop`, so that no hole is left inside it for another mapping to take.
+//!   `Drop`, so that no hole is left inside it for another mapping to take;
+//!   where the fixed mapping fails, the reservation is laid again over
+//!   what the failure cleared (`MAP_FIXED_NOREPLACE`, which replaces
+//!   nothing), or, where something lies there, never unmapped.
 //!   What it maps is writable only as the shared kind or as secret memory. The shared kind's memory is never handed out
 //!   as a slice or a reference of a plain type, since another process may
 //!   write it at any moment: it is read and written only by copies of a run
@@ -579,10 +582,11 @@ mod tests {
     /// rulings of 2026-12-27, 12:03 and 12:25: one call, a kind each use,
     /// and of 2026-12-28: secret memory's reservation and the memory over it
     /// two kinds of it).
-    const MAPPED: [&str; 6] = [
+    const MAPPED: [&str; 7] = [
         "the shared kind's mmap",
         "the reserved kind's mmap",
         "the secret kind's mmap",
+        "the secret kind's reservation laid again where it failed",
         "munmap",
         "mlock",
         "mincore",
