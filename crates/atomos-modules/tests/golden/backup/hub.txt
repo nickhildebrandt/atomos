@@ -11,6 +11,7 @@ restrict,from="10.9.0.20",command="returned files" ssh-ed25519 AAAAC3NzaC1lZDI1N
 # Changes here are replaced on the next build; change the configuration instead.
 machine=keeper
 keep=90
+every=1
 holding=backups
 == /etc/atomos/backup/sources/files  file, 0644, 0:0
 # Written by atomos: where the hub pulls files from, and as whom (backup).

@@ -182,6 +182,8 @@ pub fn all() -> Vec<Message> {
         crate::undo::REDO_RENAME,
         crate::undo::UNDO_TRASH,
         crate::undo::REDO_TRASH,
+        crate::undo::UNDO_RESTORE,
+        crate::undo::REDO_RESTORE,
         crate::undo::UNDO_CREATE_FOLDER,
         crate::undo::REDO_CREATE_FOLDER,
     ]

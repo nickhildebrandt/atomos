@@ -111,6 +111,24 @@ pub fn duplicate(
     })
 }
 
+/// The name of a copy of `name` as it was kept at a moment, `stamp`: the
+/// moment in brackets where a conflict's number goes, `report (2026-12-15
+/// 02-00).txt` -- before the extension of a file (`folder` is false), after
+/// a folder's whole name -- shortened to [`NAME_MAX`] bytes as a
+/// conflict's name is. A copy of an earlier version is named so where its
+/// own name is taken, and a conflict's number follows where this one is
+/// too.
+#[must_use]
+pub fn as_of(name: &str, stamp: &str, folder: bool) -> String {
+    let end = if folder {
+        name.len()
+    } else {
+        naming::extension_start(name)
+    };
+    let base = &name[..end];
+    shortened(format!("{base} ({stamp}){}", &name[end..]), base, NAME_MAX)
+}
+
 /// The name for a conflict with `name`, its number `increment` past the
 /// one `name` ends with (`nautilus_filename_for_conflict`): `foo (2)` for
 /// `foo` and an increment of one, `foo (14)` for `foo (13)`. The number is

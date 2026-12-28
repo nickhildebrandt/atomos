@@ -654,6 +654,14 @@ impl Window {
             .map_or_default(|machine| machine.mount_table.clone())
     }
 
+    /// Where the backup's files say what it keeps of the datasets.
+    pub(crate) fn backup(&self) -> PathBuf {
+        self.imp()
+            .machine
+            .get()
+            .map_or_default(|machine| machine.backup.clone())
+    }
+
     /// Where the apps that offer actions on files are installed.
     pub(crate) fn installed(&self) -> PathBuf {
         self.imp()

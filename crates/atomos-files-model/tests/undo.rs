@@ -24,9 +24,9 @@ use atomos_files_model::operation::{self, Bounds, Placed, Progress};
 use atomos_files_model::trash::{self, Trash};
 use atomos_files_model::undo::{
     self, Cause, DEPTH, Error, History, Kept, REDO_COPY, REDO_COPY_ITEMS, REDO_CREATE_FOLDER,
-    REDO_DUPLICATE, REDO_DUPLICATE_ITEMS, REDO_MOVE, REDO_MOVE_ITEMS, REDO_RENAME, REDO_TRASH,
-    Record, Stopped, UNDO_COPY, UNDO_COPY_ITEMS, UNDO_CREATE_FOLDER, UNDO_DUPLICATE,
-    UNDO_DUPLICATE_ITEMS, UNDO_MOVE, UNDO_MOVE_ITEMS, UNDO_RENAME, UNDO_TRASH,
+    REDO_DUPLICATE, REDO_DUPLICATE_ITEMS, REDO_MOVE, REDO_MOVE_ITEMS, REDO_RENAME, REDO_RESTORE,
+    REDO_TRASH, Record, Stopped, UNDO_COPY, UNDO_COPY_ITEMS, UNDO_CREATE_FOLDER, UNDO_DUPLICATE,
+    UNDO_DUPLICATE_ITEMS, UNDO_MOVE, UNDO_MOVE_ITEMS, UNDO_RENAME, UNDO_RESTORE, UNDO_TRASH,
 };
 use jiff::civil::DateTime;
 use proptest::prelude::*;
@@ -42,13 +42,27 @@ fn now() -> DateTime {
 
 /// Undoes `record` unasked, never cancelled.
 fn undone(record: &Record, trash: &Trash) -> Result<Record, Stopped> {
-    undo::undo(record, trash, false, &AtomicBool::new(false), &mut |_| {})
+    undo::undo(
+        record,
+        trash,
+        &now(),
+        false,
+        &AtomicBool::new(false),
+        &mut |_| {},
+    )
 }
 
 /// Undoes `record`, the person having agreed to delete for good what it
 /// deletes, never cancelled.
 fn agreed(record: &Record, trash: &Trash) -> Result<Record, Stopped> {
-    undo::undo(record, trash, true, &AtomicBool::new(false), &mut |_| {})
+    undo::undo(
+        record,
+        trash,
+        &now(),
+        true,
+        &AtomicBool::new(false),
+        &mut |_| {},
+    )
 }
 
 /// Redoes `record`, never cancelled.
@@ -139,6 +153,7 @@ fn a_copy_is_undone_by_deleting_its_copies_and_redone_by_copying_again() {
     let redo = sure(undo::undo(
         &record,
         &trash,
+        &now(),
         false,
         &AtomicBool::new(false),
         &mut |progress| seen.push(*progress),
@@ -674,7 +689,7 @@ fn a_cancelled_undo_or_redo_hands_back_what_it_did_not_reach() {
     };
     assert_eq!(remaining(&stopped), Some(&moves));
     let trashed = Record::Trashed(vec![sure(trash.put(&sources[0], &now()))]);
-    let Err(stopped) = undo::undo(&trashed, &trash, false, &cancel, &mut |_| {}) else {
+    let Err(stopped) = undo::undo(&trashed, &trash, &now(), false, &cancel, &mut |_| {}) else {
         panic!("cancelled")
     };
     assert_eq!(remaining(&stopped), Some(&trashed));
@@ -697,6 +712,7 @@ fn a_cancelled_undo_or_redo_hands_back_what_it_did_not_reach() {
     let Err(stopped) = undo::undo(
         &copies,
         &trash,
+        &now(),
         false,
         &later,
         &mut |progress: &Progress| {
@@ -747,6 +763,7 @@ fn a_trash_cancelled_part_way_keeps_both_what_it_did_and_what_it_did_not_reach()
     let Err(stopped) = undo::undo(
         &record,
         &trash,
+        &now(),
         false,
         &cancel,
         &mut |progress: &Progress| {
@@ -957,13 +974,31 @@ fn the_history_keeps_its_depth_and_forgets_a_trash_s_undo_once_it_is_emptied() {
         info: "/t/info/a.trashinfo".into(),
         deleted: now(),
     }]);
+    let restored = |place: &str| Record::Restored {
+        place: place.into(),
+        back: Box::new(trash::Trashed {
+            original: place.into(),
+            file: "/t/files/b".into(),
+            info: "/t/info/b.trashinfo".into(),
+            deleted: now(),
+        }),
+    };
+    // A restore done waits to be undone, one undone to be redone: both
+    // give back a file of the trash, gone once it is emptied.
     history.record(Record::CreatedFolder("/x".into()));
     history.record(trashed);
+    history.record(restored("/b"));
+    assert!(history.redoable().is_none());
+    history.record(Record::CreatedFolder("/y".into()));
+    let made = history.take_undo();
+    history.undone(restored("/c"));
     history.trash_emptied();
+    assert_eq!(history.redoable(), None);
     assert_eq!(
         history.undoable(),
         Some(&Record::CreatedFolder("/x".into()))
     );
+    assert_eq!(made, Some(Record::CreatedFolder("/y".into())));
     assert_eq!(History::default(), History::new());
 }
 
@@ -985,6 +1020,17 @@ fn every_label_is_upstream_s_counted_as_upstream_counts() {
     };
     let trashed = Record::Trashed(vec![entry.clone(), entry]);
     let made = Record::CreatedFolder("/n".into());
+    let restored = Record::Restored {
+        place: "/a".into(),
+        back: Box::new(trash::Trashed {
+            original: "/a".into(),
+            file: "/f/a".into(),
+            info: "/i/a".into(),
+            deleted: now(),
+        }),
+    };
+    assert_eq!(restored.count(), 1);
+    assert_eq!(restored.moves(false), Vec::new());
     for (record, undo_label, redo_label) in [
         (&copy, UNDO_COPY, REDO_COPY),
         (&copies, UNDO_COPY_ITEMS, REDO_COPY_ITEMS),
@@ -995,6 +1041,7 @@ fn every_label_is_upstream_s_counted_as_upstream_counts() {
         (&renamed, UNDO_RENAME, REDO_RENAME),
         (&trashed, UNDO_TRASH, REDO_TRASH),
         (&made, UNDO_CREATE_FOLDER, REDO_CREATE_FOLDER),
+        (&restored, UNDO_RESTORE, REDO_RESTORE),
     ] {
         assert_eq!(undo::label(record, false), undo_label, "{record:?}");
         assert_eq!(undo::label(record, true), redo_label, "{record:?}");
@@ -1035,4 +1082,111 @@ proptest! {
         prop_assert_eq!(contents(root.path()), after);
         prop_assert_eq!(undo_again, record);
     }
+}
+
+/// A file at `home/report.txt` of `root`, restored from an earlier version:
+/// the file it replaced, "now", in `trash`, and the version's copy, "then",
+/// at its place -- the record of the restore.
+fn restored_version(root: &Path, trash: &Trash) -> Record {
+    lay_out(
+        root,
+        &[("home/report.txt", Node::File(b"now".to_vec(), 0o644))],
+    );
+    let place = root.join("home/report.txt");
+    let back = Box::new(sure(trash.put(&place, &now())));
+    lay_out(
+        root,
+        &[("home/report.txt", Node::File(b"then".to_vec(), 0o644))],
+    );
+    Record::Restored { place, back }
+}
+
+/// What the trash holds, each entry's place and bytes.
+fn trashed_bytes(trash: &Trash) -> Vec<(Option<PathBuf>, Vec<u8>)> {
+    let mut held: Vec<(Option<PathBuf>, Vec<u8>)> = sure(trash.list(usize::MAX))
+        .entries
+        .into_iter()
+        .map(|entry| (entry.original, sure(fs::read(&entry.file))))
+        .collect();
+    held.sort();
+    held
+}
+
+#[test]
+fn a_restore_is_undone_in_one_step_and_redone_by_the_same_swap() {
+    // The coordinator's ruling of 2026-12-28 (review finding 4): one undo
+    // brings the file that was there back from the trash and takes the
+    // version's copy away -- to the trash, never deleted for good; the
+    // redo swaps them again.
+    let root = scratch();
+    let trash = Trash::home(&root.path().join("data"));
+    let record = restored_version(root.path(), &trash);
+    let place = root.path().join("home/report.txt");
+    let redo = sure(undone(&record, &trash));
+    assert_eq!(fs::read(&place).ok(), Some(b"now".to_vec()));
+    assert_eq!(
+        trashed_bytes(&trash),
+        [(Some(place.clone()), b"then".to_vec())]
+    );
+    assert!(matches!(&redo, Record::Restored { place: at, .. } if *at == place));
+    let undo_again = sure(redone(&redo, &trash));
+    assert_eq!(fs::read(&place).ok(), Some(b"then".to_vec()));
+    assert_eq!(
+        trashed_bytes(&trash),
+        [(Some(place.clone()), b"now".to_vec())]
+    );
+    let _ = sure(undone(&undo_again, &trash));
+    assert_eq!(fs::read(&place).ok(), Some(b"now".to_vec()));
+}
+
+#[test]
+fn a_restore_s_undo_stopped_between_its_halves_leaves_both_files() {
+    // The step's two halves in their order: the copy goes to the trash
+    // first, then the file comes back. Cancelled before it begins, nothing
+    // is done and it stays to be undone; stopped between the halves -- the
+    // file's entry no longer the trash's to give back --, both files are
+    // in the trash, never neither; stopped at the first, both as they were.
+    let root = scratch();
+    let trash = Trash::home(&root.path().join("data"));
+    let record = restored_version(root.path(), &trash);
+    let place = root.path().join("home/report.txt");
+    let cancel = AtomicBool::new(true);
+    let Err(stopped) = undo::undo(&record, &trash, &now(), false, &cancel, &mut |_| {}) else {
+        panic!("cancelled")
+    };
+    assert_eq!(remaining(&stopped), Some(&record));
+    assert_eq!(fs::read(&place).ok(), Some(b"then".to_vec()));
+    let Record::Restored { back, .. } = &record else {
+        panic!("restored: {record:?}")
+    };
+    sure(fs::remove_file(&back.info));
+    let Err(stopped) = undone(&record, &trash) else {
+        panic!("its entry gone")
+    };
+    assert!(matches!(failure(&stopped), Error::Trash { .. }));
+    assert_eq!(stopped.done, None);
+    assert!(!place.exists());
+    assert_eq!(
+        trashed_bytes(&trash),
+        [
+            (None, b"now".to_vec()),
+            (Some(place.clone()), b"then".to_vec())
+        ]
+    );
+    // The place no longer the trash's to take: nothing moves.
+    let root = scratch();
+    let trash = Trash::home(&root.path().join("data"));
+    let record = restored_version(root.path(), &trash);
+    closed(&root.path().join("home"));
+    let Err(stopped) = undone(&record, &trash) else {
+        panic!("its folder closed")
+    };
+    assert!(matches!(failure(&stopped), Error::Trash { .. }));
+    sure(fs::set_permissions(
+        root.path().join("home"),
+        fs::Permissions::from_mode(0o755),
+    ));
+    let place = root.path().join("home/report.txt");
+    assert_eq!(fs::read(&place).ok(), Some(b"then".to_vec()));
+    assert_eq!(trashed_bytes(&trash), [(Some(place), b"now".to_vec())]);
 }

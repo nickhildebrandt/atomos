@@ -1172,6 +1172,7 @@ fn unread_table() {
         thumbnailer: super::thumbnailer_path(),
         mount_table: gone.path().join("mountinfo"),
         installed: super::fixture("file-actions"),
+        backup: gone.path().join("backup"),
     };
     let window = Window::new(
         &super::registered(),
