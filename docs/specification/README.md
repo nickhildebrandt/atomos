@@ -2048,16 +2048,19 @@ at the rates that measurement assumes.
 | crates/atomos-pooler/src/engine/ | critical | [0158](../decisions/0158-the-postgresql-pooler.md) | lends a server connection a transaction at a time and routes its answers, so an error hands one session another's rows or transaction |
 | crates/atomos-pooler/src/fence.rs | critical | [0158](../decisions/0158-the-postgresql-pooler.md) | resolves whether a commit in flight at a failover committed, so an error reports a lost transaction committed or replays a committed one |
 | crates/atomos-pooler/src/lib.rs | major | [0158](../decisions/0158-the-postgresql-pooler.md) | declares the modules |
+| crates/atomos-pool-members/ | critical | Q-370 | which partitions are a pool's members, as atomos marks and lists them; every module of it is critical and named below |
+| crates/atomos-pool-members/src/lib.rs | critical | Q-370 | the member type, a member's name read back as its pool and number, and where the machine shows its disks, so an error takes another partition for a member or reads another machine's disks |
+| crates/atomos-pool-members/src/members.rs | critical | Q-370 | the partitions the machine may create pools on, listed on the ESP, so an error lets the machine create a pool on a disk nobody marked |
+| crates/atomos-pool-members/src/tables.rs | critical | Q-370 | reads each partition's GPT entry, so an error takes another partition for a member |
+| crates/atomos-pool-members/src/tests.rs | minor | Q-370 | the tests of a member's names and of each partition's entry, which no image carries: an error fails a test, never a disk |
 | crates/atomos-pools/ | major | Q-370 | the check before a pool is created at the first start; every module of it is critical and named below |
 | crates/atomos-pools/src/arc.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md); M19.21 | the ARC's most, its share of the memory, written at every start; a wrong share starves services, visibly |
 | crates/atomos-pools/src/configuration.rs | critical | Q-370 | reads whose pool a label is of, so an error takes another machine's pool for empty |
 | crates/atomos-pools/src/labels.rs | critical | Q-370 | reads ZFS's four labels on a member, so an error overwrites a pool that holds data |
 | crates/atomos-pools/src/lib.rs | critical | Q-370 | decides whether a pool is created on its members and what zpool create is given, so an error destroys the data on a disk |
 | crates/atomos-pools/src/main.rs | critical | Q-370 | the exit codes the pool's units create or import by, so an error lets a unit create over a disk the check refused |
-| crates/atomos-pools/src/members.rs | critical | Q-370 | the partitions the machine may create pools on, listed on the ESP, so an error lets the machine create a pool on a disk nobody marked |
 | crates/atomos-pools/src/record.rs | critical | Q-370 | keeps each pool's GUID on the ESP so that the import takes that pool and no other, so an error imports a stranger's pool of the same name |
 | crates/atomos-pools/src/signatures.rs | critical | Q-370 | finds a file system, encrypted volume, RAID member or table on a member, so an error overwrites another format's data |
-| crates/atomos-pools/src/tables.rs | critical | Q-370 | reads each partition's GPT entry, so an error takes another partition for a member |
 | crates/atomos-portal/ | major | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md); Q-592 | the portal front end every app asks; a failure refuses a portal call, visibly |
 | crates/atomos-portal/src/call.rs | major | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md), amended 2026-12-23; REQ-PERM-173 | reads every call any client sends into a closed call; a misread is the D-Bus error named for it |
 | crates/atomos-portal/src/caller.rs | critical | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md); [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); REQ-PERM-84; REQ-PERM-85; REQ-PERM-88 | tells the app a caller is by the bus and its pidfd, never by the caller, so an error gives a confined app the host's rights |

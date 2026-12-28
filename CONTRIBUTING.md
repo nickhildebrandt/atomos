@@ -1710,6 +1710,7 @@ can test.
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
 | `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP; and the ARC's most, a share of the machine's memory, written to OpenZFS at every start (decision 0054) |
+| `atomos-pool-members` | Which partitions are the members of a pool the machine creates at its first start (Q-370), as atomos marks and lists them: atomos's member type and a member's name in its GPT entry, the list on the ESP of each member's partition GUID and of what carries its disk, and each partition's entry as sysfs shows the disk and the disk holds its table -- what `atomos-pools` decides a pool by and every other crate that marks or finds a member reads, linked without the pools' check |
 | `atomos-connection-table` | The connection table of a machine that carries other machines' connections, sized for its memory at every start, and the SYN proxy's thresholds of that table (measurement 0097): the one arithmetic the sizing unit's program and the ruleset's loader share, and the program, which writes both for systemd-sysctl and the ruleset before either reads them |
 | `atomos-trial-generator` | The systemd generator that, on a boot systemd-boot counts, lays the image's drop-in over each unit of atomos's that stops the machine when it fails, and over emergency and rescue mode, so that a version on trial starts the machine again where it would stop (decision 0067) |
 | `atomos-installer` | The installer's core, behind every front end -- atomos install, atomos installer write and atomos Setup's install program: the one installation, every hold before anything is written -- the settings, the disks found by their serials and held to them, the machine's hardware -- what an image declares its installation is held to and lays out, the disks laid out by the one layout, written by the one writer, read back, and the firmware's boot entries |
@@ -2024,7 +2025,8 @@ inherited from the workspace, each by the crate it is:
   not reach. `atomos-clocks-interface`, `atomos-shell-interface`,
   `atomos-scanner-interface`, `atomos-network-plan` and
   `atomos-time-record` are of this kind, named before the rule was.
-- `atomos-init`, `atomos-pools`, `atomos-connection-table`,
+- `atomos-init`, `atomos-pools`, `atomos-pool-members`,
+  `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
   `atomos-portal`, `atomos-settingsd`,
@@ -2038,8 +2040,16 @@ inherited from the workspace, each by the crate it is:
   side.
   They run on the target
   system and must stay small and independently auditable.
-- `atomos-pools` depends on `atomos-init`, whose reader of a partition table
-  it reads every disk's with, on `atomos-hardware`, whose one definition of
+- `atomos-pool-members` depends on `atomos-init`, whose reader of a
+  partition table it reads every disk's with and whose reading of a GUID as
+  the kernel writes it reads the list on the ESP, on `atomos-hardware`,
+  whose reading of sysfs gives a disk's sectors, and on `thiserror`. It
+  holds what atomos knows of a pool's members -- their type, their names,
+  the list and each partition's entry -- apart from the pools' check, so
+  that a crate that marks or finds a member links it and not the program's
+  library (§5d rule 4).
+- `atomos-pools` depends on `atomos-pool-members`, which says which
+  partitions are a pool's members, on `atomos-hardware`, whose one definition of
   what carries a disk it holds a member to (decision 0099) and whose share
   of the memory the ARC's most is worked out by, on `atomos-syscall`, whose
   `sysinfo(2)` counts the memory, and on `atomos-journal`. It runs on the
@@ -2061,8 +2071,8 @@ inherited from the workspace, each by the crate it is:
   ESP in place -- FAT32, its long names, the disk it goes through: PID 1
   repairs the ESP it booted from with it before it mounts the volume, and
   `atomos install --beside` writes another system's ESP with it. The lower
-  crate holds what both need, as `atomos-pools` reads a partition table by
-  PID 1's reader; `atomos-init` never depends on the image crate but in its
+  crate holds what both need, as `atomos-pool-members` reads a partition
+  table by PID 1's reader; `atomos-init` never depends on the image crate but in its
   tests. `atomos-modules` reads the commands the updater's units keep the
   minimum version and the ledger's anchor in the TPM with, and the partition
   types its udev rules link the slots by (decisions 0078, 0097) -- pure
@@ -2081,7 +2091,9 @@ inherited from the workspace, each by the crate it is:
   writes -- on `atomos-init`, whose FAT and reader of systemd-boot's
   variables PID 1 reads with, on `atomos-settings`, whose file names the
   disks, on `atomos-hardware`, whose one definition of what carries a disk
-  it holds a member to, on `atomos-pools`, whose name a member is found by,
+  it holds a member to, on `atomos-pool-members`, whose name a member is
+  found by and which says where the machine shows its disks, on
+  `atomos-pools`, whose least size a member is held to,
   on `atomos-mounts`, `atomos-cryptography` and `atomos-output`, on
   `atomos-update`, whose check of the manifest that proves a version, by
   the administrators the front end hands it, the installation holds an
@@ -3124,7 +3136,8 @@ inherited from the workspace, each by the crate it is:
   requirements into it (`atomos-config`, `atomos-engine`), the command line
   and the updater on the target judge a machine with it (`atomos-cli`,
   `atomos-update`), the installer and the pools tell by it what carries a
-  disk (`atomos-cli`, `atomos-pools`), the test daemon reads a machine with
+  disk (`atomos-cli`, `atomos-pools`), the pools' members read a disk's
+  sectors with it (`atomos-pool-members`), the test daemon reads a machine with
   it to hold the updater's record to what the machine shows
   (`atomos-testd`), the recipes compile for its baseline (`atomos-recipe`,
   `atomos-base-line`),

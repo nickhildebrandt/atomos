@@ -944,8 +944,9 @@ the pool not committed among them — is finished by the next, every early
 dataset with the one key the pool keeps sealed. A pool `atomos-pools`
 refuses, or answers what it does not mean, is not created, and a creation
 that fails is said at `<3>`. `atomos-pools`' check of the members
-(`crates/atomos-pools/src/lib.rs`), against a machine of files: each GPT
-entry read, a member's name, the four label places, a member empty, cut
+(`crates/atomos-pools/src/lib.rs`), against a machine of files, each GPT
+entry and a member's name read by the members' own crate
+(`crates/atomos-pool-members/src/tests.rs`): the four label places, a member empty, cut
 short, a pool's or anything else -- labels written as `zpool create` writes
 them, with their checksums, changed by a byte, moved, and beside an md
 superblock; each signature of its table found on its own

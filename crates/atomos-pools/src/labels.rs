@@ -8,9 +8,11 @@
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
 
+use atomos_pool_members::tables::partitioned;
+use atomos_pool_members::{Unread, at, number_in};
+
+use crate::Machine;
 use crate::configuration::{self, Identity};
-use crate::tables::partitioned;
-use crate::{Machine, Unread, at, number_in};
 
 /// How large one of ZFS's labels is: `vdev_label_t`.
 pub const LABEL: u64 = 256 << 10;
@@ -267,7 +269,7 @@ pub(crate) fn elsewhere(
     (pool, guid): (&str, u64),
     members: &[String],
 ) -> Result<Option<String>, Unread> {
-    let Ok(listing) = std::fs::read_dir(&machine.block) else {
+    let Ok(listing) = std::fs::read_dir(&machine.places.block) else {
         return Ok(None);
     };
     let mut names: Vec<String> = listing
@@ -277,7 +279,7 @@ pub(crate) fn elsewhere(
         .collect();
     names.sort();
     for name in names {
-        let here = machine.block.join(&name);
+        let here = machine.places.block.join(&name);
         // A disk's own labels are its partitions': a disk with partitions is
         // looked at through them.
         if !here.join("partition").exists() && partitioned(&here) {
@@ -293,7 +295,7 @@ pub(crate) fn elsewhere(
         // device-mapper target, a loop device, an optical drive -- is one
         // ZFS, run in the same unit, cannot open either: passed. Any other
         // that cannot be read refuses the import.
-        let content = match on(&machine.dev.join(&name), bytes) {
+        let content = match on(&machine.places.dev.join(&name), bytes) {
             Err(unread) if unread.source.kind() == std::io::ErrorKind::PermissionDenied => {
                 continue;
             }

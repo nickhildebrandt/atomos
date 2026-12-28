@@ -382,6 +382,7 @@ atomos-pipewire = { path = "../crates/atomos-pipewire" }
 # judged with its subject placed and its identities named
 # (`read_polkit_helper`, `check_polkit_request`).
 atomos-polkit-agent-model = { path = "../crates/atomos-polkit-agent-model" }
+atomos-pool-members = { path = "../crates/atomos-pool-members" }
 atomos-pools = { path = "../crates/atomos-pools" }
 # The pooler's engine driven by its clients' and servers' bytes
 # (`drive_pooler_engine`), and the rows it reads off its servers' answers

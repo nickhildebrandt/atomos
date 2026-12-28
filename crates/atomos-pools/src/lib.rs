@@ -10,7 +10,7 @@
 //! creating unit runs before it creates anything: it reads the disks it is
 //! shown and decides, and creates nothing itself. A partition is a member of
 //! the pool `data` only where the build or the installer marked it so -- the
-//! GPT type [`MEMBER_TYPE`], atomos's own, and the name `data:<n>`, its
+//! GPT type [`MEMBER_TYPE`](atomos_pool_members::MEMBER_TYPE), atomos's own, and the name `data:<n>`, its
 //! number among the pool's [`member`]s -- and listed it, by its partition
 //! GUID, on the ESP ([`members`]) -- a GUID nobody foresees, as the build
 //! derives it from the machine's own key and the installer draws it at
@@ -97,39 +97,25 @@
 pub mod arc;
 pub mod configuration;
 mod labels;
-pub mod members;
 pub mod record;
 pub mod signatures;
-mod tables;
 
 use std::collections::BTreeSet;
 use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_pool_members::tables::{Shown, shown};
+use atomos_pool_members::{
+    LONGEST_POOL, MEMBER_TYPE_STORED, Places, Unread, at, member, member_of, members, number_in,
+};
+
 use configuration::Identity;
-use tables::{Shown, shown};
 
 pub use labels::{Content, LABEL, content, label_places};
-pub use tables::{Entry, entry};
 
 /// Where an image that creates pools carries this program, under its root.
 pub const PROGRAM: &str = "usr/lib/atomos/atomos-pools";
-
-/// The GPT type of a partition that is a member of an atomos pool, created
-/// on the machine at its first start (Q-370): atomos's own, drawn once.
-pub const MEMBER_TYPE: &str = "a9bfc33b-a71f-4296-b2bf-445dbabb14dc";
-
-/// [`MEMBER_TYPE`] in the order a GPT stores it: its first three groups
-/// backwards.
-pub const MEMBER_TYPE_STORED: [u8; 16] = [
-    0x3b, 0xc3, 0xbf, 0xa9, 0x1f, 0xa7, 0x96, 0x42, 0xb2, 0xbf, 0x44, 0x5d, 0xba, 0xbb, 0x14, 0xdc,
-];
-
-/// The longest name of a pool whose members' names a GPT entry holds: an
-/// entry holds 36 characters, and a member's name is the pool's, a colon and
-/// its number, at most two digits.
-pub const LONGEST_POOL: usize = 32;
 
 /// The least a member may be, in bytes: what `zpool create` takes at the
 /// least, `SPA_MINDEVSIZE`.
@@ -146,23 +132,6 @@ pub const AGAIN: Duration = Duration::from_secs(1);
 /// How long the members are waited for: what a disk takes to appear, with
 /// room -- the import's own patience for a pool it does not see.
 pub const PATIENCE: Duration = Duration::from_mins(1);
-
-/// The name of the `number`th member of the pool `pool`, counted from one:
-/// what the build and the installer write as its partition's name.
-#[must_use]
-pub fn member(pool: &str, number: u32) -> String {
-    format!("{pool}:{number}")
-}
-
-/// The pool and the number a partition's name says it is a member of, or
-/// nothing for a name that is no member's.
-#[must_use]
-pub fn member_of(name: &str) -> Option<(&str, u32)> {
-    let (pool, number) = name.rsplit_once(':')?;
-    let number: u32 = number.parse().ok().filter(|number| *number > 0)?;
-    (!pool.is_empty() && number.to_string().len() == name.len() - pool.len() - 1)
-        .then_some((pool, number))
-}
 
 /// The pool asked about: its name, how many disks it is to have, whether
 /// it is mirrored, and whether its members may be on disks anybody can take
@@ -500,23 +469,19 @@ pub fn layout(devices: &[String], mirrored: bool) -> Vec<String> {
     out
 }
 
-/// Where the machine shows its disks -- the kernel's block devices, and the
-/// devices' own files -- its host ID, and where it keeps the GUID of each
-/// pool it created.
+/// Where the machine shows its disks and keeps the list of their members
+/// ([`Places`]), its host ID, and where it keeps the GUID of each pool it
+/// created.
 #[derive(Debug, Clone)]
 pub struct Machine {
-    /// `/sys/class/block`.
-    pub block: PathBuf,
-    /// `/dev`.
-    pub dev: PathBuf,
+    /// Its disks, and the list of their members.
+    pub places: Places,
     /// `/etc/hostid`, which `atomos-init` writes at every start, of the
     /// machine's ID, and which ZFS writes into every label of a pool the
     /// machine creates or imports.
     pub hostid: PathBuf,
     /// [`record::FILE`].
     pub record: PathBuf,
-    /// [`members::FILE`].
-    pub members: PathBuf,
     /// [`arc::SHARE`].
     pub arc_share: PathBuf,
     /// [`arc::PARAMETER`].
@@ -528,11 +493,9 @@ impl Machine {
     #[must_use]
     pub fn this() -> Self {
         Self {
-            block: PathBuf::from("/sys/class/block"),
-            dev: PathBuf::from("/dev"),
+            places: Places::this(),
             hostid: PathBuf::from("/etc/hostid"),
             record: PathBuf::from(record::FILE),
-            members: PathBuf::from(members::FILE),
             arc_share: PathBuf::from(arc::SHARE),
             arc_parameter: PathBuf::from(arc::PARAMETER),
         }
@@ -545,30 +508,6 @@ impl Machine {
 fn hostid_in(path: &Path) -> Option<u32> {
     let bytes: [u8; 4] = std::fs::read(path).ok()?.try_into().ok()?;
     Some(u32::from_ne_bytes(bytes)).filter(|hostid| *hostid != 0)
-}
-
-/// Why the disks could not be looked at.
-#[derive(Debug, thiserror::Error)]
-#[error("{}", path.display())]
-pub struct Unread {
-    /// What could not be read or written.
-    pub path: PathBuf,
-    /// What the system said.
-    #[source]
-    pub source: std::io::Error,
-}
-
-/// `path`'s error, as [`Unread`].
-fn at(path: &Path) -> impl FnOnce(std::io::Error) -> Unread + '_ {
-    move |source| Unread {
-        path: path.to_owned(),
-        source,
-    }
-}
-
-/// A small file of sysfs, as a number.
-fn number_in(path: &Path) -> Option<u64> {
-    std::fs::read_to_string(path).ok()?.trim().parse().ok()
 }
 
 /// Why `pool` is neither created nor imported, where a GUID `listed` gives
@@ -595,7 +534,7 @@ fn copied(shown: &[Shown], pool: &str, listed: &[members::Listed]) -> Option<Str
 
 /// The members of `pool` the machine shows now, `listed` the members the
 /// list on its ESP gives the pool: every partition whose GUID is listed,
-/// whose GPT entry has [`MEMBER_TYPE`] and the [`member`]'s name the list
+/// whose GPT entry has [`MEMBER_TYPE`](atomos_pool_members::MEMBER_TYPE) and the [`member`]'s name the list
 /// says, on a disk carried as the list says ([`atomos_hardware::transport::external`]), with what it
 /// holds -- and of those, each on a disk anybody can put in or take out.
 /// Passed over, never read: a partition marked as one of the pool's and not
@@ -620,7 +559,7 @@ fn checked(
     listed: &[members::Listed],
 ) -> Result<Found, Unread> {
     let mut found = Found::default();
-    let shown = shown(machine)?;
+    let shown = shown(&machine.places)?;
     if let Some(why) = copied(&shown, pool, listed) {
         found.unlike.push(why);
         return Ok(found);
@@ -665,7 +604,7 @@ fn checked(
                 continue;
             }
         };
-        let how = atomos_hardware::transport::external(&here, &machine.block.join(&disk));
+        let how = atomos_hardware::transport::external(&here, &machine.places.block.join(&disk));
         if let Some(how) = how.filter(|_| !external) {
             found.unlike.push(foreign(&name, (pool, member), how));
             continue;
@@ -696,7 +635,7 @@ fn checked(
         // Its size, in the 512-byte sectors sysfs counts in whatever the
         // disk's blocks.
         let bytes = number_in(&here.join("size")).unwrap_or(0) * 512;
-        let content = content_of(&machine.dev.join(&name), bytes)?;
+        let content = content_of(&machine.places.dev.join(&name), bytes)?;
         found.members.push(Seen {
             number: member,
             device: name,
@@ -750,7 +689,7 @@ pub fn cleared(machine: &Machine, seen: &mut [Seen]) -> Result<(), Unread> {
         .iter_mut()
         .filter(|one| one.content == Content::Unfinished)
     {
-        let device = machine.dev.join(&one.device);
+        let device = machine.places.dev.join(&one.device);
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .open(&device)
@@ -1011,7 +950,7 @@ pub fn answered(
 /// [`Unanswered::NoList`], [`Unanswered::ListUnread`] or
 /// [`Unanswered::ListMalformed`].
 fn list(machine: &Machine) -> Result<Vec<members::Listed>, Unanswered> {
-    let path = machine.members.clone();
+    let path = machine.places.members.clone();
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -1118,12 +1057,12 @@ mod tests {
     use std::time::Instant;
 
     use atomos_cryptography::digest;
+    use atomos_pool_members::{MEMBER_TYPE_STORED, Places, Unread, member, member_of, members};
 
     use super::configuration::Identity;
     use super::{
-        AGAIN, Asked, Content, Decided, Entry, LABEL, MEMBER_TYPE, MEMBER_TYPE_STORED, Machine,
-        Passed, Pool, Seen, Unanswered, Unasked, Verdict, content, entry, label_places, layout,
-        member, member_of, verdict,
+        AGAIN, Asked, Content, Decided, LABEL, Machine, Passed, Pool, Seen, Unanswered, Unasked,
+        Verdict, content, label_places, layout, verdict,
     };
 
     /// The host ID of the test's machine.
@@ -1142,7 +1081,7 @@ mod tests {
     }
 
     /// What is decided of `pool` on `machine`, of [`HOSTID`].
-    fn decided(machine: &Machine, pool: &Pool, until: Instant) -> Result<Decided, super::Unread> {
+    fn decided(machine: &Machine, pool: &Pool, until: Instant) -> Result<Decided, Unread> {
         let listed = listed_on(machine, pool);
         super::decided(
             machine,
@@ -1153,9 +1092,9 @@ mod tests {
     }
 
     /// What the list on `machine`'s ESP gives the members of `pool`.
-    fn listed_on(machine: &Machine, pool: &Pool) -> Vec<super::members::Listed> {
-        let text = std::fs::read_to_string(&machine.members).unwrap_or_default();
-        super::members::read(&text)
+    fn listed_on(machine: &Machine, pool: &Pool) -> Vec<members::Listed> {
+        let text = std::fs::read_to_string(&machine.places.members).unwrap_or_default();
+        members::read(&text)
             .expect("a list")
             .into_iter()
             .filter(|one| one.pool == pool.name)
@@ -1163,7 +1102,7 @@ mod tests {
     }
 
     /// The members of `pool` seen on `machine`, none passed.
-    fn seen(machine: &Machine, pool: &Pool) -> Result<Vec<Seen>, super::Unread> {
+    fn seen(machine: &Machine, pool: &Pool) -> Result<Vec<Seen>, Unread> {
         let found = super::seen(machine, pool, &listed_on(machine, pool))?;
         assert_eq!(found.passed, []);
         assert_eq!(found.unlike, Vec::<String>::new());
@@ -1206,22 +1145,8 @@ mod tests {
         #[test]
         fn whatever_a_disk_holds_is_read_without_a_panic(
             bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..4096),
-            number in 0u32..40,
-            size in 0u32..300,
         ) {
-            let _ = entry(&bytes, size, number);
             let _ = content(&[(0, &bytes), (LABEL, &bytes[bytes.len() / 2..])]);
-            let _ = member_of(&String::from_utf8_lossy(&bytes));
-        }
-
-        #[test]
-        fn every_member_s_name_reads_back_as_its_pool_and_number(
-            pool in "[a-z][a-z0-9-]{0,31}",
-            number in 1u32..=64,
-        ) {
-            let name = member(&pool, number);
-            proptest::prop_assert!(name.encode_utf16().count() <= 36);
-            proptest::prop_assert_eq!(member_of(&name), Some((pool.as_str(), number)));
         }
     }
 
@@ -1236,28 +1161,13 @@ mod tests {
     }
 
     #[test]
-    fn the_member_type_is_stored_as_a_gpt_stores_its_guid() {
-        assert_eq!(
-            atomos_init::esp::guid(MEMBER_TYPE),
-            Some(MEMBER_TYPE_STORED)
-        );
-    }
-
-    #[test]
-    fn this_machine_shows_its_disks_where_the_kernel_does() {
+    fn this_machine_keeps_its_disks_where_the_pool_members_say() {
         let machine = Machine::this();
-        assert_eq!(machine.block, Path::new("/sys/class/block"));
-        assert_eq!(machine.dev, Path::new("/dev"));
-    }
-
-    #[test]
-    fn a_name_that_is_no_member_s_is_read_as_none() {
-        for name in [
-            "data", "data:", ":1", "data:0", "data:01", "data:x", "data:+1",
-        ] {
-            assert_eq!(member_of(name), None, "{name}");
-        }
-        assert_eq!(member_of("a:b:2"), Some(("a:b", 2)));
+        assert_eq!(machine.places.block, Places::this().block);
+        assert_eq!(machine.places.dev, Places::this().dev);
+        assert_eq!(machine.places.members, Places::this().members);
+        assert_eq!(machine.hostid, Path::new("/etc/hostid"));
+        assert_eq!(machine.record, Path::new(super::record::FILE));
     }
 
     /// A GPT entry of `kind`, named `name`.
@@ -1268,36 +1178,6 @@ mod tests {
             entry[56 + index * 2..58 + index * 2].copy_from_slice(&unit.to_le_bytes());
         }
         entry
-    }
-
-    #[test]
-    fn an_entry_is_read_by_its_number_counted_from_one() {
-        let mut entries = written_entry([1; 16], "first");
-        entries.extend(vec![0u8; 128]);
-        let mut third = written_entry(MEMBER_TYPE_STORED, "data:1");
-        third[16..32].copy_from_slice(&[9; 16]);
-        entries.extend(third);
-        assert_eq!(
-            entry(&entries, 128, 3),
-            Some(Entry {
-                kind: MEMBER_TYPE_STORED,
-                partition: [9; 16],
-                name: "data:1".to_owned()
-            })
-        );
-        assert_eq!(
-            entry(&entries, 128, 1).map(|entry| entry.name),
-            Some("first".to_owned())
-        );
-        // Unused, past the end, nought, too small an entry, a name that is
-        // no UTF-16.
-        assert_eq!(entry(&entries, 128, 2), None);
-        assert_eq!(entry(&entries, 128, 4), None);
-        assert_eq!(entry(&entries, 128, 0), None);
-        assert_eq!(entry(&entries, 64, 1), None);
-        let mut broken = written_entry([1; 16], "");
-        broken[56..58].copy_from_slice(&0xD800u16.to_le_bytes());
-        assert_eq!(entry(&broken, 128, 1), None);
     }
 
     #[test]
@@ -1760,7 +1640,7 @@ mod tests {
         /// The line of the list for `member` saying it is carried so: as the
         /// one who marked it saw it.
         fn carried(&self, member: &str, transport: &str) {
-            let path = self.machine().members;
+            let path = self.machine().places.members;
             let text: String = std::fs::read_to_string(&path)
                 .expect("read")
                 .lines()
@@ -1777,7 +1657,7 @@ mod tests {
 
         /// `line` added to the list of members on the ESP.
         fn list(&self, line: &str) {
-            let path = self.machine().members;
+            let path = self.machine().places.members;
             let mut text = std::fs::read_to_string(&path).expect("read");
             text.push_str(line);
             text.push('\n');
@@ -1796,11 +1676,13 @@ mod tests {
 
         fn machine(&self) -> Machine {
             Machine {
-                block: self.directory.path().join("sys"),
-                dev: self.directory.path().join("dev"),
+                places: Places {
+                    block: self.directory.path().join("sys"),
+                    dev: self.directory.path().join("dev"),
+                    members: self.directory.path().join("efi/EFI/atomos/members.id"),
+                },
                 hostid: self.directory.path().join("etc/hostid"),
                 record: self.directory.path().join("efi/EFI/atomos/pools.id"),
-                members: self.directory.path().join("efi/EFI/atomos/members.id"),
                 arc_share: self.directory.path().join("etc/atomos/zfs-arc-share"),
                 arc_parameter: self.directory.path().join("zfs_arc_max"),
             }
@@ -1867,11 +1749,13 @@ mod tests {
                 if entry[..16] != [0; 16] {
                     let partition = Self::partition_guid(disk, index);
                     entry[16..32].copy_from_slice(&partition);
-                    let name = super::entry(&entry, 128, 1).map(|one| one.name);
+                    let name =
+                        atomos_pool_members::tables::entry(&entry, 128, 1).map(|one| one.name);
                     let marked = name
-                        .filter(|name| super::member_of(name).is_some())
+                        .filter(|name| member_of(name).is_some())
                         .filter(|_| entry[..16] == MEMBER_TYPE_STORED);
-                    let listed = std::fs::read_to_string(self.machine().members).expect("read");
+                    let listed =
+                        std::fs::read_to_string(self.machine().places.members).expect("read");
                     // As the marker saw it carried: by the bus it hangs off.
                     let carried = match above {
                         Some((_, "usb" | "mmc" | "thunderbolt" | "firewire" | "ieee1394")) => {
@@ -1949,11 +1833,13 @@ mod tests {
         assert_eq!(found, [one(1, "vdb2", 80 * MIB, Content::Empty)]);
         // A machine that shows no disks shows no members.
         let nowhere = Machine {
-            block: Path::new("/nonexistent/sys").to_owned(),
-            dev: Path::new("/nonexistent/dev").to_owned(),
+            places: Places {
+                block: Path::new("/nonexistent/sys").to_owned(),
+                dev: Path::new("/nonexistent/dev").to_owned(),
+                members: Path::new("/nonexistent/members.id").to_owned(),
+            },
             hostid: Path::new("/nonexistent/hostid").to_owned(),
             record: Path::new("/nonexistent/pools.id").to_owned(),
-            members: Path::new("/nonexistent/members.id").to_owned(),
             arc_share: Path::new("/nonexistent/zfs-arc-share").to_owned(),
             arc_parameter: Path::new("/nonexistent/zfs_arc_max").to_owned(),
         };
@@ -2519,7 +2405,7 @@ mod tests {
         );
         faked.partition("sda", ("sdap1", 1), 80 * MIB, &[]);
         assert!(
-            std::fs::read_to_string(faked.machine().members)
+            std::fs::read_to_string(faked.machine().places.members)
                 .expect("listed")
                 .ends_with(" external\n")
         );
@@ -2738,7 +2624,7 @@ mod tests {
         faked.disk("vdb", &[written_entry(MEMBER_TYPE_STORED, "data:1")]);
         faked.partition("vdb", ("vdb1", 1), 80 * MIB, &[]);
         let line = format!("data:1 {}", written_guid(Faked::partition_guid("vdb", 0)));
-        std::fs::write(faked.machine().members, format!("{line}\n")).expect("written");
+        std::fs::write(faked.machine().places.members, format!("{line}\n")).expect("written");
         let why = answered(
             &arguments(&["data", "1", "single", "internal"]),
             &faked.machine(),
@@ -2749,7 +2635,7 @@ mod tests {
             matches!(
                 &why,
                 Unanswered::ListMalformed {
-                    source: super::members::Malformed::Line(old),
+                    source: members::Malformed::Line(old),
                     ..
                 } if *old == line
             ),
@@ -2774,7 +2660,7 @@ mod tests {
         faked.disk("vdb", &[written_entry(MEMBER_TYPE_STORED, "data:1")]);
         faked.partition("vdb", ("vdb1", 1), 80 * MIB, &[]);
         faked.labelled("vdb1", &committed_of(80 * MIB, &ours()));
-        std::fs::write(faked.machine().members, "").expect("emptied");
+        std::fs::write(faked.machine().places.members, "").expect("emptied");
         let one_disk = pool(1, false);
         let found = super::seen(&faked.machine(), &one_disk, &[]).expect("seen");
         assert_eq!(found.members, []);
@@ -2788,11 +2674,11 @@ mod tests {
         // Listed under another number than it is marked as, or of another
         // type: refused, naming it, nothing read or written.
         let partition = Faked::partition_guid("vdb", 0);
-        let listed = super::members::Listed {
+        let listed = members::Listed {
             pool: "data".to_owned(),
             number: 2,
             partition,
-            transport: super::members::Transport::Internal,
+            transport: members::Transport::Internal,
         };
         let found = super::seen(&faked.machine(), &pool(2, false), &[listed]).expect("seen");
         assert_eq!(found.members, []);
@@ -2838,7 +2724,7 @@ mod tests {
             "{why}"
         );
         // No list: nothing created.
-        std::fs::remove_file(other.machine().members).expect("removed");
+        std::fs::remove_file(other.machine().places.members).expect("removed");
         let why = answered(
             &arguments(&["data", "1", "single", "internal"]),
             &other.machine(),
@@ -2852,7 +2738,7 @@ mod tests {
             "{why}"
         );
         // A list that is not one, or cannot be read.
-        std::fs::write(other.machine().members, "nonsense\n").expect("written");
+        std::fs::write(other.machine().places.members, "nonsense\n").expect("written");
         let why = answered(
             &arguments(&["data", "1", "single", "internal"]),
             &other.machine(),
@@ -2867,8 +2753,8 @@ mod tests {
             "{}",
             atomos_error::said(&why)
         );
-        std::fs::remove_file(other.machine().members).expect("removed");
-        std::fs::create_dir(other.machine().members).expect("made");
+        std::fs::remove_file(other.machine().places.members).expect("removed");
+        std::fs::create_dir(other.machine().places.members).expect("made");
         let why = answered(
             &arguments(&["data", "1", "single", "internal"]),
             &other.machine(),

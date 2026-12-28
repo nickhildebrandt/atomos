@@ -27,6 +27,14 @@ program of its own on the target side, reading a table's entries with
 `atomos-init`'s reader, and running no other program (§3): what libblkid
 would say of a member, it says itself, from a table of signatures of its own.
 
+What atomos knows of a pool's members — their GPT type, their names, the
+list on the ESP and each partition's entry in its disk's table — is a crate
+of its own, `atomos-pool-members` (`crates/atomos-pool-members`), which
+holds nothing of the check. The build, the image's writer and the installer
+link it to mark and list a member, and the check reads the members by it, so
+that no crate links the program's library for what a member is
+([CONTRIBUTING §5d rule 4](../../CONTRIBUTING.md)).
+
 ## What it reads
 
 The list of the members on the ESP, `/efi/EFI/atomos/members.id`, a line per
@@ -163,7 +171,10 @@ there or not. Each signature of the table found on its own, in
 `crates/atomos-pools/src/signatures.rs`; a configuration's pairs read, and
 every malformed list refused, in `src/configuration.rs`; the record read,
 written, a line cut short written over, in `src/record.rs`; the list of
-members read, every malformed one refused, in `src/members.rs`; and the list
+members read, every malformed one refused, in
+`crates/atomos-pool-members/src/members.rs`, and each partition's entry read
+off its disk's table, a disk without one and one that does not read, in
+`crates/atomos-pool-members/src/tests.rs`; and the list
 the `vm` target and `atomos test` write read back as this reads it, in
 `crates/atomos-image/tests/disk.rs` and `atomos test`'s stand-ins. The readers of a
 table's entries, a member's name, the labels, their configuration, the
