@@ -1,0 +1,41 @@
+[package]
+name = "atomos-session-driver"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The session driver: a person's session driven as a person drives it -- the one injector's virtual keyboard and pointers made through uinput, and the compositor's observation read, by which an app is opened by typing its name into the overview and every wait ends on what the compositor tells -- linked by the test agent and the hardware harness alone"
+
+[package.metadata.atomos]
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The observation's events and their one reader, beside the compositor's
+# writer of them (D-20261227-1526-4).
+atomos-compositor-interface = { workspace = true }
+# The call that asks for the observation, its parameters a JSON object.
+atomos-json = { workspace = true }
+# uinput's requests, the one place atomos makes them (§3, decision 0125),
+# and the monotonic clock every span is read on.
+atomos-syscall = { workspace = true }
+# The error number a call fails with (decision 0200).
+atomos-syscall-process = { workspace = true }
+# The observation's Varlink client, every wait bounded by its deadline
+# (decision 0136).
+atomos-varlink = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The categories every wait of a test is bounded by (§5d rule 35).
+atomos-testkit = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): a uinput that is no device.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

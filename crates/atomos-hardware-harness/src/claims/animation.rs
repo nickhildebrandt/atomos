@@ -100,7 +100,6 @@ use atomos_syscall::uinput::{KEY_LEFT_ALT, KEY_LEFT_META, KEY_TAB};
 
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Hardware, Recording, Typing};
-use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -347,7 +346,7 @@ pub fn run(animation: Animation, machine: &Machine, settings: &Settings) -> Reco
         Ok(desktop) => desktop,
         Err(error) => return refused(animation, &error),
     };
-    let mut drive = Hardware::new(machine, Uinput::of(machine), Wall);
+    let mut drive = Hardware::new(machine, machine.uinput(), Wall);
     measured(
         animation,
         &desktop,
