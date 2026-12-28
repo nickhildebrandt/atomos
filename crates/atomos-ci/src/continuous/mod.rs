@@ -216,8 +216,7 @@ pub enum Failure {
 }
 
 /// `cargo xtask continuous`: what the process exits with.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let command = match read_command(arguments) {
         Ok(command) => command,
         Err(misused) => {
@@ -231,7 +230,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
             .and_then(|here| crate::repository::root(&here).map_err(Failure::Checkout))
             .and_then(|root| {
                 let cargo = std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
-                imported(&root, &results, &cargo, &output)
+                imported(&root, &results, &cargo, output)
             }),
         Command::Record {
             results,
@@ -248,7 +247,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
             },
         )
         .map(|()| ExitCode::SUCCESS),
-        Command::Watch(asked) => return watch::main(&asked, &output),
+        Command::Watch(asked) => return watch::main(&asked, output),
     };
     ran.unwrap_or_else(|failure| {
         output.error(&atomos_error::said(&failure));
@@ -597,7 +596,7 @@ esac
         let root = directory.path().join("checkout");
         let results = directory.path().join("results");
         let cargo = directory.path().join("cargo");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         put(
             &root,
             "ci/tools.tsv",

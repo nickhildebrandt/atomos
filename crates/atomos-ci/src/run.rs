@@ -1542,7 +1542,7 @@ mod tests {
     #[test]
     fn a_setting_is_said_without_its_rule_of_deadlines() {
         let jobserver = jobserver::Client::new(1).expect("a jobserver");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let said = format!(
             "{:?}",
             Setting {
@@ -1723,7 +1723,7 @@ mod tests {
     #[test]
     fn the_flakes_job_starts_in_a_delegated_scope() {
         let jobserver = jobserver::Client::new(1).expect("a jobserver");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let setting = Setting {
             root: Path::new("/repository"),
             driver: Path::new("/bin/atomos-xtask"),
@@ -1789,7 +1789,7 @@ mod tests {
             never,
             finished(&at("failed.log")),
         ];
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         // While the run goes on, the order holds: the one that has not
         // started yet is waited for.
         assert_eq!(relay(&mut slots, 0, &output, false).expect("relayed"), 1);

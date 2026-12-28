@@ -148,8 +148,7 @@ pub enum Unjudged {
 }
 
 /// `cargo xtask verdict`.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     // The environment read here alone: the judging is given its base, so
     // that no test of it depends on the environment its run was given.
     let asked = match read(arguments, std::env::var(crate::base::VARIABLE).ok()) {
@@ -159,7 +158,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
             return ExitCode::from(crate::task::USAGE);
         }
     };
-    match judging(&asked) {
+    match judging(&asked, output) {
         Ok(judged) => {
             output.note(&said(&judged.verdict, judged.unhonoured.as_deref()));
             status(judged.ended)
@@ -193,13 +192,14 @@ pub struct Judged {
 }
 
 /// The tests of the job `asked` names judged, and the verdict written
-/// beside its log, where no signal ended the judging.
+/// beside its log, where no signal ended the judging. A row of the
+/// quarantine passed over is said through `output`.
 ///
 /// # Errors
 ///
 /// [`Unjudged`]: the signals could not be noted, or the verdict could not
 /// be written.
-pub fn judging(asked: &Asked) -> Result<Judged, Unjudged> {
+pub fn judging(asked: &Asked, output: &Output) -> Result<Judged, Unjudged> {
     // Noted, so that a wait for a repetition ends at once and ends that
     // repetition's group, which the run's signal to this program's group
     // does not reach (crate::process::Waited::Interrupted).
@@ -208,7 +208,6 @@ pub fn judging(asked: &Asked) -> Result<Judged, Unjudged> {
     let honoured = entries(&asked.root, asked.base.as_deref());
     let unhonoured = honoured.as_ref().err().map(Unhonoured::reported);
     let (admitted, passed_over) = honoured.unwrap_or_default();
-    let output = Output::new(false);
     for why in &passed_over {
         output.note(why);
     }
@@ -661,9 +660,10 @@ echo 'test closes ... ok'
     }
 
     /// `cargo xtask verdict` of the job `affected/legacy` of `run`, in the
-    /// repository at `root`: its status, and the judgement it wrote.
+    /// repository at `root`, what it says kept: its status, and the
+    /// judgement it wrote.
     fn task(root: &Path, run: &Path) -> (String, Option<Judgement>) {
-        let status = crate::task::main(
+        let status = crate::task::dispatch(
             [
                 "xtask",
                 super::TASK,
@@ -674,6 +674,7 @@ echo 'test closes ... ok'
             ]
             .map(Into::into)
             .to_vec(),
+            &atomos_output::Output::kept(false).0,
         );
         (format!("{status:?}"), written(run))
     }
@@ -681,13 +682,16 @@ echo 'test closes ... ok'
     /// The judging of the job `affected/legacy` of `run`, in the
     /// repository at `root`, asked as the task asks it: what it judged.
     fn judged(root: &Path, run: &Path) -> Verdict {
-        let judged = super::judging(&Asked {
-            job: "affected/legacy".to_owned(),
-            root: root.to_owned(),
-            run: run.to_owned(),
-            share: Timeout::Start.duration(),
-            base: None,
-        })
+        let judged = super::judging(
+            &Asked {
+                job: "affected/legacy".to_owned(),
+                root: root.to_owned(),
+                run: run.to_owned(),
+                share: Timeout::Start.duration(),
+                base: None,
+            },
+            &atomos_output::Output::kept(false).0,
+        )
         .expect("judged");
         assert_eq!(judged.ended, None);
         assert_eq!(judged.unhonoured, None);
@@ -963,13 +967,16 @@ exit 101
             &program,
             &format!("\"FIXTURE_FLAKY_MARK\":\"{}\"", mark.display()),
         );
-        let judged = super::judging(&Asked {
-            job: "affected/legacy".to_owned(),
-            root: root.clone(),
-            run,
-            share: Timeout::Start.duration(),
-            base: None,
-        })
+        let judged = super::judging(
+            &Asked {
+                job: "affected/legacy".to_owned(),
+                root: root.clone(),
+                run,
+                share: Timeout::Start.duration(),
+                base: None,
+            },
+            &atomos_output::Output::kept(false).0,
+        )
         .expect("judged");
         assert_eq!(judged.verdict.quarantined, None);
         assert_eq!(judged.unhonoured.as_deref(), Some(why.as_str()));
@@ -1034,11 +1041,13 @@ exit 101
         ] {
             assert_eq!(read(&words(misused), None), Err(Misused), "{misused:?}");
         }
-        let usage = crate::task::main(["xtask", super::TASK].map(Into::into).to_vec());
+        let (output, kept) = atomos_output::Output::kept(false);
+        let usage = crate::task::dispatch(["xtask", super::TASK].map(Into::into).to_vec(), &output);
         assert_eq!(
             format!("{usage:?}"),
             format!("{:?}", ExitCode::from(crate::task::USAGE))
         );
+        assert_eq!(kept.status(), format!("error: {}\n", super::Misused));
         // A run's directory that is not there: nothing to judge, and no
         // verdict written.
         let directory = tempfile::tempdir().expect("a directory of the test's own");

@@ -159,12 +159,11 @@ const ASKED_WITHIN: Duration = Duration::from_mins(2);
 pub const BUILT_WITHIN: Duration = Duration::from_hours(2);
 
 /// `cargo xtask flakes <task>`: the stage's own steps a run starts.
-pub fn main(arguments: &[String]) -> ExitCode {
+pub fn main(arguments: &[String], output: &atomos_output::Output) -> ExitCode {
     match arguments.split_first() {
-        Some((task, rest)) if task == enter::ENTER => enter::main(rest),
+        Some((task, rest)) if task == enter::ENTER => enter::main(rest, output),
         _ => {
-            atomos_output::Output::new(false)
-                .error("usage: cargo xtask flakes enter <conditions> -- <program> <argument>...");
+            output.error("usage: cargo xtask flakes enter <conditions> -- <program> <argument>...");
             ExitCode::from(crate::task::USAGE)
         }
     }

@@ -48,7 +48,8 @@ tracing-subscriber = { features = ["registry", "std"], workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept
-# beside the test (§5d rule 51).
+# beside the test (§5d rule 51); and the test's own program run again as a
+# child, held to a bound, whose standard output is read.
 atomos-testkit = { workspace = true }
 # Every word of a wrapped line comes back whole, whatever the width.
 proptest = { workspace = true }

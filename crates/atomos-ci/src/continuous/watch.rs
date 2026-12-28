@@ -312,7 +312,7 @@ pub fn status(said: &[Said]) -> ExitCode {
 pub fn main(asked: &Asked, output: &Output) -> ExitCode {
     match watched(asked, Timestamp::now()) {
         Ok(said) => {
-            atomos_output::answer(&said.iter().map(Said::line).collect::<String>());
+            output.answer(&said.iter().map(Said::line).collect::<String>());
             status(&said)
         }
         Err(failure) => {
