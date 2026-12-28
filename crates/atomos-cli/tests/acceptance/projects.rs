@@ -77,7 +77,7 @@ pub(crate) const UPLINKS_CLAIMS: &[&str] = &[
     "firewall:tracking/translated",
 ];
 
-/// A server behind somebody else's router, at a fixed address, that asks
+/// A server behind somebody else's router, at a static address, that asks
 /// the resolvers its `dns` block names through its own (roadmap M3.188).
 pub(crate) const RESOLVING: &str = "data/machines/resolving";
 

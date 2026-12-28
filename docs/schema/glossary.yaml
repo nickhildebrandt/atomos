@@ -250,7 +250,7 @@ keys:
     not: [screen_timeout, idle_timeout, dpms, blank]
 
   - word: body
-    sense: The content a request carries in a test, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image.
+    sense: The content a request carries in a test, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image.
     form: singular
     shape: value
     source: standard
@@ -290,7 +290,7 @@ keys:
     source: english
 
   - word: cache
-    sense: How much of the build machine's disk the project's builds may keep in the build cache, kept to what an image or a record still uses where it is not written.
+    sense: How much of the build host's disk the project's builds may keep in the build cache, kept to what an image or a record still uses where it is not written.
     form: singular
     shape: block
     source: english
@@ -319,7 +319,7 @@ keys:
     not: [feed_url, taxii, source]
 
   - word: command
-    sense: A program to run with no shell, as a list of its absolute path and its arguments, for a variable's value on the build machine, a service, a kiosk's application, a workload's container or its migrator, or a test that holds where the program ends with 0.
+    sense: A program to run with no shell, as a list of its absolute path and its arguments, for a variable's value on the build host, a service, a kiosk's application, a workload's container or its migrator, or a test that holds where the program ends with 0.
     form: singular
     shape: values
     variations: [test_kind]
@@ -652,7 +652,7 @@ keys:
     not: [list, blocklist, source]
 
   - word: file
-    sense: A file by its path, a variable's value read and trimmed from the build machine, a machine's configuration file beside the project's, or in a test an absolute path on the machine that is to be a file.
+    sense: A file by its path, a variable's value read and trimmed from the build host, a machine's configuration file beside the project's, or in a test an absolute path on the machine that is to be a file.
     form: singular
     shape: value
     variations: [test_kind]
@@ -667,7 +667,7 @@ keys:
     not: [arc, zfs_arc, cache]
 
   - word: files
-    sense: Files copied into the image at build time, each from a path on the build machine to an absolute path in the image, and in a test the files it places on the machine just before it is asked and removes after.
+    sense: Files copied into the image at build time, each from a path on the build host to an absolute path in the image, and in a test the files it places on the machine just before it is asked and removes after.
     form: plural
     shape: entries
     source: english
@@ -696,7 +696,7 @@ keys:
     not: [available, min_free]
 
   - word: from
-    sense: Where something starts, the network a forwarding rule lets through or a test is asked from, or the path on the build machine a copied file comes from.
+    sense: Where something starts, the network a forwarding rule lets through or a test is asked from, or the path on the build host a copied file comes from.
     form: preposition
     shape: reference
     variations: [relation_word]
@@ -704,7 +704,7 @@ keys:
     not: [source, src]
 
   - word: gateway
-    sense: The IPv4 address of the next-hop router, beside a machine's fixed address on a network the internet is behind.
+    sense: The IPv4 address of the next-hop router, beside a machine's static address on a network the internet is behind.
     form: singular
     shape: value
     source: standard
@@ -751,7 +751,7 @@ keys:
     not: [known_hosts, fingerprints]
 
   - word: hostname
-    sense: What the machine is called, in its settings file where the file names it, left out for a class's device.
+    sense: What the machine is called, in its settings file where the file names it, left out for a class's machine.
     form: singular
     shape: value
     source: standard
@@ -1324,7 +1324,7 @@ keys:
     not: [location, coordinates, geo]
 
   - word: pppoe
-    sense: A PPPoE session a machine's network is reached through, with the account it logs in with, in place of a fixed or DHCP address.
+    sense: A PPPoE session a machine's network is reached through, with the account it logs in with, in place of a static or DHCP address.
     form: singular
     shape: block
     source: standard
@@ -2032,7 +2032,7 @@ keys:
     departure: A variable's `value` is the one field of any shape (S-SHAPE-1); a test's `value` is text, a second type under the word; roadmap M3.247 decides it.
 
   - word: variables
-    sense: Named values a file's `${name}` takes, each written in it, read from a file or printed by a command on the build machine, a project's known in every file of it and a machine file's in that file alone.
+    sense: Named values a file's `${name}` takes, each written in it, read from a file or printed by a command on the build host, a project's known in every file of it and a machine file's in that file alone.
     form: plural
     shape: entries
     source: english

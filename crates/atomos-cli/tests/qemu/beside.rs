@@ -300,7 +300,7 @@ fn more_than_there_is(why: &str) {
 
 /// The two machines' tests planned before the first boot (M0.146), the
 /// router's -- the longer -- first: beside each other where this machine
-/// carries both, as a build machine does; one after the other only where
+/// carries both, as a build host does; one after the other only where
 /// the memory free or the processors idle could not carry two, which
 /// the plan says with what two could need, more than there is.
 fn planned_before_the_first_boot(said: &str, desk: &str) {

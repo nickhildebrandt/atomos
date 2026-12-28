@@ -1215,7 +1215,7 @@ every recipe it lays, and is carried out in two plans
    ships; the sandbox gives them what it gives every program of a build
    (`TZ`, `LANG` and `LC_ALL` `C.UTF-8`, `HOME`, `TMPDIR`, `PATH`:
    [the sandbox](sandbox.md)), and a case that takes a locale names it
-   itself. The proofs were measured on the build machines as they run
+   itself. The proofs were measured on the build hosts as they run
    here, not yet through the engine's own sandbox (the line's run has no
    caller but its tests until the base line is laid). A program that does not compile, or ends other
    than 0, fails the run, naming the proof; what it printed is the run's
@@ -1715,7 +1715,7 @@ the project's server again for a source it has: a project that takes a
 release down, moves its files or goes away leaves every pinned build of
 atomos buildable. It is also what the corresponding source of every (L)GPL
 output is published from beside a release. There is no mirror service: the
-store is the build machine's own directory, filled by the builds that need
+store is the build host's own directory, filled by the builds that need
 it.
 
 Its size on the build VMs, by an HTTP `HEAD` of every release the base

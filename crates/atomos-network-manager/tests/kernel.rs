@@ -1397,7 +1397,7 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         // The machine runs in a container, as systemd says it.
         let container = directory.path().join("container");
         std::fs::write(&container, "containerd\n").expect("systemd's word");
-        // A kernel without BBR, as the build machines' user namespaces
+        // A kernel without BBR, as the build hosts' user namespaces
         // have it: no route names one.
         let congestion = directory.path().join("congestion");
         std::fs::write(&congestion, "reno cubic\n").expect("the kernel's word");

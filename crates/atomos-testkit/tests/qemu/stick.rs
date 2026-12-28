@@ -138,7 +138,7 @@ fn atomos_init_finds_its_slot_on_a_usb_stick_as_soon_as_the_kernel_announces_its
     // attached -- written as it announces the disk -- to PID 1's that it
     // found the slot on it: the rest of the look, the partition table and
     // the verity partition's top block read over USB and hashed; 2.3 to
-    // 3.6 ms measured on build machines' guests; bounded at 50 ms, half the
+    // 3.6 ms measured on build hosts' guests; bounded at 50 ms, half the
     // period of the poll this replaced.
     let attached = logged_at(&said, "Attached SCSI");
     let waited = announced - attached;

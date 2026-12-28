@@ -13,6 +13,104 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
+// The help that names atomos's own things and acts -- the installation
+// medium, a disk to erase, atomos Setup -- takes the terms from
+// `atomos-terms` (CONTRIBUTING §8a), through their macros: a help text and a
+// doc attribute take a literal, never a constant. Each is the text clap's
+// derive would make of the doc comment: its summary without the full stop,
+// its paragraphs apart by a blank line.
+
+/// `--yes`'s help.
+macro_rules! yes_help {
+    () => {
+        concat!(
+            "Nobody is there to ask: every confirmation counts as given, and every answer comes \
+             from an argument, a file or standard input. What a run without a person would lack \
+             is said before the first step. Erasing a ",
+            atomos_terms::disk!(),
+            ", or deleting a ",
+            atomos_terms::machine!(),
+            "'s vault, which a person would confirm by typing its name, takes that name as the \
+             value, `--yes=sdc`: given for another, or not given, nothing is changed. Locking an \
+             infrastructure ",
+            atomos_terms::machine!(),
+            " is confirmed by its name the same way, `--yes=gw`"
+        )
+    };
+}
+
+/// `atomos installer`'s line.
+macro_rules! installer_about {
+    () => {
+        concat!(
+            "Make the project's ",
+            atomos_terms::installation_medium!(),
+            ": a stick or a disk carrying every machine the project installs, or a file standing \
+             for one (decision 0133, Q-324) -- or a virtual machine's disk, the one raw file every \
+             hypervisor starts (decision 0141, Q-427)"
+        )
+    };
+}
+
+/// `atomos install`'s line.
+macro_rules! install_about {
+    () => {
+        "Install a machine whose wiring is known in advance onto its disks (Q-139): built bound \
+         to the one machine its settings describe, its disks found by their serials, each said by \
+         name and held to what it must hold, written -- the partition table, an ESP with the UKI, \
+         the machine's ID and its settings, the pool's partition -- and read back"
+    };
+}
+
+/// `atomos install`'s description, its line the first paragraph.
+macro_rules! install_long {
+    () => {
+        concat!(
+            install_about!(),
+            ".\n\nErasing a ",
+            atomos_terms::disk!(),
+            " is confirmed by typing the machine's name, or with `--yes`. A pool of several disks \
+             is not installed yet (Q-290).\n\nWith `--beside`, onto one disk that holds another \
+             system (decision 0061): its ESP shared, the slots made in its free space, and nothing \
+             else on it touched -- said in full before it is confirmed. Where the ESP's fallback \
+             path is the other system's, a boot entry naming atomos's boot loader goes first in \
+             this machine's firmware, which must start from the disk and, under Secure Boot, trust \
+             the project's db certificate."
+        )
+    };
+}
+
+/// `atomos installer write`'s line.
+macro_rules! write_about {
+    () => {
+        concat!(
+            "Write the project's ",
+            atomos_terms::installation_medium!(),
+            " onto a stick or a disk, or into a file standing for one: every machine of the \
+             project whose target is an installation, each its finished build -- its system on \
+             partitions of its own beside the ESP, its UKI, its settings and an entry for it in \
+             systemd-boot's menu -- laid out in the logical sectors of the disk it is written \
+             onto, 512 bytes or 4096 (decision 0133, Q-324). The entry chosen starts ",
+            atomos_terms::atomos_setup!(),
+            ", which every image carries (decision 0260), and Setup installs that machine onto \
+             the disks its settings name, by their serials, and starts it from them (M8.29). A \
+             virtual machine is no machine a medium carries: named, its own disk is written \
+             instead, into a file named `.img` or `.raw`, as the one sparse raw image every \
+             hypervisor imports, with the descriptor VMware reads it through beside it (`.vmdk`) \
+             -- laid out in the sectors the hypervisor presents it in (decision 0141, Q-427). \
+             Everything that would stop it is asked first: whether this is root, which writing \
+             onto a ",
+            atomos_terms::disk!(),
+            " needs, whether it is a whole ",
+            atomos_terms::disk!(),
+            ", large enough and in use by nothing. Then the ",
+            atomos_terms::disk!(),
+            " is named -- its name, maker, model, size and serial -- and erasing it has to be \
+             confirmed by typing its name, or with `--yes=<name>`"
+        )
+    };
+}
+
 /// Build a bootable system image from one declarative file.
 #[derive(Debug, Parser)]
 // The crate's description is written for a reader of the workspace; the line
@@ -33,15 +131,9 @@ pub struct Cli {
     #[arg(short, long, global = true)]
     pub verbose: bool,
 
-    /// Nobody is there to ask: every confirmation counts as given, and every
-    /// answer comes from an argument, a file or standard input. What a run
-    /// without a person would lack is said before the first step. Writing
-    /// over a device, or deleting a machine's vault, which a person would
-    /// confirm by typing its name, takes that name as the value,
-    /// `--yes=sdc`: given for another, or not given, nothing is changed.
-    /// Locking an infrastructure machine is confirmed by its name the same
-    /// way, `--yes=gw`.
+    #[doc = concat!(yes_help!(), ".")]
     #[arg(
+        help = yes_help!(),
         short,
         long,
         global = true,
@@ -60,8 +152,8 @@ impl Cli {
         self.yes.is_some()
     }
 
-    /// The name `--yes` was given, which confirms writing over the device of
-    /// that name, or deleting the vault of the machine of that name.
+    /// The name `--yes` was given, which confirms erasing the disk of that
+    /// name, or deleting the vault of the machine of that name.
     #[must_use]
     pub fn yes_to(&self) -> Option<&str> {
         self.yes.as_ref().and_then(Option::as_deref)
@@ -137,32 +229,16 @@ pub enum Command {
         report: Vec<Report>,
     },
 
-    /// Make the project's installer medium: a stick or a disk carrying
-    /// every machine the project installs, or a file standing for one
-    /// (decision 0133, Q-324) -- or a virtual machine's disk, in the format
-    /// its hypervisor takes (decision 0141).
+    #[doc = concat!(installer_about!(), ".")]
+    #[command(about = installer_about!())]
     Installer {
         /// What to do.
         #[command(subcommand)]
         what: Medium,
     },
 
-    /// Install a machine whose wiring is known in advance onto its disks
-    /// (Q-139): built bound to the one machine its settings describe, its
-    /// disks found by their serials, each said by name and held to what it
-    /// must hold, written -- the partition table, an ESP with the UKI, the
-    /// machine's ID and its settings, the pool's partition -- and read back.
-    ///
-    /// Writing over a disk is confirmed by typing the machine's name, or with
-    /// `--yes`. A pool of several disks is not installed yet (Q-290).
-    ///
-    /// With `--beside`, onto one disk that holds another system (decision
-    /// 0061): its ESP shared, the slots made in its free space, and nothing
-    /// else on it touched -- said in full before it is confirmed. Where the
-    /// ESP's fallback path is the other system's, a boot entry naming
-    /// atomos's boot loader goes first in this machine's firmware, which
-    /// must start from the disk and, under Secure Boot, trust the project's
-    /// db certificate.
+    #[doc = install_long!()]
+    #[command(about = install_about!(), long_about = install_long!())]
     Install {
         /// The project, its directory, or one of its machines, as `atomos
         /// build` takes it.
@@ -175,8 +251,8 @@ pub enum Command {
         settings: PathBuf,
 
         /// A disk by its serial and where it is, `<serial>=<path>`, where it
-        /// is not attached to be found: a device, or a file of the disk's
-        /// size, made that size first. A device the kernel shows another
+        /// is not attached to be found: a block device, or a file of the
+        /// disk's size, made that size first. A block device the kernel shows another
         /// serial of is refused. Given again for each.
         #[arg(long = "disk", value_name = "SERIAL=PATH")]
         disks: Vec<String>,
@@ -194,8 +270,8 @@ pub enum Command {
         #[arg(long)]
         keys: Option<PathBuf>,
 
-        /// A disk that holds another system, to install beside it: a device,
-        /// or a file standing for one. Its ESP of 1 GiB or more is shared,
+        /// A disk that holds another system, to install beside it: a block
+        /// device, or a file standing for one. Its ESP of 1 GiB or more is shared,
         /// the slots go into its free space, and no other partition is
         /// touched; a machine with a pool is installed on disks of its own.
         #[arg(long, value_name = "DISK", conflicts_with = "disks")]
@@ -225,7 +301,7 @@ pub enum Command {
         /// 512 -- where it is not given, as every hypervisor's virtual disk
         /// answers -- or 4096 for a disk of native 4096-byte sectors (4Kn)
         /// the file is written onto later. Each disk is laid out in it. A
-        /// device answers for itself, as the kernel says it, is laid out in
+        /// block device answers for itself, as the kernel says it, is laid out in
         /// its own, and is refused this.
         #[arg(long, value_name = "BYTES", value_parser = a_sector_size)]
         sector_size: Option<atomos_image::sector::Size>,
@@ -276,7 +352,7 @@ pub enum Command {
         #[arg(long)]
         cache: Option<PathBuf>,
 
-        /// The build machine's cap: how much the whole cache may keep, a
+        /// The build host's cap: how much the whole cache may keep, a
         /// size, `80GiB`. Defaults to `ATOMOS_CACHE_SIZE`, and without it to
         /// no cap (Q-213). A project's `cache.size` bounds what its own
         /// builds alone use, beside it.
@@ -344,7 +420,7 @@ pub enum Command {
         /// Build only the configuration's recipes -- what its steps build
         /// from source, OpenZFS for the image's kernel and the XDP ingress
         /// program -- into the cache, and say of each whether it was there
-        /// or built: for a build machine whose cache is to hold them before
+        /// or built: for a build host whose cache is to hold them before
         /// its builds start. No image, record or key is written, and so no
         /// option of one is taken.
         #[arg(
@@ -386,7 +462,7 @@ pub enum Command {
     /// reason, and only this step runs again. The feeds are fetched
     /// where they changed and kept in the cache, each by its digest, which
     /// the report names; `--feeds` reproduces an earlier report from exactly
-    /// its feeds. Run where images are built, never on a device.
+    /// its feeds. Run where images are built, never on a machine.
     ///
     /// Exits with 0 where every image was assessed against current feeds and
     /// nothing holds one back; 4 where the step holds an image back -- an
@@ -451,8 +527,8 @@ pub enum Command {
     /// keeping what they replace aside until `--confirm`.
     Restore(RestoreArguments),
 
-    /// Hold this machine to what it needs as a build machine, as a test
-    /// machine and as a target (Q-318): every requirement of the one table
+    /// Hold this computer to what it needs as a build host, as the computer
+    /// `atomos test` runs on and as a target (Q-318): every requirement of the one table
     /// the build's start and `atomos test` judge too, each by its id, and
     /// as a target each dimension of its hardware -- memory, processors,
     /// capabilities, disks, network ports -- as its kernel says it, beside
@@ -502,7 +578,7 @@ pub enum Command {
         what: Pins,
     },
 
-    /// Keep the build machine's cache in bounds: where it stands, pruned
+    /// Keep the build host's cache in bounds: where it stands, pruned
     /// now, or emptied.
     ///
     /// Every command that builds does it already, once it ends: what no
@@ -1055,7 +1131,7 @@ pub enum Administrators {
         #[arg(long)]
         sign_commits: bool,
     },
-    /// Admit one who asked with `atomos admin init`, or whose public key is
+    /// Add one who asked with `atomos admin init`, or whose public key is
     /// given, to the rights of atomos's catalogue each `--right` names: your
     /// key -- an owner's, which holds `full` -- signs their entry and its
     /// rights, and the vault is encrypted to theirs as well where they are
@@ -1779,7 +1855,7 @@ pub struct TestArguments {
     #[arg(long)]
     pub cache: Option<PathBuf>,
 
-    /// The build machine's cap: how much the whole cache may keep, a
+    /// The build host's cap: how much the whole cache may keep, a
     /// size, `80GiB`. Defaults to `ATOMOS_CACHE_SIZE`, and without it to
     /// no cap (Q-213). A project's `cache.size` bounds what its own
     /// builds alone use, beside it.
@@ -1904,7 +1980,7 @@ pub struct ScanArguments {
     #[arg(long)]
     pub cache: Option<PathBuf>,
 
-    /// The build machine's cap: how much the whole cache may keep, a
+    /// The build host's cap: how much the whole cache may keep, a
     /// size, `80GiB`. Defaults to `ATOMOS_CACHE_SIZE`, and without it to
     /// no cap (Q-213).
     #[arg(long, value_parser = a_cache_size)]
@@ -1954,33 +2030,16 @@ pub fn a_sector_size(text: &str) -> Result<atomos_image::sector::Size, String> {
     atomos_image::sector::Size::try_from(bytes).map_err(|error| atomos_error::said(&error))
 }
 
-/// What can be done with an installer medium.
+/// What can be done with an installation medium.
 #[derive(Debug, Subcommand)]
 pub enum Medium {
-    /// Write the project's installer medium onto a stick or a disk, or
-    /// into a file standing for one: every machine of the project whose
-    /// target is an installation, each its finished build -- its system on
-    /// partitions of its own beside the ESP, its UKI, its settings and an
-    /// entry for it in systemd-boot's menu -- laid out in the logical
-    /// sectors of the disk it is written onto, 512 bytes or 4096 (decision
-    /// 0133, Q-324). The entry chosen starts atomos Setup, which every
-    /// image carries (decision 0260), and Setup installs that machine onto
-    /// the disks its settings name, by their serials, and starts it from
-    /// them (M8.29). A virtual machine is no machine a medium carries: named, its
-    /// own disk is written instead, into a file named `.img` or `.raw`, as
-    /// the one sparse raw image every hypervisor imports, with the
-    /// descriptor VMware reads it through beside it (`.vmdk`) -- laid out in
-    /// the sectors the hypervisor presents it in (decision 0141, Q-427).
-    /// Everything that would stop it is asked first: whether this is root,
-    /// which a device needs, whether the device is a whole disk, large
-    /// enough and in use by nothing. Then the disk is named -- its name,
-    /// maker, model, size and serial -- and writing over it has to be
-    /// confirmed by typing its name, or with `--yes=<name>`.
+    #[doc = concat!(write_about!(), ".")]
+    #[command(about = write_about!())]
     Write {
         /// The disk to write it onto, by the name the kernel gives it --
         /// `/dev/sdb`, never a partition of it nor a link to it -- or a file,
         /// which is made or written over: a file is laid out for a disk of
-        /// exactly its size, so a stick is written by naming its device. A
+        /// exactly its size, so a stick is written by naming its disk. A
         /// virtual machine's disk goes into a file alone, named `.img` or
         /// `.raw`.
         destination: PathBuf,
@@ -2008,7 +2067,7 @@ pub enum Medium {
         #[arg(long = "settings", value_name = "MACHINE=FILE")]
         settings: Vec<String>,
 
-        /// Where the image written onto a device is laid out first. Defaults
+        /// Where the image written onto a disk is laid out first. Defaults
         /// to the user cache.
         #[arg(long)]
         cache: Option<PathBuf>,
@@ -2017,14 +2076,14 @@ pub enum Medium {
         /// 512 -- where it is not given -- or 4096 for a disk of native
         /// 4096-byte sectors (4Kn) the file is written onto later, or a
         /// virtual machine's disk its hypervisor is to present in them. A
-        /// device answers for itself, as the kernel says it, and is refused
+        /// block device answers for itself, as the kernel says it, and is refused
         /// this.
         #[arg(long, value_name = "BYTES", value_parser = a_sector_size)]
         sector_size: Option<atomos_image::sector::Size>,
     },
 }
 
-/// The things that can be done with the build machine's cache.
+/// The things that can be done with the build host's cache.
 #[derive(Debug, Subcommand)]
 pub enum Kept {
     /// Say where the cache stands: what each of its places holds that a
@@ -2040,14 +2099,14 @@ pub enum Kept {
     /// Prune the cache now, as every command that builds does once it ends.
     ///
     /// What no root reaches and was not used within the last hour goes, and
-    /// past the build machine's cap what has gone longest unused goes after
+    /// past the build host's cap what has gone longest unused goes after
     /// it.
     Prune {
         /// The cache. Defaults to the user cache.
         #[arg(long)]
         cache: Option<PathBuf>,
 
-        /// The build machine's cap: how much the whole cache may keep, a
+        /// The build host's cap: how much the whole cache may keep, a
         /// size, `80GiB`. Defaults to `ATOMOS_CACHE_SIZE`, and without it
         /// to no cap (Q-213).
         #[arg(long, value_parser = a_cache_size)]
@@ -2110,7 +2169,7 @@ pub enum Pins {
         #[arg(long)]
         cache: Option<PathBuf>,
 
-        /// The build machine's cap: how much the whole cache may keep, a
+        /// The build host's cap: how much the whole cache may keep, a
         /// size, `80GiB`. Defaults to `ATOMOS_CACHE_SIZE`, and without it
         /// to no cap (Q-213).
         #[arg(long, value_parser = a_cache_size)]

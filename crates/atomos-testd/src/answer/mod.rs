@@ -850,7 +850,7 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
              client on another, as they meet, and not read from the reflector's table",
         ),
         "apart" => Answer::Elsewhere(
-            "two devices of a class are told apart by the router of their network, asked from it",
+            "two machines of a class are told apart by the router of their network, asked from it",
         ),
         "name-refused" | "name-held" => Answer::Elsewhere(
             "a name is asked for as a client on a network asks for one, with an address of its \

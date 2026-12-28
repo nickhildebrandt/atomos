@@ -3,7 +3,7 @@
 **Date:** 2026-12-28
 **Question:** The router of the QEMU test
 `routed::a_router_serves_its_network_to_a_machine_on_it` said its summary
-234 to 261 s into the 300 s it is given, and on a loaded build machine none
+234 to 261 s into the 300 s it is given, and on a loaded build host none
 within it (train N, 2026-12-27: the router's kernel 13 to 15 s in clearing
 its memory beside a second 16 GiB guest, against 3 s alone). Where does the
 round's time go, which of it waits for nothing, and why does the memory take
@@ -18,9 +18,9 @@ each claim that takes its networks down (the last, in every run here,
 up before the router's other claims are done, and the claim holds in the
 round (that start was this measurement's tree and was not laid: develop's
 test defers the router's round until the client stands instead, roadmap
-M0.541; see Input). On a quiet build machine (load under 0.15 a thread) the router's
+M0.541; see Input). On a quiet build host (load under 0.15 a thread) the router's
 summary came 121.4 to 128.9 s after its kernel started, against 181.0 to
-206.9 s before -- within half the bound. At the build machines' usual load
+206.9 s before -- within half the bound. At the build hosts' usual load
 (0.35 to 2.45 a thread at the run's start) it came 149 to 214 s alone after
 the change, against 223 to 291 s and once none within the bound before; in five pairs of a before
 and an after run started together on one machine, 155 to 245 s after,
@@ -34,7 +34,7 @@ the summary; its fork bomb 12 to 65 s by the host's load).
 **The memory's size is needed** (the Management Plane's floor of 16 GiB,
 held at every start, decision 0099 as amended 2026-12-26), and **its time
 is the host's**: the kernel clears all of it as it starts
-(`init_on_free=1`), each first touch a page the build machine has to
+(`init_on_free=1`), each first touch a page the build host has to
 reclaim from its page cache and, with transparent huge pages and
 `defrag=madvise`, to compact for -- the host counted 11,076 direct
 compaction stalls and 39,257 fallbacks to small pages over one such boot
@@ -89,7 +89,7 @@ host's: a pool of huge pages set aside for guests (M0.593).
 
 ## Hardware and software
 
-The build machines `atomos-build2`, `-3`, `-5`, `-8`, `-12`, `-13`, `-18`,
+The build hosts `atomos-build2`, `-3`, `-5`, `-8`, `-12`, `-13`, `-18`,
 `-19`, `-21`: Azure Standard_D64ads_v7, AMD EPYC 9V45, 64 threads, 251 GiB,
 Debian 13 with `6.12.122+deb13-cloud-amd64`, QEMU 10.0.13, KVM nested under
 Hyper-V. Transparent huge pages `always`, `defrag` `madvise`; 7 to 80 GiB
@@ -121,7 +121,7 @@ vm-qemu.sh <tree> -- -p atomos-cli --features qemu --test qemu -- \
     routed::a_router_serves_its_network_to_a_machine_on_it --exact --nocapture
 ```
 
-alone with `VM_HOST` a build machine of the least load, or, for a pair,
+alone with `VM_HOST` a build host of the least load, or, for a pair,
 the before and after trees at once with `VM_HOST` the same machine, each
 tree's block there already built. Each run's load a thread at its start
 and end is in its row.
@@ -197,7 +197,7 @@ before it:
 | b10 | build21 | 0.00 to 0.01 | 2.7 + 1.6 | 17.6 | failed at 128.5 | 13.1 | 181.7 (184.4) |
 | b11 | build13 | 0.03 to 0.11 | 2.6 + 1.8 | 18.8 | failed at 131.6 | 13.4 | 186.6 (189.2) |
 
-Alone at the build machines' usual load, after and before:
+Alone at the build hosts' usual load, after and before:
 
 | Run | Machine | Load a thread, start to end | Before the kernel + to `Memory:`, s | `updates:floor`, s | `networks:aggregated/private` | Fork bomb, s | Summary, s of the kernel (of QEMU) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -310,9 +310,9 @@ a neighbour made before it.
   - the raise is the product's: the floor counted from the epoch by one
     program rather than four a day (`atomos-update-raise.service`) --
     M0.592;
-  - the memory's time is the build machines' -- M0.593, below.
+  - the memory's time is the build hosts' -- M0.593, below.
 - **A 16 GiB guest's memory comes from the host when it first touches it**,
-  and the build machines give it slowly when their free memory is page
+  and the build hosts give it slowly when their free memory is page
   cache: reclaimed, compacted for a huge page, and mapped through the
   nested hypervisor. Taking it before the machine starts runs that work on
   QEMU's threads before the firmware: by eight threads no slower alone on a
@@ -333,7 +333,7 @@ a neighbour made before it.
   memory-backend-memfd,id=memory,size=16G,hugetlb=on,hugetlbsize=2M
   -machine memory-backend=memory`) -- no compaction and no small page at
   its first touch. Its gain is not measured here: the pool is laid by
-  root on the build machine, which this measurement does not use (M0.593
+  root on the build host, which this measurement does not use (M0.593
   measures it first). `defrag` `defer+madvise` changes nothing for QEMU,
   which marks its guest's memory `MADV_HUGEPAGE` and so is compacted for
   as under `madvise`; `defer` or `never` would leave its first touch to

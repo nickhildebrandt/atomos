@@ -8,7 +8,7 @@
 //! against the print service on its Unix socket, reached as any program of
 //! libcups reaches it (decision 0249, amended 2026-12-23).
 //!
-//! `ipptool` is a tool of the build machines (`cups-ipp-utils`, a row of
+//! `ipptool` is a tool of the build hosts (`cups-ipp-utils`, a row of
 //! `ci/tools.tsv`), and the mechanism stage runs these tests (the oracle
 //! group of `ci/legacy.sh`); where it is missing, they fail, as an oracle
 //! missing is no pass. CUPS's IPP Everywhere suite, `ipp-everywhere.test`,
@@ -71,7 +71,7 @@ fn ipptool(uri: &str, files: &[&str]) -> (bool, String) {
         .stderr_to_stdout()
         .timeout(Timeout::Scenario)
         .output()
-        .expect("ipptool runs: cups-ipp-utils is a tool of the build machines (ci/tools.tsv)");
+        .expect("ipptool runs: cups-ipp-utils is a tool of the build hosts (ci/tools.tsv)");
     (
         out.status.success(),
         String::from_utf8_lossy(&out.stdout).into_owned(),

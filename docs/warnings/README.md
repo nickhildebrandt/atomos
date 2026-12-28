@@ -165,7 +165,7 @@ decisions of 2026-12-23, 08:28 and 08:52):
   more, it raises every finding of the machine one step, critical at most
   -- the order of its findings stays theirs.
 - **The scale** of its project: the people of all its sites together and
-  its machines -- a pair's two members two, a class's devices counted as
+  its machines -- a pair's two members two, a class's machines counted as
   its people -- the greater of the two in the tiers of the European
   Commission's Recommendation 2003/361/EC: micro (fewer than 10), small
   (fewer than 50), medium-sized (fewer than 250), large.
@@ -467,7 +467,7 @@ space of the identifiers here.
 | [`ssh-host-certificate-ending`](ssh-host-certificate-ending.md) | security | A machine's SSH host certificate ends within two months, or it ships none | operational | -- |
 | [`vault-not-opened`](vault-not-opened.md) | security | The machine's vault did not open: it runs without its secrets | operational | -- |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | held until acknowledged | -- |
-| [`updates-by-stick-alone`](updates-by-stick-alone.md) | security | Versions reach the machine by an installer stick alone | held until acknowledged | -- |
+| [`updates-by-stick-alone`](updates-by-stick-alone.md) | security | Versions reach the machine by an installation medium alone | held until acknowledged | -- |
 | [`brake-evidence-without-end`](brake-evidence-without-end.md) | security | The velocity brake's evidence is kept without end, as nothing sets the clock | held until acknowledged | -- |
 | [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | held until acknowledged | thing the internet reaches -- `ssh`, `updates`, or a service, `service web` |
 | [`pool-on-external-disks`](pool-on-external-disks.md) | security | A pool's disks may be ones anybody can take out | held until acknowledged | pool |
@@ -484,7 +484,7 @@ space of the identifiers here.
 | [`packages-not-checked`](packages-not-checked.md) | security | Packages from the cache were not checked against the archive | operational | -- |
 | [`packages-without-checksum`](packages-without-checksum.md) | security | Installed packages are recorded without a checksum | operational | -- |
 | [`lock-behind-archive`](lock-behind-archive.md) | security | The lock list is behind the archive: updates published since are not in the image | operational | -- |
-| [`mirror-behind`](mirror-behind.md) | security | The mirror of Debian's archive the build machine names is more than a week behind | operational | -- |
+| [`mirror-behind`](mirror-behind.md) | security | The mirror of Debian's archive the build host names is more than a week behind | operational | -- |
 | [`mirror-passed-over`](mirror-passed-over.md) | security | A mirror of Debian's archive gave an answer the build did not take | operational | -- |
 | [`write-foreign`](write-foreign.md) | security | A file under a name atomos writes was not written by atomos for this user | operational | -- |
 | [`pool-without-integrity`](pool-without-integrity.md) | reliability | A pool finds its checksum errors and does not repair them | held until acknowledged | pool |
@@ -544,7 +544,7 @@ space of the identifiers here.
 | [`command-left-a-process`](command-left-a-process.md) | the run | A program the build ran left a process running, which ended with it | operational | -- |
 | [`directory-made-for-a-link`](directory-made-for-a-link.md) | the run | A directory was made where a package's link names nothing | operational | -- |
 | [`write-finished`](write-finished.md) | the run | A write of several files that a crash cut short was finished | information | -- |
-| [`build-machine-short`](build-machine-short.md) | the run | The machine falls short of what a build needs | operational | -- |
+| [`build-host-short`](build-host-short.md) | the run | The build host falls short of what a build needs | operational | -- |
 | [`below-image-minimum`](below-image-minimum.md) | the hardware | The machine falls short of its image's minimum | refused | -- |
 | [`secure-boot-not-enforced`](secure-boot-not-enforced.md) | the hardware | Secure Boot does not hold the machine to signed images | refused | -- |
 | [`erasure-unconfirmed`](erasure-unconfirmed.md) | the hardware | A disk the settings name holds data its erasure was not confirmed for | refused | -- |

@@ -294,7 +294,7 @@ pub(super) fn image_named(path: &Path, display: &str) -> String {
 pub(crate) struct Found<'a> {
     /// The name it is answered by there: its own, where none is said.
     pub(crate) named: Option<&'a str>,
-    /// Whether it is a class's device, whose name it makes itself at boot
+    /// Whether it is a class's machine, whose name it makes itself at boot
     /// (Q-273): found by its card there instead.
     pub(crate) class: bool,
 }
@@ -311,7 +311,7 @@ pub(crate) struct Neighbour {
     /// Its vault as its build wrote it, and its own passphrase, which its
     /// build had.
     vault: Option<VaultCopy>,
-    /// Whether it is another device of the class under test, which that one
+    /// Whether it is another machine of the class under test, which that one
     /// is to be told apart from.
     another: bool,
     /// The files its tests place, read as its configuration names them
@@ -526,7 +526,7 @@ impl Carried {
     }
 
     /// Its host name, as it claims to have written it -- where it has one
-    /// of its own: a class's device makes its own at boot (Q-273).
+    /// of its own: a class's machine makes its own at boot (Q-273).
     fn host_name(&self) -> Option<String> {
         self.claims
             .lines()
@@ -788,7 +788,7 @@ impl Built {
         tested
     }
 
-    /// `neighbours`, and for a class's image another device of it, booted
+    /// `neighbours`, and for a class's image another machine of it, booted
     /// before the one under test -- a class as a sample of two (round 15):
     /// the second shows whether two devices of one class get in each other's
     /// way, the same address or the same name.
@@ -818,7 +818,7 @@ impl Built {
             neighbours.push(another);
         } else {
             output.note(&format!(
-                "{}: one device of the class is booted, not two: no machine of the project runs \
+                "{}: one machine of the class is booted, not two: no machine of the project runs \
                  {}, where the test hands the one address it has to whoever asks",
                 self.place.file().display(),
                 unrun.join(", ")

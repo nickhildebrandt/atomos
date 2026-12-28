@@ -166,7 +166,7 @@ fn what_it_writes_says_what_each_line_is_for() {
 #[test]
 fn who_names_the_machine_is_its_image_s_to_say() {
     use atomos_settings::Naming;
-    // A class's device (Q-273): its image names it at boot, and its settings
+    // A class's machine (Q-273): its image names it at boot, and its settings
     // carry its wiring and disks alone -- and written back, say so.
     let wired = "networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: false\n";
     let device = Settings::read_for(wired, Naming::ByItsImage).expect("a device's wiring");
@@ -216,7 +216,7 @@ fn whose_file_it_is_is_read_from_its_name_whatever_else_it_holds() {
         assert!(Settings::read(&later).is_err(), "{later}");
         assert_eq!(named(&later).as_deref(), Some("box"), "{later}");
     }
-    // No name: a class's device's file, no YAML, or a name no
+    // No name: a class's machine's file, no YAML, or a name no
     // configuration gives.
     for unnamed in [
         "networks: []\n",

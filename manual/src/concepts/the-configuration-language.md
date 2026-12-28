@@ -127,7 +127,7 @@ A block or a list written empty -- `~`, `null`, `[]`, `{}` or a key with
 nothing after it -- is the absent field with more letters, and is refused.
 The exceptions are the fields where emptiness says something of its own: a
 test's `reachable: []`, no port answers; `updates.reachable_from: []`,
-no version arrives over a network -- the installer stick's update that
+no version arrives over a network -- the installation medium's update that
 keeps a machine's data is to bring them, and until atomos Setup makes it,
 such a machine takes a version only by being installed anew, which erases
 its disks; and the project's
@@ -170,7 +170,7 @@ network, it never sleeps.
 
 ## Variables, filled before the file is read
 
-A configuration can name values that are looked up on the build machine,
+A configuration can name values that are looked up on the build host,
 in its `variables` list: a release number written once, the commit the
 project is at, the contents of a file beside it. Each variable is an entry
 with its `name` and exactly one source -- a literal `value`, a `file` or a

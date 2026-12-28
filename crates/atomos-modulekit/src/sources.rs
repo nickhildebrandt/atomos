@@ -4,7 +4,7 @@
 //!
 //! A configuration refers to files — a message of the day, a certificate, a
 //! whole directory of static pages — and those files live beside it on the
-//! build machine, or at an absolute path on it. This is the only way a module
+//! build host, or at an absolute path on it. This is the only way a module
 //! reaches them, for the same reason [`crate::rootfs`] is the only way it
 //! reaches the image: what a step reads is then always something it named.
 //!
@@ -28,7 +28,7 @@
 //! What a copy takes from the source's permissions is what Git records of
 //! them and nothing more: whether the owner may execute a file. A file is
 //! given [`FILE_MODE`] or, executable, [`EXECUTABLE_MODE`] ([`file_mode`]).
-//! The rest of a mode on the build machine is the umask of whoever checked
+//! The rest of a mode on the build host is the umask of whoever checked
 //! the project out -- 0664 under 002, 0644 under 022, 0600 under 077 -- and
 //! an image that carried it would differ by who built it (§13). A setuid,
 //! setgid or sticky bit is not carried either: Git cannot record one, and a

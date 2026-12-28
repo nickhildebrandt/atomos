@@ -502,6 +502,20 @@ fn said_hardware(version: &str, hardware: &written::Hardware) {
     }
 }
 
+/// What is said where Secure Boot is `state` -- off, or in setup mode:
+/// what it leaves open, why the updates are written all the same, and where
+/// a person turns it on, in the terminology's word.
+fn unenforced(state: impl std::fmt::Display) -> String {
+    format!(
+        "Secure Boot is {state} in this machine's firmware: nothing it starts is held to the \
+         project's signature, and a boot entry may hand the kernel a command line of its own, \
+         which atomos-init refuses only while the image is the project's own. Its updates are \
+         written all the same, as refusing them would leave it unpatched -- turn Secure Boot on \
+         in the {}",
+        atomos_terms::FIRMWARE_SETTINGS
+    )
+}
+
 /// `hardware`: the hardware the machine has, read where it can be seen --
 /// the processor's answer to CPUID, the kernel's files -- recorded for the
 /// writer, which holds each version to it (decision 0099), and held to the
@@ -555,14 +569,7 @@ fn hardware(machine: &Machine) -> u8 {
         say(
             Priority::Critical,
             &update::SECURE_BOOT_OFF,
-            format_args!(
-                "Secure Boot is {} in this machine's firmware: nothing it starts is held to the \
-                 project's signature, and a boot entry may hand the kernel a command line of its \
-                 own, which atomos-init refuses only while the image is the project's own. Its \
-                 updates are written all the same, as refusing them \
-                 would leave it unpatched -- turn Secure Boot on in the firmware's setup",
-                read.secure_boot
-            ),
+            unenforced(read.secure_boot),
         );
     }
     // The floor the configuration alone holds the machine to, which the

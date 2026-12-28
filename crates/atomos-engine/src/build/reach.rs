@@ -29,7 +29,7 @@ pub(super) struct Reach {
 }
 
 impl Reach {
-    /// The build machine's `setting` reached for a build that `installs`
+    /// The build host's `setting` reached for a build that `installs`
     /// or not: a race run where it calls for one, by `fetcher`'s scheduler.
     pub(super) fn of(
         setting: Option<crate::mirror::race::Setting>,
@@ -142,7 +142,7 @@ impl Reach {
             .collect()
     }
 
-    /// What a build says of a mirror the build machine names that follows
+    /// What a build says of a mirror the build host names that follows
     /// Debian no more, as `upstream` says ([`crate::mirror::behind_warning`]).
     pub(super) fn behind(&self, upstream: &upstream::Asked) -> Option<Warning> {
         let chosen = self.chosen.as_ref()?;

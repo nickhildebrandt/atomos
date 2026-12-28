@@ -646,7 +646,7 @@ fn another_suite_s_release_file_served_in_a_suite_s_place_is_refused() {
 }
 
 // Requirement (Q-635, the owner's 2026-12-21 07:50, decision 0357): a
-// release file older than one of its path this build machine verified, or
+// release file older than one of its path this build host verified, or
 // than the lock list names, is refused -- a frozen or withholding mirror, or
 // a rollback (TUF's freeze and rollback attacks). Technique: state
 // transition (verified newer -> served older), boundary (the same date is
@@ -668,7 +668,7 @@ fn a_release_file_older_than_this_machine_verified_or_the_lock_names_is_refused(
     assert!(
         why.contains(
             "debian/dists/trixie/InRelease is dated 2026-07-11 09:02 UTC, older than the \
-             2026-09-12 07:55 UTC this build machine verified before"
+             2026-09-12 07:55 UTC this build host verified before"
         ),
         "{why}"
     );
@@ -713,7 +713,7 @@ fn a_release_file_older_than_this_machine_verified_or_the_lock_names_is_refused(
         panic!("the newer answer stands in: {:?}", heard.asked);
     };
     assert!(
-        why.contains("older than the 2026-09-12 07:55 UTC this build machine verified before"),
+        why.contains("older than the 2026-09-12 07:55 UTC this build host verified before"),
         "{why}"
     );
 }

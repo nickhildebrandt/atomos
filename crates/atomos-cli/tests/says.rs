@@ -95,7 +95,7 @@ fn every_command_takes_one_switch_for_detail_and_one_for_nobody_there() {
 }
 
 fn a_name_given_to_yes_is_read_only_where_a_name_confirms() {
-    // `--yes=<name>` confirms writing over the device of that name, which
+    // `--yes=<name>` confirms erasing the disk of that name, which
     // `installer write` does, deleting the vault of the machine of that
     // name, which `vault delete` does, or locking the infrastructure
     // machine of that name, which `device lock` does; anywhere else it is
@@ -105,7 +105,7 @@ fn a_name_given_to_yes_is_read_only_where_a_name_confirms() {
     assert!(!named.status.success(), "{}", stderr(&named));
     assert!(
         stderr(&named).contains(
-            "--yes=sdc names a device to write over, a machine whose vault is deleted or an \
+            "--yes=sdc names a disk to erase, a machine whose vault is deleted or an \
              infrastructure machine to lock, and this command confirms none of these"
         ),
         "{}",

@@ -12,8 +12,8 @@ machine of its site that has a pool ([`backup`](../modules/backup.md),
 [decision 0058](../decisions/0058-the-backup-role.md), Q-454). It is raised
 where no other machine of the machine's site has such a pool, and the
 machine is not the hub itself -- and on every class (`instances: many`)
-with a pool, hub or none: a hub pulls a machine at its fixed address, and a
-class's devices have none, so no hub ever pulls them. The class's finding
+with a pool, hub or none: a hub pulls a machine at its static address, and a
+class's machines have none, so no hub ever pulls them. The class's finding
 says so, with the remedy below that fits it.
 
 ## Why it is held
@@ -40,7 +40,7 @@ pools:
     holds: [backups]
 ```
 
-A class's devices are never pulled: keep what matters on a single machine
+A class's machines are never pulled: keep what matters on a single machine
 of the site that its hub pulls -- a file server the devices use -- and on a
 device's pool only what is made again, a cache or a copy.
 

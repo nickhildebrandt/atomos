@@ -468,8 +468,11 @@ pub enum Error {
         room: u64,
     },
 
-    /// An installer medium of no machine ([`crate::installer`]).
-    #[error("an installer medium carries at least one machine, and this none")]
+    /// An installation medium of no machine ([`crate::installer`]).
+    #[error(
+        "every {} carries at least one machine, and this none",
+        atomos_terms::INSTALLATION_MEDIUM
+    )]
     Unmachined,
 
     /// The ESP could not be written: a name that does not fit FAT, or a UKI
@@ -690,7 +693,7 @@ pub struct Slot {
 /// that begins where it ends, named as [`SLOT_NAMES`] names them, as every
 /// disk atomos writes lays them out and `install --beside` places them.
 /// Nothing for a table that does not hold exactly two so named: an
-/// installer medium's systems are no slots, though two of them lie as two
+/// installation medium's systems are no slots, though two of them lie as two
 /// would ([`crate::installer`]), and an update never writes one.
 #[must_use]
 pub fn slots(found: &gpt::Found) -> Option<[Slot; 2]> {

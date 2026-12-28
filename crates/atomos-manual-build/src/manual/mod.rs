@@ -169,6 +169,15 @@ pub(crate) fn pin(source: &Path, output: &Output) -> Result<(), Error> {
     Ok(())
 }
 
+/// The terms of the manual in `source` as `atomos-terms`'s library, which
+/// `cargo xtask generate vocabulary` writes at its path from the
+/// workspace's root, [`terminology::CONSTANTS`], beside what Vale reads.
+pub(crate) fn constants(source: &Path) -> Result<(&'static str, String), Error> {
+    let library = terminology::constants(&terms(source)?)
+        .map_err(|why| Error::Faults(vec![format!("{}: {why}", terminology::FILE)]))?;
+    Ok((terminology::CONSTANTS, library))
+}
+
 /// `cargo xtask manual check`: every rule of the manual in `source` that
 /// a build can hold, as stage 2 runs it, its two builds made in `scratch`:
 /// the second from a copy of the sources at another path, so that nothing
@@ -472,7 +481,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        Error, File, contents, copied, differences, faults, terms, tree, vocabulary, write,
+        Error, File, constants, contents, copied, differences, faults, terms, tree, vocabulary,
+        write,
     };
 
     fn files(entries: &[(&str, &[u8])]) -> BTreeMap<String, File> {
@@ -605,6 +615,21 @@ mod tests {
         };
         assert!(found[0].starts_with("terminology.yaml: "), "{found:?}");
         assert!(matches!(vocabulary(source.path()), Err(Error::Faults(_))));
+        assert!(matches!(constants(source.path()), Err(Error::Faults(_))));
+        std::fs::write(
+            source.path().join("terminology.yaml"),
+            "- term: D-Bus\n  definition: One.\n- term: d bus\n  definition: Two.\n",
+        )
+        .expect("written");
+        let Err(Error::Faults(found)) = constants(source.path()) else {
+            panic!("refused");
+        };
+        assert!(
+            found[0].starts_with(
+                "terminology.yaml: \"D-Bus\" and \"d bus\" are both the constant D_BUS"
+            ),
+            "{found:?}"
+        );
     }
 
     #[test]

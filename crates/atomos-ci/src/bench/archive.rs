@@ -30,7 +30,7 @@
 //! (Q-635, roadmap M15.58, not built); this one lives as long as a bench,
 //! answers the loopback alone and Debian's archive's host alone, and
 //! fetches with `curl`, which the build
-//! machines have (ci/tools.tsv). HTTPS addresses are not asked of it: they
+//! hosts have (ci/tools.tsv). HTTPS addresses are not asked of it: they
 //! go to their hosts, through the machine's own proxy where it names one.
 
 use std::collections::HashMap;
@@ -48,7 +48,7 @@ use atomos_uri::Reference;
 use crate::process::Program;
 
 /// The longest the archive may take to send one file: a package of the
-/// pool, a gigabyte at the slowest the build machines have seen it.
+/// pool, a gigabyte at the slowest the build hosts have seen it.
 const FETCHING: Duration = Duration::from_mins(30);
 
 /// The one host whose addresses the archive answers: Debian's archive, the

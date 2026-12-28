@@ -495,7 +495,7 @@ fn a_machine_that_cannot_be_asked_ends_the_run_said_why_and_keeps_nothing() {
 
 #[test]
 fn a_run_names_the_program_built_elsewhere_and_a_number_the_harness_refuses_asks_nothing() {
-    // The driver builds nothing: the program is built on a build machine
+    // The driver builds nothing: the program is built on a build host
     // and named; without it, or with a number the program would refuse on
     // the machine, the run is a usage error and no machine is asked.
     let case = Case::new("old");
@@ -505,7 +505,7 @@ fn a_run_names_the_program_built_elsewhere_and_a_number_the_harness_refuses_asks
     for (arguments, said) in [
         (
             &["run", "--machine", "root@192.0.2.7", "camera"][..],
-            "hardware run needs --program, the harness's program built on a build machine",
+            "hardware run needs --program, the harness's program built on a build host",
         ),
         (
             &[

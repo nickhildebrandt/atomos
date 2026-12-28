@@ -203,14 +203,14 @@ by its TPM, which atomos Setup seals the vault to when it installs the
 machine, and a virtual machine's by its hypervisor's credential. A machine
 with no vault has nothing to give, and neither has one whose vault fails to
 open. Such a machine runs no receiver, the build warns (`unbuilt-receiver`),
-and `atomos publish` refuses to push to it. Its installer stick does not
+and `atomos publish` refuses to push to it. Its installation medium does not
 update it yet: started on the installed machine, atomos Setup says what it
 found -- the machine, the version installed, its pools -- offers first the
 update that keeps the machine's data, says that it does not make that
 update yet, and writes nothing. Installing the machine anew from the stick
 is a second, separate choice that erases its disks, made only by the
 machine's name typed out at its console
-([how a machine is installed](how-a-machine-is-installed.md#the-installer-medium)).
+([how a machine is installed](how-a-machine-is-installed.md#the-installation-medium)).
 
 ## Trying the new version
 

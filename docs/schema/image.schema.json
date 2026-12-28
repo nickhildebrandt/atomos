@@ -146,11 +146,11 @@
           "x-atomos-absent": "derived where the machine has one way out, and said (D8); refused where it has several: which it goes out by, only the operator knows"
         },
         "gateway": {
-          "description": "The router, beside a fixed address on a network the internet is behind (Q-275).",
+          "description": "The router, beside a static address on a network the internet is behind (Q-275).",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the router comes with an address handed out; refused missing beside a fixed address on a network the internet is behind"
+          "x-atomos-absent": "none: the router comes with an address handed out; refused missing beside a static address on a network the internet is behind"
         },
         "priority": {
           "description": "Its place among the machine's ways out, where it has several (Q-272, multi-WAN).",
@@ -466,7 +466,7 @@
       "description": "One file copied into the image.",
       "properties": {
         "from": {
-          "description": "Source path on the build machine, relative to the configuration file.",
+          "description": "Source path on the build host, relative to the configuration file.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
@@ -1935,11 +1935,11 @@
           "x-atomos-absent": "GET: the request curl sends, a page asked for"
         },
         "body": {
-          "description": "The file a page's request carries as its content: a path on the build machine, relative to the file that names it, or absolute. Read by `atomos test` when it tests the machine and handed to the prober alone, never put into the image.",
+          "description": "The file a page's request carries as its content: a path on the build host, relative to the file that names it, or absolute. Read by `atomos test` when it tests the machine and handed to the prober alone, never put into the image.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image"
+          "x-atomos-absent": "none: the request carries no content; beside `http` with a method whose request carries one, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image"
         },
         "json": {
           "description": "A JSONPath query (RFC 9535) into a page's answer: it holds where it selects a node -- with `value`, a node that is that value.",
@@ -2311,11 +2311,11 @@
           "x-atomos-absent": "GET: the request curl sends, a page asked for"
         },
         "body": {
-          "description": "The file a page's request carries as its content: a path on the build machine, relative to the file that names it, or absolute. Read by `atomos test` when it tests the machine and handed to the prober alone, never put into the image (Q-146).",
+          "description": "The file a page's request carries as its content: a path on the build host, relative to the file that names it, or absolute. Read by `atomos test` when it tests the machine and handed to the prober alone, never put into the image (Q-146).",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image"
+          "x-atomos-absent": "none: the request carries no content; beside `http` with a method whose request carries one, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image"
         },
         "json": {
           "description": "A JSONPath query (RFC 9535) into a page's answer: it holds where it selects a node -- with `value`, a node that is that value.",
@@ -2475,7 +2475,7 @@
       "description": "A file a test places on the machine just before it is asked, and removes after it (roadmap M3.151, decision 0277 §4): an entry of the `files` block's shape -- each of its four fields the same value, read by the same reader -- and nothing else of that block's: a test places one file, of its owner and root's group, and never one atomos writes.",
       "properties": {
         "from": {
-          "description": "Source path on the build machine, relative to the file that names it: the machine's, or the project's for a test the project writes.",
+          "description": "Source path on the build host, relative to the file that names it: the machine's, or the project's for a test the project writes.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
@@ -2599,14 +2599,14 @@
           "x-atomos-absent": "none; one of `value`, `file` and `command` is written"
         },
         "file": {
-          "description": "Read from a file on the build machine, trimmed.",
+          "description": "Read from a file on the build host, trimmed.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; one of `value`, `file` and `command` is written"
         },
         "command": {
-          "description": "A program run on the build machine, its absolute path first and then its arguments, whose output is the value.",
+          "description": "A program run on the build host, its absolute path first and then its arguments, whose output is the value.",
           "type": "array",
           "items": {
             "type": "string",

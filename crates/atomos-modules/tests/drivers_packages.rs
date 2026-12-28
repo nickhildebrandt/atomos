@@ -23,7 +23,7 @@ use common::index::{ARCHIVE, Index};
 ///
 /// The index is fetched for this test alone, of the release every image is
 /// built from (§12c), and checked against Debian's archive keyring, which
-/// the engine keeps in its `data/` (§5d rule 7): never the build machine's own, which is whatever release it
+/// the engine keeps in its `data/` (§5d rule 7): never the build host's own, which is whatever release it
 /// runs and whatever it last fetched -- the test laptop had fetched nothing,
 /// and every name read as missing.
 #[test]

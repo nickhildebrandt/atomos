@@ -791,7 +791,7 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
 #[test]
 fn a_locale_is_claimed_compiled_under_the_c_library_s_spelling() {
     // A modifier after the codeset, as the archive lists it: locale-gen
-    // compiled sr_RS.UTF-8@latin into the build machine's own as
+    // compiled sr_RS.UTF-8@latin into the build host's own as
     // sr_RS.utf8@latin.
     for (written, listed) in [
         ("de_DE.UTF-8", "de_DE.utf8"),

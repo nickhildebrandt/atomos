@@ -199,6 +199,6 @@ store, its own pin and its own environment.
   step, the same source and switches -- one build where their
   environments' packages are the same (above).
 - It is no environment of a build in the sandbox: [the image
-  programs](programs.md) link against it where the build machine's cargo
+  programs](programs.md) link against it where the build host's cargo
   builds them, and the recipe that builds them in the sandbox (roadmap
   M2.2) lays it there.

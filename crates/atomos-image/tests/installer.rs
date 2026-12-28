@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! An installer medium of the project (Q-324, decision 0133): every machine
+//! An installation medium of the project (Q-324, decision 0133): every machine
 //! it carries -- its system beside the ESP, its UKI, its settings and its
 //! entry in systemd-boot's menu, which starts atomos Setup -- laid out in
 //! either sector size, and refused where it could not start.
@@ -359,7 +359,7 @@ fn a_medium_of_no_machine_or_one_too_large_or_on_a_smaller_disk_is_refused() {
     assert!(matches!(refused, Error::Unmachined), "{refused:?}");
     assert_eq!(
         refused.to_string(),
-        "an installer medium carries at least one machine, and this none"
+        "every installation medium carries at least one machine, and this none"
     );
 
     // A system larger than a slot, which the machine could not hold: its

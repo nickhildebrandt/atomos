@@ -106,7 +106,7 @@ it is one of a closed set, `block` where it holds others.
 | `networks.socket` | fact | text | none, the installer's to bind |
 | `networks.tagged` | fact | boolean | none; refused beside `socket`, which needs it |
 | `networks.way_out` | fact | boolean | derived where the machine has one way out, and said (D8); refused where it has several: which it goes out by, only the operator knows |
-| `networks.gateway` | fact | text | none: the router comes with an address handed out; refused missing beside a fixed address on a network the internet is behind |
+| `networks.gateway` | fact | text | none: the router comes with an address handed out; refused missing beside a static address on a network the internet is behind |
 | `networks.priority` | fact | count | none; refused on each of several ways out, which need it |
 | `bonds` | list | list of block | none: no sockets bundled |
 | `bonds.name` | identity | text | Refused: how a network's `socket` names the bond |
@@ -163,7 +163,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.contains` | fact | text | none: whatever the answer holds |
 | `tests.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
 | `tests.method` | fact | text | GET: the request curl sends, a page asked for |
-| `tests.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image |
 | `tests.json` | fact | text | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
 | `tests.valid_for` | fact | duration | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
 | `tests.message_id` | fact | text | none: a line with any message identifier; beside `journal`, the one its line carries |
@@ -222,7 +222,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.steps.contains` | fact | text | none: whatever the answer holds |
 | `tests.steps.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
 | `tests.steps.method` | fact | text | GET: the request curl sends, a page asked for |
-| `tests.steps.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.steps.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image |
 | `tests.steps.json` | fact | text | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
 | `tests.steps.valid_for` | fact | duration | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
 | `tests.steps.message_id` | fact | text | none: a line with any message identifier; beside `journal`, the one its line carries |
@@ -378,7 +378,7 @@ it is one of a closed set, `block` where it holds others.
 | `sites.hours` | fact | weekly time | `always`: assuming closing hours would make an outage look free (D5) |
 | `sites.cluster` | feature | block | none: the site runs no cluster, and no machine of it runs k3s (decision 0148) |
 | `sites.cluster.machines` | fact | list of text | Refused: which machines run the site's cluster, each a server and a voter of its etcd; nothing else says which machines are its servers |
-| `sites.cluster.advertised_on` | choice | text | choice-not-written: where the members share several networks at fixed addresses, the one they know each other by; nothing is recommended, as only the operator knows which carries the cluster's traffic; refused written where they share one, which is the cluster's |
+| `sites.cluster.advertised_on` | choice | text | choice-not-written: where the members share several networks at static addresses, the one they know each other by; nothing is recommended, as only the operator knows which carries the cluster's traffic; refused written where they share one, which is the cluster's |
 | `networks` | list | list of block | none, and no network at all |
 | `networks.name` | identity | text | Refused: the network's name, its interface's |
 | `networks.range` | fact | text | none, where somebody else runs it and hands out an address on it |
@@ -451,7 +451,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.contains` | fact | text | none: whatever the answer holds |
 | `tests.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
 | `tests.method` | fact | text | GET: the request curl sends, a page asked for |
-| `tests.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image |
 | `tests.json` | fact | text | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
 | `tests.valid_for` | fact | duration | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
 | `tests.message_id` | fact | text | none: a line with any message identifier; beside `journal`, the one its line carries |
@@ -510,7 +510,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.steps.contains` | fact | text | none: whatever the answer holds |
 | `tests.steps.value` | fact | text | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
 | `tests.steps.method` | fact | text | GET: the request curl sends, a page asked for |
-| `tests.steps.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.steps.body` | fact | text | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build host relative to the file that names it, read by `atomos test` and never put into the image |
 | `tests.steps.json` | fact | text | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
 | `tests.steps.valid_for` | fact | duration | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
 | `tests.steps.message_id` | fact | text | none: a line with any message identifier; beside `journal`, the one its line carries |
@@ -643,7 +643,7 @@ it is one of a closed set, `block` where it holds others.
 | `location.lookup` | choice | `beacondb`, `google` | choice-not-written: where a machine of the project has a desktop session, whom it asks the position of the access points around it and of its public address; `beacondb` is recommended, `google` is `location-on-google-maps-only` |
 | `location.key` | fact | secret | none, beside `beacondb`, where it is refused; refused where not written beside `google`, which is asked with the project's own key |
 | `cache` | part | block | its defaults: no cap |
-| `cache.size` | narrowing | size | none: reachability alone decides what the build machine's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well |
+| `cache.size` | narrowing | size | none: reachability alone decides what the build host's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well |
 | `telemetry` | feature | block | none: no machine ships its journal |
 | `telemetry.to` | fact | text | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is |
 | `telemetry.authority` | fact | text | none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7) |

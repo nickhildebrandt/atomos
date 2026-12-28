@@ -1,4 +1,4 @@
-# The cluster's one server: a fixed address on the office's network and the
+# The cluster's one server: a static address on the office's network and the
 # router the provider names with it, the resolvers it asks, which no server
 # of the network tells it, etcd's data on its pool, and the cluster's
 # authorities and token given by the keyring from a vault the hypervisor

@@ -798,13 +798,13 @@ pub const BESIDE_VAR: [Written; 10] = [
     Written {
         path: "/etc/hostname",
         by: "atomos-init",
-        because: "a class's device named from its identifier, the class's name filled with its \
+        because: "a class's machine named from its identifier, the class's name filled with its \
                   digits, before systemd reads it (Q-273)",
     },
     Written {
         path: "/etc/hosts",
         by: "atomos-init",
-        because: "the same name of a class's device, on the hosts file's line of its own \
+        because: "the same name of a class's machine, on the hosts file's line of its own \
                   (Q-273)",
     },
     Written {

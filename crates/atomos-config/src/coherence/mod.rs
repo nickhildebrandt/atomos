@@ -157,7 +157,7 @@ fn a_machine_that_serves_dns_says_where_it_asks(path: &str, config: &Config) -> 
     .at())
 }
 
-/// Whether the machine holds a fixed address on `network` and joins it:
+/// Whether the machine holds a static address on `network` and joins it:
 /// what no DHCP server tells a resolver to.
 fn fixed(network: &crate::schema::networks::Network) -> bool {
     matches!(network.told(), Told::ByItsProvider(_) | Told::Nothing)
@@ -165,8 +165,8 @@ fn fixed(network: &crate::schema::networks::Network) -> bool {
 
 /// A machine that runs no network asks a resolver somebody tells it of: a
 /// DHCP server or a PPPoE session, the project's provider of a network it
-/// holds a fixed address on -- its address -- or its own `dns.upstream`.
-/// One with a way out through a fixed address and told of none has no
+/// holds a static address on -- its address -- or its own `dns.upstream`.
+/// One with a way out through a static address and told of none has no
 /// resolver at all, and nothing it asks by name answers: its clock's servers
 /// are names. A machine with no way out asks nothing beyond its networks.
 /// Checked once the project's providers are introduced, as which networks
@@ -174,7 +174,7 @@ fn fixed(network: &crate::schema::networks::Network) -> bool {
 ///
 /// # Errors
 ///
-/// [`Error::Contradiction`] at the first fixed address.
+/// [`Error::Contradiction`] at the first static address.
 pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), Error> {
     let Some(first) = config
         .networks
@@ -194,13 +194,13 @@ pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), Error> 
             location: location(&first.address),
             field: "networks.address".to_owned(),
             note: format!(
-                "a fixed address on {:?}, its way out: nothing tells it a resolver",
+                "a static address on {:?}, its way out: nothing tells it a resolver",
                 first.name.value
             ),
         },
         related: Vec::new(),
         remedy: format!(
-            "a fixed address is told no resolver: write {RESILIENT} resolvers for it to ask in \
+            "a static address is told no resolver: write {RESILIENT} resolvers for it to ask in \
              `dns.upstream` -- asked by a resolver of its own that checks every answer's \
              signatures, so resolvers that pass them on, as public validating ones do and many \
              a router's forwarder does not -- or let the project's machine that runs the \

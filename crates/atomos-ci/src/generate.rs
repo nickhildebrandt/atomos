@@ -34,7 +34,7 @@
 //! that names no tree's generator, or one whose check is its own (`held:`),
 //! whichever command writes it. A run that writes
 //! lists every file it changed, as `cargo xtask bless` lists a test's,
-//! once, in `target/bless/written.tsv`: the list a build machine's files
+//! once, in `target/bless/written.tsv`: the list a build host's files
 //! are brought back by (decision 0252).
 //!
 //! Verifies: STD-STRUCT-15, STD-UNI-05.

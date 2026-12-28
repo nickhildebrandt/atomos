@@ -31,7 +31,7 @@ other way -- no parser runs at build or on any host, neither in a test nor
 in the build (CONTRIBUTING section 15); the image's own parser loads the
 profiles at boot, for the image's own kernel. What that costs at boot, on a
 guest, is [measurement 0526](0526-loading-the-system-services-apparmor-profiles-at-boot.md);
-the parser's runs on the build machine below stand as what they measured,
+the parser's runs on the build host below stand as what they measured,
 and no test runs them again.
 
 ## Input
@@ -66,7 +66,7 @@ For the quoting, one profile of its own, `thing`, whose rules are the paths
 
 ## Hardware
 
-A build machine of the project (Azure, 64 virtual processors of an AMD EPYC
+A build host of the project (Azure, 64 virtual processors of an AMD EPYC
 9V45, Debian 13, kernel 6.12.122+deb13-cloud-amd64), its load average 8.6
 over the last minute and 14.9 over five as the runs ended, of its 64
 processors; the parser Debian 13's `apparmor` 4.1.0-1.
@@ -136,5 +136,5 @@ The first compilation of each exited 0.
 - Not measured: the parser on the images themselves, which carry none (the
   base has no AppArmor user space yet: debianexit's recipes row `apparmor`
   is dropped); the load of the binary policy by the kernel, which takes
-  root (a build machine's runs have none); and the profiles with their
+  root (a build host's runs have none); and the profiles with their
   traces, which need the policy loaded in complain mode first.

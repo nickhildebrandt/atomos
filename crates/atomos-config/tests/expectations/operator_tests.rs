@@ -968,7 +968,7 @@ fn a_test_s_files_are_in_the_world_by_where_and_whose_never_by_what_they_hold() 
 #[test]
 fn a_test_s_file_s_source_is_no_part_of_the_image_s_world() {
     // Q-146, roadmap M3.151 -- requirement: nothing of a test's sources
-    // ships, so where a source lies on the build machine changes no byte
+    // ships, so where a source lies on the build host changes no byte
     // of what the image says. Technique: equivalence of two configurations
     // that differ only in a test's file's source -- relative and absolute,
     // the machine's file and the project's. Oracles: the two worlds, byte

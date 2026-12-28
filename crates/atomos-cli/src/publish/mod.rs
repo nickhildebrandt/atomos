@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos publish` without a Management Server (decision 0098): a
+//! `atomos publish` where the project has no Management Plane (decision 0098): a
 //! machine's new version built here, or a finished build of it, signed
 //! with an administrator's key and pushed to the machine itself, hop by
 //! hop along its chain of generations, each hop marked good before the next.
@@ -212,19 +212,19 @@ pub(crate) struct Asked<'a> {
 fn pushable(config: &atomos_config::schema::Config, name: &str) -> Result<(), Error> {
     anyhow::ensure!(
         config.device_of().is_none(),
-        "{name} is a class, whose devices would answer with one key between them: it runs no \
-         receiver, and nothing is pushed to it -- its devices take their versions by their \
-         installer stick"
+        "{name} is a class, whose machines would answer with one key between them: it runs no \
+         receiver, and nothing is pushed to it -- its machines take their versions by their \
+         installation medium"
     );
     anyhow::ensure!(
         config.pushed().is_some(),
-        "{name} takes its versions by an installer stick alone -- no network reaches its \
+        "{name} takes its versions by an installation medium alone -- no network reaches its \
          receiver (updates.reachable_from) -- and nothing is pushed to it"
     );
     anyhow::ensure!(
         config.receives_pushes(),
         "{name} has no vault to give its receiver the key its project made for it, so it runs \
-         no receiver, and nothing is pushed to it: update it by its installer stick"
+         no receiver, and nothing is pushed to it: update it by its installation medium"
     );
     Ok(())
 }

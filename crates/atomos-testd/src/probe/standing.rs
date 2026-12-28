@@ -239,7 +239,7 @@ impl Prober {
     /// project runs and handed the prober an address on: by its name, as a
     /// client of the network asks the network's resolver for it -- under
     /// the domain the network named with the address -- or, for a class's
-    /// device, by its card; and another device of its class beside it.
+    /// machine, by its card; and another machine of its class beside it.
     fn found(&mut self) {
         for side in self.sides.clone() {
             let Stand::Leased = side.stand else {
@@ -271,7 +271,7 @@ impl Prober {
     /// Wait until the machine is there on every network it is asked on --
     /// or until it has had long enough, and what is asked of it there fails
     /// saying it is not there ([`arrival`]): on a network the prober runs,
-    /// once it has taken the address it is handed; beside it, at its fixed
+    /// once it has taken the address it is handed; beside it, at its static
     /// address, once it answers for that address on the wire.
     ///
     /// Beyond a provider, the machine's session is up when anything arrives:
@@ -438,7 +438,7 @@ mod tests {
     fn the_machine_is_looked_for_only_where_the_network_handed_the_prober_a_lease() {
         // Where another machine runs the network, the machine under test is
         // looked for once the world is up -- by its name under the network's
-        // domain, or a class's device by its card -- and only where the
+        // domain, or a class's machine by its card -- and only where the
         // prober took a lease: here no wire is up, so neither is found, and
         // nothing is said found.
         use super::super::dhcp::Lease;

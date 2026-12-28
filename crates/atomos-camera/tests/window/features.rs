@@ -1564,7 +1564,7 @@ fn preferred_encoding() {
 }
 
 /// A video in the codec the person chose, at the quality chosen: VP9 by
-/// libvpx chosen on a build machine whose first row is another, at the
+/// libvpx chosen on a build host whose first row is another, at the
 /// smallest step, records VP9 at the smallest step's bit rate -- smaller
 /// than at the best step.
 fn chosen_encoding() {
