@@ -167,6 +167,9 @@ atomos-error = { workspace = true }
 # The response policy zones and the fetcher's settings the threats module
 # writes, each by the writer its program reads them with (decision 0089).
 atomos-feeds = { workspace = true }
+# dpkg's path filters matched as dpkg matches them, fnmatch(3) with no
+# flags: the one matcher of shell patterns.
+atomos-fnmatch = { workspace = true }
 # Where the updater's units record the hardware the machine has, which its
 # writer holds a version to (decision 0099).
 atomos-hardware = { workspace = true }

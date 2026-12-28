@@ -34,6 +34,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use atomos_fnmatch::Flags;
+
 use crate::rootfs::{Content, Entry, Rootfs, UnitGrant};
 
 /// Where systemd reads a system's presets, in the order a file of one name
@@ -123,7 +125,7 @@ impl Rule {
                     .then_some(&[]),
             };
         }
-        fnmatch(&self.pattern, unit).then_some(&[])
+        atomos_fnmatch::matches(&self.pattern, unit, Flags::NOESCAPE).then_some(&[])
     }
 }
 
@@ -729,88 +731,13 @@ fn files_in<'a>(image: &'a Rootfs, directory: &str) -> Result<Vec<Found<'a>>, Er
         .collect()
 }
 
-/// Whether `name` matches the shell pattern `pattern` as fnmatch(3) does
-/// without escapes or flags: `*` any run of characters, `?` any one, and
-/// `[...]` one of a set -- ranges, `!` or `^` first for the set's
-/// complement, a `]` first for itself, and a `[` that closes nothing for
-/// itself.
-#[must_use]
-pub fn fnmatch(pattern: &str, name: &str) -> bool {
-    let pattern: Vec<char> = pattern.chars().collect();
-    let name: Vec<char> = name.chars().collect();
-    // The last `*` met and where in the name it was taken up to, to go back
-    // to when what follows it fails: the linear way of matching a glob.
-    let (mut p, mut n) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-    while n < name.len() {
-        let step = match pattern.get(p) {
-            Some('*') => {
-                star = Some((p, n));
-                p += 1;
-                continue;
-            }
-            Some('?') => Some(1),
-            Some('[') => match bracket(&pattern[p..], name[n]) {
-                Some((true, length)) => Some(length),
-                Some((false, _)) => None,
-                None => (name[n] == '[').then_some(1),
-            },
-            Some(&literal) => (literal == name[n]).then_some(1),
-            None => None,
-        };
-        match (step, star) {
-            (Some(length), _) => {
-                p += length;
-                n += 1;
-            }
-            (None, Some((at, taken))) => {
-                p = at + 1;
-                n = taken + 1;
-                star = Some((at, taken + 1));
-            }
-            (None, None) => return false,
-        }
-    }
-    pattern[p..].iter().all(|&c| c == '*')
-}
-
-/// A bracket expression at the start of `pattern` against `c`: whether it
-/// matches, and how many characters of the pattern it takes; `None` where
-/// no `]` closes it.
-fn bracket(pattern: &[char], c: char) -> Option<(bool, usize)> {
-    let mut i = 1;
-    let negated = matches!(pattern.get(i), Some('!' | '^'));
-    if negated {
-        i += 1;
-    }
-    let mut found = false;
-    let mut first = true;
-    loop {
-        let &start = pattern.get(i)?;
-        if start == ']' && !first {
-            return Some((found != negated, i + 1));
-        }
-        first = false;
-        if pattern.get(i + 1) == Some(&'-') && pattern.get(i + 2).is_some_and(|&end| end != ']') {
-            let end = pattern[i + 2];
-            found |= start <= c && c <= end;
-            i += 3;
-        } else {
-            found |= start == c;
-            i += 1;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
 
     use proptest::prelude::{Just, Strategy, prop, prop_assert_eq, prop_oneof, proptest};
 
-    use super::{
-        Error, Install, Presets, Rule, Verb, Verdict, apply, fnmatch, read, split_instance,
-    };
+    use super::{Error, Install, Presets, Rule, Verb, Verdict, apply, read, split_instance};
     use crate::rootfs::{Rootfs, UnitGrant};
 
     /// A tree open to systemd's directories, as a package's is: what these
@@ -1469,8 +1396,11 @@ mod tests {
         assert_eq!(super::instantiate("plain.service", "tty3"), "plain.service");
     }
 
+    /// A rule's pattern names units as systemd's `query_presets` matches
+    /// it: by `fnmatch(3)` with `FNM_NOESCAPE`, a `\` a character of a
+    /// unit's name's escape, `x\y`.
     #[test]
-    fn a_pattern_matches_as_fnmatch_does_without_escapes() {
+    fn a_pattern_names_units_as_fnmatch_does_without_escapes() {
         for (pattern, name, matched) in [
             ("*", "anything.service", true),
             ("*", "", true),
@@ -1496,42 +1426,16 @@ mod tests {
             ("x\\y", "x\\y", true),
             ("**a", "ba", true),
         ] {
+            let rule = Rule {
+                verb: Verb::Enable,
+                pattern: pattern.to_owned(),
+                instances: Vec::new(),
+            };
             assert_eq!(
-                fnmatch(pattern, name),
+                rule.names(name).is_some(),
                 matched,
                 "{pattern:?} against {name:?}"
             );
-        }
-    }
-
-    /// fnmatch(3) as its definition reads, by recursion: the model the
-    /// linear matcher is held to.
-    fn model(pattern: &[char], name: &[char]) -> bool {
-        match pattern.split_first() {
-            None => name.is_empty(),
-            Some(('*', rest)) => (0..=name.len()).any(|taken| model(rest, &name[taken..])),
-            Some((first, rest)) => name.split_first().is_some_and(|(c, name_rest)| {
-                let one = if *first == '?' {
-                    Some(true)
-                } else if *first == '[' {
-                    super::bracket(pattern, *c).map(|(found, _)| found)
-                } else {
-                    None
-                };
-                match one {
-                    Some(found) => {
-                        let taken = super::bracket(pattern, *c).map_or(1, |(_, length)| length);
-                        let after = if *first == '?' {
-                            rest
-                        } else {
-                            &pattern[taken..]
-                        };
-                        found && model(after, name_rest)
-                    }
-                    None if *first == '[' => *c == '[' && model(rest, name_rest),
-                    None => first == c && model(rest, name_rest),
-                }
-            }),
         }
     }
 
@@ -1564,15 +1468,6 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
-        fn the_linear_matcher_agrees_with_fnmatch_s_definition(
-            pattern in "[\\[\\]!^ab?*-]{0,6}",
-            name in "[\\[\\]!^ab-]{0,6}",
-        ) {
-            let (p, n): (Vec<char>, Vec<char>) = (pattern.chars().collect(), name.chars().collect());
-            prop_assert_eq!(fnmatch(&pattern, &name), model(&p, &n));
-        }
-
-        #[test]
         fn a_verdict_is_the_first_rule_that_names_the_unit_and_enable_where_none_does(
             rules in prop::collection::vec(rule(), 0..6),
             unit in prop_oneof![
@@ -1591,9 +1486,12 @@ mod tests {
                         template == rule.pattern
                             && instance.is_none_or(|instance| rule.instances.iter().any(|own| own == instance))
                     });
-                let by_pattern = model(
-                    &rule.pattern.chars().collect::<Vec<_>>(),
-                    &unit.chars().collect::<Vec<_>>(),
+                // The one matcher, held to glibc's fnmatch(3) by its own
+                // oracle test, without escapes as systemd matches.
+                let by_pattern = atomos_fnmatch::matches(
+                    &rule.pattern,
+                    &unit,
+                    atomos_fnmatch::Flags::NOESCAPE,
                 );
                 by_instances || by_pattern
             });

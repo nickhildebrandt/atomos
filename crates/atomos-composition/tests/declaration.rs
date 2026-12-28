@@ -1697,22 +1697,6 @@ const OBJECTS: [&str; 36] = [
     "aggregate:unbound-fragments",
 ];
 
-/// Whether `pattern` matches all of `text`, `*` any run of characters:
-/// the tests' own matcher, by recursion, apart from the crate's.
-fn matched(pattern: &[u8], text: &[u8]) -> bool {
-    match (pattern.split_first(), text.split_first()) {
-        (None, None) => true,
-        (Some((b'*', rest)), _) => {
-            matched(rest, text)
-                || text
-                    .split_first()
-                    .is_some_and(|(_, after)| matched(pattern, after))
-        }
-        (Some((byte, rest)), Some((first, after))) => byte == first && matched(rest, after),
-        _ => false,
-    }
-}
-
 fn sysctl(text: &str) -> SysctlKey {
     SysctlKey::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
@@ -2329,9 +2313,10 @@ proptest! {
     }
 
     /// Verifies: REQ-RESOURCE-15. Technique: property over globs and keys
-    /// drawn from a few components, `*` among them. Oracle: a reference
-    /// matcher written apart (`matched`, by recursion) -- a glob includes
-    /// exactly the keys of as many components, each matched.
+    /// drawn from a few components, `*` among them. Oracle: reference (the
+    /// one matcher, `atomos_fnmatch`, held to glibc's `fnmatch(3)` by its
+    /// own oracle test) -- a glob includes exactly the keys of as many
+    /// components, each matched.
     #[test]
     fn a_sysctl_glob_includes_exactly_the_keys_a_reference_matcher_matches(
         pattern in prop::collection::vec("a|b|ab|\\*|a\\*|\\*b|\\*a\\*|\\*\\*", 1..=3),
@@ -2341,7 +2326,7 @@ proptest! {
         let named = Object::Sysctl(sysctl(&key.join(".")));
         let expected = pattern.len() == key.len()
             && pattern.iter().zip(&key).all(|(pattern, component)| {
-                matched(pattern.as_bytes(), component.as_bytes())
+                atomos_fnmatch::matches(pattern, component, atomos_fnmatch::Flags::NONE)
             });
         prop_assert_eq!(glob.includes(&named), expected);
     }

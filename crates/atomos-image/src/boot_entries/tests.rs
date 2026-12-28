@@ -9,11 +9,12 @@
 
 use std::cmp::Ordering;
 
+use atomos_fnmatch::Flags;
 use atomos_testkit::uki::{of_version, profiled, release_of, said, with_release};
 
 use super::{
     Entry, Error, Kind, Tries, assignments, compare, described, matched, of_conf, of_uki, ranked,
-    started, titles, unified,
+    shell_pattern, started, titles, unified,
 };
 
 /// A moment of a build: the version of the UKI that runs.
@@ -1145,4 +1146,108 @@ fn a_default_starts_among_what_it_takes_and_a_tie_counts_only_there() {
         without.map(|first| first.file.as_str())
     );
     assert!(with.is_some());
+}
+
+/// Verifies: REQ-UPDATE-39. Technique: decision-table. Oracle: reference (the table of
+/// `TEST(efi_fnmatch)` in `src/boot/test-efi-string.c` of the pinned systemd v263, each
+/// answer as it is written there).
+///
+/// systemd-boot's own cases of its `efi_fnmatch`, each pattern read by
+/// [`shell_pattern`] and matched by the one matcher.
+#[test]
+fn a_pattern_matches_as_systemd_boot_s_own_cases_say() {
+    for (pattern, name, answer) in [
+        ("", "", true),
+        ("abc", "abc", true),
+        ("aBc", "abc", false),
+        ("b", "a", false),
+        ("b", "", false),
+        ("abc", "a", false),
+        ("a?c", "azc", true),
+        ("???", "?.9", true),
+        ("1?", "1", false),
+        ("***", "", true),
+        ("*", "123", true),
+        ("**", "abcd", true),
+        ("*b*", "abcd", true),
+        ("abc*d", "abc", false),
+        ("start*end", "startend", true),
+        ("start*end", "startendend", true),
+        ("start*end", "startenddne", false),
+        ("start*end", "startendstartend", true),
+        ("start*end", "starten", false),
+        ("*.conf", "arch.conf", true),
+        ("debian-*.conf", "debian-wheezy.conf", true),
+        ("debian-*.*", "debian-wheezy.efi", true),
+        ("ab*cde", "abzcd", false),
+        ("\\*\\a\\[", "*a[", true),
+        ("[abc] [abc] [abc]", "a b c", true),
+        ("abc]", "abc]", true),
+        ("[abc]", "z", false),
+        ("[abc", "a", false),
+        ("[][!] [][!] [][!]", "[ ] !", true),
+        ("[]-] []-]", "] -", true),
+        ("[1\\]] [1\\]]", "1 ]", true),
+        ("[$-\\+]", "&", true),
+        ("[1-3A-C] [1-3A-C]", "2 B", true),
+        ("[3-5] [3-5] [3-5]", "3 4 5", true),
+        ("[f-h] [f-h] [f-h]", "f g h", true),
+        ("[a-c-f] [a-c-f] [a-c-f] [a-c-f] [a-c-f]", "a b c - f", true),
+        ("[a-c-f]", "e", false),
+        ("[--0] [--0] [--0]", "- . 0", true),
+        ("[+--] [+--] [+--]", "+ , -", true),
+        ("[f-l]", "m", false),
+        ("[b]", "z-a", false),
+        ("[a\\-z]", "b", false),
+        ("?a*b[.-0]c", "/a/b/c", true),
+        (
+            "debian-*-*-*.*",
+            "debian-jessie-2018-06-17-kernel-image-5.10.0-16-amd64.efi",
+            true,
+        ),
+        ("console=*", "console=xxx", true),
+        ("* console=*", "opt1 console=ttyS0 opt2", true),
+        ("console=*", " console=xxx", false),
+        ("* console=", "opt1 console=ttyS0 opt2", false),
+        ("console=*", "netconsole=@/eth0,@10.0.0.1/", false),
+        ("* console=*", "netconsole=@/eth0,@10.0.0.1/", false),
+        (
+            "a*b*c*d*e*f*g*h*i*j*k*l*m*n*o*p*q*r*s*t*u*v*w*x*y*z*",
+            "aaaabbbbccccddddeeeeffffgggghhhhiiiijjjjkkkkllllmmmmnnnnooooppppqqqqrrrrsssstttt\
+             uuuuvvvvwwwwxxxxyyyy",
+            false,
+        ),
+        (
+            "a*b*c*d*e*f*g*h*i*j*k*l*m*n*o*p*q*r*s*t*u*v*w*x*y*z*",
+            "aaaabbbbccccddddeeeeffffgggghhhhiiiijjjjkkkkllllmmmmnnnnooooppppqqqqrrrrsssstttt\
+             uuuuvvvvwwwwxxxxyyyyzzzz!!!!",
+            true,
+        ),
+    ] {
+        let taken = shell_pattern(pattern)
+            .is_some_and(|read| atomos_fnmatch::matches(&read, name, Flags::NONE));
+        assert_eq!(taken, answer, "{pattern:?} against {name:?}");
+    }
+    // Where systemd-boot reads otherwise than fnmatch(3): no complement,
+    // and a `\` that ends the pattern matches nothing.
+    assert_eq!(shell_pattern("[!a]").as_deref(), Some("[\\!\\a]"));
+    assert_eq!(shell_pattern("a\\"), None);
+    assert_eq!(shell_pattern("[a-"), None);
+    assert_eq!(shell_pattern("[a-\\"), None);
+    assert_eq!(shell_pattern("[\\"), None);
+}
+
+/// Verifies: REQ-UPDATE-39. Technique: boundary. Oracle: specification.
+///
+/// A pattern of forty stars and a character that is in no version's
+/// name: answered at once, where the matcher that recursed on every
+/// star took some 10^17 calls (and a `default` of the boot loader is
+/// written by anyone who may write its variables or the ESP).
+#[test]
+fn a_pattern_of_many_stars_is_answered_at_once() {
+    let stars = "*".repeat(40);
+    let id = "atomos_20000101t0000z.efi";
+    assert!(!matched(&format!("{stars}x"), id));
+    assert!(matched(&stars, id));
+    assert!(matched(&format!("{stars}.efi"), id));
 }
