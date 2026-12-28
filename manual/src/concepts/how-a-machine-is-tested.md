@@ -86,7 +86,10 @@ A test of one machine of the project, by its name or by its file, tests
 that machine alone, with the other machines built and booted beside it as
 in the project's test: what it asks of them is there to be asked, such as a
 router's time over NTS, by its name and its certificate, and the project's
-own tests.
+own tests. Each machine built, the one tested and those beside it, is bound
+by the settings file `--settings` gives for it, the one whose `hostname`
+names it, or by none
+([each machine its own settings](projects-machines-and-settings.md#each-machine-its-own-settings)).
 
 A class, a machine with `instances: many`, is tested as a sample of two:
 another device of the same image is booted before the one under test, so
