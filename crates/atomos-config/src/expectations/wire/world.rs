@@ -761,43 +761,7 @@ pub fn world(config: &Config) -> String {
     for server in crate::schema::time::reached(config).unwrap_or_default() {
         world_line(&mut out, Kind::Clock, &[server]);
     }
-    for network in config
-        .networks
-        .iter()
-        .filter(|network| config.is_tunnel(network))
-    {
-        let access = config
-            .wireguard
-            .iter()
-            .find(|access| access.network.value == network.name.value);
-        let port = access
-            .map_or(
-                crate::schema::wireguard::DEFAULT_PORT,
-                crate::schema::wireguard::WireGuard::port_or_default,
-            )
-            .to_string();
-        // The test's own device, as its claim has it: the world is a
-        // section of every image, shipped ones too, so a shipped image
-        // carries the profile here as well -- its peers' public keys and
-        // addresses, which its claims carry already, and no key (decision
-        // 0032).
-        let device =
-            access.and_then(|access| super::super::wireguard::the_tests_device(config, access));
-        world_line(
-            &mut out,
-            Kind::Tunnel,
-            &[
-                &network.name.value,
-                &network.address.value.to_string(),
-                &port,
-                device.as_ref().map_or("-", |device| device.aside.as_str()),
-                device
-                    .as_ref()
-                    .and_then(|device| device.profile)
-                    .unwrap_or("-"),
-            ],
-        );
-    }
+    tunnels(&mut out, config);
     kept_with(&mut out, config);
     fetched_by(&mut out, config);
     pulled_by(&mut out, config);
@@ -899,6 +863,49 @@ pub(super) fn held_to(out: &mut String, floor: &atomos_hardware::requirements::L
             out,
             Kind::Floor,
             &[&floor.memory.to_string(), &floor.nvme.to_string()],
+        );
+    }
+}
+
+/// A `tunnel` line for each `WireGuard` network the machine serves: its
+/// name, address and port, and the test's own device of it -- the
+/// address it takes aside and its profile -- where its claim has one.
+fn tunnels(out: &mut String, config: &Config) {
+    for network in config
+        .networks
+        .iter()
+        .filter(|network| config.is_tunnel(network))
+    {
+        let access = config
+            .wireguard
+            .iter()
+            .find(|access| access.network.value == network.name.value);
+        let port = access
+            .map_or(
+                crate::schema::wireguard::DEFAULT_PORT,
+                crate::schema::wireguard::WireGuard::port_or_default,
+            )
+            .to_string();
+        // The test's own device, as its claim has it: the world is a
+        // section of every image, shipped ones too, so a shipped image
+        // carries the profile here as well -- its peers' public keys and
+        // addresses, which its claims carry already, and no key (decision
+        // 0032).
+        let device =
+            access.and_then(|access| super::super::wireguard::the_tests_device(config, access));
+        world_line(
+            out,
+            Kind::Tunnel,
+            &[
+                &network.name.value,
+                &network.address.value.to_string(),
+                &port,
+                device.as_ref().map_or("-", |device| device.aside.as_str()),
+                device
+                    .as_ref()
+                    .and_then(|device| device.profile)
+                    .unwrap_or("-"),
+            ],
         );
     }
 }
