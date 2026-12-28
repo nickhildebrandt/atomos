@@ -41,7 +41,7 @@ use atomos_publicsuffix::SuffixList;
 use serde::Deserialize;
 
 /// Where the file is: the interface's, which the build names too.
-pub use atomos_time_interface::CONFIGURATION as FILE;
+pub const FILE: &str = atomos_time_interface::CONFIGURATION;
 
 /// What the time service is told.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

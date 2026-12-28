@@ -95,7 +95,7 @@ struct Ran {
 }
 
 /// The number `name` has in `said`'s lines `<name>=<value>`.
-fn number(said: &str, name: &str) -> u32 {
+fn said_number(said: &str, name: &str) -> u32 {
     said.lines()
         .find_map(|line| line.strip_prefix(&format!("{name}=")))
         .unwrap_or_else(|| panic!("no {name} in:\n{said}"))
@@ -139,9 +139,9 @@ fn step_timed(what: &str, started: Instant) {
 fn cube_ran(said: &str, what: &str) -> Ran {
     println!("{what}:\n{said}");
     Ran {
-        status: number(said, "status"),
-        barriers: number(said, "barriers"),
-        took_ms: number(said, "took_ms"),
+        status: said_number(said, "status"),
+        barriers: said_number(said, "barriers"),
+        took_ms: said_number(said, "took_ms"),
     }
 }
 

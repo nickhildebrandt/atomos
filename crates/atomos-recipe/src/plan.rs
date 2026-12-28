@@ -493,7 +493,7 @@ fn write_hold(
     log: Option<&Logged>,
     symbols: &[String],
     asked: &[Requested],
-) -> fmt::Result {
+) -> Result<(), fmt::Error> {
     write!(formatter, "hold {record}, {format}, to the switches asked")?;
     if let Some(Logged { path, log }) = log {
         let checks = "every run-check having run its program";
@@ -522,7 +522,7 @@ fn write_go_tests(
     list: &[String],
     test: &[String],
     except: &[String],
-) -> fmt::Result {
+) -> Result<(), fmt::Error> {
     let list: Vec<String> = list.iter().map(|word| quoted(word)).collect();
     let test: Vec<String> = test.iter().map(|word| quoted(word)).collect();
     let each = format!(

@@ -20,3 +20,32 @@ pub const SETTINGS: &str = "/etc/atomos/dyndns";
 /// The credential the keyring gives the client's unit, in the directory
 /// systemd names in `$CREDENTIALS_DIRECTORY`: the password, or the key.
 pub const CREDENTIAL: &str = "secret";
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Component, Path};
+
+    use super::{CREDENTIAL, SETTINGS};
+
+    #[test]
+    fn the_settings_lie_in_atomos_s_own_directory_named_without_a_detour() {
+        let path = Path::new(SETTINGS);
+        assert!(path.starts_with("/etc/atomos"), "{SETTINGS}");
+        assert!(
+            path.components()
+                .skip(1)
+                .all(|component| matches!(component, Component::Normal(_))),
+            "{SETTINGS}"
+        );
+    }
+
+    #[test]
+    fn the_credential_is_one_name_in_its_directory() {
+        let mut components = Path::new(CREDENTIAL).components();
+        assert!(
+            matches!(components.next(), Some(Component::Normal(_))),
+            "{CREDENTIAL}"
+        );
+        assert_eq!(components.next(), None, "{CREDENTIAL}");
+    }
+}

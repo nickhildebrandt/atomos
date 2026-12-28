@@ -12,7 +12,7 @@
 use std::time::Duration;
 
 /// Where the build writes it: the interface's, which the build names too.
-pub use atomos_dyndns_interface::SETTINGS as FILE;
+pub const FILE: &str = atomos_dyndns_interface::SETTINGS;
 
 /// How the record is kept, and where.
 #[derive(Debug, Clone, PartialEq, Eq)]
