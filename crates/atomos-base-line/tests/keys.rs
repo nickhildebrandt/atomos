@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A recipe's typed inputs, its key and its check's key, the places its
-//! build is laid with, and what a changed key says: each held to what its
-//! build reads and to nothing else (02-recipekeys; basebuildplan §3.1).
+//! A recipe's typed inputs, its key, the places its build is laid with, and
+//! what a changed key says: each held to what its build reads and to
+//! nothing else (02-recipekeys; basebuildplan §3.1).
 
 use std::collections::BTreeMap;
 
@@ -11,7 +11,7 @@ use atomos_recipe::input::{Undeclared, Use};
 use atomos_recipe::key::{
     Change, Compilers, Digests, Environment, Given, Issued, Keyed, ModuleCertificate, Unkeyed,
 };
-use atomos_recipe::plan::{Step, plan};
+use atomos_recipe::plan::plan;
 use atomos_recipe::{Recipe, read};
 use proptest::prelude::*;
 
@@ -252,56 +252,46 @@ fn a_build_is_laid_with_exactly_what_its_key_holds() {
     }
 }
 
-/// The digest of a keyed recipe's key and its check's.
-fn digests(keyed: &Keyed) -> ([u8; 32], Option<[u8; 32]>) {
-    (
-        *keyed.key().digest(),
-        keyed.check().map(|check| *check.digest()),
-    )
+/// The digest of a keyed recipe's key.
+fn digest(keyed: &Keyed) -> [u8; 32] {
+    *keyed.key().digest()
 }
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: REQ-BUILD-702, REQ-BUILD-705. Requirement: a key holds
-    /// of a `link` input its interface and of a `run` input all of it; the
-    /// check's key holds all of every input. Technique: metamorphic, each
-    /// digest of each input changed alone. Oracle: basebuildplan §3.1 --
-    /// an input's code changed under the same interface rebuilds nothing
-    /// that links against it and runs its check again; anything else
+    /// Verifies: REQ-BUILD-702. Requirement: a key holds of a `link` input
+    /// its interface and of a `run` input all of it. Technique:
+    /// metamorphic, each digest of each input changed alone. Oracle:
+    /// basebuildplan §3.1 -- an input's code changed under the same
+    /// interface rebuilds nothing that links against it; anything else
     /// changed rebuilds.
     #[test]
-    fn a_linked_input_s_code_runs_the_check_again_and_rebuilds_nothing(
+    fn a_linked_input_s_code_rebuilds_nothing_and_its_interface_rebuilds(
         output in any::<[u8; 32]>(),
         interface in any::<[u8; 32]>(),
     ) {
         let recipe = xz_with(INPUTS).expect("a recipe");
         let world = World::new();
-        let (key, check) = digests(&world.keyed(&recipe).expect("keyed"));
+        let key = digest(&world.keyed(&recipe).expect("keyed"));
         let changed = |name: &str, output: Option<[u8; 32]>, interface: Option<[u8; 32]>| {
             let mut world = World::new();
             let digests = world.inputs.get_mut(name).expect("an input");
             digests.output = output.unwrap_or(digests.output);
             digests.interface = interface.unwrap_or(digests.interface);
-            self::digests(&world.keyed(&recipe).expect("keyed"))
+            digest(&world.keyed(&recipe).expect("keyed"))
         };
-        // zlib-rs, linked: its code alone reruns the check, its interface
+        // zlib-rs, linked: its code alone rebuilds nothing, its interface
         // rebuilds.
-        if output != [7; 32] {
-            let (now, rechecked) = changed("zlib-rs", Some(output), None);
-            prop_assert_eq!(now, key);
-            prop_assert_ne!(rechecked, check);
-        }
+        prop_assert_eq!(changed("zlib-rs", Some(output), None), key);
         if interface != [8; 32] {
-            prop_assert_ne!(changed("zlib-rs", None, Some(interface)).0, key);
+            prop_assert_ne!(changed("zlib-rs", None, Some(interface)), key);
         }
         // expat, run: all of it rebuilds; its interface alone is no part of
         // what a run input is keyed by.
         if output != [9; 32] {
-            let (now, rechecked) = changed("expat", Some(output), None);
-            prop_assert_ne!(now, key);
-            prop_assert_ne!(rechecked, check);
+            prop_assert_ne!(changed("expat", Some(output), None), key);
         }
-        prop_assert_eq!(changed("expat", None, Some(interface)).0, key);
+        prop_assert_eq!(changed("expat", None, Some(interface)), key);
     }
 
     /// Verifies: REQ-BUILD-702. Requirement: everything outside the recipe
@@ -316,7 +306,7 @@ proptest! {
     ) {
         let recipe = xz_with(INPUTS).expect("a recipe");
         let world = World::new();
-        let (key, check) = digests(&world.keyed(&recipe).expect("keyed"));
+        let key = digest(&world.keyed(&recipe).expect("keyed"));
         let mut other = world.clone();
         let before = match which {
             0 => &mut other.protocol,
@@ -327,57 +317,29 @@ proptest! {
         };
         let differs = *before != changed;
         *before = changed;
-        let (now, rechecked) = digests(&other.keyed(&recipe).expect("keyed"));
+        let now = digest(&other.keyed(&recipe).expect("keyed"));
         // GCC builds nothing of xz, which Clang builds.
         prop_assert_eq!(now != key, differs && which != 4);
-        // The check reads the environment's output and runs what the build
-        // made, so whatever rebuilds reruns it.
-        prop_assert_eq!(rechecked != check, differs && which != 4);
     }
 }
 
 /// Verifies: REQ-BUILD-702. Technique: metamorphic -- Rust's release
 /// changed alone, under a cargo build and under a C build. Oracle: the
 /// table of a key's parts -- Rust is laid, and so keyed, where cargo builds
-/// alone; and a cargo build's check runs in its crate's directory, where
-/// cargo finds the crate it tests.
+/// alone.
 #[test]
-fn rust_keys_a_cargo_build_alone_and_its_check_runs_in_its_crate() {
+fn rust_keys_a_cargo_build_alone() {
     let lone = World {
         inputs: BTreeMap::new(),
         ..World::new()
     };
     let mut other = lone.clone();
     other.compilers.rust = [11; 32];
-    let key = |world: &World, recipe: &Recipe| digests(&world.keyed(recipe).expect("keyed")).0;
+    let key = |world: &World, recipe: &Recipe| digest(&world.keyed(recipe).expect("keyed"));
     let zlib = read("zlib-rs", &text_of("zlib-rs")).expect("the line's zlib-rs");
     assert_ne!(key(&lone, &zlib), key(&other, &zlib));
     let xz = xz_with("").expect("the line's xz");
     assert_eq!(key(&lone, &xz), key(&other, &xz));
-    let text = text_of("zlib-rs");
-    let at = text
-        .find("check:\n  none: ")
-        .expect("zlib-rs checks nothing");
-    let end = at + text[at..].find("\"\n").expect("its reason") + 2;
-    let checked = format!(
-        "{}check:\n  command: [cargo, test]\n{}",
-        &text[..at],
-        &text[end..]
-    );
-    let zlib = read("zlib-rs", &checked).expect("zlib-rs with a check");
-    let checks: Vec<String> = plan(&zlib, &BASE)
-        .check
-        .iter()
-        .map(ToString::to_string)
-        .collect();
-    let [check] = checks.as_slice() else {
-        panic!("one check: {checks:?}");
-    };
-    assert!(
-        check.starts_with("run in /source/") && check.ends_with(": cargo test"),
-        "{check}"
-    );
-    assert!(lone.keyed(&zlib).expect("keyed").check().is_some());
 }
 
 /// Verifies: REQ-BUILD-702. Technique: metamorphic -- an output's licence,
@@ -389,7 +351,7 @@ fn an_output_s_owner_and_licence_keep_the_key_and_its_mode_does_not() {
     let world = World::new();
     let key = |text: &str| {
         let recipe = read("xz", &format!("{text}{INPUTS}")).expect("a recipe");
-        digests(&world.keyed(&recipe).expect("keyed")).0
+        digest(&world.keyed(&recipe).expect("keyed"))
     };
     let text = text_of("xz");
     let at = "    - file: /usr/lib/liblzma.so.5.8.5\n      mode: \"0644\"\n";
@@ -410,67 +372,6 @@ fn an_output_s_owner_and_licence_keep_the_key_and_its_mode_does_not() {
             .to_string()
             .contains("output runtime file /usr/lib/liblzma.so.5.8.5 0644 licence MIT\n")
     );
-}
-
-/// Verifies: REQ-BUILD-705. Technique: metamorphic -- the check's command
-/// changed alone, and a recipe without one. Oracle: basebuildplan §3.1 --
-/// the check has a key of its own; a test run never changes the artefact,
-/// so a changed check runs again and rebuilds nothing.
-#[test]
-fn a_check_is_keyed_apart_from_the_build() {
-    let world = World::new();
-    let recipe = xz_with(INPUTS).expect("a recipe");
-    let (key, check) = digests(&world.keyed(&recipe).expect("keyed"));
-    let text = format!("{}{INPUTS}", text_of("xz"));
-    assert!(text.contains("  command: [make, check]\n"));
-    let verbose = read(
-        "xz",
-        &text.replace(
-            "  command: [make, check]\n",
-            "  command: [make, check, V=1]\n",
-        ),
-    )
-    .expect("a recipe");
-    let (same, other) = digests(&world.keyed(&verbose).expect("keyed"));
-    assert_eq!(same, key);
-    assert_ne!(other, check);
-    let check = world.keyed(&recipe).expect("keyed");
-    let parts: Vec<&str> = check
-        .check()
-        .expect("a check")
-        .parts()
-        .iter()
-        .map(|part| part.name.as_str())
-        .collect();
-    assert_eq!(
-        parts,
-        [
-            "build",
-            "check",
-            "environment",
-            "input zlib-rs",
-            "input expat"
-        ]
-    );
-    assert_eq!(check.check().expect("a check").parts()[0].digest, key);
-    // The plan's build is what the key holds; the check is printed after
-    // it.
-    let planned = plan(&recipe, &BASE);
-    assert!(!planned.build_text().contains("make check"));
-    assert!(
-        planned
-            .to_string()
-            .ends_with("check: run in /source: make check\n"),
-        "{planned}"
-    );
-    // A recipe that runs no check has no check's key.
-    let lone = World {
-        inputs: BTreeMap::new(),
-        ..World::new()
-    };
-    let ncurses = read("ncurses", &text_of("ncurses")).expect("ncurses");
-    assert_eq!(plan(&ncurses, &BASE).check, Vec::<Step>::new());
-    assert!(lone.keyed(&ncurses).expect("keyed").check().is_none());
 }
 
 /// Verifies: REQ-BUILD-702. Technique: metamorphic -- the recipe's file
@@ -744,7 +645,7 @@ fn a_kernel_s_key_holds_the_module_certificate_and_none_is_refused() {
         inputs: BTreeMap::new(),
         ..World::new()
     };
-    let key = |world: &World, recipe: &Recipe| digests(&world.keyed(recipe).expect("keyed")).0;
+    let key = |world: &World, recipe: &Recipe| digest(&world.keyed(recipe).expect("keyed"));
     let kernel = world
         .keyed(&linux)
         .expect("keyed with a test's certificate");

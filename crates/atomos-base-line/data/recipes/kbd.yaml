@@ -51,15 +51,12 @@
 # (docs/reference/Makefile.am:1-5). NLS stays on: every package's
 # translations stay on every image (D-20261220-2110).
 #
-# Check: `make check`, the release's autotest suite for the keyword
-# `unittest` (tests/Makefile.am:14,56-58): 67 of 89 pass on the build VM,
-# 22 are skipped -- the 14 XKB conversions (libkeymap.at:299-392), as
-# XKB is off, and the 8 tests of loadkeys's options (utils.at:9-74),
-# which run only on a console (`kbdinfo getmode` fails without one). Two
-# builds with the plan's arguments and environment in a build root without
-# libbz2 (its files bound empty in a mount namespace of the run's own,
-# standing in for the sandbox; atomos-build12, 2026-12-26, Clang 19)
-# installed the same tree byte for byte (the SHA-256 of its files' sums
+# The release's tests are not built (--disable-tests): nothing runs them
+# (D-20261225-0414-8). Two builds with the plan's arguments and
+# environment in a build root without libbz2 (its files bound empty in a
+# mount namespace of the run's own, standing in for the sandbox;
+# atomos-build12, 2026-12-26, Clang 19, the tests then built) installed
+# the same tree byte for byte (the SHA-256 of its files' sums
 # 8aa0f58e1b1dd05bfebfe4efa1daee82aedc88d41ce7ecbc450dd9e957d88ef2);
 # loadkeys and setfont link libc alone and load nothing by dlopen.
 name: kbd
@@ -120,9 +117,9 @@ build:
         verified_in: ["configure.ac:345-357"]
         reason: {row: M24.19}
         conditional: TESTS_MEMCHECK
-      - enable: tests
+      - disable: tests
         verified_in: ["configure.ac:337-343", "Makefile.am:36-39"]
-        reason: {row: M24.19}
+        reason: {decision: D-20261225-0414-8}
         conditional: BUILD_TESTS
       - disable: optional-progs
         verified_in: ["configure.ac:198-204", "src/Makefile.am:19-23"]
@@ -150,8 +147,6 @@ profile:
   release:
     flags: [-O2]
     verified_in: ["configure:4999,5005", "configure.ac:101-110"]
-check:
-  command: [make, check]
 outputs:
   runtime:
     # What systemd-vconsole-setup runs (see the header).

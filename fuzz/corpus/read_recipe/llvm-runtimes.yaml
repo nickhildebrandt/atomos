@@ -73,8 +73,6 @@ profile:
   # Tuning row (M24.55): the C++ library's hardening mode is the one
   # measured choice (measurement 0480: `extensive`, LIBCXX_HARDENING_MODE).
   kept: "its project's release: CMake's Release, as every CMake build of the line; the C++ library's hardening mode, the one choice that costs its users time, is measured (pass 3 of the toolchain)"
-check:
-  none: "a foreign project's own suite is not run for what atomos only builds (D-20261225-0414-8); what it builds runs in the toolchain's probe, a C program that cancels a thread and walks its stack back and a C++ program that throws, leaves a thread by pthread_exit and cancels a sleeping std::thread, each compiled and linked against the root alone in one command and run under the line's loader, with their breakers"
 # As the passes lay them: the shared libraries 0644, as a library is not
 # run. libgcc_s.so.1 reaches libunwind.so.1 through the links llvm-libgcc
 # lays (llvm-libgcc/CMakeLists.txt:149-150), each shipped with it.

@@ -59,9 +59,7 @@
 //! and the destination is built for [`TARGET`] as its host, so configure
 //! never runs a program it built for the line, and a cross compiler searches
 //! only its sysroot (`--with-sysroot`): no header, library or program of the
-//! environment reaches what the line ships. The one program of the line
-//! that runs during the passes is the C library's own suite, under the
-//! loader it built (`run-built-tests=yes`).
+//! environment reaches what the line ships.
 //!
 //! A configuration of GCC for the root it runs in is what GCC's own
 //! three-stage bootstrap needs; this one targets the line's root, which
@@ -645,7 +643,7 @@ impl Toolchain {
     /// Debian environment its packages are laid in (`environment`, the
     /// bootstrapper's: its output digest and its description's), the
     /// compiler's pin, the sysroot's links, every pass's recipe and place,
-    /// its plan's build ([`Plan::build_text`]) and check, and the `source`
+    /// its plan's build ([`Plan::build_text`]), and the `source`
     /// part of its recipe's key ([`super::key`]) -- every source and switch
     /// -- the `line` part once, the baseline and the profile, the proof, and
     /// the `protocol`, the epoch of the code that carries a plan out; and
@@ -675,12 +673,10 @@ impl Toolchain {
             .iter()
             .zip(placed(&passes, line, (&self.link(), &self.cxx())))
         {
-            let checked = plan.check_text();
             framed
                 .field(planned.recipe.name.as_str().as_bytes())
                 .field(planned.pass.place.word().as_bytes())
                 .field(plan.build_text().as_bytes())
-                .field(checked.as_bytes())
                 .field(&key::source(planned.recipe).digest);
         }
         framed
@@ -778,7 +774,6 @@ fn sysroot() -> Plan {
         steps: linked(&SYSROOT_LINKS).collect(),
         outputs: Outputs::default(),
         effective: None,
-        check: Vec::new(),
     }
 }
 
@@ -881,6 +876,5 @@ fn probed(line: &Line, (rooted, cxx): (&[String], &[String])) -> Plan {
         steps,
         outputs: Outputs::default(),
         effective: None,
-        check: Vec::new(),
     }
 }
