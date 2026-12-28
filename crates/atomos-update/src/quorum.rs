@@ -306,7 +306,6 @@ fn admitted_by(machine: &Machine, etcd: Result<&dyn Keys, Unhad<'_>>, clock: &dy
                 &update::RESTART_NOT_ADMITTED,
                 format_args!("{why} -- {what_to_do}"),
             );
-
             return 1;
         }
     };
