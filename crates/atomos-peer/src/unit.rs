@@ -61,18 +61,20 @@
 //! (decision 0274), which the one judgement of a unit the image installed
 //! tells (`atomos_systemd_client::unit::Unit::installed`).
 //!
-//! **Only the app's own unit is granted, by type.** [`Placement::app`] is
+//! **Only the app's own unit is claimed, by type.** [`Placement::app`] is
 //! the app asked only this time: what a service holds a process to, or
 //! asks the person about and remembers nothing of. What grants an app
-//! something -- Settings' pairing -- takes an [`Installed`] app, which
-//! only [`Placement::granted`] makes, and only for the app's own unit,
-//! the one the image installs ([`app_unit`]): a scope, an instance or a
-//! launcher's unit bearing the app's name is refused there. The name is
-//! all it reads today: a unit file or a drop-in the person writes under
-//! the app's own name, and a [`Placement`] a caller builds by hand, pass
-//! it, until block 02-oneinstalled makes the grant the manager's word
-//! that the image installed the unit
-//! (`atomos_systemd_client::unit::Unit::installed`).
+//! something starts from a [`Claim`], which only [`Placement::claim`]
+//! makes, and only for the app's own unit, the one the image installs
+//! ([`app_unit`]): a scope, an instance or a launcher's unit bearing the
+//! app's name is refused there. A claim reads the unit's name alone, which
+//! a unit file or a drop-in the person writes under it bears too, so it
+//! proves nothing by itself: the grant takes the proof the one judgement
+//! of a unit the image installed makes of it, where the manager's
+//! description of the unit agrees
+//! (`atomos_systemd_client::unit::Unit::granted`, decision 0216 amended
+//! 2026-12-27). This crate asks no manager and links no client of one
+//! (decision 0216, point 3).
 //!
 //! **A terminal's shell is the host.** The Console's host service starts
 //! each shell as a unit of its own in the apps' slice, as GNOME Terminal
@@ -466,8 +468,8 @@ pub enum Error {
     #[error("{0} is in the apps' slice or named as an app's unit, and is no app's own unit there")]
     NoApp(String),
     /// A unit in the apps' slice named as an app's that is not the app's
-    /// own unit, the one the image installs ([`Placement::granted`]): the
-    /// app asked only this time, never granted.
+    /// own unit, the one the image installs ([`Placement::claim`]): the
+    /// app asked only this time, never claimed.
     #[error(
         "{unit} bears the name of the app {app} and is not its own unit, the one the image \
          installs: the app asked only this time, granted nothing"
@@ -506,20 +508,29 @@ pub struct Placement {
     pub unit: String,
 }
 
-/// An app in a unit named as its own, the one the image installs
-/// ([`app_unit`]): what a service grants an app something by. Made only by
-/// [`Placement::granted`], so that no service grants an app asked only this
-/// time ([`Placement::app`]) what the app was granted. By the unit's name
-/// alone today, which a unit file the person writes under it bears too:
-/// block 02-oneinstalled makes it the manager's word.
+/// An app's claim to run in its own unit, the one the image installs
+/// ([`app_unit`]), by the unit's name: made only by [`Placement::claim`],
+/// so that no claim is made for an app asked only this time
+/// ([`Placement::app`]). It proves nothing by itself -- a unit file or a
+/// drop-in the person writes under the app's own unit's name bears the
+/// name too --: a service grants by the proof the one judgement of a unit
+/// the image installed makes of it, over the manager's description of
+/// [`Claim::unit`] (`atomos_systemd_client::unit::Unit::granted`).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Installed(AppId);
+pub struct Claim(AppId);
 
-impl Installed {
+impl Claim {
     /// The app.
     #[must_use]
     pub fn app(&self) -> &AppId {
         &self.0
+    }
+
+    /// The unit the app claims, its own ([`app_unit`]): the one whose
+    /// description its manager is asked for.
+    #[must_use]
+    pub fn unit(&self) -> String {
+        app_unit(self.0.as_str())
     }
 }
 
@@ -540,7 +551,7 @@ impl Placement {
     /// for a terminal's shell ([`is_terminal`]) and for a unit outside the
     /// apps' slice that is named as no app's. The app asked only this time
     /// (decision 0274): what the process is held to, never what grants it
-    /// anything ([`Placement::granted`]).
+    /// anything ([`Placement::claim`]).
     ///
     /// # Errors
     ///
@@ -559,27 +570,27 @@ impl Placement {
             .ok_or_else(|| Error::NoApp(self.path()))
     }
 
-    /// The app whose own unit this is, as the image installs it -- its
-    /// name the one [`app_unit`] names the app's by, directly in
-    /// [`APP_SLICE`] --: what a service grants something by; `None` where
-    /// [`Placement::app`] says none. A scope is made only at a call, and an
-    /// instance's or a launcher's name any transient unit may take, so
-    /// either bears whatever name the person's process chose; systemd makes
-    /// no transient unit of a name it loaded a unit file of
-    /// (`unit_is_pristine`), so the app's own unit's name is the image's
-    /// while the image installs the app. A unit file or a drop-in of the
-    /// person's own of that name is told by the manager's description
-    /// alone (`atomos_systemd_client::unit::Unit::installed`); within one
-    /// user the group is a hurdle all the same, which a process may join
-    /// while the app runs (decision 0216).
+    /// The app whose own unit this is by its name -- the one [`app_unit`]
+    /// names the app's by, directly in [`APP_SLICE`] --, claimed: what a
+    /// grant starts from; `None` where [`Placement::app`] says none. A
+    /// scope is made only at a call, and an instance's or a launcher's name
+    /// any transient unit may take, so either bears whatever name the
+    /// person's process chose, and is refused here. A unit file or a
+    /// drop-in of the person's own under the app's own unit's name, and a
+    /// transient unit of it where the image installs no such app, pass
+    /// here: the manager's description of the unit tells them, when the
+    /// claim is judged (`atomos_systemd_client::unit::Unit::granted`).
+    /// Within one user the group is a hurdle all the same, which a process
+    /// may join while the app runs (decision 0216). This crate cannot
+    /// prove the unit, so it grants nothing: a claim is all it hands out.
     ///
     /// # Errors
     ///
     /// [`Error::NotInstalled`] for a unit named as an app's in the apps'
     /// slice that is not the app's own, and as [`Placement::app`]'s.
-    pub fn granted(&self) -> Result<Option<Installed>, Error> {
+    pub fn claim(&self) -> Result<Option<Claim>, Error> {
         match self.app()? {
-            Some(app) if self.unit == app_unit(app.as_str()) => Ok(Some(Installed(app))),
+            Some(app) if self.unit == app_unit(app.as_str()) => Ok(Some(Claim(app))),
             Some(app) => Err(Error::NotInstalled {
                 unit: self.path(),
                 app,
@@ -857,8 +868,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        APP_SLICE, AppId, Error, Installed, Placement, TERMINAL_PREFIX, app_named, app_of,
-        app_unit, app_unit_for, group, is_terminal, is_xdg_app_id, read, terminal_tab,
+        APP_SLICE, AppId, Claim, Error, Placement, TERMINAL_PREFIX, app_named, app_of, app_unit,
+        app_unit_for, group, is_terminal, is_xdg_app_id, read, terminal_tab,
     };
     use crate::Refusal;
 
@@ -1430,11 +1441,11 @@ mod tests {
 
     /// Verifies: R22.35. Technique: partition. Oracle: specification --
     /// decision 0274 as the coordinator ruled it: only the app's own unit,
-    /// the one the image installs (`app-<AppID>.service`), is granted; a
+    /// the one the image installs (`app-<AppID>.service`), is claimed; a
     /// scope, an instance or a launcher's unit bearing the app's name is
-    /// the app asked only this time, and refused where it would be granted.
+    /// the app asked only this time, and refused where it would be claimed.
     #[test]
-    fn only_an_app_s_own_unit_is_granted_and_a_unit_bearing_its_name_is_not() {
+    fn only_an_app_s_own_unit_is_claimed_and_a_unit_bearing_its_name_is_not() {
         for (unit, app) in [
             (
                 "app-de.ts13.atomos.SystemSettings.service",
@@ -1445,11 +1456,14 @@ mod tests {
                 "org.example.Sound-Recorder",
             ),
         ] {
-            let granted = placed(&["app.slice"], unit).granted();
-            assert_eq!(granted, Ok(Some(Installed(id(app)))), "{unit}");
+            let claimed = placed(&["app.slice"], unit).claim();
+            assert_eq!(claimed, Ok(Some(Claim(id(app)))), "{unit}");
             assert_eq!(
-                granted.ok().flatten().map(|own| own.app().clone()),
-                Some(id(app))
+                claimed
+                    .ok()
+                    .flatten()
+                    .map(|own| (own.app().clone(), own.unit())),
+                Some((id(app), unit.to_owned()))
             );
         }
         for (unit, app) in [
@@ -1467,7 +1481,7 @@ mod tests {
             let placement = placed(&["app.slice"], unit);
             assert_eq!(placement.app(), Ok(Some(id(app))), "{unit}");
             assert_eq!(
-                placement.granted(),
+                placement.claim(),
                 Err(Error::NotInstalled {
                     unit: format!("app.slice/{unit}"),
                     app: id(app),
@@ -1475,13 +1489,13 @@ mod tests {
                 "{unit}"
             );
         }
-        // The host is granted as no app, and what is refused as an app is
-        // refused as one granted too.
+        // The host claims no app, and what is refused as an app is refused
+        // as a claim too.
         let shell = format!("{TERMINAL_PREFIX}{}.service", "0a".repeat(16));
-        assert_eq!(placed(&["app.slice"], &shell).granted(), Ok(None));
-        assert_eq!(placed(&["session.slice"], "a.service").granted(), Ok(None));
+        assert_eq!(placed(&["app.slice"], &shell).claim(), Ok(None));
+        assert_eq!(placed(&["session.slice"], "a.service").claim(), Ok(None));
         assert_eq!(
-            placed(&["session.slice"], "app-org.x.service").granted(),
+            placed(&["session.slice"], "app-org.x.service").claim(),
             Err(Error::NoApp("session.slice/app-org.x.service".to_owned()))
         );
         assert_eq!(
@@ -1712,17 +1726,17 @@ mod tests {
         }
 
         /// Verifies: R22.35. Technique: property. Oracle: invariant -- an
-        /// app is granted only in the unit the image names its own by, and
+        /// app is claimed only in the unit the image names its own by, and
         /// wherever it is the app asked only this time and in no other unit
         /// (decision 0274).
         #[test]
-        fn an_app_is_granted_only_in_its_own_unit(
+        fn an_app_is_claimed_only_in_its_own_unit(
             slices in proptest::collection::vec("[a-z-]{1,8}\\.slice", 0..2),
             unit in "(app-)?([a-z]{1,4}-)?[a-z.@\\\\x2d-]{0,12}(-[0-9]{1,4})?\\.(service|scope)",
         ) {
             let mut placement = placed(&["app.slice"], &unit);
             placement.slices.extend(slices);
-            match (placement.app(), placement.granted()) {
+            match (placement.app(), placement.claim()) {
                 (Ok(Some(app)), Ok(Some(own))) => {
                     prop_assert_eq!(own.app(), &app);
                     prop_assert_eq!(&unit, &app_unit(app.as_str()));

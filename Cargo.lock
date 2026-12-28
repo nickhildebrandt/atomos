@@ -1245,6 +1245,7 @@ dependencies = [
 name = "atomos-console-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-namespace",
  "atomos-peer",
  "atomos-systemd-client",
@@ -3568,6 +3569,7 @@ dependencies = [
  "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-test-harness",
  "atomos-testkit",
  "atomos-version",
@@ -5206,6 +5208,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-namespace",
+ "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",

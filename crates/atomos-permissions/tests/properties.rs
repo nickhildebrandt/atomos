@@ -9,6 +9,8 @@
 //! what nothing names again, a containment that never widens, and the
 //! person's word kept as said.
 
+mod common;
+
 use atomos_access::presence::{Absence, Channel, Facts, Focus, Requester, Screen, Session};
 use atomos_access::verdict::{Grade, Verdict};
 use atomos_peer::unit;
@@ -32,11 +34,20 @@ fn any_machine() -> impl Strategy<Value = Machine> {
 }
 
 fn any_subject() -> impl Strategy<Value = Subject> {
+    // An app and a service are told by their units, as the image installed
+    // them: never by a bare name.
     let named = prop_oneof![
-        "[a-z][a-z0-9_]{0,6}\\.[A-Za-z][A-Za-z0-9_-]{0,8}".prop_map(|name| (Kind::App, name)),
-        "[a-z][a-z0-9-]{0,8}\\.service".prop_map(|name| (Kind::Service, name)),
-    ]
-    .prop_map(|(kind, name)| Subject::new(kind, &name).expect("a subject"));
+        "[a-z][a-z0-9_]{0,6}\\.[A-Za-z][A-Za-z0-9_-]{0,8}".prop_map(|id| Subject::app(
+            &common::the_image_s(&unit::app_unit(&id), "user")
+        )
+        .expect("an app")),
+        "[a-z][a-z0-9-]{0,8}\\.service".prop_map(|name| {
+            let installed = common::the_image_s(&name, "system")
+                .installed()
+                .expect("installed");
+            Subject::service(&installed).expect("a service")
+        }),
+    ];
     let unit = ("(run-)?[a-z][a-z0-9-]{0,8}\\.service", proptest::bool::ANY).prop_filter_map(
         "a name read as an app's is no unit of the person's",
         |(name, transient)| unit_of(&name, transient),
@@ -226,7 +237,11 @@ fn a_verdict_puts_its_question_to_a_person_present_and_refuses_it_to_nobody() {
     let mut once = Once::new();
     let containment = Containment::new();
     let maps = Key::new(
-        "app:org.gnome.Maps".parse().expect("an app"),
+        Subject::app(&common::the_image_s(
+            &unit::app_unit("org.gnome.Maps"),
+            "user",
+        ))
+        .expect("an app"),
         Resource::Location,
         None,
     )
@@ -272,10 +287,12 @@ fn a_verdict_puts_its_question_to_a_person_present_and_refuses_it_to_nobody() {
 /// logind's, by its ID, or a terminal's tab, by its 128 bits.
 fn any_fleeting() -> impl Strategy<Value = Subject> {
     prop_oneof![
-        "[A-Za-z0-9]{1,8}".prop_map(|id| (Kind::Session, id)),
-        "[0-9a-f]{32}".prop_map(|tab| (Kind::Terminal, tab)),
+        "[A-Za-z0-9]{1,8}".prop_map(|id| Subject::session(&id).expect("a session")),
+        "[0-9a-f]{32}".prop_map(|tab| {
+            Subject::terminal(&format!("{}{tab}.service", unit::TERMINAL_PREFIX))
+                .expect("a terminal")
+        }),
     ]
-    .prop_map(|(kind, name)| Subject::new(kind, &name).expect("a subject"))
 }
 
 /// Why nobody is present to be asked: each clause of

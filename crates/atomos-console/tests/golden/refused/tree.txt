@@ -24,7 +24,7 @@ Window AtomosConsoleWindow [named]
                                 Group AdwBanner [named]
                                   Group GtkRevealer
                                     Generic AdwGizmo
-                                      Label GtkLabel "<b>Failed to start</b> \u{2014} the host&apos;s service did not answer: GDBus.Error:org.freedesktop.DBus.Error.Failed: the caller may not start a shell: the unit &quot;app-de.ts13.atomos.Console.service&quot; is not the one the image installed" [named]
+                                      Label GtkLabel "<b>Failed to start</b> \u{2014} the host&apos;s service did not answer: GDBus.Error:org.freedesktop.DBus.Error.Failed: the caller may not start a shell: the app de.ts13.atomos.Console&apos;s own unit by its name is not as the image installed it: the unit app-de.ts13.atomos.Console.service is read from &quot;/home/person/.config/systemd/user/app-de.ts13.atomos.Console.service&quot;, not from under /usr" [named]
               Group GtkRevealer
                 Generic GtkWindowHandle
                   Generic GtkBox

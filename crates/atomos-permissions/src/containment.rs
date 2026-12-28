@@ -81,8 +81,6 @@ impl Containment {
 
 #[cfg(test)]
 mod tests {
-    use std::str::FromStr as _;
-
     use atomos_systemd_client::unit::{ActiveState, LoadState, Unit};
 
     use super::Containment;
@@ -91,7 +89,7 @@ mod tests {
     use crate::table::Key;
 
     fn subject(text: &str) -> Subject {
-        Subject::from_str(text).unwrap()
+        Subject::read(text).unwrap()
     }
 
     /// Verifies: REQ-PERM-285. Technique: partition over the subject, how it was told, the resource

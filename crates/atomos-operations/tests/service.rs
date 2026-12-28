@@ -35,11 +35,12 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Flags, Kind as MessageKind, Message};
+use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{BUS, BUS_PATH};
-use atomos_dbus::value::Value;
+use atomos_dbus::value::{Array, Value};
 use atomos_event_loop::{EventLoop, Ping, Signals, make_ping};
 use atomos_journal::message::operations::OPERATIONS_WORK_FOUND;
-use atomos_namespace::ReverseDomainName;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_operations::copying::{self, Task};
 use atomos_operations::interface::{self, CHANGED, INTERFACE, NAME, PATH, REMOVED};
 use atomos_operations::journal::{Boot, Identity, Outcome, Owner, Record};
@@ -52,7 +53,8 @@ use atomos_operations::serving;
 use atomos_operations::storage::{Anchored, Copied, Entry, Rename, Storage};
 use atomos_operations::work::{Conflict, Work};
 use atomos_syscall::net::RecvFlags;
-use atomos_testkit::bus::Bus;
+use atomos_systemd_client::unit::UnitPath;
+use atomos_testkit::bus::{Bus, Service as StandIn};
 use atomos_testkit::changed::Changed;
 use atomos_testkit::timeout::Timeout;
 use tempfile::TempDir;
@@ -2244,36 +2246,176 @@ fn ended(mut bus: Bus, thread: JoinHandle<String>) -> String {
     thread.join().expect("the service's thread")
 }
 
+/// systemd's name on the bus, which the person's service manager takes.
+const SYSTEMD: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.systemd1");
+
+/// Where the image installs a person's own manager's units.
+const USER_UNITS: &str = "/usr/lib/systemd/user";
+
+/// A unit the person's service manager has loaded, as a test's manager
+/// says it: its name, the group it runs it in and the file it was loaded
+/// from.
+struct Loaded {
+    /// Its name.
+    unit: String,
+    /// Its group, from the hierarchy's root (`ControlGroup`).
+    group: String,
+    /// Its file (`FragmentPath`).
+    fragment: String,
+}
+
+impl Loaded {
+    /// The unit `unit` of the person's apps' slice, as the image installs
+    /// it, run where its name says.
+    fn installed(unit: &str) -> Self {
+        let uid = uid();
+        Self {
+            unit: unit.to_owned(),
+            group: format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/{unit}"),
+            fragment: format!("{USER_UNITS}/{unit}"),
+        }
+    }
+}
+
+/// The person's service manager on `bus`, as systemd's user instance
+/// answers the questions that prove a caller's unit: `GetUnit`, the unit's
+/// `ControlGroup` and its `Unit` interface whole; `loaded` its one unit,
+/// where it has one, and every other name not loaded.
+fn manager(bus: &Bus, loaded: Option<Loaded>) -> StandIn {
+    StandIn::start(bus, &[SYSTEMD], move |call| {
+        vec![answered(call, loaded.as_ref()).expect("an answer")]
+    })
+}
+
+/// The manager's answer to `call`, `loaded` its one unit.
+fn answered(
+    call: &Message,
+    loaded: Option<&Loaded>,
+) -> Result<Message, atomos_dbus::message::Error> {
+    let member = call.member().map_or_else(String::new, ToString::to_string);
+    let body = call.body().expect("a body").to_vec();
+    let path = call.path().map_or_else(String::new, ToString::to_string);
+    let ours = |unit: &Loaded| path == UnitPath::of(&unit.unit).as_ref();
+    match (member.as_str(), loaded) {
+        ("GetUnit", Some(unit)) if body[0].string() == Some(unit.unit.as_str()) => {
+            let object = atomos_dbus::names::ObjectPath::read(UnitPath::of(&unit.unit).as_ref())
+                .expect("a path");
+            Message::method_return(call)
+                .and_then(|answer| answer.with_body(vec![Value::ObjectPath(object)]))
+        }
+        ("Get", Some(unit)) if ours(unit) && body[1].string() == Some("ControlGroup") => {
+            Message::method_return(call).and_then(|answer| {
+                answer.with_body(vec![Value::Variant(Box::new(unit.group.as_str().into()))])
+            })
+        }
+        ("GetAll", Some(unit)) if ours(unit) => {
+            let text = |value: &str| Value::Variant(Box::new(value.into()));
+            let properties = Array::dictionary(
+                Type::String,
+                Type::Variant,
+                vec![
+                    ("Id".into(), text(&unit.unit)),
+                    ("LoadState".into(), text("loaded")),
+                    ("ActiveState".into(), text("active")),
+                    ("SubState".into(), text("running")),
+                    ("Transient".into(), Value::Variant(Box::new(false.into()))),
+                    ("FragmentPath".into(), text(&unit.fragment)),
+                    (
+                        "DropInPaths".into(),
+                        Value::Variant(Box::new(Value::Array(
+                            Array::new(Type::String, Vec::new()).expect("as"),
+                        ))),
+                    ),
+                ],
+            )
+            .expect("a{sv}");
+            Message::method_return(call)
+                .and_then(|answer| answer.with_body(vec![Value::Array(properties)]))
+        }
+        _ => Message::error(
+            call,
+            const {
+                ReverseDomainName::standard(
+                    Standard::FreeDesktop,
+                    "org.freedesktop.systemd1.NoSuchUnit",
+                )
+            },
+            "not loaded",
+        ),
+    }
+}
+
 /// Verifies: REQ-OPS-13. Technique: partition (a terminal's shell, a
 /// login's session, an app the service serves, an app it does not, a
 /// unit in the apps' slice that is no app's, a unit of the person's manager that is neither, a process
 /// outside the person's manager and sessions, another user, a caller
-/// whose process cannot be read). Oracle: specification (fail closed).
+/// whose process cannot be read) and breaker (an app's unit by its name
+/// that the person's manager loaded from the person's own files, runs
+/// elsewhere, or has not loaded). Oracle: specification (fail closed;
+/// decision 0274: a grant only from an installed app's own unit).
 #[test]
 fn the_service_answers_the_person_s_apps_and_own_programs_and_no_other() {
     let uid = uid();
     let session = format!("/user.slice/user-{uid}.slice/session-3.scope");
     let elsewhere = "which is neither a session, a terminal's shell nor an app";
+    let files = "app-de.ts13.atomos.Files.service";
+    let photos = "app-de.ts13.atomos.Photos.service";
+    let unproven = "claims an app's unit the service manager does not prove";
+    let home = Loaded {
+        fragment: format!("/home/person/.config/systemd/user/{photos}"),
+        ..Loaded::installed(photos)
+    };
+    let moved = Loaded {
+        group: format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/{photos}/sub"),
+        ..Loaded::installed(photos)
+    };
     let cases = [
-        (HOST, 0, None),
-        (session.as_str(), 0, None),
+        (HOST, 0, None, None),
+        (session.as_str(), 0, None, None),
         (
             "app.slice/app-de.ts13.atomos.Files.service",
             0,
+            Some(Loaded::installed(files)),
             Some(format!(
                 "is the app {APP}, which the service does not serve: it serves an app whose \
                  program needs it"
             )),
         ),
-        ("app.slice/app-de.ts13.atomos.Photos.service", 0, None),
+        (
+            "app.slice/app-de.ts13.atomos.Photos.service",
+            0,
+            Some(Loaded::installed(photos)),
+            None,
+        ),
+        (
+            "app.slice/app-de.ts13.atomos.Photos.service",
+            0,
+            Some(home),
+            Some(unproven.to_owned()),
+        ),
+        (
+            "app.slice/app-de.ts13.atomos.Photos.service",
+            0,
+            Some(moved),
+            Some(unproven.to_owned()),
+        ),
+        (
+            "app.slice/app-de.ts13.atomos.Photos.service",
+            0,
+            None,
+            Some(unproven.to_owned()),
+        ),
         (
             "app.slice/atomos-other.service",
             0,
+            None,
             Some("runs as no app".to_owned()),
         ),
         (
             "session.slice/atomos-test.service",
             0,
+            None,
             Some(format!(
                 "runs in session.slice/atomos-test.service, {elsewhere}"
             )),
@@ -2281,6 +2423,7 @@ fn the_service_answers_the_person_s_apps_and_own_programs_and_no_other() {
         (
             "/system.slice/atomos-test.service",
             0,
+            None,
             Some(format!(
                 "runs in /system.slice/atomos-test.service, {elsewhere}"
             )),
@@ -2288,45 +2431,54 @@ fn the_service_answers_the_person_s_apps_and_own_programs_and_no_other() {
         (
             HOST,
             1,
+            None,
             Some(format!("runs as user {uid}, not the service's")),
         ),
-        ("", 0, Some("could not be read".to_owned())),
+        ("", 0, None, Some("could not be read".to_owned())),
     ];
-    for (group, other, refusal) in cases {
-        let place = Place::new(HOST);
-        if group.is_empty() {
-            fs::remove_dir_all(place.processes()).expect("removed");
-        } else {
-            place.running_in(group);
+    for (group, other, loaded, refusal) in cases {
+        judged(group, uid + other, loaded, refusal.as_deref());
+    }
+}
+
+/// A caller in `group` asks the service run as `uid`, the person's
+/// manager having loaded `loaded`: refused as `refusal` says, or answered
+/// where it says nothing; the refusal said once, before the service's end.
+fn judged(group: &str, uid: u32, loaded: Option<Loaded>, refusal: Option<&str>) {
+    let place = Place::new(HOST);
+    if group.is_empty() {
+        fs::remove_dir_all(place.processes()).expect("removed");
+    } else {
+        place.running_in(group);
+    }
+    let bus = Bus::start("operations");
+    let mut systemd = manager(&bus, loaded);
+    let runner = Arc::new(Gated::default());
+    let thread = served(&bus, bus.connect(), &place, uid, &runner);
+    let mut caller = bus.connect();
+    match (call(&mut caller, "List", Vec::new(), Vec::new()), refusal) {
+        (Ok(body), None) => assert_eq!(read_list(&body[0]), Vec::new(), "{group}"),
+        (Err(connection::Error::Refused { name, text }), Some(refusal)) => {
+            assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied", "{group}");
+            assert!(text.contains(refusal), "{group}: {text}");
         }
-        let bus = Bus::start("operations");
-        let runner = Arc::new(Gated::default());
-        let thread = served(&bus, bus.connect(), &place, uid + other, &runner);
-        let mut caller = bus.connect();
-        match (call(&mut caller, "List", Vec::new(), Vec::new()), &refusal) {
-            (Ok(body), None) => assert_eq!(read_list(&body[0]), Vec::new(), "{group}"),
-            (Err(connection::Error::Refused { name, text }), Some(refusal)) => {
-                assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied", "{group}");
-                assert!(text.contains(refusal.as_str()), "{group}: {text}");
-            }
-            (answer, refusal) => panic!("{group}: {answer:?}, not {refusal:?}"),
-        }
-        let said = ended(bus, thread);
-        let mut lines = said.lines();
-        if let Some(refusal) = &refusal {
-            // The refusal said once, before the service's end.
-            let first = lines.next().unwrap_or_default();
-            assert!(
-                first.starts_with("<4>[operations-caller-refused] a caller is refused: ")
-                    && first.contains(refusal.as_str()),
-                "{said}"
-            );
-        }
+        (answer, refusal) => panic!("{group}: {answer:?}, not {refusal:?}"),
+    }
+    systemd.stop();
+    let said = ended(bus, thread);
+    let mut lines = said.lines();
+    if let Some(refusal) = refusal {
+        let first = lines.next().unwrap_or_default();
         assert!(
-            lines.next().is_some_and(|line| line.starts_with("<3>")),
+            first.starts_with("<4>[operations-caller-refused] a caller is refused: ")
+                && first.contains(refusal),
             "{said}"
         );
     }
+    assert!(
+        lines.next().is_some_and(|line| line.starts_with("<3>")),
+        "{said}"
+    );
 }
 
 /// Verifies: REQ-OPS-13. Technique: scenario (a connection refused three

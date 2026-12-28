@@ -578,7 +578,7 @@ pictures:
     caption: "With the desktop dark, the header bar matches the terminal below it."
   - id: console-refused
     source: crates/atomos-console/tests/golden/refused/window.png
-    alt: "Console tab titled Shell, its terminal empty, over a banner: Failed to start, the caller may not start a shell, its unit not the one the image installed."
+    alt: "Console tab titled Shell, its terminal empty, over a banner: Failed to start, the caller may not start a shell, its unit not as the image installed it."
     caption: "Where Console's app unit is read from a file of your own rather than the image's, the service starts no shell, and the banner gives its reason."
   - id: console-ended
     source: crates/atomos-console/tests/golden/ended/window.png

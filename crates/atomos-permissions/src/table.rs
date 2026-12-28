@@ -659,7 +659,7 @@ fn grant(line: usize, text: &str) -> Result<(Key, Answer), Error> {
             });
         }
     };
-    let subject = Subject::from_str(subject).map_err(|source| Error::Subject { line, source })?;
+    let subject = Subject::read(subject).map_err(|source| Error::Subject { line, source })?;
     let resource =
         Resource::from_str(resource).map_err(|source| Error::Resource { line, source })?;
     let answer = Answer::ALL
@@ -679,7 +679,7 @@ fn grant(line: usize, text: &str) -> Result<(Key, Answer), Error> {
 /// digits and `._:@+-`.
 fn is_object(resource: Resource, name: &str) -> bool {
     if resource == Resource::Secrets {
-        return Subject::from_str(name)
+        return Subject::read(name)
             .is_ok_and(|owner| Origin::Person.takes(&owner) && owner.remembered());
     }
     !name.is_empty()
@@ -691,14 +691,13 @@ fn is_object(resource: Resource, name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::str::FromStr as _;
 
     use super::{Answer, Coarsenable, Error, Key, Lasting, Machine, Origin, Refused, SIZE, Table};
     use crate::resource::{Access, Resource};
     use crate::subject::Subject;
 
     fn subject(text: &str) -> Subject {
-        Subject::from_str(text).unwrap()
+        Subject::read(text).unwrap()
     }
 
     /// `key`, whose subject names itself again.
