@@ -21,6 +21,10 @@ mod held;
 // console: a seam of its own.
 #[path = "audit/consoles.rs"]
 mod consoles;
+// The rule of a credential taken by its name (decision 0337, roadmap
+// M5.244): a seam of its own.
+#[path = "audit/taken_by_name.rs"]
+mod taken_by_name;
 
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs, Unresolvable};
