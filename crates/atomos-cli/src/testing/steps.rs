@@ -680,6 +680,7 @@ fn last_check(id: &str, came: Broken) -> Broken {
         Broken::Failed(why) => Broken::Failed(of(why)),
         Broken::Held(why) => Broken::Held(of(why)),
         Broken::Unmended(why) => Broken::Unmended(of(why)),
+        Broken::Unheld(why) => Broken::Unheld(of(why)),
         Broken::None(why) => Broken::None(of(why)),
     }
 }
