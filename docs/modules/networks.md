@@ -415,7 +415,11 @@ without settings (`a_configuration_becomes_a_machine_that_starts`), which shows
 its pool, its journal on it and its vault opened by its TPM; every claim it
 makes is judged where its networks are bound and a world stands around it
 (`the_flagship_bound_by_atomos_test_holds_every_claim`): `atomos test` with its
-file server beside it, the provider in front of `external`, which it dials
+file server beside it, each machine bound by a settings file of its own, its
+file as it ships -- `--settings gw01.settings.yaml --settings
+files.settings.yaml`, each file going to the machine its `hostname` names
+([each machine its own settings](../../manual/src/concepts/projects-machines-and-settings.md#each-machine-its-own-settings)) --
+the provider in front of `external`, which it dials
 over PPPoE (Q-112), and the prober as the world. Every claim holds there,
 from inside and from its networks, and fails while it is broken.
 
