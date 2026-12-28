@@ -202,7 +202,7 @@ fn utf8_has_one_spelling() {
 #[test]
 fn a_modifier_comes_last_as_glibc_writes_it() {
     // In the other order the name is a locale nobody has, and glibc falls back
-    // to C without a word -- which is what the build machine's own glibc did
+    // to C without a word -- which is what the build host's own glibc did
     // when this was tried.
     alone("locale: sr_RS.UTF-8@latin\n").expect("glibc's own spelling");
 

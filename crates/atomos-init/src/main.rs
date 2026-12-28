@@ -838,7 +838,7 @@ fn run(seen: &mut atomos_init::esp::Seen<PathBuf>) -> Result<(), Failure> {
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
     machine_id::keep(Path::new(LOWER), Path::new(MERGED), &slot);
-    // A class's device named of it, before systemd reads its name.
+    // A class's machine named of it, before systemd reads its name.
     machine_id::name(Path::new(MERGED));
     // And its host ID, before a pool is imported (decision 0054).
     machine_id::hostid(Path::new(MERGED));

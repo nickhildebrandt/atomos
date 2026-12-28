@@ -282,7 +282,7 @@ pub struct Settings {
 /// How long a host may send nothing before a transfer is given up as
 /// standing still: as long as a host is given to begin its answer by the
 /// archive's policy ([`atomos_http_agent::policy::ARCHIVE`]), one figure for one
-/// silence. Measured on a build machine, idle and beside twice its cores in
+/// silence. Measured on a build host, idle and beside twice its cores in
 /// load (2026-12-26, 60 bodies of db-ip, GitHub and deb.debian.org): the
 /// longest gap between two reads was 60.7 ms, none reached 100 ms; thirty
 /// seconds outlast seven losses of one segment in a row at TCP's least

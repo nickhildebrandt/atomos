@@ -29,7 +29,7 @@
 //! The reference engines -- PDFium, MuPDF, Poppler, qpdf and upstream
 //! hayro -- are never linked, shipped or called by a test: their drawings
 //! and texts are data the lab makes in a container of its own on a build
-//! machine, which these measures read.
+//! host, which these measures read.
 //!
 //! ```
 //! use atomos_pdf_lab::agreement::{Class, compare};

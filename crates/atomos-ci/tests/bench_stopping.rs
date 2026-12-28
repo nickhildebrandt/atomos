@@ -129,7 +129,7 @@ fn the_rounds_the_bench_needs_by_each_rule_measured_on_its_baseline() {
         }
     }
     // A candidate 10 % slower, each run's time log-normal with a spread of
-    // 5 %, the processor time's on a loaded build machine (measurement
+    // 5 %, the processor time's on a loaded build host (measurement
     // 0191): how often six rounds a version find it, and how many pairs the
     // sequential rule needs.
     let mut stream = Seeded::new(0x9E37_79B9_7F4A_7C15);

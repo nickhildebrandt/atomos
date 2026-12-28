@@ -757,16 +757,16 @@ pub fn indexed(
 }
 
 /// Where a build takes what it installs from: the archive as it is now, from
-/// the build machine's mirrors, or -- where the state a record or a lock list
+/// the build host's mirrors, or -- where the state a record or a lock list
 /// names is one the archive has moved on from -- the mirrors first and the
 /// imports of snapshot.debian.org that state is in after them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Origin {
-    /// The archive, as it is now, from the build machine's mirrors.
+    /// The archive, as it is now, from the build host's mirrors.
     Archive(Mirrors),
     /// The archive as it was, for a build of a record or a lock list whose
     /// state the archive has moved on from ([`crate::lock::in_state`]): each
-    /// file from the build machine's mirrors first, where they still have
+    /// file from the build host's mirrors first, where they still have
     /// it -- a stable release's mirror keeps a superseded package until its
     /// next point release, and an index by its hash for a while -- and else
     /// from snapshot.debian.org. What any serves is held to the hash it has
@@ -776,7 +776,7 @@ pub enum Origin {
 
 impl Origin {
     /// Where the file at `path` below the archives' root is taken from, in
-    /// the order it is asked: the build machine's mirrors; or the mirrors
+    /// the order it is asked: the build host's mirrors; or the mirrors
     /// first and snapshot.debian.org's imports after them.
     #[must_use]
     pub fn addresses(&self, path: &str) -> Vec<String> {
@@ -835,7 +835,7 @@ impl Origin {
 }
 
 /// What a build hears of the archive it installs from: the archive asked as
-/// it is now, of the build machine's `mirrors` ([`upstream::ask`]), or --
+/// it is now, of the build host's `mirrors` ([`upstream::ask`]), or --
 /// for a build from a record -- the state the record names, taken as a lock
 /// list's is ([`crate::lock::in_state`]): from the mirrors where they are
 /// still in that state, a mirror behind it passed over and named, and from
@@ -932,7 +932,7 @@ impl<'a> Taken<'a> {
 
     /// `wanted` -- its one source the path of its file below the archives'
     /// root -- fetched from the places the build takes that file from: the
-    /// build machine's mirrors, and snapshot.debian.org's imports after them.
+    /// build host's mirrors, and snapshot.debian.org's imports after them.
     fn placed(&self, wanted: &Wanted) -> Result<Wanted, Unfetched> {
         let path = wanted.sources.first().map_or("", String::as_str);
         if self.recorded.is_some_and(|recorded| !recorded.names(path)) {
@@ -2323,7 +2323,7 @@ mod tests {
         );
     }
 
-    // Requirement Q-635 Q2: a package is asked of the build machine's
+    // Requirement Q-635 Q2: a package is asked of the build host's
     // mirror, then Debian's network, then snapshot.debian.org for a state
     // the archive moved on from. Technique: partition over the origins;
     // oracle: decision 0357's order.

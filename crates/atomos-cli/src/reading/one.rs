@@ -349,7 +349,7 @@ impl Unfilled {
             location: self.at,
             field: "variables".to_owned(),
             problem,
-            expected: "a value the build machine fills, as the variable says (§14b)".to_owned(),
+            expected: "a value the build host fills, as the variable says (§14b)".to_owned(),
             found: "none: the variable could not be filled".to_owned(),
             remedy: if rest.is_empty() {
                 "mend what the variable reads or runs".to_owned()

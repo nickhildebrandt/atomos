@@ -82,8 +82,8 @@ a machine of a project does not choose to trust the project. What decides it:
 
 | What | Where | What it does here |
 | --- | --- | --- |
-| A clock served over NTS | any single machine of the project that serves a network, where the instance has a domain and the machine's vault opens at boot: its certificate is the internal CA's (Q-263), and every machine on a network it runs asks it first (Q-243, [time](time.md)) | Every machine of the project trusts the root, a class's devices among them |
-| A telemetry receiver | the project's `telemetry.to`, under the project's domain: every machine that ships its journal checks the receiver against the root alone; one outside the domain is checked against the authority the project names for it instead ([telemetry](telemetry.md), decision 0122) | Under the domain, every machine of the project trusts the root, a class's devices among them; outside it, the receiver derives no trust of the root |
+| A clock served over NTS | any single machine of the project that serves a network, where the instance has a domain and the machine's vault opens at boot: its certificate is the internal CA's (Q-263), and every machine on a network it runs asks it first (Q-243, [time](time.md)) | Every machine of the project trusts the root, a class's machines among them |
+| A telemetry receiver | the project's `telemetry.to`, under the project's domain: every machine that ships its journal checks the receiver against the root alone; one outside the domain is checked against the authority the project names for it instead ([telemetry](telemetry.md), decision 0122) | Under the domain, every machine of the project trusts the root, a class's machines among them; outside it, the receiver derives no trust of the root |
 | The root's certificate | `atomos.project.keys/ca-root.crt` beside the project file, or the directory `--keys` names — where the build that makes the root writes it ([the CLI](../../manual/src/concepts/what-a-build-delivers.md)) | Read by `validate` and `build`; not there, the image trusts nothing of the instance's and [`instance-root-not-made`](../warnings/instance-root-not-made.md) says so |
 
 `validate` and `build` say it under `trust`: the instance's root, or nothing
@@ -138,7 +138,7 @@ directory refused, and the directory left as a fresh run leaves it.
 (`crates/atomos-modules/tests/trust.rs`, the mechanism stage): Debian's
 `update-ca-certificates --fresh`, in a user and mount namespace over
 directories of the test's own, over every root of the `ca-certificates`
-package installed on the build machine, the root the module wrote and, beside
+package installed on the build host, the root the module wrote and, beside
 it, two roots whose subjects share a hash, one of the package's given again,
 names the program changes for their links, one a directory down and a link to
 one of them — the bundle and every link equal to the module's, byte for byte; then the claim's

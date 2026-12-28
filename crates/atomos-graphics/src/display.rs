@@ -10,7 +10,7 @@
 //! Mesa's surfaceless platform (`EGL_MESA_platform_surfaceless`), which
 //! chooses a render node itself and, in Mesa 25.0.7, closes that node's
 //! descriptor twice where it cannot make a screen on it -- vgem's, on the
-//! build machines, twice in each process. A close of a number another
+//! build hosts, twice in each process. A close of a number another
 //! thread was given in between closes that thread's file, whatever it is:
 //! the compositor's tests aborted on it, a Rust descriptor found closed in
 //! one program and libudev's in another (the block descriptorclosedtwice,
@@ -582,7 +582,7 @@ mod tests {
     /// After its first surfaceless display, a process holds no DRM primary
     /// node (`/dev/dri/card*`), and where the chosen device is Mesa's
     /// software rasteriser, no DRM node at all. So a test's user who may
-    /// open the build machines' vgem `card0` (group video) draws as one who
+    /// open the build hosts' vgem `card0` (group video) draws as one who
     /// may not. Mesa 25.0.7 kept `card0` open for such a user, on its
     /// surfaceless platform and on the device platform's vgem device alike,
     /// and drew there through its `kms_swrast` path. Then an
@@ -636,7 +636,7 @@ mod tests {
     /// GPU's, is refused, since Mesa names `swrast` for it, and is ended.
     /// A surfaceless display is made all the same afterwards. This is the
     /// refusal of a GPU's display that Mesa draws in software, on every
-    /// machine: the build machines' vgem device reaches it only for a user
+    /// machine: the build hosts' vgem device reaches it only for a user
     /// in group video. It runs in a process of its own, because the refusal
     /// terminates the display every other test of the process draws on.
     #[test]
@@ -819,7 +819,7 @@ mod tests {
         let again = Display::surfaceless().expect("the surfaceless display, again");
         assert_eq!(again.inner.node, first.inner.node);
         // The device's answer: its render node, or none it names (every
-        // build machine's software device).
+        // build host's software device).
         assert!(
             matches!(again.inner.node, Ok(_) | Err(Nodeless::NoRenderNode { .. })),
             "{:?}",
