@@ -445,7 +445,9 @@ fn synproxy_held(machine: SocketAddrV4, flooded: Flooded, scale: u8) -> Answer {
         // What `flood-syns` said, its eight words.
         return Answer::Ok(value(flooded.to_string()));
     }
-    Answer::Failed(format!(
+    let silent = flooded.sent > 0 && proxied == 0 && unwritten == 0 && listened == 0;
+    let failed = |why| failed_as((false, silent), why);
+    failed(format!(
         "tcp/{} at {}: {}; {} forged SYNs were sent in {:.1} s, and {proxied} SYN-ACKs of the \
          SYN proxy's, {unwritten} of its unwritten and {listened} of a listening socket's were \
          seen",
@@ -455,6 +457,18 @@ fn synproxy_held(machine: SocketAddrV4, flooded: Flooded, scale: u8) -> Answer {
         flooded.sent,
         flooded.took.as_secs_f64()
     ))
+}
+
+/// `why` as the failure it is (M3.226): a refusal where the machine reset
+/// the SYN, no answer where nothing came of it, another answer else.
+fn failed_as((reset, silent): (bool, bool), why: String) -> Answer {
+    if reset {
+        Answer::Refused(why)
+    } else if silent {
+        Answer::Silent(why)
+    } else {
+        Answer::Failed(why)
+    }
 }
 
 /// How long one try of the speaking client lasts: [`FLOOD`]'s watch after
@@ -529,7 +543,7 @@ impl Prober {
         scale: &str,
         runner: Runner<'_>,
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let scale = match window_scale(scale) {
             Ok(scale) => scale,
             Err(why) => return unasked(why),
@@ -591,7 +605,7 @@ impl Prober {
         scale: &str,
         (runner, from): (Runner<'_>, u16),
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let scale = match window_scale(scale) {
             Ok(scale) => scale,
             Err(why) => return unasked(why),
@@ -606,7 +620,7 @@ impl Prober {
         let answer = match answered(runner, &argv) {
             Ok(Some(answer)) => answer,
             Ok(None) => {
-                return Answer::Failed(format!(
+                return Answer::Silent(format!(
                     "tcp/{} at {} did not answer an honest SYN from {own} within {} s",
                     machine.port(),
                     machine.ip(),
@@ -638,11 +652,10 @@ impl Prober {
                 ),
             }
         };
-        Answer::Failed(format!(
-            "tcp/{} at {}: {wrong}",
-            machine.port(),
-            machine.ip()
-        ))
+        failed_as(
+            (answer.is_reset(), false),
+            format!("tcp/{} at {}: {wrong}", machine.port(), machine.ip()),
+        )
     }
 
     /// Whether a SYN sent from `network` to `port` at the machine's address
@@ -657,7 +670,7 @@ impl Prober {
         port: &str,
         (runner, from): (Runner<'_>, u16),
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let (side, own, machine, program) = match self.facing(network, port) {
             Ok(facing) => facing,
             Err(why) => return unasked(why),
@@ -786,13 +799,16 @@ impl Prober {
             Ok((Some(segment), _)) if segment.is_syn_ack() => {
                 Answer::Ok(value(segment.to_string()))
             }
-            Ok((Some(segment), machine)) => Answer::Failed(format!(
-                "a SYN from {AFAR}, an address of the internet's, to tcp/{} at {} was answered \
-                 on {network} with {segment}, not a SYN-ACK",
-                machine.port(),
-                machine.ip()
-            )),
-            Ok((None, machine)) => Answer::Failed(format!(
+            Ok((Some(segment), machine)) => failed_as(
+                (segment.is_reset(), false),
+                format!(
+                    "a SYN from {AFAR}, an address of the internet's, to tcp/{} at {} was \
+                     answered on {network} with {segment}, not a SYN-ACK",
+                    machine.port(),
+                    machine.ip()
+                ),
+            ),
+            Ok((None, machine)) => Answer::Silent(format!(
                 "a SYN from {AFAR}, an address of the internet's, to tcp/{} at {} was not \
                  answered on {network} within {} s: dropped as it arrived, or answered by \
                  another way out",
@@ -817,7 +833,7 @@ impl Prober {
         (runner, from): (Runner<'_>, u16),
         (source, stands, unreached): HeldSource<'_>,
     ) -> Result<(Option<Segment>, SocketAddrV4), Answer> {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let (side, own, machine, program) = self.facing(network, port).map_err(unasked)?;
         // The machine answers a source it does not know by its way out:
         // only where the prober is that does the answer reach it.
@@ -1827,14 +1843,14 @@ mod tests {
         ] {
             assert_eq!(
                 prober.synproxied(network, port, scale, &|argv: &[&str]| ran.run(argv)),
-                Answer::Failed(format!("not asked: {why}"))
+                Answer::Unasked(format!("not asked: {why}"))
             );
         }
         let mut ownless = super::super::tests::standing(prober.sides.clone());
         ownless.targets.clone_from(&prober.targets);
         assert_eq!(
             ownless.synproxied("uplink", "tcp/443", "7", &|argv: &[&str]| ran.run(argv)),
-            Answer::Failed("not asked: the prober has no address of its own on uplink".to_owned())
+            Answer::Unasked("not asked: the prober has no address of its own on uplink".to_owned())
         );
     }
 
@@ -1852,7 +1868,7 @@ mod tests {
         });
         assert_eq!(
             prober.synproxied("uplink", "tcp/443", "7", &|argv: &[&str]| unheld.run(argv)),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: 5.1.255.82/32: RTNETLINK answers: Operation not permitted".to_owned()
             )
         );
@@ -1942,17 +1958,6 @@ mod tests {
                 ),
             ),
             (
-                Ok(scaled_watched(RST | ACK, 0, None)),
-                format!(
-                    "{at}: an honest SYN was answered with a reset from 198.18.0.10:443 to \
-                     198.18.0.1:2000, not a SYN-ACK"
-                ),
-            ),
-            (
-                Ok("none\n".to_owned()),
-                format!("{at} did not answer an honest SYN from 198.18.0.1 within 3 s"),
-            ),
-            (
                 Err("watch-segments: a packet socket: Operation not permitted".to_owned()),
                 "watch-segments: a packet socket: Operation not permitted".to_owned(),
             ),
@@ -1985,9 +1990,22 @@ mod tests {
                     scale,
                     (&|argv: &[&str]| listened.run(argv), 2000)
                 ),
-                Answer::Failed(format!("not asked: {why}"))
+                Answer::Unasked(format!("not asked: {why}"))
             );
         }
+        // A reset is a refusal, and no answer a silence (M3.226).
+        let asked = |said: String| {
+            let answering = Ran::new(move |_: &str| Ok(said.clone()));
+            prober.window_scaled(
+                "uplink",
+                "tcp/443",
+                "7",
+                (&|argv: &[&str]| answering.run(argv), 2000),
+            )
+        };
+        let reset = scaled_watched(RST | ACK, 0, None);
+        assert!(matches!(asked(reset), Answer::Refused(_)));
+        assert!(matches!(asked("none\n".to_owned()), Answer::Silent(_)));
     }
 
     /// What the prober runs for `unspoofed` from the uplink as the office,
@@ -2084,7 +2102,7 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| dead.run(argv), 2000)
             ),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: tcp/443 at 198.18.0.10 did not answer an honest SYN from 198.18.0.1"
                     .to_owned()
             )
@@ -2099,7 +2117,7 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| untold.run(argv), 2000)
             ),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: the machine does not answer for 10.20.0.5 on office: no reply"
                     .to_owned()
             )
@@ -2120,7 +2138,7 @@ mod tests {
                     port,
                     (&|argv: &[&str]| dead.run(argv), 2000)
                 ),
-                Answer::Failed(format!("not asked: {why}"))
+                Answer::Unasked(format!("not asked: {why}"))
             );
         }
     }
@@ -2235,12 +2253,12 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| unheld.run(argv), 2000)
             ),
-            Answer::Failed("not asked: RTNETLINK answers: Operation not permitted".to_owned())
+            Answer::Unasked("not asked: RTNETLINK answers: Operation not permitted".to_owned())
         );
         let dead = Ran::new(|_: &str| Ok("none\n".to_owned()));
         assert_eq!(
             prober.bogon_refused("uplink", "tcp/443", (&|argv: &[&str]| dead.run(argv), 2000)),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: tcp/443 at 198.18.0.10 did not answer an honest SYN from 198.18.0.1"
                     .to_owned()
             )
@@ -2255,12 +2273,12 @@ mod tests {
         ] {
             assert_eq!(
                 prober.bogon_refused(network, "tcp/443", (&|argv: &[&str]| dead.run(argv), 2000)),
-                Answer::Failed(elsewhere.replace("{network}", network))
+                Answer::Unasked(elsewhere.replace("{network}", network))
             );
         }
         assert_eq!(
             prober.bogon_refused("lab", "tcp/443", (&|argv: &[&str]| dead.run(argv), 2000)),
-            Answer::Failed("not asked: no wire is on lab".to_owned())
+            Answer::Unasked("not asked: no wire is on lab".to_owned())
         );
     }
 
@@ -2319,7 +2337,7 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| reset.run(argv), 2000)
             ),
-            Answer::Failed(
+            Answer::Refused(
                 "a SYN from 5.1.255.66, an address of the internet's, to tcp/443 at 198.18.0.10 \
                  was answered on uplink with a reset from 198.18.0.10:443 to 5.1.255.66:2001, \
                  scale 7, not a SYN-ACK"
@@ -2333,7 +2351,7 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| silent.run(argv), 2000)
             ),
-            Answer::Failed(format!(
+            Answer::Silent(format!(
                 "a SYN from 5.1.255.66, an address of the internet's, to tcp/443 at 198.18.0.10 \
                  was not answered on uplink within {} s: dropped as it arrived, or answered by \
                  another way out",
@@ -2349,7 +2367,7 @@ mod tests {
                 "tcp/443",
                 (&|argv: &[&str]| dead.run(argv), 2000)
             ),
-            Answer::Failed(
+            Answer::Unasked(
                 "not asked: the prober does not stand for the internet on uplink, which the \
                  machine answers a source from afar through"
                     .to_owned()
@@ -2974,7 +2992,7 @@ mod tests {
             };
             assert_eq!(
                 prober.answered(&claim, false),
-                Some(Answer::Failed("not asked: no wire is on lan".to_owned())),
+                Some(Answer::Unasked("not asked: no wire is on lan".to_owned())),
                 "{kind}"
             );
         }

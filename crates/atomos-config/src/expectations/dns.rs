@@ -16,7 +16,7 @@
 use atomos_dns::{PORT, TLS_PORT};
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, answers, dropped_in,
+    Breaker, Check, Expectation, Level, Origin, Outcome, Section, answers, dropped_in,
     dropped_on_the_way_out, dropped_on_the_way_out_and, quoted, request_taken, world,
 };
 use crate::schema::Config;
@@ -441,6 +441,7 @@ fn not_let_through_here(allowed: &crate::threats::Allowed) -> Expectation {
                 allowed.name
             ),
             mends: format!("rm -f {breaker_zone}"),
+            outcome: Outcome::Otherwise,
         },
         id: format!("dns:threats/allows/{}/not-here", allowed.name),
         level: Level::One,
@@ -637,7 +638,7 @@ fn alone(config: &Config) -> Vec<Expectation> {
     vec![
         Expectation {
             // Nobody to answer it.
-            breaker: super::stopped(RESOLVER_UNIT),
+            breaker: super::stopped(RESOLVER_UNIT, Outcome::Otherwise),
             id: "dns:answers_its_own_name".to_owned(),
             level: Level::Three,
             origin: Origin::placed("name", &config.name),
@@ -922,6 +923,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
                          {TOLD}"
                     ),
                     mends: format!("sed -i '/^nameserver {UNTOLD}$/d' {TOLD}"),
+                    outcome: Outcome::Otherwise,
                 },
                 id: "dns:the_machine_asks_nobody".to_owned(),
                 level: Level::Three,
@@ -1021,7 +1023,7 @@ fn asks_itself(origin: Origin) -> Vec<Expectation> {
         // running at all. A needle that appears in the failure is a claim that
         // proves nothing.
         Expectation {
-            breaker: super::stopped(RESOLVER_UNIT),
+            breaker: super::stopped(RESOLVER_UNIT, Outcome::Otherwise),
             id: "dns:resolves_through_itself".to_owned(),
             level: Level::Three,
             origin,
@@ -1060,5 +1062,6 @@ fn told_the_resolver(lines: &[&str]) -> Breaker {
             words.join(" ")
         ),
         mends: format!("rm {BROKEN_RESOLVER} && systemctl reload {RESOLVER_UNIT}"),
+        outcome: Outcome::Otherwise,
     }
 }
