@@ -16,14 +16,29 @@ that "stating vouches for nothing" is reversed: the tooling vouches, by
 computing the statement itself and refusing another; **amended
 2026-12-25** (roadmap M2.7, Q-328): the tooling states the compiler too,
 `ATOMOS_TOOLCHAIN`, which every record names and `--from-record` holds the
-atomos that builds to · **Amends:**
+atomos that builds to; **amended 2026-12-28** (roadmap M14.64,
+D-20261227-1912-7): no manual pages, so no day compiled apart from the
+line · **Amends:**
 [§5](../../CONTRIBUTING.md#5-workspace-and-dependency-direction) (two
 crates), the record of a build ([the manifest](../build/manifest.md)) and
 `--from-record` ([Q-328](../QUESTIONS.md)); Q-423 and Q-491 as amended
 2026-12-20 · **Paragraphs:** §3, §5, §13 · **Amended by:** the owner's
 decision of 2026-12-20 (research `build-identity-without-gix`, roadmap
 M2.15: the revision computed by Git and stated, gitoxide gone); the block
-of 2026-12-25 (roadmap M2.7, Q-328: the compiler stated and recorded)
+of 2026-12-25 (roadmap M2.7, Q-328: the compiler stated and recorded);
+the owner's decision of 2026-12-27 19:12 (D-20261227-1912-7: atomos has no
+manual pages), built by roadmap M14.64 on 2026-12-28
+
+> **Amended 2026-12-28** (the owner, 2026-12-27 19:12, D-20261227-1912-7;
+> built by roadmap M14.64): atomos has no manual pages, so `atomos
+> __manual`, and the day it dated them by, are gone. The build script
+> compiles `atomos-version` with four values -- the line, the commit, and
+> the compiler's release and commit -- and the day is said inside the line
+> alone: `atomos_version::DAY` and `ATOMOS_VERSION_DAY` are gone. Of the
+> refusals of an unknown commit the Alternatives name, the release
+> pattern's and `--from-record`'s remain. Where the text below names the
+> day as a value of its own, or `atomos __manual`, it is the record of its
+> day.
 
 ## Context
 

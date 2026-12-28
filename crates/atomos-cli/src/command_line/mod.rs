@@ -3,8 +3,8 @@
 //! The command line's grammar, [`arguments`], and what is read from it:
 //! the whole tree as clap describes it ([`command`]), the commands people
 //! run ([`documented`]) and the names of their pages ([`page_name`]) --
-//! what the manual pages, the manual's command reference, the completion
-//! scripts and the surface file are written from (decision 0071, M3.40) --
+//! what the manual's command reference, the completion scripts and the
+//! surface file are written from (decision 0071, M3.40) --
 //! and the command-line standard it is held to, [`standard`].
 
 pub mod arguments;
@@ -24,7 +24,7 @@ pub fn command() -> Command {
 
 /// Every command people run, the top one first, each with its words from
 /// the top -- `["atomos", "vault", "set"]` -- and its operands shown: what
-/// the command reference and the manual pages are written for. The commands
+/// the command reference is written for. The commands
 /// that are not for people, hidden from `--help`, are not among them, and
 /// clap's own `help` command is not.
 ///
@@ -49,7 +49,7 @@ pub fn documented(grammar: &Command) -> Vec<(Vec<String>, Command)> {
     found
 }
 
-/// The name a command's pages have, as git names its own: `atomos-vault-set`.
+/// The name of a command's page in the command reference: `atomos-vault-set`.
 #[must_use]
 pub fn page_name(words: &[String]) -> String {
     words.join("-")

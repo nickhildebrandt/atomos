@@ -9,5 +9,6 @@ options, and the commands under it. The pages are made from the program's own
 command-line grammar when the manual is built, so they describe exactly the
 options the program takes, in the words `atomos <command> --help` uses.
 
-Each command has a manual page of the same name as well: `man atomos-build`
-shows the page for `atomos build` at a terminal.
+At a terminal, `--help` is a command's help: `atomos build --help` says what
+the page for `atomos build` says. atomos has no manual pages: this manual
+is its documentation.

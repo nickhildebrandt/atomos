@@ -364,7 +364,6 @@ ciborium = "0.2.2"
 # program (decision 0156). The deps stage holds the shipped graph to it.
 clap = { version = "4.6.7", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions"] }
 clap_complete = "4.6.11"
-clap_mangen = "0.3.4"
 # The one way to PostgreSQL (D-20261223-0140): Diesel's query builder and
 # its PostgreSQL backend, without its libpq binding (pq-sys), which the
 # bindings standard rules out (D-20261227-1953-5): atomos writes its own.
@@ -475,7 +474,6 @@ quote = "1.0.47"
 # form (atomos-conformance, decision 0200), in place of Python's and grep's expressions, the same
 # expressions under the same engine's guarantee of linear time.
 regex = "1.13.2"
-roff = "1.1.1"
 # rustix is no member's dependency (decision 0125): Wayland and tempfile
 # pull it in. Its floor, 1.1.6, whose fix of an unsound
 # call (RUSTSEC-2026-0486) no build may go without, is held over both locks
