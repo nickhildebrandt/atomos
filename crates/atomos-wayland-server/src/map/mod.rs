@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-backend 0.3.17's `rs/map.rs` by Elinor Berger and the
-// wayland-rs contributors, under the MIT licence (ATTRIBUTION.md); the
-// reserved id is atomos's own.
 
+//! Follows `wayland-backend`: `src/rs/map.rs`; the reserved id is atomos's own.
+//!
 //! A client's objects by their ids: those the client made, from 1, and
 //! those the server made, from [`SERVER_IDS`].
 //!

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-backend 0.3.17's server half and wayland-server 0.31.14 by
-// Elinor Berger and the wayland-rs contributors, under the MIT licence
-// (ATTRIBUTION.md): adopted as atomos's own (roadmap M22.5).
 
+//! Follows `wayland-server`: `src/lib.rs`; the root of both upstreams' code,
+//! adopted as atomos's own (roadmap M22.5).
+//!
 //! The server's side of the Wayland protocol: every client's connection,
 //! the reading of its requests off the wire, its objects, the globals, and
 //! the dispatch of each request to the compositor's handler of its object.

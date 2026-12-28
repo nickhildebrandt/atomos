@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
-// the Smithay contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; restructured for atomos as decision 0112 records.
 
+//! Follows `smithay`: `src/wayland/shell/xdg/handlers/surface/toplevel.rs`;
+//! restructured for atomos.
+//!
 //! `xdg_toplevel`: a window's title, application id, parent and size
 //! limits, and what it asks of the window manager.
 

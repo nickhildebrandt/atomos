@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The grammar a head is read and written by (RFC 9112, RFC 9110 section
 //! 5): what a token, a request target, a field value and a reason phrase
 //! may hold, a head cut into its lines, and a field line read. One

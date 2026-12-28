@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `wayland-backend`: `src/test/protocol_error.rs`; `wayland-server`:
+//! `src/global.rs`; their cases of a new object refused and of a state's
+//! delegation written anew against this crate's interface.
+//!
 //! The typed layer the protocol's generated code builds on, as the
 //! compositor's handlers meet it: a global bound and a request's new object
 //! made or refused through `DataInit`, an object's `Resource`, `Weak` and
@@ -664,4 +668,97 @@ fn the_display_its_handle_a_client_and_a_resource_go_between_threads() {
         sent_and_shared::<Client>();
         sent_and_shared::<Typed<Part>>();
     }
+}
+
+/// A module that serves parts for any state that holds it, as a
+/// compositor's protocol modules do.
+struct Delegate<A>(PhantomData<A>);
+
+impl<A: 'static, D> Dispatch<Typed<Part>, (), D> for Delegate<A>
+where
+    D: Dispatch<Typed<Part>, ()> + AsMut<Self>,
+{
+    fn request(
+        state: &mut D,
+        _client: &Client,
+        _resource: &Typed<Part>,
+        (): (),
+        (): &(),
+        _display: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        let _module: &mut Self = state.as_mut();
+    }
+}
+
+impl<A: 'static, D> GlobalDispatch<Typed<Part>, (), D> for Delegate<A>
+where
+    D: Dispatch<Typed<Part>, ()> + AsMut<Self> + 'static,
+{
+    fn bind(
+        _state: &mut D,
+        _display: &DisplayHandle,
+        _client: &Client,
+        resource: New<Typed<Part>>,
+        (): &(),
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        data_init.init(resource, ()).1
+    }
+}
+
+/// A state that hands its parts to its module.
+struct Plain {
+    module: Delegate<()>,
+}
+
+impl AsMut<Delegate<()>> for Plain {
+    fn as_mut(&mut self) -> &mut Delegate<()> {
+        &mut self.module
+    }
+}
+
+crate::delegate_dispatch!(Plain: [Typed<Part>: ()] => Delegate<()>);
+crate::delegate_global_dispatch!(Plain: [Typed<Part>: ()] => Delegate<()>);
+
+/// A state of a type parameter that hands its parts to its module of the
+/// same parameter.
+struct Generic<A> {
+    module: Delegate<A>,
+}
+
+impl<A> AsMut<Delegate<A>> for Generic<A> {
+    fn as_mut(&mut self) -> &mut Delegate<A> {
+        &mut self.module
+    }
+}
+
+crate::delegate_dispatch!(@<A: 'static> Generic<A>: [Typed<Part>: ()] => Delegate<A>);
+crate::delegate_global_dispatch!(@<A: 'static> Generic<A>: [Typed<Part>: ()] => Delegate<A>);
+
+/// Whether `D` serves parts, their requests and their globals: a bound the
+/// compiler checks where it is named.
+const fn delegated<D: Dispatch<Typed<Part>, ()> + GlobalDispatch<Typed<Part>, ()>>() {}
+
+/// Verifies: R22.32. Technique: compile-time check. Oracle: wayland-server
+/// 0.31.14's `src/global.rs` tests `smoke_test_dispatch_global_dispatch`
+/// and `smoke_test_dispatch_global_dispatch_generics`: a state hands a
+/// part's requests and its global's binds to its module by
+/// `delegate_dispatch!` and `delegate_global_dispatch!`, of a type
+/// parameter too, or this fails to compile.
+#[test]
+fn a_state_hands_its_requests_and_binds_to_its_module_of_any_type_parameter() {
+    const {
+        delegated::<Plain>();
+        delegated::<Generic<u8>>();
+    }
+    // Each hands on to the module it holds.
+    let mut plain = Plain {
+        module: Delegate(PhantomData),
+    };
+    let _module: &mut Delegate<()> = plain.as_mut();
+    let mut generic = Generic::<u8> {
+        module: Delegate(PhantomData),
+    };
+    let _of_the_parameter: &mut Delegate<u8> = generic.as_mut();
 }

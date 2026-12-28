@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-server 0.31.14's `lib.rs` and `client.rs` by Elinor Berger
-// and the wayland-rs contributors, under the MIT licence (ATTRIBUTION.md).
 
+//! Follows `wayland-server`: `src/client.rs`, `src/lib.rs`; `DispatchError`
+//! named `Unread`, and `Client` without `get_credentials`.
+//!
 //! What the protocol's generated code builds on: the [`Resource`] each
 //! interface's server side implements, a [`Weak`] reference to one, and
 //! the [`Client`] a request comes from.

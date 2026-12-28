@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
-// the Smithay contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; cut and changed for atomos as decision 0112 records.
 
+//! Follows `smithay`: `src/wayland/output/handlers.rs`,
+//! `src/wayland/output/mod.rs`; cut and changed for atomos.
+//!
 //! `wl_output`: a screen as clients are told of it -- its name, its
 //! physical size, its mode, scale and transform -- each one a global of its
 //! own, and every client that bound it told again when it changes; and the

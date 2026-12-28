@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use super::declaration::is_sha256;
-use super::units::{Place, place};
+use super::units::beneath;
 
 /// An upstream file a `.sha256` keeps.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,11 +35,10 @@ pub enum Error {
         line: usize,
     },
     /// A line whose path leaves the upstream's root, or names no file in
-    /// it: beneath the root, or a Rust file of the repository beside a
-    /// crate's release (`../`, a directory, its `src/...rs`).
+    /// it.
     #[error(
         "line {line} keeps {file}, which is no file beneath the upstream's root: no / before it, \
-         no segment .., . or empty, and ../ only before a directory's src/...rs"
+         no segment .., . or empty"
     )]
     Outside {
         /// The line, from one.
@@ -88,13 +87,7 @@ pub fn read(text: &str) -> Result<BTreeMap<String, Kept>, Error> {
         let line_number = index + 1;
         match line.split_once("  ") {
             Some((digest, file)) if is_sha256(digest) && !file.is_empty() => {
-                let beside_rust = place(file) == Place::Beside
-                    && file.split_once("/src/").is_some_and(|(_, source)| {
-                        source
-                            .strip_suffix(".rs")
-                            .is_some_and(|name| !name.is_empty())
-                    });
-                if !(place(file) == Place::Beneath || beside_rust) || file.ends_with('/') {
+                if !beneath(file) || file.ends_with('/') {
                     return Err(Error::Outside {
                         line: line_number,
                         file: file.to_owned(),
@@ -194,9 +187,8 @@ mod tests {
             "src//a.c",
             "lib/",
             "../src/a.rs",
-            "../../codegen/v1/ops.rs",
-            "../../codegen/src/ops.txt",
-            "../../codegen/src/.rs",
+            "../../codegen/src/v1/ops.rs",
+            "../tool/src/a.rs",
             "../../a/../src/b.rs",
         ] {
             let refused =
@@ -218,26 +210,8 @@ mod tests {
             }
             .to_string(),
             "line 1 keeps ../a, which is no file beneath the upstream's root: no / before it, no \
-             segment .., . or empty, and ../ only before a directory's src/...rs"
+             segment .., . or empty"
         );
-    }
-
-    /// Verifies: REQ-CI-634 (the files adopted code follows are recorded
-    /// beneath their upstream's root, or in the repository beside a crate's
-    /// release, decision 0348). Technique: partition -- one `../` and two,
-    /// a directory of one segment and of two. Oracle: specification (`../`
-    /// once or more, a directory, its `src/...rs`).
-    #[test]
-    fn a_rust_file_of_the_repository_beside_the_release_is_kept() {
-        let digest = "0".repeat(64);
-        for file in [
-            "../../codegen/src/v1/ops.rs",
-            "../tool/src/a.rs",
-            "../../a/b/src/c.rs",
-        ] {
-            let read = read(&format!("{digest}  src/lib.rs\n{digest}  {file}\n")).expect(file);
-            assert!(read.contains_key(file), "{file}");
-        }
     }
 
     /// Verifies: REQ-CI-635 (a release that changes a file the code follows

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From serde_json 1.0.157's `src/read.rs` by Erick Tryzelaar and David
-// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
-// atomos as roadmap M3.104 records.
 
+//! Follows `serde_json`: `src/read.rs`; changed for atomos, without `unsafe`
+//! and counting a place in characters.
+//!
 //! The inputs a deserializer reads from -- a reader, a byte slice and a
 //! string -- each through the sealed trait `Read`, and the decoding of a
 //! string's escapes.

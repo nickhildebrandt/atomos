@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/crypto.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. Its
-// traits are atomos's types over atomos-cryptography's QUIC provider.
 
+//! Follows `quinn-proto`: `src/crypto.rs`; the traits replaced by concrete
+//! types over `atomos-cryptography`'s QUIC provider, `CryptoError` and
+//! `ExportKeyingMaterialError` named `Unprotected` and `Unexported`.
+//!
 //! The transport's cryptography, the QUIC provider of `atomos-cryptography`
 //! alone ([`atomos_cryptography::quic`]; decisions 0074 and 0261): the
 //! TLS 1.3 handshake inside QUIC by OpenSSL, RFC 9001's packet and header

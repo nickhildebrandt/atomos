@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/timer.rs), under the MIT licence
-// or the Apache License 2.0; its notice is in this crate's ATTRIBUTION.md.
-// Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/timer.rs`; the count of timers read
+//! from `Timer::VALUES` in place of the number 10.
+//!
 //! The timers of a connection and the table of when each runs out, from
 //! which the next time the caller is to come back is read.
 

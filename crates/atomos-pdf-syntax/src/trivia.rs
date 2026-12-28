@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `trivia` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the classes written as the clause's lists rather than lookup tables, and
-// the delimiter class named, are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/trivia.rs`; the classes written as
+//! the clause's lists rather than lookup tables, and the delimiter class named,
+//! are atomos's own.
+//!
 //! The three classes of byte of ISO 32000-2 section 7.2.3.
 //!
 //! The syntax of PDF sorts every byte into one of three classes. The six

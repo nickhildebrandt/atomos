@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `xdg_activation_v1`: one client hands another the right to be shown
 //! (xdg-activation-v1, staging, version 1).
 //!

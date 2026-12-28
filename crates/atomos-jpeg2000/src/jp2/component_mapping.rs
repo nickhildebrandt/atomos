@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `jp2::cmap` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the entries held of the budget are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/jp2/cmap.rs`; the entries held
+//! of the budget are atomos's own.
+//!
 //! The component mapping box (T.800 I.5.3.5): for each channel, the
 //! component it comes from, directly or through a palette column.
 

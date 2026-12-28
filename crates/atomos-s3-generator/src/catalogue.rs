@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `codegen/src/v1/fvr.rs`, `codegen/src/v1/ops.rs`; the router
+//! a table of rules, where s3s generates a dispatch.
+//!
 //! The operation catalogue: every operation of the model with its HTTP
 //! binding as the router reads it, each either served -- a variant of
 //! `Operation` -- or refused by its name.
 //!
-//! Follows s3s's `codegen/src/v1/ops.rs` (`collect_operations`,
-//! `PathPattern`, `collect_routes`, `required_headers`,
-//! `required_query_strings`), which emits each operation's whole code and
-//! a router generated as bit-parallel dispatch (`fvr.rs`). Here the router
-//! is a table, one rule an operation, which `atomos-s3`'s `operation`
-//! module interprets: the rules are read where a person can check them
-//! against the model, and the choice among them is written once, by hand,
-//! where its tests are. A rule holds what tells its operation apart:
+//! s3s's `collect_operations`, `PathPattern`, `collect_routes`,
+//! `required_headers` and `required_query_strings` (`ops.rs`) emit each
+//! operation's whole code and a router generated as bit-parallel dispatch
+//! (`fvr.rs`). Here the router is a table, one rule an operation, which
+//! `atomos-s3`'s `operation` module interprets: the rules are read where a
+//! person can check them against the model, and the choice among them is
+//! written once, by hand, where its tests are. A rule holds what tells its operation apart:
 //!
 //! - its method and the shape of its path -- the service, a bucket or an
 //!   object;

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `wayland-backend`: `src/test/many_args.rs`,
+//! `src/test/object_args.rs`; each case written anew against this crate's
+//! interface.
+//!
 //! The wire format: frames read whole or not at all, every argument only
 //! from its frame, and what is written read back as it was.
 

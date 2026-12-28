@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! JSON in its canonical form, as RFC 8785, the JSON Canonicalization
 //! Scheme, writes it, for values of integers and strings: so that a
 //! document's bytes are the same wherever it is written, and a digest or a

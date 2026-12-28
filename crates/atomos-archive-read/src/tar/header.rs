@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A tar header block read: its fields where POSIX's ustar and GNU's
 //! format put them ([`atomos_archive::tar::layout`]), its numbers -- octal,
 //! or GNU's base-256 -- and its checksum.

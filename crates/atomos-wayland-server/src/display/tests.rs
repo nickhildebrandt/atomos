@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `wayland-backend`: `src/test/destroy_object.rs`,
+//! `src/test/destructors.rs`, `src/test/object_args.rs`,
+//! `src/test/protocol_error.rs`, `src/test/server_created_objects.rs`,
+//! `src/test/sync.rs`; each case written anew against this crate's interface.
+//!
 //! The display, as a client sees it over its socket: each request judged as
 //! libwayland judges it, each failure ending that client alone at the turn
 //! that read it, every queue bounded, and every new object made or refused.

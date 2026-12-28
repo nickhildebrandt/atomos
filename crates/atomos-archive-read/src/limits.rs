@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `rar-reader`: `src/limits.rs`; one set of bounds for every reader of
+//! the crate, of which `memory` and `volumes` are rar-reader's.
+//!
 //! The bounds every reader of an archive is held to (roadmap M4.80: one
 //! type for every reader, not one per reader): what an archive may make a
 //! reader count, hold in memory and hand on, so that a small hostile file

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-backend 0.3.17's `server_api.rs`, `types/server.rs` and
-// `rs/server_impl/mod.rs` by Elinor Berger and the wayland-rs contributors,
-// under the MIT licence (ATTRIBUTION.md).
 
+//! Follows `wayland-backend`: `src/rs/server_impl/mod.rs`, `src/server_api.rs`,
+//! `src/types/server.rs`; restructured into one module of the names of what a
+//! server holds.
+//!
 //! The names of what a server holds: an object of a client, a client, a
 //! global; and why an id names nothing, and why a client went.
 //!
@@ -147,7 +147,7 @@ pub enum DisconnectReason {
 mod tests {
     use wayland_backend::protocol::Interface;
 
-    use super::{ClientId, ObjectId};
+    use super::{ClientId, GlobalId, ObjectId};
 
     static SURFACE: Interface = Interface {
         name: "wl_surface",
@@ -196,5 +196,25 @@ mod tests {
         assert_eq!(surface.interface().name, "wl_surface");
         assert!(ObjectId::null().is_null());
         assert!(!surface.is_null());
+    }
+
+    /// What every id is: said for the log, compared, hashed, cloned, and
+    /// sent and shared between threads.
+    const fn an_id<T: std::fmt::Debug + Clone + Eq + std::hash::Hash + Send + Sync>() {}
+
+    /// What an object's id is besides: said to a person.
+    const fn said_to_a_person<T: std::fmt::Display>() {}
+
+    /// Verifies: R22.32. Technique: compile-time check. Oracle:
+    /// wayland-backend 0.3.17's `tests/rs_sys_impls.rs` `server::test_impls`
+    /// (its ids' traits): an id that lacks one fails to compile here.
+    #[test]
+    fn every_id_is_said_compared_hashed_cloned_and_goes_between_threads() {
+        const {
+            an_id::<ObjectId>();
+            an_id::<ClientId>();
+            an_id::<GlobalId>();
+            said_to_a_person::<ObjectId>();
+        }
     }
 }

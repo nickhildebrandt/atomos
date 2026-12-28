@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-postscript's `token` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the braces given as lexemes of their own, so that a procedure is lexed
-// token by token and its nesting counted, are atomos's own.
 
+//! Follows `hayro-postscript`: `hayro-postscript/src/token.rs`; the braces
+//! given as lexemes of their own, so that a procedure is lexed token by token
+//! and its nesting counted, are atomos's own.
+//!
 //! The tokens of a PostScript program and the step that reads one
 //! (PostScript Language Reference, third edition, section 3.2).
 //!

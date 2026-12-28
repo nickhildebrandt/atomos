@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/mod.rs, the transmission of
-// packets), under the MIT licence or the Apache License 2.0; its notice is in
-// this crate's ATTRIBUTION.md. Adopted and changed for atomos as decision 0382
-// records.
 
+//! Follows `quinn-proto`: `src/connection/mod.rs`; the transmission of packets
+//! split out.
+//!
 //! The transmission of a connection's packets: which spaces have something
 //! to send, how packets are coalesced into datagrams and datagrams batched
 //! for segmentation offload within the congestion window, the pacing and the
@@ -193,7 +191,7 @@ impl Connection {
                 // of bytes for datagrams that are already created, as well as 1 byte
                 // for starting another datagram. If there is any anti-amplification
                 // budget left, we always allow a full MTU to be sent
-                // (see https://github.com/quinn-rs/quinn/issues/1082)
+                // (`quinn-proto` issue 1082)
                 if self
                     .path
                     .anti_amplification_blocked(segment_size as u64 * (num_datagrams as u64) + 1)

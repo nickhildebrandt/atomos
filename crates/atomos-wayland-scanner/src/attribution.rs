@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Which enumeration each argument's Rust type is of: the part of a
 //! protocol no table holds -- `wayland-backend` reads an enumeration as the
 //! integer it is on the wire -- held to the model apart from the generator.

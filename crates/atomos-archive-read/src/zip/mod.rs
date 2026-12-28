@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! ZIP archives, as PKWARE's APPNOTE.TXT 6.3.10 describes them, read from
 //! their end, as the format is meant to be.
 //!
@@ -23,7 +25,8 @@
 //!   its name take as two archives (Android's "Master Key");
 //! - no entry's header and data lie over another's: a bomb that makes one
 //!   entry's bytes count many times over (Fifield's, and Info-ZIP's
-//!   CVE-2019-13232) is refused;
+//!   CVE-2019-13232 (<https://nvd.nist.gov/vuln/detail/CVE-2019-13232>))
+//!   is refused;
 //! - each entry, and all of them together, expand to no more than the
 //!   [`Limits`] allow, and no compressed entry by more than its ratio.
 //!
@@ -127,7 +130,8 @@ pub enum Error {
     Overlap(String),
     /// Two entries of one name: two archives to readers that look an entry
     /// up by its name, the first to one and the last to another (Android's
-    /// "Master Key", CVE-2013-4787).
+    /// "Master Key", CVE-2013-4787
+    /// (<https://nvd.nist.gov/vuln/detail/CVE-2013-4787>)).
     #[error("the ZIP archive holds two entries named `{0}`")]
     Repeated(String),
     /// A local header that does not say what its directory record says.

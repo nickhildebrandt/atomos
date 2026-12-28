@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The calls follow rustix 1.1.6's libc backend (`backend/libc/fs`) by Dan
-// Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/fs/syscalls.rs`; changed by atomos as
+//! the crate's `ATTRIBUTION.md` says file by file.
+//!
 //! The calls a file's replacement makes in a directory -- a file opened or
 //! made, a name linked, taken away or moved, a file system synced or told
 //! -- and the file opened beneath a directory through no link (`openat2`),

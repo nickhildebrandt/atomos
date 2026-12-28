@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! ext-session-lock-v1: the session locked by the lock screen, and its
 //! lock surfaces, one per output.
 //!

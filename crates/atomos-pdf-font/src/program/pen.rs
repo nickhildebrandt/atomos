@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/program/pen.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); unchanged but for its names and documentation.
 
+//! Follows `hayro-font`: `hayro-font/src/program/pen.rs`; changed by atomos as
+//! the crate's `ATTRIBUTION.md` says file by file.
+//!
 //! The pen skrifa draws an outline with, into the path the display list
 //! draws.
 

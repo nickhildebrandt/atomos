@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/type1.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the diagnostic of a broken program and the substitution's choice are
-// atomos's own.
 
+//! Follows `hayro-font`: `hayro-font/src/type1.rs`; the diagnostic of a broken
+//! program and the substitution's choice are atomos's own.
+//!
 //! Type 1 fonts (ISO 32000-2 section 9.6.2), their multiple-master form
 //! (section 9.6.2.3) and Type 1 fonts with a CFF program (`FontFile3`,
 //! subtype `Type1C`).
