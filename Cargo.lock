@@ -2734,6 +2734,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-network-plan",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",

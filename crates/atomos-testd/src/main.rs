@@ -99,6 +99,7 @@ mod tls;
 mod tracked;
 mod unsynchronised;
 mod way;
+mod wireguard;
 mod woken;
 mod written;
 
