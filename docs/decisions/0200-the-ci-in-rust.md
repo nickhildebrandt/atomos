@@ -65,11 +65,12 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-debian`, `atomos-directories`, `atomos-dns`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
-| `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-crc`, amendment of 2026-12-26) | `atomos-crc`, `atomos-tsv`, `thiserror` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-cargo-workspace`, `atomos-conformance`, `atomos-debian`, `atomos-directories`, `atomos-dns`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
+| `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-crc`, amendment of 2026-12-26); a manifest and the lock moved to `atomos-cargo-workspace` (amendment of 2026-12-28) | `atomos-crc`, `atomos-tsv`, `thiserror` |
+| `atomos-cargo-workspace` | a manifest, the lock and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28) | `atomos-cargo`, `thiserror`, `toml` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27) | `libc`, `bitflags`, `thiserror` |
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller; what kind a JSON parser's fault is, its feature of 2026-12-26, said by `atomos-json`'s own error since the amendment of 2026-12-27 (block jsonadopt) | nothing |
-| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-error`; `jiff`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
+| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-cargo-workspace`, `atomos-error`; `jiff`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | nothing of the product |
 | `atomos-epoch` | a cache epoch worked out from source: the files under a place, the crates a manifest links and the versions the lock pins them at, the reader of a lock a fold's merge of one reads each side with ([decision 0252](0252-folding-a-batch-three-way.md)) | `thiserror` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
@@ -134,7 +135,8 @@ written twice; each moved where both sides reach it:
   terminal's size, is now `atomos-syscall-process`.
 - **The history's key is the host name**, not a digest of the machine ID
   -- no `atomos-cryptography` (below).
-- **`atomos-cargo`** (amended 2026-12-22, the architecture review's R9-4):
+- **`atomos-cargo`** (amended 2026-12-22, the architecture review's R9-4;
+  2026-12-28, a manifest and the lock moved to `atomos-cargo-workspace`):
   the readings of Cargo's files -- a manifest and the lock, on a small
   reading of TOML -- the resolved features' form, its writer and the hash
   of their inputs, and FNV-1a, which `atomos-epoch` held. A fold reads a
@@ -783,3 +785,28 @@ feature `serde_json`. The feature and its module are gone, and
 `atomos_json::Error::classify` to its own crate and its tests, as it held serde_json's
 to `atomos-error`. The driver and the product still say a fault by one
 function, now beside the reader whose fault it is.
+
+## Amendment of 2026-12-28: a manifest and the lock read on TOML's document, apart from what ships (M0.369, block cargoleaf)
+
+A manifest and the lock are read on the `toml` crate's document, which
+Cargo reads them with, where a hand-written reading of a part of TOML
+stood: any spelling TOML has of a statement is the statement, and what a
+reader cannot place is refused by its line, as before. The readers move
+out of `atomos-cargo` into `atomos-cargo-workspace`, beside the members
+Cargo finds from the workspace's manifest. `atomos-cargo` is linked by
+shipped programs -- the image programs' build reads Cargo's configuration
+with it, the recipes `cargo tree`'s answer, the recipe runner a directory
+source's checksum file -- and none of them reads a manifest or the lock,
+so a reading of TOML there would be code they carry and never run, ten
+crates of another's in their closure. The coordinator's ruling of
+2026-12-28 (neither the closure grown nor a feature giving the crate two
+shapes): two crates by what they read. `atomos-cargo-workspace` is linked
+by the driver, the repository's rules, `atomos-epoch` -- a build
+dependency alone -- and tests, so `toml` stays a crate of the development
+tools (`ci/dependencies.tsv`). Cargo's configuration keeps its strict line
+reader in `atomos-cargo`, and that is the way decided, not a step (the
+coordinator, 2026-12-28): the image programs' build reads it, a shipped
+program links no reading of TOML, and the line reader refuses every line it
+does not read, so nothing it passes over is read as absent. The closure
+rule holds both sides: no program a release ships reaches `toml`, and the
+driver links what this decision's table names.
