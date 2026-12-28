@@ -304,6 +304,10 @@ pub(crate) const KEEPING_ON_A_POOL: &[Acknowledged] = &[
         warning: "data-without-backup",
         because: "the test's disk is thrown away with the test",
     },
+    Acknowledged {
+        warning: "application-without-tests",
+        because: "keeper makes a file in what it keeps, which the test of the flip reads",
+    },
 ];
 
 /// The flipped machine taking pushed versions ([`flipped_pushed`]) on a
