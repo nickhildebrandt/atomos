@@ -1155,10 +1155,6 @@ fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
 /// with `root`'s key --, the screen handed over, no kiosk's login, the
 /// manual and its browser, every claim it makes about itself, nothing
 /// failed to start.
-#[expect(
-    clippy::print_stdout,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
 fn its_first_boot_holds_what_it_claims(said: &str, port: u16, root: &Path) {
     // linux-dmabuf served at version 5, naming the device the compositor
     // draws on: bochs-drm's card0, 226:0, which has no render node -- so
