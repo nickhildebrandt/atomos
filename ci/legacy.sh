@@ -78,9 +78,9 @@ STAGES=(deps contract clippy coverage fuzz effect package readme bench outstandi
 # other and the effect stage named alone leaves out, each for the time it
 # takes: a router left to itself on the virtual clock (P3, the ageing test),
 # every example built again from a cache past its hour (roadmap M15.90,
-# some six minutes), a TPM healing its count (D-20261230-0240-6), and a pool at rest (up to ten rests of ten minutes, M19.78).
+# some six minutes), a TPM healing its count (D-20261230-0240-6), a pool at rest (up to ten rests of ten minutes, M19.78), and a pressure trigger at rest (M7.93).
 RELEASE_TIER_TESTS=(a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds pools::a_pooled_machine_at_rest_writes_nothing_to_its_pool_while_its_journal_takes_no_line
-                    warmed::every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_checkout store_handed::the_machine_s_offline_tries_hold_a_guess_across_a_restart_until_one_comes_back clocked::rested::an_installed_desktop_at_rest_writes_nothing_to_its_pool_while_its_journal_takes_no_line)
+                    warmed::every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_checkout store_handed::the_machine_s_offline_tries_hold_a_guess_across_a_restart_until_one_comes_back clocked::rested::an_installed_desktop_at_rest_writes_nothing_to_its_pool_while_its_journal_takes_no_line pressed::a_pressure_trigger_stays_quiet_through_half_an_hour_at_rest)
 
 # ---------------------------------------------------------------------------
 # Output. §6 applies to the pipeline too: a failure says where it happened,

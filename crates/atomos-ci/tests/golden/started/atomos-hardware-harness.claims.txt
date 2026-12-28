@@ -47,5 +47,6 @@ undriven-graphics
 dmabuf
 typing
 scrolling
+delay-accounting
 rollback-trial
 script	--seconds	60

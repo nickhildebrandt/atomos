@@ -21,6 +21,7 @@
 use std::time::{Duration, Instant};
 
 use atomos_monotonic::{Monotonic, Now as _};
+use atomos_syscall_process::control_group::group_events;
 use atomos_systemd_client::manager;
 
 use crate::answer::{self, Answer, Asking};
@@ -90,7 +91,8 @@ struct Machine {
 /// The groups of an attack's units under `root` that still hold a process,
 /// by name, in order: each a slice's child or its child's -- the depths the
 /// prelude's `killed` kills at -- whose `cgroup.events` says it is
-/// `populated 1` (the kernel's cgroup-v2.rst). A group gone -- before its
+/// `populated 1` (the kernel's cgroup-v2.rst), read by
+/// atomos-syscall-process's one reader of it. A group gone -- before its
 /// events were opened or while they were read -- or one its processes have
 /// all left, is none of them; one whose events could not be
 /// read is said as it is, never taken to be empty.
@@ -142,10 +144,11 @@ fn outlived_listed(
             }
             let events = group.join("cgroup.events");
             match std::fs::read_to_string(&events) {
-                Ok(said) if said.lines().any(|line| line == "populated 1") => {
-                    outlived.push(name.to_owned());
-                }
-                Ok(_) => {}
+                Ok(said) => match group_events::read(&said) {
+                    Ok(said) if said.populated => outlived.push(name.to_owned()),
+                    Ok(_) => {}
+                    Err(why) => return Err(format!("{}: {why}", events.display())),
+                },
                 Err(why) if gone(&why) => {}
                 Err(why) => return Err(format!("{}: {why}", events.display())),
             }
@@ -1277,10 +1280,16 @@ mod tests {
         group("workload.slice/atomos-attack-3.service", None);
         group(
             "workload.slice/workload-x.slice/atomos-attack-4.service",
-            Some("populated 1\n"),
+            Some("populated 1\nfrozen 0\n"),
         );
-        group("base.slice/atomos-attacker.service", Some("populated 1\n"));
-        group("base.slice/atomos-attack-5.scope", Some("populated 1\n"));
+        group(
+            "base.slice/atomos-attacker.service",
+            Some("populated 1\nfrozen 0\n"),
+        );
+        group(
+            "base.slice/atomos-attack-5.scope",
+            Some("populated 1\nfrozen 0\n"),
+        );
         std::fs::write(root.path().join("cgroup.procs"), "1\n").expect("a file");
         assert_eq!(
             outlived_in(root.path()),
