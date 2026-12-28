@@ -29,6 +29,17 @@ use common::refusals::expect_invalid_on;
 const BLOCKS: &str = "domain: home.example.org\nnetworks:\n  - name: home\n    internet: \
                       outbound\n    range: 192.168.1.0/24\n";
 
+/// The names the generated services are drawn by: each begins with
+/// [`NO_ACCOUNT_S`], which no account's name of a Debian image begins with,
+/// so that none is refused as an account the machine has -- `wims`, drawn
+/// by the plain `w[a-z0-9]{0,8}` this replaced, is a package's account.
+const DRAWN_NAME: &str = "w--[a-z0-9]{1,8}";
+
+/// The beginning of every drawn name ([`DRAWN_NAME`]): two hyphens, which
+/// no account's name of base-passwd's or of Debian's packages' holds
+/// ([`no_account_s_name_begins_as_a_drawn_service_s`]).
+const NO_ACCOUNT_S: &str = "w--";
+
 /// The machine on `home`.
 const MACHINE: &str = "networks:\n  - network: home\n";
 
@@ -663,7 +674,7 @@ proptest! {
     /// its producer exists; the same declaration gives the same bytes.
     #[test]
     fn every_plan_names_its_own_sources_alone_and_its_uids_once(
-        services in prop::collection::btree_map("w[a-z0-9]{0,8}", any_service(), 1..5)
+        services in prop::collection::btree_map(DRAWN_NAME, any_service(), 1..5)
     ) {
         let services: Vec<_> = services
             .into_iter()
@@ -678,6 +689,34 @@ proptest! {
         }
         let again = plans_of(&machine_accepted(&machine_of(&services)));
         prop_assert_eq!(observation::files(&plans), observation::files(&again));
+    }
+}
+
+/// Verifies: REQ-APPOBS-1. Technique: exhaustive. Oracle: specification.
+/// The accounts' lists the configuration knows -- base-passwd's and those
+/// Debian's packages create -- hold no name that begins as a drawn
+/// service's ([`NO_ACCOUNT_S`]), so that a list written again cannot bring
+/// a drawn name's refusal back without this test saying so.
+#[test]
+fn no_account_s_name_begins_as_a_drawn_service_s() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+    for (list, separator) in [
+        ("package-accounts.tab", '\t'),
+        ("base-passwd/passwd.master", ':'),
+        ("base-passwd/group.master", ':'),
+    ] {
+        let text = std::fs::read_to_string(data.join(list)).expect("the list");
+        let names: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.starts_with('#') && !line.is_empty())
+            .filter_map(|line| line.split(separator).next())
+            .collect();
+        assert!(!names.is_empty(), "{list} names accounts");
+        let begun: Vec<&&str> = names
+            .iter()
+            .filter(|name| name.starts_with(NO_ACCOUNT_S))
+            .collect();
+        assert_eq!(begun, Vec::<&&str>::new(), "{list}");
     }
 }
 
