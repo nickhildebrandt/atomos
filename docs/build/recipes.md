@@ -1687,7 +1687,14 @@ kernel, and a recipe is one source's; **`planned`**, the roadmap row that
 is to write its recipe, with the libraries that recipe will ship;
 **`replaced`**, the decision that puts atomos's own in its place, with the
 libraries atomos's programs link of it until then (the own interface
-library in place of the GNOME stack, D-20261226-1736); **`finished`**,
+library in place of the GNOME stack, D-20261226-1736); **`module`**, built
+from its pinned source by a module's own recipe and laid by that module,
+with the recipe -- one the build registers
+(`atomos_base_line::module_recipes`), its release pinned by its content and
+built in the build sandbox, so never a Debian package -- and the libraries
+it ships (OpenZFS's, which the `zfs` module builds from the release atomos
+pins and atomos-pools links; the line's own recipe of it comes with
+M24.14); **`finished`**,
 taken finished from its project, with the decision -- and no package of
 the hosts beside it, which would be Debian's build of it; **`host`**, it stays
 on the build hosts and reaches no image, with the decision (dpkg's tools
@@ -1699,9 +1706,10 @@ whose official release from the base replaces it (the r51 addendum).
 
 What the list answers is which source provides a library: the source whose
 recipe ships a file by that name -- a file or a link of its runtime part --
-or whose plan or replacement names it. It is refused where a library or a
-development package would be two sources', where an entry names a recipe
-the line does not have, and where a recipe of the line is no entry's.
+or whose plan, replacement or module's recipe names it. It is refused
+where a library or a development package would be two sources', where an
+entry names a recipe the line does not have or a module's recipe the build
+registers none of, and where a recipe of the line is no entry's.
 
 A planned or a replaced library counts as provided until the base is laid
 from the recipes (the coordinator's ruling of 2026-12-27): the list says
@@ -1721,7 +1729,12 @@ Three checks hold the list to the rest of the repository:
   programs the stage builds, as they ship -- by the one ELF reader, and
   fails naming each program and each library no source provides -- before
   an image is laid without it -- and where the count of those only planned
-  or replaced is not `UNBUILT`;
+  or replaced is not `UNBUILT`. A `module` library is provided and not
+  counted: it is built today, from its pin, and the number is what still
+  comes from Debian. The entry's libraries are held equal to the sysroot's
+  pin of its recipe (`crates/atomos-base-line/tests/list.rs`), which
+  `atomos_sysroot::laid::lay` holds to what the recipe builds; the stage
+  judges by program, not by image;
 - **C-RECIPES-2, the hosts' list**
   (`crates/atomos-xtask/tests/recipe_list.rs`): every `-dev` package of
   `ci/tools.tsv`, as Debian Policy 8.4 names a development package, is one

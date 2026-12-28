@@ -6,16 +6,17 @@
 //! -- the programs the effect stage builds, as they ship -- held by its
 //! `DT_NEEDED` to the recipe list (roadmap M24.8). A library no source of
 //! the list provides -- no recipe of the line ships it, no planned recipe
-//! will and no replacement names it -- is one the base would lack, as the
-//! first list of the base lacked Giac and its libraries (archreview-r23
-//! §7): the stage fails, naming each program and library, before any image
-//! is laid without it. A planned or a replaced library counts as provided
-//! until the base is laid from the recipes; the stage prints, by program,
-//! those no recipe ships yet, and their number, and fails where it is not
-//! [`atomos_base_line::UNBUILT`]'s: a rise is refused, and a fall is
-//! written down there, so that the number may only fall. Boots no machine: it is
-//! here because the effect stage is where the programs are built as they
-//! ship.
+//! will, no replacement names it and no module's recipe builds it -- is one
+//! the base would lack, as the first list of the base lacked Giac and its
+//! libraries (archreview-r23 §7): the stage fails, naming each program and
+//! library, before any image is laid without it. A planned or a replaced
+//! library counts as provided until the base is laid from the recipes, and
+//! a module's, built from its pin, is provided and not counted; the stage
+//! prints, by program, those no recipe ships yet, and their number, and
+//! fails where it is not [`atomos_base_line::UNBUILT`]'s: a rise is
+//! refused, and a fall is written down there, so that the number may only
+//! fall. Boots no machine: it is here because the effect stage is where the
+//! programs are built as they ship.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
