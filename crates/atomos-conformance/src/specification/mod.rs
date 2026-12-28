@@ -30,7 +30,7 @@ pub(crate) mod sources;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Finding, Tree};
+use crate::{Finding, Tree, escapes};
 
 /// The book's directory.
 pub(crate) const DIRECTORY: &str = "docs/specification/";
@@ -54,7 +54,7 @@ pub(crate) const PLACES: &[&str] = &[
     "docs/QUESTIONS.md",
     "docs/decisions/",
     "docs/desktop/rules.md",
-    "docs/escapes.md",
+    escapes::LEDGER,
     "docs/measurements/",
     "docs/planning/decided.md",
     atomos_roadmap::PATH,
@@ -74,7 +74,7 @@ const RECORDS: &[&str] = &[
     "docs/QUESTIONS.md",
     "docs/decisions/",
     "docs/desktop/rules.md",
-    "docs/escapes.md",
+    escapes::LEDGER,
     "docs/measurements/",
     "docs/planning/",
 ];
@@ -211,6 +211,9 @@ pub(crate) struct Vocabulary {
     /// names, where the key names a characteristic alone:
     /// `security.integrity`.
     pub(crate) qualities: BTreeSet<String>,
+    /// Rule 13's keys as its first column writes them, in its order: the
+    /// impacts a fault is classified by (`atomos_conformance::faults`).
+    pub(crate) characteristics: Vec<String>,
     /// Rule 6's techniques.
     pub(crate) techniques: BTreeSet<String>,
 }
@@ -254,6 +257,7 @@ impl Vocabulary {
                     .collect()
             });
         for key in backticked(keys) {
+            self.characteristics.push(key.to_owned());
             self.qualities.insert(key.to_owned());
             if !key.contains('.') {
                 for subcharacteristic in &subcharacteristics {
@@ -440,7 +444,7 @@ pub(crate) fn references(cell: &str) -> Vec<Reference> {
             found.push(Reference::Question((*word).to_owned()));
         } else if atomos_roadmap::is_id(word) {
             found.push(Reference::Row((*word).to_owned()));
-        } else if numbered(word, "ESC-") {
+        } else if escapes::is_id(word) {
             found.push(Reference::Escape((*word).to_owned()));
         } else if ["crates/", "ci/", "docs/", "fuzz/"]
             .iter()
@@ -550,7 +554,9 @@ impl<'t> Index<'t> {
             }),
             sections: heading_words(CONTRIBUTING, "## "),
             subsections: headings(CONTRIBUTING, "### "),
-            escapes: first_cells(tree, "docs/escapes.md"),
+            escapes: text(tree, escapes::LEDGER).map_or_else(BTreeSet::new, |text| {
+                escapes::escapes(&text).into_keys().collect()
+            }),
             requirements,
         }
     }
