@@ -36,6 +36,7 @@ Description=Keep the journal for the security evidence's period by the clock the
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-time retain-journal 90 steered /var/log/journal -/run/log/journal
@@ -332,6 +333,14 @@ Defined-By: atomos
 The helper that calculates for the shell's search did not answer one question in time or failed on it, and the search shows no result of the Calculator's for it. The next question is asked again.
 
 What to do: Nothing, where it happens now and then. Where every search goes unanswered, see the helper's own entries.
+
+-- b57a0e8b1b3148919c057ff0638d57a5
+Subject: A solve could not draw its random numbers
+Defined-By: atomos
+
+A solve whose equation may ask for random numbers draws their stream from the kernel when it starts. The kernel answered none, so nothing of the equation was evaluated: the Calculator shows that the calculation failed and keeps the equation. The entry says what the kernel answered.
+
+What to do: Solve again. Where it lasts, the machine's randomness fails: report it with the entry.
 
 -- 422bf4409bc34cd0a2a05b21a472abd9
 Subject: The Camera's window came to another state
@@ -1917,6 +1926,86 @@ A unit admitted to an operation asked the device signer for it, and it could not
 
 What to do: Read the cause. A TPM that cannot be reached, or a key that is not there, is the machine's: see `atomos doctor`. Any other cause is a defect of atomos: report it with the entry.
 
+-- 391963135b7a417d9d4d3a12d569a56f
+Subject: The disks' self-test was asked for no kind of test
+Defined-By: atomos
+
+atomos-disk-self-test takes one word, `short` or `extended`, the kind of self-test its timer starts. It was given other arguments, which the entry names, and looked for no disk.
+
+What to do: The unit that ran it is atomos's own: report the entry.
+
+-- 40a08d03e16d4eba86e254aadc7322d1
+Subject: A disk was in doubt and is not tested
+Defined-By: atomos
+
+A disk atomos holds whole did not answer as its standard says -- its partition table, its command set, its power state or its self-test data, as the entry names -- so it was handed no self-test: in doubt, no test. The entry names the disk's kind and its kernel's name, never its serial.
+
+What to do: Where it lasts, look at the disk's cable or bridge, and at the kernel's own entries of it; a disk behind a USB bridge may not pass its commands through.
+
+-- d404fd01b2d0493287b4f9af639a2747
+Subject: A disk atomos shares with another system is not tested
+Defined-By: atomos
+
+The disk holds atomos beside another system's partitions, so it is not atomos's whole and is handed no self-test: the other system may be testing or using it.
+
+What to do: Nothing. Test the disk from the system it is shared with.
+
+-- 08eedc1d3ac24386b44ce41ed68f40bb
+Subject: A disk atomos holds could not be reached for its self-test
+Defined-By: atomos
+
+A disk atomos holds whole could not be opened, or its command set could not be told, so it is not tested in this turn. The entry says why.
+
+What to do: Where it lasts, see why in the entry: a permission refused points to the unit's confinement, a disk gone to its cable.
+
+-- 544e147a6aad42ddb1662b59f1d1ed85
+Subject: A disk's self-test waits for its next turn
+Defined-By: atomos
+
+The disk is in standby, which no command wakes, or is running a self-test already, which is never cut short: the self-test asked waits for the next turn of its timer.
+
+What to do: Nothing.
+
+-- 5d6740998cc54aef9ebaf65a4921cda2
+Subject: A disk cannot test itself
+Defined-By: atomos
+
+The disk, or its NVMe controller, says it has no self-test, so it is not tested. Its health is read by its other figures alone.
+
+What to do: Nothing.
+
+-- ce7412f06b13489abc75e80a9dbab909
+Subject: A disk was given its self-test
+Defined-By: atomos
+
+The disk was handed the self-test its timer asks, which it runs in its background; its outcome is read at the next turn.
+
+What to do: Nothing.
+
+-- ce38c6465e9d472bb75cb16c4d8bade1
+Subject: A disk refused its self-test
+Defined-By: atomos
+
+The disk refused the self-test command, or the kernel did not hand it over; the entry names the disk and what it answered. It is not tested in this turn.
+
+What to do: Where it lasts, report the entry with the disk's model: the disk may not take the command as its standard says.
+
+-- e6f9f15991a14f048227b5efef33776a
+Subject: A disk failed its last self-test
+Defined-By: atomos
+
+The disk says its last self-test failed: it found a fault in its own medium or electronics. The run fails, so that its unit says so too, and the new test is started all the same.
+
+What to do: Replace the disk. Its pool keeps its data while the other members hold it: replace it before another fails.
+
+-- d4743c6f8cb54f1f8b7d9e30f083fe47
+Subject: No disk is held whole, so none is tested
+Defined-By: atomos
+
+atomos holds no disk whole on this machine -- a hypervisor's disks, or disks shared with another system --, so no self-test is started.
+
+What to do: Nothing.
+
 -- e1ef5db070644a6c93307cc090084815
 Subject: The scan service refused the Document Scanner
 Defined-By: atomos
@@ -3048,6 +3137,70 @@ Defined-By: atomos
 NetworkManager registered the keyring as the agent it asks for its networks' secrets -- at the keyring's start, and again each time NetworkManager came back.
 
 What to do: Nothing.
+
+-- de4a8ce0c49f4e2c92ccdf02eb38600d
+Subject: A lease refused the name its client asked for
+Defined-By: atomos
+
+A client asked this machine's DHCP server for a name, and its address is answered by no name: the name is one no client is given (wpad, isatap, localhost), one the network publishes already, the name of a machine of the project that its file binds to another hardware address or to none, or one another lease holds while that lease lasts. ATOMOS_LEASE_NAME names the name, ATOMOS_HARDWARE the hardware address that asked, ATOMOS_ADDRESS the address it was leased and ATOMOS_REASON why: never, published, reserved or held. It is said once, and again only after the client stopped asking and came back.
+
+What to do: Nothing, where the client is not the one the name belongs to: the name stays its owner's. Where it is, give the machine another name, or its hardware address in the project's file of machines; a name held by another lease is free once that lease ends.
+
+-- 3d72dfa4b3ad4f0faa8206b395425531
+Subject: What the lease names told before is taken for nothing
+Defined-By: atomos
+
+atomos-lease-names keeps what it told the resolver, so that at its next start it takes back only what it told. That record did not read, which the entry says why, so the program starts as if it had told nothing: the resolver is told every name again whole.
+
+What to do: Nothing: the next record is written anew.
+
+-- de8308e0d2094692b4b96ec7ceb595f2
+Subject: The leases can no longer be followed
+Defined-By: atomos
+
+atomos-lease-names could not read Kea's leases, or wait for them or for systemd's signals, as the entry says; it ends, and its unit starts it again. Meanwhile the resolver keeps the names it was told last.
+
+What to do: Where it lasts, see why in the entry: Kea's lease directory missing or refused points to the DHCP server's own unit.
+
+-- 5440aef11f5a4939950796133a3e8f8d
+Subject: The resolver could not be told the lease names
+Defined-By: atomos
+
+atomos-lease-names could not tell Unbound the names of the leases over its control socket, as the entry says; it ends, and its unit starts it again, telling the resolver every name whole.
+
+What to do: Where it lasts, see Unbound's own entries: its control socket must answer.
+
+-- f949b62575f8435b80ba2a97cc7e8908
+Subject: What the lease names told is not kept
+Defined-By: atomos
+
+atomos-lease-names could not write what it told the resolver into its state, as the entry says. It serves on; at its next start it tells the resolver every name whole.
+
+What to do: See why in the entry: the service's state directory full or refused points to the machine's disk.
+
+-- 6dddd76e60fb429a871e11982c0e0925
+Subject: The resolver answers the lease names
+Defined-By: atomos
+
+atomos-lease-names told the resolver the names of the leases at its start, and the resolver answers them; the entry says how many.
+
+What to do: Nothing.
+
+-- 7bde1cd411b542aa8d4c094847c6bed8
+Subject: A network's lease names do not read
+Defined-By: atomos
+
+The file of names atomos wrote for a network does not read, so the leases on that network are named nothing until it does; said once for as long as it does not.
+
+What to do: The file is atomos's own: report the entry.
+
+-- efef57473d0043ceb1a56f198100357b
+Subject: The lease names were asked wrongly
+Defined-By: atomos
+
+atomos-lease-names takes the networks it names the leases of, each once, and a state directory from its unit (STATE_DIRECTORY). Its arguments named none, or a word that is no network, or one twice, or its unit named no state directory, so it ends without serving.
+
+What to do: The unit that ran it is atomos's own: report the entry.
 
 -- cd3c535bcebf48b9bcabb4f8933ee1f1
 Subject: The location service could not start
@@ -5762,6 +5915,30 @@ Defined-By: atomos
 A program asked the time service for the trusted time -- the backup before it thins its backups or dates what it receives -- and none is trusted, as the entry says why: the clocks or the status record could not be read, the record's clock keeps no time, or the time service trusted no time in this boot yet. Nothing is destroyed by the clock.
 
 What to do: Nothing, where the time service has yet to synchronise: the next run thins. Where it never does, read the time service's entries of this boot.
+
+-- bebfdfcc66cb472b9ed8be1836b21c0a
+Subject: The resolver's reload was asked wrongly
+Defined-By: atomos
+
+atomos-unbound-reload takes no arguments: the resolver's unit runs it as its reload. It was given some, and told the resolver nothing.
+
+What to do: The unit that ran it is atomos's own: report the entry.
+
+-- ac5f2041b2c34a6499d66e0ba680c12e
+Subject: The resolver read its configuration again
+Defined-By: atomos
+
+Unbound was told over its control socket to read its configuration again, and answers with it; the entry says its status.
+
+What to do: Nothing.
+
+-- e623a52ae08644e1b3781f18e04862df
+Subject: The resolver did not read its configuration again
+Defined-By: atomos
+
+Unbound refused to read its configuration again, or could not be told, or did not answer with its status after it, as the entry says. The reload fails, and the resolver's unit says so.
+
+What to do: See Unbound's own entries: a configuration it refuses names its fault there.
 
 -- 1b41815acf0d493fb0c84d675022ba7b
 Subject: The updater was started in no mode it has

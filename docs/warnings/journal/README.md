@@ -35,6 +35,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`calculator-clipboard-not-read`](#calculator-clipboard-not-read) | `atomos-calculator` | The Calculator could not read the clipboard |
 | [`calculator-search-not-askable`](#calculator-search-not-askable) | `atomos-calculator` | The Calculator's search answers no calculation |
 | [`calculator-search-not-answered`](#calculator-search-not-answered) | `atomos-calculator` | A search's calculation was not answered |
+| [`calculator-random-not-drawn`](#calculator-random-not-drawn) | `atomos-calculator` | A solve could not draw its random numbers |
 | [`camera-window-state`](#camera-window-state) | `atomos-camera` | The Camera's window came to another state |
 | [`camera-portal-absent`](#camera-portal-absent) | `atomos-camera` | The session has no Camera portal, so the Camera shows no camera |
 | [`camera-portal-appeared`](#camera-portal-appeared) | `atomos-camera` | A Camera portal came on the session bus |
@@ -233,6 +234,16 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`device-signer-caller-refused`](#device-signer-caller-refused) | `atomos-device-signer` | A caller of the device signer was refused |
 | [`device-signer-operation-done`](#device-signer-operation-done) | `atomos-device-signer` | The device signer did an operation for a caller |
 | [`device-signer-operation-refused`](#device-signer-operation-refused) | `atomos-device-signer` | The device signer could not do an admitted operation |
+| [`disk-self-test-not-asked`](#disk-self-test-not-asked) | `atomos-disk-self-test` | The disks' self-test was asked for no kind of test |
+| [`disk-self-test-disk-in-doubt`](#disk-self-test-disk-in-doubt) | `atomos-disk-self-test` | A disk was in doubt and is not tested |
+| [`disk-self-test-disk-shared`](#disk-self-test-disk-shared) | `atomos-disk-self-test` | A disk atomos shares with another system is not tested |
+| [`disk-self-test-disk-unreached`](#disk-self-test-disk-unreached) | `atomos-disk-self-test` | A disk atomos holds could not be reached for its self-test |
+| [`disk-self-test-waits`](#disk-self-test-waits) | `atomos-disk-self-test` | A disk's self-test waits for its next turn |
+| [`disk-self-test-unsupported`](#disk-self-test-unsupported) | `atomos-disk-self-test` | A disk cannot test itself |
+| [`disk-self-test-started`](#disk-self-test-started) | `atomos-disk-self-test` | A disk was given its self-test |
+| [`disk-self-test-refused`](#disk-self-test-refused) | `atomos-disk-self-test` | A disk refused its self-test |
+| [`disk-self-test-last-failed`](#disk-self-test-last-failed) | `atomos-disk-self-test` | A disk failed its last self-test |
+| [`disk-self-test-no-disk-held`](#disk-self-test-no-disk-held) | `atomos-disk-self-test` | No disk is held whole, so none is tested |
 | [`document-scanner-scan-refused`](#document-scanner-scan-refused) | `atomos-document-scanner` | The scan service refused the Document Scanner |
 | [`document-scanner-document-not-saved`](#document-scanner-document-not-saved) | `atomos-document-scanner` | A scanned document could not be saved |
 | [`document-scanner-draft-not-kept`](#document-scanner-draft-not-kept) | `atomos-document-scanner` | The Document Scanner's draft could not be kept |
@@ -374,6 +385,14 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-refusing-ended`](#keyring-refusing-ended) | `atomos-keyring` | Hand-overs to a shut vault are answered no more |
 | [`keyring-agent-waits-for-bus`](#keyring-agent-waits-for-bus) | `atomos-keyring` | The keyring waits for the system bus to answer NetworkManager |
 | [`keyring-agent-taken`](#keyring-agent-taken) | `atomos-keyring` | NetworkManager took the keyring as its secret agent |
+| [`lease-name-refused`](#lease-name-refused) | `atomos-lease-names` | A lease refused the name its client asked for |
+| [`lease-names-told-forgotten`](#lease-names-told-forgotten) | `atomos-lease-names` | What the lease names told before is taken for nothing |
+| [`lease-names-not-followed`](#lease-names-not-followed) | `atomos-lease-names` | The leases can no longer be followed |
+| [`lease-names-resolver-not-told`](#lease-names-resolver-not-told) | `atomos-lease-names` | The resolver could not be told the lease names |
+| [`lease-names-not-kept`](#lease-names-not-kept) | `atomos-lease-names` | What the lease names told is not kept |
+| [`lease-names-answered`](#lease-names-answered) | `atomos-lease-names` | The resolver answers the lease names |
+| [`lease-names-network-unread`](#lease-names-network-unread) | `atomos-lease-names` | A network's lease names do not read |
+| [`lease-names-not-asked`](#lease-names-not-asked) | `atomos-lease-names` | The lease names were asked wrongly |
 | [`location-service-not-started`](#location-service-not-started) | `atomos-location` | The location service could not start |
 | [`location-service-started`](#location-service-started) | `atomos-location` | The location service started |
 | [`location-offset-drawn-afresh`](#location-offset-drawn-afresh) | `atomos-location` | The location service drew its offset afresh |
@@ -713,6 +732,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`time-servers-asked-again`](#time-servers-asked-again) | `atomos-time` | A route was made, and the servers waiting are asked again at once |
 | [`time-clock-jumped`](#time-clock-jumped) | `atomos-time` | The clock jumped ahead in this boot |
 | [`time-not-trusted`](#time-not-trusted) | `atomos-time` | No time is trusted |
+| [`unbound-reload-not-asked`](#unbound-reload-not-asked) | `atomos-unbound-reload` | The resolver's reload was asked wrongly |
+| [`unbound-reloaded`](#unbound-reloaded) | `atomos-unbound-reload` | The resolver read its configuration again |
+| [`unbound-not-reloaded`](#unbound-not-reloaded) | `atomos-unbound-reload` | The resolver did not read its configuration again |
 | [`update-mode-unknown`](#update-mode-unknown) | `atomos-update` | The updater was started in no mode it has |
 | [`update-answer-not-written`](#update-answer-not-written) | `atomos-update` | The updater's answer could not be written |
 | [`update-connection-unusable`](#update-connection-unusable) | `atomos-update` | A push's connection could not be held |
@@ -1185,6 +1207,18 @@ The helper that calculates for the shell's search did not answer one question in
 ### What to do
 
 Nothing, where it happens now and then. Where every search goes unanswered, see the helper's own entries.
+
+## calculator-random-not-drawn
+
+**A solve could not draw its random numbers.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b57a0e8b1b3148919c057ff0638d57a5`
+
+### What it says
+
+A solve whose equation may ask for random numbers draws their stream from the kernel when it starts. The kernel answered none, so nothing of the equation was evaluated: the Calculator shows that the calculation failed and keeps the equation. The entry says what the kernel answered.
+
+### What to do
+
+Solve again. Where it lasts, the machine's randomness fails: report it with the entry.
 
 ## camera-window-state
 
@@ -3562,6 +3596,126 @@ A unit admitted to an operation asked the device signer for it, and it could not
 
 Read the cause. A TPM that cannot be reached, or a key that is not there, is the machine's: see `atomos doctor`. Any other cause is a defect of atomos: report it with the entry.
 
+## disk-self-test-not-asked
+
+**The disks' self-test was asked for no kind of test.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=391963135b7a417d9d4d3a12d569a56f`
+
+### What it says
+
+atomos-disk-self-test takes one word, `short` or `extended`, the kind of self-test its timer starts. It was given other arguments, which the entry names, and looked for no disk.
+
+### What to do
+
+The unit that ran it is atomos's own: report the entry.
+
+## disk-self-test-disk-in-doubt
+
+**A disk was in doubt and is not tested.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=40a08d03e16d4eba86e254aadc7322d1`
+
+### What it says
+
+A disk atomos holds whole did not answer as its standard says -- its partition table, its command set, its power state or its self-test data, as the entry names -- so it was handed no self-test: in doubt, no test. The entry names the disk's kind and its kernel's name, never its serial.
+
+### What to do
+
+Where it lasts, look at the disk's cable or bridge, and at the kernel's own entries of it; a disk behind a USB bridge may not pass its commands through.
+
+## disk-self-test-disk-shared
+
+**A disk atomos shares with another system is not tested.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d404fd01b2d0493287b4f9af639a2747`
+
+### What it says
+
+The disk holds atomos beside another system's partitions, so it is not atomos's whole and is handed no self-test: the other system may be testing or using it.
+
+### What to do
+
+Nothing. Test the disk from the system it is shared with.
+
+## disk-self-test-disk-unreached
+
+**A disk atomos holds could not be reached for its self-test.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=08eedc1d3ac24386b44ce41ed68f40bb`
+
+### What it says
+
+A disk atomos holds whole could not be opened, or its command set could not be told, so it is not tested in this turn. The entry says why.
+
+### What to do
+
+Where it lasts, see why in the entry: a permission refused points to the unit's confinement, a disk gone to its cable.
+
+## disk-self-test-waits
+
+**A disk's self-test waits for its next turn.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=544e147a6aad42ddb1662b59f1d1ed85`
+
+### What it says
+
+The disk is in standby, which no command wakes, or is running a self-test already, which is never cut short: the self-test asked waits for the next turn of its timer.
+
+### What to do
+
+Nothing.
+
+## disk-self-test-unsupported
+
+**A disk cannot test itself.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5d6740998cc54aef9ebaf65a4921cda2`
+
+### What it says
+
+The disk, or its NVMe controller, says it has no self-test, so it is not tested. Its health is read by its other figures alone.
+
+### What to do
+
+Nothing.
+
+## disk-self-test-started
+
+**A disk was given its self-test.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ce7412f06b13489abc75e80a9dbab909`
+
+### What it says
+
+The disk was handed the self-test its timer asks, which it runs in its background; its outcome is read at the next turn.
+
+### What to do
+
+Nothing.
+
+## disk-self-test-refused
+
+**A disk refused its self-test.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ce38c6465e9d472bb75cb16c4d8bade1`
+
+### What it says
+
+The disk refused the self-test command, or the kernel did not hand it over; the entry names the disk and what it answered. It is not tested in this turn.
+
+### What to do
+
+Where it lasts, report the entry with the disk's model: the disk may not take the command as its standard says.
+
+## disk-self-test-last-failed
+
+**A disk failed its last self-test.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e6f9f15991a14f048227b5efef33776a`
+
+### What it says
+
+The disk says its last self-test failed: it found a fault in its own medium or electronics. The run fails, so that its unit says so too, and the new test is started all the same.
+
+### What to do
+
+Replace the disk. Its pool keeps its data while the other members hold it: replace it before another fails.
+
+## disk-self-test-no-disk-held
+
+**No disk is held whole, so none is tested.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d4743c6f8cb54f1f8b7d9e30f083fe47`
+
+### What it says
+
+atomos holds no disk whole on this machine -- a hypervisor's disks, or disks shared with another system --, so no self-test is started.
+
+### What to do
+
+Nothing.
+
 ## document-scanner-scan-refused
 
 **The scan service refused the Document Scanner.** · Said by `atomos-document-scanner` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e1ef5db070644a6c93307cc090084815`
@@ -5257,6 +5411,102 @@ NetworkManager registered the keyring as the agent it asks for its networks' sec
 ### What to do
 
 Nothing.
+
+## lease-name-refused
+
+**A lease refused the name its client asked for.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=de4a8ce0c49f4e2c92ccdf02eb38600d`
+
+### What it says
+
+A client asked this machine's DHCP server for a name, and its address is answered by no name: the name is one no client is given (wpad, isatap, localhost), one the network publishes already, the name of a machine of the project that its file binds to another hardware address or to none, or one another lease holds while that lease lasts. ATOMOS_LEASE_NAME names the name, ATOMOS_HARDWARE the hardware address that asked, ATOMOS_ADDRESS the address it was leased and ATOMOS_REASON why: never, published, reserved or held. It is said once, and again only after the client stopped asking and came back.
+
+### What to do
+
+Nothing, where the client is not the one the name belongs to: the name stays its owner's. Where it is, give the machine another name, or its hardware address in the project's file of machines; a name held by another lease is free once that lease ends.
+
+## lease-names-told-forgotten
+
+**What the lease names told before is taken for nothing.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3d72dfa4b3ad4f0faa8206b395425531`
+
+### What it says
+
+atomos-lease-names keeps what it told the resolver, so that at its next start it takes back only what it told. That record did not read, which the entry says why, so the program starts as if it had told nothing: the resolver is told every name again whole.
+
+### What to do
+
+Nothing: the next record is written anew.
+
+## lease-names-not-followed
+
+**The leases can no longer be followed.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=de8308e0d2094692b4b96ec7ceb595f2`
+
+### What it says
+
+atomos-lease-names could not read Kea's leases, or wait for them or for systemd's signals, as the entry says; it ends, and its unit starts it again. Meanwhile the resolver keeps the names it was told last.
+
+### What to do
+
+Where it lasts, see why in the entry: Kea's lease directory missing or refused points to the DHCP server's own unit.
+
+## lease-names-resolver-not-told
+
+**The resolver could not be told the lease names.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5440aef11f5a4939950796133a3e8f8d`
+
+### What it says
+
+atomos-lease-names could not tell Unbound the names of the leases over its control socket, as the entry says; it ends, and its unit starts it again, telling the resolver every name whole.
+
+### What to do
+
+Where it lasts, see Unbound's own entries: its control socket must answer.
+
+## lease-names-not-kept
+
+**What the lease names told is not kept.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f949b62575f8435b80ba2a97cc7e8908`
+
+### What it says
+
+atomos-lease-names could not write what it told the resolver into its state, as the entry says. It serves on; at its next start it tells the resolver every name whole.
+
+### What to do
+
+See why in the entry: the service's state directory full or refused points to the machine's disk.
+
+## lease-names-answered
+
+**The resolver answers the lease names.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6dddd76e60fb429a871e11982c0e0925`
+
+### What it says
+
+atomos-lease-names told the resolver the names of the leases at its start, and the resolver answers them; the entry says how many.
+
+### What to do
+
+Nothing.
+
+## lease-names-network-unread
+
+**A network's lease names do not read.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7bde1cd411b542aa8d4c094847c6bed8`
+
+### What it says
+
+The file of names atomos wrote for a network does not read, so the leases on that network are named nothing until it does; said once for as long as it does not.
+
+### What to do
+
+The file is atomos's own: report the entry.
+
+## lease-names-not-asked
+
+**The lease names were asked wrongly.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=efef57473d0043ceb1a56f198100357b`
+
+### What it says
+
+atomos-lease-names takes the networks it names the leases of, each once, and a state directory from its unit (STATE_DIRECTORY). Its arguments named none, or a word that is no network, or one twice, or its unit named no state directory, so it ends without serving.
+
+### What to do
+
+The unit that ran it is atomos's own: report the entry.
 
 ## location-service-not-started
 
@@ -9327,6 +9577,42 @@ A program asked the time service for the trusted time -- the backup before it th
 ### What to do
 
 Nothing, where the time service has yet to synchronise: the next run thins. Where it never does, read the time service's entries of this boot.
+
+## unbound-reload-not-asked
+
+**The resolver's reload was asked wrongly.** · Said by `atomos-unbound-reload` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bebfdfcc66cb472b9ed8be1836b21c0a`
+
+### What it says
+
+atomos-unbound-reload takes no arguments: the resolver's unit runs it as its reload. It was given some, and told the resolver nothing.
+
+### What to do
+
+The unit that ran it is atomos's own: report the entry.
+
+## unbound-reloaded
+
+**The resolver read its configuration again.** · Said by `atomos-unbound-reload` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ac5f2041b2c34a6499d66e0ba680c12e`
+
+### What it says
+
+Unbound was told over its control socket to read its configuration again, and answers with it; the entry says its status.
+
+### What to do
+
+Nothing.
+
+## unbound-not-reloaded
+
+**The resolver did not read its configuration again.** · Said by `atomos-unbound-reload` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e623a52ae08644e1b3781f18e04862df`
+
+### What it says
+
+Unbound refused to read its configuration again, or could not be told, or did not answer with its status after it, as the entry says. The reload fails, and the resolver's unit says so.
+
+### What to do
+
+See Unbound's own entries: a configuration it refuses names its fault there.
 
 ## update-mode-unknown
 
