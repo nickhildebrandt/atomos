@@ -24,8 +24,8 @@ use crate::acceptance::atomos_test::{
     the_test_image_is_kept_for_the_image_placed, zfs_loaded_under_secure_boot,
 };
 use crate::acceptance::building::{
-    atomos_build, built_answering, enrolled_firmware, its_raw_disk, output, signing_keys,
-    started_from, tampered_copy,
+    atomos_build, built_answering, enrolled_firmware, its_raw_disk, output, setup_credential,
+    signing_keys, started_from, tampered_copy,
 };
 use crate::acceptance::kept::{kept_in_its_project, vault_secret};
 use crate::acceptance::prober::gateway_as_it_ships;
@@ -535,7 +535,13 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
                 network: provider.card().clone(),
                 ..vaulted_card()
             }],
-            credentials: vec![credential("atomos.vault", &own)],
+            // Beside its passphrase, the image's key the stand-in for atomos
+            // Setup installs its vault with at the first start
+            // (D-20261224-0120).
+            credentials: vec![
+                credential("atomos.vault", &own),
+                setup_credential(&at, &own),
+            ],
             ..described(&at)
         },
     );

@@ -133,4 +133,8 @@ Pieces 1 to 5 are built. Setup's own sealing of piece 3 needs atomos Setup
 vault, opens with a key derived from the vault's unlock key and stored nowhere
 — the device's own key where the TPM opens the vault, made at random as it is
 installed ([Q-131](decided.md#q-131--an-encrypted-first-pool-opens-with-a-derived-key)
-as amended 2026-12-24; decision 0258 as amended 2026-12-24).
+as amended 2026-12-24; decision 0258 as amended 2026-12-24). **Amended
+2026-12-27** (devicekeypassphrase, decision 0258 as amended): the device's
+own key on every way, the passphrase's and the hypervisor's too, kept on
+every ESP wrapped under the image's unlock key, which the passphrase gives
+and which opens that wrap alone.

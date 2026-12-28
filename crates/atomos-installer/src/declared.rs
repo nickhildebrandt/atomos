@@ -27,7 +27,7 @@
 //! machine <name>
 //! naming <itself|by-its-image>
 //! session <network>
-//! sealed
+//! keyed
 //! hardware-minimum boot <bytes> memory <bytes> cores <count> disks <bytes,...> nvme <bytes> ports <count> capabilities <word,...>
 //! hardware-recommended boot <bytes> memory <bytes> cores <count> disks <bytes,...> nvme <bytes> ports <count> capabilities <word,...>
 //! hardware-copies <count>
@@ -50,10 +50,12 @@
 //!   PPPoE, in its order, none twice: the networks a socket may carry
 //!   tagged with no network untagged beside them (Q-121), which only the
 //!   image says;
-//! - `sealed` where the machine's vault is opened by its TPM, which atomos
-//!   Setup alone seals there as it installs the machine (decision 0258)
-//!   and does not seal yet (roadmap M8.30): no installation writes its
-//!   disks until it does, as no command of the build PC does;
+//! - `keyed` where the machine's vault opens at boot -- by its TPM, or by a
+//!   passphrase typed or handed over by the hypervisor -- with the
+//!   device's own key, which atomos Setup alone makes there as it installs
+//!   the machine (decision 0258, D-20261224-0120) and does not make yet
+//!   (roadmap M8.30): no installation writes its disks until it does, as no
+//!   command of the build PC does;
 //! - what the configuration asks of the machine's hardware, the UKI the
 //!   image is installed with aside, as one record of its lines
 //!   ([`atomos_hardware::asked`]): the two levels, the UKI's copies, each
@@ -109,9 +111,9 @@ pub struct Declared {
     pub naming: Naming,
     /// The networks addressed by PPPoE, in the configuration's order.
     pub sessions: Vec<String>,
-    /// Whether the machine's vault is opened by its TPM, sealed there by
-    /// atomos Setup alone.
-    pub sealed: bool,
+    /// Whether the machine's vault opens at boot with the device's own key,
+    /// which atomos Setup alone makes there.
+    pub keyed: bool,
     /// What the configuration asks of the machine's hardware, the UKI it
     /// is installed with aside.
     pub hardware: Asked,
@@ -165,8 +167,8 @@ impl Declared {
         for session in &self.sessions {
             let _ = writeln!(out, "session {session}");
         }
-        if self.sealed {
-            out.push_str("sealed\n");
+        if self.keyed {
+            out.push_str("keyed\n");
         }
         out.push_str(&self.hardware.lines());
         for dimension in &self.acknowledged.dimensions {
@@ -303,8 +305,8 @@ pub fn read(text: &str) -> Result<Declared, Unread> {
         }
         sessions.push(session.to_owned());
     }
-    let sealed = lines.peek() == Some("sealed");
-    if sealed {
+    let keyed = lines.peek() == Some("keyed");
+    if keyed {
         lines.next()?;
     }
     let hardware = hardware(&mut lines)?;
@@ -352,7 +354,7 @@ pub fn read(text: &str) -> Result<Declared, Unread> {
         machine,
         naming,
         sessions,
-        sealed,
+        keyed,
         hardware,
         acknowledged,
         configuration: Configuration { microcode },
@@ -529,7 +531,7 @@ pub(crate) mod tests {
             machine: machine.to_owned(),
             naming: Naming::Itself,
             sessions: Vec::new(),
-            sealed: false,
+            keyed: false,
             hardware: asked(),
             acknowledged: Acknowledged::default(),
             configuration: Configuration::default(),
@@ -556,7 +558,7 @@ pub(crate) mod tests {
         let declared = Declared {
             naming: Naming::ByItsImage,
             sessions: vec!["wan".to_owned(), "wan2".to_owned()],
-            sealed: true,
+            keyed: true,
             acknowledged: Acknowledged {
                 dimensions: [Dimension::Ports, Dimension::Memory].into(),
                 rules: ["processor-vulnerable"].into(),
@@ -571,7 +573,7 @@ pub(crate) mod tests {
             )
         };
         let text = format!(
-            "machine gw01\nnaming by-its-image\nsession wan\nsession wan2\nsealed\n{HARDWARE}\
+            "machine gw01\nnaming by-its-image\nsession wan\nsession wan2\nkeyed\n{HARDWARE}\
              acknowledged memory\nacknowledged ports\nacknowledged processor-vulnerable\n\
              microcode\npool state 2 21474836480 internal\npool backup 1 536870912 external\n"
         );
@@ -689,7 +691,7 @@ pub(crate) mod tests {
                 "line 1 is not `hardware-minimum`",
             ),
             (
-                format!("machine gw01\nnaming itself\nsealed\nsealed\n{HARDWARE}"),
+                format!("machine gw01\nnaming itself\nkeyed\nkeyed\n{HARDWARE}"),
                 4,
                 "line 1 is not `hardware-minimum`",
             ),
@@ -860,7 +862,7 @@ pub(crate) mod tests {
             machine in "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?",
             by_its_image in any::<bool>(),
             sessions in prop::collection::btree_set("[a-z]([a-z0-9-]{0,13}[a-z0-9])?", 0..3),
-            sealed in any::<bool>(),
+            keyed in any::<bool>(),
             cores in 1..64_u32,
             (copies, phases) in (any::<u32>(), prop::collection::vec((any::<u64>(), any::<u32>()), 0..3)),
             dimensions in prop::collection::btree_set(prop::sample::select(Dimension::ALL.to_vec()), 0..5),
@@ -879,7 +881,7 @@ pub(crate) mod tests {
             let declared = Declared {
                 naming: if by_its_image { Naming::ByItsImage } else { Naming::Itself },
                 sessions: sessions.into_iter().collect(),
-                sealed,
+                keyed,
                 hardware: Asked {
                     minimum: level.clone(),
                     recommended: level,

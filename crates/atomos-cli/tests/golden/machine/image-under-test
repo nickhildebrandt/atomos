@@ -58,6 +58,8 @@ virtio-net-pci,netdev=card1,romfile=,mac=52:54:00:a0:00:00,speed=1000,duplex=ful
 -object
 filter-dump,id=capture1,netdev=card1,maxlen=594,file=<run>/card1.pcap
 -smbios
+type=11,path=<run>/setup.credential
+-smbios
 type=11,path=<run>/vault.credential
 -smbios
 type=11,path=<run>/left-out.credential

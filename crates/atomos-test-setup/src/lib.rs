@@ -1,31 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos test`'s stand-in for atomos Setup (roadmap M8.24) on a machine
-//! whose TPM opens its vault (decision 0258 as amended 2026-12-23,
-//! D-20261223-0242): what Setup's installation does with the vault's seal,
-//! done once at the first start of a test machine, which then starts again
-//! as Setup's installation ends.
+//! whose vault opens at boot (decision 0258 as amended 2026-12-23,
+//! D-20261223-0242, D-20261224-0120): what Setup's installation does with
+//! the vault's key, done once at the first start of a test machine, which
+//! then starts again as Setup's installation ends.
 //!
 //! It installs the device's vault through `atomos-tpm`'s one way
-//! ([`atomos_tpm::device`], D-20261224-0120): the image's vault opened
-//! once with the unlock key the test hands it, as the administrators hand
-//! Setup what opens it; the device's own key made from the kernel's
-//! generator and the TPM's; the vault's master key wrapped under it and
-//! the key escrowed to the project's recovery key the image carries --
-//! where it carries none, said loudly, and escrowed nowhere -- on each
-//! ESP's place it is named; and the key sealed last, under the moment of
-//! the next start -- the image's PCR-policy key for PCR 11, PCR 12 at
-//! noughts, and PCR 7 as the next start holds it, which for a test machine
-//! that enrols nothing is the value it holds now. It never installs in an
-//! image that ships: it is laid in the test's layer alone, and the program
-//! that installs is atomos Setup's. Everything after it is the machine's
-//! own: the keyring opens the seal at every start, and the first start
-//! writes nothing.
+//! ([`atomos_tpm::device`], D-20261224-0120), whichever way the vault
+//! opens: the image's vault opened once with the unlock key the test hands
+//! it, as the administrators hand Setup what opens it; the device's own key
+//! made from the kernel's generator and the TPM's; the vault's master key
+//! wrapped under it and the key escrowed to the project's recovery key the
+//! image carries -- where it carries none, said loudly, and escrowed
+//! nowhere -- on each ESP's place it is named; and last, where the TPM
+//! opens the vault, the key sealed under the moment of the next start --
+//! the image's PCR-policy key for PCR 11, PCR 12 at noughts, and PCR 7 as
+//! the next start holds it, which for a test machine that enrols nothing
+//! is the value it holds now --, or, where a passphrase opens it, typed or
+//! handed over by the hypervisor, the key wrapped under the image's key
+//! that passphrase gives. It never installs in an image that ships: it is
+//! laid in the test's layer alone, and the program that installs is atomos
+//! Setup's. Everything after it is the machine's own: the keyring opening
+//! the seal, or the key wrap with the passphrase, at every start, and the
+//! first start writing nothing.
 //!
-//! Its words: `atomos-test-setup <image key> <vault> <recovery key> <policy
-//! key> <place>...` -- the file systemd handed the image's unlock key in,
-//! the vault the image carries, the project's recovery key as the image
-//! carries it, the image's PCR public key as `atomos-init` hands it to
+//! Its words: `atomos-test-setup tpm <image key> <vault> <recovery key>
+//! <policy key> <place>...` and `atomos-test-setup passphrase <image key>
+//! <vault> <recovery key> <place>...` -- the way the vault opens, the file
+//! systemd handed the image's unlock key in, the vault the image carries,
+//! the project's recovery key as the image carries it, where the TPM opens
+//! the vault the image's PCR public key as `atomos-init` hands it to
 //! systemd, and the seal's place on each ESP.
 //!
 //! And `atomos-test-setup nv <count>`, on a machine that takes updates:
@@ -53,6 +58,7 @@ use std::process::ExitCode;
 
 use atomos_cryptography::tpm::{Device, NvWriter, Tpm};
 use atomos_journal::Priority;
+use atomos_tpm::device::Kept;
 use atomos_tpm::nv::Held;
 use atomos_tpm::policy::{Moment, PolicyKey};
 use atomos_tpm_model::{NvIndex, Record};
@@ -61,10 +67,12 @@ use atomos_vault::{UNLOCK_KEY, UnlockKey};
 /// Why nothing was sealed, or sealed nowhere.
 #[derive(Debug, thiserror::Error)]
 pub enum Failure {
-    /// The words are not the image key's file, the vault's, the recovery
-    /// key's, the policy key's and at least one place.
+    /// The words are not a way and that way's files and at least one
+    /// place: `tpm`, the image key's file, the vault's, the recovery key's,
+    /// the policy key's; or `passphrase` and the same but the policy key's.
     #[error(
-        "it is run as `atomos-test-setup <image key> <vault> <recovery key> <policy key> \
+        "it is run as `atomos-test-setup tpm <image key> <vault> <recovery key> <policy key> \
+         <place>...`, `atomos-test-setup passphrase <image key> <vault> <recovery key> \
          <place>...`, `atomos-test-setup {NV} <count>` or \
          `atomos-test-setup {NV} {LOWER}|{RESTORE}|{FOREIGN}|{OWN} <kept>`, not with {0} words"
     )]
@@ -138,10 +146,18 @@ pub enum Failure {
     },
 }
 
+/// The words that end in the files and places, by the way they name.
+enum Way<'a> {
+    /// The TPM's: the image's PCR public key, then the places.
+    Tpm(&'a String, &'a [String]),
+    /// A passphrase's: the places.
+    Passphrase(&'a [String]),
+}
+
 /// `atomos-test-setup` run with `words` -- its arguments -- on the TPM on
-/// `device`: the device's vault installed and its key sealed, each place's
-/// outcome said to `say`, and [`atomos_test_world::SETUP_SEALED`] said once
-/// it holds.
+/// `device`: the device's vault installed, its key sealed or wrapped as
+/// the way the words name says, each place's outcome said to `say`, and
+/// [`atomos_test_world::SETUP_INSTALLED`] said once it holds.
 ///
 /// # Errors
 ///
@@ -168,12 +184,17 @@ pub fn run(
             _ => Err(Failure::Words(words.len())),
         };
     }
-    let [image, carried, recovery, key, places @ ..] = words else {
-        return Err(Failure::Words(words.len()));
+    let (image, carried, recovery, way) = match words {
+        [way, image, carried, recovery, key, places @ ..] if way == "tpm" && !places.is_empty() => {
+            (image, carried, recovery, Way::Tpm(key, places))
+        }
+        [way, image, carried, recovery, places @ ..]
+            if way == "passphrase" && !places.is_empty() =>
+        {
+            (image, carried, recovery, Way::Passphrase(places))
+        }
+        _ => return Err(Failure::Words(words.len())),
     };
-    if places.is_empty() {
-        return Err(Failure::Words(words.len()));
-    }
     // Wiped once used, as every secret of atomos's is.
     let image = atomos_secret::Bytes::from(read(Path::new(image), UNLOCK_KEY as u64 + 1)?);
     let image = UnlockKey::unsealed(image.expose_secret())
@@ -181,24 +202,44 @@ pub fn run(
     let carried =
         String::from_utf8(read(Path::new(carried), 16 << 20)?).map_err(|_| Failure::Vault)?;
     let recipients = recovered(Path::new(recovery))?;
-    let key = PolicyKey::read(&read(Path::new(key), 64 << 10)?)?;
+    let (kept, places) = match way {
+        Way::Tpm(key, places) => {
+            let key = PolicyKey::read(&read(Path::new(key), 64 << 10)?)?;
+            (Some(key), places)
+        }
+        Way::Passphrase(places) => (None, places),
+    };
     let places: Vec<PathBuf> = places.iter().map(PathBuf::from).collect();
     // The next start's PCR 7: a test machine enrols nothing between.
     let (mut tpm, parent, secure_boot) = opened(device)?;
-    let moment = Moment::new(key, secure_boot);
-    let begun =
-        atomos_tpm::device::begin(&mut tpm, &parent, (&carried, image), &recipients, &places)?;
-    let installed = begun.seal(&mut tpm, &parent, &moment)?;
+    let kept = match kept {
+        Some(key) => Kept::Sealed(Moment::new(key, secure_boot)),
+        None => Kept::Wrapped,
+    };
+    // What keeps the key, and what it is lost with where nothing escrows
+    // it: the TPM's seal, or the key wrap on the disk.
+    let (what, lost_with) = match kept {
+        Kept::Sealed(_) => ("seal", "TPM"),
+        Kept::Wrapped => ("key wrap", "disk"),
+    };
+    let begun = atomos_tpm::device::begin(
+        &mut tpm,
+        &parent,
+        (&carried, image),
+        &recipients,
+        (&places, kept),
+    )?;
+    let installed = begun.end(&mut tpm, &parent)?;
     for (place, result) in &installed.places {
         match result {
             Ok(()) => say(
                 Priority::Info,
-                format!("the vault's seal is written on {}", place.display()),
+                format!("the vault's {what} is written on {}", place.display()),
             ),
             Err(why) => say(
                 Priority::Warning,
                 format!(
-                    "the vault's seal could not be written on {}: {}",
+                    "the vault's {what} could not be written on {}: {}",
                     place.display(),
                     atomos_error::said(why)
                 ),
@@ -211,7 +252,7 @@ pub fn run(
             Priority::Warning,
             format!(
                 "the image carries no recovery key at {recovery}: the device's key is escrowed \
-                 nowhere, and is lost with its TPM"
+                 nowhere, and is lost with its {lost_with}"
             ),
         );
     }
@@ -223,7 +264,10 @@ pub fn run(
             installed.fingerprint
         ),
     );
-    say(Priority::Info, atomos_test_world::SETUP_SEALED.to_owned());
+    say(
+        Priority::Info,
+        atomos_test_world::SETUP_INSTALLED.to_owned(),
+    );
     Ok(())
 }
 

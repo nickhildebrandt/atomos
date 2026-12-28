@@ -21,6 +21,16 @@ stage refuses.
 Every finding is of exactly one kind (the owner, 2026-12-20, 22:38 to
 23:12):
 
+**Amended 2026-12-28** (the coordinator's ruling on devicekeypassphrase):
+one held entry is said without holding where its facts hold nothing --
+[`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) holds the build of a
+machine its TPM opens, and is said alone, holding nothing, where a
+passphrase or the hypervisor opens the vault, which no installer takes
+either until 06-setupseals ends both. Such a finding is said as
+`warning[<id>]`, recorded so (`said_alone` in [the record](../build/manifest.md)),
+and acknowledged by nothing: an acknowledgement of it is refused as
+[`acknowledged-but-not-raised`](acknowledged-but-not-raised.md).
+
 | Kind | Stops the command | Acknowledged | Said as |
 | --- | --- | --- | --- |
 | **Held until acknowledged** | `validate` and `build` -- and the installer, for the hardware -- until the configuration acknowledges it | in the configuration, with a reason, bound to its subject | `warning[<id>]`, grey once acknowledged |
@@ -424,7 +434,7 @@ space of the identifiers here.
 | [`unit-tasks-below-its-start`](unit-tasks-below-its-start.md) | configuration sense | A unit's task ceiling is below what its start holds | refused | -- |
 | [`dataset-uncompressed`](dataset-uncompressed.md) | configuration sense | A dataset is written uncompressed | held until acknowledged | dataset, as ZFS names it -- `data/odd` |
 | [`unbuilt-network-sockets`](unbuilt-network-sockets.md) | not built yet | A network without a socket does not come up | operational | -- |
-| [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | not built yet | Nothing seals the vault to the TPM but atomos Setup, which does not seal yet | held until acknowledged | -- |
+| [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | not built yet | Nothing makes the device's own vault key but atomos Setup, which does not make it yet | held until acknowledged | -- |
 | [`unbuilt-receiver`](unbuilt-receiver.md) | not built yet | Versions an administrator pushes do not reach the machine yet | held until acknowledged | -- |
 | [`unbuilt-journal-sealing`](unbuilt-journal-sealing.md) | not built yet | The journal is not tamper-evident | operational | -- |
 | [`unbuilt-key-escrow`](unbuilt-key-escrow.md) | not built yet | A backup opens with the key of the installation that made it alone | operational | -- |

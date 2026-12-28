@@ -33,7 +33,7 @@ use crate::acceptance::slots::{
 use crate::acceptance::slotted::Fitted;
 
 /// What the stand-in for atomos Setup says once the seal is on the ESP.
-const SEALED_BY_THE_STAND_IN: &str = atomos_test_image::fitting::SETUP_SEALED;
+const SEALED_BY_THE_STAND_IN: &str = atomos_test_image::fitting::SETUP_INSTALLED;
 
 /// What the keyring says of the unlock key it opened from the ESP's seal.
 pub(super) fn opened_by_the_tpm() -> String {

@@ -14,7 +14,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{claim_held, it_handed_over, reported, tail};
 use crate::acceptance::building::{
-    enrolled_firmware, its_raw_disk, on_what_it_needs, started_from,
+    enrolled_firmware, its_raw_disk, on_what_it_needs, setup_credential, started_from,
 };
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, its_provider, named, vaulted, vaulted_built, vaulted_card, vaulted_office,
@@ -78,7 +78,11 @@ fn the_vaulted_machine_booted(
             },
             vaulted_office(),
         ],
-        credentials: std::iter::once(credential("atomos.vault", own))
+        // Beside its passphrase, the image's key the stand-in for atomos
+        // Setup installs its vault with at the first start
+        // (D-20261224-0120).
+        credentials: [credential("atomos.vault", own), setup_credential(at, own)]
+            .into_iter()
             .chain(qemu::failing(&behind_the_provider))
             .collect(),
         ..described(&here)

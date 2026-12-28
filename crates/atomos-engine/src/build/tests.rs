@@ -358,6 +358,45 @@ fn what_programs_left_running_is_said_and_never_recorded() {
     assert_eq!(recorded, super::recorded_warnings(&other));
 }
 
+/// Verifies: REQ-CONFIG-194. Technique: partition -- a held finding, and
+/// one of the same kind said without holding the build. Oracle: the
+/// coordinator's ruling of 2026-12-28 -- the record says which held nothing,
+/// and writes the word for that one alone.
+#[test]
+fn a_finding_said_without_holding_the_build_is_recorded_so() {
+    use atomos_config::warnings::{self, Said, Warning};
+    let said = |warning| Said {
+        warning,
+        because: None,
+        lapsed: None,
+    };
+    let recorded = super::recorded_warnings(&[
+        said(Warning::held(
+            &warnings::UNBUILT_TPM_STAGING,
+            "vault: unlock: tpm",
+            "held",
+        )),
+        said(Warning::said_alone(
+            &warnings::UNBUILT_TPM_STAGING,
+            "said alone",
+        )),
+    ]);
+    assert_eq!(
+        recorded
+            .iter()
+            .map(|warning| warning.said_alone)
+            .collect::<Vec<_>>(),
+        [false, true]
+    );
+    let written = atomos_json::to_string(&recorded).expect("written");
+    assert_eq!(
+        written.matches("\"said_alone\":true").count(),
+        1,
+        "{written}"
+    );
+    assert!(!written.contains("\"said_alone\":false"), "{written}");
+}
+
 #[test]
 fn the_version_is_the_newest_moment_of_the_inputs_the_lock_holds() {
     // Q-325, amended 2026-12-23: the newest date among the release

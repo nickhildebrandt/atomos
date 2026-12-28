@@ -18,8 +18,8 @@
 //!   `LoadCredential=key:/run/atomos-early/give`: the early key, as a
 //!   credential, in that unit's memory alone -- the same key at every start,
 //!   which it makes the datasets with where they are not there yet (Q-370);
-//! - **the keyring**, once it starts to open the vault: the unlock key a
-//!   passphrase gave -- a person's, who types it once, or the one the
+//! - **the keyring**, once it starts to open the vault: the device's key a
+//!   passphrase reached -- a person's, who types it once, or the one the
 //!   hypervisor handed over -- so that the start derives it once
 //!   ([`fetch`]). Where the TPM opens the vault, the keyring opens its
 //!   seal itself, in its own unit, as this unit does: nothing is handed on.
@@ -82,11 +82,13 @@ pub const HELD_FOR_THE_KEYRING: Duration = Duration::from_mins(1);
 /// whoever asks reads at once.
 const READ_AT_ONCE: Duration = Duration::from_secs(10);
 
-/// The vault `written`, opened with the passphrases `next` gives, one after
-/// another, until one opens it: the vault, its early key derived from the
-/// unlock key that opened it.
+/// The vault `written`, opened on this device with the passphrases `next`
+/// gives, one after another, until one reaches the device's own key in
+/// what the boot set `kept` (D-20261224-0120): the vault, opened with that
+/// key, which its early key is derived from, and which of `kept`'s wraps
+/// opened it.
 ///
-/// A passphrase that does not open it is said and the next one asked for,
+/// A passphrase that is not the image's is said and the next one asked for,
 /// as the vault's is (decision 0031); `next` giving none is the end of
 /// asking.
 ///
@@ -94,9 +96,13 @@ const READ_AT_ONCE: Duration = Duration::from_secs(10);
 ///
 /// [`Unopened::Withdrawn`] where `next` gave up, [`Unopened::Asking`] where
 /// it failed, and [`Unopened::Vault`] for a vault that no passphrase could
-/// open: one that is damaged, or asks for a derivation nobody should
-/// accept.
-pub fn opened<F>(written: &str, mut next: F) -> Result<Vault, Unopened>
+/// open: one that is damaged, a device whose wraps are not whole, or a
+/// derivation nobody should accept.
+pub fn opened<F>(
+    written: &str,
+    kept: &crate::wrapped::Kept,
+    mut next: F,
+) -> Result<(Vault, usize), Unopened>
 where
     F: FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
 {
@@ -104,8 +110,8 @@ where
         let passphrase = next()
             .map_err(Unopened::Asking)?
             .ok_or(Unopened::Withdrawn)?;
-        match Vault::open(written, &passphrase) {
-            Ok(vault) => return Ok(vault),
+        match Vault::open_on_device_by_passphrase(written, &passphrase, &kept.wraps) {
+            Ok(opened) => return Ok(opened),
             Err(atomos_vault::Error::Passphrase) => say!(
                 Priority::Warning,
                 "that passphrase does not open this machine's vault; asked again"
@@ -134,7 +140,7 @@ pub enum Unopened {
 pub struct Giving {
     /// The early key, for [`KEY_UNIT`].
     pub key: Option<EarlyKey>,
-    /// The unlock key a passphrase gave, for [`KEYRING_UNIT`] -- none where
+    /// The device's key a passphrase reached, for [`KEYRING_UNIT`] -- none where
     /// the keyring takes it from the TPM's unit itself.
     pub unlock: Option<UnlockKey>,
     /// The user systemd and the keyring ask as: root -- or, where a test is
@@ -463,6 +469,7 @@ mod tests {
     use atomos_secret::SecretBox;
 
     use super::{Giving, HELD_FOR_THE_KEYRING, Unopened, held_until, opened, serve_from};
+    use crate::wrapped::Kept;
 
     fn phrase(text: &str) -> SecretBox<str> {
         SecretBox::new(text.into())
@@ -597,37 +604,91 @@ mod tests {
         assert_eq!(HELD_FOR_THE_KEYRING.as_secs(), 60);
     }
 
+    /// The boot set of a device of the image `written` -- whose passphrase
+    /// is `passphrase` -- installed with the device's key `device`: its two
+    /// wraps at one place.
+    fn installed(written: &str, passphrase: &str, device: &atomos_vault::UnlockKey) -> Kept {
+        let image = atomos_vault::Vault::open(written, &phrase(passphrase)).expect("it opens");
+        Kept {
+            wraps: vec![(
+                image.key_wrapped_for(device).expect("wrapped"),
+                image.wrapped_for(device).expect("wrapped"),
+            )],
+            places: vec![std::path::PathBuf::from("/efi/EFI/atomos/vault/vault.tpm")],
+            lacking: Vec::new(),
+        }
+    }
+
+    /// Verifies: REQ-VAULT-346. Technique: state transition. Oracle:
+    /// D-20261224-0120. The first passphrase that is the image's opens the
+    /// vault with the device's own key, and the early key given is that
+    /// key's -- never the image's.
     #[test]
     fn the_vault_opens_with_the_first_passphrase_that_opens_it_and_gives_its_early_key() {
         // Q-370's rule kept by construction: an early key is derived from
         // no unlock key but one that opened the vault the image carries.
         let written = vault("right");
+        let device = atomos_vault::UnlockKey::unsealed(&[5; 32]).expect("32 bytes");
+        let kept = installed(&written, "right", &device);
         let asked = RefCell::new(vec!["right", "wrong", "also wrong"]);
-        let opened = opened(&written, || Ok(asked.borrow_mut().pop().map(phrase))).expect("opened");
+        let (opened, at) =
+            opened(&written, &kept, || Ok(asked.borrow_mut().pop().map(phrase))).expect("opened");
         assert!(asked.borrow().is_empty(), "asked until it opened");
-        let expected = atomos_vault::Vault::open(&written, &phrase("right"))
-            .and_then(|vault| vault.early_key())
-            .expect("derived");
+        assert_eq!(at, 0);
+        assert_eq!(opened.unlock_key().expose_secret(), device.expose_secret());
+        let ours = atomos_vault::Vault::open_on_device(
+            &written,
+            &kept.wraps[0].1,
+            atomos_vault::UnlockKey::unsealed(device.expose_secret()).expect("32 bytes"),
+        )
+        .and_then(|vault| vault.early_key())
+        .expect("derived");
         assert_eq!(
             opened.early_key().expect("derived").expose_secret(),
-            expected.expose_secret()
+            ours.expose_secret()
         );
+        let image = atomos_vault::Vault::open(&written, &phrase("right"))
+            .and_then(|vault| vault.early_key())
+            .expect("derived");
+        assert_ne!(
+            opened.early_key().expect("derived").expose_secret(),
+            image.expose_secret()
+        );
+    }
+
+    /// Verifies: REQ-VAULT-346. Technique: state transition. Oracle:
+    /// specification. The image's passphrase beside no wrap of this device
+    /// is never asked again: the device is not whole, which no passphrase
+    /// mends.
+    #[test]
+    fn the_image_s_passphrase_beside_no_wrap_of_the_device_is_not_asked_again() {
+        let written = vault("right");
+        let asked = RefCell::new(vec!["wrong", "right"]);
+        assert!(matches!(
+            opened(&written, &Kept::default(), || Ok(asked
+                .borrow_mut()
+                .pop()
+                .map(phrase))),
+            Err(Unopened::Vault(atomos_vault::Error::DeviceKey))
+        ));
+        assert_eq!(*asked.borrow(), vec!["wrong"], "asked once");
     }
 
     #[test]
     fn asking_given_up_or_failed_and_a_damaged_vault_open_nothing() {
         let written = vault("right");
+        let kept = Kept::default();
         assert!(matches!(
-            opened(&written, || Ok(None)),
+            opened(&written, &kept, || Ok(None)),
             Err(Unopened::Withdrawn)
         ));
         assert!(matches!(
-            opened(&written, || Err(std::io::Error::other("no agent"))),
+            opened(&written, &kept, || Err(std::io::Error::other("no agent"))),
             Err(Unopened::Asking(_))
         ));
         // A vault that is no vault is never asked about again.
         assert!(matches!(
-            opened("not a vault", || Ok(Some(phrase("right")))),
+            opened("not a vault", &kept, || Ok(Some(phrase("right")))),
             Err(Unopened::Vault(atomos_vault::Error::Damaged { .. }))
         ));
         // Said as what each is.

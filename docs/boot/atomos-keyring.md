@@ -326,8 +326,9 @@ is kept anywhere: the pool holds no line of it, and the same key is derived
 at every start, the first included (Q-370), where `atomos-early-key.service`
 makes the datasets with it. Then it answers at `/run/atomos-early/give`:
 `atomos-early-key.service` alone is given the key, as the credential `key`
-its `LoadCredential=` names, and `atomos-keyring.service` alone the unlock
-key a passphrase gave -- a person's, or the hypervisor's -- which the keyring
+its `LoadCredential=` names, and `atomos-keyring.service` alone the
+device's own key a passphrase reached -- a person's, or the hypervisor's
+([below](#where-a-passphrase-opens-the-vault)) -- which the keyring
 opens the vault with rather than asking or deriving again: a start derives
 from a passphrase once, and where the TPM opens the vault, never (decision
 0258, as amended 2026-12-23). Where the TPM opens it, the early unit gives
@@ -405,6 +406,36 @@ for, after its two halves: where its policy is not this start's, the keyring
 works it out again under that PCR 7, and where that is the policy the TPM
 loaded, the seal is this image's, made under another Secure Boot state -- the
 machine's measured state changed -- and said as that.
+
+## Where a passphrase opens the vault
+
+**K is the device's own on this way too** (decision 0258 as amended
+2026-12-27): the installation makes it as the TPM's way does, and keeps it
+on every ESP of the boot set beside the master wrap and the escrow, as
+`EFI/atomos/vault/unlock` -- the key wrap: K sealed under a key derived by
+HKDF-SHA256 from the image's unlock key, under the label `atomos device
+key wrapping`. The passphrase -- typed, or the hypervisor's credential -- is
+derived once by Argon2id at the cost and salt of the vault's header to the
+image's unlock key, which opens the key wrap and nothing else. The key wrap
+gives K, K opens the master wrap beside it, and the device vault's key, each
+pool's and the early key are derived from K, so two installations of one
+image share none; the keyring says the key's fingerprint, as on the TPM's
+way. Each place of the boot set that keeps no key wrap or master wrap that
+reads -- 0 to 106 bytes of text for the key wrap, to 108 for the master
+wrap -- is said as a warning, with the reason.
+
+A passphrase that opens no key wrap is asked again, the derivation being
+the delay (decision 0031). Where it is the image's -- it opens the vault the
+image carries -- and still no key wrap the boot set keeps opens to a K its
+master wrap opens with, the device's installation was cut short or its files
+were changed: the keyring says so ([a vault that does not
+open](#a-vault-that-does-not-open)), its way back installing the machine
+again with atomos Setup or recovering its key from the escrow. Where key
+wraps are there and none opens with the image's key at all, two causes look
+alike -- the vault made anew since the device was installed, which the
+version before opens, or key wraps that were changed -- and the keyring says
+both, each with its way back. The key wrap lives as long as a passphrase
+opens the vault at boot (roadmap M20.4).
 
 ## Its unit
 

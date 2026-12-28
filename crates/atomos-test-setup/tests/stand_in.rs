@@ -6,10 +6,12 @@
 //! device's own key made; the vault's master key wrapped under it and the
 //! key escrowed to the project's recovery key on every place it is named,
 //! each whole; the key sealed last, under the moment of the next start, and
-//! opened there; two installations of one image sharing no key; and a
-//! power cut before the seal leaving nothing that opens. And atomos's NV
-//! indices defined once, as Setup defines them (decision 0094 as amended
-//! 2026-12-26). Needs `swtpm`, `tpm2-tools` and `openssl`.
+//! opened there -- or, where a passphrase opens the vault, wrapped last
+//! under the image's key, and reached there by the image's passphrase; two
+//! installations of one image sharing no key, on either way; and a power
+//! cut before the seal or the key wrap leaving nothing that opens. And
+//! atomos's NV indices defined once, as Setup defines them (decision 0094
+//! as amended 2026-12-26). Needs `swtpm`, `tpm2-tools` and `openssl`.
 
 use std::path::{Path, PathBuf};
 
@@ -19,6 +21,7 @@ use atomos_journal::Priority;
 use atomos_secret::{Buffer, SecretBox};
 use atomos_test_setup::{Failure, run};
 use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
+use atomos_tpm::device::Kept;
 use atomos_tpm::nv::Held;
 use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy, policy_pcr};
 use atomos_tpm_model::NvIndex;
@@ -65,7 +68,7 @@ impl Image {
     /// One image's files in `directory`.
     fn made(directory: &Path) -> Self {
         let mut vault =
-            Vault::create(&SecretBox::new(Box::from("the image's")), Cost::FLOOR).expect("a vault");
+            Vault::create(&SecretBox::new(Box::from(PASSPHRASE)), Cost::FLOOR).expect("a vault");
         vault
             .put(
                 "wlan_office",
@@ -94,9 +97,10 @@ impl Image {
         }
     }
 
-    /// Its words, `places` after them.
+    /// Its words where the TPM opens its vault, `places` after them.
     fn words<'a>(&'a self, places: &'a [PathBuf]) -> Vec<&'a Path> {
         let mut words = vec![
+            Path::new("tpm"),
             self.key.as_path(),
             self.vault.as_path(),
             self.recovery.as_path(),
@@ -105,6 +109,32 @@ impl Image {
         words.extend(places.iter().map(PathBuf::as_path));
         words
     }
+
+    /// Its words where a passphrase opens its vault, `places` after them.
+    fn passphrase_words<'a>(&'a self, places: &'a [PathBuf]) -> Vec<&'a Path> {
+        let mut words = vec![
+            Path::new("passphrase"),
+            self.key.as_path(),
+            self.vault.as_path(),
+            self.recovery.as_path(),
+        ];
+        words.extend(places.iter().map(PathBuf::as_path));
+        words
+    }
+}
+
+/// The image's passphrase, which its vault opens with.
+const PASSPHRASE: &str = "the image's";
+
+/// The key wrap and the master wrap beside the seal's place `place`, as a
+/// start on a passphrase's way reads them.
+fn wraps(place: &Path) -> (atomos_vault::KeyWrap, MasterWrap) {
+    let key = atomos_tpm::device::wrapped_beside(place);
+    (
+        atomos_vault::KeyWrap::read(&std::fs::read_to_string(key).expect("a key wrap"))
+            .expect("read"),
+        beside(place).0,
+    )
 }
 
 /// A machine's TPM in its moment, in a directory of its own.
@@ -192,7 +222,7 @@ fn the_device_s_key_is_made_kept_beside_each_seal_and_opens_there() {
             format!("the vault's seal is written on {}", place.display())
         );
     }
-    assert_eq!(lines[4], atomos_test_world::SETUP_SEALED);
+    assert_eq!(lines[4], atomos_test_world::SETUP_INSTALLED);
     let fingerprint = made(&said);
     // The blocked place keeps nothing; the others the same seal, master
     // wrap and escrow.
@@ -303,6 +333,11 @@ fn a_power_cut_before_the_seal_leaves_nothing_that_opens_and_setup_again_install
     let carried = std::fs::read_to_string(&image.vault).expect("read");
     let image_key = || UnlockKey::unsealed(&std::fs::read(&image.key).expect("read")).expect("32");
     let recipients = [image.holder.public().expect("public")];
+    let kept = || {
+        let key =
+            PolicyKey::read(&std::fs::read(image.policy.public()).expect("read")).expect("a key");
+        Kept::Sealed(Moment::new(key, [0; 32]))
+    };
     // A cut: begun on both ESPs, never sealed -- its key's fingerprint.
     let cut_short = || {
         let mut opened = Tpm::open(Device::Emulator { port: tpm.port() }).expect("the TPM");
@@ -312,7 +347,7 @@ fn a_power_cut_before_the_seal_leaves_nothing_that_opens_and_setup_again_install
             &parent,
             (&carried, image_key()),
             &recipients,
-            &places,
+            (&places, kept()),
         )
         .expect("begun");
         begun
@@ -398,13 +433,13 @@ fn a_seal_written_on_no_place_is_no_installation() {
         &parent,
         (&carried, image_key),
         &[image.holder.public().expect("public")],
-        &places,
+        (&places, Kept::Sealed(moment)),
     )
     .expect("begun");
     assert_eq!(
         format!("{begun:?}"),
         format!(
-            "Begun {{ whole: [{:?}, {:?}], lacking: [], escrowed: true, .. }}",
+            "Begun {{ whole: [{:?}, {:?}], lacking: [], escrowed: true, ending: \"sealed\", .. }}",
             places[0], places[1]
         )
     );
@@ -412,13 +447,16 @@ fn a_seal_written_on_no_place_is_no_installation() {
     for place in &places {
         std::fs::create_dir_all(place).expect("a directory");
     }
-    let refused = begun.seal(&mut opened, &parent, &moment);
+    let refused = begun.end(&mut opened, &parent);
     assert!(
-        matches!(refused, Err(atomos_tpm::device::Failure::SealedNowhere(2))),
+        matches!(
+            refused,
+            Err(atomos_tpm::device::Failure::KeptNowhere("sealed", 2))
+        ),
         "{refused:?}"
     );
     assert_eq!(
-        atomos_tpm::device::Failure::SealedNowhere(2).to_string(),
+        atomos_tpm::device::Failure::KeptNowhere("sealed", 2).to_string(),
         "the device's key was sealed on none of the 2 ESPs it was to be: the installation is not \
          whole"
     );
@@ -492,10 +530,10 @@ fn what_keeps_it_from_installing_is_refused_by_its_kind() {
     assert!(matches!(ran(&tpm, &[]).0, Err(Failure::Words(0))));
     assert!(matches!(
         ran(&tpm, &image.words(&[])).0,
-        Err(Failure::Words(4))
+        Err(Failure::Words(5))
     ));
     let mut words = image.words(&place);
-    words[0] = &absent;
+    words[1] = &absent;
     assert!(matches!(
         ran(&tpm, &words).0,
         Err(Failure::Unread { path, .. }) if path == absent
@@ -503,24 +541,24 @@ fn what_keeps_it_from_installing_is_refused_by_its_kind() {
     let short = directory.path().join("short");
     std::fs::write(&short, [7; 31]).expect("written");
     let mut words = image.words(&place);
-    words[0] = &short;
+    words[1] = &short;
     assert!(matches!(ran(&tpm, &words).0, Err(Failure::ImageKey(31))));
     let binary = directory.path().join("binary");
     std::fs::write(&binary, [0xff, 0xfe]).expect("written");
     let mut words = image.words(&place);
-    words[1] = &binary;
+    words[2] = &binary;
     assert!(matches!(ran(&tpm, &words).0, Err(Failure::Vault)));
     let mut words = image.words(&place);
-    words[2] = &image.vault;
+    words[3] = &image.vault;
     assert!(matches!(
         ran(&tpm, &words).0,
         Err(Failure::Recovery(path)) if path == image.vault
     ));
     let mut words = image.words(&place);
-    words[2] = &binary;
+    words[3] = &binary;
     assert!(matches!(ran(&tpm, &words).0, Err(Failure::Recovery(_))));
     let mut words = image.words(&place);
-    words[3] = &image.vault;
+    words[4] = &image.vault;
     assert!(matches!(
         ran(&tpm, &words).0,
         Err(Failure::Tpm(atomos_tpm::Error::PolicyKey(_)))
@@ -529,7 +567,7 @@ fn what_keeps_it_from_installing_is_refused_by_its_kind() {
     let other = directory.path().join("other");
     std::fs::write(&other, [7; 32]).expect("written");
     let mut words = image.words(&place);
-    words[0] = &other;
+    words[1] = &other;
     assert!(matches!(
         ran(&tpm, &words).0,
         Err(Failure::Device(atomos_tpm::device::Failure::Vault(
@@ -563,7 +601,7 @@ fn what_keeps_it_from_installing_is_refused_by_its_kind() {
     );
     assert!(
         said.iter()
-            .all(|(_, line)| line != atomos_test_world::SETUP_SEALED),
+            .all(|(_, line)| line != atomos_test_world::SETUP_INSTALLED),
         "{said:?}"
     );
     // A TPM that does not answer.
@@ -994,5 +1032,233 @@ fn indices_in_states_setup_never_leaves_are_said_for_what_they_are() {
         said.iter()
             .any(|(priority, line)| *priority == Priority::Info
                 && line.ends_with("is not written: nothing lowered"))
+    );
+}
+
+/// Verifies: REQ-VAULT-346. Technique: partition. Oracle: specification.
+/// The words of a passphrase's way are counted as that way's, and a way it
+/// does not know is refused by its words, nothing installed.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn a_way_it_does_not_know_and_a_passphrase_s_way_short_of_words_are_refused() {
+    let directory = atomos_testkit::shallow::directory("test-setup-words").expect("a directory");
+    let image = Image::made(directory.path());
+    let tpm = machine(&directory.path().join("machine"));
+    let place = [directory.path().join("esp/vault.tpm")];
+    assert!(matches!(
+        ran(&tpm, &image.passphrase_words(&[])).0,
+        Err(Failure::Words(4))
+    ));
+    let mut words = image.words(&place);
+    words[0] = Path::new("pin");
+    assert!(matches!(ran(&tpm, &words).0, Err(Failure::Words(6))));
+    assert!(!place[0].exists() && !atomos_tpm::device::wrapped_beside(&place[0]).exists());
+}
+
+/// Verifies: REQ-VAULT-346, REQ-VAULT-286. Technique: state transition.
+/// Oracle: D-20261224-0120. Where a passphrase opens the vault, the
+/// installation ends with the device's key wrapped under the image's key on
+/// each place it can write -- a place it cannot said at the warning level --
+/// and no seal: the image's passphrase reaches the device's key there,
+/// which opens the master wrap beside it and is the key the escrow gives
+/// the recovery key's holder; the image's own key opens no part the device
+/// keeps but the key wrap.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn on_a_passphrase_s_way_the_device_s_key_is_wrapped_under_the_image_s_key_last() {
+    let directory = atomos_testkit::shallow::directory("test-setup-wrapped").expect("a directory");
+    let image = Image::made(directory.path());
+    let tpm = machine(&directory.path().join("machine"));
+    let blocked = directory.path().join("a file");
+    std::fs::write(&blocked, "where a directory goes").expect("written");
+    let places = [
+        directory.path().join("esp0/EFI/atomos/vault/vault.tpm"),
+        blocked.join("vault.tpm"),
+        directory.path().join("esp1/EFI/atomos/vault/vault.tpm"),
+    ];
+    // A seal an installation before left on a place: taken away.
+    std::fs::create_dir_all(places[2].parent().expect("a directory")).expect("made");
+    std::fs::write(&places[2], "an installation before's seal").expect("written");
+    let (result, said) = ran(&tpm, &image.passphrase_words(&places));
+    result.expect("installed");
+    let lines: Vec<&str> = said.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(said.len(), 5, "{said:?}");
+    assert_eq!(said[0].0, Priority::Warning);
+    assert!(
+        lines[0].starts_with(&format!(
+            "the vault's key wrap could not be written on {}: ",
+            places[1].display()
+        )),
+        "{said:?}"
+    );
+    for (line, place) in lines[1..3].iter().zip([&places[0], &places[2]]) {
+        assert_eq!(
+            *line,
+            format!("the vault's key wrap is written on {}", place.display())
+        );
+    }
+    assert_eq!(lines[4], atomos_test_world::SETUP_INSTALLED);
+    let fingerprint = made(&said);
+    let carried = std::fs::read_to_string(&image.vault).expect("read");
+    for place in [&places[0], &places[2]] {
+        assert!(!place.exists(), "a seal at {}", place.display());
+        let kept = [wraps(place)];
+        let (on_device, at) = Vault::open_on_device_by_passphrase(
+            &carried,
+            &SecretBox::new(Box::from(PASSPHRASE)),
+            &kept,
+        )
+        .expect("the image's passphrase opens it");
+        assert_eq!(at, 0);
+        let key = on_device.unlock_key();
+        assert_eq!(key.fingerprint().expect("derived"), fingerprint);
+        assert_eq!(
+            on_device.get("wlan_office").expect("held").expose_secret(),
+            b"the wireless passphrase"
+        );
+        let (_, escrow) = beside(place);
+        assert_eq!(escrow.device(), fingerprint);
+        let recovered = escrow
+            .opened(&image.holder)
+            .expect("the recovery key opens it");
+        assert_eq!(recovered.expose_secret(), key.expose_secret());
+        // The image's own key opens no master wrap the device keeps.
+        let image_key = UnlockKey::unsealed(&std::fs::read(&image.key).expect("read")).expect("32");
+        assert!(matches!(
+            Vault::open_on_device(&carried, &kept[0].1, image_key),
+            Err(atomos_vault::Error::DeviceMaster)
+        ));
+    }
+    assert!(!blocked.join("unlock").exists());
+}
+
+/// Verifies: REQ-VAULT-346, REQ-VAULT-283. Technique: pairwise (two
+/// installations of one image). Oracle: D-20261224-0120, "two devices of
+/// one image never share it". On a passphrase's way the one passphrase of
+/// the image opens each machine with its own key: their keys, fingerprints,
+/// pool keys and early keys differ, and one machine's key wrap beside the
+/// other's master wrap opens nothing. The breaker, run here: a key wrap
+/// made of the first's key -- one key for both -- gives the first's early
+/// key, which the checks refuse.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn on_a_passphrase_s_way_two_installations_of_one_image_share_no_key() {
+    let directory =
+        atomos_testkit::shallow::directory("test-setup-two-wrapped").expect("a directory");
+    let image = Image::made(directory.path());
+    let carried = std::fs::read_to_string(&image.vault).expect("read");
+    let passphrase = SecretBox::new(Box::from(PASSPHRASE));
+    let mut installed = Vec::new();
+    for name in ["first", "second"] {
+        let tpm = machine(&directory.path().join(name));
+        let place = directory
+            .path()
+            .join(name)
+            .join("esp/EFI/atomos/vault/vault.tpm");
+        let (result, said) = ran(&tpm, &image.passphrase_words(std::slice::from_ref(&place)));
+        result.expect("installed");
+        let kept = wraps(&place);
+        let (vault, _) =
+            Vault::open_on_device_by_passphrase(&carried, &passphrase, std::slice::from_ref(&kept))
+                .expect("it opens");
+        assert_eq!(
+            vault.unlock_key().fingerprint().expect("derived"),
+            made(&said)
+        );
+        installed.push((vault, kept));
+    }
+    let keys: Vec<_> = installed
+        .iter()
+        .map(|(vault, _)| {
+            (
+                *vault.unlock_key().expose_secret(),
+                *vault.pool_key("data").expect("a key").expose_secret(),
+                *vault.early_key().expect("derived").expose_secret(),
+            )
+        })
+        .collect();
+    assert_ne!(keys[0].0, keys[1].0);
+    assert_ne!(keys[0].1, keys[1].1);
+    assert_ne!(keys[0].2, keys[1].2);
+    // One machine's key wrap beside the other's master wrap: the image's
+    // passphrase, and a device not whole.
+    let crossed = [(installed[0].1.0.clone(), installed[1].1.1.clone())];
+    assert!(matches!(
+        Vault::open_on_device_by_passphrase(&carried, &passphrase, &crossed),
+        Err(atomos_vault::Error::DeviceKey)
+    ));
+    // The breaker: the second machine given the first's key -- its key
+    // wrap made of the first's key under the image's -- opens with the
+    // first's key and gives the first's early key, which the checks above
+    // refuse.
+    let image_key = UnlockKey::unsealed(&std::fs::read(&image.key).expect("read")).expect("32");
+    let shared = Vault::open_with(&carried, image_key)
+        .expect("it opens")
+        .key_wrapped_for(installed[0].0.unlock_key())
+        .expect("wrapped");
+    let (broken, _) = Vault::open_on_device_by_passphrase(
+        &carried,
+        &passphrase,
+        &[(shared, installed[0].1.1.clone())],
+    )
+    .expect("it opens");
+    assert_eq!(
+        *broken.early_key().expect("derived").expose_secret(),
+        keys[0].2
+    );
+}
+
+/// Verifies: REQ-VAULT-286. Technique: fault injection (a power cut).
+/// Oracle: specification. On a passphrase's way an installation cut after
+/// the escrow and the master wrap and before the key wrap leaves no key
+/// wrap, so the image's passphrase reaches nothing -- and the key wrap of a
+/// whole installation before is taken away before anything is written, so
+/// no start reaches a key whose master wrap is gone.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn on_a_passphrase_s_way_a_power_cut_before_the_key_wrap_leaves_nothing_that_opens() {
+    let directory =
+        atomos_testkit::shallow::directory("test-setup-cut-wrapped").expect("a directory");
+    let image = Image::made(directory.path());
+    let tpm = machine(&directory.path().join("machine"));
+    let places = [directory.path().join("esp0/EFI/atomos/vault/vault.tpm")];
+    let carried = std::fs::read_to_string(&image.vault).expect("read");
+    let (result, _) = ran(&tpm, &image.passphrase_words(&places));
+    result.expect("installed");
+    assert!(atomos_tpm::device::wrapped_beside(&places[0]).exists());
+    // Cut: begun, never ended.
+    let mut opened = Tpm::open(Device::Emulator { port: tpm.port() }).expect("the TPM");
+    let parent = atomos_tpm::parent::take(&mut opened).expect("a parent");
+    let image_key = UnlockKey::unsealed(&std::fs::read(&image.key).expect("read")).expect("32");
+    let begun = atomos_tpm::device::begin(
+        &mut opened,
+        &parent,
+        (&carried, image_key),
+        &[image.holder.public().expect("public")],
+        (&places, Kept::Wrapped),
+    )
+    .expect("begun");
+    assert!(format!("{begun:?}").contains("ending: \"wrapped\""));
+    drop(begun);
+    assert!(!atomos_tpm::device::wrapped_beside(&places[0]).exists());
+    assert!(!places[0].exists());
+    // What a start finds: no key wrap, and the image's passphrase said as
+    // such -- a device not whole, never a wrong passphrase.
+    assert!(matches!(
+        Vault::open_on_device_by_passphrase(&carried, &SecretBox::new(Box::from(PASSPHRASE)), &[]),
+        Err(atomos_vault::Error::DeviceKey)
+    ));
+    // Setup again installs whole.
+    let (result, said) = ran(&tpm, &image.passphrase_words(&places));
+    result.expect("installed");
+    let (vault, _) = Vault::open_on_device_by_passphrase(
+        &carried,
+        &SecretBox::new(Box::from(PASSPHRASE)),
+        &[wraps(&places[0])],
+    )
+    .expect("it opens");
+    assert_eq!(
+        vault.unlock_key().fingerprint().expect("derived"),
+        made(&said)
     );
 }
