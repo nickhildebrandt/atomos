@@ -312,6 +312,12 @@ atomos-intrusion-rules = { path = "../crates/atomos-intrusion-rules" }
 # link's engine's: a neighbour's LLDP frame (`read_lldp_frame`); and what an
 # engine answers the reconciler (`read_engine_reply`).
 atomos-network-manager = { path = "../crates/atomos-network-manager" }
+# The intrusion detection engine's packet path (roadmap M5.256): a frame
+# read from Ethernet to its transport (`read_captured_frame`), the path
+# driven by frames and fragments with its memory bounds as oracles
+# (`drive_packet_path`), and the reconciler's call that hands it its
+# capture sockets (`read_capture_call`).
+atomos-intrusion-detection = { path = "../crates/atomos-intrusion-detection" }
 atomos-network-plan = { path = "../crates/atomos-network-plan" }
 # Netlink framed and read once, and the route family's objects: the
 # kernel's route netlink answers (`read_route_netlink`), and the answers
@@ -2944,3 +2950,15 @@ path = "targets/read_audit_record.rs"
 [[bin]]
 name = "read_intrusion_rules"
 path = "targets/read_intrusion_rules.rs"
+
+[[bin]]
+name = "read_captured_frame"
+path = "targets/read_captured_frame.rs"
+
+[[bin]]
+name = "drive_packet_path"
+path = "targets/drive_packet_path.rs"
+
+[[bin]]
+name = "read_capture_call"
+path = "targets/read_capture_call.rs"

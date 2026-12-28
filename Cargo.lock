@@ -2169,6 +2169,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-intrusion-detection"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-confinement",
+ "atomos-error",
+ "atomos-ip-address",
+ "atomos-journal",
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-varlink",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-intrusion-rules"
 version = "0.1.0"
 dependencies = [
