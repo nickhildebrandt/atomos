@@ -94,7 +94,7 @@ fn offered(user: &str, port: u16, key: &Path) -> std::process::Output {
             "-o",
             "IdentitiesOnly=yes",
             "-o",
-            "ConnectTimeout=10",
+            super::login::CONNECT_TIMEOUT,
             "-p",
             &port.to_string(),
             &format!("{user}@127.0.0.1"),

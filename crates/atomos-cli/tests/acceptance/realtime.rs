@@ -454,7 +454,7 @@ impl HeldOpen {
                 "-o",
                 "BatchMode=yes",
                 "-o",
-                "ConnectTimeout=10",
+                super::login::CONNECT_TIMEOUT,
                 "-p",
                 &port.to_string(),
                 &format!("{user}@127.0.0.1"),

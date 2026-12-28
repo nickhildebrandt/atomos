@@ -53,8 +53,39 @@ pub(crate) fn ssh_as(user: &str, port: u16, key: &Path, script: &str) -> Command
     ssh
 }
 
+/// How long after its first a dropped SYN is sent again, in seconds, by
+/// slirp -- QEMU's user network, through which every login of a test
+/// reaches its machine, all from the one address 10.0.2.2: its first
+/// retransmission timeout is six seconds (libslirp's `tcp_timer`, half of
+/// four times `TCPTV_SRTTDFLT`'s three), doubled after each repeat, so the
+/// first repeat goes six seconds after the SYN and the second eighteen.
+const SYN_AGAIN: [u64; 2] = [6, 18];
+
+/// How long a machine may take to say its banner once its SSH server took
+/// the connection: one more first timeout of slirp's, for a guest that is
+/// slow under the load of a full effect stage.
+const BANNER: u64 = 6;
+
+/// How long a client waits for a machine's banner, in seconds: through two
+/// SYNs the machine's own firewall dropped. The product limits new SSH
+/// connections from one address to 30 a minute with a burst of 5 (the
+/// firewall's `update @ssh.<net> { ip saddr limit rate over 30/minute burst
+/// 5 packets } drop`, one more allowed every two seconds), and a test's
+/// quick series of logins, all from 10.0.2.2, spends the burst: a SYN is
+/// then dropped, and its repeat six seconds later finds three allowed again
+/// unless other logins took them, which a second drop needs. The repeat
+/// after it comes at eighteen seconds, when the bucket has filled again
+/// whole. A bound of ten seconds gave up between the first and the second
+/// repeat, without a word through `-q` (part 4 of the look on 8d0b2706f7).
+const CONNECT_WITHIN: u64 = SYN_AGAIN[1] + BANNER;
+
+/// [`CONNECT_WITHIN`] as SSH's option, which every login of the tests
+/// takes, here and where a test makes its own client.
+pub(crate) const CONNECT_TIMEOUT: &str = "ConnectTimeout=24";
+
 /// What every client here connects to `port` with: the machine's host key
-/// taken unseen, nothing asked, and the one key given alone.
+/// taken unseen, nothing asked, the one key given alone, and the bound on
+/// connecting [`CONNECT_TIMEOUT`].
 pub(crate) fn client_options(port: u16) -> Vec<String> {
     [
         "-o",
@@ -64,7 +95,7 @@ pub(crate) fn client_options(port: u16) -> Vec<String> {
         "-o",
         "BatchMode=yes",
         "-o",
-        "ConnectTimeout=10",
+        CONNECT_TIMEOUT,
         "-o",
         "IdentitiesOnly=yes",
     ]
@@ -480,7 +511,14 @@ mod tests {
     use std::ffi::{OsStr, OsString};
     use std::path::Path;
 
-    use super::{ssh_arguments, ssh_as};
+    use super::{CONNECT_TIMEOUT, CONNECT_WITHIN, ssh_arguments, ssh_as};
+
+    /// The bound on connecting is said as SSH reads it, and is what two
+    /// dropped SYNs and a banner cost.
+    #[test]
+    fn a_login_waits_through_two_dropped_syns_and_a_banner() {
+        assert_eq!(CONNECT_TIMEOUT, format!("ConnectTimeout={CONNECT_WITHIN}"));
+    }
 
     /// Every login the module makes -- one run to its end, one held open --
     /// is made by one list of SSH's arguments: the key, no question asked
