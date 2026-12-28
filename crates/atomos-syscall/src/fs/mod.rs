@@ -510,7 +510,16 @@ mod tests {
 
     #[test]
     fn a_target_of_the_longest_path_is_read_whole() {
-        let directory = tempfile::tempdir().expect("a directory");
+        // The kernel's limit is the case, `PATH_MAX`; a file system may
+        // hold less (XFS a target of 1024 bytes, refusing a longer one as
+        // ENAMETOOLONG). tmpfs holds a page, every Linux system has it at
+        // /dev/shm, and the check below holds that it is tmpfs.
+        let directory = tempfile::tempdir_in("/dev/shm").expect("a directory in memory");
+        assert_eq!(
+            super::statfs(directory.path()).map(|status| status.f_type),
+            Ok(libc::TMPFS_MAGIC),
+            "/dev/shm is tmpfs"
+        );
         let folder = super::open(
             directory.path(),
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
