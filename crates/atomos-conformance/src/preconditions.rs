@@ -70,15 +70,18 @@ fn crate_of(path: &str) -> Option<&str> {
     crate::domains::in_crate(path).map(|krate| krate.folder)
 }
 
-/// Whether `path` is of a crate's `raw` module: `src/raw.rs`, or a file
-/// under `src/raw/`.
+/// Whether `path` is of a crate's `raw` module -- `src/raw.rs`, or a file
+/// under `src/raw/` -- or is §3's one test-only module
+/// ([`crate::unsafety::TEST_ALLOWLIST`]), read as a `raw` module is: its
+/// preconditions are its crate's, held by that crate's tests.
 fn is_raw(path: &str) -> bool {
     let within = within_crate(path);
-    std::path::Path::new(path)
-        .extension()
-        .is_some_and(|extension| extension == "rs")
-        && path.starts_with("crates/")
-        && (within == "src/raw.rs" || within.starts_with("src/raw/"))
+    crate::unsafety::TEST_ALLOWLIST.contains(&path)
+        || (std::path::Path::new(path)
+            .extension()
+            .is_some_and(|extension| extension == "rs")
+            && path.starts_with("crates/")
+            && (within == "src/raw.rs" || within.starts_with("src/raw/")))
 }
 
 /// `word` read as a precondition's id: capitals, a hyphen and a number of
@@ -365,14 +368,19 @@ fn tests<'a>(tree: &'a Tree, crates: &mut BTreeMap<&str, Crate<'a>>, found: &mut
 }
 
 /// Whether the rule reads the file at `path` as Rust: every Rust file of a
-/// crate with a `raw` module in `tree`, its tests' among them.
+/// crate with a `raw` module in `tree`, or with §3's test-only module, its
+/// tests' among them.
 fn reads_rust(tree: &Tree, path: &str) -> bool {
     std::path::Path::new(path)
         .extension()
         .is_some_and(|extension| extension == "rs")
         && crate::domains::in_crate(path).is_some_and(|krate| {
+            let within = format!("{}/", krate.directory);
             tree.holds_under(&format!("{}/src/raw.rs", krate.directory))
                 || tree.holds_under(&format!("{}/src/raw/", krate.directory))
+                || crate::unsafety::TEST_ALLOWLIST
+                    .iter()
+                    .any(|module| module.starts_with(&within) && tree.holds_under(module))
         })
 }
 
@@ -807,6 +815,12 @@ mod tests {
         // After the move, under its place.
         assert!(is_raw("crates/foundation/atomos-a/src/raw/net/message.rs"));
         assert!(!is_raw("crates/foundation/atomos-a/tests/raw.rs"));
+        // §3's test-only module is read as a raw module; a file beside it
+        // is not.
+        assert!(is_raw(
+            "crates/atomos-wayland/tests/wire_refusals/libwayland.rs"
+        ));
+        assert!(!is_raw("crates/atomos-wayland/tests/wire_refusals.rs"));
         assert_eq!(
             crate_of("crates/foundation/atomos-a/src/raw.rs"),
             Some("atomos-a")

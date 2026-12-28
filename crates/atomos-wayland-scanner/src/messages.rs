@@ -134,22 +134,66 @@ pub(crate) fn carries_descriptor(messages: &[Message]) -> bool {
         .any(|argument| argument.kind == Kind::Fd)
 }
 
-/// The enumeration of the messages going one way, `Request` or `Event`,
-/// with the method that says each one's opcode.
+/// Which of an interface's messages going one way an enumeration holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// Every one.
+    Every,
+    /// Those that make no object: a server's `Request`.
+    Plain,
+    /// Those that make an object: a server's `Making`.
+    Making,
+}
+
+impl Part {
+    /// Whether `message`, going `direction` on `side`, is of the part.
+    fn holds(self, side: Side, direction: Direction, message: &Message) -> bool {
+        match self {
+            Self::Every => true,
+            Self::Plain => !makes(side, direction, message),
+            Self::Making => makes(side, direction, message),
+        }
+    }
+}
+
+/// Whether `message`, going `direction` on `side`, makes an object the
+/// server is to make or refuse: a request a server reads that names a new
+/// id.
+pub(crate) fn makes(side: Side, direction: Direction, message: &Message) -> bool {
+    side == Side::Server
+        && direction == Direction::Received
+        && message
+            .arguments
+            .iter()
+            .any(|argument| argument.kind == Kind::NewId)
+}
+
+/// The enumeration of the messages of `part` going one way, `Request`,
+/// `Making` or `Event`, with the method that says each one's opcode.
 pub(crate) fn enumeration(
     scope: &Scope<'_>,
     name: &str,
     direction: Direction,
     messages: &[Message],
+    part: Part,
 ) -> Result<TokenStream, Error> {
+    let numbered: Vec<(usize, &Message)> = messages
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| part.holds(scope.side, direction, message))
+        .collect();
+    let held: Vec<Message> = numbered
+        .iter()
+        .map(|(_, message)| (*message).clone())
+        .collect();
     let name = ident(name);
-    let (lifetime, elided) = if direction == Direction::Sent && carries_descriptor(messages) {
+    let (lifetime, elided) = if direction == Direction::Sent && carries_descriptor(&held) {
         (quote!(<'a>), quote!(<'_>))
     } else {
         (quote!(), quote!())
     };
     let mut variants = Vec::new();
-    for message in messages {
+    for (_, message) in &numbered {
         let mut notes = Vec::new();
         if message.destructor {
             notes.push(match direction {
@@ -186,9 +230,9 @@ pub(crate) fn enumeration(
             }
         });
     }
-    let opcodes = messages.iter().enumerate().map(|(opcode, message)| {
+    let opcodes = numbered.iter().map(|(opcode, message)| {
         let variant = ident(&camel(&message.name));
-        let opcode = opcode_literal(opcode);
+        let opcode = opcode_literal(*opcode);
         if message
             .arguments
             .iter()
@@ -199,7 +243,7 @@ pub(crate) fn enumeration(
             quote!(Self::#variant => #opcode)
         }
     });
-    let opcode_body = if messages.is_empty() {
+    let opcode_body = if numbered.is_empty() {
         quote!(match *self {})
     } else {
         quote! {
@@ -208,15 +252,8 @@ pub(crate) fn enumeration(
             }
         }
     };
-    let documentation = outer(match direction {
-        Direction::Received if scope.side == Side::Server => "What a client asks of the object.",
-        Direction::Received => "What the server tells of the object.",
-        Direction::Sent if scope.side == Side::Server => {
-            "What the server tells a client of the object."
-        }
-        Direction::Sent => "What the client asks of the object.",
-    });
-    let (derived, written) = debugging(scope.side, direction, &name, &elided, messages);
+    let documentation = outer(enumeration_documentation(scope.side, direction, part));
+    let (derived, written) = debugging(scope.side, direction, &name, &elided, &held);
     Ok(quote! {
         #documentation
         #derived
@@ -234,6 +271,22 @@ pub(crate) fn enumeration(
             }
         }
     })
+}
+
+/// What an enumeration of `part` of the messages going `direction` on
+/// `side` is, said above it.
+fn enumeration_documentation(side: Side, direction: Direction, part: Part) -> &'static str {
+    match direction {
+        Direction::Received if side == Side::Server && part == Part::Making => {
+            "What a client asks of the object that makes an object, to be made or refused."
+        }
+        Direction::Received if side == Side::Server => {
+            "What a client asks of the object that makes no object."
+        }
+        Direction::Received => "What the server tells of the object.",
+        Direction::Sent if side == Side::Server => "What the server tells a client of the object.",
+        Direction::Sent => "What the client asks of the object.",
+    }
 }
 
 /// How the enumeration `name` of `messages`, `elided` its lifetime where it
@@ -344,9 +397,12 @@ fn field(
             Kind::Fixed => quote!(f64),
             Kind::String => scope.wire_string(),
             Kind::Array => quote!(Vec<u8>),
-            Kind::Fd => match direction {
-                Direction::Received => quote!(OwnedFd),
-                Direction::Sent => quote!(BorrowedFd<'a>),
+            Kind::Fd => match (direction, scope.side) {
+                // Counted against its client's descriptors for as long as
+                // the compositor keeps it.
+                (Direction::Received, Side::Server) => quote!(Kept<OwnedFd>),
+                (Direction::Received, Side::Client) => quote!(OwnedFd),
+                (Direction::Sent, _) => quote!(BorrowedFd<'a>),
             },
             Kind::Object => {
                 if let Some(interface) = &argument.interface {
@@ -400,7 +456,9 @@ pub(crate) struct Reading {
     pub(crate) functions: TokenStream,
 }
 
-/// The reading of `messages`, received.
+/// The reading of `messages`, received: on a server's side, each read as
+/// a `Request` or, where it makes an object, a `Making`, its new object
+/// made a `New` by the reading's one permit.
 pub(crate) fn reading(scope: &Scope<'_>, messages: &[Message]) -> Result<Reading, Error> {
     if messages.is_empty() {
         return Ok(Reading {
@@ -408,27 +466,39 @@ pub(crate) fn reading(scope: &Scope<'_>, messages: &[Message]) -> Result<Reading
             functions: quote!(),
         });
     }
-    let enumeration = match scope.side {
-        Side::Server => quote!(Request),
-        Side::Client => quote!(Event),
-    };
     let connection = connection(scope.side);
     let mut arms = Vec::new();
     let mut functions = Vec::new();
     for (opcode, message) in messages.iter().enumerate() {
         let opcode = opcode_literal(opcode);
         let variant = ident(&camel(&message.name));
+        // One object at most: the reader refuses a message making a
+        // second (`reader::Error`), so a handler's one receipt answers it.
+        let making = makes(scope.side, Direction::Received, message);
+        let (enumeration, wrapped) = match scope.side {
+            Side::Server if making => (quote!(Making), quote!(Parsed::Making)),
+            Side::Server => (quote!(Request), quote!(Parsed::Request)),
+            Side::Client => (quote!(Event), quote!()),
+        };
         if message.arguments.is_empty() {
-            arms.push(quote!(#opcode => Some(#enumeration::#variant),));
+            arms.push(match scope.side {
+                Side::Server => quote!(#opcode => Some(#wrapped(#enumeration::#variant)),),
+                Side::Client => quote!(#opcode => Some(#enumeration::#variant),),
+            });
             continue;
         }
         let function = format_ident!("read_{}", message.name);
         let (reader, needs_connection) = reader(scope, message, &function, &enumeration)?;
         functions.push(reader);
-        arms.push(if needs_connection {
-            quote!(#opcode => #function(#connection, arguments),)
+        let permit = if making { quote!(permit,) } else { quote!() };
+        let call = if needs_connection {
+            quote!(#function(#connection, #permit arguments))
         } else {
-            quote!(#opcode => #function(arguments),)
+            quote!(#function(#permit arguments))
+        };
+        arms.push(match scope.side {
+            Side::Server => quote!(#opcode => #call.map(#wrapped),),
+            Side::Client => quote!(#opcode => #call,),
         });
     }
     let arguments = if messages.iter().all(|message| message.arguments.is_empty()) {
@@ -497,6 +567,11 @@ fn reader(
         argument.kind == Kind::NewId
             || (argument.kind == Kind::Object && argument.interface.is_some())
     });
+    let permit = if makes(scope.side, Direction::Received, message) {
+        quote!(permit: Permit,)
+    } else {
+        quote!()
+    };
     let destructure = if let [pattern] = patterns.as_slice() {
         quote!(let #pattern = arguments.next() else { return None; };)
     } else {
@@ -506,7 +581,7 @@ fn reader(
     let (connection, received) = match scope.side {
         Side::Server => (
             quote!(display: &DisplayHandle,),
-            quote!(Argument<ObjectId, OwnedFd>),
+            quote!(Argument<ObjectId, Kept<OwnedFd>>),
         ),
         Side::Client => (
             quote!(connection: &Connection,),
@@ -525,7 +600,7 @@ fn reader(
     Ok((
         quote! {
             #documentation
-            fn #function(#connection mut arguments: impl Iterator<Item = #received>) -> Option<#enumeration> {
+            fn #function(#connection #permit mut arguments: impl Iterator<Item = #received>) -> Option<#enumeration> {
                 #destructure
                 #(#conversions)*
                 Some(#enumeration::#variant { #(#names),* })
@@ -587,7 +662,7 @@ fn conversion(
             let connection = connection(scope.side);
             let made = quote!(#object::from_id(#connection, #name).ok()?);
             let made = if argument.kind == Kind::NewId && scope.side == Side::Server {
-                quote!(New::wrap(#made))
+                quote!(permit.new_object(#made))
             } else {
                 made
             };

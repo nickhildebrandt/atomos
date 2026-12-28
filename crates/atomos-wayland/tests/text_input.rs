@@ -24,9 +24,9 @@ use atomos_wayland_protocols::input_method::client::zwp_input_method_v2;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
     self, ChangeCause, ContentHint, ContentPurpose,
 };
+use atomos_wayland_server::Resource;
 use wayland_client::protocol::wl_keyboard::{KeyState, KeymapFormat};
 use wayland_client::{Proxy, WEnum};
-use wayland_server::Resource;
 
 use common::client::Event;
 use common::typist::Typist;
@@ -131,14 +131,15 @@ fn a_client_that_names_the_input_method_s_global_unseen_is_refused() {
     let error = world.refused();
     assert_eq!(
         (error.object_interface.as_str(), error.code),
-        ("wl_display", 0),
+        ("wl_registry", 0),
         "{}",
         error.message
     );
+    // In libwayland's words: a global the client may not see is no global.
     assert!(
         error
             .message
-            .starts_with("Invalid binding of zwp_input_method_manager_v2"),
+            .starts_with("invalid global zwp_input_method_manager_v2"),
         "{}",
         error.message
     );

@@ -17,8 +17,8 @@ use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_d
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1::{
     self, ZwpPrimarySelectionSourceV1,
 };
+use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
-use wayland_server::Resource as _;
 
 use common::World;
 use common::server::Grants;

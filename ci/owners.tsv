@@ -375,14 +375,6 @@ macro	afl::fuzz	-	where-depended	a fuzz target runs its input through atomos_fuz
 macro	afl::fuzz_nohook	-	where-depended	a fuzz target runs its input through atomos_fuzz::run, on the one fixed stack (CONTRIBUTING.md §7, C-FUZZ-1, class C)
 macro	afl::fuzz_with_reset	-	where-depended	a fuzz target runs its input through atomos_fuzz::run, on the one fixed stack (CONTRIBUTING.md §7, C-FUZZ-1, class C)
 macro	afl::fuzz_with_reset_nohook	-	where-depended	a fuzz target runs its input through atomos_fuzz::run, on the one fixed stack (CONTRIBUTING.md §7, C-FUZZ-1, class C)
-# Every interface the compositor serves is handed to its handlers by
-# atomos-wayland's own delegation, which counts each request, destruction
-# and bind in the account of the dispatch under way, and releases the
-# dispatch at the clean-up after clients gone (atomos_wayland::clients::
-# account; block panelbudget): wayland-server's delegation, which does
-# neither, is refused by its resolved path.
-macro	wayland_server::delegate_dispatch	-	where-depended	an interface is handed to its handlers by atomos_wayland::delegate_dispatch, which accounts each message (clients::account)
-macro	wayland_server::delegate_global_dispatch	-	where-depended	a global is handed to its handlers by atomos_wayland::delegate_global_dispatch, which accounts each bind (clients::account)
 # No Git library in atomos's own code (C-DEPS-2, class S; Q-491 of
 # 2026-12-16, Q-423 as amended 2026-12-20): what atomos needs of a
 # history it writes in Rust, and Git stays a person's optional tool outside
@@ -518,10 +510,11 @@ crate	nix	-	-	a second wrapper of the system calls beside atomos-syscall, its ex
 # generated once, by `cargo xtask generate wayland`, into the files
 # atomos-wayland-protocols checks in -- never at build time by a macro, which
 # no reader of the repository can read and no review sees change.
-# wayland-client and wayland-server run the scanner for their own core
-# modules inside themselves; no other crate depends on it, and none on
-# wayland-protocols, whose modules are the scanner's output.
-crate	wayland-scanner	wayland-client,wayland-server	-	generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74)
+# wayland-client runs the scanner for its own core modules inside itself;
+# no other crate depends on it, and none on wayland-protocols, whose modules
+# are the scanner's output. wayland-server, which ran it too, is adopted as
+# atomos-wayland-server (M22.5) and gone from the graph.
+crate	wayland-scanner	wayland-client	-	generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74)
 crate	wayland-protocols	-	-	protocol code the scanner generates at build time: atomos-wayland-protocols checks its code in (M22.74)
 # STD-SEC-40 (foreign input is hostile and bounded): a C decoder's binding
 # is reached only through the safe crate built on it, which the reader of

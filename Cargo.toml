@@ -110,6 +110,7 @@ members = [
     "crates/atomos-wayland",
     "crates/atomos-wayland-protocols",
     "crates/atomos-wayland-scanner",
+    "crates/atomos-wayland-server",
     "crates/atomos-compositor",
     "crates/atomos-cyclonedx",
     "crates/atomos-report-oracles",
@@ -485,17 +486,16 @@ ureq-proto = { version = "0.6.4", default-features = false, features = ["client"
 # not its rayon threads (atomos-paint's pool is the helper's), not its
 # text (the glyphs are the engine's fonts'), not its PNG codec.
 vello_cpu = { version = "0.5.0", default-features = false, features = ["f32_pipeline", "std", "u8_pipeline"] }
-# The wire's types the generated protocol code is written in, for a server
-# and a client alike (atomos-wayland-protocols, roadmap M22.74).
+# The protocol's vocabulary the generated protocol code is written in, for a
+# server and a client alike (atomos-wayland-protocols, roadmap M22.74), and
+# the client side's connection under wayland-client (roadmap M22.132); the
+# server side is atomos-wayland-server's own (roadmap M22.5).
 wayland-backend = "0.3.17"
 # A Wayland client: the core protocol's client side, which the generated
 # client code builds on, and through it the shell's components, the
 # compositor's tests (decision 0112), and the settings daemon, which counts
 # an absence through it (decision 0215).
 wayland-client = "0.31.15"
-# The Wayland server on the pure-Rust backend (decision 0112; desktop-quality
-# ST-8: no libwayland).
-wayland-server = "0.31.14"
 # The X cursor file format and theme lookup: the compositor's own pointer,
 # GNOME's Adwaita theme (the input decision of block D-3).
 xcursor = "0.3.12"
@@ -723,6 +723,7 @@ atomos-display-scale = { path = "crates/atomos-display-scale", version = "0.1.0"
 atomos-wayland = { path = "crates/atomos-wayland", version = "0.1.0" }
 atomos-wayland-protocols = { path = "crates/atomos-wayland-protocols", version = "0.1.0", default-features = false }
 atomos-wayland-scanner = { path = "crates/atomos-wayland-scanner", version = "0.1.0" }
+atomos-wayland-server = { path = "crates/atomos-wayland-server", version = "0.1.0" }
 atomos-weather-model = { path = "crates/atomos-weather-model", version = "0.1.0" }
 atomos-openssl = { path = "crates/atomos-openssl", version = "0.1.0" }
 atomos-hardware-harness = { path = "crates/atomos-hardware-harness", version = "0.1.0" }

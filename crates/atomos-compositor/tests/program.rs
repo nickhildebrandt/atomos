@@ -559,9 +559,11 @@ fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_the
         let (succeeded, said, _runtime) = stopped(program);
         assert!(succeeded, "{said}");
         // Nothing switched, and nothing ended it before SIGTERM: its first
-        // word after the ask is its stop.
+        // word after the ask is its stop. A frame drawn before SIGTERM came
+        // is said at debug priority (`<7>`, the records `--frame-records`
+        // asks for); a switch or an end would be said above it.
         assert_eq!(
-            said.lines().next(),
+            said.lines().find(|line| !line.starts_with("<7>")),
             Some("<5>stopping, as SIGTERM asked"),
             "{said}"
         );
@@ -1407,19 +1409,26 @@ fn a_greeter_s_compositor_binds_its_socket_and_closes_a_connection_of_no_login_s
     let name = program.name.clone();
     let socket = program.runtime.path().join(&name);
     let mut client = UnixStream::connect(&socket).expect("connected");
-    client.write_all(b"unread").expect("written");
+    // The close does not wait for the bytes: when it comes first, the
+    // kernel refuses them (EPIPE) and the end is a plain one.
+    let written = client.write_all(b"unread").map_err(|error| error.kind());
     let refused = line_after(&mut program.lines, "<5>a connection is closed unread");
     assert_eq!(
         refused,
         "<5>a connection is closed unread: a greeter's compositor serves the login screen's \
          unit alone"
     );
-    // Closed already, as its line said: the read ends at once.
+    // Closed already, as its line said: the read ends at once, reset over
+    // the bytes it never read, or at their end when none came in time.
     let mut heard = Vec::new();
-    assert_eq!(
-        client.read_to_end(&mut heard).map_err(|error| error.kind()),
-        Err(std::io::ErrorKind::ConnectionReset)
-    );
+    let ended = client.read_to_end(&mut heard).map_err(|error| error.kind());
+    match written {
+        Ok(()) => assert_eq!(ended, Err(std::io::ErrorKind::ConnectionReset)),
+        Err(kind) => {
+            assert_eq!(kind, std::io::ErrorKind::BrokenPipe);
+            assert_eq!(ended, Ok(0));
+        }
+    }
     // Asked to stop, it ends as any compositor does: its socket removed,
     // and no status of anybody else's.
     let (succeeded, said, runtime) = stopped(program);
