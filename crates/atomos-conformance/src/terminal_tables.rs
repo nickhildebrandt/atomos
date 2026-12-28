@@ -729,7 +729,7 @@ const ADDED_MODE_FORM: Form<8> = Form::new([
 /// error: the line, and why.
 fn unfit(refused: &Refused) -> Error {
     Error::Row {
-        row: refused.line,
+        row: refused.line(),
         what: refused.misfit.to_string(),
     }
 }
