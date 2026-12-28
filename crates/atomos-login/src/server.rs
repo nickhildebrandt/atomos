@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
+use atomos_journal::message::AUTHENTICATION_STEP_MISSING;
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::normalisation;
 use atomos_password_policy::policy::Policy;
@@ -38,8 +39,8 @@ use crate::people::{self, Account};
 use crate::protocol::{
     self, Call, Error, Method, Note, NoteKind, PromptStyle, Reply, Step, Unreadable,
 };
-use crate::say;
 use crate::session::Sessions;
+use crate::{say, say_of};
 
 /// The most connections served at once: the greeter's and lock screens',
 /// with room for a restart of either while the old connection closes. The
@@ -78,6 +79,9 @@ pub struct Daemon {
     pub answer_within: Duration,
     /// How long PAM's next step is waited for.
     pub step_within: Duration,
+    /// How long a connection may say nothing while an authentication is
+    /// under way before it is ended (REQ-LOGIN-49); an idle one is kept.
+    pub silent_within: Duration,
     /// Who a connection is.
     pub identify: Box<Identify>,
     /// The connections served now.
@@ -236,7 +240,10 @@ pub fn serve(listener: &UnixListener, daemon: &Arc<Daemon>) {
                     state: State::Idle,
                 }
                 .serve(&stream);
+                // Its place is given back before its end is told: a client
+                // that hears its connection end can take the place again.
                 serving.served.fetch_sub(1, Ordering::SeqCst);
+                drop(stream);
             });
         // A thread that could not be made ends the connection, which the
         // closure owned, and gives its place back.
@@ -360,7 +367,7 @@ impl Connection<'_> {
         // Read and written through `Uninterrupted` (§5d rule 38): a stop and
         // a continue -- a debugger, the cgroup's freezer -- never end a
         // connection, only its silence does.
-        let silence = self.daemon.answer_within + self.daemon.step_within;
+        let silence = self.daemon.silent_within;
         let mut frames = Frames::of(Uninterrupted::unbounded(stream));
         let mut writer = Uninterrupted::new(stream, silence);
         loop {
@@ -582,7 +589,18 @@ impl Connection<'_> {
                 })
             }
             Ok(Event::Ended { notes, outcome }) => self.ended(account, notes, outcome, &secrets),
-            Err(_) => Reply::Error(Error::Unavailable),
+            Err(silent) => {
+                say_of(
+                    Priority::Warning,
+                    &AUTHENTICATION_STEP_MISSING,
+                    format_args!(
+                        "{} asked to authenticate {account}: {}",
+                        self.who(),
+                        authentication::silent_said(silent, self.daemon.step_within)
+                    ),
+                );
+                Reply::Error(Error::Unavailable)
+            }
         }
     }
 

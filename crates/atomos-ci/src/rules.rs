@@ -678,7 +678,7 @@ mod tests {
     fn an_index_without_the_rules_places_fails_whatever_the_set() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         // Nothing to read: each rule of the set says so, in the order of
         // the one list of rules, a rule of the whole tree as "the tree".
         let (lines, outcome) = judged(root, Set::Lint, Tier::Feature, false, None, today());
@@ -737,7 +737,7 @@ mod tests {
     fn the_rules_pass_a_clean_index_and_fail_a_broken_one() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         // The records at their least, which the records' rule (\u{a7}8 records)
         // reads and finds level, the lock the catalogue's rule reads and the
         // list it is pinned from (C-ORACLES-1), and what the rules of errors
@@ -1172,7 +1172,7 @@ mod tests {
     fn a_page_due_again_is_a_skip_the_list_judges() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         for (path, text) in DOCUMENTS {
             staged(root, path, text);
         }
@@ -1244,7 +1244,7 @@ mod tests {
     fn an_absent_list_allows_no_skip_and_a_headless_one_fails() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q"]);
+        atomos_testkit::repository::made(root, &[]);
         for (path, text) in DOCUMENTS {
             staged(root, path, text);
         }
@@ -1297,7 +1297,7 @@ mod tests {
             ),
             "no repository"
         );
-        git(root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         staged(root, "ci/a.tsv", LIST);
         git(
             root,
@@ -1447,7 +1447,7 @@ mod tests {
                 ],
             );
         };
-        git(root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         staged(root, "ci/a.tsv", LIST);
         let base_of =
             |root: &Path| changed_by_history(root).map(|(_, history)| history.base.tree.len());
@@ -1486,7 +1486,7 @@ mod tests {
     /// in `plan.rs` -- with every other rule passing, and a change staged
     /// that touches the crate's root alone and keeps it clean.
     fn a_base_breaking_a_file_the_change_leaves_alone(root: &Path) {
-        git(root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         for (path, text) in RECORDS {
             staged(root, path, text);
         }
@@ -1739,7 +1739,7 @@ mod tests {
             );
         };
         let head = || revision(root, "HEAD");
-        git(root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         staged(root, "ci/a.tsv", LIST);
         commit("develop");
         let develop = head();
@@ -1798,7 +1798,7 @@ mod tests {
         );
         // The history's start: nothing before the first commit.
         let fresh = tempfile::tempdir().expect("a directory of the test's own");
-        git(fresh.path(), &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(fresh.path(), &["-b", "develop"]);
         staged(fresh.path(), "ci/a.tsv", LIST);
         let (unborn, history) = changed_from(fresh.path(), None).expect("no commit yet");
         assert_eq!(history.start, None);
@@ -1843,7 +1843,7 @@ mod tests {
                 ],
             );
         };
-        git(&root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(&root, &["-b", "develop"]);
         staged(&root, "ci/a.tsv", LIST);
         commit("one");
         git(&root, &["checkout", "-q", "-b", "side"]);
@@ -1966,7 +1966,7 @@ mod tests {
                 ],
             );
         };
-        git(root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         staged(root, "ci/a.tsv", LIST);
         commit("one");
         git(root, &["rm", "-q", "-r", "ci"]);
@@ -2003,7 +2003,7 @@ mod tests {
     /// register of technology choices, its one row looked at on `day`: the
     /// commit, in full.
     fn develop(root: &Path) -> String {
-        git(root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         staged(root, "crates/atomos-ci/src/plan.rs", "fn f() {}\n");
         staged(root, "ci/a.tsv", LIST);
         // The records at their least, which the records' rule (\u{a7}8
@@ -2304,7 +2304,7 @@ mod tests {
                 .map(|finding| finding.message)
                 .collect::<Vec<String>>()
         };
-        git(root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         staged(root, "ci/a.tsv", LIST);
         staged(
             root,
