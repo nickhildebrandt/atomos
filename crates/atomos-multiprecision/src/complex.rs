@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//
-// From rug 1.28.1 (src/complex/big.rs),
-// by Trevor Spiteri, under the LGPL-3.0-or-later, conveyed under the
-// GPL-3.0-or-later as section 7 of the GPL lets; the notice is in this
-// crate's ATTRIBUTION.md; changed for atomos as decision 0131 records.
 
+//! Follows `rug`: `src/complex/arith.rs`, `src/complex/big.rs`; each operation
+//! names the precision of its result, as decision 0131 records.
+//!
 //! Complex numbers of two floats, MPC's `mpc_t`.
 //!
 //! As for a float, every operation says the precision of its result, both

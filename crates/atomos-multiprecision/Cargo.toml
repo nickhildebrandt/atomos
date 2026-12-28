@@ -18,16 +18,16 @@ renamed = "atomos-calculator-multiprecision"
 kind = "adopted"
 
 [[package.metadata.atomos.origin.upstream]]
-checksum = "9ccedb3765adcd0183f2c4f39d9c9aae658907dd2b0bf29aedb07c66924763db"
-follows = "1.7.2"
+checksum = "04507b6ecc8be9bb3ed657d1834b98b1e2e6207629732157feed01ecbb0d5a1d"
+follows = "1.7.3"
 licence = "LGPL-3.0+"
 name = "gmp-mpfr-sys"
 source = "crates.io"
 version = "1.6.8"
 
 [[package.metadata.atomos.origin.upstream]]
-checksum = "07a8857882aec59d27254b02481c709327c13de6fad1da60bfc4f9783eaaa61e"
-follows = "1.30.0"
+checksum = "f9fb99a92aa67f58c9035a3d84681f198b4627998ea33009c0d90f21b0b28767"
+follows = "1.31.1"
 licence = "LGPL-3.0+"
 name = "rug"
 source = "crates.io"

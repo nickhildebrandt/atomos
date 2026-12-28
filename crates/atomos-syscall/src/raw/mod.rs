@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The calls follow rustix 1.1.6's libc backend by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/conv.rs`; the preconditions SC-1 to
+//! SC-19 and the zeroed buffers are atomos's own.
+//!
 //! The system calls, and the only module of atomos that may say `unsafe`
 //! for the kernel: CONTRIBUTING §3's exception for `atomos-syscall`
 //! (decision 0125).

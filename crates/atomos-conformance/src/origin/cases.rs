@@ -1,10 +1,100 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! C-ORIGIN-1's breakers and passers: a workspace of an own crate, a ported
-//! one and two crates that adopt one upstream between them, and each way the
-//! record can disagree with itself.
+//! one and two crates that adopt one upstream between them, one of crates
+//! that adopt Git upstreams with a line in every section of the template,
+//! and each way the record can disagree with itself or with the crate.
 
 use crate::Case;
+
+/// An adopted crate's `ATTRIBUTION.md` of the upstream `up` in the whole
+/// template: the head's row after `| up | crates.io | 1.0.0 |`, the lines
+/// of `## Not taken` and of `## Files`, and, where given, the text of `##
+/// What atomos changed` and the lines of `## Changes taken`, `## Upstream
+/// tests` and `## Names`; a section of lines given none says `None.`.
+macro_rules! record {
+    ($follows:literal, $not_taken:literal, $files:literal) => {
+        record!(
+            $follows,
+            "It holds what it holds.\n",
+            "None.\n",
+            "- `up` documentation examples: 0 -- upstream has none\n",
+            "None.\n",
+            $not_taken,
+            $files
+        )
+    };
+    (
+        $follows:literal,
+        $changed:literal,
+        $changes:literal,
+        $tests:literal,
+        $names:literal,
+        $not_taken:literal,
+        $files:literal
+    ) => {
+        concat!(
+            "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | ",
+            $follows,
+            " | MIT |\n\nAdopted for a test.\n\n## Licence\n\nMIT, its notice word for word.\n\n## What atomos changed\n\n",
+            $changed,
+            "\n## Changes taken\n\n",
+            $changes,
+            "\n## Upstream tests\n\n",
+            $tests,
+            "\n## Names\n\n",
+            $names,
+            "\n## Not taken\n\n",
+            $not_taken,
+            "\n## Files\n\n",
+            $files
+        )
+    };
+}
+
+/// The first adopting crate's record of the whole workspace, but for the
+/// sections given: what atomos changed, the changes taken, the upstream
+/// tests and the names.
+macro_rules! first_record {
+    ($changed:literal, $changes:literal, $tests:literal, $names:literal) => {
+        record!(
+            "1.0.1",
+            $changed,
+            $changes,
+            $tests,
+            $names,
+            "- `up:src/c/` -- the c module; atomos-c serves what it did\n",
+            "- `up:src/a.rs` -> `src/a.rs` -- unchanged but for names\n- own -> `src/lib.rs`\n"
+        )
+    };
+}
+
+/// The whole workspace but for the first adopting crate's record and its
+/// two sources, `src/lib.rs` and `src/a.rs`.
+macro_rules! adopting {
+    ($attribution:expr, $lib:expr, $a:expr) => {
+        &[
+            OWN,
+            PORTED,
+            PORTED_ATTRIBUTION,
+            FIRST,
+            ("crates/atomos-a/ATTRIBUTION.md", $attribution),
+            ("crates/atomos-a/src/lib.rs", $lib),
+            ("crates/atomos-a/src/a.rs", $a),
+            SECOND,
+            SECOND_ATTRIBUTION,
+            SECOND_SOURCE,
+            KEPT,
+            UNITS,
+        ]
+    };
+}
+
+/// The first adopting crate's `src/lib.rs`, of atomos's own.
+const LIB: &str = "//! atomos's own.\n//!\n//! The crate.\n\nmod a;\n";
+
+/// Its `src/a.rs`, which follows upstream's.
+const A: &str = "//! Follows `up`: `src/a.rs`; the fix of up issue 5.\n\n/// The a, as pdf.js issue 1 (<https://github.com/mozilla/pdf.js/issues/1>) reads it.\npub struct A;\n\n#[test]\nfn holds() {}\n";
 
 /// An own crate's manifest.
 const OWN: (&str, &str) = (
@@ -34,13 +124,18 @@ const FIRST: (&str, &str) = (
 /// unit of upstream neither crate took.
 const FIRST_ATTRIBUTION: (&str, &str) = (
     "crates/atomos-a/ATTRIBUTION.md",
-    "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Files\n\n- `up:src/a.rs` -> `src/a.rs`\n- own -> `src/lib.rs`\n\n## Not taken\n\n- `up:src/c/` -- nothing of atomos reaches it\n",
+    first_record!(
+        "It holds what it holds.\n",
+        "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix of the a\n",
+        "- `up:src/a.rs` `holds` -> `src/a.rs` `holds` -- the one test\n- `up:tests/all.rs` -- not ported: it tests the c module, not taken\n- `up` documentation examples: 1 -- a doc test of `A`\n",
+        "- `up:src/a.rs` `Old` -> `src/a.rs` `A`\n- `up:src/a.rs` `keep` -- kept: a wire format names it\n"
+    ),
 );
 
 /// Its sources.
 const FIRST_SOURCES: [(&str, &str); 2] = [
-    ("crates/atomos-a/src/lib.rs", "mod a;\n"),
-    ("crates/atomos-a/src/a.rs", "\n"),
+    ("crates/atomos-a/src/lib.rs", LIB),
+    ("crates/atomos-a/src/a.rs", A),
 ];
 
 /// The second adopting crate's manifest: the same upstream, declared alike.
@@ -52,11 +147,18 @@ const SECOND: (&str, &str) = (
 /// Its attribution: its own part of the upstream.
 const SECOND_ATTRIBUTION: (&str, &str) = (
     "crates/atomos-b/ATTRIBUTION.md",
-    "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Files\n\n- `up:src/b.rs` -> `src/lib.rs`\n",
+    record!(
+        "1.0.1",
+        "None.\n",
+        "- `up:src/b.rs` -> `src/lib.rs` -- the b alone: atomos-b needs no more\n"
+    ),
 );
 
 /// Its source.
-const SECOND_SOURCE: (&str, &str) = ("crates/atomos-b/src/lib.rs", "\n");
+const SECOND_SOURCE: (&str, &str) = (
+    "crates/atomos-b/src/lib.rs",
+    "//! Follows `up`: `src/b.rs`; the b alone.\n",
+);
 
 /// What both follow: the union of their lists.
 const KEPT: (&str, &str) = (
@@ -84,6 +186,43 @@ const WHOLE: &[(&str, &str)] = &[
     UNITS,
 ];
 
+/// A crate that adopts two Git upstreams, Smithay at a commit and
+/// libwayland at a tag.
+const W_MANIFEST: (&str, &str) = (
+    "crates/atomos-w/Cargo.toml",
+    "[package]\nname = \"atomos-w\"\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n[[package.metadata.atomos.origin.upstream]]\nchecksum = \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\nfollows = \"c132890145517efe8a114767357afa392b7862dc\"\nlicence = \"MIT\"\nname = \"smithay\"\npublished = \"0.7.0\"\nsource = \"git+https://github.com/Smithay/smithay\"\nversion = \"c132890145517efe8a114767357afa392b7862dc\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"1.26.0\"\nlicence = \"MIT\"\nname = \"wayland\"\nsource = \"git+https://git.example/wayland/wayland\"\nversion = \"1.26.0\"\n",
+);
+
+/// Its record, a line in every section.
+const W_ATTRIBUTION: (&str, &str) = (
+    "crates/atomos-w/ATTRIBUTION.md",
+    "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| smithay | git+https://github.com/Smithay/smithay | c132890145517efe8a114767357afa392b7862dc | c132890145517efe8a114767357afa392b7862dc | MIT |\n| wayland | git+https://git.example/wayland/wayland | 1.26.0 | 1.26.0 | MIT |\n\nAdopted for a test.\n\n## Licence\n\n### Smithay\n\nMIT.\n\n### libwayland\n\nMIT.\n\n## What atomos changed\n\nThe socket is bound once.\n\n## Changes taken\n\n- `smithay` pull request 12, commit `c1328901` -> `src/socket.rs` -- a second bind refused\n\n## Upstream tests\n\n- `smithay:src/wayland/socket.rs` `binds` -> `src/socket.rs` `binds_once` -- the one test\n- `smithay:tests/server.rs` -- not ported: the server is another crate's\n- `smithay` documentation examples: 2 -- not ported: of the server alone\n- `wayland` documentation examples: 0 -- C has none\n\n## Names\n\n- `smithay:src/wayland/socket.rs` `ListeningSocket::bind` -> `src/socket.rs` `Socket::bind_once`\n- `wayland:src/scanner.c` `main` -- kept: the C program's entry\n\n## Not taken\n\n- `wayland:protocol/wayland.xml` -- the core protocol, which another crate generates\n\n## Files\n\n- `smithay:src/wayland/socket.rs` -> `src/socket.rs` -- bound once: a second bind is refused; not-needed: upstream binds once since\n- `wayland:protocol/wayland.dtd` -> `src/socket.rs` -- unchanged but for names and format\n- `wayland:src/scanner.c` -> `src/socket.rs` -- the scanner's rules alone: the rest is the generator's\n- own -> `src/lib.rs` -- the root\n",
+);
+
+/// Its file that follows three upstream files.
+const W_SOCKET: (&str, &str) = (
+    "crates/atomos-w/src/socket.rs",
+    "//! Follows `smithay`: `src/wayland/socket.rs`; `wayland`: `protocol/wayland.dtd`,\n//! `src/scanner.c`; bound once, as smithay pull request 12 binds.\n//!\n//! The socket.\n\n/// The socket.\npub struct Socket;\n\nimpl Socket {\n    /// Binds it once.\n    pub fn bind_once() {}\n}\n\n#[test]\nfn binds_once() {}\n",
+);
+
+/// A crate that cut its file from Smithay's file the first lists.
+const V_MANIFEST: (&str, &str) = (
+    "crates/atomos-v/Cargo.toml",
+    "[package]\nname = \"atomos-v\"\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n[[package.metadata.atomos.origin.upstream]]\nchecksum = \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\nfollows = \"c132890145517efe8a114767357afa392b7862dc\"\nlicence = \"MIT\"\nname = \"smithay\"\npublished = \"0.7.0\"\nsource = \"git+https://github.com/Smithay/smithay\"\nversion = \"c132890145517efe8a114767357afa392b7862dc\"\n",
+);
+
+/// Its record: the one file cut, and nothing else of upstream's.
+const V_ATTRIBUTION: (&str, &str) = (
+    "crates/atomos-v/ATTRIBUTION.md",
+    "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| smithay | git+https://github.com/Smithay/smithay | c132890145517efe8a114767357afa392b7862dc | c132890145517efe8a114767357afa392b7862dc | MIT |\n\n## Licence\n\nMIT.\n\n## What atomos changed\n\nThe bind alone.\n\n## Changes taken\n\nNone.\n\n## Upstream tests\n\nNone.\n\n## Names\n\nNone.\n\n## Not taken\n\nNone.\n\n## Files\n\n- `smithay:src/wayland/socket.rs` (listed by atomos-w) -> `src/lib.rs` -- the bind alone: nothing else is needed here\n",
+);
+
+/// Its one file.
+const V_SOURCE: (&str, &str) = (
+    "crates/atomos-v/src/lib.rs",
+    "//! Follows `smithay`: `src/wayland/socket.rs`; the socket's place\n//! alone.\n",
+);
+
 /// The trees the rule must pass.
 pub(super) const PASSERS: &[Case] = &[
     Case {
@@ -92,19 +231,19 @@ pub(super) const PASSERS: &[Case] = &[
         links: &[],
     },
     Case {
-        name: "Git upstreams of adopted code, one at a commit with its release nearest below, one \
-               followed in files beside its src/",
+        name: "Git upstreams of adopted code, one at a commit with its release nearest below, \
+               every section's lines resolved, and a file cut from one another crate lists",
         files: &[
+            W_MANIFEST,
+            W_ATTRIBUTION,
             (
-                "crates/atomos-w/Cargo.toml",
-                "[package]\nname = \"atomos-w\"\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n[[package.metadata.atomos.origin.upstream]]\nchecksum = \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\nfollows = \"c132890145517efe8a114767357afa392b7862dc\"\nlicence = \"MIT\"\nname = \"smithay\"\npublished = \"0.7.0\"\nsource = \"git+https://github.com/Smithay/smithay\"\nversion = \"c132890145517efe8a114767357afa392b7862dc\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"1.26.0\"\nlicence = \"MIT\"\nname = \"wayland\"\nsource = \"git+https://git.example/wayland/wayland\"\nversion = \"1.26.0\"\n",
+                "crates/atomos-w/src/lib.rs",
+                "//! atomos's own.\n\nmod socket;\n",
             ),
-            (
-                "crates/atomos-w/ATTRIBUTION.md",
-                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| smithay | git+https://github.com/Smithay/smithay | c132890145517efe8a114767357afa392b7862dc | c132890145517efe8a114767357afa392b7862dc | MIT |\n| wayland | git+https://git.example/wayland/wayland | 1.26.0 | 1.26.0 | MIT |\n\n## Files\n\n- `smithay:src/wayland/socket.rs` -> `src/socket.rs` -- the listening socket\n- `wayland:protocol/wayland.dtd` -> `src/socket.rs` -- the protocol's form\n- `wayland:src/scanner.c` -> `src/socket.rs` -- the scanner's rules\n- own -> `src/lib.rs`\n\n## Not taken\n\n- `wayland:protocol/wayland.xml` -- the core protocol, generated elsewhere\n",
-            ),
-            ("crates/atomos-w/src/lib.rs", "mod socket;\n"),
-            ("crates/atomos-w/src/socket.rs", "\n"),
+            W_SOCKET,
+            V_MANIFEST,
+            V_ATTRIBUTION,
+            V_SOURCE,
             (
                 "ci/adopted/smithay.sha256",
                 "0000000000000000000000000000000000000000000000000000000000000000  src/wayland/socket.rs\n",
@@ -230,7 +369,7 @@ pub(super) const BREAKERS: &[Case] = &[
             FIRST,
             (
                 "crates/atomos-a/ATTRIBUTION.md",
-                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n",
+                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Licence\n\nMIT.\n\n## What atomos changed\n\nIt holds.\n\n## Changes taken\n\nNone.\n\n## Upstream tests\n\nNone.\n\n## Names\n\nNone.\n\n## Not taken\n\nNone.\n",
             ),
             FIRST_SOURCES[0],
             (
@@ -246,7 +385,11 @@ pub(super) const BREAKERS: &[Case] = &[
             FIRST,
             (
                 "crates/atomos-a/ATTRIBUTION.md",
-                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Files\n\n- `up:src/a.rs` -> `src/lib.rs`\n- own -> `src/lib.rs`\n",
+                record!(
+                    "1.0.1",
+                    "None.\n",
+                    "- `up:src/a.rs` -> `src/lib.rs` -- unchanged but for names\n- own -> `src/lib.rs`\n"
+                ),
             ),
             FIRST_SOURCES[0],
             (
@@ -262,7 +405,11 @@ pub(super) const BREAKERS: &[Case] = &[
             FIRST,
             (
                 "crates/atomos-a/ATTRIBUTION.md",
-                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Files\n\n- `up:src/a.rs` -> `src/a.rs`\n- own -> `src/lib.rs`\n- src/x.rs comes from up\n",
+                record!(
+                    "1.0.1",
+                    "None.\n",
+                    "- `up:src/a.rs` -> `src/a.rs` -- unchanged but for names\n- own -> `src/lib.rs`\n- src/x.rs comes from up\n"
+                ),
             ),
             FIRST_SOURCES[0],
             FIRST_SOURCES[1],
@@ -279,7 +426,11 @@ pub(super) const BREAKERS: &[Case] = &[
             FIRST,
             (
                 "crates/atomos-a/ATTRIBUTION.md",
-                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Files\n\n- `up:src/a.rs` -> `src/a.rs`\n- `other:src/x.rs` -> `src/gone.rs`\n- own -> `src/lib.rs`\n",
+                record!(
+                    "1.0.1",
+                    "None.\n",
+                    "- `up:src/a.rs` -> `src/a.rs` -- unchanged but for names\n- `other:src/x.rs` -> `src/gone.rs` -- unchanged but for names\n- own -> `src/lib.rs`\n"
+                ),
             ),
             FIRST_SOURCES[0],
             FIRST_SOURCES[1],
@@ -325,7 +476,11 @@ pub(super) const BREAKERS: &[Case] = &[
             SECOND,
             (
                 "crates/atomos-b/ATTRIBUTION.md",
-                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Files\n\n- `up:src/a.rs` -> `src/lib.rs`\n",
+                record!(
+                    "1.0.1",
+                    "None.\n",
+                    "- `up:src/a.rs` -> `src/lib.rs` -- unchanged but for names\n"
+                ),
             ),
             SECOND_SOURCE,
             (
@@ -348,7 +503,11 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
             (
                 "crates/atomos-b/ATTRIBUTION.md",
-                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.0 | MIT |\n\n## Files\n\n- `up:src/b.rs` -> `src/lib.rs`\n",
+                record!(
+                    "1.0.0",
+                    "None.\n",
+                    "- `up:src/b.rs` -> `src/lib.rs` -- unchanged but for names\n"
+                ),
             ),
             SECOND_SOURCE,
             KEPT,
@@ -440,7 +599,11 @@ pub(super) const BREAKERS: &[Case] = &[
             UNITS,
             (
                 "crates/atomos-a/ATTRIBUTION.md",
-                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Files\n\n- `up:src/a.rs` -> `src/a.rs`\n- own -> `src/lib.rs`\n\n## Not taken\n\n- `up:src/c/` -- nothing of atomos reaches it\n- `up:src/a.rs` -- taken after all\n",
+                record!(
+                    "1.0.1",
+                    "- `up:src/c/` -- nothing of atomos reaches it\n- `up:src/a.rs` -- taken after all\n",
+                    "- `up:src/a.rs` -> `src/a.rs` -- unchanged but for names\n- own -> `src/lib.rs`\n"
+                ),
             ),
         ],
         links: &[],
@@ -458,7 +621,11 @@ pub(super) const BREAKERS: &[Case] = &[
             UNITS,
             (
                 "crates/atomos-a/ATTRIBUTION.md",
-                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Files\n\n- `up:src/a.rs` -> `src/a.rs`\n- own -> `src/lib.rs`\n\n## Not taken\n\n- `up:src/c/` -- nothing of atomos reaches it\n- `up:src/gone/` -- never there\n",
+                record!(
+                    "1.0.1",
+                    "- `up:src/c/` -- nothing of atomos reaches it\n- `up:src/gone/` -- never there\n",
+                    "- `up:src/a.rs` -> `src/a.rs` -- unchanged but for names\n- own -> `src/lib.rs`\n"
+                ),
             ),
         ],
         links: &[],
@@ -473,7 +640,11 @@ pub(super) const BREAKERS: &[Case] = &[
             SECOND,
             (
                 "crates/atomos-b/ATTRIBUTION.md",
-                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Files\n\n- `up:src/b.rs` -> `src/lib.rs`\n\n## Not taken\n\n- `up:src/c/` -- nor here\n",
+                record!(
+                    "1.0.1",
+                    "- `up:src/c/` -- nor here\n",
+                    "- `up:src/b.rs` -> `src/lib.rs` -- unchanged but for names\n"
+                ),
             ),
             SECOND_SOURCE,
             KEPT,
@@ -494,7 +665,11 @@ pub(super) const BREAKERS: &[Case] = &[
             UNITS,
             (
                 "crates/atomos-a/ATTRIBUTION.md",
-                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Files\n\n- `up:src/a.rs` -> `src/a.rs`\n- own -> `src/lib.rs`\n\n## Not taken\n\n- `up:src/c/`\n- `other:src/x/` -- not ours\n",
+                record!(
+                    "1.0.1",
+                    "- `up:src/c/`\n- `other:src/x/` -- not ours\n",
+                    "- `up:src/a.rs` -> `src/a.rs` -- unchanged but for names\n- own -> `src/lib.rs`\n"
+                ),
             ),
         ],
         links: &[],
@@ -558,6 +733,362 @@ pub(super) const BREAKERS: &[Case] = &[
     Case {
         name: "the units of an upstream no crate adopts",
         files: &[OWN, ("ci/adopted/gone.units", "src/a.rs\n")],
+        links: &[],
+    },
+    Case {
+        name: "a record with a section of no name of the template",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n\n## Read\n\nMore.\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "None.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a record with a section out of the template's order",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "None.\n\n## Licence\n\nAgain.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a record without a section its kind has",
+        files: adopting!(
+            "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Licence\n\nMIT.\n\n## What atomos changed\n\nIt holds.\n\n## Changes taken\n\n- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n\n## Upstream tests\n\n- `up` documentation examples: 1 -- a doc test\n\n## Not taken\n\n- `up:src/c/` -- the c module; atomos-c serves what it did\n\n## Files\n\n- `up:src/a.rs` -> `src/a.rs` -- unchanged but for names\n- own -> `src/lib.rs`\n",
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a section of lines that holds none and does not say so",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "Nothing.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a section of prose that says nothing",
+        files: adopting!(
+            first_record!(
+                "",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "None.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a date in what atomos changed",
+        files: adopting!(
+            first_record!(
+                "Read on 2026-12-20.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "None.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a line of the file list without its relation",
+        files: adopting!(
+            record!(
+                "1.0.1",
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "None.\n",
+                "- `up:src/c/` -- the c module; atomos-c serves what it did\n",
+                "- `up:src/a.rs` -> `src/a.rs` -- the a\n- own -> `src/lib.rs`\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a citation of an upstream's change that no line of the changes taken names",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "None.\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "None.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a citation whose line of the changes taken does not name the citing file",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/lib.rs` -- the fix\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "None.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a citation in another form than the one",
+        files: adopting!(
+            FIRST_ATTRIBUTION.1,
+            "//! atomos's own.\n\n// main's #5 and PR 6.\nmod a;\n",
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "another project's issue and bug cited without their addresses",
+        files: adopting!(
+            FIRST_ATTRIBUTION.1,
+            "//! atomos's own.\n\n// As pdf.js issue 7 and Mozilla bug 8 read it.\nmod a;\n",
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a change of an upstream the crate does not declare",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n- `other` pull request 9 -> `src/a.rs` -- not ours\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "None.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a change naming a file the crate does not have",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n- `up` pull request 9 -> `src/gone.rs` -- the fix\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "None.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a change naming a file outside the crate's src/ and tests/",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n- `up` pull request 9 -> `Cargo.toml` -- the fix\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "None.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a ported upstream test naming a test its file does not declare",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `up:src/a.rs` `holds` -> `src/a.rs` `gone`\n- `up` documentation examples: 1 -- a doc test\n",
+                "None.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a ported upstream test naming a file the crate does not have",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `up:src/a.rs` `holds` -> `tests/gone.rs`\n- `up` documentation examples: 1 -- a doc test\n",
+                "None.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "an upstream test of an upstream the crate does not declare",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `other:tests/x.rs` -- not ported: not ours\n- `up` documentation examples: 1 -- a doc test\n",
+                "None.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "an upstream's documentation examples not counted",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `up:src/a.rs` `holds` -> `src/a.rs` `holds`\n",
+                "None.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "an upstream's documentation examples counted twice",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `up` documentation examples: 1 -- a doc test\n- `up` documentation examples: 2 -- two\n",
+                "None.\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a name whose atomos side its file does not declare",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "- `up:src/a.rs` `Old` -> `src/a.rs` `Gone`\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a name whose two files no line of the files pairs",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "- `up:src/a.rs` `Old` -> `src/lib.rs` `a`\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a kept name of an upstream file no line of the files lists",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "- `up:src/z.rs` `z` -- kept: the C interface\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a name of an upstream the crate does not declare",
+        files: adopting!(
+            first_record!(
+                "It holds.\n",
+                "- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n",
+                "- `up` documentation examples: 1 -- a doc test\n",
+                "- `other:src/a.rs` `x` -> `src/a.rs` `A`\n"
+            ),
+            LIB,
+            A
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a file whose documentation states another origin than its lines",
+        files: adopting!(
+            FIRST_ATTRIBUTION.1,
+            "//! Follows `up`: `src/a.rs`.\n\nmod a;\n",
+            "//! Follows `up`: `src/b.rs`; the fix of up issue 5.\n"
+        ),
+        links: &[],
+    },
+    Case {
+        name: "a file without documentation to state its origin",
+        files: adopting!(FIRST_ATTRIBUTION.1, "mod a;\n", A),
+        links: &[],
+    },
+    Case {
+        name: "a file cut from one another crate does not list",
+        files: &[
+            W_MANIFEST,
+            W_ATTRIBUTION,
+            (
+                "crates/atomos-w/src/lib.rs",
+                "//! atomos's own.\n\nmod socket;\n",
+            ),
+            W_SOCKET,
+            V_MANIFEST,
+            (
+                "crates/atomos-v/ATTRIBUTION.md",
+                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| smithay | git+https://github.com/Smithay/smithay | c132890145517efe8a114767357afa392b7862dc | c132890145517efe8a114767357afa392b7862dc | MIT |\n\n## Licence\n\nMIT.\n\n## What atomos changed\n\nThe bind alone.\n\n## Changes taken\n\nNone.\n\n## Upstream tests\n\nNone.\n\n## Names\n\nNone.\n\n## Not taken\n\nNone.\n\n## Files\n\n- `smithay:src/wayland/socket.rs` (listed by atomos-x) -> `src/lib.rs` -- the bind alone: nothing else is needed here\n",
+            ),
+            V_SOURCE,
+            (
+                "ci/adopted/smithay.sha256",
+                "0000000000000000000000000000000000000000000000000000000000000000  src/wayland/socket.rs\n",
+            ),
+            ("ci/adopted/smithay.units", "src/wayland/socket.rs\n"),
+            (
+                "ci/adopted/wayland.sha256",
+                "1111111111111111111111111111111111111111111111111111111111111111  protocol/wayland.dtd\n2222222222222222222222222222222222222222222222222222222222222222  src/scanner.c\n",
+            ),
+            (
+                "ci/adopted/wayland.units",
+                "protocol/wayland.dtd\nprotocol/wayland.xml\nsrc/scanner.c\n",
+            ),
+        ],
         links: &[],
     },
 ];

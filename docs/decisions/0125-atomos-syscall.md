@@ -458,3 +458,27 @@ in Rust), and every kind of upstream a manifest declares is watched:
   kept beside the items; one not read is said each run with that day,
   stale past two days (decision 0147), its items kept as they were, and
   the run fails -- never a silent pass.
+
+## Amendment of 2026-12-28 (roadmap M3.341; CONTRIBUTING section 5d rule 47)
+
+The watch's work item says where a change lands, and no upstream ahead of
+its last release goes unread:
+
+- **The diff and its landing.** An item of a release, a tag or commits
+  that change a file followed quotes the lines upstream's diff removes
+  and adds in each such file, and names the atomos files that follow it
+  and the items its record's `## Names` gives them, so that the item is
+  read without fetching the upstream. A name the record gives an item of
+  the upstream file that the file at the version followed does not
+  declare is urgent: the record speaks of code upstream no longer has.
+- **A crates.io upstream on its branch too.** Beside its releases, the
+  default branch of the repository a crates.io release names is read
+  after the commit the release followed was packaged from: commits that
+  change a file followed and are in no release yet are an item, so a fix
+  upstream makes after its last release is known before a release
+  carries it.
+- **No place beside a release.** The files of s3s's generator are paths
+  of s3s's repository at the commit followed, as decision 0348's
+  amendment of this day records; the reading of `../` paths at the commit
+  a release was packaged from is gone, and a kept file or unit is a path
+  beneath its upstream's root, nothing else.

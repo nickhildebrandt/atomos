@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `jp2::pclr` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the entries held of the budget in one list, row by row, are atomos's
-// own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/jp2/pclr.rs`; the entries held
+//! of the budget in one list, row by row, are atomos's own.
+//!
 //! The palette box (T.800 I.5.3.4): NE entries of NPC columns, each
 //! column of its own depth.
 

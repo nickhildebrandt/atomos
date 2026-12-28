@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What Python's Unicode tables say about a character, where the engine
 //! answers as Python does: which characters `repr()` writes as they are,
 //! which `\w` and `\d` match in a regular expression, and which are space.

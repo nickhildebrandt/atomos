@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The interface follows rustix 1.1.6's `process` by Dan Gohman and the
-// rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/process/types.rs`,
+//! `src/process/chdir.rs`, `src/process/chroot.rs`, `src/process/id.rs`,
+//! `src/process/pidfd.rs`, `src/process/pidfd_getfd.rs`,
+//! `src/process/pivot_root.rs`, `src/process/prctl.rs`,
+//! `src/process/priority.rs`, `src/process/rlimit.rs`, `src/process/umask.rs`,
+//! `src/process/wait.rs`, `src/thread/sched.rs`, `src/ugid.rs`; the wait by a
+//! pidfd, the scheduler's policy and the signal set are atomos's own.
+//!
 //! A process: its IDs, the signals it sends, the children it waits for, its
 //! limits, its mask of permissions, its session, its root, and the program
 //! it becomes.

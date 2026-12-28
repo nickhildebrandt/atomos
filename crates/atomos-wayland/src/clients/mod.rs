@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Each client dispatched on its own, so that what goes wrong in one
 //! client's requests ends that client alone and never the session
 //! (desktop-quality ST-7, ST-8; rules R22.32, R22.33).

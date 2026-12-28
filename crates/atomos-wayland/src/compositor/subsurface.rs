@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
-// the Smithay contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; restructured for atomos as decision 0112 records.
 
+//! Follows `smithay`: `src/wayland/compositor/handlers.rs`; restructured for
+//! atomos.
+//!
 //! `wl_subcompositor` and `wl_subsurface`: a surface made part of another,
 //! placed and stacked relative to it, its commits waiting for its parent's
 //! while it is synchronised.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The `ar` archive, as GNU `ar` writes it: a Debian package's container
 //! (`deb(5)`) and a static library (`libc_nonshared.a`) alike. The global
 //! header `!<arch>\n`, then each member as a 60-byte header -- its name in

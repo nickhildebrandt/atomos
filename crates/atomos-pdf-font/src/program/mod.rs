@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/program/mod.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the program's identity by a serial number in place of
-// a SipHash-128 of its bytes, the repaired `loca` drawn from the document's
-// budget, the checked offsets and the absence of hinting are atomos's own.
 
+//! Follows `hayro-font`: `src/program/mod.rs`; the program's identity by a
+//! serial number in place of a SipHash-128 of its bytes, the repaired `loca`
+//! drawn from the document's budget, the checked offsets and the absence of
+//! hinting are atomos's own.
+//!
 //! A font program -- the bytes of a Type 1, CFF, TrueType or OpenType font
 //! (ISO 32000-2 section 9.9) -- read by `skrifa`, its glyphs drawn
 //! unhinted at one thousand units to the em (decision 0254 section 5).
@@ -16,7 +15,9 @@
 //! OpenType program without a `maxp` table, which `skrifa` reads as
 //! holding no glyphs, is read by its `CFF ` table alone. A program whose
 //! `post` table has a version the specification does not define is
-//! refused (pdf.js issue 9462), so that its font is substituted.
+//! refused (pdf.js issue 9462
+//! (<https://github.com/mozilla/pdf.js/issues/9462>)), so that its font is
+//! substituted.
 
 mod pen;
 
@@ -113,7 +114,8 @@ impl Program {
         }
 
         // A `post` version the specification does not define is refused;
-        // skrifa would read it (pdf.js issue 9462).
+        // skrifa would read it (pdf.js issue 9462
+        // (<https://github.com/mozilla/pdf.js/issues/9462>)).
         if matches!(font.kind(), Kind::Sfnt(..))
             && font.tables().post().is_ok_and(|post| {
                 !matches!(post.version().to_major_minor(), (1 | 3, 0) | (2, 0 | 5))

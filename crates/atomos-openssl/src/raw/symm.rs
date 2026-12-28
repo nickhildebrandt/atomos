@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/symm.rs`; `encrypt_pbes2`.
+//!
 //! Whole encryptions in one call, over OpenSSL's static cipher objects:
 //! AES-256-CBC for PBES2's encrypted private keys (RFC 8018), and
 //! ChaCha20-Poly1305 for age's key wrapping (RFC 8439). No other cipher is
@@ -37,7 +35,7 @@ unsafe impl Send for Cipher {}
 unsafe impl Sync for Cipher {}
 
 impl Cipher {
-    /// AES-256 in CBC mode with PKCS#7 padding (`EVP_aes_256_cbc`): only
+    /// AES-256 in CBC mode with PKCS 7 padding (`EVP_aes_256_cbc`): only
     /// inside a standard construction that authenticates it, PBES2's.
     #[must_use]
     pub fn aes_256_cbc() -> Cipher {
@@ -45,7 +43,7 @@ impl Cipher {
         Cipher(unsafe { ffi::EVP_aes_256_cbc() })
     }
 
-    /// AES-128 in CBC mode with PKCS #7 padding (`EVP_aes_128_cbc`): the
+    /// AES-128 in CBC mode with PKCS 7 padding (`EVP_aes_128_cbc`): the
     /// crate's own, for the Secret Service's transfer alone
     /// ([`crate::secret_service`]), and no caller's.
     pub(crate) fn aes_128_cbc() -> Cipher {
@@ -133,7 +131,7 @@ pub(crate) fn context(
 }
 
 /// `data` encrypted with AES-256-CBC under `key` and `iv`, padded by
-/// PKCS #7: PBES2's encryption scheme (RFC 8018, section 6.2), whose key a
+/// PKCS 7: PBES2's encryption scheme (RFC 8018, section 6.2), whose key a
 /// password-based derivation makes. The cipher is fixed: no other
 /// encryption without an authentication tag is offered (decision 0261).
 ///

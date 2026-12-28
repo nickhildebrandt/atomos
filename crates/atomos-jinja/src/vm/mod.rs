@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `vm` by Armin Ronacher, under the Apache License 2.0
-// (ATTRIBUTION.md); changed for atomos: the fuel always counted, never
-// optional, and no blocks, macros or other templates.
 
+//! Follows `minijinja`: `minijinja/src/vm/mod.rs`; changed: the fuel always
+//! counted, never optional, and no blocks, macros or other templates.
+//!
 //! The machine that renders: it runs a compiled template's instructions over
 //! a stack of values, in the frames of `context`, writing to an `Output`, and
 //! pays for each instruction and for what it makes in fuel.

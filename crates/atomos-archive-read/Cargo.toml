@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, and RAR 4 and RAR 5, each under one set of bounds against hostile input"
+description = "The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, GNU ar -- a Debian package's container and a static library -- and RAR 4 and RAR 5, each under one set of bounds against hostile input"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -21,6 +21,16 @@ licence = "BSD-2-Clause"
 name = "rar-reader"
 source = "crates.io"
 version = "0.1.0"
+
+# libarchive's RAR readers and its PPMd variant H, which rar-reader ports
+# from libarchive v3.8.11 and the crate follows to v3.8.12, whose RAR 5
+# fixes it takes: the watch reads libarchive's releases for them.
+[[package.metadata.atomos.origin.upstream]]
+follows = "v3.8.12"
+licence = "BSD-2-Clause"
+name = "libarchive"
+source = "git+https://github.com/libarchive/libarchive"
+version = "v3.8.11"
 
 [dependencies]
 # A member's kind, an entry's method, encryption, system and time, the

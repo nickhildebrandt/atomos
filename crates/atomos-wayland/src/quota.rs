@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What one client may make the compositor hold, each a named constant with
 //! the test that holds it (desktop-quality ST-7, rules R22.33). Smithay bounds
 //! none of these: a client could grow the compositor's memory without limit

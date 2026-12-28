@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A value as JSON, as Jinja2's `tojson` writes it: Python's `json.dumps`
 //! with the keys of a table sorted and every character past ASCII escaped,
 //! and then the characters HTML reads -- `<`, `>`, `&` and `'` -- escaped as

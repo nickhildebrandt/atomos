@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What every read of a document is given: its budget, its limits and the
 //! one place its diagnostics go.
 

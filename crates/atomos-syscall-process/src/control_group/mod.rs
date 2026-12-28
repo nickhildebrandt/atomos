@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The kernel's control groups, version 2 (the unified hierarchy, the
 //! kernel's `Documentation/admin-guide/cgroup-v2.rst`): the group a process
 //! is in, a group made beneath another and removed, a process moved into

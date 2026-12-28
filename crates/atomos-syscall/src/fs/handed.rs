@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A place a program's unit was handed -- bound into its mount namespace by
 //! systemd before the program ran -- judged by the object mounted there,
 //! not by the path it was bound from.

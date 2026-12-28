@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From MiniJinja 2.24.0's `compiler::parser` by Armin Ronacher, under the
-// Apache License 2.0 (ATTRIBUTION.md); changed for atomos: a chain of
-// operators, filters or lookups bounded before anything walks the tree.
 
+//! Follows `minijinja`: `minijinja/src/compiler/parser.rs`; changed: a chain of
+//! operators, filters or lookups bounded before anything walks the tree.
+//!
 //! The parser: tokens to the syntax tree of `ast`, by recursive descent, one
 //! function a level of precedence.
 //!

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: rustix has no seccomp (decision 0139).
 
+//! atomos's own.
+//!
+//! rustix has no seccomp (decision 0139).
+//!
 //! seccomp(2): a filter the kernel runs before each system call of the
 //! thread that installed it -- and of every thread and process it starts
 //! after -- which lets the call run, ends the process, or hands the call to

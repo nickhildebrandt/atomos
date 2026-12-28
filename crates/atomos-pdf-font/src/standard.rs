@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/standard_font.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the faces compiled in and read once a process, the
-// choice of a face of the machine's fonts by the script of the font's
-// text, the synthesis it asks for and its diagnostic are atomos's own.
 
+//! Follows `hayro-font`: `src/standard_font.rs`, `src/lib.rs`; the faces
+//! compiled in and read once a process, the choice of a face of the machine's
+//! fonts by the script of the font's text, the synthesis it asks for and its
+//! diagnostic are atomos's own.
+//!
 //! The standard 14 fonts (ISO 32000-2 section 9.6.2.2), and every simple
 //! font a document does not embed.
 //!
