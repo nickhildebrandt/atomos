@@ -3,7 +3,7 @@
     {
       "id": "build-machine-short",
       "kind": "operational",
-      "text": "build.subordinate-ids: step `mapping` failed: the sandbox could not be set up: /usr/bin/newuidmap would not map this user's subordinate ids (exit status: 1): newuidmap: write to uid_map failed: Operation not permitted. It maps only a range /etc/subuid and /etc/subgid -- or a directory, through NSS -- give this user, and none another user's range covers -- install `uidmap`, give the user a range of 65536 (`usermod --add-subuids 100000-165535 --add-subgids 100000-165535 <user>`) and build from a process without no_new_privs; until then a package step runs only from the cache"
+      "text": "build.subordinate-ids: step `mapping` failed: the sandbox could not be set up: /usr/bin/newuidmap would not map this user's subordinate ids (exit status: 1): newuidmap: write to uid_map failed: Operation not permitted. It maps only a range /etc/subuid and /etc/subgid -- or a directory, through NSS -- give this user, and none another user's range covers -- install `uidmap`, give the user a range of 65536 -- a local account by `usermod --add-subuids 100000-165535 --add-subgids 100000-165535 <user>`, an account from a directory through /etc/nsswitch.conf's `subid:` source (FreeIPA: `ipa subid-generate --owner <user>`, `subid: sss`) or a line above the directory's highest uidNumber -- and build from a process without no_new_privs; until then a package step runs only from the cache"
     },
     {
       "id": "build-machine-short",
