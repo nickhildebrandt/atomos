@@ -232,7 +232,7 @@ pub fn timed(plan: &Plan, done: &[Done], history: &[Row], tree: &str) -> Vec<Tim
                 done.outcome,
                 Outcome::Passed
                     | Outcome::Skipped(_)
-                    | Outcome::Quarantined(_)
+                    | Outcome::Quarantined { .. }
                     | Outcome::Failed(_)
                     | Outcome::Overran(_)
             )
@@ -266,7 +266,10 @@ pub fn timed(plan: &Plan, done: &[Done], history: &[Row], tree: &str) -> Vec<Tim
         } else if of_stage.iter().any(|done| {
             // A stage whose tests were run again is no pass of its own
             // time: the deadlines are drawn from passes alone.
-            matches!(done.outcome, Outcome::Failed(_) | Outcome::Quarantined(_))
+            matches!(
+                done.outcome,
+                Outcome::Failed(_) | Outcome::Quarantined { .. }
+            )
         }) {
             ("failed".to_owned(), None)
         } else {

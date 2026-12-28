@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 use atomos_output::Output;
 
 use super::{
-    Command, Error, Misused, NO_BUS, failures_of, fix, fixed, outcome_said, read_command,
+    Command, Error, Misused, NO_BUS, failures_of, fix, fixed, how, outcome_said, read_command,
     read_setup, summarised, summary_of, unread_by_either,
 };
 use crate::machine::Machine;
@@ -113,7 +113,7 @@ fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
             )
         )
     };
-    let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
+    let code = |code: u8| code.to_string();
     // What the times say and fails nothing passes.
     let said = Said {
         notes: vec!["the commit tier spent 80.0 s of the processor: a debt".to_owned()],
@@ -145,7 +145,11 @@ fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
     ended[2] = done(Outcome::Passed);
     assert_eq!(status(&whole, &ended, &quiet, 0), code(1));
     ended[1] = done(Outcome::Passed);
-    assert_eq!(status(&whole, &ended, &quiet, 0), code(2));
+    // A skip alone: the run is incomplete, its own code (decision 0424).
+    assert_eq!(
+        status(&whole, &ended, &quiet, 0),
+        code(crate::task::INCOMPLETE)
+    );
     let strict = planned(&Asked {
         strict: true,
         ..Asked::default()
@@ -196,13 +200,15 @@ fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
     );
 }
 
-/// Verifies: REQ-CI-603, REQ-CI-604. Technique: decision table over a
-/// run's outcomes -- a quarantined job beside a skip, alone, in a
-/// strict run, and two failures at once. Oracle: 0259 §9 (a
-/// quarantined failure exits 2, never 0, counted apart from a skip)
-/// and CONTRIBUTING §10's exit codes.
+/// Verifies: REQ-CI-603, REQ-CI-604, decision 0424 point 4. Technique:
+/// state transitions over a run's outcomes, one job's end changed at a
+/// time -- every job passed, a quarantined job, a skip beside it, a skip
+/// inside the quarantined job, a strict run, and two failures at once.
+/// Oracle: 0259 §9 (a quarantined failure exits 2, never 0) and decision
+/// 0424 (exit codes of one meaning each: 2 every failure classified alone,
+/// 4 a check did not run, outranking 2; 1 a failure).
 #[test]
-fn a_quarantined_job_exits_2_counted_apart_and_every_failure_is_said() {
+fn a_quarantined_job_exits_2_a_skip_4_and_every_failure_is_said() {
     let output = Output::new(false);
     let directory = std::path::Path::new("/run/ci");
     let whole = planned(&Asked::default());
@@ -218,25 +224,49 @@ fn a_quarantined_job_exits_2_counted_apart_and_every_failure_is_said() {
             )
         )
     };
-    let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
+    let code = |code: u8| code.to_string();
+    let held = |skips: &[&str]| {
+        done(Outcome::Quarantined {
+            tests: vec!["a b c: failed 2 of 5 runs".to_owned()],
+            skips: skips.iter().map(|skip| (*skip).to_owned()).collect(),
+        })
+    };
     let mut ended: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
-    ended[1] = done(Outcome::Quarantined(vec![
-        "a b c: failed 2 of 5 runs".to_owned(),
-    ]));
-    assert_eq!(status(&whole, &ended), code(2));
+    assert_eq!(status(&whole, &ended), code(0));
+    ended[1] = held(&[]);
+    assert_eq!(status(&whole, &ended), code(crate::task::CLASSIFIED));
     ended[2] = done(Outcome::Skipped(vec!["no vale".to_owned()]));
-    assert_eq!(status(&whole, &ended), code(2));
+    assert_eq!(status(&whole, &ended), code(crate::task::INCOMPLETE));
+    // A skip within the quarantined job is a skip all the same.
+    ended[2] = done(Outcome::Passed);
+    ended[1] = held(&["no vale"]);
+    assert_eq!(status(&whole, &ended), code(crate::task::INCOMPLETE));
+    // The skip alone, nothing classified: incomplete.
+    ended[1] = done(Outcome::Skipped(vec!["no vale".to_owned()]));
+    assert_eq!(status(&whole, &ended), code(crate::task::INCOMPLETE));
+    ended[1] = held(&[]);
     let strict = planned(&Asked {
         strict: true,
         ..Asked::default()
     });
-    ended[2] = done(Outcome::Passed);
     assert_eq!(status(&strict, &ended), code(1));
     ended[2] = done(Outcome::Failed("it ended with status 1".to_owned()));
     ended[3] = done(Outcome::Failed("it ended with status 2".to_owned()));
     assert_eq!(status(&whole, &ended), code(1));
-    assert_eq!(Outcome::Quarantined(Vec::new()).word(), "quarantined");
-    assert_eq!(Outcome::Quarantined(Vec::new()).failure(), None);
+    let empty = Outcome::Quarantined {
+        tests: Vec::new(),
+        skips: Vec::new(),
+    };
+    assert_eq!(empty.word(), "quarantined");
+    assert_eq!(empty.failure(), None);
+    assert_eq!(
+        how(&held(&[]).outcome),
+        "failed sometimes, 1 test(s) in quarantine"
+    );
+    assert_eq!(
+        how(&held(&["no vale"]).outcome),
+        "failed sometimes, 1 test(s) in quarantine, 1 skipped"
+    );
 }
 
 /// Verifies: REQ-CI-801. Technique: scenario -- a run whose test job
@@ -276,7 +306,7 @@ fn a_red_of_the_base_is_counted_in_its_section_and_the_run_fails() {
                 (std::path::Path::new("/run/ci"), &[]),
             )
         ),
-        format!("{:?}", std::process::ExitCode::from(1))
+        "1"
     );
 }
 
@@ -306,9 +336,10 @@ fn every_failure_is_said_and_a_skip_and_a_quarantine_each_have_their_section() {
         );
     }
     ended[1] = done(Outcome::Skipped(vec!["no vale".to_owned()]));
-    ended[3] = done(Outcome::Quarantined(vec![
-        "a b c: failed 2 of 5 runs".to_owned(),
-    ]));
+    ended[3] = done(Outcome::Quarantined {
+        tests: vec!["a b c: failed 2 of 5 runs".to_owned()],
+        skips: Vec::new(),
+    });
     assert_eq!(failures_of(&whole, &ended, directory), Vec::<String>::new());
     let (summary, skipped, quarantined) = summary_of(&whole, &ended, &[]);
     assert_eq!(skipped, [format!("{}: no vale", whole.jobs[1].stage)]);
@@ -365,7 +396,7 @@ fn a_place_the_run_could_not_read_for_its_kept_cases_fails_it() {
             )
         )
     };
-    let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
+    let code = |code: u8| code.to_string();
     assert_eq!(status(&[], 0), code(0));
     assert_eq!(status(&unread, 0), code(1));
     assert_eq!(status(&unread, 15), code(143));

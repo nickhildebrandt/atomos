@@ -171,7 +171,7 @@ fn held(
             interrupted,
             keep_going,
             deadline,
-            opening: None,
+            opening: &atomos_ci::evidence::Opening::of(&plan, "-", None),
         },
     )
 }
@@ -649,18 +649,21 @@ fn a_test_job_comes_out_as_its_judging_says() {
     );
     assert_eq!(
         done[0].outcome,
-        Outcome::Quarantined(vec![
-            "atomos-files window closes: failed 2 of 5 runs".to_owned()
-        ])
+        Outcome::Quarantined {
+            tests: vec!["atomos-files window closes: failed 2 of 5 runs".to_owned()],
+            skips: Vec::new(),
+        }
     );
     let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
-    assert!(
-        events.lines().all(|line| {
+    // Between its opening and its closing, the job's start and end alone.
+    let kinds: Vec<String> = events
+        .lines()
+        .map(|line| {
             let event: atomos_json::Value = atomos_json::from_str(line).expect("a line of JSON");
-            event["event"] == "started" || event["event"] == "ended"
-        }),
-        "{events}"
-    );
+            event["event"].as_str().unwrap_or_default().to_owned()
+        })
+        .collect();
+    assert_eq!(kinds, ["opened", "started", "ended", "closed"], "{events}");
     let log = std::fs::read_to_string(run.join("affected-legacy.log")).expect("read");
     let share = format!("{:.3}", (within / 4).as_secs_f64());
     assert!(

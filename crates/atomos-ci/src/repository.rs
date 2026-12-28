@@ -888,10 +888,27 @@ pub fn is_ancestor(root: &Path, ancestor: &str, commit: &str) -> bool {
 /// would name -- written into a directory of objects of its own, so that the
 /// repository's objects and index are left as they are (a build VM's Git
 /// directory is read-only to a lane), in a directory of its own made in
-/// `within` -- made first, readable by its owner alone, where it is
-/// missing ([`scratch`]) -- and removed again. Two runs of one tree have one
-/// name, whatever their commits (decision 0358: a slowness is judged by two
-/// runs of the same tree).
+/// the cache directory `directories` names -- made first, readable by its
+/// owner alone, where it is missing ([`scratch`]) -- and removed again. Two
+/// runs of one tree have one name, whatever their commits (decision 0358: a
+/// slowness is judged by two runs of the same tree), and a clean checkout
+/// of a commit `c` has the name `git rev-parse c^{tree}` gives, which a
+/// landing proves its candidate by (decision 0424).
+///
+/// # Errors
+///
+/// No directory could be made for the objects, or Git could not be asked
+/// or refused.
+pub fn working_tree(
+    root: &Path,
+    directories: &atomos_directories::Directories,
+) -> Result<String, Error> {
+    scratch(directories.base(atomos_directories::Base::Cache))
+        .and_then(|within| tree_name(root, &within))
+}
+
+/// The name of the tree the working directory at `root` holds, its objects
+/// written in a directory made in `within` ([`working_tree`]).
 ///
 /// # Errors
 ///

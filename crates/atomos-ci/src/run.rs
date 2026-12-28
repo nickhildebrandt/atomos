@@ -103,9 +103,17 @@ pub enum Outcome {
     /// It ran and passed, but something in it could not run: each said.
     Skipped(Vec<String>),
     /// It failed by tests in quarantine alone, each failing only some of
-    /// the times it ran (decision 0259 §9, Q-643): each said. Counted apart
-    /// from a skip, and like one the run exits 2, never 0.
-    Quarantined(Vec<String>),
+    /// the times it ran (decision 0259 §9, Q-643): each said, and what it
+    /// skipped beside them, each said. Its failures are classified: where
+    /// nothing else failed or did not run, the run exits 2, never 0
+    /// (decision 0424 point 4).
+    Quarantined {
+        /// Its tests in quarantine that failed, each said.
+        tests: Vec<String>,
+        /// What it skipped, each said: a skip is counted as a skip, never
+        /// as a classified failure.
+        skips: Vec<String>,
+    },
     /// It failed: how. A job ended by a signal the driver did not send --
     /// the kernel's, a person's, another program's -- failed.
     Failed(String),
@@ -126,7 +134,7 @@ impl Outcome {
         match self {
             Self::Passed => "passed",
             Self::Skipped(_) => "skipped",
-            Self::Quarantined(_) => "quarantined",
+            Self::Quarantined { .. } => "quarantined",
             Self::Failed(_) => "failed",
             Self::Overran(_) => "overran",
             Self::Cancelled => "cancelled",
@@ -141,7 +149,7 @@ impl Outcome {
     #[must_use]
     pub fn succeeded(&self) -> bool {
         match self {
-            Self::Passed | Self::Skipped(_) | Self::Quarantined(_) => true,
+            Self::Passed | Self::Skipped(_) | Self::Quarantined { .. } => true,
             Self::Failed(_) | Self::Overran(_) | Self::Cancelled | Self::NotRun => false,
         }
     }
@@ -154,7 +162,7 @@ impl Outcome {
             Self::Overran(overrun) => Some(overrun.to_string()),
             Self::Passed
             | Self::Skipped(_)
-            | Self::Quarantined(_)
+            | Self::Quarantined { .. }
             | Self::Cancelled
             | Self::NotRun => None,
         }
@@ -241,9 +249,9 @@ pub struct Setting<'a> {
     /// The deadline of a job, drawn as it starts: by the CI's one rule
     /// over its stage's runs ([`crate::deadline::of_job`]).
     pub deadline: &'a dyn Fn(&Job) -> Deadline,
-    /// What a run of a part of the effect stage is, which its events open
-    /// with ([`crate::partition`]): none for any other run.
-    pub opening: Option<&'a crate::partition::Opening>,
+    /// What the run is, which its events open with
+    /// ([`crate::evidence::Opening`]): every run's, a part's with its part.
+    pub opening: &'a crate::evidence::Opening,
 }
 
 impl std::fmt::Debug for Setting<'_> {
@@ -321,9 +329,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
     let mut events = File::create(setting.directory.join("events.jsonl"))?;
     // The cases kept as the run starts, against which it names its own.
     let kept_before = kept_cases::found(setting.root);
-    if let Some(opening) = setting.opening {
-        opened(&mut events, opening)?;
-    }
+    written_text(&mut events, setting.opening.line())?;
     let route = setting.output.route(if plan.whole {
         format!("The {} tier", plan.tier.word())
     } else {
@@ -412,9 +418,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
         )]
         std::thread::sleep(LOOK);
     }
-    if setting.opening.is_some() {
-        closed(&mut events, setting.root)?;
-    }
+    closed(&mut events, setting.root)?;
     relay(&mut slots, head, setting.output, true)?;
     let unread = kept_named(&mut events, setting, &kept_before)?;
     Ok(ran(slots, unread))
@@ -972,6 +976,10 @@ struct Event<'a> {
     /// What a job that ended with its skips skipped, each said.
     #[serde(skip_serializing_if = "Option::is_none")]
     skips: Option<&'a [String]>,
+    /// The failed tests a job that failed by them alone classified, each
+    /// said with its class ([`Outcome::Quarantined`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    classified: Option<&'a [String]>,
 }
 
 /// A line of the run's events written: a job started, with its deadline,
@@ -1004,6 +1012,13 @@ fn event(
             why,
             skips: match done.map(|done| &done.outcome) {
                 Some(Outcome::Skipped(skips)) => Some(skips.as_slice()),
+                Some(Outcome::Quarantined { skips, .. }) if !skips.is_empty() => {
+                    Some(skips.as_slice())
+                }
+                _ => None,
+            },
+            classified: match done.map(|done| &done.outcome) {
+                Some(Outcome::Quarantined { tests, .. }) => Some(tests.as_slice()),
                 _ => None,
             },
         },
@@ -1045,50 +1060,29 @@ struct KeptEvent<'a> {
     at: f64,
 }
 
-/// The line a run of a part opens its events with:
-/// `{"event":"part", ...}` and what the run is.
-fn opened(events: &mut File, opening: &crate::partition::Opening) -> Result<(), std::io::Error> {
-    /// The opening as a line of the events.
-    #[derive(serde::Serialize)]
-    struct Opened<'a> {
-        event: &'static str,
-        #[serde(flatten)]
-        opening: &'a crate::partition::Opening,
-    }
-    let line = atomos_json::to_string(&Opened {
-        event: "part",
-        opening,
-    })
-    .map_err(std::io::Error::other)?;
+/// A line of the run's events, `line`, written: what an event's own
+/// writer made of it, or why it could not ([`crate::evidence`]).
+fn written_text(
+    events: &mut File,
+    line: Result<String, atomos_json::Error>,
+) -> Result<(), std::io::Error> {
+    let line = line.map_err(std::io::Error::other)?;
     writeln!(events, "{line}")
 }
 
-/// The line a run of a part closes its events with, once every job ended:
-/// `{"event":"closed", "index":..., "staged":...}`, the index of the tree at
-/// `root` read again and whether the working tree is still that index --
-/// or why it could not be read. The verdict holds it to the opening's: a
-/// tree staged anew while the part ran is no tree the part built whole.
+/// The line every run closes its events with, once every job ended
+/// ([`crate::evidence::Closing`]): the name Git gives the tree the working
+/// directory at `root` holds, read again -- or why it could not be read.
+/// Every verdict over runs holds it to the opening's: a tree that changed
+/// while the run ran is no tree the run built whole.
 fn closed(events: &mut File, root: &Path) -> Result<(), std::io::Error> {
-    /// The closing line.
-    #[derive(serde::Serialize)]
-    struct Closed {
-        event: &'static str,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        index: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        staged: Option<bool>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        why: Option<String>,
-    }
-    let read = crate::partition::index_of(root);
-    let line = atomos_json::to_string(&Closed {
-        event: "closed",
-        index: read.as_ref().ok().map(|(index, _)| index.clone()),
-        staged: read.as_ref().ok().map(|(_, staged)| *staged),
-        why: read.as_ref().err().map(|error| atomos_error::said(error)),
-    })
-    .map_err(std::io::Error::other)?;
-    writeln!(events, "{line}")
+    let read =
+        crate::repository::working_tree(root, &atomos_directories::Directories::of_this_process());
+    let closing = match read {
+        Ok(tree) => crate::evidence::Closing::Tree(tree),
+        Err(error) => crate::evidence::Closing::Unread(atomos_error::said(&error)),
+    };
+    written_text(events, closing.line())
 }
 
 /// What a stage of the shell script wrote of its part into `division` --
@@ -1235,7 +1229,13 @@ mod tests {
         for (outcome, succeeded) in [
             (Outcome::Passed, true),
             (Outcome::Skipped(vec!["no vale".to_owned()]), true),
-            (Outcome::Quarantined(vec!["a::flaky".to_owned()]), true),
+            (
+                Outcome::Quarantined {
+                    tests: vec!["a::flaky".to_owned()],
+                    skips: Vec::new(),
+                },
+                true,
+            ),
             (Outcome::Failed("it ended with status 1".to_owned()), false),
             (Outcome::Overran(overrun), false),
             (Outcome::Cancelled, false),
@@ -1543,6 +1543,7 @@ mod tests {
     fn a_setting_is_said_without_its_rule_of_deadlines() {
         let jobserver = jobserver::Client::new(1).expect("a jobserver");
         let output = Output::new(false);
+        let opening = opening();
         let said = format!(
             "{:?}",
             Setting {
@@ -1558,7 +1559,7 @@ mod tests {
                     within: Duration::ZERO,
                     basis: Basis::Floor,
                 },
-                opening: None,
+                opening: &opening,
             }
         );
         assert!(
@@ -1566,9 +1567,27 @@ mod tests {
             "{said}"
         );
         assert!(
-            said.ends_with("keep_going: true, opening: None, .. }"),
+            said.ends_with(&format!("keep_going: true, opening: {opening:?}, .. }}")),
             "{said}"
         );
+    }
+
+    /// What a run of the commit tier on a machine of one core opens with,
+    /// on no tree's name.
+    fn opening() -> crate::evidence::Opening {
+        crate::evidence::Opening::of(
+            &crate::plan::plan(
+                &crate::plan::Asked::default(),
+                &crate::machine::Machine {
+                    cores: 1,
+                    memory: crate::plan::GIB,
+                    key: "builder".to_owned(),
+                },
+                crate::inputs::Inputs::default(),
+            ),
+            crate::judge::UNKNOWN_TREE,
+            None,
+        )
     }
 
     /// The effect stage's job, as the plan names it.
@@ -1695,11 +1714,12 @@ mod tests {
         assert_eq!(lines[3]["text"], "garbled");
     }
 
-    // Requirement: M0.306, a part's run closes its events with its tree read
-    // again, or why it could not be. Technique: error guessing, a tree that
-    // is gone. Oracle: the closing line's fields.
+    // Requirement: M0.306 and decision 0424 point 1, a run closes its
+    // events with its tree read again, or why it could not be. Technique:
+    // error guessing, a tree that is gone. Oracle: the closing line's
+    // fields.
     #[test]
-    fn a_part_s_close_says_why_its_tree_could_not_be_read_again() {
+    fn a_run_s_close_says_why_its_tree_could_not_be_read_again() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let path = directory.path().join("events.jsonl");
         let mut events = std::fs::File::create(&path).expect("created");
@@ -1709,8 +1729,7 @@ mod tests {
         let written = std::fs::read_to_string(&path).expect("read");
         let line: atomos_json::Value = atomos_json::from_str(written.trim()).expect("JSON");
         assert_eq!(line["event"], "closed");
-        assert!(line.get("index").is_none(), "{written}");
-        assert!(line.get("staged").is_none(), "{written}");
+        assert!(line.get("tree").is_none(), "{written}");
         assert!(
             line["why"].as_str().is_some_and(|why| !why.is_empty()),
             "{written}"
@@ -1737,7 +1756,7 @@ mod tests {
                 within: Duration::ZERO,
                 basis: Basis::Floor,
             },
-            opening: None,
+            opening: &opening(),
         };
         let job = Job {
             stage: Stage::Flakes,

@@ -269,7 +269,8 @@ cargo xtask ci --tier release  # stage 3: everything, the machines booted
 cargo xtask ci --list          # the stages, in execution order
 ```
 
-It exits 0 when everything ran and passed, 2 when a stage was skipped, and
+It exits 0 when everything ran and passed, 2 when everything ran and
+every failure was classified by its run, 4 when a check was skipped, and
 1 when a stage failed; `--strict` turns every skip into a failure. Enable
 the commit-message hook once with `git config core.hooksPath .githooks`.
 

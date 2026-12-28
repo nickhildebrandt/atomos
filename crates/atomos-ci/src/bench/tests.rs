@@ -143,7 +143,7 @@ fn benched(asked: &Asked) -> (u8, impl Fn(&str) -> String + use<>) {
 
 /// An exit code as its number.
 fn status(code: std::process::ExitCode) -> u8 {
-    [0, 1, 2, 3]
+    [0, 1, 3, crate::task::INCOMPLETE]
         .into_iter()
         .find(|status| code == std::process::ExitCode::from(*status))
         .expect("one of the bench's statuses")
@@ -381,7 +381,7 @@ fn runs_of_one_version_that_found_the_cache_differently_are_not_judged() {
     // Technique: fault injection, a version whose runs take the cache
     // in turns and not. Oracle: the bench's rule -- runs that did
     // unlike work compare nothing -- said in left-out.tsv by its fixed
-    // cause, and the CI's status 2 for a run with a skip.
+    // cause, and the CI's status 4 for a run with a skip.
     let root = tempfile::tempdir().expect("a directory");
     let good = Planted::new("0", 0)
         .timed(CACHED)
@@ -393,7 +393,7 @@ fn runs_of_one_version_that_found_the_cache_differently_are_not_judged() {
         ))
         .checkout(&root.path().join("fickle"));
     let (status, file) = benched(&asked(root.path(), (&good, &fickle), &["lobby-warm"]));
-    assert_eq!(status, 2);
+    assert_eq!(status, crate::task::INCOMPLETE);
     assert!(!file("verdicts.tsv").contains("lobby-warm\t"));
     assert_eq!(
         file("left-out.tsv"),
@@ -404,7 +404,7 @@ fn runs_of_one_version_that_found_the_cache_differently_are_not_judged() {
 #[test]
 fn a_failed_candidate_fails_and_a_failed_before_or_an_outstanding_scenario_is_said() {
     // Technique: fault injection, each side's run failing. Oracle: the
-    // exit statuses -- 1 for the candidate's failure, 2 for what could
+    // exit statuses -- 1 for the candidate's failure, 4 for what could
     // not be compared and is not the candidate's, and none changed by
     // a scenario that waits for its row -- left-out.tsv's fixed causes,
     // which the bench stage says as skips, and outstanding.tsv's rows.
@@ -416,10 +416,10 @@ fn a_failed_candidate_fails_and_a_failed_before_or_an_outstanding_scenario_is_sa
         .checkout(&root.path().join("in-runs"));
     for (name, (before, candidate), expected, cause) in [
         ("a", (&good, &broken), 1, None),
-        ("b", (&broken, &good), 2, Some(super::BEFORE_FAILED)),
+        ("b", (&broken, &good), 4, Some(super::BEFORE_FAILED)),
         ("c", (&good, &in_runs), 1, None),
-        ("d", (&in_runs, &good), 2, Some(super::BEFORE_FAILED)),
-        ("e", (&broken, &broken), 2, Some(super::UNSEEDED)),
+        ("d", (&in_runs, &good), 4, Some(super::BEFORE_FAILED)),
+        ("e", (&broken, &broken), 4, Some(super::UNSEEDED)),
     ] {
         let (status, file) = benched(&asked(
             &root.path().join(name),
@@ -471,9 +471,9 @@ fn a_version_without_the_project_or_a_place_of_the_cache_fails_only_as_the_candi
         .made(r#"mkdir -p "$cache/steps" "$cache/packages" "$cache/blobs""#)
         .checkout(&root.path().join("recipeless"));
     for (name, (before, candidate), expected) in [
-        ("a", (&projectless, &good), 2),
+        ("a", (&projectless, &good), 4),
         ("b", (&good, &projectless), 1),
-        ("c", (&recipeless, &good), 2),
+        ("c", (&recipeless, &good), 4),
         ("d", (&good, &recipeless), 1),
     ] {
         let (status, file) = benched(&asked(
@@ -511,7 +511,7 @@ fn the_archive_moving_between_the_two_seeds_leaves_the_project_uncompared() {
         (&one, &other),
         &["lobby-cold"],
     ));
-    assert_eq!(status, 2);
+    assert_eq!(status, crate::task::INCOMPLETE);
     assert!(!file("verdicts.tsv").contains("lobby-cold\t"));
     assert_eq!(
         file("left-out.tsv"),
@@ -547,7 +547,7 @@ fn a_timeline_that_does_not_read_fails_its_run_and_none_at_all_is_timed_whole() 
     // Technique: fault injection, a timeline cut off inside its first
     // event in the seed's run and in a measured run, on either side,
     // and none written. Oracle: §6a, nothing silent -- such a run
-    // failed (the candidate's: 1; the version before's: said, 2) --
+    // failed (the candidate's: 1; the version before's: said, 4) --
     // and the bench's rule for a version that writes no timeline yet:
     // its runs measured whole, no phase of them.
     let root = tempfile::tempdir().expect("a directory");
@@ -565,9 +565,9 @@ fn a_timeline_that_does_not_read_fails_its_run_and_none_at_all_is_timed_whole() 
         .checkout(&root.path().join("untimed"));
     for (name, (before, candidate), expected) in [
         ("a", (&good, &cut), 1),
-        ("b", (&cut, &good), 2),
+        ("b", (&cut, &good), 4),
         ("c", (&good, &cut_in_runs), 1),
-        ("d", (&cut_in_runs, &good), 2),
+        ("d", (&cut_in_runs, &good), 4),
     ] {
         let (status, file) = benched(&asked(
             &root.path().join(name),
@@ -598,7 +598,7 @@ fn a_run_past_its_deadline_fails_as_its_version_fails() {
     let good = Planted::new("0", 0).checkout(&root.path().join("good"));
     let hung = Planted::new("30", 0).checkout(&root.path().join("hung"));
     for (name, (before, candidate), expected) in
-        [("a", (&good, &hung), 1), ("b", (&hung, &good), 2)]
+        [("a", (&good, &hung), 1), ("b", (&hung, &good), 4)]
     {
         let mut asked = asked(
             &root.path().join(name),
@@ -909,7 +909,7 @@ fn a_machine_that_spends_more_processor_time_coming_up_fails_and_its_readings_ar
         ("d", (&before, &twice), 1, ""),
         ("f", (&before, &nothing), 1, ""),
         ("g", (&before, &unreadable), 1, ""),
-        ("e", (&silent, &before), 2, super::BEFORE_FAILED),
+        ("e", (&silent, &before), 4, super::BEFORE_FAILED),
     ] {
         let (status, file) = benched(&asked(&at.join(name), (before, candidate), &["lobby-test"]));
         assert_eq!(status, expected, "{name}");
@@ -1031,12 +1031,12 @@ fn every_comparison_of_every_scenario_says_the_images_quantities_still_awaited()
     // versions that hold the lobby alone. Oracle: Q-322 -- what is not
     // measured is said, by its row, never passed -- outstanding.tsv
     // with each of decision 0059's images' quantities that waits, and
-    // the status no waiting changes (2 here: the other projects'
+    // the status no waiting changes (4 here: the other projects'
     // scenarios are not compared, as their examples are missing).
     let root = tempfile::tempdir().expect("a directory");
     let planted = machine(root.path(), "one", "1000000000", Kept::Once);
     let (status, file) = benched(&asked(&root.path().join("a"), (&planted, &planted), &[]));
-    assert_eq!(status, 2, "{}", file("left-out.tsv"));
+    assert_eq!(status, crate::task::INCOMPLETE, "{}", file("left-out.tsv"));
     let outstanding = file("outstanding.tsv");
     for awaited in &super::scenario::AWAITED {
         assert!(
@@ -1518,7 +1518,7 @@ fn a_version_that_asks_beyond_the_operator_s_data_fails_only_as_the_candidate() 
         (&more, &good),
         &["studio-cold"],
     ));
-    assert_eq!(status, 2);
+    assert_eq!(status, crate::task::INCOMPLETE);
     assert_eq!(
         file("left-out.tsv"),
         format!("scenario\tcause\nstudio-cold\t{}\n", super::BEFORE_FAILED)

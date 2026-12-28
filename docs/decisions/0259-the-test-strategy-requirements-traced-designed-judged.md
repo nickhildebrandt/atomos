@@ -35,7 +35,10 @@ this record is the parent of verification) · **Paragraphs:** §5c, §7,
 escape ledger](../escapes.md) · **Amended by:** [0358](0358-what-stops-a-landing.md), 2026-12-25
 (section 9: the quarantine's proof on a commit of the base's history,
 its last day seven days after entry, security refused by the registry
-class)
+class); [0424](0424-how-a-change-lands.md), 2026-12-28 (section 9: the list honoured by the
+landing's verdict, a run whose every failure is classified exits 2 and
+lands; past its last day a row holds only the landings that change its
+test's crate)
 
 ## Context
 
@@ -542,6 +545,17 @@ strategy's own measure is escapes per month by class.
 
 ### 9. Flaky tests (Q-643, decided by the owner 2026-12-22)
 
+> **Amended 2026-12-28** ([decision 0424](0424-how-a-change-lands.md)
+> points 4 and 5, the coordinator's under D-20261227-1953-6): the list is
+> honoured by the one verdict a landing moves develop by (`cargo xtask ci
+> land-verdict`, roadmap M0.539): a run whose every failure its run
+> classified exits 2, never 0, and lands, each failure named; a skip has
+> its own code, 4, and never reads as classified. "After its expiry it
+> fails every gate again" is narrowed: past its last day a row holds the
+> landings that change the test program's own crate, never its owner's
+> mend nor a revert, and is never extended (01-redcourse). A test of
+> security is never on the list, as below.
+
 §7's rule stands: a flaky test -- one that passes now and then -- is a
 defect, mended at its cause, never retried until it passes. The owner's
 answer of 2026-12-22, stricter than the fourteen days proposed first:
@@ -559,7 +573,10 @@ answer of 2026-12-22, stricter than the fourteen days proposed first:
 - **It still runs in every gate, several times**, every outcome counted
   and shown. The repetitions classify and nothing else: failing each time,
   it is broken, not flaky, and fails the gate at once; failing some of the
-  time, it makes the run exit 2, never 0, as an allowed skip does (§10).
+  time, it makes the run exit 2, never 0~~, as an allowed skip does
+  (§10)~~ *(amended 2026-12-28, decision 0424 point 4 and
+  D-20261226-1633: a skip has its own code, 4; 2 is a classified failure
+  alone)*.
 
 It is mended when it has passed 300
 times in a row under the condition it failed under: one failure in a

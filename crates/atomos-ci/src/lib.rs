@@ -29,7 +29,12 @@
 //! weighed above its builds ([`control_groups`]). A whole run starts by
 //! sweeping the build directories of what no build reads any more, and
 //! every run holds them against a sweep from its start to its end
-//! ([`sweep`]).
+//! ([`sweep`]). Every run opens its events with what it is -- the tree it
+//! gates by Git's name for it, its tier, its part, its machine and its jobs
+//! -- and closes them with its tree read again ([`evidence`]); one verdict
+//! over a set of runs says whether they prove a tree for the landing's tier,
+//! by that tier's own plan ([`landing`], decision 0424), and another
+//! whether parts of a stage make the stage ([`partition`]).
 //!
 //! Stages not yet ported run as the shell script always ran them, a job
 //! each: `bash ci/legacy.sh <stage>`; the driver's own jobs run beside them
@@ -114,6 +119,7 @@ pub mod coverage;
 pub mod cryptography;
 pub mod deadline;
 pub mod deps;
+pub mod evidence;
 pub mod features;
 pub mod flakes;
 pub mod fold;
@@ -126,6 +132,7 @@ pub mod json;
 pub mod judge;
 pub mod judging;
 pub mod kept_cases;
+pub mod landing;
 pub mod listing;
 pub mod machine;
 pub mod model;
