@@ -64,6 +64,7 @@ use std::{fs, io};
 use atomos_journal::Journal;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::desktop::{
     ANSWERED, APP_ID, FILE_KIND, FILE_SYSTEM, HANDLER, MAIN_LOOP_DID_NOT_ANSWER, SYSTEM_CALL,
     UNANSWERED, UNANSWERED_LONG, UNANSWERED_MS, WAIT_CHANNEL,
@@ -573,9 +574,18 @@ impl Hang<'_> {
     /// yet.
     fn say(&self, journal: &mut impl Journal, unanswered: Duration, answered: bool) {
         let (message, fields) = self.entry(unanswered, answered);
-        let borrowed: Vec<(FieldName, &str)> = fields
+        // The class goes by the field, as the compositor's has it: the
+        // application a person ran is personal detail, the rest technical
+        // (decision 0352).
+        let borrowed: Vec<Field> = fields
             .iter()
-            .map(|(name, value)| (name.clone(), value.as_str()))
+            .map(|(name, value)| {
+                if *name == APP_ID {
+                    Field::new(name.clone(), &Personal(value.as_str()))
+                } else {
+                    Field::new(name.clone(), &Technical(value))
+                }
+            })
             .collect();
         let priority = if unanswered >= UNANSWERED_LONG {
             Priority::Warning
@@ -808,7 +818,7 @@ mod tests {
                 fields: entry
                     .fields
                     .iter()
-                    .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
+                    .map(|field| (field.name().word().to_owned(), field.value().to_owned()))
                     .collect(),
             });
         }

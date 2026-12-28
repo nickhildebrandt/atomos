@@ -99,7 +99,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::Message;
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_ABSENT, NETWORK_MANAGER_BARRIER_UNACKNOWLEDGED, NETWORK_MANAGER_CARD_CAME,
     NETWORK_MANAGER_CARD_EVENT_UNREAD, NETWORK_MANAGER_CARD_MISSING,
@@ -114,6 +114,7 @@ use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_WAITING, NETWORK_MANAGER_WRITE_REFUSED, NETWORK_MANAGER_WRITTEN,
     NETWORK_MANAGER_WRITTEN_AGAIN,
 };
+use atomos_journal::message::{Message, NETWORK};
 use atomos_journal::notify::{Supervisor, Watch, last_words};
 use atomos_json::{Map, Value};
 use atomos_monotonic::{Monotonic, Now as _};
@@ -318,9 +319,6 @@ impl Waiting for Announcements {
     }
 }
 
-/// The network a decision is about: its name in the plan.
-pub const NETWORK: FieldName = FieldName::new("ATOMOS_NETWORK");
-
 /// The link a decision is about: its name.
 pub const LINK: FieldName = FieldName::new("ATOMOS_LINK");
 
@@ -365,9 +363,11 @@ pub fn say(
     fields: &[(FieldName, String)],
 ) {
     let text = text.to_string();
-    let fields: Vec<(FieldName, &str)> = fields
+    // Each a name of the plan, a number or a word of a closed set: nothing
+    // of a person's (decision 0352).
+    let fields: Vec<Field> = fields
         .iter()
-        .map(|(name, value)| (name.clone(), value.as_str()))
+        .map(|(name, value)| Field::new(name.clone(), &Technical(value)))
         .collect();
     // A journal that cannot be written to has nobody to tell.
     journal.record(&Entry::new(priority, message, &text).with(&fields));

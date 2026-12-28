@@ -27,6 +27,8 @@ retention:
 | Field | Type | Default | What it means |
 | --- | --- | --- | --- |
 | `retention.security_evidence` (project) | days, `1d` to `3650d` | a choice, written in every project; the class's recommendation | Entries older than this are removed, in memory as on the pool, by the clock as the time service set it ([kept for its days](#kept-for-its-days)) |
+| `diagnostics.debug` (image) | a list: `[everything]`, or components -- the sections that configure them, and `system` | none: normal detail, the standard | Whose services say their debug entries, into the diagnostic record ([detail for a search](#detail-for-a-search-the-diagnostic-record)) |
+| `diagnostics.expires` (image) | a day, written as it is; at the build after its day, at most 90 days on | none: required with `debug` | The day the raised detail ends: atomos's programs say their normal detail from it on, and every command says it is past |
 
 How much the journal takes is no field (decision 0100): journald's own bound,
 a tenth of the pool that holds the state, at most 4 GiB, always 15 % of it
@@ -279,6 +281,98 @@ journal write refused on a full pool (decision 0100 as amended
 2026-12-25); what a read bounded by time or by boot costs, and how to make
 it less -- fewer hash tables per file, or a read by time that opens only
 the files of its span -- is open (roadmap M7.87).
+
+## Detail for a search: the diagnostic record
+
+The machine's one switch for detail ([decision 0352](../decisions/0352-one-switch-for-a-machine-s-diagnostic-detail.md)),
+the image file's `diagnostics` block. Where it raises the detail of
+components, this module's second step **gives each service of those
+components systemd's own signal, `DEBUG_INVOCATION=1`**, in a drop-in of
+this project's (`50-atomos-diagnostics.conf`), and opens the record their
+debug entries go to. Without the block it writes nothing of this.
+
+systemd sets the variable itself for a service it restarts after a failure
+(`RestartMode=debug`); atomos uses the same variable for a service whose
+detail the image raises, which is beyond that documented cause, and what
+systemd's own daemons read as well as `atomos-journal`. Every process a
+service starts inherits it. A component's services are the system
+manager's units of the modules that configure it: every unit named for a
+program of atomos's the module runs -- the program's own, each of its
+instances (`<program>@.service.d`), and each whose name begins with the
+program's and a dash (`<program>-.service.d`, systemd's drop-in for a
+prefix of a unit's name) -- and each service of a package it runs.
+
+| Component | Modules |
+| --- | --- |
+| `backup` | `backup` |
+| `desktop` | `desktop` |
+| `dns` | `unbound` |
+| `dyndns` | `dyndns` |
+| `firewall` | `firewall`, `ingress` |
+| `kiosk` | `kiosk` |
+| `networks` | `kea`, `networkmanager`, `networks`, `reflect`, `wireguard` |
+| `pools` | `storage`, `zfs` |
+| `services` | `services` |
+| `ssh` | `ssh` |
+| `telemetry` | `telemetry` |
+| `threats` | `threats` |
+| `time` | `time` |
+| `updates` | `signer`, `updates` |
+| `vault` | `keyring` |
+| `workloads` | `k3s` |
+| `system` | every other module, and the service manager |
+
+**`system` raises the service manager besides**: it says its own debug
+(`LogLevel=debug`, in `/etc/systemd/system.conf.d/50-atomos-diagnostics.conf`),
+into this journal -- journald's namespaces take no line of the manager's
+or of the kernel's.
+
+**The record** is journald's namespace `atomos-record`, configured in
+`/etc/systemd/journald@atomos-record.conf` -- a namespace's journald reads
+nothing of `journald.conf` -- its socket wanted by `sockets.target`, since
+it stops where nothing wants it. On a pool it is kept in a dataset of its
+own, `<pool>/atomos-record`, mounted at `/var/log/atomos-record`, with a
+quota and a reservation of a tenth of the journal's largest room, so that
+it never takes the journal's room and the pool filled from above still
+holds it; its directory beside the journal's, named by the machine's ID
+(`/var/log/journal/<machine-id>.atomos-record`, which no unit of a build
+can name), is a link to it, made at every start by the storage module's
+rule of `tmpfiles.d` (`%m`, in `atomos-state.conf`); systemd refuses a
+link as a service's directory of logs, so the record's journald is given
+the dataset's mountpoint in place of its package's `LogsDirectory=`
+(`systemd-journald@atomos-record.service.d/50-atomos-record.conf`). It
+is left out of the pool's backups. Without a pool it is kept in memory.
+Compressed, never sealed, never handed to syslog, each person's detail a
+file they read, and at most that room (`SystemMaxUse=409M` of 4 GiB,
+`RuntimeMaxUse=6M` of 64 MiB). Its days are kept as the journal's are, by
+`atomos-time retain-journal` and the clock as the time service set it
+(decision 0295), at most 90 -- the longest raised detail lasts -- never by
+journald's `MaxRetentionSec=`. An image without the block removes it: its
+dataset at the next start, and its directory beside the journal's with
+whatever an earlier image left there. The shipper never reads it (decision
+0122); `journalctl --namespace=atomos-record` does, on the machine. A person's session units are not raised here: their builders read
+the same block where they write them.
+
+The day ends the detail on the machine: each raised unit carries it
+beside the signal (`ATOMOS_DIAGNOSTICS_EXPIRES`), with its first second
+(`ATOMOS_DIAGNOSTICS_ENDS`) worked out by the build from the day the
+configuration judged, so that the journal every program links keeps no
+calendar of its own (decision 0107); every program of atomos's says its
+normal detail from that second on, one started then and one
+running across it alike. The service manager and the foreign daemons stay
+raised until an image without the block is rolled out
+(D-20261224-1421). A command that reads the configuration after the day
+says `diagnostic-detail-past-its-date` and never refuses it; a build
+judges the day against its own, so a file of a day gone by is refused only
+there. The day is written as it is, never by a variable, which a command
+would make anew on each build:
+
+```yaml refused diagnostics.expires
+# gw01.atomos.yaml
+diagnostics:
+  debug: [networks, time]
+  expires: ${search-ends}
+```
 
 ## Prerequisites
 

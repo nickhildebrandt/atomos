@@ -16,7 +16,7 @@ use atomos_http_agent::policy::EXCHANGE_RATES;
 use atomos_testkit::published::{Document, Published};
 use jiff::civil::date;
 
-use common::{Said, at, directory, fetched, of_day, unsaid};
+use common::{Said, at, directory, fetched, of_day, raised, unsaid};
 
 /// The path the publisher publishes the document at, the ECB's.
 const PATH: &str = "/stats/eurofxref/eurofxref-daily.xml";
@@ -463,7 +463,7 @@ fn the_fetcher_says_each_outcome_and_fails_only_for_its_own_fault() {
     let published = publishing(of_day("2026-12-23"));
     let run = |now: &str| {
         let said = Said::default();
-        let mut journal = said.clone();
+        let mut journal = raised(&said);
         let status = program::fetch(
             Some(held.clone()),
             &fetcher(&published),
@@ -498,8 +498,8 @@ fn the_fetcher_says_each_outcome_and_fails_only_for_its_own_fault() {
         run("2026-12-24T12:00:00Z"),
         (
             0,
-            "<7>[exchange-rates-current] the rates of 2026-12-23 held are the newest published; \
-             the ECB was not asked\n"
+            "<7>atomos-exchange-rates: the rates held are the newest published; the ECB was not \
+             asked\n"
                 .to_owned()
         )
     );
@@ -564,7 +564,7 @@ fn the_fetcher_fails_only_for_its_own_fault() {
     let published = publishing(fetched());
     let run = |cache: Option<std::path::PathBuf>| {
         let said = Said::default();
-        let mut journal = said.clone();
+        let mut journal = raised(&said);
         let status = program::fetch(
             cache,
             &fetcher(&published),
@@ -587,7 +587,7 @@ fn the_fetcher_fails_only_for_its_own_fault() {
     // Not kept: the directory is gone.
     let gone = held.join("gone");
     let said = Said::default();
-    let mut journal = said.clone();
+    let mut journal = raised(&said);
     assert_eq!(
         program::fetch(
             Some(gone),

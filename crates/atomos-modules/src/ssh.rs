@@ -742,6 +742,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             stop: &[],
             reloaded: &[],
             reload_cleared: false,
+            logs: None,
         },
     )?;
     // The directory the key is made in, which systemd makes for the unit:
@@ -918,6 +919,7 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             stop: &[],
             reloaded: &[],
             reload_cleared: false,
+            logs: None,
         },
     )
 }

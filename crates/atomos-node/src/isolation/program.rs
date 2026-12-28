@@ -29,8 +29,9 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Personal};
 use atomos_journal::message::node::{ISOLATION_LEAK, ISOLATION_LEAK_CLEARED};
-use atomos_journal::message::{PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
+use atomos_journal::message::{NETWORK, PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
 use atomos_journal::notify::{Supervisor, Systemd, Watch};
 use atomos_syscall_process::Errno;
 
@@ -43,9 +44,6 @@ use crate::program::{BEAT, say, waited};
 /// round, and a network whose neighbours change all the time is read once
 /// a second at most.
 pub const SPACING: Duration = Duration::from_secs(1);
-
-/// The field naming the network a finding is of.
-pub const NETWORK: FieldName = FieldName::new("ATOMOS_NETWORK");
 
 /// The field naming the hardware addresses the provider answers with,
 /// space apart.
@@ -182,25 +180,30 @@ fn said_of(change: &Change, machine: &str, out: &mut dyn atomos_journal::Journal
                 2 => ", and one other neighbour as well".to_owned(),
                 more => format!(", and {} other neighbours as well", more - 1),
             };
+            // The text says the finding and the network's role alone: the
+            // peer, its hardware address, the network and the provider are
+            // the record's `Personal` fields, which alone are pseudonymised
+            // where an entry leaves the machine (decision 0160; the
+            // coordinator's ruling of 2026-12-31 on coretech-r107 E-3).
             let text = format!(
-                "atomos-node: isolation-leak/{network}: {peer} ({hardware}) reaches {machine} \
-                 directly on {network}, past its provider ({provider}){others}: the switch or \
-                 access point between them does not keep its ports apart"
+                "atomos-node: isolation-leak: a neighbour reaches {machine} directly on a \
+                 network kept apart, past its provider{others}: the switch or access point \
+                 between them does not keep its ports apart"
             );
             let fields = [
-                (NETWORK, network.as_str()),
-                (PEER_ADDRESS, peer.as_str()),
-                (PEER_HARDWARE_ADDRESS, hardware.as_str()),
-                (PROVIDER_HARDWARE_ADDRESSES, provider.as_str()),
+                Field::new(NETWORK, &Personal(network.as_str())),
+                Field::new(PEER_ADDRESS, &Personal(peer.as_str())),
+                Field::new(PEER_HARDWARE_ADDRESS, &Personal(hardware.as_str())),
+                Field::new(PROVIDER_HARDWARE_ADDRESSES, &Personal(provider.as_str())),
             ];
             out.record(&Entry::new(Priority::Warning, &ISOLATION_LEAK, &text).with(&fields));
         }
         Change::Cleared { network } => {
             let text = format!(
-                "atomos-node: isolation-leak/{network} cleared: no neighbour on {network} reaches \
-                 {machine} directly any more"
+                "atomos-node: isolation-leak cleared: no neighbour on the network kept apart \
+                 reaches {machine} directly any more"
             );
-            let fields = [(NETWORK, network.as_str())];
+            let fields = [Field::new(NETWORK, &Personal(network.as_str()))];
             out.record(&Entry::new(Priority::Notice, &ISOLATION_LEAK_CLEARED, &text).with(&fields));
         }
     }
@@ -565,12 +568,11 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "<4>[isolation-leak] atomos-node: isolation-leak/lan: 192.168.10.23 \
-                 (02:00:00:00:00:17) reaches files directly on lan, past its provider \
-                 (02:00:00:00:00:01): the switch or access point between them does not keep its \
-                 ports apart",
-                "<5>[isolation-leak-cleared] atomos-node: isolation-leak/lan cleared: no neighbour \
-                 on lan reaches files directly any more",
+                "<4>[isolation-leak] atomos-node: isolation-leak: a neighbour reaches files \
+                 directly on a network kept apart, past its provider: the switch or access point \
+                 between them does not keep its ports apart",
+                "<5>[isolation-leak-cleared] atomos-node: isolation-leak cleared: no neighbour on \
+                 the network kept apart reaches files directly any more",
             ]
         );
         assert_eq!(
@@ -778,6 +780,16 @@ mod tests {
             said_of(&change, "files", &mut out);
             let said = String::from_utf8_lossy(&out);
             assert!(said.contains(counted), "{said}");
+            // The text names none of the values its `Personal` fields carry:
+            // only fields are pseudonymised where an entry leaves.
+            for personal in [
+                "192.168.10.23",
+                "02:00:00:00:00:23",
+                "02:00:00:00:00:01",
+                "/lan",
+            ] {
+                assert!(!said.contains(personal), "{said}");
+            }
         }
     }
 

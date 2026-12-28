@@ -39,6 +39,7 @@ use atomos_init::peripherals::bus::{Bus, Device};
 use atomos_init::peripherals::drivers::Families;
 use atomos_init::peripherals::{Facts, Origin, State, Verdict, decide};
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::Message;
 use atomos_journal::message::hotplug::{
     USB_ADMITTED, USB_CONTROLLER_NOT_HELD, USB_DEVICE_ENDED_THE_SERVICE, USB_DEVICE_NOT_CONFIGURED,
@@ -404,7 +405,8 @@ impl Service {
         }
         let text = format!("the machine is {}", state.word());
         journal.record(
-            &Entry::new(Priority::Info, &USB_STATE_SEEN, &text).with(&[(USB_STATE, state.word())]),
+            &Entry::new(Priority::Info, &USB_STATE_SEEN, &text)
+                .with(&[Field::new(USB_STATE, &Technical(state.word()))]),
         );
         self.last = Some(state);
     }
@@ -488,7 +490,7 @@ impl Service {
                 );
                 journal.record(
                     &Entry::new(Priority::Warning, &USB_DEVICE_NOT_CONFIGURED, &text)
-                        .with(&[(USB_NAME, device.name())]),
+                        .with(&[Field::new(USB_NAME, &Technical(device.name()))]),
                 );
             }
             return None;
@@ -540,7 +542,7 @@ impl Service {
                         );
                         journal.record(
                             &Entry::new(Priority::Warning, &USB_INTERFACE_NOT_ADMITTED, &text)
-                                .with(&[(USB_NAME, interface.name())]),
+                                .with(&[Field::new(USB_NAME, &Technical(interface.name()))]),
                         );
                         continue;
                     }
@@ -580,10 +582,10 @@ impl Service {
             verdict.word(),
             state.word()
         );
-        journal.record(
-            &Entry::new(priority, message, &text)
-                .with(&[(USB_NAME, name), (USB_STATE, state.word())]),
-        );
+        journal.record(&Entry::new(priority, message, &text).with(&[
+            Field::new(USB_NAME, &Technical(name)),
+            Field::new(USB_STATE, &Technical(state.word())),
+        ]));
     }
 
     /// The name of the mark of the device `key`: FNV-1a over its port, a
@@ -602,7 +604,9 @@ impl Service {
 /// directory, of the USB device `name`, which [`USB_NAME`] names.
 #[track_caller]
 fn of_the_device(journal: &mut dyn Journal, message: &'static Message, name: &str, text: &str) {
-    journal.record(&Entry::new(Priority::Error, message, text).with(&[(USB_NAME, name)]));
+    journal.record(
+        &Entry::new(Priority::Error, message, text).with(&[Field::new(USB_NAME, &Technical(name))]),
+    );
 }
 
 /// How the service tells `device` apart.
