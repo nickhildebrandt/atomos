@@ -44,11 +44,13 @@
 //! own as `xdp-stopped`, which it stops and continues as the runs go on
 //! (`xdp-verdicts`), and marks its clock unsynchronised where it stands, for
 //! a claim that needs the clock not set, as `mark-unsynchronised`
-//! ([`unsynchronised`]); and asks the time service's steerer as a
-//! synchronising process taken over would -- a step ahead, the mark, its
-//! time kept at once -- as `steer-ahead` ([`usurped`]). And, run by an
-//! operator's test of a measurement's, it times what reading the system
-//! from its slot costs, as `read-cost`
+//! ([`unsynchronised`]); asks the time service's steerer as a synchronising
+//! process taken over would -- a step ahead, the mark, its time kept at
+//! once -- as `steer-ahead` ([`usurped`]); and, started as the program of
+//! a unit a claim makes, reads the credentials systemd handed it by their
+//! names, never saying what they hold, as `read-credentials`
+//! ([`credentials`]). And, run by an operator's test of a measurement's, it
+//! times what reading the system from its slot costs, as `read-cost`
 //! ([`read_cost`]). On the machine under test, just before its first
 //! summary, it says what coming up took -- as it started and as every claim
 //! was answered, the moment and the processor time the machine had spent,
@@ -78,6 +80,7 @@ mod breaking;
 mod claim;
 mod confinement;
 mod coverage;
+mod credentials;
 mod denials;
 mod desktop;
 mod devices;

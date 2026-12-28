@@ -30,11 +30,19 @@
 //! which the report says to the administrator ([`crate::report`]): the
 //! admission's in [`ADMISSION`], the rejoin's in [`REJOIN`]. Each reaches
 //! etcd as k3s's own client, whose certificate and key systemd reads for it
-//! as its credentials ([`ETCD_FILES`]): no other file of k3s's.
+//! as its credentials ([`ETCD_FILES`]): no other file of k3s's. A file k3s
+//! has not made yet is handed as the default of a credential its source
+//! gave nothing for ([`atomos_secret::credential::NOT_GIVEN`]), judged
+//! before any parser
+//! reads it: each step says once, naming its unit and k3s's file, that it
+//! asks no etcd -- a notice while k3s may still be making it, within one
+//! start of k3s since the machine started ([`WITHIN`]), and an error past
+//! that.
 
 use std::io::Write as _;
 use std::path::Path;
 
+use atomos_etcd::Error as Refused;
 use atomos_etcd::Keys;
 use atomos_etcd::client::{Client, Files, K3S, Place};
 use atomos_etcd::turn::{
@@ -60,8 +68,14 @@ pub const REJOIN: &str = "run/atomos-update-rejoin/standing";
 /// The names k3s's client of etcd is handed under, among each unit's
 /// credentials: the cluster's authority every member's certificate is
 /// taken by, the client's certificate and its key
-/// (`atomos_config::schema::update::ETCD_CREDENTIALS`).
-pub const ETCD_FILES: [&str; 3] = ["etcd-server-ca.crt", "etcd-client.crt", "etcd-client.key"];
+/// (`atomos_config::schema::update::ETCD_CREDENTIALS`), in the order of
+/// [`K3S`]'s files. Where k3s has not made one, systemd hands its default
+/// in its place, and the client is not made, naming k3s's file.
+pub const ETCD_FILES: [&str; 3] = [
+    "atomos.etcd-server-ca.crt",
+    "atomos.etcd-client.crt",
+    "atomos.etcd-client.key",
+];
 
 /// What to do where a restart is not admitted, said with its refusal.
 pub const WHAT_TO_DO: &str = "the version stays written, and the machine starts it at the next \
@@ -81,6 +95,16 @@ enum Unmade {
     /// The unit was handed no credentials.
     #[error("the unit was handed no credentials: k3s's client of etcd is not here")]
     Uncredentialed,
+    /// Files of k3s's client it has not made yet, which the unit was
+    /// handed its default in place of: the unit, as its credentials'
+    /// directory is named (`/run/credentials/<unit>`), and k3s's files.
+    #[error("{unit}: k3s has not made {} yet", .files.join(" and "))]
+    NotMadeYet {
+        /// The unit.
+        unit: String,
+        /// k3s's files, as [`K3S`] names them.
+        files: Vec<&'static str>,
+    },
     /// Its files make no client.
     #[error(transparent)]
     Client(#[from] atomos_etcd::Error),
@@ -99,14 +123,87 @@ fn client(context: &Context) -> Result<Client, Unmade> {
         .as_deref()
         .ok_or(Unmade::Uncredentialed)?;
     let [authority, certificate, key] = ETCD_FILES.map(|name| in_credentials(credentials, name));
-    Ok(Client::at(Place {
+    let made = Client::at(Place {
         files: Files {
             authority: &authority,
             certificate: &certificate,
             key: &key,
         },
         ..K3S
-    })?)
+    });
+    match made {
+        Err(Refused::NotMadeYet(handed)) => Err(Unmade::NotMadeYet {
+            unit: credentials
+                .file_name()
+                .map_or_else(String::new, |unit| unit.to_string_lossy().into_owned()),
+            files: [authority, certificate, key]
+                .into_iter()
+                .zip([K3S.files.authority, K3S.files.certificate, K3S.files.key])
+                .filter(|(path, _)| handed.contains(path))
+                .map(|(_, file)| file)
+                .collect(),
+        }),
+        made => Ok(made?),
+    }
+}
+
+/// Why no client was made, as a step says it: whole, and the priority it
+/// is said at where that is not the step's own.
+#[derive(Debug, Default)]
+struct Said {
+    why: String,
+    at: Option<Priority>,
+}
+
+impl Said {
+    /// What the steps are told.
+    fn unhad(&self) -> Unhad<'_> {
+        Unhad {
+            why: &self.why,
+            at: self.at,
+        }
+    }
+}
+
+/// Why a step has no client of etcd: what it says, and the priority it
+/// says it at where that is not the step's own.
+#[derive(Debug, Clone, Copy)]
+struct Unhad<'a> {
+    why: &'a str,
+    at: Option<Priority>,
+}
+
+/// What a step is told of `etcd` on the machine `context` reads the
+/// clocks of: a file k3s has not made yet said as a notice while k3s may
+/// still be making it, and as an error once it is past one start of k3s
+/// ([`past_one_start_of_k3s`]); any other cause at the step's own.
+fn said_of<K>(etcd: &Result<K, Unmade>, context: &Context) -> Said {
+    match etcd {
+        Ok(_) => Said::default(),
+        Err(unmade) => Said {
+            why: atomos_error::said(unmade),
+            at: matches!(unmade, Unmade::NotMadeYet { .. }).then(|| {
+                if past_one_start_of_k3s(context) {
+                    Priority::Error
+                } else {
+                    Priority::Notice
+                }
+            }),
+        },
+    }
+}
+
+/// Whether the machine started longer ago than one start of k3s
+/// ([`WITHIN`], the bound each step waits for k3s by), as
+/// `CLOCK_BOOTTIME` says it: k3s starts with the machine, and makes its
+/// client of etcd as it starts -- a member that joins, as it rejoins --
+/// so a file it has not made by then is a fault. A clock that does not
+/// read counts as past it.
+fn past_one_start_of_k3s(context: &Context) -> bool {
+    match (context.clocks)() {
+        Ok(clocks) => std::time::Duration::from_millis(clocks.boottime) > WITHIN,
+        Err(_) => true,
+    }
 }
 
 /// The client `etcd` as the steps ask it, where one was made.
@@ -151,10 +248,10 @@ fn stands(machine: &Machine, at: &str, value: &str) {
 #[must_use]
 pub fn admission(machine: &Machine, context: &Context) -> u8 {
     let etcd = client(context);
-    let unmade = etcd.as_ref().err().map(|error| atomos_error::said(error));
+    let said = said_of(&etcd, context);
     admitted_by(
         machine,
-        keys(&etcd).ok_or(unmade.as_deref().unwrap_or_default()),
+        keys(&etcd).ok_or(said.unhad()),
         &Monotonic,
         &mut Process,
     )
@@ -231,7 +328,7 @@ impl Saying<'_> {
 /// `clock`, saying its lines to `journal` as [`told`] has it.
 fn admitted_by(
     machine: &Machine,
-    etcd: Result<&dyn Keys, &str>,
+    etcd: Result<&dyn Keys, Unhad<'_>>,
     clock: &dyn Clock,
     journal: &mut dyn Journal,
 ) -> u8 {
@@ -290,11 +387,11 @@ fn admitted_by(
     );
     match etcd {
         Ok(etcd) => quorum_waited(&mut saying, etcd, clock, what_to_do),
-        Err(why) => {
-            let why = format!("no client of the cluster's etcd: {why}");
+        Err(unhad) => {
+            let why = format!("no client of the cluster's etcd: {}", unhad.why);
             saying.said(
                 &Admission::Held(why.clone()),
-                Priority::Error,
+                unhad.at.unwrap_or(Priority::Error),
                 &update::RESTART_NOT_ADMITTED,
                 &format_args!("{why} -- {what_to_do}"),
             );
@@ -371,24 +468,24 @@ fn quorum_waited(
 #[must_use]
 pub fn renewal(context: &Context) -> u8 {
     let etcd = client(context);
-    let unmade = etcd.as_ref().err().map(|error| atomos_error::said(error));
-    renewed_by(
-        keys(&etcd).ok_or(unmade.as_deref().unwrap_or_default()),
-        &Monotonic,
-    );
+    let said = said_of(&etcd, context);
+    renewed_by(keys(&etcd).ok_or(said.unhad()), &Monotonic);
     0
 }
 
 /// [`renewal`], asking `etcd` -- or said for why it is not had -- on
 /// `clock`.
-fn renewed_by(etcd: Result<&dyn Keys, &str>, clock: &dyn Clock) {
+fn renewed_by(etcd: Result<&dyn Keys, Unhad<'_>>, clock: &dyn Clock) {
     let etcd = match etcd {
         Ok(etcd) => etcd,
-        Err(why) => {
+        Err(unhad) => {
             say(
-                Priority::Warning,
+                unhad.at.unwrap_or(Priority::Warning),
                 &update::TURN_NOT_RENEWED,
-                format_args!("the cluster's turn was not renewed: no client of its etcd: {why}"),
+                format_args!(
+                    "the cluster's turn was not renewed: no client of its etcd: {}",
+                    unhad.why
+                ),
             );
             return;
         }
@@ -423,26 +520,26 @@ fn renewed_by(etcd: Result<&dyn Keys, &str>, clock: &dyn Clock) {
 #[must_use]
 pub fn rejoin(machine: &Machine, context: &Context) -> u8 {
     let etcd = client(context);
-    let unmade = etcd.as_ref().err().map(|error| atomos_error::said(error));
-    rejoined_by(
-        machine,
-        keys(&etcd).ok_or(unmade.as_deref().unwrap_or_default()),
-        &Monotonic,
-    );
+    let said = said_of(&etcd, context);
+    rejoined_by(machine, keys(&etcd).ok_or(said.unhad()), &Monotonic);
     0
 }
 
 /// [`rejoin`], asking `etcd` -- or said short for why it is not had -- on
 /// `clock`.
-fn rejoined_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clock) {
+fn rejoined_by(machine: &Machine, etcd: Result<&dyn Keys, Unhad<'_>>, clock: &dyn Clock) {
     let said = |rejoin: &Rejoin| stands(machine, REJOIN, &rejoin.value());
     said(&Rejoin::Rejoining("the cluster's etcd is asked".to_owned()));
     let etcd = match etcd {
         Ok(etcd) => etcd,
-        Err(why) => {
-            let why = format!("no client of the cluster's etcd: {why}");
+        Err(unhad) => {
+            let why = format!("no client of the cluster's etcd: {}", unhad.why);
             said(&Rejoin::Short(why.clone()));
-            say(Priority::Warning, &update::REJOIN_SHORT, why);
+            say(
+                unhad.at.unwrap_or(Priority::Warning),
+                &update::REJOIN_SHORT,
+                why,
+            );
             return;
         }
     };
@@ -607,8 +704,9 @@ mod tests {
     use atomos_monotonic::{Moved, Now as _};
 
     use super::{
-        ADMISSION, ETCD_FILES, REJOIN, TRIAL_WHAT_TO_DO, WHAT_TO_DO, admission, admission_standing,
-        admitted_by, client, keys, rejoin, rejoin_standing, rejoined_by, renewal, renewed_by, told,
+        ADMISSION, ETCD_FILES, REJOIN, TRIAL_WHAT_TO_DO, Unhad, WHAT_TO_DO, admission,
+        admission_standing, admitted_by, client, keys, rejoin, rejoin_standing, rejoined_by,
+        renewal, renewed_by, said_of, told,
     };
     use crate::machine::{Machine, RESTART, Restart};
     use crate::program::Context;
@@ -678,6 +776,12 @@ mod tests {
     /// A [`Context`]'s wait for the clock where no step may wait for it: the
     /// quorum's steps hold their verdict to the cluster's answers alone, and
     /// a wait asked fails the test.
+    /// What a step is told where no client was had: `why`, at the step's
+    /// own priority.
+    fn unhad(why: &str) -> Unhad<'_> {
+        Unhad { why, at: None }
+    }
+
     fn never_waited(within: Duration) -> (atomos_journal::Priority, String) {
         panic!("the clock waited for, {within:?}, where no step of the quorum needs it")
     }
@@ -804,7 +908,7 @@ mod tests {
                 "the cluster's turn not free, or not this server's to take",
             ),
             (
-                Err("k3s has not made it"),
+                Err(unhad("k3s has not made it")),
                 "the cluster's turn not asked for",
             ),
         ] {
@@ -833,7 +937,7 @@ mod tests {
         assert_eq!(
             admitted_by(
                 &machine,
-                Err("k3s has not made it"),
+                Err(unhad("k3s has not made it")),
                 &Moved::new(),
                 &mut Recording::default()
             ),
@@ -847,7 +951,7 @@ mod tests {
         assert_eq!(
             admitted_by(
                 &machine,
-                Err("unasked"),
+                Err(unhad("unasked")),
                 &Moved::new(),
                 &mut Recording::default()
             ),
@@ -896,7 +1000,7 @@ mod tests {
         // them was told, and the standing the report reads -- the same at
         // every ask.
         let (_directory, machine) = machine(&[Restart::Trial]);
-        let lines = |etcd: Result<&dyn atomos_etcd::Keys, &str>, status: u8| {
+        let lines = |etcd: Result<&dyn atomos_etcd::Keys, Unhad<'_>>, status: u8| {
             let mut told = Recording::default();
             assert_eq!(
                 admitted_by(&machine, etcd, &Moved::new(), &mut told),
@@ -934,7 +1038,7 @@ mod tests {
             );
         }
         // Another refusal: said at once, its end alone.
-        let refused = lines(Err("k3s has not made it"), 1);
+        let refused = lines(Err(unhad("k3s has not made it")), 1);
         assert_eq!(refused.len(), 1, "{refused:?}");
         assert_eq!(refused[0].0, Priority::Error);
         assert!(
@@ -944,7 +1048,7 @@ mod tests {
             "{refused:?}"
         );
         assert_eq!(
-            lines(Err("k3s has not made it"), 1),
+            lines(Err(unhad("k3s has not made it")), 1),
             Vec::<(Priority, String)>::new()
         );
         // The quorum back: admitted, said, and nothing of the waits.
@@ -997,7 +1101,7 @@ mod tests {
         assert_eq!(
             admitted_by(
                 &machine,
-                Err("k3s has not made it"),
+                Err(unhad("k3s has not made it")),
                 &Moved::new(),
                 &mut Recording::default()
             ),
@@ -1065,7 +1169,7 @@ mod tests {
             rejoin_standing(&machine, Some("lab")).expect("read"),
             Rejoin::Short(why) if why.starts_with("the cluster's quorum was not whole: not within 240 s")
         ));
-        rejoined_by(&machine, Err("k3s has not made it"), &Moved::new());
+        rejoined_by(&machine, Err(unhad("k3s has not made it")), &Moved::new());
         assert_eq!(
             rejoin_standing(&machine, Some("lab")).expect("read"),
             Rejoin::Short("no client of the cluster's etcd: k3s has not made it".to_owned())
@@ -1141,6 +1245,108 @@ mod tests {
                 directory.path().join(ETCD_FILES[0]).display()
             )),
             "{why}"
+        );
+    }
+
+    /// The clocks of a machine started `since` milliseconds ago.
+    fn started_ago(since: u64) -> crate::braked::Clocks {
+        crate::braked::Clocks {
+            wall: 0,
+            boottime: since,
+            synchronised: true,
+        }
+    }
+
+    /// One start of k3s, in milliseconds.
+    fn one_start() -> u64 {
+        u64::try_from(WITHIN.as_millis()).expect("a bound in reach")
+    }
+
+    #[test]
+    fn a_file_k3s_has_not_made_yet_is_said_once_naming_the_unit_and_k3s_s_file() {
+        // Requirement: roadmap M5.244 -- a unit that asks the cluster's
+        // etcd, handed the default in place of a file k3s has not made
+        // yet, says which file, by k3s's path, and its unit; no fault while
+        // k3s may still be making it, a fault past one start of k3s.
+        // Technique: partition -- one file not made yet, all three, a
+        // directory that holds them made -- and boundary value analysis
+        // of the machine's age about one start of k3s. Oracle: the
+        // refusal's words, and the priority each step says it at.
+        let directory = tempfile::tempdir().expect("a directory");
+        let credentials = directory.path().join("atomos-update-renewal.service");
+        std::fs::create_dir(&credentials).expect("made");
+        let handed = |files: [&str; 3]| {
+            for (name, content) in ETCD_FILES.iter().zip(files) {
+                std::fs::write(credentials.join(name), content).expect("written");
+            }
+        };
+        let (_root, machine) = machine(&[]);
+        let context = |clocks: fn() -> Result<
+            crate::braked::Clocks,
+            atomos_syscall_process::Errno,
+        >| Context {
+            root: machine.path(""),
+            today: atomos_vault::administrator::Day::at(0),
+            idle: Duration::from_secs(1),
+            credentials: Some(credentials.clone()),
+            clocks,
+            peak: crate::program::own_peak,
+            wait_for_the_clock: never_waited,
+            tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
+            trigger: None,
+            floor_read: crate::program::read_the_tpm,
+        };
+        let not_made = atomos_secret::credential::NOT_GIVEN;
+        handed(["no authority", "no certificate", not_made]);
+        // One millisecond short of one start of k3s since the machine
+        // started, and one past it.
+        let early = context(|| Ok(started_ago(one_start() - 1)));
+        let unmade = client(&early);
+        assert_eq!(
+            unmade.as_ref().expect_err("not made").to_string(),
+            "atomos-update-renewal.service: k3s has not made \
+             /var/lib/rancher/k3s/server/tls/etcd/client.key yet"
+        );
+        let said = said_of(&unmade, &early);
+        assert_eq!(said.at, Some(atomos_journal::Priority::Notice));
+        assert_eq!(said.unhad().why, unmade.expect_err("not made").to_string());
+        let late = context(|| Ok(started_ago(one_start() + 1)));
+        assert_eq!(
+            said_of(&client(&late), &late).at,
+            Some(atomos_journal::Priority::Error)
+        );
+        handed([not_made, not_made, not_made]);
+        assert_eq!(
+            client(&early).expect_err("none made").to_string(),
+            "atomos-update-renewal.service: k3s has not made \
+             /var/lib/rancher/k3s/server/tls/etcd/server-ca.crt and \
+             /var/lib/rancher/k3s/server/tls/etcd/client.crt and \
+             /var/lib/rancher/k3s/server/tls/etcd/client.key yet"
+        );
+        // Made, and no client of them: said at the step's own priority.
+        handed(["no authority", "no certificate", "no key"]);
+        let refused = client(&late);
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|why| why.to_string().starts_with("etcd's client certificate")),
+            "{refused:?}"
+        );
+        assert_eq!(said_of(&refused, &late).at, None);
+        // A step told so says it as its refusal, its standing written.
+        handed(["no authority", "no certificate", not_made]);
+        rejoined_by(
+            &machine,
+            Err(said_of(&client(&early), &early).unhad()),
+            &Moved::new(),
+        );
+        assert_eq!(
+            rejoin_standing(&machine, Some("lab")).expect("read"),
+            Rejoin::Short(
+                "no client of the cluster's etcd: atomos-update-renewal.service: k3s has not \
+                 made /var/lib/rancher/k3s/server/tls/etcd/client.key yet"
+                    .to_owned()
+            )
         );
     }
 
@@ -1249,7 +1455,7 @@ mod tests {
         };
         renewed_by(Ok(&another), &Moved::new());
         assert_eq!(another.asked.borrow().len(), 1);
-        renewed_by(Err("k3s has not made it"), &Moved::new());
+        renewed_by(Err(unhad("k3s has not made it")), &Moved::new());
         // Its etcd never answers the transaction: not within the bound.
         let unanswering = Member3 {
             unanswering: true,

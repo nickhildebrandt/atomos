@@ -1017,6 +1017,29 @@ fn credentials_are_imported_by_name_and_the_boot_handed_in_by_its_variable() {
     }
 }
 
+/// Requirement: a credential a program starts without has a default
+/// beside the source it is loaded from (systemd.exec(5), `SetCredential=`
+/// "will act as default if the former cannot be retrieved"). Technique:
+/// error guessing -- a default of a credential loaded from nothing, and
+/// one loaded by a name alone. Oracle: the refusals' words.
+#[test]
+fn a_credential_s_default_stands_beside_a_source_read_by_its_path() {
+    let said = refused(&Service::declared(ProgramManifest {
+        optional_credentials: vec!["atomos.k".to_owned()],
+        ..plain()
+    }));
+    assert!(
+        said.contains("the credential \"atomos.k\" has a default and is loaded from nothing"),
+        "{said}"
+    );
+    let said = refused(&Service::declared(ProgramManifest {
+        credentials: vec![("atomos.k".to_owned(), "atomos.k".to_owned())],
+        optional_credentials: vec!["atomos.k".to_owned()],
+        ..plain()
+    }));
+    assert!(said.contains("read from an absolute path"), "{said}");
+}
+
 /// Requirement: section 12 -- a device is granted by name, and a slot is
 /// its root's partition and its verity's, nothing else of the disk
 /// (decision 0098). Technique: one case of each new device, the lines in
