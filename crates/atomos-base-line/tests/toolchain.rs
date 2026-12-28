@@ -561,14 +561,19 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
         "    because: \" \"\n",
     ));
     assert_eq!(unreasoned, Unplanned::Unreasoned { pass: 1 });
-    // A switch no build spells is refused as the file is read.
-    let switched = atomos_yaml::read::<Toolchain>(&changed(
+    // A variable its pass's build cannot take -- a `-` in a name
+    // configure reads, which only CMake's names hold -- is refused
+    // with its pass.
+    let switched = refused(changed(
         "      - with: build-sysroot\n",
         "      - variable: build-sysroot\n",
-    ))
-    .expect_err("a variable's name is a letter or _");
+    ));
     assert!(
-        atomos_error::said(&switched).contains("a variable's name is a letter or _"),
+        matches!(&switched, Unplanned::Switch { pass: 8, .. }),
+        "{switched:?}"
+    );
+    assert!(
+        atomos_error::said(&switched).contains("a configure variable's name is a letter or _"),
         "{}",
         atomos_error::said(&switched)
     );
