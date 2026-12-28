@@ -17,6 +17,11 @@
 //!   (roadmap M5.175) -- where it is and how it is asked, and the reader of
 //!   its pages, pure and fuzzed, which takes the indicators a resolver and a
 //!   firewall can refuse and names every other.
+//! - [`remote_settings`]: Mozilla's Remote Settings changesets, where it
+//!   publishes the revocations of its root program (roadmap M4.270) -- the
+//!   reader, pure and fuzzed, and a changeset taken only where Mozilla's
+//!   content signature verifies, never older than the one held, and its
+//!   attachments by their signed SHA-256 and size.
 //! - [`zone`]: a response policy zone (RPZ) as Unbound reads one.
 //! - [`sets`]: the firewall's sets, and the transaction that fills them.
 //! - [`settings`]: what the build tells the program.
@@ -48,6 +53,7 @@ pub mod name;
 pub mod networks;
 pub mod program;
 pub mod reloading;
+pub mod remote_settings;
 pub mod rpz;
 pub mod sets;
 pub mod settings;

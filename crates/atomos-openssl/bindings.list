@@ -267,6 +267,7 @@ EVP_sha224
 EVP_sha256
 EVP_sha384
 EVP_sha512
+EXFLAG_CA
 GENERAL_NAME
 GENERAL_NAME_free
 GENERAL_NAME_new
@@ -286,6 +287,7 @@ NID_aes_256_ccm
 NID_aes_256_ocb
 NID_authority_key_identifier
 NID_basic_constraints
+NID_code_sign
 NID_commonName
 NID_ecdsa_with_SHA384
 NID_ext_key_usage
@@ -545,6 +547,7 @@ X509_extension_st
 X509_free
 X509_get0_signature
 X509_get_ext_d2i
+X509_get_extension_flags
 X509_get_issuer_name
 X509_get_pubkey
 X509_get_serialNumber

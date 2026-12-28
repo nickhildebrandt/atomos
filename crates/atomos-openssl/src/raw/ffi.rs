@@ -782,6 +782,8 @@ pub const NID_ecdsa_with_SHA384: i32 = 795;
 pub const NID_secp384r1: i32 = 715;
 /// OpenSSL's `NID_md5`, defined in `<openssl/obj_mac.h>`.
 pub const NID_md5: i32 = 4;
+/// OpenSSL's `NID_code_sign`, defined in `<openssl/obj_mac.h>`.
+pub const NID_code_sign: i32 = 131;
 /// OpenSSL's `NID_sha1`, defined in `<openssl/obj_mac.h>`.
 pub const NID_sha1: i32 = 64;
 /// OpenSSL's `NID_commonName`, defined in `<openssl/obj_mac.h>`.
@@ -934,6 +936,8 @@ pub const GEN_DNS: i32 = 2;
 pub const GEN_URI: i32 = 6;
 /// OpenSSL's `GEN_IPADD`, defined in `<openssl/x509v3.h>`.
 pub const GEN_IPADD: i32 = 7;
+/// OpenSSL's `EXFLAG_CA`, defined in `<openssl/x509v3.h>`.
+pub const EXFLAG_CA: i32 = 16;
 /// OpenSSL's `X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS`, defined in `<openssl/x509v3.h>`.
 pub const X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS: i32 = 4;
 #[expect(
@@ -2735,4 +2739,6 @@ unsafe extern "C" {
         crit: ::std::os::raw::c_int,
         ext_struc: *mut ::std::os::raw::c_void,
     ) -> *mut X509_EXTENSION;
+    /// OpenSSL's `X509_get_extension_flags`, declared in `<openssl/x509v3.h>`.
+    pub fn X509_get_extension_flags(x: *mut X509) -> u32;
 }

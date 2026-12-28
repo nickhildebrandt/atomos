@@ -92,7 +92,7 @@ entered by the block that adds it.
 | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | - | in force | REQ-ARG-1, REQ-ARG-2, REQ-ARG-3, REQ-ARG-4, REQ-ARG-5, REQ-ARG-6, REQ-ARG-7, REQ-ARG-8, REQ-ARG-9, REQ-ARG-10, REQ-ARG-11; owed: DOCS, CLI |
 | [0072](../decisions/0072-snapbox-for-the-manuals-transcripts.md) | amended 2026-12-20 | in force | REQ-DOCS-267; owed: DOCS, TEST |
 | [0073](../decisions/0073-vale-for-the-manuals-prose.md) | - | in force | REQ-CI-371, REQ-CI-379, REQ-CI-568, REQ-CI-569; owed: DOCS |
-| [0074](../decisions/0074-the-cryptography-crate.md) | amended 2026-12-23 | in force | REQ-CRYPTO-3, REQ-CRYPTO-4, REQ-LOGIN-51, REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-93, REQ-SIGN-94, REQ-TPM-11, REQ-VAULT-19, REQ-VAULT-42, REQ-VAULT-242, REQ-VAULT-247; owed: CRYPTO |
+| [0074](../decisions/0074-the-cryptography-crate.md) | amended 2026-12-23 | in force | REQ-CRYPTO-3, REQ-CRYPTO-4, REQ-LOGIN-51, REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-93, REQ-SIGN-94, REQ-SIGN-222, REQ-SIGN-223, REQ-TPM-11, REQ-VAULT-19, REQ-VAULT-42, REQ-VAULT-242, REQ-VAULT-247; owed: CRYPTO |
 | [0075](../decisions/0075-the-vulnerability-scan.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force in part; superseded in part by [0162](../decisions/0162-one-software-advisory-step.md) | owed: SCAN, DEP |
 | [0076](../decisions/0076-lease-names-read-from-kea-s-leases.md) | amended by [0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md) | in force | owed: NET, SEC |
 | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | amended 2026-12-18 | in force | REQ-CI-555, REQ-CI-570, REQ-CI-6084; owed: TEST |
@@ -157,7 +157,7 @@ entered by the block that adds it.
 | [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | - | in force | owed: DESKTOP |
 | [0144](../decisions/0144-test-programs-side-by-side.md) | amended 2026-12-24 | in force | REQ-CI-8, REQ-CI-66, REQ-CI-346, REQ-CI-358, REQ-CI-391, REQ-CI-399, REQ-CI-400, REQ-CI-402, REQ-CI-403, REQ-CI-404, REQ-CI-405, REQ-CI-406, REQ-CI-407, REQ-CI-408, REQ-CI-409, REQ-CI-410, REQ-CI-416, REQ-CI-562, REQ-CI-610, REQ-CI-611, REQ-CI-612, REQ-CI-613, REQ-CI-614, REQ-CI-672, REQ-CI-673 |
 | [0145](../decisions/0145-the-pppoe-client.md) | amended 2026-12-24 | in force | REQ-PPPOE-1, REQ-PPPOE-5, REQ-PPPOE-6, REQ-PPPOE-7, REQ-SYSCALL-4; owed: NET, TEST |
-| [0147](../decisions/0147-a-feed-is-current-by-its-content.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force | REQ-DEP-274; owed: SCAN |
+| [0147](../decisions/0147-a-feed-is-current-by-its-content.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force | REQ-DEP-274, REQ-SIGN-223; owed: SCAN |
 | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-21 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5; owed: DEP, DESKTOP |
 | [0150](../decisions/0150-atomos-dbus.md) | amended 2026-12-21 | in force | REQ-CI-532, REQ-NAMESPACE-5, REQ-NAMESPACE-7, REQ-NAMESPACE-11, REQ-VAULT-131, REQ-VAULT-137; owed: BUS |
 | [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | REQ-OBSERVE-369, REQ-PLANE-13, REQ-SEC-28, REQ-SERVICES-14, REQ-ECOSYSTEM-7, REQ-STATUS-11; owed: BUILD, CONFIG |
@@ -1351,6 +1351,7 @@ entered by the block that adds it.
 | M4.228 | - | in force | REQ-IMAGE-346, REQ-SEC-243 |
 | M4.233 | - | in force | REQ-LOGIN-169 |
 | M4.202 | - | in force | owed: SEC, PERIPHERAL |
+| M4.270 | - | in force | REQ-SIGN-222, REQ-SIGN-223 |
 | M5.1 | 2026-12-20 | in force | REQ-SIGN-40; owed: CLUSTER |
 | M5.2 | 2026-12-20 | superseded by M1.6 | owed: CONTAINER, CLUSTER |
 | M5.3 | 2026-12-22 | in force | owed: CLUSTER, IDENTITY |

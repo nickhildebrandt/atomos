@@ -104,6 +104,7 @@ crates/atomos-engine/tests/sandbox.rs	Duration::from_secs(60)	until: 2027-01-31	
 crates/atomos-engine/tests/upstream.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
 crates/atomos-engine/tests/upstream.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	the claim: a refusal takes no registry's time
 crates/atomos-engine/tests/variables.rs	Duration::from_secs(60)	until: 2027-01-31	row: M0.162	the claim: a command past its bound is stopped, not waited for
+crates/atomos-feeds/tests/remote_settings.rs	Duration::from_millis(1)	the last moment a changeset is not yet more than an hour ahead of, and the moment after it
 crates/atomos-greeter-model/src/conversation.rs	Duration::from_millis(500)	time passed on the model's clock: half of the shortest reading
 crates/atomos-greeter-model/src/conversation.rs	Duration::from_millis(300)	time passed on the model's clock: a part of a second of a wait
 crates/atomos-greeter-model/src/conversation.rs	Duration::from_millis(700)	time passed on the model's clock: the rest of that second, and the deadline it makes
