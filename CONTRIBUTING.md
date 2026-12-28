@@ -1834,6 +1834,8 @@ can test.
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-ledger` | The one append-only log engine (decision 0307): entries and their Merkle tree as C2SP tiles under write-once keys, the head a C2SP checkpoint signed by RFC 10073's composite and moved by compare and swap, RFC 9162's inclusion and consistency proofs, and a log's anchor in the TPM |
 | `atomos-register` | The admission register (decision 0379): one append-only log of signed acts per project -- admit, supersede, lock, unlock, revoke, lift, wipe, suspend, release and the administrator list's grants, renewals, scopes and removals and the recovery key it names -- judged by one rule of who signs, which reads the register alone, braked by its writer, and kept on the one log engine |
+| `atomos-revocation` | The one reader of the machine's revocation list (decision 0415): Mozilla's CRLite filters in Mozilla's encoding 3 and OneCRL's tables in one file, written by its one writer, read once and asked where they lie; the admission register's table of standing, read, written and followed from table to table, a carried table told from a connected one by its moment; and the one call that answers a verified chain with one typed verdict -- revoked, not revoked as of a moment, or not known and why. Pure: it computes no hash and reads no file |
+| `atomos-clubcard` | The clubcard's query as CRLite asks it (decision 0415), adopted from Mozilla's clubcard and clubcard-crlite and kept under their licence, MPL-2.0, which is copyleft of the file: whether a key is in the set a filter encodes, its issuer's block asked through the approximate columns and the exact column, its exceptions and its inversion, over a filter its reader lays out in place |
 | `atomos-machine-ledger` | The ledger per machine (roadmap M16.2, update-compatibility §2.5): the path a machine took -- each version written with its manifest's digest, its leaving service, its trial, its blessing or fallback, each conversion with its snapshot and result -- one line an event in one form, appended to a log of the one engine (decision 0307) only where the path takes it, read back by the planner and the plane; nothing from the build side, so that the machine's updater writes it |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
 | `atomos-kubernetes` | The one client of Kubernetes' API (decision 0389): synchronous, over the one HTTPS client by its caller's policy, with the cluster's servers' authority as its only anchor and a client certificate the cluster's clients' authority issued, no redirect followed and every request bounded; the API's Status read as the refusal it is, and the objects atomos reads -- a Lease, a node, a pod, a Secret -- each a view of its own on the one reader, an object written back whole as it was read, and a Secret written by server-side apply and deleted by name |
@@ -11028,6 +11030,22 @@ boundary"). MIT was ruled out because it lacks the patent grant that
 matters in an enterprise setting. And Apache-2.0 joins every licence a
 program of atomos's can carry, the GPL, version 3, among them, so that
 atomos's own code never stands between a program and the best library.
+
+**Code adopted from a licence that is copyleft of the file keeps it**
+(decision 0415): any open licence is fine and the best solution is
+taken (the owner, 2026-12-23 08:09, D-20261223-0809-6), so the best code
+is adopted under the licence it comes with. The Mozilla Public License
+2.0 binds every file that follows a file under it (its section 3.1), and
+a crate carries one licence, which its every file's notice states
+(C-LICENCE-2): the boundary of what the licence binds is therefore a
+crate's. Such an adoption is a crate of its own under that licence,
+holding the files it follows and nothing of atomos's own, with its
+`ATTRIBUTION.md`; what atomos writes beside it stays Apache-2.0 in a
+crate of its own -- `atomos-clubcard`, Mozilla's
+clubcard query, beside `atomos-revocation`, which reads Mozilla's files.
+The `deps` stage's licence rule admits a member under MPL-2.0 with its
+`ATTRIBUTION.md` and refuses one without, and the lint stage's C-LICENCE-2
+holds each of its files to the crate's notice.
 
 **What atomos links may be under any licence whose source is open**,
 copyleft linked into atomos's own programs included: the best solution is
