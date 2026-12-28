@@ -6,7 +6,6 @@
 //! bar's moves, count, options, replacements and keys.
 
 use std::cell::Cell;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -1419,8 +1418,7 @@ fn editorconfig_fifo() {
     let closed = deepest.join(".editorconfig");
     write(&closed, b"[*]\ntab_width = 3\n");
     let mode = |mode: u32| {
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(mode))
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_testkit::mode::set(&closed, mode).unwrap_or_else(|error| panic!("{}", said(&error)));
     };
     mode(0o000);
     let document = Document::for_file(

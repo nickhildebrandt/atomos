@@ -48,14 +48,14 @@ impl<T, U> Index<T, U> {
     #[must_use]
     // SAFETY: OS-1: the function only records the number with its types; the
     // caller's contract above is what a read through the index rests on.
-    pub unsafe fn from_raw(index: c_int) -> Index<T, U> {
+    pub(crate) unsafe fn from_raw(index: c_int) -> Index<T, U> {
         Index(index, PhantomData)
     }
 
     /// OpenSSL's number for the slot, as `CRYPTO_get_ex_data` and
     /// `CRYPTO_set_ex_data` take it.
     #[must_use]
-    pub fn as_raw(self) -> c_int {
+    pub(crate) fn as_raw(self) -> c_int {
         self.0
     }
 }

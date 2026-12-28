@@ -11,7 +11,13 @@
 //! server's own (decision 0066). Each connection is relayed to its end on
 //! a thread of its own; the relay stops taking connections when it is
 //! dropped, its listener closed by the time the drop returns -- without
-//! waiting for one still being relayed, which ends on its own.
+//! waiting for one still being relayed, which ends on its own. Its port
+//! refuses from the drop on: its listening is ended by a `shutdown(2)` of
+//! its reading, after which Linux takes no connection on it
+//! (`inet_shutdown`, a listening socket disconnected) and its `accept(2)`
+//! answers `EINVAL`, which ends the thread that takes the connections --
+//! never by a connection of its own, which a port given up meanwhile would
+//! take to whatever took it since.
 
 use std::io::Write as _;
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -21,6 +27,7 @@ use std::thread::JoinHandle;
 
 use atomos_cryptography::tls::Uninterrupted;
 
+use crate::port::Port;
 use crate::timeout::Timeout;
 
 /// A relay to a server, each client sent a preface first, until this is
@@ -29,6 +36,8 @@ use crate::timeout::Timeout;
 pub struct Prefaced {
     address: SocketAddr,
     stop: Arc<AtomicBool>,
+    /// The relay's listening socket, its listening ended on the drop.
+    listening: TcpListener,
     /// The thread that takes the connections, and holds the listener.
     taking: Option<JoinHandle<()>>,
 }
@@ -43,7 +52,13 @@ impl Prefaced {
     #[must_use]
     pub fn start(upstream: u16, preface: Vec<u8>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let address = listener.local_addr().expect("the port it was given");
+        // The number alone is kept: the listener holds the port while its
+        // thread serves, and a drop gives it up -- a Port's duplicate would
+        // keep the socket listening after the relay's end.
+        let address = Port::of_listener(&listener)
+            .expect("the port it was given")
+            .address();
+        let listening = listener.try_clone().expect("the listener, shared");
         let stop = Arc::new(AtomicBool::new(false));
         let preface = Arc::new(preface);
         let taking = std::thread::spawn({
@@ -66,6 +81,7 @@ impl Prefaced {
         Self {
             address,
             stop,
+            listening,
             taking: Some(taking),
         }
     }
@@ -80,12 +96,13 @@ impl Prefaced {
 impl Drop for Prefaced {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        // The listener is waiting for a connection; this is the one it gets,
-        // and with it the word to stop. Its thread ends, and closes it, once
-        // it has read the word. Where that connection could not be made,
-        // the listener waits on, and is left to the process's end.
-        let woken = TcpStream::connect(self.address).is_ok();
-        let _ = self.taking.take().filter(|_| woken).map(JoinHandle::join);
+        // Its port refuses from here on, and the listener's wait for a
+        // connection ends with the word to stop (the module's words). Its
+        // thread ends, and closes it, once it has read the word. Where the
+        // listening could not be ended, the listener waits on, and is left
+        // to the process's end.
+        let shut = atomos_syscall::net::shutdown_reading(&self.listening).is_ok();
+        let _ = self.taking.take().filter(|_| shut).map(JoinHandle::join);
     }
 }
 
@@ -122,11 +139,12 @@ mod tests {
 
     use super::Prefaced;
     use crate::listening::Transport;
+    use crate::port::Port;
 
     #[test]
     fn each_client_is_sent_the_preface_and_then_what_the_server_says() {
         let server = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let upstream = server.local_addr().expect("its address").port();
+        let upstream = Port::of_listener(&server).expect("its port");
         // An echo of what it is sent, twice: once for each client.
         let echoing = std::thread::spawn(move || {
             for _ in 0..2 {
@@ -136,7 +154,7 @@ mod tests {
                 accepted.write_all(&asked).expect("answered");
             }
         });
-        let relay = Prefaced::start(upstream, b"first:".to_vec());
+        let relay = Prefaced::start(upstream.number(), b"first:".to_vec());
         for asked in [b"ping", b"pong"] {
             let mut client = TcpStream::connect(("127.0.0.1", relay.port())).expect("connected");
             client.write_all(asked).expect("asked");
@@ -148,6 +166,37 @@ mod tests {
     }
 
     #[test]
+    fn once_dropped_it_takes_no_more_connections() {
+        let server = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let upstream = Port::of_listener(&server).expect("its port");
+        let relay = Prefaced::start(upstream.number(), Vec::new());
+        let port = relay.port();
+        drop(relay);
+        // Its listening ended by the drop itself, with nothing to wait for:
+        // the port is given back at once -- bound here, never listening, so
+        // that no other test takes it, nor a connection's own end, and a
+        // connection to it is refused.
+        let held = atomos_syscall::net::socket(
+            atomos_syscall::net::AddressFamily::INET,
+            atomos_syscall::net::SocketType::STREAM,
+            None,
+        )
+        .expect("a socket of the loopback's");
+        atomos_syscall::net::bind(
+            &held,
+            &std::net::SocketAddrV4::new(std::net::Ipv4Addr::LOCALHOST, port),
+        )
+        .expect("the port, given back by the drop");
+        let refused = TcpStream::connect(("127.0.0.1", port)).expect_err("refused");
+        assert_eq!(
+            refused.kind(),
+            std::io::ErrorKind::ConnectionRefused,
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+
+    #[test]
     fn once_dropped_its_listener_is_closed_while_a_client_is_still_relayed() {
         // Its listener is looked at, never connected to: once the relay is
         // dropped, its port is free, and a connection there reaches whatever
@@ -156,8 +205,8 @@ mod tests {
         // A server that takes the relay's connection and never answers: the
         // client's connection is relayed until the test closes it.
         let server = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let upstream = server.local_addr().expect("its address").port();
-        let relay = Prefaced::start(upstream, b"first".to_vec());
+        let upstream = Port::of_listener(&server).expect("its port");
+        let relay = Prefaced::start(upstream.number(), b"first".to_vec());
         let listening: Vec<u64> = crate::sockets::bound(Transport::Tcp, relay.port())
             .expect("the kernel's sockets")
             .into_iter()

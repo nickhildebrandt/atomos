@@ -10,13 +10,13 @@ use std::path::{Path, PathBuf};
 
 use proptest::prelude::*;
 
-use super::arguments::quoted;
+use super::arguments::{self, quoted};
 use super::{
     Accelerator, BLOCK, Bus, Capture, Card, Credential, DISPLAY_SLOT, Device, Disk, Display, End,
-    Error, Extension, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity, JOURNAL_PORT,
-    LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS,
-    SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Sound, Start, StaticAddress, TESTD_PORT, USB_PORTS,
-    Written, bench_table,
+    Error, Extension, FIRST_SERVED, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity,
+    JOURNAL_PORT, LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS,
+    SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Served, Sound, Start, StaticAddress, TESTD_PORT,
+    USB_PORTS, Written, bench_table,
 };
 use crate::tpm::Tpm;
 
@@ -84,10 +84,10 @@ pub(super) fn bare() -> Machine {
         credentials: Vec::new(),
         ports: Vec::new(),
         display: Display::None,
-        monitors: None,
-        vbe_writes: None,
         sound: Sound::None,
         measurement: None,
+        monitors: None,
+        vbe_writes: None,
     }
 }
 
@@ -117,7 +117,10 @@ fn address(written: &str) -> HardwareAddress {
     written.parse().expect("a hardware address")
 }
 
-fn card(written: &str, slot: Option<u8>) -> Card {
+/// A network card at the hardware address `written`, in `slot` where one
+/// is given, on QEMU's user network with nothing forwarded: the card
+/// `started`'s tests start a machine with as well.
+pub(super) fn card(written: &str, slot: Option<u8>) -> Card {
     Card {
         address: address(written),
         slot,
@@ -147,8 +150,8 @@ fn a_bare_machine_is_a_secure_boot_pc_with_its_tpm_and_nothing_of_qemu_s_own() {
          if=pflash,format=raw,unit=1,file.driver=file,file.filename=/run/m/vars.fd \
          -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny \
          -nodefaults -no-user-config -display none -chardev \
-         file,id=serial,path=/run/m/serial.log -serial chardev:serial -chardev \
-         socket,id=monitor,path=qmp.sock,server=on,wait=off -mon \
+         file,id=serial,path=/run/m/serial.log,append=on -serial chardev:serial -chardev \
+         socket,id=monitor,fd=3,server=on,wait=off -mon \
          chardev=monitor,mode=control -chardev socket,id=tpm,path=tpm.sock -tpmdev \
          emulator,id=tpm0,chardev=tpm -device tpm-crb,tpmdev=tpm0"
     );
@@ -175,7 +178,7 @@ fn a_bare_machine_is_a_secure_boot_pc_with_its_tpm_and_nothing_of_qemu_s_own() {
 }
 
 /// Verifies: STD-SEC-46. The one QEMU atomos starts outside this
-/// description (ci/qemu-command-lines.tsv) is told the same filter,
+/// description, the CI's Debian cloud host (roadmap M3.67), is told the same filter,
 /// word for word. Oracle: the script's own line.
 #[test]
 fn the_cloud_rehearsal_s_qemu_is_under_the_same_system_call_filter() {
@@ -226,6 +229,7 @@ fn a_measured_machine_is_given_its_share_as_persistent_memory_where_no_device_mo
         ports: vec![Port {
             name: TESTD_PORT.to_owned(),
             end: End::Socket(PathBuf::from("/run/m/testd.sock")),
+            log: None,
         }],
         disks: vec![disk("/run/m/disk.raw", Bus::Virtio)],
         cards: vec![card("52:54:00:00:00:01", None)],
@@ -378,16 +382,35 @@ fn a_serial_line_on_a_socket_is_listened_on_or_connected_to_again_with_its_log()
         },
         ..bare()
     };
-    // The socket by its name in the machine's directory, the log by its
-    // path.
+    // Listened on: the socket served, handed first; connected to: by
+    // its name in the machine's directory. The log by its path, appended
+    // to either way.
     assert!(told(&line(true)).contains(
-        "-chardev socket,id=serial,path=m,,1/serial.sock,server=on,wait=off,\
-         logfile=/run/m,,1/serial.log -serial chardev:serial"
+        "-chardev socket,id=serial,fd=3,server=on,wait=off,\
+         logfile=/run/m,,1/serial.log,logappend=on -serial chardev:serial"
     ));
+    assert_eq!(
+        line(true).served(),
+        Ok(vec![
+            Served {
+                socket: PathBuf::from("/run/m/m,1/serial.sock"),
+                number: FIRST_SERVED,
+            },
+            Served {
+                socket: PathBuf::from("/run/m/qmp.sock"),
+                number: FIRST_SERVED + 1,
+            },
+        ])
+    );
     assert!(told(&line(false)).contains(
         "-chardev socket,id=serial,path=m,,1/serial.sock,server=off,\
-         reconnect-ms=1000,logfile=/run/m,,1/serial.log -serial chardev:serial"
+         reconnect-ms=1000,logfile=/run/m,,1/serial.log,logappend=on -serial chardev:serial"
     ));
+    assert_eq!(
+        line(false).served().map(|served| served.len()),
+        Ok(1),
+        "QMP's alone"
+    );
 }
 
 #[test]
@@ -593,13 +616,18 @@ fn a_disk_bound_to_a_slot_is_in_it_and_a_sata_disk_bound_to_one_is_refused() {
 
 #[test]
 fn every_network_a_card_is_plugged_into_is_told_with_its_paths_quoted() {
-    let network = |network: Network| network.told(Path::new("/run/m")).expect("told");
+    let network = |network: Network| {
+        network
+            .told(Path::new("/run/m"), &mut arguments::Serving::default())
+            .expect("told")
+    };
+    // The end that listens served, by the descriptor it is handed.
     assert_eq!(
         network(Network::Stream {
             socket: PathBuf::from("/run/m/m,1/wire0.sock"),
             listens: true,
         }),
-        "stream,server=on,addr.type=unix,addr.path=m,,1/wire0.sock"
+        format!("stream,server=on,addr.type=fd,addr.str={FIRST_SERVED}")
     );
     assert_eq!(
         network(Network::Stream {
@@ -975,16 +1003,19 @@ fn its_ports_are_on_one_controller_in_the_last_slot_and_its_screen_in_the_first(
             Port {
                 name: TESTD_PORT.to_owned(),
                 end: End::Socket(PathBuf::from("/run/m/m,1/asked.sock")),
+                log: Some(PathBuf::from("/run/m/m,1/answers.log")),
             },
             Port {
                 name: "de.ts13.atomos.other".to_owned(),
                 end: End::Socket(PathBuf::from("/run/m/other.sock")),
+                log: None,
             },
             // A line out of it alone, into a file of its directory's
             // that every start adds to.
             Port {
                 name: JOURNAL_PORT.to_owned(),
                 end: End::File(PathBuf::from("/run/m/m,1/journal.export")),
+                log: None,
             },
         ],
         identity: Identity::Bench {
@@ -1000,9 +1031,10 @@ fn its_ports_are_on_one_controller_in_the_last_slot_and_its_screen_in_the_first(
     );
     assert!(told(&machine).ends_with(
         "-device virtio-serial-pci,addr=0x1e -chardev \
-         socket,id=port0,path=m,,1/asked.sock,server=on,wait=off -device \
+         socket,id=port0,fd=4,server=on,wait=off,\
+         logfile=/run/m/m,,1/answers.log,logappend=on -device \
          virtserialport,chardev=port0,name=de.ts13.atomos.testd -chardev \
-         socket,id=port1,path=other.sock,server=on,wait=off -device \
+         socket,id=port1,fd=5,server=on,wait=off -device \
          virtserialport,chardev=port1,name=de.ts13.atomos.other -chardev \
          file,id=port2,path=/run/m/m,,1/journal.export,append=on -device \
          virtserialport,chardev=port2,name=de.ts13.atomos.journal -device i6300esb,addr=0x1d \
@@ -1061,6 +1093,7 @@ fn a_sound_card_goes_below_the_ports_and_the_watchdog_and_plays_into_nothing_of_
         ports: vec![Port {
             name: TESTD_PORT.to_owned(),
             end: End::Socket(PathBuf::from("/run/m/asked.sock")),
+            log: None,
         }],
         identity: Identity::Bench {
             table: PathBuf::from("/run/m/bios.smbios"),
@@ -1196,6 +1229,7 @@ fn a_device_with_no_slot_left_is_refused_naming_it() {
             ports: vec![Port {
                 name: TESTD_PORT.to_owned(),
                 end: End::Socket(PathBuf::from("/run/m/asked.sock")),
+                log: None,
             }],
             ..bare()
         },
@@ -1219,12 +1253,22 @@ fn a_device_with_no_slot_left_is_refused_naming_it() {
         },
         Device::Sound,
     );
+    // The xHCI controller comes with a stick, which takes no slot.
+    full(
+        Machine {
+            cards: cards(every),
+            disks: vec![disk("/run/m/stick", Bus::Usb)],
+            ..bare()
+        },
+        Device::Usb,
+    );
     for (device, said) in [
         (Device::Disk(1), "disk 1"),
         (Device::Card(2), "card 2"),
         (Device::Ports, "the controller of its ports"),
         (Device::Sound, "its sound card"),
         (Device::Watchdog, "its watchdog"),
+        (Device::Usb, "its USB controller"),
     ] {
         assert_eq!(
             Error::Full { device }.to_string(),
@@ -1248,6 +1292,7 @@ fn a_usb_stick_is_on_a_port_of_the_xhci_controller_told_before_it_in_the_last_sl
         ports: vec![Port {
             name: TESTD_PORT.to_owned(),
             end: End::Socket(PathBuf::from("/run/m/port.sock")),
+            log: None,
         }],
         ..bare()
     };
@@ -1462,10 +1507,6 @@ fn with_the_path(odd: &Path) -> Vec<Machine> {
             ..bare()
         },
         Machine {
-            monitor: odd.clone(),
-            ..bare()
-        },
-        Machine {
             tpm: Some(Tpm::named(&odd, "tpm").expect("a name")),
             ..bare()
         },
@@ -1481,7 +1522,7 @@ fn with_the_path(odd: &Path) -> Vec<Machine> {
             serial: Serial::Socket {
                 socket: odd.clone(),
                 log: PathBuf::from("/run/m/serial.log"),
-                listens: true,
+                listens: false,
             },
             ..bare()
         },
@@ -1522,7 +1563,7 @@ fn with_a_device_on_the_path(odd: &Path) -> Vec<Machine> {
             cards: vec![Card {
                 network: Network::Stream {
                     socket: odd.clone(),
-                    listens: true,
+                    listens: false,
                 },
                 ..card("52:54:00:00:00:01", None)
             }],
@@ -1571,15 +1612,9 @@ fn with_a_device_on_the_path(odd: &Path) -> Vec<Machine> {
         },
         Machine {
             ports: vec![Port {
-                name: TESTD_PORT.to_owned(),
-                end: End::Socket(odd.clone()),
-            }],
-            ..bare()
-        },
-        Machine {
-            ports: vec![Port {
                 name: JOURNAL_PORT.to_owned(),
                 end: End::File(odd.clone()),
+                log: None,
             }],
             ..bare()
         },
@@ -1611,6 +1646,20 @@ fn a_path_that_is_no_utf_8_is_refused_wherever_it_is() {
         refused.to_string(),
         "/run/m/\u{fffd} is no UTF-8, and QEMU is told every path as text: a path told with \
          its bytes replaced would be another"
+    );
+    // A socket QEMU serves is told by its descriptor, never by its name:
+    // bound by its bytes, whatever they are.
+    let served = Machine {
+        monitor: odd.clone(),
+        ..bare()
+    };
+    assert!(served.arguments().is_ok());
+    assert_eq!(
+        served.served().expect("served"),
+        [Served {
+            socket: odd,
+            number: FIRST_SERVED
+        }]
     );
 }
 
@@ -1657,6 +1706,7 @@ fn a_socket_outside_its_machine_s_directory_or_named_too_long_is_refused_whereve
             ports: vec![Port {
                 name: TESTD_PORT.to_owned(),
                 end: End::Socket(elsewhere.clone()),
+                log: None,
             }],
             ..bare()
         },
@@ -1859,6 +1909,7 @@ fn chosen(
             .map(|_| Port {
                 name: TESTD_PORT.to_owned(),
                 end: End::Socket(named.join("port.sock")),
+                log: None,
             })
             .collect(),
         display: Display::for_screen(screen),
@@ -1971,7 +2022,6 @@ proptest! {
         };
         for path in [
             machine.variables.clone(),
-            name(&machine.monitor),
             name(&machine.tpm.as_ref().expect("a TPM").socket()),
             machine.disks[0].file.clone(),
             machine.handed[0].file.clone(),

@@ -348,6 +348,7 @@ fn a_volume_that_cannot_hold_what_is_on_it_says_so() {
     );
 }
 
+/// Verifies: REQ-BOOT-88. Technique: partition. Oracle: specification.
 #[test]
 fn a_name_firmware_would_not_find_is_refused() {
     let too_long = format!("EFI/{}", "a".repeat(256));
@@ -376,6 +377,7 @@ fn a_name_firmware_would_not_find_is_refused() {
     }
 }
 
+/// Verifies: REQ-BOOT-88. Technique: partition. Oracle: specification.
 #[test]
 fn two_names_that_differ_only_in_case_are_one_name_asked_for_twice() {
     // FAT matches a name in any case.
@@ -403,6 +405,7 @@ fn two_names_that_differ_only_in_case_are_one_name_asked_for_twice() {
     }
 }
 
+/// Verifies: REQ-BOOT-88. Technique: partition. Oracle: reference (mtools).
 #[test]
 #[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_reads_long_names_beside_their_aliases() {
@@ -522,6 +525,7 @@ fn one_path_asked_for_twice_is_refused() {
 
 // --- what somebody else's implementation reads ------------------------
 
+/// Verifies: REQ-BOOT-88. Technique: scenario. Oracle: reference (mtools).
 #[test]
 #[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_reads_the_filesystem_and_finds_the_path_firmware_looks_for() {
@@ -1103,6 +1107,7 @@ fn a_volume_of_4096_byte_sectors_is_read_and_written_by_atomos_s_own_reader() {
     );
 }
 
+/// Verifies: REQ-BOOT-86. Technique: partition. Oracle: specification.
 #[test]
 fn a_volume_whose_boot_sector_says_another_sector_than_it_was_laid_out_in_is_not_read_as_it() {
     // A FAT of 4096-byte sectors whose boot sector is made to say 512: its

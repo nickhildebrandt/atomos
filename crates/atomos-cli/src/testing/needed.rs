@@ -2,7 +2,7 @@
 
 //! What a machine started by `atomos test` needs of the machine that runs
 //! the command, as the requirements of a test machine judge it
-//! ([`atomos_engine::host`]): KVM, and the files `qemu.rs` starts or
+//! ([`atomos_engine::host`]): KVM, and the files `qemu/mod.rs` starts or
 //! reads -- QEMU, swtpm and what manufactures a TPM, and the firmware with
 //! the variables it starts from -- each with the Debian package that
 //! installs it. The command says what is missing before it builds anything,
@@ -10,18 +10,17 @@
 
 use std::path::Path;
 
-use atomos_qemu::machine::{QEMU, QEMU_PACKAGE};
 use atomos_qemu::tpm::{SWTPM, SWTPM_LOCALCA, SWTPM_SETUP};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES};
 
 use super::qemu::Clock;
 
-/// The files a machine started here needs, each with the Debian package
-/// that installs it: QEMU, swtpm -- every machine's TPM (decision 0063) --
-/// and what manufactures it, and the firmware with the variables it starts
-/// from.
-const NEEDED: [(&str, &str); 6] = [
-    (QEMU, QEMU_PACKAGE),
+/// The files a machine started here needs besides QEMU, which its machine
+/// says itself ([`atomos_qemu::machine::uninstalled`]: no other side names
+/// QEMU's program, roadmap M0.265), each with the Debian package that
+/// installs it: swtpm -- every machine's TPM (decision 0063) -- and what
+/// manufactures it, and the firmware with the variables it starts from.
+const NEEDED: [(&str, &str); 5] = [
     (SWTPM, "swtpm"),
     (SWTPM_SETUP, "swtpm-tools"),
     (SWTPM_LOCALCA, "swtpm-tools"),
@@ -40,9 +39,13 @@ fn absent(needed: &[(&str, &str)]) -> Vec<(String, String)> {
 
 /// What this machine is as a test machine, as the requirements `test.kvm`
 /// and `test.firmware` judge it ([`atomos_engine::host`]): how KVM opened,
-/// and each file of [`NEEDED`] not there, with its package.
+/// and QEMU where its machine says it is not there, then each file of
+/// [`NEEDED`] not there, with its package.
 pub(crate) fn host() -> (atomos_engine::host::Kvm, Vec<(String, String)>) {
-    (atomos_engine::host::kvm(Path::new("/")), absent(&NEEDED))
+    let mut missing: Vec<(String, String)> =
+        atomos_qemu::machine::uninstalled().into_iter().collect();
+    missing.extend(absent(&NEEDED));
+    (atomos_engine::host::kvm(Path::new("/")), missing)
 }
 
 /// What is missing for a machine to be started here, in one sentence each,
@@ -99,22 +102,18 @@ mod tests {
         let (there, gone) = (there.display().to_string(), gone.display().to_string());
         assert_eq!(
             super::absent(&[
-                (&there, atomos_qemu::machine::QEMU_PACKAGE),
+                (&there, "qemu-system-x86"),
                 (&gone, "swtpm"),
                 // A directory is no program.
                 (&directory, "ovmf"),
             ]),
             [(gone, "swtpm".to_owned()), (directory, "ovmf".to_owned()),]
         );
-        // QEMU, swtpm and what manufactures a TPM, and the firmware with
-        // its variables: each said.
+        // swtpm and what manufactures a TPM, and the firmware with its
+        // variables: each said; QEMU by its machine.
         assert_eq!(
             super::NEEDED,
             [
-                (
-                    atomos_qemu::machine::QEMU,
-                    atomos_qemu::machine::QEMU_PACKAGE
-                ),
                 (atomos_qemu::tpm::SWTPM, "swtpm"),
                 (atomos_qemu::tpm::SWTPM_SETUP, "swtpm-tools"),
                 (atomos_qemu::tpm::SWTPM_LOCALCA, "swtpm-tools"),

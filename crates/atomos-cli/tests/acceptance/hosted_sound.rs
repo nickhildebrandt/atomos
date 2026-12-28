@@ -52,7 +52,6 @@ use std::io::{BufReader, Read};
 use std::path::Path;
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::Instant;
 
 use atomos_json::Value;
 use atomos_qemu::machine;
@@ -220,16 +219,14 @@ impl<'a> Graph<'a> {
     }
 
     /// What `found` finds in the graph, waited for as the graph changes,
-    /// an answer's timeout at most; where it does not come, why: the
-    /// timeout, or `pw-dump`'s listing that could not be read.
+    /// each change an answer's timeout at most; where it does not come,
+    /// why: the timeout, or `pw-dump`'s listing that could not be read.
     fn within<T>(&mut self, found: impl Fn(&Self) -> Option<T>) -> Result<T, String> {
-        let deadline = Instant::now() + Timeout::Answer.duration();
         loop {
             if let Some(found) = found(self) {
                 return Ok(found);
             }
-            let left = deadline.saturating_duration_since(Instant::now());
-            match self.listings.recv_timeout(left) {
+            match atomos_testkit::waited::received(&self.listings, Timeout::Answer) {
                 Ok(Ok(listing)) => self.take(&listing),
                 Ok(Err(why)) => return Err(format!("pw-dump's listing unread: {why}")),
                 Err(ended) => return Err(atomos_error::said(&ended)),
@@ -255,7 +252,7 @@ impl<'a> Graph<'a> {
         self.of("Node")
             .filter(|(_, node)| {
                 text(node, "media.class").as_deref() == Some(class)
-                    && number(node, "device.id") == Some(device)
+                    && prop_number(node, "device.id") == Some(device)
             })
             .map(|(id, _)| id)
             .collect()
@@ -276,7 +273,7 @@ impl<'a> Graph<'a> {
     fn ports(&self, node: u64, direction: &str) -> Vec<u64> {
         self.of("Port")
             .filter(|(_, port)| {
-                number(port, "node.id") == Some(node)
+                prop_number(port, "node.id") == Some(node)
                     && port.pointer("/info/direction").and_then(Value::as_str) == Some(direction)
                     && !matches!(prop(port, "port.monitor"), Some(Value::Bool(true)))
                     && text(port, "port.monitor").as_deref() != Some("true")
@@ -288,7 +285,7 @@ impl<'a> Graph<'a> {
     /// Every port of the node `node`, its monitor's too.
     fn all_ports(&self, node: u64) -> usize {
         self.of("Port")
-            .filter(|(_, port)| number(port, "node.id") == Some(node))
+            .filter(|(_, port)| prop_number(port, "node.id") == Some(node))
             .count()
     }
 
@@ -325,10 +322,10 @@ impl<'a> Graph<'a> {
     /// Who made `object`, as the daemon says: the application of its
     /// `client.id`'s client, and the name of its `factory.id`'s factory.
     fn made_by(&self, object: &Value) -> (Option<String>, Option<String>) {
-        let client = number(object, "client.id")
+        let client = prop_number(object, "client.id")
             .and_then(|client| self.get(client))
             .and_then(|client| text(client, "application.name"));
-        let factory = number(object, "factory.id")
+        let factory = prop_number(object, "factory.id")
             .and_then(|factory| self.get(factory))
             .and_then(|factory| factory.pointer("/info/name"))
             .and_then(Value::as_str)
@@ -391,8 +388,7 @@ impl std::fmt::Display for Graph<'_> {
 
 impl Drop for Graph<'_> {
     fn drop(&mut self) {
-        let _ = self.follower.kill();
-        let _ = self.follower.wait();
+        atomos_testkit::run::stopped(&mut self.follower);
     }
 }
 
@@ -424,7 +420,7 @@ fn text(object: &Value, key: &str) -> Option<String> {
 }
 
 /// `object`'s property `key` as a number, listed as one or as text.
-fn number(object: &Value, key: &str) -> Option<u64> {
+fn prop_number(object: &Value, key: &str) -> Option<u64> {
     prop(object, key).and_then(|value| {
         value
             .as_u64()
@@ -498,8 +494,7 @@ impl PwCli {
 
 impl Drop for PwCli {
     fn drop(&mut self) {
-        let _ = self.cli.kill();
-        let _ = self.cli.wait();
+        atomos_testkit::run::stopped(&mut self.cli);
     }
 }
 
@@ -835,7 +830,7 @@ fn card_s_device(graph: &Graph<'_>, card: u64) -> Option<u64> {
         .of("Device")
         .find(|(_, device)| {
             text(device, "factory.name").as_deref() != Some("api.alsa.enum.udev")
-                && (number(device, "api.alsa.card") == Some(card)
+                && (prop_number(device, "api.alsa.card") == Some(card)
                     || text(device, "api.alsa.path").as_deref() == Some(&format!("hw:{card}")))
         })
         .map(|(id, _)| id)
@@ -880,7 +875,7 @@ fn alsa_s_enumerator_hosted(desktop: &Desktop, graph: &mut Graph<'_>) -> (Enumer
         graph.within(|graph| {
             let nodes: Vec<u64> = graph
                 .of("Node")
-                .filter(|(_, node)| number(node, "device.id") == Some(*card))
+                .filter(|(_, node)| prop_number(node, "device.id") == Some(*card))
                 .map(|(id, _)| id)
                 .collect();
             (!nodes.is_empty()).then_some(nodes)
@@ -1050,7 +1045,7 @@ fn hosted(desktop: &Desktop, graph: &mut Graph<'_>) -> (u64, PwCli) {
 fn the_hosted_card(graph: &mut Graph<'_>, ported: bool) -> (u64, u64, u64) {
     let (device, cli) = graph.until("the card's device, made at pw-cli's word", |graph| {
         graph.of("Device").find_map(|(id, device)| {
-            let client = number(device, "client.id")?;
+            let client = prop_number(device, "client.id")?;
             let by_pw_cli = graph
                 .get(client)
                 .and_then(|client| text(client, "application.name"))
@@ -1249,7 +1244,7 @@ fn ports_configured(desktop: &Desktop, graph: &mut Graph<'_>, node: u64) {
         "{MEASURED} ports of {node} before its PortConfig: {:?}",
         graph
             .of("Port")
-            .filter(|(_, port)| number(port, "node.id") == Some(node))
+            .filter(|(_, port)| prop_number(port, "node.id") == Some(node))
             .map(|(_, port)| text(port, "port.name"))
             .collect::<Vec<_>>()
     );
@@ -1372,10 +1367,15 @@ pub(crate) fn a_desktop_with_a_usb_port(at: &Path) -> Desktop {
     std::fs::File::create(&stick)
         .and_then(|file| file.set_len(1 << 20))
         .expect("a blank stick");
-    a_desktop_with(at, "hardware: [audio]\n", |network| machine::Machine {
-        disks: vec![beside(&stick, machine::Bus::Usb, 0)],
-        ..its_hardware(at, network)
-    })
+    a_desktop_with(
+        at,
+        "hardware: [audio]\n",
+        |network, disk| machine::Machine {
+            disks: vec![disk, beside(&stick, machine::Bus::Usb, 0)],
+            ..its_hardware(at, network)
+        },
+        |_, _| {},
+    )
 }
 
 /// A USB headset -- QEMU's `usb-audio` -- plugged in over QMP while the
@@ -1636,7 +1636,11 @@ fn moved_to(
     // output goes to the input of its place, as WirePlumber links them.
     let ordered = |ports: &[u64]| {
         let mut ports = ports.to_vec();
-        ports.sort_by_key(|port| graph.get(*port).and_then(|port| number(port, "port.id")));
+        ports.sort_by_key(|port| {
+            graph
+                .get(*port)
+                .and_then(|port| prop_number(port, "port.id"))
+        });
         ports
     };
     let in_order = ordered(&inputs);
@@ -1845,7 +1849,7 @@ fn the_bluetooth_enumerator_hosted_by_the_daemon(port: u16, ada: &Path, root: &P
             && text(object, "factory.name").as_deref() == Some("api.bluez5.enum.dbus")
     });
     let maker = enumerator
-        .and_then(|enumerator| number(enumerator, "client.id"))
+        .and_then(|enumerator| prop_number(enumerator, "client.id"))
         .and_then(|client| {
             objects
                 .iter()
@@ -1947,6 +1951,6 @@ fn bluetooth_s_enumerator_is_hosted_by_pipewire_s_own_daemon_with_no_session_man
     asked_with_controllers(port, &root);
     the_bluetooth_enumerator_hosted_by_the_daemon(port, &ada, &root);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }

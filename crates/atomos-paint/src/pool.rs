@@ -72,6 +72,9 @@ impl Pool {
         let drawn = || {
             let mut taken: Vec<(usize, Result<Block, Stop>)> = Vec::new();
             loop {
+                // Ordering: Relaxed -- a counter that hands out distinct block indices; the
+                // read-modify-write alone makes them unique, `work` and `pages` are shared
+                // read-only, and the blocks return through `join`, which synchronises.
                 let at = next.fetch_add(1, Ordering::Relaxed);
                 let Some(&(index, place)) = work.get(at) else {
                     return taken;

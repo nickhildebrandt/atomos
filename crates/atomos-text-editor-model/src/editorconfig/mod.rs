@@ -487,6 +487,8 @@ pub fn properties(
     let mut properties = Properties::default();
     for (relative, file) in applying.iter().rev() {
         for section in &file.sections {
+            // Ordering: Relaxed -- a cancel flag that is only polled; on seeing it the
+            // reading returns and reads nothing the canceller wrote before setting it.
             if cancelled.load(Ordering::Relaxed) {
                 return Err(Error::Cancelled);
             }

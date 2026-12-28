@@ -13,7 +13,7 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, derive, wire};
+use atomos_config::expectations::{Breaker, Check, Why, derive, wire};
 
 use common::configurations;
 use common::projects::on;
@@ -90,50 +90,47 @@ fn every_claim_of_every_module_is_broken_by_its_kind_by_its_module_or_says_why_n
 }
 
 #[test]
-fn a_kernel_setting_is_broken_by_another_value_it_takes_and_mended_by_its_own() {
-    // `sysctl -w` refuses a word for a setting that is a number, and a breaker
-    // the kernel refuses breaks nothing: the claim holds while it is "broken".
-    // Every value a setting is held at, so that each is seen turned into
-    // another.
-    let assigned = |command: &str| -> (String, String) {
-        let pair = command
-            .strip_prefix("sysctl -q -w '")
-            .and_then(|rest| rest.strip_suffix('\''))
-            .unwrap_or_else(|| panic!("not one assignment: {command}"));
-        let (key, value) = pair.split_once('=').expect("key=value");
-        (key.to_owned(), value.to_owned())
-    };
+fn a_kernel_setting_s_claim_is_broken_as_its_kind_is_or_not_at_all_with_why() {
+    // Requirement: a kernel setting is broken by the daemon, as its kind
+    // says -- another value the kernel takes, one less or one more for a
+    // number, a word of its own for a text -- and never by a module's own
+    // script, which would ask a program for it; a setting that latches, an
+    // operator's, or one whose other values stop the machine (the kubelet's
+    // `vm.panic_on_oom`), is unbreakable and says why. Technique: every claim of
+    // every configuration. Oracle: the kinds of breaker the specification
+    // names, and the values the daemon turns into others (atomos-testd's
+    // `setting::another`, whose test holds each shape).
     let mut held = BTreeSet::new();
     for (from, config) in configurations() {
         for claim in derive(&config) {
-            let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            let Check::KernelSetting { name, value, .. } = &claim.check else {
                 continue;
             };
-            if !mends.starts_with("sysctl -q -w '") {
-                continue;
+            match &claim.breaker {
+                Breaker::OfItsKind => {}
+                Breaker::Unbreakable(Why::OneWay | Why::Operators | Why::StoodOn, why) => {
+                    assert!(!why.is_empty(), "{} in {from}", claim.id);
+                }
+                other => panic!("{} in {from} ({name}) is broken by {other:?}", claim.id),
             }
-            let ((key, broken), (again, value)) = (assigned(breaks), assigned(mends));
-            assert_eq!(key, again, "{} in {from}", claim.id);
-            assert_ne!(
-                broken, value,
-                "{} in {from}: broken by what it holds",
-                claim.id
-            );
-            assert_eq!(
-                broken.parse::<u64>().is_ok(),
-                value.parse::<u64>().is_ok(),
-                "{} in {from}: {key} held at {value} is broken by {broken}",
-                claim.id
-            );
-            held.insert(value);
+            held.insert(value.clone());
         }
     }
-    for value in ["0", "1", "2", "3"] {
-        assert!(
-            held.contains(value),
-            "no setting is held at {value}: {held:?}"
-        );
-    }
+    let shapes: BTreeSet<&str> = held
+        .iter()
+        .map(|value| {
+            if value.parse::<u64>().is_ok() {
+                "number"
+            } else {
+                value.as_str()
+            }
+        })
+        .collect();
+    assert_eq!(
+        shapes,
+        BTreeSet::from(["number", "|/bin/false"]),
+        "{held:?}"
+    );
 }
 
 #[test]
@@ -173,8 +170,9 @@ fn a_profile_s_breaker_keeps_and_puts_back_that_profile_s_own_keyfile() {
 #[test]
 fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
     // Run as they are written, against a copy of the four files: the account
-    // gone, or its id or its home made another -- and every file put back
-    // byte for byte. Nothing but the account named is touched.
+    // gone, or its id or its home made another, and the time service's
+    // steerer given another number -- and every file put back byte for
+    // byte. Nothing but the account named is touched.
     let config =
         common::projects::alone("users:\n  - name: keeper\n    service: true\n").expect("accepted");
     let temporary = tempfile::Builder::new()
@@ -185,14 +183,18 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
     let files = [
         (
             "passwd",
-            "root:x:0:0:root:/root:/bin/bash\nkeeper:x:998:998::/nonexistent:/usr/sbin/nologin\n",
+            "root:x:0:0:root:/root:/bin/bash\nkeeper:x:998:998::/nonexistent:/usr/sbin/nologin\n\
+             atomos-time-steer:x:469:469::/nonexistent:/usr/sbin/nologin\n",
         ),
         (
             "shadow",
-            "root:*:20000:0:99999:7:::\nkeeper:!:20000::::::\n",
+            "root:*:20000:0:99999:7:::\nkeeper:!:20000::::::\natomos-time-steer:!:20000::::::\n",
         ),
-        ("group", "root:x:0:\nkeeper:x:998:\n"),
-        ("gshadow", "root:*::\nkeeper:!::\n"),
+        (
+            "group",
+            "root:x:0:\nkeeper:x:998:\natomos-time-steer:x:469:\n",
+        ),
+        ("gshadow", "root:*::\nkeeper:!::\natomos-time-steer:!::\n"),
     ];
     let run = |command: &str| {
         let command = command
@@ -205,6 +207,12 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
         assert!(status.success(), "{command}");
     };
     let passwd = || std::fs::read_to_string(at.join("etc/passwd")).expect("readable");
+    let line_of = |name: &str| {
+        passwd()
+            .lines()
+            .find(|line| line.starts_with(&format!("{name}:")))
+            .map(str::to_owned)
+    };
     let mut seen = BTreeSet::new();
     for claim in derive(&config) {
         let Breaker::Commands { breaks, mends } = &claim.breaker else {
@@ -221,21 +229,23 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
             std::fs::write(at.join("etc").join(name), text).expect("written");
         }
         run(breaks);
-        let keeper = passwd()
-            .lines()
-            .find(|line| line.starts_with("keeper:"))
-            .map(str::to_owned);
-        let expected = match claim.id.as_str() {
-            "users:exists/keeper" | "users:runs_as/keeper" => None,
-            "users:service_id/keeper" => {
-                Some("keeper:x:4242:998::/nonexistent:/usr/sbin/nologin".to_owned())
-            }
-            "users:service_home/keeper" => {
-                Some("keeper:x:998:998::/broken:/usr/sbin/nologin".to_owned())
-            }
+        let (account, expected) = match claim.id.as_str() {
+            "users:exists/keeper" | "users:runs_as/keeper" => ("keeper", None),
+            "users:service_id/keeper" => (
+                "keeper",
+                Some("keeper:x:4242:998::/nonexistent:/usr/sbin/nologin"),
+            ),
+            "users:service_home/keeper" => (
+                "keeper",
+                Some("keeper:x:998:998::/broken:/usr/sbin/nologin"),
+            ),
+            "time:steerer_numbered" => (
+                "atomos-time-steer",
+                Some("atomos-time-steer:x:470:469::/nonexistent:/usr/sbin/nologin"),
+            ),
             other => panic!("{other} breaks the account database: {breaks}"),
         };
-        assert_eq!(keeper, expected, "{}", claim.id);
+        assert_eq!(line_of(account).as_deref(), expected, "{}", claim.id);
         assert!(
             passwd().starts_with("root:x:0:0:root:/root:/bin/bash\n"),
             "{}",
@@ -252,7 +262,7 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
         }
         seen.insert(claim.id);
     }
-    assert_eq!(seen.len(), 4, "{seen:?}");
+    assert_eq!(seen.len(), 5, "{seen:?}");
 }
 
 /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.

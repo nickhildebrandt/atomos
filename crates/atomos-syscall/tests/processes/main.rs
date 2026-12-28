@@ -245,7 +245,7 @@ pub(crate) fn ran(part: &str, start: Start<'_>) -> Result<Ended, Failed> {
         clippy::disallowed_methods,
         reason = "the test's child, this program started anew with the descriptors it maps and nothing else (ci/owners.tsv)"
     )]
-    let process = pidfd_spawn(path, &arguments, &environment, &descriptors)
+    let process = pidfd_spawn(path, &arguments, &environment, &descriptors, None)
         .map_err(|error| format!("the child could not be started: {}", said(&error)))?;
     drop(descriptors);
     drop((null, error_writer));

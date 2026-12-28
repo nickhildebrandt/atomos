@@ -134,6 +134,8 @@ fn every_card_is_asked_by_both_families_and_each_answers() {
             "--test-threads=1",
         ])
         .env(INSIDE, "1")
+        // The bound `timeout` is handed, past the testkit's strictest.
+        .timeout(Timeout::Start)
         .output()
         .expect("timeout and unshare are installed");
     let said = format!(

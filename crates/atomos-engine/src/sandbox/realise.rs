@@ -348,6 +348,10 @@ fn kept_of(work: &Path, gone: &[String], left: Vec<(String, Entry)>) -> Result<R
 
 /// A program's end, read from `child`: refused where it cannot be had --
 /// a child another wait reaped first.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "each program of a realisation is the runner's own child, waited for until it ends: the build's own bound is its stage's, not a test's (CONTRIBUTING.md §5d rule 35)"
+)]
 fn ended(mut child: std::process::Child) -> Result<atomos_recipe_runner::Ended, std::io::Error> {
     let status = child.wait()?;
     Ok(atomos_recipe_runner::Ended {
@@ -491,14 +495,13 @@ impl super::Sandbox {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let place = self.work.join(PLACE);
-        let in_work = io_at(&self.work);
         self.take_away(&place)?;
         let order = Ordered::of(realisation);
         let read = laid(&place, realisation)
             .map_err(io_at(&place))
             .and_then(|()| {
                 self.through_the_pipe(
-                    (super::handoff::Shape::Realise, &in_work),
+                    super::handoff::Shape::Realise,
                     Some(&order),
                     &[],
                     // A recipe's sandbox: no upper layer, so no room.

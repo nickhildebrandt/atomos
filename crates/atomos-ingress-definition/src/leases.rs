@@ -256,6 +256,7 @@ mod tests {
         format!("{address},{hardware},01:{hardware},{lifetime},{expire},3232238080,0,0,,{state},,0")
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_lease_is_held_by_its_last_line_while_it_lasts() {
         let first = [
@@ -289,6 +290,7 @@ mod tests {
         assert_eq!(read(&[HEADER.to_owned()], 0), Held::default());
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: partition. Oracle: specification.
     #[test]
     fn a_lease_is_read_whole_with_the_name_its_client_asked_for() {
         // Kea's columns by their names in its header (Kea's memfile, its
@@ -386,6 +388,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-141. Technique: partition. Oracle: specification.
     #[test]
     fn the_files_are_read_in_the_order_kea_reads_them() {
         let directory = tempfile::tempdir().expect("a directory");

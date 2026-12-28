@@ -79,3 +79,6 @@ msgstr "تلاش‌های ناموفّق بیش از حد. پس از %s دوبا
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
 msgstr "نمی‌توان نشست را آغاز کرد."
+
+msgid "The accounts cannot be read just now. Trying again…"
+msgstr ""

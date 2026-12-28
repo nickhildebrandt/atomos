@@ -93,6 +93,7 @@ fn memory_writes_its_goldens() {
     }
 }
 
+/// Verifies: REQ-BOOT-99. Technique: partition. Oracle: approved.
 #[test]
 fn setup_writes_its_goldens() {
     // atomos Setup's target, the same in every image (decision 0260).
@@ -127,6 +128,7 @@ fn sleep_writes_its_goldens() {
     }
 }
 
+/// Verifies: REQ-UPDATE-57, REQ-UPDATE-58, REQ-UPDATE-59. Technique: partition. Oracle: approved.
 #[test]
 fn updates_writes_its_goldens() {
     // Every machine, each on a disk with its slots (decisions 0061 and
@@ -136,6 +138,7 @@ fn updates_writes_its_goldens() {
     assert!(virtual_machine.writers().contains(&"updates"));
 }
 
+/// Verifies: REQ-VAULT-254, REQ-VAULT-255, REQ-VAULT-258. Technique: partition. Oracle: approved.
 #[test]
 fn keyring_writes_its_goldens() {
     // A vault a person opens at the console, on a machine whose first pool
@@ -163,7 +166,7 @@ fn keyring_writes_its_goldens() {
     .golden("keyring", "keyring/tpm");
 }
 
-/// Requirement: archreview-r3 -- every unit in a built image is the unit
+/// archreview-r3 -- every unit in a built image is the unit
 /// builder's, told by its own record rather than by the steps' record or a
 /// header, which any writer can give a file. Technique: error guessing -- a
 /// unit written beside the builder with its header and noted as a step's
@@ -188,7 +191,7 @@ fn a_unit_written_beside_the_builder_fails_the_units_oracle_header_and_all() {
     virtual_machine.units_are_the_builders();
 }
 
-/// Requirement: archreview-r3 -- as above, for a link: systemd loads a link
+/// archreview-r3 -- as above, for a link: systemd loads a link
 /// in a unit directory as the unit it points at, so a file kept elsewhere
 /// and linked into a target's `.wants` is a unit. Technique: error guessing
 /// -- such a link, noted as a step's write. Oracle: systemd.unit(5)'s load
@@ -429,6 +432,7 @@ fn updates_writes_the_entries_a_member_keeps() {
     );
 }
 
+/// Verifies: REQ-PERM-60, REQ-UPDATE-135, REQ-UPDATE-138. Technique: partition. Oracle: approved.
 #[test]
 fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to() {
     // The names the build's units and the program share, and what it is
@@ -620,8 +624,16 @@ fn telemetry_writes_its_goldens() {
          - name: srv\n        path: /srv\n"
     );
     built_on(project, &pooled).golden("telemetry", "telemetry/kept");
+    // And a security receiver beside the journal's (roadmap M7.55): a unit
+    // of its own, its settings and its line of the keyring's table.
+    let secured = project.replace(
+        ":4318\n",
+        ":4318\n  security:\n    to: https://siem.office.example.com:4318\n",
+    );
+    built_on(&secured, shipping).golden("telemetry", "telemetry/secured");
 }
 
+/// Verifies: REQ-PERM-158. Technique: partition. Oracle: approved.
 #[test]
 fn backup_writes_its_goldens() {
     // A site of two: `keeper`, whose pool holds the backups, and `files`,
@@ -667,6 +679,8 @@ fn services_writes_its_goldens() {
     built_on(common::RELEASE_PAGE.0, unprivileged).golden("services", "services/unprivileged");
 }
 
+/// Verifies: REQ-FIREWALL-87, REQ-FIREWALL-90, REQ-FIREWALL-93. Technique: partition.
+/// Oracle: approved.
 #[test]
 fn a_public_server_answers_its_handshakes_through_the_syn_proxy() {
     // The page of RELEASE_PAGE on a network the internet reaches into: its
@@ -861,10 +875,6 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
     ),
     ("manuals", "it installs the manual's reader"),
     ("bus", "it installs the system bus"),
-    (
-        "nss",
-        "it installs systemd's module of the name service switch",
-    ),
     ("packages", "it installs what the configuration lists"),
     (
         "zfs",

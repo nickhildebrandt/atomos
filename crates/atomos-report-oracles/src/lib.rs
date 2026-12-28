@@ -8,7 +8,7 @@
 //! - [`ctrf`]: a CTRF 0.4.0 document held to the specification's normative
 //!   schema (`spec/ctrf.md` Appendix A), written out field by field, every
 //!   object closed but for its `extra`. CTRF's own examples, vendored under
-//!   `tests/fixtures/ctrf/` and pinned by their hashes, are each taken.
+//!   `data/ctrf/` and pinned by their hashes, are each taken.
 //! - [`stream`]: a CTRF Stream 0.4.0 event stream held to its record,
 //!   serialization, identity and lifecycle requirements (`spec/ctrf-stream.md`
 //!   §6), each record to its schema (Appendix A): complete, incomplete, or

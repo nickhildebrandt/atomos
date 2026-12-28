@@ -294,6 +294,7 @@ fn started(path: &Path, said: BorrowedFd<'_>) -> OwnedFd {
         &[program.as_c_str(), option.as_c_str(), socket.as_c_str()],
         &environment,
         &descriptors,
+        None,
     )
     .unwrap_or_else(|error| failed(&error))
 }

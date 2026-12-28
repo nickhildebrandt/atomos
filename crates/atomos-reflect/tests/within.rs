@@ -178,9 +178,8 @@ fn the_control_is_heard(told: &str) {
 /// The test run again as root of a user and network namespace of its own,
 /// where the switch's ports are in its own network, which it waits on.
 fn namespaced() {
-    let ran = atomos_testkit::run::command("timeout")
-        .arg(Timeout::Scenario.duration().as_secs().to_string())
-        .args(["unshare", "--map-root-user", "--net"])
+    let ran = atomos_testkit::run::command("unshare")
+        .args(["--map-root-user", "--net"])
         .arg(std::env::current_exe().expect("the test's own binary"))
         .args([
             "--exact",
@@ -190,8 +189,13 @@ fn namespaced() {
             "--test-threads=1",
         ])
         .env(INSIDE, "1")
+        // A switch, its reflectors and their clients, in a namespace of
+        // their own: a scenario's time, not an answer's.
+        .timeout(Timeout::Scenario)
         .output()
-        .expect("timeout and unshare are installed");
+        .unwrap_or_else(|error| {
+            panic!("the test in its namespaces: {}", atomos_error::said(&error))
+        });
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&ran.stdout),

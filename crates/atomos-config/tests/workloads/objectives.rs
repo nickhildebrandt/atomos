@@ -976,10 +976,11 @@ fn stated_project(stated: &[(Option<u64>, Option<u64>)], uses: &[(usize, usize)]
 }
 
 proptest! {
-    // Each case reads and checks a whole project: 64 of them keep the
-    // target within a second while covering one to four workloads' every
-    // stated pair.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "each case reads and checks a whole project: 64 of them keep the target within a \
+         second while covering one to four workloads' every stated pair"
+    ))]
 
     /// Technique: property, over projects that hold. Oracle: decision 0084
     /// -- a recovery time is never above the tolerable downtime, and the

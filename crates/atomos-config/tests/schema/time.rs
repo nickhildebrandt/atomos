@@ -41,6 +41,7 @@ fn a_clock_served_over_nts_names_the_internal_ca_s_root_at_the_network_it_serves
     assert_eq!(named, [("networks.role", "ca_root")]);
 }
 
+/// Verifies: REQ-FIREWALL-33, REQ-FIREWALL-35. Technique: partition. Oracle: specification.
 #[test]
 fn a_clock_is_served_over_ntp_and_nts_on_each_network_the_machine_serves() {
     // Q-263, Q-278: a machine that serves a network has the instance's

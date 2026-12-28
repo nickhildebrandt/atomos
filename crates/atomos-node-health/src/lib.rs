@@ -21,8 +21,8 @@
 //! ships the journal over TLS and links OpenSSL, Zstandard and XZ for it
 //! (roadmap M7.5); the watch runs on every machine, with no network, as one
 //! job with its own least privilege, and links the C library and
-//! `libgcc_s` alone (its
-//! `tests/linked.rs`). The table of programs gives each package one program
+//! `libgcc_s` alone (the `libraries` its crate declares, which the
+//! release's bytes are held to). The table of programs gives each package one program
 //! (`crates/atomos-programs`), so the part is a package, named for the
 //! agent it is a part of.
 //!

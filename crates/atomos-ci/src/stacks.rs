@@ -108,6 +108,12 @@ fn reader() -> std::thread::Builder {
 /// makes and gathered for `bound` at most: where it has not ended by then,
 /// the lines it said, and that the record was cut there; where no thread
 /// could be made, that the processes could not be read, and why.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a product's own bound: a reader the kernel holds in a read of a process's stack \
+              never returns, and without the bound the record of a hung run would wait on it \
+              for ever and never be written"
+)]
 fn recorded(
     threads: std::thread::Builder,
     bound: Duration,

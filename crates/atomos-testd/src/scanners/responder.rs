@@ -308,7 +308,7 @@ pub(crate) fn next(
         PollFd::new(socket, PollFlags::IN),
         PollFd::new(woken, PollFlags::IN),
     ];
-    event::poll(&mut waited, None).map_err(super::failed("the wait for a query"))?;
+    event::poll(&mut waited, None).map_err(crate::behind::failed("the wait for a query"))?;
     // Told to end wins over a query heard at the same moment.
     if waited[1]
         .revents()
@@ -318,7 +318,7 @@ pub(crate) fn next(
     }
     socket
         .recv_from(datagram)
-        .map_err(super::failed("the queries' socket"))
+        .map_err(crate::behind::failed("the queries' socket"))
 }
 
 /// Tells the responder waiting beside the pipe's reading end to end, by a
@@ -422,13 +422,28 @@ mod tests {
         let held = waking.try_clone().expect("a copy");
         let mut datagram = [0_u8; 16];
         asker
-            .send_to(b"query", socket.local_addr().expect("bound"))
+            .send_to(
+                b"query",
+                atomos_testkit::port::Port::of_datagrams(&socket)
+                    .map(|port| port.address())
+                    .expect("bound"),
+            )
             .expect("sent");
         let (length, from) = super::next(&socket, &woken, &mut datagram).expect("heard");
         assert_eq!(&datagram[..length], b"query");
-        assert_eq!(from, asker.local_addr().expect("bound"));
+        assert_eq!(
+            from,
+            atomos_testkit::port::Port::of_datagrams(&asker)
+                .map(|port| port.address())
+                .expect("bound")
+        );
         asker
-            .send_to(b"another", socket.local_addr().expect("bound"))
+            .send_to(
+                b"another",
+                atomos_testkit::port::Port::of_datagrams(&socket)
+                    .map(|port| port.address())
+                    .expect("bound"),
+            )
             .expect("sent");
         super::end(waking);
         assert_eq!(

@@ -976,9 +976,11 @@ mod tests {
     }
 
     proptest! {
-        // Each case makes the whole table, every property over every code
-        // point: eight cases a run, as the lines are few.
-        #![proptest_config(atomos_testkit::properties::with_cases(8))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            8,
+            "Each case makes the whole table, every property over every code point: eight cases \
+             a run, as the lines are few."
+        ))]
 
         /// Verifies: REQ-TEXT-1. Technique: property-based (lines of a
         /// property laid over its default in any order, overlapping none).

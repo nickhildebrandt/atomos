@@ -19,8 +19,10 @@
 
 mod common;
 
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixListener;
 use std::path::Path;
-use std::process::{Child, Output};
+use std::process::{Child, Output, Stdio};
 
 use atomos_cryptography::tpm::{Device, NvWriter, Tpm};
 use atomos_image::floor::{Floor, count};
@@ -39,7 +41,11 @@ use atomos_vault::administrator::Day;
 use common::{Machine, RUNNING, ran, today};
 
 /// A software TPM of the test's own, on a socket in a directory: stopped
-/// when it is dropped.
+/// when it is dropped. Its command and control sockets are bound and
+/// listening before it starts, and handed to it as its standard input and
+/// output (`--server` and `--ctrl` of `type=unixio` with `fd=`, swtpm(8)):
+/// a client that connects before it accepts waits in the queue the kernel
+/// keeps, never refused.
 struct SoftwareTpm {
     emulator: Child,
     /// How `tpm2-tools` is told to reach it.
@@ -51,25 +57,21 @@ impl SoftwareTpm {
         let state = directory.join("state");
         std::fs::create_dir_all(&state).expect("a directory");
         let socket = directory.join("tpm");
+        let listening = |path: &Path| {
+            OwnedFd::from(UnixListener::bind(path).unwrap_or_else(|error| {
+                panic!("{}: {}", path.display(), atomos_error::said(&error))
+            }))
+        };
+        let server = listening(&socket);
+        let control = listening(&directory.join("tpm.ctrl"));
         let emulator = atomos_testkit::run::orphanless("/usr/bin/swtpm")
             .args(["socket", "--tpm2", "--flags", "not-need-init,startup-clear"])
             .arg(format!("--tpmstate=dir={}", state.display()))
-            .arg(format!("--server=type=unixio,path={}", socket.display()))
-            .arg(format!("--ctrl=type=unixio,path={}.ctrl", socket.display()))
+            .args(["--server=type=unixio,fd=0", "--ctrl=type=unixio,fd=1"])
+            .stdin(Stdio::from(server))
+            .stdout(Stdio::from(control))
             .spawn()
             .expect("swtpm starts");
-        let until = std::time::Instant::now() + Timeout::Start.duration();
-        while !atomos_testkit::accepting::accepts(&socket) {
-            assert!(std::time::Instant::now() < until, "swtpm did not listen");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): swtpm's command and control sockets, asked of \
-                          the kernel every 20 ms until they accept; the event it should wait on \
-                          instead: sockets the test binds and listens on itself and hands swtpm by \
-                          descriptor (`--server` and `--ctrl` with `fd=`), which then need no wait"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
         Self {
             emulator,
             device: format!("swtpm:path={}", socket.display()),
@@ -85,12 +87,20 @@ impl SoftwareTpm {
             .output()
             .expect("sh runs")
     }
+
+    /// A tool of the image's `tpm2-tools`, told this TPM.
+    fn tool(&self, tool: &str, arguments: &[&str]) -> Output {
+        atomos_testkit::run::pinned(tool)
+            .args(arguments)
+            .env("TPM2TOOLS_TCTI", &self.device)
+            .output()
+            .expect("the tool runs")
+    }
 }
 
 impl Drop for SoftwareTpm {
     fn drop(&mut self) {
-        let _ = self.emulator.kill();
-        let _ = self.emulator.wait();
+        atomos_testkit::run::stopped(&mut self.emulator);
     }
 }
 
@@ -397,6 +407,8 @@ fn the_record_after_a_secure_boot_change_is_left_as_it_is() {
     );
 }
 
+/// Verifies: REQ-UPDATE-74, REQ-UPDATE-75, REQ-UPDATE-83. Technique: scenario.
+/// Oracle: specification.
 #[test]
 #[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
 fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
@@ -629,8 +641,10 @@ fn a_raise_the_tpm_refuses_fails_the_unit_and_counts_nothing() {
     );
 }
 
+/// Verifies: REQ-UPDATE-106. Technique: scenario, fault-injection.
+/// Oracle: reference (swtpm's clock).
 #[test]
-#[ignore = "an oracle: needs swtpm and the pinned tpm2_readclock, sh and mv, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm and the pinned tpm2_readclock, tpm2_setclock, sh and mv, and the mechanism stage runs it"]
 fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them() {
     const BOOT: &str = "5e9a4b0c0d6f4f4e9a554a1c1b0d2e3f";
     // Decision 0097: what the brake's clock unit reads before each writer's
@@ -648,23 +662,23 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
             .expect("it reads")
     };
     let first = sensed();
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the TPM's clock let move on for 50 ms between two \
-                  readings; the event it should wait on instead: none, a clock is set rather than \
-                  let pass: the TPM's clock set forward by the test (TPM2_ClockSet, tpm2_setclock) \
-                  between the readings"
-    )]
-    std::thread::sleep(std::time::Duration::from_millis(50));
+    let then = first
+        .tpm
+        .unwrap_or_else(|| panic!("no TPM clock: {first:?}"));
+    // The TPM's clock set a minute on by the test between the readings
+    // (TPM2_ClockSet, which only ever moves it on), never let pass.
+    let set = then.clock + 60_000;
+    let out = tpm.tool("tpm2_setclock", &[&set.to_string()]);
+    assert!(out.status.success(), "{out:?}");
     let second = sensed();
     assert_eq!(hex::encode(first.boot), BOOT, "the boot as told");
     assert_eq!(first.boot, second.boot, "one boot");
-    let (Some(then), Some(now)) = (first.tpm, second.tpm) else {
-        panic!("no TPM clock: {first:?} {second:?}");
-    };
+    let now = second
+        .tpm
+        .unwrap_or_else(|| panic!("no TPM clock: {second:?}"));
     assert!(
-        now.clock > then.clock,
-        "the TPM's clock moved on: {then:?} then {now:?}"
+        now.clock >= set,
+        "the TPM's clock moved on to {set} at least: {then:?} then {now:?}"
     );
     // The TPM out of reach: the boot alone, and the unit never fails.
     let out = atomos_testkit::run::pinned("sh")
@@ -694,14 +708,13 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
 #[test]
 #[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
 fn a_unit_that_cannot_leave_what_it_read_fails_and_says_so() {
-    use std::os::unix::fs::PermissionsExt as _;
     let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
     let emulator = tpm_in(directory.path());
     provisioned(&emulator, running());
     let machine = Machine::new(None);
     let context = on_the_emulator(&machine, &emulator, today());
     let mode = |path: &Path, mode| {
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
+        atomos_testkit::mode::set(path, mode).expect("set");
     };
     let anchor = machine.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));
     // What an earlier run left that cannot be taken away: the unit fails.

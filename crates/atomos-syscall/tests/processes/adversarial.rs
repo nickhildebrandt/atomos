@@ -34,6 +34,7 @@ use atomos_syscall::process::{
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, WaitIdOptions};
 use atomos_test_harness::Failed;
+use atomos_testkit::timeout::Timeout;
 
 use crate::{Part, Test};
 
@@ -220,7 +221,7 @@ fn a_child_is_stopped_continued_ended_and_reaped_once_through_its_pidfd() -> Res
     assert_eq!(again, Err(Errno::CHILD));
     assert_eq!(pidfd_ended(&process), Ok(true));
     // Reaped through the pidfd already: the standard library finds none.
-    let _ = child.try_wait();
+    let _ = atomos_testkit::run::reaped(&mut child, Timeout::Answer);
     Ok(())
 }
 
@@ -248,7 +249,7 @@ fn a_running_child_s_pidfd_waits_for_nothing_where_it_is_asked_not_to() -> Resul
         waitid_pidfd(&process, WaitIdOptions::EXITED),
         Ok(Some(ChildStatus::Exited(0)))
     );
-    let _ = child.try_wait();
+    let _ = atomos_testkit::run::reaped(&mut child, Timeout::Answer);
     Ok(())
 }
 
@@ -260,7 +261,7 @@ fn a_realtime_signal_s_number_is_kept_in_the_end_it_caused() -> Result<(), Faile
     let realtime = Signal::from_raw(libc::SIGRTMIN() + 3);
     pidfd_send_signal(&process, realtime).map_err(|error| said(&error))?;
     let ended = waitid_pidfd(&process, WaitIdOptions::EXITED);
-    let _ = child.try_wait();
+    let _ = atomos_testkit::run::reaped(&mut child, Timeout::Answer);
     assert!(
         matches!(ended, Ok(Some(ChildStatus::Killed(signal))) if signal.as_raw() == libc::SIGRTMIN() + 3),
         "{ended:?}"

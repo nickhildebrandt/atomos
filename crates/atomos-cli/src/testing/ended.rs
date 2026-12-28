@@ -27,6 +27,27 @@ const KILLED_FOR_MEMORY: &str = "of memory: Killed process ";
 /// (`SuccessExitStatus=SIGTERM`, atomos-test-image's unit): a stop.
 const DAEMON_DEACTIVATED: &str = "atomos-testd.service: Deactivated successfully.";
 
+/// What the console shows of the daemon's summary: the line journald
+/// forwards, the daemon's words after its own prefix
+/// (`atomos-testd[1034]: TESTD summary ...`). The harness reads the
+/// daemon's answers on its own line alone; here the summary only tells a
+/// daemon's clean end after its round from one before it, among the
+/// console's lines systemd writes.
+const SUMMARY_ON_THE_CONSOLE: &str = ": TESTD summary ";
+
+/// Whether the console shows its boot's daemon summed up its answers, on a
+/// line said whole: a line the console cut is no summary. A console that
+/// lost the summary costs at most a false red -- a clean end after the
+/// round read as one before it -- never a false green: what the machine
+/// answered is read on the daemon's line, never here. Reading the summary
+/// on the daemon's line too is the next pin's, with testdpolls.
+fn summed_on_the_console(said: &str) -> bool {
+    let whole = &said[..said.rfind('\n').map_or(0, |end| end + 1)];
+    whole
+        .lines()
+        .any(|line| line.contains(SUMMARY_ON_THE_CONSOLE))
+}
+
 /// Why the test's daemon ended, where it did, in all a machine `said` over
 /// every boot: systemd's word that its unit failed, with the kernel's last
 /// kill for memory before it, if any -- before a reboot as after it; or its
@@ -54,7 +75,7 @@ pub(super) fn daemon_ended(said: &str, ordered: &[(usize, Option<usize>)]) -> Op
         .map(|(at, _)| at)
         .find(|&at| {
             let boot = said[..at].rfind(BOOTED).unwrap_or(0);
-            let summed = super::report::summed_up(&said[boot..at], "TESTD ");
+            let summed = summed_on_the_console(&said[boot..at]);
             let stopped = ordered
                 .iter()
                 .any(|&(from, to)| from <= at && to.is_none_or(|to| at < to));

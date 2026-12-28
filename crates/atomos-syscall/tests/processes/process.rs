@@ -18,6 +18,7 @@ use atomos_syscall::process::{
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_test_harness::Failed;
+use atomos_testkit::timeout::Timeout;
 
 use crate::{DIRECTORY, Part, Start, Test, check, ran, the_test_s_directory, why};
 
@@ -182,8 +183,7 @@ fn a_limit_is_read_lowered_and_raised_again() -> Result<(), Failed> {
     child
         .kill()
         .map_err(|error| format!("killed: {}", said(&error)))?;
-    child
-        .wait()
+    atomos_testkit::run::reaped(&mut child, Timeout::Answer)
         .map_err(|error| format!("waited: {}", said(&error)))?;
     assert_eq!(set, Ok(true));
     Ok(())

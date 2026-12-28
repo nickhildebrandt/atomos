@@ -86,11 +86,7 @@ fn started_by_systemd_it_says_it_is_ready_with_its_verdict_and_stays_alive() {
     let length = told(&notify, &mut heard);
     assert_eq!(&heard[..length], b"WATCHDOG=1");
     child.kill().expect("ended");
-    assert!(
-        atomos_testkit::run::ended(&child, Timeout::Answer).expect("waited for"),
-        "it ends once killed"
-    );
-    child.wait().expect("reaped");
+    atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("it ends once killed");
 }
 
 /// The next datagram `notify` is told, into `heard`: its length. Waited

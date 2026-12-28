@@ -53,11 +53,7 @@ fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
     let at = temporary.path();
     let written = at.join("vpn.conf");
     std::fs::write(&written, &file).expect("written");
-    std::fs::set_permissions(
-        &written,
-        std::os::unix::fs::PermissionsExt::from_mode(0o600),
-    )
-    .expect("its mode");
+    atomos_testkit::mode::set(&written, 0o600).expect("its mode");
     // What `wg-quick up` would do with it, without bringing anything up:
     // strip what is its own, give the rest to the kernel's interface, and say
     // what that interface holds.

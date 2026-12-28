@@ -554,9 +554,8 @@ struct Moded {
 impl Moded {
     /// `node`'s mode set to `mode`.
     fn set(node: std::path::PathBuf, mode: u32) -> Self {
-        use std::os::unix::fs::PermissionsExt as _;
         let before = std::fs::metadata(&node).expect("its mode").permissions();
-        std::fs::set_permissions(&node, std::fs::Permissions::from_mode(mode)).expect("set");
+        atomos_testkit::mode::set(&node, mode).expect("set");
         Self { node, mode: before }
     }
 }

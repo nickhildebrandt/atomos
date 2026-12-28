@@ -1334,6 +1334,7 @@ mod tests {
         atomos_error::said(&result.expect_err("refused"))
     }
 
+    /// Verifies: REQ-FIREWALL-136, REQ-FIREWALL-134. Technique: scenario. Oracle: specification.
     /// Verifies: REQ-FIREWALL-196, REQ-FIREWALL-197. Technique: partition
     /// of the program's units into those whose stop takes it off a port
     /// and the rest. Oracle: specification (decision 0086 as amended
@@ -1666,6 +1667,8 @@ mod tests {
         }));
     }
 
+    /// Verifies: REQ-FIREWALL-141, REQ-PERM-59, REQ-FIREWALL-143. Technique: scenario.
+    /// Oracle: specification.
     #[test]
     fn the_clients_teller_and_the_boot_s_assessment_are_confined_and_checked() {
         let workshop = Workshop::default();
@@ -1744,6 +1747,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-136. Technique: partition. Oracle: specification.
     #[test]
     fn a_kept_object_is_laid_and_nothing_is_compiled() {
         let workshop = Workshop {
@@ -1772,6 +1776,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-136. Technique: fault-injection. Oracle: specification.
     #[test]
     fn each_refusal_is_the_step_s_end_and_says_what_it_was_doing() {
         for (workshop, expected) in [
@@ -1817,6 +1822,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-136. Technique: partition. Oracle: specification.
     /// Verifies: REQ-SEC-23. Technique: partition. Oracle: specification
     /// (the digest the compiler record holds).
     #[test]
@@ -1858,6 +1864,7 @@ mod tests {
         assert!(refused.contains(&digest(&changed)), "{refused}");
     }
 
+    /// Verifies: REQ-FIREWALL-136. Technique: fault-injection. Oracle: specification.
     /// Verifies: REQ-SEC-23. Technique: partition. Oracle: specification
     /// (Debian Policy 5.6.12: the upstream version is a version's release,
     /// whatever its epoch and revision).
@@ -2019,6 +2026,7 @@ mod tests {
         assert!(said(done).contains("the compiler made no ingress.o"));
     }
 
+    /// Verifies: REQ-FIREWALL-136. Technique: partition. Oracle: specification.
     #[test]
     fn a_build_without_a_facility_or_a_step_without_its_attachments_is_refused() {
         assert!(said(ran(None, &step(Some("1:lan=early"))).0).contains("no build facility"));
@@ -2027,6 +2035,8 @@ mod tests {
         assert!(said(ran(Some(&workshop), &step(Some("1:lan=boot"))).0).contains("boot"));
     }
 
+    /// Verifies: REQ-FIREWALL-136. Technique: metamorphic. Oracle: relation (a key changes
+    /// with each of its inputs and with nothing else).
     /// Verifies: REQ-SEC-23. Technique: partition. Oracle: specification
     /// (a kept result is one the record's digest admitted, CONTRIBUTING
     /// §13's key).
@@ -2047,6 +2057,7 @@ mod tests {
         assert_ne!(once, key(&[1; 32], &[package("1")], &"00".repeat(32)));
     }
 
+    /// Verifies: REQ-FIREWALL-136. Technique: partition. Oracle: specification.
     #[test]
     fn the_object_is_built_from_source_and_signed_by_nobody() {
         let step = Step::new(ID, "Compile the XDP ingress program", LIMIT);
@@ -2054,6 +2065,8 @@ mod tests {
         assert!(!Ingress.signs_kernel_modules());
     }
 
+    /// Verifies: REQ-FIREWALL-136. Technique: partition. Oracle: approved (the fixed command
+    /// line).
     /// Verifies: REQ-SEC-23. Technique: partition. Oracle: specification
     /// (the record's compiler by the name its package gives it, the
     /// arguments layout.rs names).

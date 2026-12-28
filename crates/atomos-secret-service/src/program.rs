@@ -781,7 +781,7 @@ pub fn refusal(
 /// # Errors
 ///
 /// [`Unidentified::Stranger`] for a process of another user, and
-/// [`Unidentified::Unplaced`] where it runs could not be read.
+/// [`Unidentified::Unplaced`] where it runs could not be read, or it ended.
 pub fn identified(
     credentials: &Credentials,
     uid: u32,

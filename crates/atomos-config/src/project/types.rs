@@ -226,6 +226,11 @@ pub struct Site {
     /// own position of each where one is written.
     #[serde(default)]
     pub rooms: Vec<crate::schema::location::Room>,
+    /// How many independent power feeds supply its machines that name no
+    /// room: a fact of the building atomos cannot know
+    /// ([`crate::schema::location::POWER_FEEDS`]).
+    #[serde(default)]
+    pub power_feeds: Option<Spanned<u8>>,
     /// How many people work from it: its headcount, a fact only the project
     /// knows, required (the owner's decision of 2026-12-20, amending
     /// decision 0084) -- the input of the continuity model's derivations.
@@ -361,6 +366,14 @@ pub struct Entry {
     /// 0201).
     #[serde(default)]
     pub room: Option<Spanned<String>>,
+    /// How many power supplies of its own this machine draws through -- a
+    /// fact of the machine atomos cannot know
+    /// ([`crate::schema::location::POWER_SUPPLIES`]): its own, another
+    /// fact than its place's `power_feeds` (decision 0282, one home per
+    /// key), and the two read together, as a server with two supplies on a
+    /// room's A and B feeds ([`crate::single_points`]).
+    #[serde(default)]
+    pub power_supplies: Option<Spanned<u8>>,
     /// One, many or a pair -- no default (round 15, 1.5).
     pub instances: Spanned<Instances>,
     /// The pair it is a member of, where it is one: never written, made as
@@ -614,6 +627,9 @@ pub fn read_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<Project,
     let (mut project, used): (Project, _) = crate::substitution::read(path, source, scope)?;
     project.used = used;
     project.ends = last_line(source);
+    for link in &mut project.links {
+        link.settle(path)?;
+    }
     project.check(path)?;
     crate::nothing_written(path, source)?;
     // After the check, which knows a pair by its name: everything after

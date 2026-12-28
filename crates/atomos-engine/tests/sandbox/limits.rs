@@ -19,6 +19,13 @@ use super::{ROOM, SENTINEL, STARTED, path_only, pool_of, shell, with_a_shell};
 /// recipe's program, named by its command line (requirement M24.6;
 /// technique: one hung program per sandbox; oracle: the watchdog's report
 /// and the next run's result).
+///
+/// State transition of a run: begun, past its limit, ended, and the sandbox
+/// ready for the next. Oracle: decision 0051 and the watchdog's contract. The
+/// end is held by its cause, never by how soon it came (§5d rule 45): the
+/// script, left alone, sleeps ten minutes and succeeds, so a run that fails
+/// was ended, and the overrun names what the watchdog found running. The ten
+/// minutes are the only bound on a watchdog that never ends it.
 pub(super) fn ended_past_its_limit(work: &Path) {
     let sandbox = Sandbox::with_helper(
         work,
@@ -57,8 +64,10 @@ fn begun_once_started<R: Send>(
     let log = atomos_testkit::heard::listen();
     std::thread::scope(|scope| {
         let running = scope.spawn(atomos_testkit::heard::inherited(run));
-        let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        let started = log.awaited(|line| line.trim() == STARTED, until);
+        let started = log.awaited(
+            |line| line.trim() == STARTED,
+            atomos_testkit::timeout::Timeout::Start,
+        );
         progress.began(0);
         let ran = running
             .join()
@@ -93,17 +102,14 @@ fn a_script_ended_past_its_limit(sandbox: &Sandbox) {
     }];
     // A build that fetches nothing: its fetcher's waits are none.
     let waits = atomos_oci::fetch::Fetcher::default().waits();
-    let started = std::time::Instant::now();
     let (ran, overran) = watchdog::within(&bounds, (&Silent, sandbox, &waits), None, |progress| {
         begun_once_started(progress, || {
             sandbox.run(&mut image, &hangs, (&path_only(), ROOM))
         })
     });
-    let took = started.elapsed();
-    assert!(ran.is_err(), "a run whose programs were killed fails");
     assert!(
-        took < std::time::Duration::from_secs(60),
-        "ended in {took:?}"
+        ran.is_err(),
+        "a run whose programs were killed fails; one left to its end succeeds"
     );
     let overran = overran.expect("past its limit");
     assert_eq!(
@@ -152,18 +158,15 @@ fn a_recipe_ended_past_its_limit(sandbox: &Sandbox) {
     // A build that fetches nothing: its fetcher's waits are none.
     let waits = atomos_oci::fetch::Fetcher::default().waits();
     let hangs = shell(&format!("echo {STARTED}; exec busybox sleep 600"));
-    let started = std::time::Instant::now();
     let (built, overran) = watchdog::within(
         &bounds(PASSED),
         (&Silent, sandbox, &waits),
         None,
         |progress| begun_once_started(progress, || recipe_built_by(&hangs)),
     );
-    let took = started.elapsed();
-    assert!(built.is_err(), "a build whose programs were killed fails");
     assert!(
-        took < std::time::Duration::from_secs(60),
-        "ended in {took:?}"
+        built.is_err(),
+        "a build whose programs were killed fails; one left to its end succeeds"
     );
     let overran = overran.expect("past its limit");
     assert!(

@@ -383,7 +383,7 @@ pub(super) fn copied(
 }
 
 fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow, Error> {
-    let Some(path) = asked.vault else {
+    let Some(built_with) = asked.vault else {
         bail!(
             "{display} opens its vault at boot by its {}, and a test opens a copy of it under a \
              passphrase of its own: name the vault it was built with, --vault <file>, or test \
@@ -391,7 +391,7 @@ fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow, Error
             way.word()
         );
     };
-    let (written, passphrase, vault) = crate::vault::shadow(path, asked.opened, asked.asking)
+    let (written, passphrase, vault) = crate::vault::shadow(built_with, asked.opened, asked.asking)
         .with_context(|| format!("{display}: the test's copy of its vault"))?;
     Ok(Shadow {
         copy: VaultCopy::new(written, passphrase),
@@ -400,23 +400,13 @@ fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow, Error
     })
 }
 
-/// The copy of the vault a machine's build wrote at `own`, read, with the
-/// passphrase it opens with -- none where the build wrote none.
-///
-/// # Errors
-///
-/// The file cannot be read.
-pub(super) fn copy_of(
-    vault: Option<&(PathBuf, SecretBox<str>)>,
-) -> Result<Option<VaultCopy>, Error> {
-    vault
-        .map(|(own, passphrase)| {
-            let written = std::fs::read_to_string(own)
-                .with_context(|| format!("reading {}", own.display()))?;
-            let passphrase = SecretBox::new(Box::from(passphrase.expose_secret()));
-            Ok(VaultCopy::new(written, passphrase))
-        })
-        .transpose()
+/// The copy of the vault a machine's build wrote, as the image carries it,
+/// with the passphrase it opens with -- none where the build wrote none.
+pub(super) fn copy_of(vault: Option<&(String, SecretBox<str>)>) -> Option<VaultCopy> {
+    vault.map(|(written, passphrase)| {
+        let passphrase = SecretBox::new(Box::from(passphrase.expose_secret()));
+        VaultCopy::new(written.clone(), passphrase)
+    })
 }
 
 /// How the machine is handed what opens the copy ([`vault_handed`]).
@@ -738,6 +728,7 @@ mod tests {
             logins: Some("root\tkey\n"),
             stood: Some(&stood),
             left_out: Some("disturbing:x\n"),
+            unbroken: None,
             provided: Some("lan\tgw\n"),
             besides: Some(&besides),
             unasked: true,
@@ -848,14 +839,14 @@ mod tests {
              configuration it is beside"
         );
         let mut asked = plainly;
-        asked.vault = Some(&built_with);
+        asked.vault = Some(crate::vault::BuiltWith::File(&built_with));
         asked.opened = Some(&wrong);
         let unopened = refused(super::copied(&asked, &carried, "gw"));
         assert!(
-            unopened.starts_with(&format!(
-                "gw: the test's copy of its vault: opening {}",
-                built_with.display()
-            )),
+            unopened.starts_with(
+                "gw: the test's copy of its vault: opening the vault: this passphrase does not \
+                 open the vault"
+            ),
             "{unopened}"
         );
         asked.opened = Some(&passphrase);
@@ -1474,27 +1465,15 @@ mod tests {
     #[test]
     fn a_neighbour_s_vault_is_copied_as_its_build_wrote_it_or_not_at_all() {
         // Partition of what a neighbour's build left: no vault, a vault
-        // written, a vault's file gone. The oracle: the file's own bytes,
-        // and the passphrase handed on unchanged.
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-copied-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        assert!(super::copy_of(None).expect("nothing to read").is_none());
-        let own = temporary.path().join("vault");
-        std::fs::write(&own, "the vault as written").expect("written");
+        // written. The oracle: the vault's own bytes as the build wrote
+        // them, and the passphrase handed on unchanged.
+        assert!(super::copy_of(None).is_none());
         let built = (
-            own.clone(),
+            "the vault as written".to_owned(),
             atomos_secret::SecretBox::from(String::from("its own")),
         );
-        let copy = super::copy_of(Some(&built)).expect("read").expect("a copy");
+        let copy = super::copy_of(Some(&built)).expect("a copy");
         assert_eq!(copy.written, "the vault as written");
         assert_eq!(copy.passphrase.expose_secret(), "its own");
-        std::fs::remove_file(&own).expect("removed");
-        let refused = super::copy_of(Some(&built)).err().expect("no file to read");
-        assert!(
-            atomos_error::said(refused.as_ref()).starts_with(&format!("reading {}", own.display())),
-            "{refused:?}"
-        );
     }
 }
