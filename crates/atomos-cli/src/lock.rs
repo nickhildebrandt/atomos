@@ -69,6 +69,8 @@ impl Taken<'_> {
 /// The project's lock list, as one build takes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Taking {
+    /// Where the project keeps it, as a refusal by it names it.
+    pub(crate) at: PathBuf,
     /// Where the build writes it back, for a build that keeps it: none for
     /// one held to it, and for one `atomos lock update` makes.
     pub(crate) written_to: Option<PathBuf>,
@@ -84,6 +86,7 @@ impl Taking {
     /// The lock list as the engine takes it, for the image `image`.
     pub(crate) fn locking(&self, image: &str) -> Locking {
         Locking {
+            at: Some(self.at.clone()),
             lock: self.lock.clone(),
             image: image.to_owned(),
             mode: self.mode,
@@ -182,6 +185,7 @@ pub(crate) fn taken(
     };
     Ok(Some(match taken {
         Taken::Raising(lock) => Taking {
+            at: path,
             written_to: None,
             lock: lock.clone(),
             mode: Mode::Kept,
@@ -195,6 +199,7 @@ pub(crate) fn taken(
                     path.display()
                 )
             })?,
+            at: path,
             written_to: None,
             mode: Mode::Held,
             whose: Whose::Project,
@@ -214,6 +219,7 @@ pub(crate) fn taken(
 fn kept_at(path: PathBuf, whose: Whose) -> Result<Taking, Error> {
     Ok(Taking {
         lock: read_from(&path, whose)?.unwrap_or_default(),
+        at: path.clone(),
         written_to: Some(path),
         mode: Mode::Kept,
         whose,
@@ -815,6 +821,7 @@ mod tests {
         assert_eq!(
             taken(&machine(at), Taken::Kept, false).expect("taken"),
             Some(Taking {
+                at: path.clone(),
                 written_to: Some(path.clone()),
                 lock: Lock::default(),
                 mode: Mode::Kept,
@@ -835,8 +842,8 @@ mod tests {
             .expect("taken")
             .expect("a lock list");
         assert_eq!(
-            (held.lock, held.mode, held.written_to),
-            (pinned_vim(), Mode::Held, None)
+            (held.lock, held.mode, held.written_to, held.at),
+            (pinned_vim(), Mode::Held, None, path.clone())
         );
         // The one being raised, and nothing of the file.
         let raising = Lock::default();
@@ -845,9 +852,10 @@ mod tests {
             .expect("a lock list");
         assert_eq!(taking.lock, raising);
         assert_eq!(taking.written_to, None);
+        // The engine is told where it is, which a refusal by it names.
         assert_eq!(
-            locking(Some(&taking), "gw").map(|one| one.image),
-            Some("gw".to_owned())
+            locking(Some(&taking), "gw").map(|one| (one.image, one.at)),
+            Some(("gw".to_owned(), Some(path.clone())))
         );
         assert!(locking(None, "gw").is_none());
         // None for a build from a record, or of a file that is no machine's.
@@ -883,6 +891,7 @@ mod tests {
         assert_eq!(
             kept(),
             Taking {
+                at: path.clone(),
                 written_to: Some(path.clone()),
                 lock: Lock::default(),
                 mode: Mode::Kept,
@@ -971,6 +980,7 @@ mod tests {
         let temporary = directory();
         let path = temporary.path().join("atomos.project.lock");
         let taking = Taking {
+            at: path.clone(),
             written_to: Some(path.clone()),
             lock: pinned_vim(),
             mode: Mode::Kept,
@@ -1015,6 +1025,7 @@ mod tests {
         let temporary = directory();
         let path = temporary.path().join("atomos.project.lock");
         let taking = Taking {
+            at: path.clone(),
             written_to: Some(path.clone()),
             lock: Lock::default(),
             mode: Mode::Kept,
@@ -1060,6 +1071,7 @@ mod tests {
         let temporary = directory();
         let path = temporary.path().join("atomos.project.lock");
         let taking = Taking {
+            at: path.clone(),
             written_to: Some(path.clone()),
             lock: Lock::default(),
             mode: Mode::Kept,
@@ -1347,6 +1359,7 @@ mod tests {
         let output = Output::new(false);
         let route = output.route("Build");
         let taking = Taking {
+            at: path.clone(),
             written_to: Some(path.clone()),
             lock: pinned_vim(),
             mode: Mode::Kept,

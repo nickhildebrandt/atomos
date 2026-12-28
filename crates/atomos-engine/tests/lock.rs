@@ -555,6 +555,7 @@ fn locked(trixie: &'static str, mode: Mode) -> Locking {
         panic!("{asked:?}");
     };
     Locking {
+        at: None,
         lock: Lock::of(releases, Vec::new()),
         image: "gw".to_owned(),
         mode,
@@ -880,6 +881,7 @@ fn a_lock_list_s_state_that_cannot_be_had_is_refused() {
 #[test]
 fn a_lock_list_with_no_state_is_raised_by_a_build_that_keeps_it_and_refused_by_one_held_to_it() {
     let empty = |mode| Locking {
+        at: None,
         lock: Lock::default(),
         image: "gw".to_owned(),
         mode,
@@ -947,6 +949,7 @@ fn a_build_that_installs_nothing_or_from_a_record_takes_no_lock_list_s_state() {
 #[test]
 fn what_a_build_held_to_a_lock_list_admits_is_what_it_pins_for_the_image() {
     let locking = Locking {
+        at: None,
         lock: office(),
         image: "gw".to_owned(),
         mode: Mode::Held,
@@ -960,6 +963,7 @@ fn what_a_build_held_to_a_lock_list_admits_is_what_it_pins_for_the_image() {
     assert_eq!(admitted.sha256, gw);
     assert_eq!(
         lock::admitted(Some(&Locking {
+            at: None,
             mode: Mode::Kept,
             ..locking
         })),
@@ -1013,6 +1017,7 @@ fn catalogue() -> Catalogue {
 #[test]
 fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
     let locking = Locking {
+        at: None,
         lock: office(),
         image: "gw".to_owned(),
         mode: Mode::Held,
@@ -1098,6 +1103,7 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
     // The lock list of a project nothing was built of yet: the archive's
     // state comes from the build.
     let locking = Locking {
+        at: None,
         lock: Lock::default(),
         image: "gw".to_owned(),
         mode: Mode::Kept,
@@ -1139,6 +1145,7 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
     // A lock list that names them already keeps its own.
     let again = lock::held(
         Some(&Locking {
+            at: None,
             lock: office(),
             ..locking
         }),
@@ -1192,6 +1199,7 @@ fn a_prepared_build_takes_its_lock_list_and_keeps_its_plan() {
         &with_debian(),
         &sources,
         atomos_engine::material::Material::default(),
+        None,
     )
     .expect("prepared");
     let steps = prepared.plan().len();

@@ -213,7 +213,9 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
         &atomos_modulekit::material::Generated::default(),
     )
     .expect("its steps");
-    let auxiliary = asked.gather(&sources).expect("what the steps read");
+    let auxiliary = asked
+        .gather(&registry, &sources, None)
+        .expect("what the steps read");
     let derived = || {
         asked
             .derive(&registry, &auxiliary)

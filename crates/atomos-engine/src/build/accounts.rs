@@ -197,6 +197,7 @@ mod tests {
         earlier.keep_ids("gw", ids(&[("ada", 36_398), ("gone", 1234)]));
         let locking = Locking {
             lock: earlier.clone(),
+            at: None,
             image: "gw".to_owned(),
             mode: Mode::Kept,
         };
