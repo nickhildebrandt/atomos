@@ -622,7 +622,7 @@ pub fn relay() -> Service {
     program.limits.tasks = Some(RELAY_TASKS);
     let mut service = Service::declared(program).at_boot(
         Stage::MultiUser,
-        "logind's word of a seat's sessions reaches the admission service from before anyone logs in",
+        "logind's word of the sessions reaches the admission service before anyone logs in",
     );
     service.conditions = vec![(
         "ConditionKernelCommandLine".to_owned(),
