@@ -1,0 +1,330 @@
+# Giac 2.1.0-7, the computer algebra of Bernard Parisse and Renee De
+# Graeve (Universite Grenoble Alpes): the Calculator's symbolic
+# mathematics, which atomos-giac calls through its one C entry point,
+# `caseval`, in the Calculator's helper process alone (decision 0204).
+# Only libgiac.so.0 and its message catalogues reach an image: atomos-giac
+# binds its evaluator, never its programs or its user interface.
+#
+# The release: Giac publishes each build of a version as
+# giac_<version>-<n>.tar.gz beside its Debian sources; 2.1.0-7 is the
+# archive the project's stable link (giac/giac_stable.tgz) serves, byte for
+# byte (the same SHA-256, read 2026-12-28).
+#
+# Built with what it links of the line alone (decision 0300, point 3;
+# D-20261223-0556-4: only the functions needed or reasonable):
+#
+# - GMP, MPFR, MPFI and GSL, its inputs (configure.ac:90-95,
+#   configure.ac:247-272); GSL's reference CBLAS, libgslcblas, is the one
+#   BLAS it links, as its configure.ac:268 asks. GSL computes its
+#   numerical commands and MPFI its interval arithmetic; the Calculator's
+#   commands of today answer the same without both (27 commands, the
+#   kinds the Calculator sends and numerical evaluations, and
+#   atomos-giac's tests, against a build without them; the evidence
+#   builds, 2026-12-28), and the two are kept as Giac's own numerical
+#   libraries, which roadmap M24.25 lays with it -- a function of Giac's
+#   left in, not one the Calculator is shown to need;
+# - PARI off: Giac 2.1.0's own release does not compile against PARI
+#   2.19.1, PARI's newest stable release -- optimization.cc:1274 writes
+#   `bitset<32> b(k)` under `using namespace std`, and PARI 2.19's
+#   paridecl.h:3030 declares a function `bitset(GEN, long)`, so the name
+#   is ambiguous to GCC 14 and to Clang 19 alike (the evidence builds,
+#   atomos-build3, 2026-12-28). A fix that is no release's waits, and the
+#   feature it mends is switched off (decision 0300, point 1);
+# - NTL off: NTL's own configure (src/configure, a Perl program, DoConfig,
+#   that takes `VAR=value` words: no option grammar of autoconf's) is a
+#   build form the format has no kind for (roadmap M24.73, the format's
+#   missing build forms), so no recipe can build it; with NTL and without
+#   it the Calculator's tests and a factorisation bench gave the same
+#   answers in the same time, at most 0.03 s each (the evidence builds);
+#   kept off so by the coordinator's ruling of 2026-12-28;
+# - every other optional library off: GMP's C++ interface (the gmp
+#   recipe builds none), ECM, bernmm, LAPACK, CoCoA, libao, GLPK,
+#   libsamplerate, libcurl, libpng, FLTK and its programs, the native
+#   KhiCAS application, MicroPython and QuickJS -- none a program of
+#   atomos's asks of Giac;
+# - its loading of shared objects off (`insmod`, decision 0204's reason to
+#   run Giac in a helper alone) and its debugger of Giac programs off;
+# - its message catalogues on, as every package's translations stay on
+#   every image (D-20261220-2110).
+#
+# Clang builds it, the line's default: with PARI off the release compiles
+# with Clang 19 (the evidence builds). No C++ library's checks are in force
+# in Giac today, and on develop neither, in Debian's Giac, which the same
+# configure.ac:64 builds: it appends `-U_GLIBCXX_ASSERTIONS` to CXXFLAGS,
+# the profile names libstdc++'s assertions no more, and the line's libc++,
+# whose hardening mode is its checks, reaches a recipe only once recipes
+# build against the line's root (roadmap M24.8, basesdk2), which carries
+# them into Giac. What stands between a hostile input and the
+# machine meanwhile is in docs/build/recipes.md, "Giac and the libraries it
+# links".
+#
+# Its configure is GNU Autoconf 2.69's with the runstatedir of Debian's
+# autoconf (configure:1349), so the plan's --runstatedir is taken. Giac's
+# readline check (GINAC_READLINE, acinclude.m4:38) has no switch: the line
+# lays no readline, and only its console program, which no image carries,
+# would use it.
+#
+# make install lays, beside the library and its headers, its programs
+# (giac, icas, xcas, xcasnew, pgiac, hevea2mml, cas_help and its language
+# links), libxcas, its manuals in Texinfo and HTML, its examples and
+# Xcas's desktop files, with no switch of the release's own that leaves
+# them out: each is left out of every image below.
+#
+# Its own test suite is not run (D-20261225-0414-8): atomos-giac's and the
+# Calculator model's tests hold the library atomos links.
+name: giac
+version: 2.1.0-7
+tag: 2.1.0-7
+released: 2026-12-18T06:03:41Z
+licence:
+  expression: GPL-3.0-or-later
+  verified_in: [COPYING:1-2, src/gen.h:1-19]
+source:
+  url: https://www-fourier.univ-grenoble-alpes.fr/~parisse/debian/dists/stable/main/source/giac_2.1.0-7.tar.gz
+  sha256: a392ec533115de8773489f10297b3e6c8b30bc96ab4603846ae099660e491620
+  size: 152255742
+  unsigned:
+    reason: "Giac publishes no signature over its source: the archive is announced by the project's download page and served as giac_stable.tgz; the OpenPGP-signed Release of its Debian directory (dists/stable/Release.gpg) is dated 2024-06-13 and names a Sources of 102403 bytes, while the Sources served holds 114218 and names no 2.1.0 at all, so no signature of the project's reaches this archive; the moment is the archive's Last-Modified as the project's server gives it (both read 2026-12-28)"
+    announced: https://www-fourier.univ-grenoble-alpes.fr/~parisse/install_en.html
+watch:
+  listing: https://www-fourier.univ-grenoble-alpes.fr/~parisse/debian/dists/stable/main/source/
+  fixes_in: point
+inputs:
+  # Linked, not run: of configure's nine run-checks, the seven after the
+  # libraries' checks (sizes, printf, mmap, SIGFPE) carry them in LIBS,
+  # but the profile links as needed and they use none, so none is loaded;
+  # there is no check step (config.log of the plan run as printed,
+  # 2026-12-28).
+  - link: gmp
+    verified_in: [configure.ac:90]
+  - link: gsl
+    verified_in: [configure.ac:247-272]
+  - link: mpfi
+    verified_in: [configure.ac:94-95]
+  - link: mpfr
+    verified_in: [configure.ac:91-93]
+build:
+  autotools:
+    switches:
+      # libtool keeps whether it builds a static archive in the result
+      # configure logs for its check, which the switch is held to.
+      - disable: static
+        verified_in: ["configure.ac:51"]
+        reason: {row: M24.18}
+        checked: whether to build static libraries
+        records: "no"
+      - disable: gmpxx
+        verified_in: ["configure.ac:97-113", "configure.ac:185"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: CONFIG_GMPXX
+      - disable: ecm
+        verified_in: ["configure.ac:116-128", "configure.ac:183"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: CONFIG_ECM
+      - disable: bernmm
+        verified_in: ["configure.ac:131-143", "configure.ac:184"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: CONFIG_BERNMM
+      # NTL's configure, a Perl program taking `VAR=value` words, is a
+      # build form the format has no kind for (header): no recipe of the
+      # line builds NTL until M24.73 gives the format one.
+      - disable: ntl
+        verified_in: ["configure.ac:146-164", "configure.ac:182"]
+        reason: {row: M24.73}
+        conditional: CONFIG_NTL
+      # Giac 2.1.0 does not compile against PARI 2.19.1, PARI's newest
+      # release: `bitset` is ambiguous at src/optimization.cc:1274
+      # against PARI 2.19's paridecl.h:3030 (header). Off until a Giac
+      # release compiles against it (decision 0300, point 1).
+      - disable: pari
+        verified_in: ["configure.ac:166-178", "configure.ac:301-307", "src/optimization.cc:1274"]
+        reason: {decision: "0300"}
+        conditional: CONFIG_PARI
+      # The debugger of Giac programs, on unless told (configure.ac:188).
+      - disable: debug
+        verified_in: ["configure.ac:188-195"]
+        reason: {decision: D-20261223-0556-4}
+        define: DEBUG_SUPPORT
+      - disable: png
+        verified_in: ["configure.ac:220-228"]
+        reason: {decision: D-20261223-0556-4}
+        define: HAVE_PNG_H
+      # Shared objects loaded by `insmod`: decision 0204's reason to run
+      # Giac in a helper alone.
+      - disable: dl
+        verified_in: ["configure.ac:233-240"]
+        reason: {decision: "0204"}
+        define: HAVE_LIBDL
+      - enable: gsl
+        verified_in: ["configure.ac:248-272"]
+        reason: {row: M24.25}
+        conditional: CONFIG_GSL
+      - disable: lapack
+        verified_in: ["configure.ac:274-288"]
+        reason: {decision: D-20261223-0556-4}
+        define: HAVE_LIBLAPACK
+      - disable: cocoa
+        verified_in: ["configure.ac:311-330"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: CONFIG_COCOA
+      - disable: ao
+        verified_in: ["configure.ac:333-346"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: CONFIG_AO
+      - disable: glpk
+        verified_in: ["configure.ac:349-362"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: CONFIG_GLPK
+      - disable: samplerate
+        verified_in: ["configure.ac:365-378"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: CONFIG_SAMPLERATE
+      - disable: curl
+        verified_in: ["configure.ac:381-394"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: CONFIG_CURL
+      # Xcas's toolkit, on where found (configure.ac:407-413): no FLTK is
+      # linked, which the library flags it substitutes say.
+      - disable: fltk
+        verified_in: ["configure.ac:407-413"]
+        reason: {decision: "0393"}
+        output: FLTK_LIBS
+        records: ""
+      - enable: gettext
+        verified_in: ["configure.ac:580-588"]
+        reason: {decision: D-20261220-2110}
+        output: USE_NLS
+      - disable: khicas
+        verified_in: ["configure.ac:629-632", "configure.ac:692"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: BUILD_KHICAS
+      - disable: micropy
+        verified_in: ["configure.ac:695-704"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: BUILD_MICROPY
+      - disable: quickjs
+        verified_in: ["configure.ac:707-717"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: BUILD_QUICKJS
+      # Two of its checks have no option of its own: MPFI is linked
+      # wherever its header is found (configure.ac:94-95) and readline
+      # wherever GINAC_READLINE finds its two headers (acinclude.m4:38-44,
+      # configure.ac:399). Each is asked by configure's cache instead, and
+      # held: MPFI linked, its input, so that a build that does not find it
+      # is refused rather than built without interval arithmetic; readline
+      # not, which only Giac's console program would use and no recipe of
+      # the line ships, so that readline's headers in an environment never
+      # make libgiac need it.
+      - variable: ac_cv_header_mpfi_h
+        value: "yes"
+        verified_in: ["configure.ac:94-95"]
+        reason: {row: M24.25}
+        define: HAVE_LIBMPFI
+        records: "1"
+      - variable: ac_cv_header_readline_readline_h
+        value: "no"
+        verified_in: ["acinclude.m4:38-44", "configure.ac:399"]
+        reason: {decision: D-20261223-0556-4}
+        checked: for readline/readline.h
+        records: "no"
+profile:
+  # Tuning row (M24.55): no measurement is named for it. Its configure
+  # takes Autoconf's flags where CFLAGS and CXXFLAGS are unset, and adds
+  # its own definitions after them (configure.ac:64, configure.ac:625).
+  kept: "its project's release: Autoconf's -O2; no measurement is named for it"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS and CXXFLAGS would
+  # replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:4346", "configure:4955"]
+outputs:
+  runtime:
+    - file: /usr/lib/libgiac.so.0.0.0
+      mode: "0644"
+    - link: /usr/lib/libgiac.so.0
+      target: libgiac.so.0.0.0
+    # Its messages in the languages it carries (po/, installed whenever
+    # gettext is on).
+    - file: /usr/share/locale/de/LC_MESSAGES/giac.mo
+      mode: "0644"
+    - file: /usr/share/locale/el/LC_MESSAGES/giac.mo
+      mode: "0644"
+    - file: /usr/share/locale/en/LC_MESSAGES/giac.mo
+      mode: "0644"
+    - file: /usr/share/locale/es/LC_MESSAGES/giac.mo
+      mode: "0644"
+    - file: /usr/share/locale/fr/LC_MESSAGES/giac.mo
+      mode: "0644"
+    - file: /usr/share/locale/it/LC_MESSAGES/giac.mo
+      mode: "0644"
+    - file: /usr/share/locale/pt/LC_MESSAGES/giac.mo
+      mode: "0644"
+    - file: /usr/share/locale/zh/LC_MESSAGES/giac.mo
+      mode: "0644"
+  development:
+    - directory: /usr/include/giac
+    - link: /usr/lib/libgiac.so
+      target: libgiac.so.0.0.0
+  left_out:
+    # Its programs (bin_PROGRAMS, src/Makefile.am:55) and their links:
+    # no image runs Giac but through the Calculator's helper (decision
+    # 0204).
+    - path: /usr/bin/cas_help
+      reason: {decision: "0204"}
+    - path: /usr/bin/en_cas_help
+      reason: {decision: "0204"}
+    - path: /usr/bin/es_cas_help
+      reason: {decision: "0204"}
+    - path: /usr/bin/fr_cas_help
+      reason: {decision: "0204"}
+    - path: /usr/bin/giac
+      reason: {decision: "0204"}
+    - path: /usr/bin/hevea2mml
+      reason: {decision: "0204"}
+    - path: /usr/bin/icas
+      reason: {decision: "0204"}
+    - path: /usr/bin/pgiac
+      reason: {decision: "0204"}
+    - path: /usr/bin/xcas
+      reason: {decision: "0204"}
+    - path: /usr/bin/xcasnew
+      reason: {decision: "0204"}
+    # Xcas's library (lib_LTLIBRARIES, src/Makefile.am:1), its user
+    # interface, which atomos's own replaces (decision 0393).
+    - path: /usr/lib/libxcas.so.0.0.0
+      reason: {decision: "0393"}
+    - path: /usr/lib/libxcas.so.0
+      reason: {decision: "0393"}
+    - path: /usr/lib/libxcas.so
+      reason: {decision: "0393"}
+    - path: /usr/lib/libxcas.la
+      reason: {decision: "0393"}
+    - path: /usr/share/application-registry
+      reason: {decision: "0393"}
+    - path: /usr/share/applications/xcas.desktop
+      reason: {decision: "0393"}
+    - path: /usr/share/icons/hicolor
+      reason: {decision: "0393"}
+    - path: /usr/share/metainfo/xcas.metainfo.xml
+      reason: {decision: "0393"}
+    - path: /usr/share/pixmaps/xcas.xpm
+      reason: {decision: "0393"}
+    # Its manuals, examples and help texts, read by its programs alone.
+    - path: /usr/share/giac
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/share/doc/giac
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/share/info/giac_es.info
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/share/info/giac_us.info
+      reason: {decision: D-20261223-0556-4}
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/libgiac.la
+      reason: {decision: D-20261223-0556-4}

@@ -29,7 +29,7 @@
 # --disable-static (libtool's LT_INIT, configure.ac:710) is held to the
 # result configure logs for libtool's "checking whether to build static
 # libraries", the one place config.log records it; libtool's .la is
-# declared a development output (never shipped).
+# left out (below).
 name: xz
 version: 5.8.5
 tag: v5.8.5
@@ -196,8 +196,15 @@ outputs:
       target: liblzma.so.5.8.5
     - file: /usr/lib/pkgconfig/liblzma.pc
       mode: "0644"
-    # libtool's archive description; no switch of the release leaves it out.
-    - file: /usr/lib/liblzma.la
-      mode: "0644"
     # The install also leaves an empty /usr/bin, which no output kind says
     # (a directory output is one installed whole): reported, not declared.
+  left_out:
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/liblzma.la
+      reason: {decision: D-20261223-0556-4}
