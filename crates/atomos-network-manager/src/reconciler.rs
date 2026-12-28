@@ -51,13 +51,13 @@ use std::fmt;
 
 use atomos_ip_address::Family;
 use atomos_netlink::route::{
-    KernelAddress, KernelKind, KernelLink, KernelRoute, KernelRule, Observed, ObservedRule,
+    KernelAddress, KernelKind, KernelLink, KernelRoute, KernelRule, Observed, ObservedRule, UNICAST,
 };
 use atomos_network_plan::{InterfaceName, LinkKind};
 
 use crate::departure::{Departed, Departure, Ended, Ending, Held, Incarnation, Planned, Waiting};
 use crate::intended::{Intended, IntendedLink, IntendedRoute, IntendedRule};
-use crate::kernel::{Action, Kernel, Made, PROTOCOL, Subject, UNICAST};
+use crate::kernel::{Action, Kernel, Made, PROTOCOL, Subject};
 use crate::netlink::Error;
 
 /// The phases a round's writes are ordered by: what goes, in the order
