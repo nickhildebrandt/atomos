@@ -378,7 +378,9 @@ atomos-statistics = { workspace = true }
 # 0279 section 4).
 atomos-synthetic = { workspace = true }
 # A client's name the compositor's attribution of frames says, read back
-# whole from atomos's one quoted form of another's text (roadmap M22.616).
+# whole from atomos's one quoted form of another's text (roadmap M22.616);
+# and a transcript of a page read into its commands, their statuses and
+# their output where the notation is read (CONTRIBUTING §8).
 atomos-terminal-text = { workspace = true }
 # The harness of the `harness = false` target that boots the pairwise
 # variants, a test each, made from their rows as it runs (decision 0104,
