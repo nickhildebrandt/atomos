@@ -498,6 +498,10 @@ mod tests {
     struct Fork(Vec<Child>);
 
     impl Fork {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+        )]
         fn now(path: &Path) -> Self {
             let file = std::fs::metadata(path).expect("the file");
             let descriptors =
@@ -669,6 +673,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+    )]
     fn a_fork_made_while_this_process_holds_the_file_open_keeps_it_busy_past_its_holder_s_end() {
         // Why a holder opens the file itself (§5d rule 36; measurement
         // 0242): a holder handed a descriptor of this process shares the

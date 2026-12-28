@@ -223,6 +223,10 @@ pub fn release_of(text: &str) -> Option<String> {
 ///
 /// It could not be opened, the kernel refused it, or another refresh held
 /// it past `wait`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the snapshot's lock file, opened to be held and never written: no state written (§5d rule 52)"
+)]
 pub fn alone(place: &Path, wait: Duration) -> Result<Locked, Error> {
     let path = place.join(REFRESH_LOCK);
     let unlocked = |source| Error::Written {

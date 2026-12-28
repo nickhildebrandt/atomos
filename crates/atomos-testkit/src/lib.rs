@@ -103,6 +103,9 @@
 //! read, a byte more refused: [`bound`].
 //! And a whole disk of the machine a test runs on, which a test that is not
 //! root is refused writing onto: [`disks`].
+//! And a second name a test gives a file -- a program run under another
+//! name, a hard link laid as data -- the one place of the kit's that
+//! links: [`links`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -134,6 +137,7 @@ pub mod ipp;
 pub mod journal_files;
 pub mod kernel_module;
 pub mod linked;
+pub mod links;
 pub mod listening;
 pub mod logind;
 pub mod measured;

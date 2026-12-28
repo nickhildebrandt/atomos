@@ -287,6 +287,10 @@ pub fn made(directory: &Path) -> Result<(), Error> {
 /// # Errors
 ///
 /// A directory or file that cannot be made or written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
+)]
 pub fn append(path: &Path, row: &Row) -> Result<(), Error> {
     if let Some(directory) = path.parent() {
         made(directory)?;

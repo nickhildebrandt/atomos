@@ -2238,6 +2238,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/kernel_module.rs | minor | CONTRIBUTING §7 | a kernel module's ELF object for a reader's tests |
 | crates/atomos-testkit/src/lib.rs | minor | CONTRIBUTING §7 | declares the modules |
 | crates/atomos-testkit/src/linked.rs | minor | CONTRIBUTING §7 | what a program is linked against |
+| crates/atomos-testkit/src/links.rs | minor | CONTRIBUTING §5d rule 52 | a second name a test gives a file, the kit's one place that links |
 | crates/atomos-testkit/src/listening.rs | minor | CONTRIBUTING §7 | a test's server on a port of its own |
 | crates/atomos-testkit/src/logind/ | minor | CONTRIBUTING §7; [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); M0.248 | logind of a test's own, held to systemd's interface by an oracle test; test plumbing |
 | crates/atomos-testkit/src/measured.rs | minor | M0.101 | a measured run of the acceptance tests |

@@ -88,6 +88,10 @@ fn answering(socket: &Path, connections: usize) -> std::thread::JoinHandle<Vec<S
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+)]
 fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
     // Technique: state transition, through every way the harness
     // drives a machine: prepared to start, waited for at a prompt and
@@ -691,6 +695,10 @@ fn failed_saying(test: impl FnOnce() -> String) -> String {
 /// found by its words where escape sequences lie inside them.
 /// Verifies: STD-TEST-12, M5.191
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+)]
 fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let said = "could not set up host forwarding rule\nhalf a line";
@@ -2118,6 +2126,10 @@ mod told {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+    )]
     fn a_line_told_the_daemon_is_on_its_line_and_its_answer_read_from_after_it() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
@@ -2181,6 +2193,10 @@ mod told {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
+    )]
     fn one_claim_is_broken_asked_and_mended_on_the_daemon_s_line_and_answered_after_it() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(

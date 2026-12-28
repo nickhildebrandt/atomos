@@ -1142,6 +1142,10 @@ fn manufactured(tpm: &Tpm, patience: Duration) -> Result<(), Error> {
 /// # Errors
 ///
 /// Where it cannot be opened.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test machine's logs on the build host, appended as its programs write them: no state of a machine (§5d rule 52)"
+)]
 fn logged(tpm: &Tpm) -> Result<File, Error> {
     File::options()
         .create(true)
@@ -1285,6 +1289,10 @@ pub(super) mod tests {
     /// on its line with the line `answers` makes of it. The daemon's thread
     /// gives back every line it heard once the machine is gone -- the test
     /// said at least one line to it, or the thread waits on its line still.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a stand-in machine's serial log in a test, appended as its daemon answers: no state of a machine (§5d rule 52)"
+    )]
     pub(in crate::testing) fn answering_on_a_stand_in(
         at: &Path,
         mut answers: impl FnMut(&str) -> String + Send + 'static,
@@ -2058,6 +2066,10 @@ pub(super) mod tests {
     /// line"): asked once more at the end, its answer is the run's last
     /// line for the claim, which is the claim's answer.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test machine's logs on the build host, appended as its programs write them: no state of a machine (§5d rule 52)"
+    )]
     fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
         use std::io::{BufRead as _, Write as _};
         let temporary = tempfile::Builder::new()
@@ -2740,6 +2752,10 @@ pub(super) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test machine's logs on the build host, appended as its programs write them: no state of a machine (§5d rule 52)"
+    )]
     fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
         use std::io::{BufRead as _, Write as _};
         let temporary = tempfile::Builder::new()
@@ -2817,6 +2833,10 @@ pub(super) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test machine's logs on the build host, appended as its programs write them: no state of a machine (§5d rule 52)"
+    )]
     fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
         // Requirement: a round and a disturbance ask a machine under QEMU
         // through [`Asked`] (M3.175), as they ask a stand-in. Technique:

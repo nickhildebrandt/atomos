@@ -398,7 +398,7 @@ mod tests {
     #[test]
     #[expect(
         clippy::disallowed_methods,
-        reason = "the test's child writes to the standard streams it was started with, which is what the test reads back (CONTRIBUTING.md §6b)"
+        reason = "the test's child writes to the standard streams it was started with, which is what the test reads back (CONTRIBUTING.md §6b), opened on a console file of the test's own to append to (§5d rule 52)"
     )]
     fn a_process_started_with_no_standard_streams_keeps_all_three() {
         // PID 1 started from an initramfs without /dev/console: none of 0 to

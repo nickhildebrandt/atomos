@@ -233,6 +233,10 @@ impl Tracefs {
     }
 
     /// One write of `text` to `relative`, appended or over it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a write to one of tracefs's control files, which the kernel takes as a command: no file of atomos's (§5d rule 52)"
+    )]
     fn written(&self, relative: &str, text: &str, append: bool) -> Result<(), Error> {
         let path: &Path = &self.root.join(relative);
         let io = |source| Error::Io {
