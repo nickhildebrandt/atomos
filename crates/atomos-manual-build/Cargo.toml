@@ -123,6 +123,10 @@ atomos-syscall-process = { workspace = true }
 # atomos's sysroot: its components' pins, read, held and laid whole
 # (roadmap M24.8), from what the engine's facility builds outside an image.
 atomos-sysroot = { workspace = true }
+# The pinned ET Open set's pin written in the form its header declares, a
+# key and its value, by the one reader and writer of the workspace's
+# tables (decision 0200, roadmap M0.296).
+atomos-tsv = { workspace = true }
 # The Wayland protocols' code generated from their pinned XML, and the pins
 # read and written (roadmap M22.74).
 atomos-wayland-scanner = { workspace = true }
