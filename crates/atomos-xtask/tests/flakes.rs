@@ -20,6 +20,7 @@ use std::time::Duration;
 use atomos_ci::base::Baseless;
 use atomos_ci::control_groups::Hierarchy;
 use atomos_ci::flakes::bound::{Bound, Listed};
+use atomos_ci::flakes::conditions::Place;
 use atomos_ci::flakes::groups::Starving;
 use atomos_ci::flakes::rounds::{Admission, Failure, Setting, Unit, rounds};
 use atomos_ci::flakes::{Error, Scope, scope};
@@ -70,7 +71,7 @@ type Fixture = (
 
 /// The breakers of the conditions: each fixture's name, when it fails,
 /// what it does more, and what the stage must name of it -- the test, or
-/// the program's why with its numbers as `N` -- in which rounds of seven,
+/// the program's why with its numbers as `N` -- in which rounds of eleven,
 /// one a row. No bound of the clock is met here, however loaded the
 /// machine is: each program's bound is an hour, and the bounds' own
 /// breakers ([`BOUNDED`]) learn theirs from the load they run under.
@@ -137,6 +138,36 @@ const FIXTURES: &[Fixture] = &[
         "! grep -q '^CapEff:[[:space:]]*0000000000000000$' /proc/self/status",
         "",
         &[],
+    ),
+    // The temporary directory on XFS in the eighth round and on ext4 in
+    // the ninth, on tmpfs in every other: each a place of its own, the
+    // run's directory on it (R93-3: two tests held only on tmpfs).
+    ("xfs", "[ \"${TMPDIR##*/}\" = xfs ]", "", &[("xfs", &[8])]),
+    (
+        "ext4",
+        "[ \"${TMPDIR##*/}\" = ext4 ]",
+        "",
+        &[("ext4", &[9])],
+    ),
+    // A test that holds 1,500 descriptors open at once: it passes under a
+    // soft limit above them -- the gates' units' 524,288, and at least
+    // 4,096 where these cases run ([`given_open_files`]) -- and
+    // fails in the tenth round, under the 1,024 its row lowers the soft
+    // limit to (R94-5: the bus's tests took their share from the soft
+    // limit).
+    (
+        "descriptors",
+        "! (for _ in $(seq 1 1500); do exec {held}</dev/null || exit 1; done) 2>/dev/null",
+        "",
+        &[("descriptors", &[10])],
+    ),
+    // Given the seed of its buses' delays in the eleventh round alone,
+    // which it keeps beside it.
+    (
+        "bus_delays",
+        "[ -n \"${ATOMOS_TESTKIT_BUS_DELAYS:-}\" ] && echo \"$ATOMOS_TESTKIT_BUS_DELAYS\" > \"$here/bus_delays.seed\"",
+        "",
+        &[("bus_delays", &[11])],
     ),
     // Starved in the seventh round, the seventh row's: what its group's
     // quota was, read while it runs, kept beside it, until it has seen the
@@ -288,6 +319,7 @@ const HOUR: Duration = Duration::from_hours(1);
 /// and taken off.
 #[test]
 fn each_fixture_is_named_as_it_fails_and_nothing_else() {
+    given_open_files(4_096);
     let root = tempfile::tempdir().expect("a directory of the test's own");
     let directory = root.path().join("fixtures");
     std::fs::create_dir(&directory).expect("made");
@@ -305,8 +337,8 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
     );
     let setting = Setting {
         units: &units,
-        rounds: 7,
-        rows: (1..=7).collect(),
+        rounds: 11,
+        rows: (1..=11).collect(),
         jobs: units.len(),
         unmeasured: HOUR,
         floor: HOUR,
@@ -321,6 +353,7 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
         left_out: Vec::new(),
         placed: Vec::new(),
         told: atomos_ci::admission::Told::new(),
+        temporaries: places(root.path()),
     };
     let mut said = Vec::new();
     let ran = rounds(
@@ -329,9 +362,9 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
         &mut Admission::default(),
     )
     .expect("ran");
-    assert_eq!(ran.whole, 7, "{said:#?}");
+    assert_eq!(ran.whole, 11, "{said:#?}");
     assert_eq!(ran.cut, None);
-    assert_eq!(said.len(), 7);
+    assert_eq!(said.len(), 11);
     assert_eq!(seen(&units, &ran.failures), wanted(FIXTURES), "{said:#?}");
     // The starved fixture saw its quota put on in a window, and taken off.
     let quota = std::fs::read_to_string(directory.join("starved.seen")).expect("read");
@@ -354,7 +387,7 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
         .find(|line| line.starts_with("flakes: fixtures test/zone zone\t"))
         .expect("the zone's line");
     assert!(
-        zone.contains("\tin 5 of 7 rounds: 2 (one thread, Pacific/Kiritimati"),
+        zone.contains("\tin 5 of 11 rounds: 2 (row 2: one thread, Pacific/Kiritimati"),
         "{zone}"
     );
     assert!(zone.contains("\tits log: "), "{zone}");
@@ -363,6 +396,74 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
         .filter(|line| line.starts_with("flakes: fixtures test/two_ways: "))
         .count();
     assert_eq!(two, 2, "{lines:#?}");
+    // The buses' row's seed is said with its failure, and is what the
+    // program was given.
+    let delayed = lines
+        .iter()
+        .find(|line| line.starts_with("flakes: fixtures test/bus_delays bus_delays\t"))
+        .expect("the buses' row's line");
+    assert!(
+        delayed.contains(
+            "\tin 1 of 11 rounds: 11 (row 11: threads as processors, UTC, umask 022, the buses of its own"
+        ) && delayed.contains("; its buses' delays drawn from \"breakers/11.1/fixtures test/bus_delays\")"),
+        "{delayed}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(directory.join("bus_delays.seed")).expect("kept"),
+        "breakers/11.1/fixtures test/bus_delays\n"
+    );
+}
+
+/// This process's soft limit of open files raised to `at_least` where it
+/// is lower -- a login's 1,024 -- by util-linux's `prlimit` (ci/tools.tsv),
+/// the hard limit left as it is: every fixture is started with it but
+/// under the row that lowers it, and the descriptors' breaker holds 1,500
+/// open in every other round.
+fn given_open_files(at_least: u64) {
+    if soft_limit_of_open_files() < at_least {
+        let raised = Run::new("prlimit")
+            .args([
+                format!("--pid={}", std::process::id()),
+                format!("--nofile={at_least}:"),
+            ])
+            .stderr_to_stdout()
+            .timeout(Timeout::Start)
+            .output()
+            .expect("ran");
+        assert!(
+            raised.status.success(),
+            "{}",
+            String::from_utf8_lossy(&raised.stdout)
+        );
+    }
+    assert!(soft_limit_of_open_files() >= at_least);
+}
+
+/// This process's soft limit of open files, as `/proc/self/limits` says
+/// it.
+fn soft_limit_of_open_files() -> u64 {
+    let limits = std::fs::read_to_string("/proc/self/limits").expect("read");
+    limits
+        .lines()
+        .find_map(|line| line.strip_prefix("Max open files"))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|soft| soft.parse().ok())
+        .expect("the soft limit of open files")
+}
+
+/// The run's temporary directories of the cases, below `root`: each
+/// place's named by its file system, so that a fixture tells by its
+/// `TMPDIR` which it was given -- the places' kinds are the stage's to
+/// assert ([`atomos_ci::flakes::places::place_checked`]), not these cases'.
+fn places(root: &Path) -> BTreeMap<Place, PathBuf> {
+    Place::ALL
+        .iter()
+        .map(|place| {
+            let directory = root.join("places").join(place.word());
+            std::fs::create_dir_all(&directory).expect("made");
+            (*place, directory)
+        })
+        .collect()
 }
 
 /// Verifies: REQ-CI-658, REQ-CI-447. Technique: fault injection, a
@@ -395,6 +496,7 @@ fn a_program_is_ended_by_the_bound_its_row_taught() {
         left_out: Vec::new(),
         placed: Vec::new(),
         told: atomos_ci::admission::Told::new(),
+        temporaries: BTreeMap::new(),
     };
     let mut said = Vec::new();
     let ran = rounds(
@@ -461,6 +563,7 @@ fn a_program_not_entered_or_never_measured_is_said_so() {
         left_out: Vec::new(),
         placed: Vec::new(),
         told: atomos_ci::admission::Told::new(),
+        temporaries: BTreeMap::new(),
     };
     let ran = rounds(&setting, &mut |_| {}, &mut Admission::default()).expect("ran");
     let why = |unit: usize| {
@@ -536,6 +639,7 @@ fn no_program_starts_once_the_budget_is_spent() {
         left_out: Vec::new(),
         placed: Vec::new(),
         told: atomos_ci::admission::Told::new(),
+        temporaries: BTreeMap::new(),
     };
     let mut said = Vec::new();
     let ran = rounds(
@@ -547,7 +651,7 @@ fn no_program_starts_once_the_budget_is_spent() {
     assert_eq!(ran.whole, 0);
     assert_eq!(ran.cut, Some((1, 1)), "{said:#?}");
     assert_eq!(ran.runs, [0, 1, 0], "{said:#?}");
-    assert_eq!(ran.under[1], [1, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(ran.under[1], [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     assert!(
         said[0].ends_with(", the budget spent after 1 of its 3 programs"),
         "{said:#?}"
@@ -621,6 +725,7 @@ fn a_program_the_tokens_do_not_cover_waits_for_the_one_running() {
         left_out: Vec::new(),
         placed: Vec::new(),
         told: atomos_ci::admission::Told::new(),
+        temporaries: BTreeMap::new(),
     };
     let (mut reading, mut writing) = std::io::pipe().expect("a pipe");
     writing.write_all(b"+").expect("one token");
@@ -701,6 +806,7 @@ fn a_program_never_measured_waits_for_the_one_before_it_to_settle() {
         left_out: Vec::new(),
         placed: Vec::new(),
         told: atomos_ci::admission::Told::new(),
+        temporaries: BTreeMap::new(),
     };
     let never = Pending {
         need: 1.0,
@@ -775,6 +881,7 @@ fn a_log_that_cannot_be_kept_ends_the_rounds_naming_it() {
             left_out: Vec::new(),
             placed: Vec::new(),
             told: atomos_ci::admission::Told::new(),
+            temporaries: BTreeMap::new(),
         };
         match rounds(&setting, &mut |_| {}, &mut Admission::default()) {
             Err(atomos_ci::flakes::rounds::Error::Log { path, .. }) => path,
@@ -956,6 +1063,7 @@ fn a_program_of_the_rounds_reads_the_sysroot_cargo_s_configuration_names() {
         left_out: Vec::new(),
         placed,
         told: atomos_ci::admission::Told::new(),
+        temporaries: BTreeMap::new(),
     };
     let mut said = Vec::new();
     let ran = rounds(
@@ -1199,6 +1307,102 @@ fn a_checkout_without_main_has_its_scope_and_a_missing_base_is_named() {
     );
 }
 
+/// Verifies: REQ-CI-605, REQ-CI-655. Technique: scenario through the
+/// driver's program, a test that fails under one row alone, of a run of
+/// the flakes stage alone -- its record as the stage keeps it for a rerun
+/// (`flakes-rerun/failed.log`, `flakes-rerun/programs/flakes.recorded`). Oracle:
+/// specification -- `cargo xtask rerun --condition <row>`
+/// runs it under that row's conditions, as the stage's round did: it fails
+/// under the row it failed in and passes under another; the starved row
+/// is refused, naming the stage's own way.
+#[test]
+fn a_rerun_under_a_row_meets_the_test_where_its_round_failed() {
+    let run = tempfile::tempdir().expect("a directory of the test's own");
+    let program = run.path().join("zone-01");
+    atomos_testkit::executable::write(
+        &program,
+        "#!/bin/bash\n\
+         echo 'test aside ... ok'\n\
+         if [ \"$TZ\" = Pacific/Kiritimati ]; then echo 'test zone ... FAILED'; exit 101; fi\n\
+         echo 'test zone ... ok'\n",
+        0o755,
+    );
+    let kept = run.path().join("flakes-rerun");
+    std::fs::create_dir_all(kept.join("programs")).expect("made");
+    std::fs::write(
+        kept.join("failed.log"),
+        format!("     Running {}\ntest zone ... FAILED\n", program.display()),
+    )
+    .expect("written");
+    std::fs::write(
+        kept.join("programs/flakes.recorded"),
+        format!(
+            "{{\"program\":\"{}\",\"arguments\":[],\"directory\":\"/\",\"environment\":{{\"CARGO_PKG_NAME\":\"atomos-zone\"}},\"target\":\"test/zone\"}}\n",
+            program.display()
+        ),
+    )
+    .expect("written");
+    let places = tmpfs_place();
+    let rerun = |row: &str| {
+        Run::new(PROGRAM)
+            .env("ATOMOS_FLAKES_PLACES", places.path())
+            .args(["rerun"])
+            .args([run.path()])
+            .args(["zone", "--times", "2", "--condition", row])
+            .stderr_to_stdout()
+            .timeout(Timeout::Start)
+            .output()
+            .expect("ran")
+    };
+    let failed = rerun("2");
+    let said = String::from_utf8_lossy(&failed.stdout);
+    assert_eq!(failed.status.code(), Some(1), "{said}");
+    // Twice, in the row's one temporary directory.
+    assert!(said.contains("zone failed 2 of 2 runs"), "{said}");
+    let passed = rerun("1");
+    assert_eq!(
+        passed.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&passed.stdout)
+    );
+    let starved = rerun("7");
+    let said = String::from_utf8_lossy(&starved.stdout);
+    assert_eq!(starved.status.code(), Some(1), "{said}");
+    assert!(said.contains("ATOMOS_FLAKES_ROWS=7"), "{said}");
+    // A row's place not there, and no machine-bound list to read, are
+    // said, and nothing is run.
+    let nowhere = tempfile::tempdir().expect("a directory of the test's own");
+    let unplaced = Run::new(PROGRAM)
+        .env("ATOMOS_FLAKES_PLACES", nowhere.path())
+        .args(["rerun"])
+        .args([run.path()])
+        .args(["zone", "--condition", "1"])
+        .stderr_to_stdout()
+        .timeout(Timeout::Start)
+        .output()
+        .expect("ran");
+    let said = String::from_utf8_lossy(&unplaced.stdout);
+    assert_eq!(unplaced.status.code(), Some(1), "{said}");
+    assert!(
+        said.contains("the row's temporary directory could not be had"),
+        "{said}"
+    );
+    let unlisted = Run::new(PROGRAM)
+        .current_dir(nowhere.path())
+        .env("ATOMOS_FLAKES_PLACES", places.path())
+        .args(["rerun"])
+        .args([run.path()])
+        .args(["zone", "--condition", "1"])
+        .stderr_to_stdout()
+        .timeout(Timeout::Start)
+        .output()
+        .expect("ran");
+    let said = String::from_utf8_lossy(&unlisted.stdout);
+    assert_eq!(unlisted.status.code(), Some(1), "{said}");
+    assert!(said.contains("the machine-bound list"), "{said}");
+}
+
 /// The cargo that built the tests, which builds the planted workspace's.
 const CARGO: &str = env!("CARGO");
 
@@ -1260,6 +1464,17 @@ fn job(root: &Path, rows: &str, rounds: &str) -> (Option<i32>, String) {
     job_in(root, (rows, rounds), &root.join("target"), &[])
 }
 
+/// A directory of the places of the test's own, its tmpfs place on
+/// `/dev/shm` -- a tmpfs on every Linux system -- for the rows on tmpfs,
+/// which the cases take: the machine's places are its own to lay
+/// (`ci/host-setup.sh`), and the stage holds a place to its kind wherever
+/// it is.
+fn tmpfs_place() -> tempfile::TempDir {
+    let places = tempfile::tempdir_in("/dev/shm").expect("a directory of the test's own");
+    std::fs::create_dir(places.path().join("tmpfs")).expect("made");
+    places
+}
+
 /// [`job`] with the target directory `target` and the variables `more`.
 fn job_in(
     root: &Path,
@@ -1269,9 +1484,11 @@ fn job_in(
 ) -> (Option<i32>, String) {
     let run = root.join("run");
     std::fs::create_dir_all(&run).expect("made");
+    let places = tmpfs_place();
     let said = Run::new(PROGRAM)
         .args(["job", "flakes/rounds"])
         .current_dir(root)
+        .env("ATOMOS_FLAKES_PLACES", places.path())
         .env("CARGO", CARGO)
         .env("CARGO_TARGET_DIR", target)
         .env("ATOMOS_CI_TIER", "feature")
@@ -1357,20 +1574,20 @@ fn the_job_repeats_the_tests_a_change_adds_or_edits() {
     .expect("written");
     let (_, log) = job(root, "", "1");
     assert!(
-        log.contains(" under rows 2 3 4 5 6 7 1 in turn, ")
+        log.contains(" under rows 2 3 4 5 6 7 8 9 10 11 1 in turn, ")
             && log.contains("round 1 of 1 (row 2: one thread"),
         "{log}"
     );
     let (status, log) = job(root, "1,2", "2");
     assert_eq!(status, Some(1), "{log}");
     assert!(
-        log.contains("  FAIL  flakes: atomos-alpha lib/atomos_alpha tests::zone\tin 1 of 2 rounds: 2 (one thread, Pacific/Kiritimati"),
+        log.contains("  FAIL  flakes: atomos-alpha lib/atomos_alpha tests::zone\tin 1 of 2 rounds: 2 (row 2: one thread, Pacific/Kiritimati"),
         "{log}"
     );
-    let (status, log) = job(root, "8", "2");
+    let (status, log) = job(root, "12", "2");
     assert_eq!(status, Some(1), "{log}");
     assert!(
-        log.contains("ATOMOS_FLAKES_ROWS names \"8\", no row: the rows are 1 to 7"),
+        log.contains("ATOMOS_FLAKES_ROWS names \"12\", no row: the rows are 1 to 11"),
         "{log}"
     );
     let (status, log) = job(root, "1", "none");
@@ -1519,6 +1736,7 @@ fn ended_while_it_runs(
 ) -> (String, Followed) {
     let run = root.join("run");
     std::fs::create_dir_all(&run).expect("made");
+    let places = tmpfs_place();
     let mut kept = Kept::started(
         "env",
         [
@@ -1539,6 +1757,7 @@ fn ended_while_it_runs(
             "ATOMOS_AFFECTED_BASE=HEAD".into(),
             "ATOMOS_FLAKES_ROWS=1".into(),
             "ATOMOS_FLAKES_ROUNDS=1".into(),
+            format!("ATOMOS_FLAKES_PLACES={}", places.path().display()).into(),
             std::ffi::OsString::from(PROGRAM),
             "job".into(),
             "flakes/rounds".into(),
