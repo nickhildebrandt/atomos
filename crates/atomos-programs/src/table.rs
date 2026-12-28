@@ -1027,6 +1027,7 @@ pub const TEST_SETUP: Program = Program {
     opens: &[],
     carried: true,
     tested_on_machines: false,
+    preview: None,
     profile: "release",
 };
 
