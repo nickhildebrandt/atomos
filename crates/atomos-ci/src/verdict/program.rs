@@ -451,6 +451,12 @@ fn said(verdict: &Verdict, unhonoured: Option<&str>) -> String {
             test.evidence.as_deref().unwrap_or_default()
         )
     }));
+    if let Some(why) = &verdict.unread {
+        lines.push(format!(
+            "the list of the tests that start a process could not be read: {why}; every failed \
+             test was run again told that its tests share its process"
+        ));
+    }
     lines.join("\n")
 }
 
@@ -519,9 +525,15 @@ echo 'test closes ... ok'
     /// atomos-files' `window` from today for the cause the fixtures fail
     /// of, committed on develop, then a second commit beside it: the base
     /// a run judges against (HEAD's parent, no tracked file changed) holds the
-    /// row.
+    /// row; and in its tree, untracked, the list of the tests that start a
+    /// process, which names none.
     fn held_in_quarantine(root: &Path) {
         held_with_proof(root, true);
+        std::fs::write(
+            root.join(crate::programs::forking::LIST),
+            "# kind: data\n# columns:\tcrate\ttarget\ttest\tfeatures\twhy\n",
+        )
+        .expect("the list written");
     }
 
     /// [`held_in_quarantine`], its proof's commit the base's first where
@@ -794,6 +806,7 @@ echo 'test closes ... ok'
                     found: true,
                     foreign: Vec::new(),
                     not_started: Vec::new(),
+                    unread: None,
                 },
                 None
             ),
@@ -811,10 +824,30 @@ echo 'test closes ... ok'
                     found: false,
                     foreign: Vec::new(),
                     not_started: Vec::new(),
+                    unread: None,
                 },
                 None
             ),
             "the job's tests judged: 0 named, 0 run again in 0.0 s (decision 0259 \u{a7}9)"
+        );
+        // A list of the tests that start a process that could not be read,
+        // said after the rest.
+        assert_eq!(
+            super::said(
+                &Verdict {
+                    tests: Vec::new(),
+                    quarantined: None,
+                    found: false,
+                    foreign: Vec::new(),
+                    not_started: Vec::new(),
+                    unread: Some("ci/forking-tests.tsv: not there".to_owned()),
+                },
+                None
+            ),
+            "the job's tests judged: 0 named, 0 run again in 0.0 s (decision 0259 \u{a7}9)\n\
+             the list of the tests that start a process could not be read: \
+             ci/forking-tests.tsv: not there; every failed test was run again told that its \
+             tests share its process"
         );
         // And the tests in quarantine it said, where it said any.
         assert!(
@@ -934,6 +967,7 @@ exit 101
             found: true,
             foreign: Vec::new(),
             not_started: not_started.to_vec(),
+            unread: None,
         };
         assert_eq!(
             super::said(&verdict, None),
@@ -973,6 +1007,7 @@ exit 101
             found: true,
             foreign: vec!["atomos-files window closes: the base's".to_owned()],
             not_started: Vec::new(),
+            unread: None,
         };
         assert_eq!(
             super::said(&verdict, None),

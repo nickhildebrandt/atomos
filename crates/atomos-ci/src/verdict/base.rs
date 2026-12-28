@@ -493,6 +493,7 @@ impl Moved {
                 .collect(),
             built: BTreeMap::new(),
             target: start.target.clone(),
+            features: start.features.clone(),
         }
     }
 }
@@ -962,7 +963,7 @@ impl<'a> Base<'a> {
         let runs: Vec<(Option<String>, String)> = (1..=REPETITIONS)
             .map_while(|run| {
                 let left = Some(self.left()).filter(|left| !left.is_zero())?;
-                let said = super::alone(&on_base, name, &profiles)
+                let said = super::alone(&on_base, name, &profiles, None)
                     .until(Arc::clone(&self.stop))
                     .output(REPETITION_WITHIN.min(left));
                 let (text, errors, ended_well) = said.as_ref().map_or_else(
@@ -1266,6 +1267,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
                 .collect(),
             built: BTreeMap::new(),
             target: Target::of("lib/atomos_seeded"),
+            features: Vec::new(),
         }
     }
 
@@ -1319,6 +1321,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
             environment,
             built: BTreeMap::new(),
             target: recorded_target,
+            features: Vec::new(),
         };
         std::fs::write(run.join("programs/1-a-0.recorded"), start.line()).expect("written");
         let log = run.join("affected-legacy.log");
@@ -2079,6 +2082,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
                 "1:2".to_owned(),
             )]),
             target: Target::of("test/window"),
+            features: Vec::new(),
         };
         let on_base = moved.start(
             &start,
