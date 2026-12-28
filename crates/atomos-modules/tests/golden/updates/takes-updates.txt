@@ -154,6 +154,8 @@ After=atomos-update-brake-clock.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-update brake keep 90 unsettable
 Restart=no
 KillSignal=SIGKILL
