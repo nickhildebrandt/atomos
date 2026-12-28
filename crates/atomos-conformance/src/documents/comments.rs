@@ -36,9 +36,20 @@
 //! can name the item, is the form it holds (a method of `impl dyn Trait`
 //! has none, which is why these exist).
 //!
-//! A file that does not lex is a finding, and the files after it are read
-//! all the same; a tree with no Rust file holds no comment the rule could
-//! read, which is no pass.
+//! Only a file that can hold a link is lexed: one whose text holds an
+//! inline link's `](`, a reference definition's `]:` or the word `doc`
+//! (`may_hold_a_link`), and of its documentations only one that holds
+//! either is read as a page: under a quarter of the workspace's Rust files
+//! hold any, and lexing every file and reading every documentation was
+//! most of what the rule cost (roadmap M0.532). Such a file that does not
+//! lex is a finding, and the files after it are read all the same; a tree
+//! with no Rust file holds no comment the rule could read, which is no
+//! pass.
+//!
+//! The rule is the lint stage's: it reads the tokens of the workspace's
+//! Rust, which that stage's rules lex once for all of them
+//! ([`crate::syntax`]), where the docs stage lexed them a second time for
+//! this rule alone.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -68,7 +79,7 @@ pub(crate) const RULE: Rule = Rule {
     holds: "every link of every documentation comment to a path of the repository resolves from its file",
     // The links matched to the tree they name.
     class: Class::Positive,
-    set: Set::Docs,
+    set: Set::Lint,
     // A link holds by the file it names, anywhere in the tree.
     reach: Reach::Tree,
     places: &[""],
@@ -128,9 +139,12 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a file that does not lex, before one that holds a dead link",
+            name: "a file that holds a link and does not lex, before one that holds a dead link",
             files: &[
-                ("crates/atomos-a/src/a.rs", "fn f() { \"open }\n"),
+                (
+                    "crates/atomos-a/src/a.rs",
+                    "/// See [x](x.md).\nfn f() { \"open }\n",
+                ),
                 (
                     "crates/atomos-a/src/b.rs",
                     "#[doc = \"[gone](gone.md)\"]\npub fn b() {}\n",
@@ -138,8 +152,32 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "dead links an attribute's escape and its line's continuation write, which the \
+                   file's text does not show",
+            files: &[(
+                "crates/atomos-a/src/lib.rs",
+                "#[doc = \"[gone]\\x28gone.md)\"]\npub fn f() {}\n\
+                 #[doc = \"[also]\\\n    :also.md\"]\npub fn g() {}\n",
+            )],
+            links: &[],
+        },
     ],
     passers: &[
+        Case {
+            name: "a file that holds no link and does not lex, which the compiler refuses",
+            files: &[
+                (
+                    "crates/atomos-a/src/a.rs",
+                    "/// A function.\nfn f() { \"open }\n",
+                ),
+                (
+                    "crates/atomos-a/src/b.rs",
+                    "/// [B](crate::B).\npub fn b() {}\n",
+                ),
+            ],
+            links: &[],
+        },
         Case {
             name: "links to a file, a directory and a heading, from the file's directory",
             files: &[
@@ -331,6 +369,36 @@ fn documentations(tokens: Stream<'_>, into: &mut Vec<Documentation>) {
     }
 }
 
+/// Whether `text` can hold a link the rule reads: an inline link's `](`
+/// or a reference definition's `]:`, which `CommonMark` writes with
+/// nothing between the bracket and what follows it (its specification,
+/// 6.3 and 4.7) -- so that a documentation without either is not read as
+/// a page, which changes nothing the rule finds.
+fn may_link(text: &str) -> bool {
+    text.contains("](") || text.contains("]:")
+}
+
+/// Whether the Rust file of `text` can hold a link the rule reads, before
+/// it is lexed: a comment's documentation is its text as written, so a
+/// link in it is in the file's text too ([`may_link`]); an attribute's,
+/// `#[doc = "..."]`, is a string's value, which an escape (`\x28`) or a
+/// line's continuation can make a link of that the text does not show,
+/// so a file whose text holds the word `doc` is lexed whatever it says.
+/// A file that holds neither is not lexed: nothing in it is a link the
+/// rule reads, and whether it lexes is the compiler's to say and the
+/// rules' that read it whole (the lint stage's).
+fn may_hold_a_link(text: &str) -> bool {
+    may_link(text)
+        || text.match_indices("doc").any(|(at, _)| {
+            let word = |byte: Option<&u8>| {
+                byte.is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+            };
+            let bytes = text.as_bytes();
+            !word(at.checked_sub(1).and_then(|before| bytes.get(before)))
+                && !word(bytes.get(at + 3))
+        })
+}
+
 /// The rule's check.
 fn check(tree: &Tree) -> Vec<Finding> {
     let existing: HashSet<&str> = existing(tree);
@@ -342,6 +410,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
             continue;
         }
         files += 1;
+        // A file that is no UTF-8 is lexed, and said.
+        if std::str::from_utf8(bytes).is_ok_and(|text| !may_hold_a_link(text)) {
+            continue;
+        }
         let tokens = match lexed(path, bytes, ID) {
             Ok((_, tokens)) => tokens,
             Err(finding) => {
@@ -351,7 +423,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         };
         let mut documented = Vec::new();
         documentations(tokens.stream(), &mut documented);
-        for documentation in &documented {
+        for documentation in documented.iter().filter(|each| may_link(&each.text)) {
             let page = read(&documentation.text);
             let targets = page
                 .links
@@ -443,13 +515,151 @@ mod tests {
                      file, from crates/atomos-a/src/lib.rs's directory"
                 ],
                 vec![
-                    "crates/atomos-a/src/a.rs:0 is no Rust the rule can read (line 1, column 10: \
+                    "crates/atomos-a/src/a.rs:0 is no Rust the rule can read (line 2, column 10: \
                      cannot parse string into token stream; the compiler refuses it too)",
                     "crates/atomos-a/src/b.rs:1 links to \"gone.md\": no such file, from \
                      crates/atomos-a/src/b.rs's directory"
                 ],
+                vec![
+                    "crates/atomos-a/src/lib.rs:1 links to \"gone.md\": no such file, from \
+                     crates/atomos-a/src/lib.rs's directory",
+                    "crates/atomos-a/src/lib.rs:3 links to \"also.md\": no such file, from \
+                     crates/atomos-a/src/lib.rs's directory"
+                ],
             ]
         );
+    }
+
+    /// Fragments of Rust that write, or seem to write, a documentation and
+    /// a link: comments of each kind, attributes with escapes and a line's
+    /// continuation, strings, and the brackets and words a link is made of.
+    const FRAGMENTS: &[&str] = &[
+        "///",
+        "//!",
+        "//",
+        "/**",
+        "/*!",
+        "*/",
+        "#[doc = \"",
+        "#![doc = \"",
+        "\"]",
+        "\"",
+        "\\x28",
+        "\\x3a",
+        "\\u{28}",
+        "\\\n",
+        "\\\\",
+        "r#\"",
+        "\"#",
+        "[",
+        "]",
+        "(",
+        ")",
+        ":",
+        "](",
+        "]:",
+        "doc",
+        "docs",
+        "a_doc",
+        "x.md",
+        "fn f() {}",
+        "'",
+        " ",
+        "\n",
+        "a",
+    ];
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-24. Technique: property. Oracle: invariant.
+        /// A file the rule does not lex, as its text can hold no link
+        /// (`may_hold_a_link`), is one whose every documentation, lexed as
+        /// the compiler lexes it, holds none (`may_link`): passing it over
+        /// changes nothing the rule finds. The fragments that write an
+        /// attribute hold the word `doc`, so that such a file is lexed;
+        /// what an attribute's escapes write is the breakers'.
+        #[test]
+        fn a_file_passed_over_holds_no_documentation_with_a_link(
+            parts in proptest::collection::vec(proptest::sample::select(FRAGMENTS), 0..40),
+        ) {
+            let text = parts.concat();
+            if let (false, Ok((_, tokens))) = (
+                super::may_hold_a_link(&text),
+                super::lexed("a.rs", text.as_bytes(), super::ID),
+            ) {
+                let mut documented = Vec::new();
+                super::documentations(tokens.stream(), &mut documented);
+                for documentation in documented {
+                    proptest::prop_assert!(
+                        !super::may_link(&documentation.text),
+                        "{text:?} documents {:?}",
+                        documentation.text
+                    );
+                }
+            }
+        }
+    }
+
+    /// Fragments of Markdown that write, or seem to write, a link or a
+    /// reference definition.
+    const MARKDOWN: &[&str] = &[
+        "[", "]", "(", ")", ":", "<", ">", "!", "\\", "`", "x.md", "a", " ", "\n", "\n\n", "  ",
+        "# ", "> ", "- ", "|", "&#93;", "&#40;", "[^1]",
+    ];
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-24. Technique: property. Oracle: invariant.
+        /// A documentation without `](` and `]:` holds no inline link, no
+        /// image and no reference definition as CommonMark reads it, so
+        /// that not reading it as a page (`may_link`) changes nothing the
+        /// rule finds.
+        #[test]
+        fn a_text_without_the_marks_of_a_link_holds_none(
+            parts in proptest::collection::vec(proptest::sample::select(MARKDOWN), 0..40),
+        ) {
+            let text = parts.concat();
+            if !super::may_link(&text) {
+                let page = crate::markdown::read(&text);
+                proptest::prop_assert!(
+                    page.links
+                        .iter()
+                        .all(|link| link.kind != pulldown_cmark::LinkType::Inline),
+                    "{text:?}: {:?}",
+                    page.links
+                );
+                proptest::prop_assert!(page.definitions.is_empty(), "{text:?}");
+            }
+        }
+    }
+
+    /// Verifies: REQ-CI-24. Technique: boundary. Oracle: specification.
+    /// A file is passed over unlexed only where its text can hold no link:
+    /// the word `doc` alone, bounded as Rust's identifiers are -- no letter,
+    /// digit or `_` beside it -- makes it read.
+    #[test]
+    fn a_file_is_read_where_its_text_could_hold_a_link() {
+        for read in [
+            "[a](b)",
+            "[a]: b",
+            "doc",
+            "#[doc = \"\"]",
+            "x(doc)",
+            "\u{e9} doc",
+        ] {
+            assert!(super::may_hold_a_link(read), "{read}");
+        }
+        for passed in [
+            "",
+            "docs",
+            "a_doc",
+            "doc2",
+            "[a] (b)",
+            "[a] : b",
+            "fn f() {}",
+        ] {
+            assert!(!super::may_hold_a_link(passed), "{passed}");
+        }
     }
 
     /// Requirement: a link is told by where it goes -- rustdoc's, external,

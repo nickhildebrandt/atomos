@@ -106,6 +106,32 @@ landing);
 > level and 7 by the level for their work; the secrets stage's 5,188 runs
 > 343 and 98 times.
 
+> **Amended 2026-12-27** (the coordinator's brief docsworksized and its
+> ruling of 2026-12-28 on the block's review, roadmap M0.532): **the docs
+> stage stays under its one level, and is no longer three times as dear.**
+> On 2026-12-27 the stage took 12 s to 15 s of the processor on every base
+> since develop's landing of the day before, against levels of 4 s to 5 s,
+> and failed docs-only blocks by this rule alone. The brief read that as a
+> stage whose work grows with the tree, to be judged for the megabytes it
+> read as the commit and secrets stages are for theirs. It is not: over
+> 4,524 stage-1 logs of 2026-12-23 to 27 the bytes, the Rust bytes and the
+> files of the tree explain under a tenth of the stage's spread within one
+> set of its rules (R² 0.01 to 0.09); two rules that read every Rust
+> file's tokens, added on 2026-12-26 and 27, made it three times as dear.
+> They are the lint stage's now, which lexes those tokens once for all its
+> rules, and the stage took 5.5 s to 6.4 s again, under twice its levels.
+> A count of megabytes would have hidden the slowness itself: the tree
+> grows with every landing, so the next base's run lies above every count
+> a machine holds -- beyond five spans of them, or of none where its
+> twenty runs read one tree, `new` and judged by nothing -- and a rule
+> three times as dear on that base, as on 2026-12-26, would have set the
+> level the next runs are held to. Replayed through the judge over 4,582
+> stage-1 runs on 17 machines, the count said 72 runs `slow` where the one
+> level said 141, and neither failed a run there -- but the replay pools
+> each machine's runs of every slot, where the gates keep a history for
+> each slot, so it compares the two and gives no gate's verdict: the gates
+> did refuse firmwarerecord's and languagerecord's blocks.
+
 ## Context
 
 Blocks waited for landing longer than they took to build

@@ -499,7 +499,7 @@ pub(super) const RAISED: Rule = Rule {
             is raised at exactly one place outside its file and the tests, and every identifier \
             of the one catalogue names one entry",
     class: Class::Positive,
-    set: Set::Docs,
+    set: Set::Lint,
     reach: Reach::Tree,
     places: &["crates/"],
     reads: Reads::Rust,

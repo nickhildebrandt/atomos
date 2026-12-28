@@ -1378,6 +1378,15 @@ never fails a run, so they count nothing yet -- before roadmap M0.213 lets
 it fail, they are judged for what they ran. Every other stage reads, or
 builds, the whole tree whatever the change -- `coverage` too, which runs
 every fixed test -- and its moving level follows the tree's growth.
+The `docs` stage is one of them, and counts nothing (roadmap M0.532,
+decision 0358 as amended on 2026-12-27): its time follows its rules, not
+its tree's size -- over 4,524 stage-1 runs of 2026-12-23 to 27 the bytes,
+the Rust bytes and the files of the tree explain under a tenth of its
+spread within one set of its rules, while a rule that lexed every Rust
+file once more made it three times as dear -- and a count that grows with
+every landing would put the next base's run beyond the reach of the runs
+held, `new` and judged by nothing, just where a rule grown dearer is the
+slowness its one level is there to find.
 A tree is git's name of the working tree the run gated: the driver adds
 every file to a copy of the index, writes the tree into objects of its
 own beside the repository's, and gives the name to its stages as
