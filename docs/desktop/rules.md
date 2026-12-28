@@ -1718,8 +1718,8 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
       piece of work counts as unfinished and a subscription (a directory
       watched, a setting listened to) does not, so a window that listens
       for ever still settles.
-    - Input is given as a person gives it -- pointer, touch, keys, the
-      input method's composition -- through the path the session's input
+    - Input is given as a person gives it -- pointer, touch, keys, dead
+      keys and compose sequences -- through the path the session's input
       takes, and each action first checks that its element can take it:
       shown, enabled, not covered, not moving.
     - What an app asks of the session's services is answered by
@@ -1807,8 +1807,9 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
       scenes blesses again in the pin's own block, every picture looked
       at;
     - a picture is taken where the picture is the point -- every
-      component in each state, light and dark, at scales 1 and 2, left to
-      right and right to left in the gallery; each app's main views and
+      component in each state, light and dark, at scales 1 and 2, in the
+      gallery (left to right alone: the desktop's 25 languages mirror no
+      view, D-20261227-2016); each app's main views and
       modes, 360×294 among them; motion at named frames -- and a
       behaviour is asserted on the semantic tree, not on pixels;
     - blessing, looking at every blessed picture and the three runs
@@ -3050,19 +3051,21 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | [0303](../decisions/0303-the-selections-are-emptied-when-the-session-locks.md); M22.11; M22.16; M22.109 | in force; not met until M22.11 | security.confidentiality | critical | test: state-transition, decision-table, fault-injection |
-- **R22.37** The compositor never stores selection contents; capture always
-  shows its indicator; trusted surfaces are excluded from every capture;
-  password, PIN and sensitive fields never reach the input method (SE-25
-  to SE-28, SE-31). *Amended 2026-12-23 (Q-648; decision 0303, items 6
-  and 7):* SE-26's "no clipboard history" gives way to the history of
-  M22.161, under two guarantees: it is unreadable while locked (emptied
-  when the lock engages, offered no selection while locked, data-control
-  a privilege of its own shell role alone, never the lock's); and a
-  selection marked sensitive -- its source offers
-  `x-kde-passwordManagerHint`, or its client set it from a field
-  `TextState::is_sensitive` names -- is never offered to it. Every
-  atomos program that copies a secret from anything but such a field
-  offers `x-kde-passwordManagerHint` with the value `secret`. *Amended
+- **R22.37** The compositor never stores selection contents; capture
+  always shows its indicator; trusted surfaces are excluded from every
+  capture; password, PIN and sensitive fields never reach the input method
+  (SE-25 to SE-28, SE-31; *amended 2026-12-28*, decision 0222 as amended,
+  D-20261227-2016: the desktop has no input method, and a sensitive
+  field's copy still never enters the history). *Amended 2026-12-23
+  (Q-648; decision 0303, items 6 and 7):* SE-26's "no clipboard history"
+  gives way to the history of M22.161, under two guarantees: it is
+  unreadable while locked (emptied when the lock engages, offered no
+  selection while locked, data-control a privilege of its own shell role
+  alone, never the lock's); and a selection marked sensitive -- its source
+  offers `x-kde-passwordManagerHint`, or its client set it from a field
+  `TextState::is_sensitive` names -- is never offered to it. Every atomos
+  program that copies a secret from anything but such a field offers
+  `x-kde-passwordManagerHint` with the value `secret`. *Amended
   2026-12-26 (the owner's clip-1, D-20261226-2101; decision 0303's
   amendment of that day):* an atomos program marks each copy of a
   secret it makes, from a field too, through the kit's one place

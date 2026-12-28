@@ -73,11 +73,10 @@ Every module added after the first adoption is written for atomos from
 the protocol's specification, with no line of Smithay's, and carries no
 notice of it -- also where Smithay has a module for the same protocol
 (session lock, activation, security context, viewporter,
-presentation time, fractional scale, linux-dmabuf, text input, the input
-method, the virtual keyboard, pointer gestures, single-pixel buffers and
-the alpha modifier). Some keep the names Smithay's modules
-give the same things (`SessionLockHandler`, `DmabufHandler`,
-`VirtualKeyboardManagerState`), and each shares the shape
+presentation time, fractional scale, linux-dmabuf, text input, pointer
+gestures, single-pixel buffers and the alpha modifier). Some keep the
+names Smithay's modules give the same things (`SessionLockHandler`,
+`DmabufHandler`), and each shares the shape
 `wayland-server`'s dispatch gives every implementation; no code was
 translated. The linux-dmabuf module was held against Smithay's
 `src/wayland/dmabuf/` at the commit: its checks, their order and
@@ -134,7 +133,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `smithay:src/wayland/idle_notify/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/image_capture_source/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/image_copy_capture/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
-- `smithay:src/wayland/input_method/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
+- `smithay:src/wayland/input_method/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/keyboard_shortcuts_inhibit/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/pointer_constraints.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/pointer_gestures.rs` -- atomos's own module of the protocol, from its specification and Mutter's, with no line of Smithay's (What is atomos's own)
@@ -147,7 +146,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `smithay:src/wayland/tablet_manager/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/text_input/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/viewporter/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
-- `smithay:src/wayland/virtual_keyboard/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
+- `smithay:src/wayland/virtual_keyboard/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/virtual_pointer/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/xdg_activation/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/xdg_foreign/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
@@ -214,7 +213,6 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/harness/lock.rs`
 - own -> `src/harness/mod.rs`
 - own -> `src/harness/wire.rs`
-- own -> `src/input_method.rs`
 - own -> `src/linux_dmabuf/mod.rs` -- held against Smithay's `src/wayland/dmabuf/` at the commit: no line taken
 - own -> `src/linux_dmabuf/params.rs`
 - own -> `src/linux_dmabuf/table.rs`
@@ -235,4 +233,3 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/single_pixel_buffer.rs`
 - own -> `src/text_input.rs`
 - own -> `src/viewporter.rs`
-- own -> `src/virtual_keyboard.rs`

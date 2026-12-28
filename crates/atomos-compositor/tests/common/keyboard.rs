@@ -28,6 +28,12 @@ pub(crate) fn de_and_us() -> Keyboard {
     with_options("de,us", "grp:alt_shift_toggle")
 }
 
+/// A keyboard of `layout` alone, with the desktop's compose key and the
+/// tests' compose table, as the others.
+pub(crate) fn of_layout(layout: &str) -> Keyboard {
+    keyboard(layout)
+}
+
 fn keyboard(layout: &str) -> Keyboard {
     with_options(layout, "")
 }
