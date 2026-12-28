@@ -282,16 +282,13 @@ fn said(shortfalls: &[Shortfall], findings: &[Finding]) -> String {
 /// The identifiers a configuration acknowledges the shortfalls and findings
 /// by, each once, in their order.
 fn identifiers(shortfalls: &[Shortfall], findings: &[Finding]) -> Vec<String> {
-    let mut ids: Vec<String> = Vec::new();
-    for id in shortfalls
+    let mut ids: Vec<String> = shortfalls
         .iter()
         .map(|shortfall| shortfall.dimension.finding())
         .chain(findings.iter().map(|finding| finding.rule().id.to_owned()))
-    {
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
-    }
+        .collect();
+    let mut seen = std::collections::BTreeSet::new();
+    ids.retain(|id| seen.insert(id.clone()));
     ids
 }
 
@@ -391,16 +388,12 @@ pub fn stale(
                 && (**dimension != Dimension::Capabilities || capabilities_known)
         })
         .map(|dimension| dimension.finding())
-        .chain(
-            RULES
-                .iter()
-                .filter(|rule| {
-                    acknowledged.rules.contains(rule.id)
-                        && !raised.contains(rule.id)
-                        && (rule.contradicts)(inventory)
-                })
-                .map(|rule| rule.id.to_owned()),
-        )
+        .chain(RULES.iter().filter_map(|rule| {
+            (acknowledged.rules.contains(rule.id)
+                && !raised.contains(rule.id)
+                && (rule.contradicts)(inventory))
+            .then_some(rule.id.to_owned())
+        }))
         .collect()
 }
 
