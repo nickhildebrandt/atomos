@@ -52,7 +52,10 @@ pub enum Stopped {
     /// `SIGKILL`'s (`KillSignal=SIGKILL`): what a stop cuts short there, a
     /// power cut could, and its next run tidies -- never a stop that waits
     /// for the program's own end or systemd's limit, which held every halt
-    /// and shutdown during such a unit's run (measurement 0358).
+    /// and shutdown during such a unit's run (measurement 0358). A case of
+    /// root's whose program handles `SIGTERM`
+    /// ([`crate::Root::answers_its_stop`]) is the exception: the signal
+    /// reaches it there too, and stops it as it stops it anywhere.
     AsAnything,
     /// As OpenSSH's `ssh-agent` stops: `SIGTERM`, which it answers by taking
     /// its socket away and exiting with status 2 -- the end of a stop that was

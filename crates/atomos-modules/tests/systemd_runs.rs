@@ -334,20 +334,23 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
 /// Technique: equivalence partitioning over who a service runs as and in
 /// whose PID namespace -- a user of the moment, a service account in the
 /// machine's and in its own, root's case among the machine's processes and
-/// in a namespace of its own -- crossed with each way it is stopped.
-/// Oracle: `pid_namespaces(7)` -- from an ancestor's namespace the first
-/// process of one is given no signal it has no handler for but `SIGKILL`
-/// and `SIGSTOP` -- and systemd.kill(5)'s `KillSignal=`, `SIGTERM` where it
-/// is not written.
+/// in a namespace of its own, one whose program handles no `SIGTERM` and
+/// the one whose program does (the power service's) -- crossed with each
+/// way it is stopped. Oracle: `pid_namespaces(7)` -- from an ancestor's
+/// namespace the first process of one is given no signal it has no
+/// handler for but `SIGKILL` and `SIGSTOP`, and one it has a handler for
+/// -- and systemd.kill(5)'s `KillSignal=`, `SIGTERM` where it is not
+/// written.
 #[test]
 fn a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes() {
     let thing = || User::Fixed("thing".to_owned());
-    for (user, pids, first) in [
-        (User::Dynamic, Pids::Machine, false),
-        (thing(), Pids::Machine, false),
-        (thing(), Pids::Own, true),
-        (User::Root(Root::Vault), Pids::Machine, false),
-        (User::Root(Root::Update), Pids::Machine, true),
+    for (user, pids, first, handles) in [
+        (User::Dynamic, Pids::Machine, false, false),
+        (thing(), Pids::Machine, false, false),
+        (thing(), Pids::Own, true, false),
+        (User::Root(Root::Vault), Pids::Machine, false, false),
+        (User::Root(Root::Update), Pids::Machine, true, false),
+        (User::Root(Root::Power), Pids::Machine, true, true),
     ] {
         let service = |stopped| {
             Service::declared(ProgramManifest {
@@ -360,20 +363,20 @@ fn a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes() 
             })
         };
         // Stopped as anything: ended as `SIGTERM`'s default action ends a
-        // program -- by `SIGKILL` where nothing else reaches it.
+        // program -- by `SIGKILL` where nothing else reaches it -- or by
+        // the handler of a program that has one, which `SIGTERM` reaches
+        // in its own namespace too, said there for the build's audit.
         let unit = unit_of(&service(Stopped::AsAnything));
         assert_eq!(
             values_of(&unit, "PrivatePIDs").contains(&"yes"),
             first,
             "{unit}"
         );
-        let killed: &[&str] = if first { &["SIGKILL"] } else { &[] };
+        let killed: &[&str] = if first && !handles { &["SIGKILL"] } else { &[] };
         assert_eq!(values_of(&unit, "KillSignal"), killed, "{unit}");
-        assert_eq!(
-            values_of(&unit, "X-AtomosStopAnswered"),
-            Vec::<&str>::new(),
-            "{unit}"
-        );
+        let said = values_of(&unit, "X-AtomosStopAnswered");
+        assert_eq!(said.len(), usize::from(first && handles), "{unit}");
+        assert!(said.iter().all(|why| why.contains("SIGTERM")), "{unit}");
         // A program that answers `SIGTERM` is sent it, in either namespace:
         // its handler lets it reach the first of one, which the unit says,
         // there alone, for the build's audit.
