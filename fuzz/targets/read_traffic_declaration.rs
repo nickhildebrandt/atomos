@@ -3,9 +3,8 @@
 //! What a machine's claim of its wires declares of its traffic
 //! (`traffic:encrypted`'s field, STD-SEC-59; §7: every parser boundary):
 //! the ports it answers on, each with the protocol it answers in, how it
-//! asks for names, the links it provides, the resolvers of its project it
-//! asks and the zones it asks them for. What it reads is written again and
-//! read back the same.
+//! asks for names, and the links it provides. What it reads is written
+//! again and read back the same.
 //!
 //! Checksums: none.
 

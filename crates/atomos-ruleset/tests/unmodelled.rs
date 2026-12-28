@@ -203,6 +203,45 @@ fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-2. Technique: partition, the drop of what the
+/// machine sends to itself beside the refused drops of what it sends
+/// elsewhere, and the sending socket's account on the output hook beside
+/// the input hook. Oracle: specification (netfilter: what leaves by the
+/// loopback arrives at the machine again and reaches no network; `meta
+/// skuid` holds of what a local socket sent).
+#[test]
+fn a_refusal_of_what_the_machine_sends_is_modelled_where_it_sends_it_to_itself() {
+    let text = chain(
+        "output",
+        "0",
+        "oifname \"lo\" tcp dport 8853 meta skuid \"a\" accept\n\
+         oifname \"lo\" tcp dport 8853 reject with tcp reset\n\
+         oifname \"lo\" udp dport 9 drop",
+    );
+    assert!(evaluated(&text, &[]).is_ok(), "{text}");
+    let unfollowed = "line 6: a drop on the output or postrouting hook or in a chain of type nat, \
+                      which the evaluation does not model";
+    let cases: Vec<(String, &str)> = vec![
+        (
+            chain(
+                "output",
+                "0",
+                "oifname != \"lo\" tcp dport 8853 reject with tcp reset",
+            ),
+            unfollowed,
+        ),
+        (chain("postrouting", "0", "oifname \"lo\" drop"), unfollowed),
+        (
+            chain("input", "0", "meta skuid \"a\" accept"),
+            "line 6: the sending socket's account read outside a filter chain of the output \
+             hook, which the evaluation does not model",
+        ),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(refused(&text, &[]), expected, "{text}");
+    }
+}
+
 /// Verifies: REQ-FIREWALL-2. Technique: partition, each way a file is
 /// included and said. Oracle: specification (nftables reads an included
 /// file in its place).

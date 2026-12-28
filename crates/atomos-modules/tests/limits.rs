@@ -272,10 +272,11 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
             .expect("a file of the test's own");
         std::fs::write(file.path(), &written).expect("a writable temporary directory");
         // nftables is the image's, Debian's pinned, laid over the
-        // machine's (decision 0077).
+        // machine's (decision 0077), with atomos's accounts, which the
+        // ruleset names.
         let mut script = format!(
             "PATH=/usr/sbin:/usr/bin:/sbin:/bin\n{}\nmount -t tmpfs tmpfs /run\nnft -f \"$1\"\n",
-            atomos_testkit::oracle::laid_over()
+            atomos_testkit::oracle::laid_over_with(&[common::oracle::accounts()])
         );
         let asked = |id: &str, step: &str, command: &str| {
             format!(

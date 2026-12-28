@@ -587,3 +587,96 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
         }
     );
 }
+
+#[test]
+fn the_resolver_served_over_tls_is_audited_as_a_client_of_dns_over_tls_meets_it() {
+    // Q-634, Q-249: a router that runs `lan` under the instance's domain
+    // serves DNS over TLS on port 853 there, and what it shows a client is
+    // held as every TLS server of the machine's is, met with `dot` offered
+    // by ALPN -- broken by the port refused on its way in.
+    let router = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: 192.168.10.0/24\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
+    );
+    let audited = router
+        .iter()
+        .find(|claim| claim.id == "dns:served_over_tls_audited/lan")
+        .expect("claimed");
+    assert_eq!(audited.level, atomos_config::expectations::Level::Four);
+    assert_eq!(
+        audited.breaker,
+        atomos_config::expectations::Breaker::OfItsKind
+    );
+    assert_eq!(
+        audited.check,
+        Check::TlsAudited(atomos_config::expectations::TlsFrom {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            name: "gw.home.arpa".to_owned(),
+            port: 853,
+            speaks: atomos_config::expectations::Speaks::Dot,
+        })
+    );
+    assert!(
+        router
+            .iter()
+            .any(|claim| claim.id == "dns:served_over_tls/lan"),
+        "and its certificate"
+    );
+}
+
+#[test]
+fn the_resolver_s_port_of_the_front_is_claimed_reached_by_the_front_alone() {
+    // Q-634 and the coordinator's ruling of 2026-12-28: Unbound believes
+    // the header a connection to its port of the front begins with of
+    // whoever connects, so a router that serves DNS over TLS claims that
+    // another account's connection to it is refused, the front's account's
+    // is not, and a name asked over TLS through the front is answered --
+    // broken by the firewall's rules for the port taken away, and mended by
+    // atomos's table put back. A machine that serves no network claims
+    // nothing of it. Technique: equivalence partitioning, a router and a
+    // machine of its network that serves it nothing.
+    use atomos_config::expectations::{Breaker, Level};
+    let router = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: 192.168.10.0/24\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n",
+    );
+    let reserved = router
+        .iter()
+        .find(|claim| claim.id == "dns:proxied_for_the_front_alone")
+        .expect("claimed");
+    assert_eq!(reserved.level, Level::Three);
+    let Check::CommandSucceeds { argv } = &reserved.check else {
+        panic!("a command: {:?}", reserved.check);
+    };
+    let asked = argv.last().expect("its script");
+    for said in [
+        "setpriv --reuid=nobody --regid=nogroup --clear-groups dig +tcp +tries=1 +time=3 -p 8853 \
+         @127.0.0.1 localhost A",
+        "case \"$other\" in *'connection refused'*) ;;",
+        "setpriv --reuid=atomos-resolver-tls --regid=atomos-resolver-tls --clear-groups dig +tcp \
+         +tries=1 +time=3 -p 8853 @127.0.0.1 localhost A",
+        "case \"$front\" in *'connection refused'*) echo",
+        "dig +tls +tries=1 +time=5 +short @192.168.10.1 localhost A | grep -qxF 127.0.0.1",
+    ] {
+        assert!(asked.contains(said), "{said:?} in {asked}");
+    }
+    let Breaker::Commands { breaks, mends } = &reserved.breaker else {
+        panic!("broken by commands: {:?}", reserved.breaker);
+    };
+    assert!(
+        breaks.contains("nft -a list chain inet atomos output | grep -F -- 'tcp dport 8853'"),
+        "{breaks}"
+    );
+    assert!(mends.contains("nft -f -"), "{mends}");
+    let alone = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    range: 192.168.10.0/24\n    \
+         internet: none\n",
+        "networks:\n  - network: lan\n    address: 192.168.10.5\n",
+    );
+    assert!(
+        !alone
+            .iter()
+            .any(|claim| claim.id == "dns:proxied_for_the_front_alone")
+    );
+}

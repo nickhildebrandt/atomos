@@ -10,6 +10,7 @@ C3 lan: another atomos server on it    M5.72     M5.71     M5.71     -         M
 C6 lan: fibre                          M5.72     -         held      held      held      M5.58     -         held      -
 C6 lan: lte                            M5.72     -         held      held      held      M5.58     -         held      -
 C9 lan: tcp/53                         M5.72     -         held      held      held      M5.58     -         held      design
+C9 lan: tcp/853                        M5.72     -         held      held      held      M5.58     -         held      design
 C9 lan: tcp/4460                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 lan: tcp/7443                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 lan: udp/53                         M5.72     -         held      held      held      M5.58     -         held      design
@@ -88,6 +89,15 @@ C9 lan: tcp/53 (client to the provider's own openings)
   XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
   IDS  not built yet: roadmap row M5.58
   RL   the opening's limit per source, held by `firewall:limit/lan/tcp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 lan: tcp/853 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
+  LST  the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/lan/tcp/853`
   HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
 
 C9 lan: tcp/4460 (client to the provider's own openings)

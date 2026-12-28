@@ -18,6 +18,7 @@ C3 private: another atomos server on it    M5.72     M5.71     M5.71     -      
 C6 private: uplink                         M5.72     -         held      held      held      M5.58     -         held      -
 C5 private: guests                         M5.72     -         held      -         held      M5.58     M5.128    held      -
 C9 private: tcp/53                         M5.72     -         held      held      held      M5.58     -         held      design
+C9 private: tcp/853                        M5.72     -         held      held      held      M5.58     -         held      design
 C9 private: tcp/4460                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 private: tcp/7443                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 private: udp/53                         M5.72     -         held      held      held      M5.58     -         held      design
@@ -31,6 +32,7 @@ C3 guests: another atomos server on it     M5.72     M5.71     M5.71     -      
 C6 guests: uplink                          M5.72     -         held      held      held      M5.58     -         held      -
 C5 guests: private                         M5.72     -         held      -         held      M5.58     M5.128    held      -
 C9 guests: tcp/53                          M5.72     -         held      held      held      M5.58     -         held      design
+C9 guests: tcp/853                         M5.72     -         held      held      held      M5.58     -         held      design
 C9 guests: tcp/4460                        M5.72     -         held      design    held      M5.58     -         held      design
 C9 guests: tcp/7443                        M5.72     -         held      design    held      M5.58     -         held      design
 C9 guests: udp/53                          M5.72     -         held      held      held      M5.58     -         held      design
@@ -87,6 +89,15 @@ C9 private: tcp/53 (client to the provider's own openings)
   XDP  the ingress program, dropping before the stack, held by `ingress:attached/private`
   IDS  not built yet: roadmap row M5.58
   RL   the opening's limit per source, held by `firewall:limit/private/tcp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 private: tcp/853 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/private`
+  LST  the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/private`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/private/tcp/853`
   HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
 
 C9 private: tcp/4460 (client to the provider's own openings)
@@ -195,6 +206,15 @@ C9 guests: tcp/53 (client to the provider's own openings)
   XDP  the ingress program, dropping before the stack, held by `ingress:attached/guests`
   IDS  not built yet: roadmap row M5.58
   RL   the opening's limit per source, held by `firewall:limit/guests/tcp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 guests: tcp/853 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/guests`
+  LST  the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/guests`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/guests/tcp/853`
   HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
 
 C9 guests: tcp/4460 (client to the provider's own openings)

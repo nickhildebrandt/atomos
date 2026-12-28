@@ -11,6 +11,8 @@
 //! network handed out is a machine that talks to a resolver nobody chose, and
 //! nothing about it looks wrong.
 
+use std::fmt::Write as _;
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, RESOLVER, Section, answers, dropped_in,
     dropped_on_the_way_out, dropped_on_the_way_out_and, request_taken, told_the_resolver, world,
@@ -38,20 +40,150 @@ const CONFIGURATION: &str = "/etc/unbound/unbound.conf";
 const THREATS: &str = "/etc/unbound/atomos.d/20-threats.conf";
 
 /// The port a resolver is asked on over TLS (RFC 7858).
-const TLS_PORT: u16 = 853;
+const TLS_PORT: u16 = crate::schema::dns::OVER_TLS;
 
 /// Where this machine asks, and where it does not; and that its fetcher of
 /// the feeds, wherever it runs, asks again soon what it could not reach.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = asking(config);
     out.extend(retried(config));
+    out.extend(served_over_tls(config));
     out
+}
+
+/// Where this machine serves DNS over TLS (Q-634): on each network it runs,
+/// port 853 serves a certificate for its name there that the instance's
+/// root vouches for -- asked from that network, as a client there asks --
+/// and what it shows a client there holds as every TLS server of the
+/// machine's does (Q-249: TLS 1.3 alone, the hybrid, decision 0066), `dot`
+/// agreed by ALPN; and the keyring's table issues the resolver its
+/// certificate at every start; served wherever the internal CA certifies
+/// its names, as its clock is over NTS (Q-263).
+fn served_over_tls(config: &Config) -> Vec<Expectation> {
+    use crate::schema::time::{certified_names, served_name};
+    if certified_names(config).is_none() {
+        return Vec::new();
+    }
+    let runs: Vec<&crate::schema::networks::Network> = config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == Role::Provider)
+        .collect();
+    let mut out: Vec<Expectation> = runs
+        .iter()
+        .filter_map(|network| {
+            let name = served_name(config, network)?;
+            let on = &network.name.value;
+            let origin = Origin::declared("networks.role", network.role.defined.line());
+            Some([
+                Expectation {
+                    breaker: Breaker::OfItsKind,
+                    id: format!("dns:served_over_tls/{on}"),
+                    level: Level::Four,
+                    origin: origin.clone(),
+                    check: Check::Certified(super::CertFrom {
+                        network: on.clone(),
+                        on: on.clone(),
+                        name: name.clone(),
+                        port: TLS_PORT,
+                        valid_for: None,
+                        answered: true,
+                    }),
+                },
+                Expectation {
+                    breaker: Breaker::OfItsKind,
+                    id: format!("dns:served_over_tls_audited/{on}"),
+                    level: Level::Four,
+                    origin,
+                    check: Check::TlsAudited(super::TlsFrom {
+                        network: on.clone(),
+                        on: on.clone(),
+                        name,
+                        port: TLS_PORT,
+                        speaks: super::Speaks::Dot,
+                    }),
+                },
+            ])
+        })
+        .flatten()
+        .collect();
+    // Unbound's port of the front, which believes the header a connection
+    // begins with of whoever connects (measured on Unbound 1.26.3,
+    // 2026-12-28): another account's connection to it refused at once by
+    // the firewall, the front's account's reached, and a name asked over
+    // TLS -- through the front, on its own connection there -- answered.
+    // Broken by the firewall's rules for the port taken away.
+    out.extend(
+        runs.first()
+            .zip(
+                crate::schema::time::served_addresses(config)
+                    .first()
+                    .cloned(),
+            )
+            .map(|(first, address)| reserved_for_the_front(first, &address)),
+    );
+    // Issued at every start: one at least, as it runs a network.
+    out.extend(runs.first().map(|first| Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "dns:served_over_tls_given".to_owned(),
+        level: Level::One,
+        origin: Origin::declared("networks.role", first.role.defined.line()),
+        check: Check::FileContains {
+            path: crate::schema::dns::SERVED_TABLE.to_owned(),
+            needle: format!(
+                "\nissue\t{}\t{}\t{}\t",
+                crate::schema::dns::SERVED_UNIT,
+                crate::schema::dns::SERVED_CERTIFICATE,
+                crate::schema::dns::SERVED_KEY
+            ),
+        },
+    }));
+    out
+}
+
+/// `dns:proxied_for_the_front_alone`: on a machine that serves DNS over
+/// TLS, Unbound's port of the front reached by the front's account alone,
+/// as the firewall's rules for it say -- `nobody`'s connection refused, the
+/// front's account's not, and `localhost` asked over TLS of `address`,
+/// one of the machine's on the networks it runs, through the front,
+/// answered. `first` is the first network it runs, whose role the claim
+/// is said of.
+fn reserved_for_the_front(first: &crate::schema::networks::Network, address: &str) -> Expectation {
+    use crate::schema::dns::{SERVED_ACCOUNT, SERVED_PROXIED};
+    let asked = |account: &str| {
+        format!(
+            "$(setpriv --reuid={account} --regid={account} --clear-groups dig +tcp +tries=1 \
+             +time=3 -p {SERVED_PROXIED} @127.0.0.1 localhost A 2>&1)"
+        )
+    };
+    Expectation {
+        breaker: super::firewall::without_rules("output", &format!("tcp dport {SERVED_PROXIED}")),
+        id: "dns:proxied_for_the_front_alone".to_owned(),
+        level: Level::Three,
+        origin: Origin::declared("networks.role", first.role.defined.line()),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "other={}; case \"$other\" in *'connection refused'*) ;; *) echo \"nobody \
+                     reached port {SERVED_PROXIED}: $other\"; exit 1;; esac; front={}; case \
+                     \"$front\" in *'connection refused'*) echo \"{SERVED_ACCOUNT} was refused \
+                     port {SERVED_PROXIED}\"; exit 1;; esac; dig +tls +tries=1 +time=5 +short \
+                     @{address} localhost A | grep -qxF 127.0.0.1",
+                    asked("nobody").replace("--regid=nobody", "--regid=nogroup"),
+                    asked(SERVED_ACCOUNT),
+                ),
+            ],
+        },
+    }
 }
 
 /// Where this machine asks, and where it does not.
 fn asking(config: &Config) -> Vec<Expectation> {
     let mut out = itself(config);
     out.extend(of_the_project(config));
+    out.extend(of_the_project_alone(config));
     let Some(dns) = config.forwards_to().map(|dns| &dns.value) else {
         out.extend(alone(config));
         return out;
@@ -153,16 +285,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
         },
     });
 
-    // The project's resolvers, each once: what the machine asks in the clear
-    // by design.
-    let mut project: Vec<String> = config
-        .project_zones()
-        .into_iter()
-        .flat_map(|zone| zone.resolvers)
-        .collect();
-    project.sort_unstable();
-    project.dedup();
-    out.extend(over_tls(dns, &project));
+    out.extend(over_tls(dns));
     out.extend(of_the_world(dns, block));
     out.extend(threats(config));
     out
@@ -474,7 +597,7 @@ fn not_let_through_here(allowed: &crate::threats::Allowed) -> Expectation {
 /// Over TLS -- under the name `dns.tls_name` writes, or the one resolvers
 /// atomos knows prove -- nothing in the clear: every question to a resolver
 /// goes to port 853, over TLS 1.3 alone.
-fn over_tls(dns: &crate::schema::dns::Dns, project: &[String]) -> Vec<Expectation> {
+fn over_tls(dns: &crate::schema::dns::Dns) -> Vec<Expectation> {
     let Some(name) = dns.proven_name() else {
         return Vec::new();
     };
@@ -483,11 +606,19 @@ fn over_tls(dns: &crate::schema::dns::Dns, project: &[String]) -> Vec<Expectatio
     } else {
         "dns.upstream"
     };
+    encrypted(Origin::declared(field, name.defined.line()))
+}
+
+/// What a resolver that asks over TLS alone claims, from `origin`: the
+/// zones it forwards asked over TLS, TLS 1.3 alone -- as the cryptography
+/// standard has every client of atomos's: a resolver that offers less is
+/// not asked -- and nothing in the clear beyond the machine.
+fn encrypted(origin: Origin) -> Vec<Expectation> {
     let written = |id: &str, needle: &str| Expectation {
         breaker: Breaker::OfItsKind,
         id: id.to_owned(),
         level: Level::One,
-        origin: Origin::declared(field, name.defined.line()),
+        origin: origin.clone(),
         check: Check::FileContains {
             path: CONFIGURATION.to_owned(),
             needle: needle.to_owned(),
@@ -495,10 +626,8 @@ fn over_tls(dns: &crate::schema::dns::Dns, project: &[String]) -> Vec<Expectatio
     };
     vec![
         written("dns:over_tls", "forward-tls-upstream: yes\n"),
-        // And TLS 1.3 alone, as the cryptography standard has every client
-        // of atomos's: a resolver that offers less is not asked.
         written("dns:tls_protocol", "tls-protocols: \"TLSv1.3\"\n"),
-        nothing_in_the_clear(Origin::declared(field, name.defined.line()), project),
+        nothing_in_the_clear(origin),
     ]
 }
 
@@ -510,10 +639,9 @@ const COUNTED: &str = "atomos_claimed";
 /// no zone holds.
 const UNHELD: &str = "unheld-by-any-zone";
 
-/// That with its resolvers over TLS out of reach, the machine says nothing
-/// to port 53 beyond itself but to the project's resolvers, which it asks in
-/// the clear by design (`project`, [`Config::project_zones`]), across its
-/// resolver's start: Unbound started again, every zone it holds as an
+/// That with its resolvers over TLS out of reach -- the project's among
+/// them, which it asks over TLS too (Q-634) -- the machine says nothing to
+/// port 53 beyond itself, across its resolver's start: Unbound started again, every zone it holds as an
 /// authority -- the zones of a policy's, each beside the zone forwarded at
 /// its name that keeps Unbound from resolving a name beneath it from the
 /// root's servers in the clear (rootleak, 2026-12-26) -- asked for a name
@@ -523,14 +651,7 @@ const UNHELD: &str = "unheld-by-any-zone";
 /// zones are asked by Unbound's own list of them, so that a zone added
 /// later is asked too. Broken by a zone of a policy's told the resolver
 /// without its cover.
-fn nothing_in_the_clear(origin: Origin, project: &[String]) -> Expectation {
-    // The project's resolvers, asked on port 53 for the project's zones
-    // alone, by its machines' own networks: neither cut nor counted.
-    let elsewhere = if project.is_empty() {
-        String::new()
-    } else {
-        format!("ip daddr != {{ {} }} ", project.join(", "))
-    };
+fn nothing_in_the_clear(origin: Origin) -> Expectation {
     Expectation {
         breaker: told_the_resolver(&[
             "rpz:",
@@ -569,8 +690,8 @@ fn nothing_in_the_clear(origin: Origin, project: &[String]) -> Expectation {
                      trap 'exit 1' TERM; nft add table inet {COUNTED} && nft add counter inet \
                      {COUNTED} clear && nft add chain inet {COUNTED} out '{{ type filter hook \
                      output priority 0; }}' && nft add rule inet {COUNTED} out oifname != lo \
-                     {elsewhere}meta l4proto '{{ tcp, udp }}' th dport 53 counter name clear \
-                     drop && nft add rule inet {COUNTED} out oifname != lo {elsewhere}tcp dport \
+                     meta l4proto '{{ tcp, udp }}' th dport 53 counter name clear \
+                     drop && nft add rule inet {COUNTED} out oifname != lo tcp dport \
                      {TLS_PORT} reject with tcp reset && began=$(date +%s%N) && systemctl \
                      restart {RESOLVER} && started=$(( ($(date +%s%N) - began) / 1000000 )) && \
                      zones=$(unbound-control list_auth_zones) && asked=all && for zone in \
@@ -838,9 +959,9 @@ const TOLD: &str = "/run/NetworkManager/resolv.conf";
 const UNTOLD: &str = "192.0.2.53";
 
 /// That this machine's own resolver asks each zone of the project's names
-/// of the project's resolvers that answer it, and no other
-/// ([`Config::project_zones`]): read back from what Unbound is told, at the
-/// network it is first asked on.
+/// of the project's resolvers that answer it, and no other, over TLS under
+/// each one's name there ([`Config::project_zones`], Q-634): read back from
+/// what Unbound is told, at the network it is first asked on.
 fn of_the_project(config: &Config) -> Vec<Expectation> {
     config
         .project_zones()
@@ -859,13 +980,126 @@ fn of_the_project(config: &Config) -> Vec<Expectation> {
                 check: Check::FileContains {
                     path: CONFIGURATION.to_owned(),
                     needle: zone.resolvers.iter().fold(
-                        format!("name: \"{}.\"\n    forward-first: no\n", zone.zone),
-                        |needle, resolver| format!("{needle}    forward-addr: {resolver}\n"),
+                        format!(
+                            "name: \"{}.\"\n    forward-first: no\n    forward-tls-upstream: \
+                             yes\n",
+                            zone.zone
+                        ),
+                        |needle, resolver| {
+                            format!("{needle}    forward-addr: {}\n", resolver.forwarded_to())
+                        },
                     ),
                 },
             }
         })
         .collect()
+}
+
+/// Where a machine that names no resolvers asks every name: of the
+/// project's resolvers that run the networks it is on, over TLS under each
+/// one's name there and nothing else ([`Forwarding::Project`], Q-634) --
+/// each written as the root's resolver, and reached over TLS with its
+/// certificate checked against the machine's trust store, which holds the
+/// project's root alone for them; and nothing in the clear.
+fn of_the_project_alone(config: &Config) -> Vec<Expectation> {
+    if !matches!(config.resolution(), Resolution::Local(Forwarding::Project)) {
+        return Vec::new();
+    }
+    // The first network a machine of the project runs, which makes it ask
+    // so: where its claims point.
+    let origin = Origin::written(
+        "networks.network",
+        config
+            .networks
+            .iter()
+            .find(|network| network.named_by.is_some())
+            .map(|network| network.name.defined.line()),
+    );
+    let mut out = Vec::new();
+    for resolver in config.project_resolvers() {
+        let address = &resolver.address;
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("dns:upstream/{address}"),
+            level: Level::One,
+            origin: origin.clone(),
+            check: Check::FileContains {
+                path: CONFIGURATION.to_owned(),
+                needle: format!("forward-addr: {}\n", resolver.forwarded_to()),
+            },
+        });
+        out.push(Expectation {
+            breaker: dropped_on_the_way_out(&format!("ip daddr {address} tcp dport {TLS_PORT}")),
+            id: format!("dns:reaches/{address}"),
+            level: Level::Four,
+            origin: origin.clone(),
+            // Its own name, which it answers whether or not it has a way
+            // out of its own to ask the world's by (Q-268), answered with
+            // its address on a line of its own: `dig`'s own words where
+            // nothing answers name the address too (`communications error
+            // to <address>#853`), which a needle would take for the answer
+            // (the machine test `served_over_tls`, 2026-12-28).
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "dig +time=3 +tries=1 +short +tls +tls-ca +tls-hostname=\"$0\" @'{address}' \
+                         \"$0\" A | grep -qxF '{address}'"
+                    ),
+                    resolver.name.clone(),
+                ],
+            },
+        });
+    }
+    out.extend(resolved_by_the_project(config, origin.clone()));
+    out.push(Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "dns:asks_nowhere_else".to_owned(),
+        level: Level::One,
+        origin: origin.clone(),
+        check: Check::FileContains {
+            path: CONFIGURATION.to_owned(),
+            needle: "forward-first: no\n".to_owned(),
+        },
+    });
+    out.extend(encrypted(origin));
+    out
+}
+
+/// That a name asked as every program on the machine asks it -- of its own
+/// resolver, which asks the project's over TLS for every name (Q-634) -- is
+/// answered: the first project resolver's own name, which it answers
+/// whether or not it has a way out (Q-268), with the address of one of the
+/// project's resolvers, each of which answers it in its network's view.
+/// The whole chain at once, which `dns:reaches/<address>` -- `dig` over TLS
+/// straight to the resolver -- passes by. Broken by the machine's resolver
+/// stopped.
+fn resolved_by_the_project(config: &Config, origin: Origin) -> Option<Expectation> {
+    let resolvers = config.project_resolvers();
+    let first = resolvers.first()?;
+    let addresses = resolvers
+        .iter()
+        .fold(String::new(), |mut addresses, resolver| {
+            let _ = write!(addresses, " -e '{}'", resolver.address);
+            addresses
+        });
+    Some(Expectation {
+        breaker: super::stopped(RESOLVER),
+        id: "dns:resolves_by_the_project".to_owned(),
+        level: Level::Four,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                // Every line of the answer an address, which a failure
+                // prints none of; one of them a project resolver's.
+                format!("dig +short +time=3 +tries=1 \"$0\" A | grep -qxF{addresses}"),
+                first.name.clone(),
+            ],
+        },
+    })
 }
 
 /// How **this machine** resolves a name, as its one derived answer says

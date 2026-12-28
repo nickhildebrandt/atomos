@@ -28,6 +28,7 @@ members = [
     "crates/atomos-login",
     "crates/atomos-password-policy",
     "crates/atomos-dyndns",
+    "crates/atomos-resolver-tls",
     "crates/atomos-settings",
     "crates/atomos-template",
     "crates/atomos-jinja",

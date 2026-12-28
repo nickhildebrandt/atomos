@@ -8,6 +8,7 @@ Flow                                   ADM       ISO       NFT       LST       X
 C1 lan: its other clients              M5.72     run M5.74 held      -         held      M5.58     M5.128    held      -
 C3 lan: another atomos server on it    M5.72     M5.71     M5.71     -         M5.71     design    -         M5.71     other
 C9 lan: tcp/53                         M5.72     -         held      design    held      M5.58     -         held      design
+C9 lan: tcp/853                        M5.72     -         held      design    held      M5.58     -         held      design
 C9 lan: tcp/4460                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 lan: tcp/7443                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 lan: udp/53                         M5.72     -         held      design    held      M5.58     -         held      design
@@ -42,6 +43,15 @@ C9 lan: tcp/53 (client to the provider's own openings)
   XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
   IDS  not built yet: roadmap row M5.58
   RL   the opening's limit per source, held by `firewall:limit/lan/tcp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 lan: tcp/853 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
+  LST  absent by design: the resolver asks nobody upstream: it answers this machine's names and the project's alone and refuses every other at once (Q-268), so no name a feed lists is ever answered
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/lan/tcp/853`
   HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
 
 C9 lan: tcp/4460 (client to the provider's own openings)

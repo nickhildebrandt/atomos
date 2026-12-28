@@ -728,7 +728,7 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             refused(network, port)?
         }
         ("tls", [network, _, _, at] | [network, _, _, at, _])
-        | ("tls-audited", [network, _, _, _, at, _]) => {
+        | ("tls-audited", [network, _, _, at, _]) => {
             let at = at
                 .parse::<u16>()
                 .map_err(|_| format!("{at:?} is no port"))?;
@@ -2009,14 +2009,7 @@ mod tests {
                 "200",
                 "10",
             ],
-            &[
-                "private",
-                "wiki.example",
-                "private",
-                "internal",
-                "443",
-                "page",
-            ],
+            &["private", "wiki.example", "private", "443", "page"],
             &["private", "private", "tcp/443", "5"],
         ];
         for kind in every.iter().filter(|kind| **kind != "unbuilt") {
@@ -2172,17 +2165,18 @@ mod tests {
                 &["office", "office", "wiki.example", "8443"][..],
                 "tcp dport 8443 reject with tcp reset",
             ),
+            // As the wire writes it: the network asked from, the name, the
+            // network whose address is asked, the port, how it is met
+            // (atomos-config's `wire`).
             (
                 "tls-audited",
-                &[
-                    "office",
-                    "vault.example",
-                    "office",
-                    "internal",
-                    "4460",
-                    "nts",
-                ][..],
+                &["office", "vault.example", "office", "4460", "nts"][..],
                 "tcp dport 4460 reject with tcp reset",
+            ),
+            (
+                "tls-audited",
+                &["office", "gw.office.example", "office", "853", "dot"][..],
+                "tcp dport 853 reject with tcp reset",
             ),
             ("clocked", &["office", "office"][..], "udp dport 123 drop"),
         ] {

@@ -711,7 +711,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  440                                                                                │
+│ Expectations  456                                                                                │
 │ Build steps   39                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -786,9 +786,9 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ names         on private: files as            because this machine runs private, and the         │
 │               192.168.10.5                    project's other machines on it are asked for       │
 │                                               there, by their names                              │
-│ trust         nothing of the instance's yet:  because the clock of gw01 is served with a         │
-│               its root is not made            certificate of the internal CA, and every machine  │
-│                                               of the project may ask it                          │
+│ trust         nothing of the instance's yet:  because the clock and the resolver of gw01 are     │
+│               its root is not made            served with a certificate of the internal CA, and  │
+│                                               every machine of the project may ask them          │
 │ exposure      nothing                         because the internet reaches into external, and    │
 │                                               reaches what is named for it there                 │
 │ idle timeout  7440 s for a connection out of  because a translator forgets an idle connection    │
@@ -816,15 +816,15 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               installation boots its UKI, which the installer    │
 │                                               lays onto the machine's disks                      │
 ├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
-│ Admission            22 not built (M5.72)                                                        │
+│ Admission            24 not built (M5.72)                                                        │
 │ Isolation            6 at run time (M5.74), 2 not built (M5.71)                                  │
-│ Firewall             21 held, 4 not built (M5.71)                                                │
-│ Threat lists         6 held, 6 by design or another machine's                                    │
-│ Ingress program      20 held, 2 not built (M5.71), 1 by design or another machine's              │
-│ Intrusion detection  18 not built (M5.58), 2 by design or another machine's                      │
+│ Firewall             23 held, 4 not built (M5.71)                                                │
+│ Threat lists         8 held, 6 by design or another machine's                                    │
+│ Ingress program      22 held, 2 not built (M5.71), 1 by design or another machine's              │
+│ Intrusion detection  20 not built (M5.58), 2 by design or another machine's                      │
 │ Decoys               5 not built (M5.128)                                                        │
-│ Rate limits          21 held, 2 not built (M5.71), 2 by design or another machine's              │
-│ Destination host     14 by design or another machine's                                           │
+│ Rate limits          23 held, 2 not built (M5.71), 2 by design or another machine's              │
+│ Destination host     16 by design or another machine's                                           │
 │ Each cell            atomos protection show                                                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ level    medium                                                                                  │
@@ -837,7 +837,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
-warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock of gw01 is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
+warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock and the resolver of gw01 are served with a certificate of the internal CA, and every machine of the project may ask them -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', which a build given them binds -- `--settings`, as `atomos install --settings` builds -- while the settings a medium carries for atomos Setup are not read for it until roadmap M8.2
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
@@ -960,11 +960,11 @@ Validate examples/studio/router.atomos.yaml · 6 steps
 ...
 Validate examples/studio/files.atomos.yaml · 6 steps
 ...
-│ address      192.168.20.14 on servers, from  because files writes no address on servers, which   │
-│              its name                        router provides: one is derived from its name,      │
-│                                              among the range's hosts outside the run handed out, │
-│                                              and its provider's resolver answers the name with   │
-│                                              it                                                  │
+│ address        192.168.20.14 on servers, from  because files writes no address on servers, which │
+│                its name                        router provides: one is derived from its name,    │
+│                                                among the range's hosts outside the run handed    │
+│                                                out, and its provider's resolver answers the name │
+│                                                with it                                           │
 ...
 Validate examples/studio/desk.atomos.yaml · 6 steps
 ...
@@ -1839,7 +1839,7 @@ stops the build before it starts.
 | Option | |
 | --- | --- |
 | `--output`, `-o` | What to name the files, before their endings: the UKI, `gw.efi`, the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. The UKI's ending is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
-| `--program <name>=<path>` | Where a program of atomos's own the image is built with is, by its name: `atomos-init`, the program that becomes PID 1 inside the image; `atomos-time`, the time service every image carries, which keeps the machine's clock and says when it is set ([decision 0207](decisions/0207-the-time-service.md)); `atomos-keyring`, which opens the machine's vault at boot and holds it ([the keyring](boot/atomos-keyring.md)); `atomos-dyndns`, which keeps the instance's domain pointing at the machine ([dyndns](modules/dyndns.md)); `atomos-node`, which ships the machine's journal to the project's telemetry receiver; `atomos-pools`, which looks at a pool's disks before the machine creates the pool at its first start ([atomos-pools](boot/atomos-pools.md)); `atomos-update`, which writes a newer version into the machine's free slot and receives what an administrator pushes ([updates](modules/updates.md)); `atomos-trial-generator`, the systemd generator that lays a version on trial's drop-ins over the units that stop the machine ([updates](modules/updates.md)); `atomos-connection-table`, which sizes the connection table by the machine's memory at every start; `atomos-power`, the power service every image carries, which keeps the power profiles and powers the machine off on an empty battery ([sleep](modules/sleep.md)); `atomos-feeds`, which fetches the DNS threat feeds; `atomos-ingress`, which loads, pins and attaches the XDP ingress program; `atomos-reflect`, which reflects multicast DNS and SSDP between the networks a router provides, one way along its routes; and `atomos-testd`, the daemon laid over the image for its test and over the prober, with `--test` alone. Each one not given is the one beside this program. Given again for each, once each: a name of no such program, and one given twice, are refused, naming it. The form is interim until roadmap M3.41, which makes these paths one `--programs <directory>` |
+| `--program <name>=<path>` | Where a program of atomos's own the image is built with is, by its name: `atomos-init`, the program that becomes PID 1 inside the image; `atomos-time`, the time service every image carries, which keeps the machine's clock and says when it is set ([decision 0207](decisions/0207-the-time-service.md)); `atomos-keyring`, which opens the machine's vault at boot and holds it ([the keyring](boot/atomos-keyring.md)); `atomos-dyndns`, which keeps the instance's domain pointing at the machine ([dyndns](modules/dyndns.md)); `atomos-node`, which ships the machine's journal to the project's telemetry receiver; `atomos-pools`, which looks at a pool's disks before the machine creates the pool at its first start ([atomos-pools](boot/atomos-pools.md)); `atomos-update`, which writes a newer version into the machine's free slot and receives what an administrator pushes ([updates](modules/updates.md)); `atomos-trial-generator`, the systemd generator that lays a version on trial's drop-ins over the units that stop the machine ([updates](modules/updates.md)); `atomos-connection-table`, which sizes the connection table by the machine's memory at every start; `atomos-power`, the power service every image carries, which keeps the power profiles and powers the machine off on an empty battery ([sleep](modules/sleep.md)); `atomos-feeds`, which fetches the DNS threat feeds; `atomos-ingress`, which loads, pins and attaches the XDP ingress program; `atomos-reflect`, which reflects multicast DNS and SSDP between the networks a router provides, one way along its routes; `atomos-resolver-tls`, which serves a router's resolver over TLS on port 853 ([unbound](modules/unbound.md#the-front-atomos-resolver-tls)); and `atomos-testd`, the daemon laid over the image for its test and over the prober, with `--test` alone. Each one not given is the one beside this program. Given again for each, once each: a name of no such program, and one given twice, are refused, naming it. The form is interim until roadmap M3.41, which makes these paths one `--programs <directory>` |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--cache-size <size>` | The build machine's cap: how much the whole cache may keep, a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to no cap: what a record still uses is kept, whatever it comes to. The project's `cache.size` bounds, beside it, what the project's own builds alone use, and takes nothing another project uses; one that is not a size is refused, naming where it came from. The command prunes the cache once it ends, whatever became of its builds, and its `Cache pruned` summary says what that freed and under which cap; where a cap is set it makes room once more, as its first build begins: never between two of its machines, and what its project's earlier builds reached is held until it ends |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
@@ -2722,14 +2722,12 @@ and answers the claim every image with a network makes, `traffic:encrypted`:
   protocol; an operator's service speaks its own. A port no opening names
   answers nothing.
 - **What it opens itself** is encrypted -- TLS, SSH, WireGuard, NTP with
-  NTS -- or DHCP, or a question for a name in the clear of a resolver it may
-  ask so: one a network it joins named to it, where it runs no resolver of
-  its own (`dns-joined`), or its project's router on a network the two
-  share, which the configuration names (`networks.named_by`; `dns-project`)
-  -- for the project's names alone where it runs a resolver of its own.
-  Both are debts that lapse on their days, listed in the protection matrix
-  of the atomos Manual; a question in the clear to any other resolver, a
-  declared upstream among them, is a finding.
+  NTS -- or DHCP, or a question for a name in the clear of a resolver a
+  network it joins named to it, where it runs no resolver of its own
+  (`dns-joined`), a debt that lapses on its day, listed in the protection
+  matrix of the atomos Manual. Its project's router it asks over TLS alone,
+  on port 853 (M5.132); a question in the clear to any other resolver, a
+  declared upstream or the project's router among them, is a finding.
 - **The link's discovery the reflector passes on** (decision 0284) has no
   encrypted form: multicast DNS from port 5353, SSDP from port 1900, and a
   search from the reflector's search port -- each a port the configuration

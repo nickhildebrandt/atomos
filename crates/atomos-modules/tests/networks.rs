@@ -984,14 +984,16 @@ fn every_answer_is_checked_unless_the_configuration_says_not() {
     assert!(!off.contains("trust-anchor"), "{off}");
     // A resolver that asks nobody upstream holds nothing to a policy's zone.
     let alone = atomos_modules::unbound::configuration(&atomos_modules::unbound::Upstream {
-        resolvers: atomos_modules::unbound::Resolvers {
+        root: atomos_modules::unbound::Root::of(atomos_modules::unbound::Resolvers {
             addresses: Vec::new(),
             tls: None,
-        },
+        }),
         refuse_rebinding: false,
         validate: false,
         protected: false,
         project: Vec::new(),
+        served: None,
+        project_root: None,
     });
     assert!(
         alone.contains("unchecked.\n    module-config: \"iterator\"\n"),
@@ -1043,9 +1045,30 @@ fn no_question_goes_upstream_in_the_clear_unless_the_file_says_so() {
         assert_eq!(forwarded, asked, "{upstream}");
     }
     // Only `tls_name: none` asks in the clear, which the file says in so
-    // many words, and the analysis weighs (`dns-in-the-clear`).
-    let resolver = text(&gateway(PROJECT, &in_the_clear()), RESOLVER);
-    assert!(!resolver.contains("tls"), "{resolver}");
+    // many words, and the analysis weighs (`dns-in-the-clear`): nothing
+    // upstream over TLS, and no bundle to check one by -- while the router
+    // still answers its own networks over TLS (Q-634).
+    let image = gateway(PROJECT, &in_the_clear());
+    let resolver = text(&image, RESOLVER);
+    for asked_over_tls in ["forward-tls-upstream", "@853", "tls-cert-bundle"] {
+        assert!(
+            !resolver.contains(asked_over_tls),
+            "{asked_over_tls} in {resolver}"
+        );
+    }
+    for line in [
+        "\n    interface: 127.0.0.1@8853\n",
+        "\n    proxy-protocol-port: 8853\n",
+    ] {
+        assert!(resolver.contains(line), "{line:?} in:\n{resolver}");
+    }
+    assert!(
+        image.exists(&format!(
+            "/etc/systemd/system/{}",
+            atomos_modules::unbound::FRONT_UNIT
+        )),
+        "its service of DNS over TLS"
+    );
     assert!(
         resolver.contains("\n    forward-addr: 9.9.9.9\n"),
         "{resolver}"
@@ -1074,9 +1097,16 @@ fn resolvers_named_over_tls_are_asked_over_tls_1_3_proving_that_name() {
     ] {
         assert!(upstream.contains(line), "{line:?} in:\n{upstream}");
     }
-    let plain = gateway(PROJECT, &in_the_clear());
-    assert!(!text(&plain, RESOLVER).contains("tls"));
-    assert!(!plain.exists("/etc/unbound/openssl.cnf"));
+    // Asked in the clear upstream, it speaks no TLS at all: its networks'
+    // DNS over TLS is its service's, which hands Unbound each query on the
+    // loopback.
+    let plain = text(&gateway(PROJECT, &in_the_clear()), RESOLVER);
+    assert!(!plain.contains("forward-tls-upstream"), "{plain}");
+    assert!(!plain.contains("tls-protocols"), "{plain}");
+    assert!(
+        plain.contains("\n    proxy-protocol-port: 8853\n"),
+        "{plain}"
+    );
 }
 
 #[test]
@@ -1128,14 +1158,16 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
     let Err(error) = atomos_modules::unbound::resolve(
         &mut build,
         &atomos_modules::unbound::Upstream {
-            resolvers: atomos_modules::unbound::Resolvers {
+            root: atomos_modules::unbound::Root::of(atomos_modules::unbound::Resolvers {
                 addresses: vec!["9.9.9.9".to_owned(), "149.112.112.112".to_owned()],
                 tls: None,
-            },
+            }),
             refuse_rebinding: true,
             validate: true,
             protected: true,
             project: Vec::new(),
+            served: None,
+            project_root: None,
         },
         atomos_modules::systemd::Failed::Said,
     ) else {
@@ -1156,7 +1188,17 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::rootfs::Owner;
 
-    for path in [UNBOUND_UNIT, "/etc/unbound/openssl.cnf", RESOLVER] {
+    let front_unit = format!(
+        "/etc/systemd/system/{}",
+        atomos_modules::unbound::FRONT_UNIT
+    );
+    for path in [
+        UNBOUND_UNIT,
+        "/etc/unbound/openssl.cnf",
+        &front_unit,
+        atomos_config::schema::dns::SERVED_TABLE,
+        RESOLVER,
+    ] {
         let mut image = common::image();
         image
             .directory(path, 0o755, Owner::ROOT)
@@ -1171,14 +1213,20 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
         let Err(error) = atomos_modules::unbound::resolve(
             &mut build,
             &atomos_modules::unbound::Upstream {
-                resolvers: atomos_modules::unbound::Resolvers {
+                root: atomos_modules::unbound::Root::of(atomos_modules::unbound::Resolvers {
                     addresses: vec!["9.9.9.9".to_owned()],
                     tls: Some("dns.quad9.net".to_owned()),
-                },
+                }),
                 refuse_rebinding: true,
                 validate: true,
                 protected: true,
                 project: Vec::new(),
+                served: Some(atomos_modules::unbound::Listener::new(
+                    vec!["gw.example.com".to_owned()],
+                    vec!["192.168.10.1".to_owned()],
+                    vec!["192.168.10.0/24".to_owned()],
+                )),
+                project_root: None,
             },
             atomos_modules::systemd::Failed::Said,
         ) else {
@@ -2455,6 +2503,44 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     std::fs::write(at.join("resolv.conf"), "nameserver 192.0.2.1\n").expect("written");
 
     let files = common::the_router_s_neighbour();
+    // The claim asks the router over TLS under its name there (Q-634), its
+    // certificate checked against the machine's trust store. The router's
+    // Unbound serves port 853 itself here, under a certificate the test's
+    // authority issues for that name, where the front serves it on the
+    // machine (its own oracle, served.rs of atomos-resolver-tls, proves it
+    // answers as Unbound does on port 53); the claim's `dig` reads that
+    // authority as its trust store (`SSL_CERT_FILE`).
+    let runs = files
+        .networks
+        .iter()
+        .find(|network| network.name.value == "lan")
+        .and_then(|network| network.named_by.as_ref())
+        .expect("files is on lan, which the router runs");
+    let signed = atomos_engine::world::signed_naming(
+        std::time::SystemTime::now(),
+        &[],
+        &[],
+        std::slice::from_ref(&runs.name),
+    )
+    .expect("a certificate, signed");
+    let key_at = signed
+        .clock
+        .find("-----BEGIN PRIVATE KEY-----")
+        .expect("the key after the certificate");
+    std::fs::write(at.join("etc/unbound/served.pem"), &signed.clock[..key_at]).expect("written");
+    std::fs::write(at.join("etc/unbound/served.key"), &signed.clock[key_at..]).expect("written");
+    std::fs::write(
+        at.join("etc/unbound/atomos.d/zz-served-over-tls.conf"),
+        "server:\n    interface: 192.168.10.1@853\n    tls-port: 853\n    \
+         tls-service-pem: \"/etc/unbound/served.pem\"\n    \
+         tls-service-key: \"/etc/unbound/served.key\"\n",
+    )
+    .expect("written");
+    std::fs::write(
+        at.join("trusted.pem"),
+        atomos_engine::world::authority().expect("the world's authority"),
+    )
+    .expect("written");
     let claim = derive(&files)
         .into_iter()
         .find(|claim| claim.id == "networks:named/lan")
@@ -2483,7 +2569,9 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     );
     let script = format!(
         "mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/hosts /etc/hosts && \
-         mount --bind {at}/resolv.conf /etc/resolv.conf && mount -t tmpfs tmpfs /run && \
+         mount --bind {at}/resolv.conf /etc/resolv.conf && \
+         export SSL_CERT_FILE={at}/trusted.pem && \
+         mount -t tmpfs tmpfs /run && \
          mkdir /run/unbound && ip link set lo up && ip link add lan type veth peer name router \
          && namespaced router_namespace unshare --net sleep 600 && ip link set router netns $router_namespace && \
          nsenter -t $router_namespace -n sh -c '{router}' && \

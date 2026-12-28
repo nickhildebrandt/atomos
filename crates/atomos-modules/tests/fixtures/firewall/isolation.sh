@@ -9,7 +9,9 @@
 # which takes a client's traffic to a peer to it. That answering is this
 # scaffold's, standing for what brings peer traffic to the router: atomos
 # turns it on nowhere until the wiring is known (M5.74), and a peer beside
-# a wire reaches the wire through the router anyway. Run inside `unshare --map-root-user --net`, which is the router;
+# a wire reaches the wire through the router anyway. Run inside `unshare
+# --map-root-user --net --mount`, Debian's programs and atomos's accounts
+# laid over the machine's, which is the router;
 # the switch is a bridge beside it, each client a namespace of its own;
 # nothing of the host is touched. "$2" is a directory of the test's own,
 # which the test removes, for the pipes the steps say they are ready

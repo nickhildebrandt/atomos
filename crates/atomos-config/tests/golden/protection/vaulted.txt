@@ -13,6 +13,7 @@ C5 office: external                       M5.72     -         held      -       
 C5 office: vpn                            M5.72     -         held      -         held      M5.58     M5.128    held      -
 C5 office: lab                            M5.72     -         held      -         held      M5.58     M5.128    held      -
 C9 office: tcp/53                         M5.72     -         held      held      held      M5.58     -         held      design
+C9 office: tcp/853                        M5.72     -         held      held      held      M5.58     -         held      design
 C9 office: tcp/4460                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 office: tcp/7443                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 office: udp/53                         M5.72     -         held      held      held      M5.58     -         held      design
@@ -118,6 +119,15 @@ C9 office: tcp/53 (client to the provider's own openings)
   XDP  the ingress program, dropping before the stack, held by `ingress:attached/office`
   IDS  not built yet: roadmap row M5.58
   RL   the opening's limit per source, held by `firewall:limit/office/tcp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 office: tcp/853 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/office`
+  LST  the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/office`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/office/tcp/853`
   HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
 
 C9 office: tcp/4460 (client to the provider's own openings)

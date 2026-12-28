@@ -876,7 +876,8 @@ fn the_failover_lives_within_the_firewall_s_ceiling_on_its_port() {
         )
         .display(),
     );
-    let (_, said) = contained(&[], &script);
+    // nft resolves the account each ruleset names as it loads it.
+    let (_, said) = contained(&[common::oracle::accounts()], &script);
     for outcome in [
         "a=ruleset",
         "b=ruleset",

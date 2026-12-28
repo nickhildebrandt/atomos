@@ -7,22 +7,19 @@
       "addressing": "session",
       "way_out": {
         "place": null
-      },
-      "resolvers": []
+      }
     },
     {
       "name": "guests",
       "link": "guests",
       "addressing": "fixed",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     },
     {
       "name": "private",
       "link": "private",
       "addressing": "fixed",
-      "way_out": null,
-      "resolvers": []
+      "way_out": null
     }
   ],
   "links": [

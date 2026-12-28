@@ -191,6 +191,7 @@ const RULES: &[&str] = &[
     "@th,0,8 7 accept",
     "tcp window 0 drop",
     "tcp window != { 1-599, 601-65535 } accept",
+    "tcp dport 853 reject with tcp reset",
 ];
 
 /// The rules a chain before the connection tracker draws from: no
@@ -370,6 +371,8 @@ fn holds(
         // The packets of the domain carry no content: what they carry is
         // the world's to say, under either load.
         Match::Carried { .. } => asked(world, load, Question::Carried(line))?,
+        // An arriving packet was sent by no socket of the machine's.
+        Match::Owner(_) => false,
     })
 }
 
@@ -425,7 +428,9 @@ fn interpreted(
             }
             match verdict {
                 Some((Verdict::Accept, _)) => {}
-                Some((Verdict::Drop, number)) => return Ok((1, Some((0, *index, Some(number))))),
+                Some((Verdict::Drop | Verdict::Reset, number)) => {
+                    return Ok((1, Some((0, *index, Some(number)))));
+                }
                 Some((Verdict::Synproxy, number)) => {
                     return Ok((2, Some((0, *index, Some(number)))));
                 }

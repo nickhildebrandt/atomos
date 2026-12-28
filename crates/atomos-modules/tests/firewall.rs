@@ -290,11 +290,11 @@ fn the_step_says_what_the_ruleset_lets_in() {
          provider\nfirewall:\n  routes:\n    - from: lan\n      to: wan\ndns:\n  upstream: [9.9.9.9, \
          149.112.112.112]\n",
     );
-    // The network it serves has its resolver, its clock and the clock's NTS
-    // keys open, and the one route crosses.
+    // The network it serves has its resolver, on 53 and over TLS, its clock
+    // and the clock's NTS keys open, and the one route crosses.
     assert_eq!(
         said(&routed),
-        "Configure firewall (nftables): deny by default, 4 openings, 1 forwarding route"
+        "Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route"
     );
 }
 
@@ -422,6 +422,7 @@ fn closing() -> atomos_modulekit::step::Step {
         .with("browse_sets", "")
         .with("browse_asked", "")
         .with("browse_answers", "")
+        .with("reserved", "")
 }
 
 #[test]
@@ -681,11 +682,12 @@ fn nothing_crosses_between_networks_that_no_route_named() {
 
     // What is written of forwarding at all is the private network's clients
     // to each other, which is the network's own and crosses to no other:
-    // dropped, as they are kept apart (Q-492).
+    // dropped, as they are kept apart (Q-492). What the machine sends to
+    // itself by the loopback crosses no network and is not of it.
     let forwarded: Vec<&str> = baseline
         .lines()
         .map(str::trim)
-        .filter(|line| line.contains("oifname"))
+        .filter(|line| line.contains("oifname") && !line.starts_with("oifname \"lo\" "))
         .collect();
     assert_eq!(
         forwarded,
@@ -1255,7 +1257,7 @@ fn the_step_says_how_many_of_each_it_wrote() {
         ),
         (
             router().config(),
-            "Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route",
+            "Configure firewall (nftables): deny by default, 6 openings, 1 forwarding route",
         ),
     ] {
         let registry = atomos_modules::registry().expect("it registers");
@@ -1900,7 +1902,7 @@ fn nftables_accepts(what: &str, written: &str) {
         // need not carry -- the environment's, laid over the machine's.
         .arg(format!(
             "{}; exec /usr/sbin/nft --check --file \"$1\"",
-            atomos_testkit::oracle::laid_over()
+            atomos_testkit::oracle::laid_over_with(&[common::oracle::accounts()])
         ))
         .arg("sh")
         .arg(path)
@@ -2022,8 +2024,20 @@ fn a_client_kept_apart_reaches_through_the_router_only_what_a_machine_opens() {
             .prefix("firewall-isolation-")
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory of the test's own");
+        // nft resolves the account the ruleset names as it loads it: the
+        // environment laid over the machine's, with atomos's accounts.
         let asked = atomos_testkit::run::command("timeout")
-            .args(["90", "unshare", "--map-root-user", "--net", "sh", script])
+            .args([
+                "90",
+                "unshare",
+                "--map-root-user",
+                "--net",
+                "--mount",
+                "sh",
+                "-c",
+            ])
+            .arg(common::oracle::laid_over_then_script())
+            .arg(script)
             .arg(temporary.path())
             .arg(pipes.path())
             .arg(breaker)
@@ -2113,7 +2127,7 @@ fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<(String, i
     // the environment's, laid over the machine's first (decision 0077).
     let mut script = format!(
         "PATH=/usr/sbin:/usr/bin:/bin\n{}\nnft --file \"$1\" || exit 1\n",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit::oracle::laid_over_with(&[common::oracle::accounts()])
     );
     for argv in commands {
         let (program, arguments) = argv.split_first().expect("a command has a program");

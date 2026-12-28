@@ -159,16 +159,80 @@ pub(crate) fn exposure(
 /// What `sh -c` runs, as root of a user, mount and network namespace of the
 /// test's own, before a fixture's script -- named as its `$0`, its
 /// arguments following: Debian's programs the oracles ask laid over the
-/// machine's (decision 0077), and the script read by the shell, which
-/// [`NAMESPACED`] is defined in for it to make each of its namespaces with.
-/// Every `nft`, `ip` and `ping` it runs, by its path or by name, is then
-/// the image's, and so is the `python3` a fixture's harness runs; what the
-/// environment does not hold, the machine's.
+/// machine's (decision 0077), with atomos's own accounts ([`accounts`]),
+/// and the script read by the shell, which [`NAMESPACED`] is defined in for
+/// it to make each of its namespaces with. Every `nft`, `ip` and `ping` it
+/// runs, by its path or by name, is then the image's, and so is the
+/// `python3` a fixture's harness runs; what the environment does not hold,
+/// the machine's.
 pub(crate) fn laid_over_then_script() -> String {
     format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; {NAMESPACED}\n. \"$0\"",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit::oracle::laid_over_with(&[accounts()])
     )
+}
+
+/// A layer of `/etc` that holds the environment's account database -- its
+/// `passwd` and `group`, or the machine's where it has none -- with every
+/// account atomos makes for itself added (`atomos_config::accounts::ATOMOS`),
+/// each with a group of its own, numbered where neither file numbers
+/// anything: what a ruleset names by `meta skuid`, which nftables resolves
+/// as it loads the ruleset, as the image's own database has it. Written
+/// once for the test process, in the target directory.
+pub(crate) fn accounts() -> &'static std::path::Path {
+    static LAID: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
+    LAID.get_or_init(|| {
+        let layer = scratch("oracle-accounts-");
+        let etc = layer.path().join("etc");
+        std::fs::create_dir(&etc).expect("a directory of the test's own");
+        let environment = std::path::PathBuf::from(
+            std::env::var_os(atomos_testkit::oracle::ENVIRONMENT).unwrap_or_default(),
+        );
+        let held = |file: &str| {
+            let laid = environment.join("etc").join(file);
+            let from = if laid.is_file() {
+                laid
+            } else {
+                std::path::Path::new("/etc").join(file)
+            };
+            std::fs::read_to_string(&from).expect("an account database to begin from")
+        };
+        let (mut passwd, mut group) = (held("passwd"), held("group"));
+        let numbered = |text: &str| -> Vec<u32> {
+            text.lines()
+                .filter_map(|line| line.split(':').nth(2)?.parse().ok())
+                .collect()
+        };
+        let taken: Vec<u32> = numbered(&passwd)
+            .into_iter()
+            .chain(numbered(&group))
+            .collect();
+        let mut free = (61_000..65_000).filter(|id| !taken.contains(id));
+        for own in atomos_config::accounts::ATOMOS {
+            let id = free.next().expect("a free number").to_string();
+            for text in [&mut passwd, &mut group] {
+                if !text.is_empty() && !text.ends_with('\n') {
+                    text.push('\n');
+                }
+            }
+            passwd.push_str(
+                &[
+                    own.name,
+                    ":x:",
+                    &id,
+                    ":",
+                    &id,
+                    "::/nonexistent:/usr/sbin/nologin\n",
+                ]
+                .concat(),
+            );
+            group.push_str(&[own.name, ":x:", &id, ":\n"].concat());
+        }
+        std::fs::write(etc.join("passwd"), passwd).expect("a writable directory");
+        std::fs::write(etc.join("group"), group).expect("a writable directory");
+        layer
+    })
+    .path()
 }
 
 /// A test's own directory, in the target directory.

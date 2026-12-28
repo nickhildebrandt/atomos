@@ -269,6 +269,7 @@ fn every_verdict_and_statement_reads_to_its_term() {
     let cases: Vec<(&str, Vec<Term>)> = vec![
         ("accept", vec![ACCEPT]),
         ("drop", vec![DROP]),
+        ("reject with tcp reset", vec![Term::Verdict(Verdict::Reset)]),
         (
             "synproxy mss 1460 wscale 7 timestamp sack-perm",
             vec![Term::Verdict(Verdict::Synproxy)],
@@ -408,6 +409,13 @@ fn every_limit_and_update_reads_to_its_match() {
 #[test]
 fn every_route_lookup_and_flag_test_reads_to_its_match() {
     let cases: Vec<(&str, Vec<Term>)> = vec![
+        (
+            "meta skuid \"atomos-resolver-tls\" accept",
+            vec![
+                Term::Match(Match::Owner("atomos-resolver-tls".to_owned())),
+                ACCEPT,
+            ],
+        ),
         (
             "fib saddr . mark . iif oif missing drop",
             vec![
@@ -1000,6 +1008,14 @@ fn a_departure_in_a_rule_s_terms_is_refused_at_its_line() {
             "line 3: `ct foo`, which the proof does not model",
         ),
         ("jump x", "line 3: `jump`, which the proof does not model"),
+        (
+            "reject with icmpx port-unreachable",
+            "line 3: `icmpx` where `tcp` belongs",
+        ),
+        (
+            "meta skuid 0 accept",
+            "line 3: `0` where the account's name belongs",
+        ),
     ];
     for (rule, expected) in cases {
         assert_eq!(unread(&in_chain(rule)), expected, "{rule}");

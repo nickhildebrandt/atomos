@@ -378,8 +378,9 @@ impl Evaluation {
                     });
                 }
                 for rule in &chain.rules {
+                    let looped = looped(rule);
                     for term in &rule.terms {
-                        checked_term(declared, &written, rule.line, term, chain.base)?;
+                        checked_term(declared, &written, (rule.line, looped), term, chain.base)?;
                     }
                 }
             }
@@ -620,7 +621,7 @@ impl Evaluation {
                         trail.accepted_by.push(place.clone());
                         accepted.push((class, trail));
                     }
-                    Term::Verdict(Verdict::Drop) => outcomes.push(Outcome {
+                    Term::Verdict(Verdict::Drop | Verdict::Reset) => outcomes.push(Outcome {
                         class,
                         fate: Fate::Dropped(place.clone()),
                         trail: assumed,
@@ -826,7 +827,10 @@ impl Evaluation {
                 vec![self.points(Dimension::ReversePath, points, false)]
             }
             Match::Update { key, .. } => vec![self.implied(everything, *key)],
-            Match::Limit { .. } | Match::NamedLimit(_) | Match::Carried { .. } => vec![everything],
+            Match::Limit { .. }
+            | Match::NamedLimit(_)
+            | Match::Carried { .. }
+            | Match::Owner(_) => vec![everything],
         }
     }
 
@@ -1087,14 +1091,37 @@ fn may_drop(base: Base) -> bool {
     base.kind != ChainKind::Nat && !matches!(base.hook, Hook::Output | Hook::Postrouting)
 }
 
+/// Whether a chain hung at `base` filters what the machine sends: a filter
+/// chain of the output hook.
+fn filters_what_it_sends(base: Base) -> bool {
+    base.hook == Hook::Output && base.kind == ChainKind::Filter
+}
+
+/// Whether `rule` holds only what leaves by the loopback, `oifname "lo"`:
+/// what the machine sends to itself, which no network and no
+/// administrator's way in is, so that a drop of it on the output hook
+/// takes nothing from what the evaluation follows.
+fn looped(rule: &Rule) -> bool {
+    rule.terms.iter().any(|term| {
+        matches!(
+            term,
+            Term::Match(Match::Field {
+                field: Field::OutputInterface,
+                negated: false,
+                values: Values::Names(names),
+            }) if names.len() == 1 && names.iter().all(|name| name == "lo")
+        )
+    })
+}
+
 /// One term checked against `table`, whose rules write the sets `written`,
-/// and where its chain hangs, `base` ([`staged`]): the sets and limits it
-/// names declared, a set looked up none of its rules writes, a source's
-/// kind the evaluation models.
+/// and where its chain hangs, `base`, its rule at `line` and `looped` or
+/// not ([`staged`]): the sets and limits it names declared, a set looked
+/// up none of its rules writes, a source's kind the evaluation models.
 fn checked_term(
     table: &Table,
     written: &BTreeSet<&str>,
-    line: usize,
+    (line, looped): (usize, bool),
     term: &Term,
     base: Option<Base>,
 ) -> Result<(), Unmodelled> {
@@ -1102,7 +1129,7 @@ fn checked_term(
         line,
         what: what.to_owned(),
     };
-    staged(line, term, base)?;
+    staged((line, looped), term, base)?;
     let declared_set = |name: &String| {
         table
             .sets
@@ -1161,10 +1188,15 @@ fn checked_term(
 /// reads there to read -- a connection's field only after the connection
 /// tracker, a fragment's offset only before the kernel reassembles
 /// fragments and a transport header only after, the outgoing interface only
-/// after the routing decision -- `notrack` only before the tracker, a drop
-/// only where the evaluation follows every packet, and the SYN proxy only
-/// on the input hook.
-fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled> {
+/// after the routing decision, the sending socket's account only on the
+/// output hook -- `notrack` only before the tracker, a drop only where the
+/// evaluation follows every packet or of what is `looped` to the machine
+/// itself ([`looped`]), and the SYN proxy only on the input hook.
+fn staged(
+    (line, looped): (usize, bool),
+    term: &Term,
+    base: Option<Base>,
+) -> Result<(), Unmodelled> {
     let refused = |what: &str| {
         Err(Unmodelled::Construct {
             line,
@@ -1209,7 +1241,15 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
         {
             refused("`notrack` after the connection tracker")
         }
-        Term::Verdict(Verdict::Drop) if base.is_some_and(|base| !may_drop(base)) => {
+        Term::Match(Match::Owner(_)) if !base.is_some_and(filters_what_it_sends) => {
+            refused("the sending socket's account read outside a filter chain of the output hook")
+        }
+        Term::Verdict(Verdict::Drop | Verdict::Reset)
+            if base.is_some_and(|base| {
+                let followed = may_drop(base) || (looped && filters_what_it_sends(base));
+                !followed
+            }) =>
+        {
             refused(DROP_UNFOLLOWED)
         }
         Term::Verdict(Verdict::Synproxy)

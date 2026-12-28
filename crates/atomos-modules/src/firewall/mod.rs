@@ -43,6 +43,7 @@
 //! | `update @<set>.seen { ip saddr }`, and over IPv6 `@<set>.6.seen`, in an opening, after its port | Accepted by recording the sender in a plain set beside its ceiling's: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted. Not on the network the internet reaches into, where forged senders would fill the set and a refusing one would take every public service away |
 //! | `ip saddr <subnet>` and `ip6 saddr fe80::/10` in an opening, on a network the internet is behind and does not reach into | An inward service there is accepted from the network's own IPv4 subnet and its link's IPv6 neighbours alone (Q-330): behind a router that translates addresses, IPv4 is shielded and IPv6 often is not, and a machine never relies on somebody else's firewall alone |
 //! | `meta skuid "atomos-scand" ip daddr 224.0.0.251 udp dport 5353 update @scans.asked { ip saddr . udp sport }` in `output`, and `udp sport 5353 ip saddr { <the local networks> } ip daddr . udp dport @scans.asked accept` in `input`, each over IPv6 too, on a machine with a desktop session | The answers to the scan service's browse (decision 0224): a responder answers a question from a port of the browse's own by unicast, from its address, to that port (RFC 6762 section 6.7), which the tracker ties to no question sent to a group. Let in for the address and port a question of the service's account went out from -- the account by its name, which nftables reads as a uid from the image's account database as the ruleset loads -- for the browse's window, from port 5353 of the local networks alone. Not by the socket's control group: nftables resolves its path as the ruleset loads, when the service its socket starts has none, and the ruleset would not load |
+//! | `oifname "lo" tcp dport 8853 meta skuid "atomos-resolver-tls" accept`, then the same port's `reject with tcp reset`, in `output`, on a machine that serves DNS over TLS | Unbound's port of the resolver's front takes the PROXY header its connections begin with from whoever connects (measured on Unbound 1.26.3, 2026-12-28): the front's account alone reaches it, by its name, as the scan service's above; every other account's connection is reset, root's among them, over IPv4 and IPv6. Loaded before Unbound opens the port (`nftables.service` before NetworkManager, which `Requires=` and is `After=` it and is `Before=network.target`, and Unbound `After=network.target`) |
 //! | *no other ICMP rule* | Any other ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already covered by `related`, which is why this is an absence rather than a rule |
 //!
 //! ## What crosses between networks
@@ -273,7 +274,7 @@ table inet atomos {
 \t\t# Outbound is allowed. What this machine says is its own business;
 \t\t# what reaches it is not.
 \t\ttype filter hook output priority filter; policy accept;
-{{ browse_asked }}\t}
+{{ reserved }}{{ browse_asked }}\t}
 {{ translation }}}
 {{ floor }}{{ pods }}";
 
@@ -305,8 +306,33 @@ const SLOTS: &[&str] = &[
     "browse_sets",
     "browse_asked",
     "browse_answers",
+    "reserved",
     "pods",
 ];
+
+/// The output chain's rules that let one account's connections alone reach
+/// a port of the loopback, where `reserved` names one: the resolver's port
+/// of its front (`crate::unbound::FRONT_ONLY`), whose header Unbound
+/// believes of whoever connects. The account by its name, which nftables
+/// reads as a uid from the image's account database as the ruleset loads,
+/// as the scan service's below; every other account's connection is reset
+/// at once, root's among them. Over IPv4 and IPv6 alike, as the family
+/// `inet` is.
+///
+/// The ruleset is loaded before the port is opened: NetworkManager
+/// `Requires=` and is `After=nftables.service` (this module's drop-in) and
+/// is `Before=network.target`, and Unbound, which binds its ports as it
+/// starts, is `After=network.target`.
+fn reserved(reserved: Option<crate::unbound::Reserved>) -> String {
+    reserved.map_or_else(String::new, |crate::unbound::Reserved { port, account }| {
+        format!(
+            "\t\t# The loopback's port {port} takes the connections of {account}\n\
+             \t\t# alone: each begins with the address its server answers as.\n\
+             \t\toifname \"lo\" tcp dport {port} meta skuid \"{account}\" accept\n\
+             \t\toifname \"lo\" tcp dport {port} reject with tcp reset\n"
+        )
+    })
+}
 
 /// How often the kernel collects the scan service's browse's expired
 /// elements, in seconds. An expired element matches nothing whenever it is
@@ -809,6 +835,7 @@ impl Legacy for Firewall {
         .with("browse_sets", browse.sets)
         .with("browse_asked", browse.asked)
         .with("browse_answers", browse.answers)
+        .with("reserved", reserved(crate::unbound::reserved(config)))
         .with("openings", written(config, &openings))
         .with("guards", guards(config, &openings))
         .with("sets", sets(config, &openings))
@@ -1798,6 +1825,7 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
     let set = match opening.of() {
         Of::Resolver => format!("served.dns.{from}"),
         Of::ResolverOverTcp => format!("served.dns_tcp.{from}"),
+        Of::ResolverOverTls => format!("served.dns_tls.{from}"),
         Of::Dhcp => format!("served.dhcp.{from}"),
         Of::Clock => format!("served.ntp.{from}"),
         Of::ClockKeys => format!("served.nts.{from}"),

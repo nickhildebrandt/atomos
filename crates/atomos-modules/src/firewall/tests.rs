@@ -375,3 +375,81 @@ mod browsing {
         }
     }
 }
+
+/// Unbound's port of the resolver's front, which the front's account alone
+/// reaches (Q-634; the coordinator's ruling of 2026-12-28).
+mod reserved {
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Legacy as _;
+
+    use super::super::{Firewall, rendered, reserved};
+
+    /// A router of `lan` whose vault opens at boot: it serves DNS over TLS.
+    const ROUTER: &str =
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n";
+
+    /// Its project's networks.
+    const NETWORKS: &str = "domain: home.arpa\nnetworks:\n  - name: lan\n    vlan: 10\n    \
+                            range: 192.168.10.0/24\n    internet: none\n";
+
+    /// The ruleset the firewall module writes for `source`, and its claims.
+    fn written(source: &str) -> (String, Vec<atomos_config::expectations::Expectation>) {
+        let config =
+            atomos_config::recommended::on(NETWORKS, source).expect("the configuration reads");
+        let step = Firewall
+            .steps(&config, &Generated::default())
+            .expect("its steps")
+            .remove(0);
+        (
+            rendered(&step).expect("rendered"),
+            atomos_config::expectations::derive(&config),
+        )
+    }
+
+    /// Requirement: where the machine serves DNS over TLS, every account's
+    /// connection to Unbound's port of the front is reset but the front's
+    /// account's, by its name, over IPv4 and IPv6 (the family `inet`), in
+    /// the output chain -- and the claim's breaker takes away exactly
+    /// those rules; where it serves none, nothing of the port is written.
+    /// Technique: equivalence partitioning -- a router, a machine of its
+    /// network that serves it nothing. Oracle: the one declaration both are written from,
+    /// `crate::unbound::FRONT_ONLY`, and the claim's own needle.
+    #[test]
+    fn the_front_s_account_alone_reaches_unbound_s_port_of_it() {
+        assert_eq!(reserved(None), "");
+        let rules = "\t\toifname \"lo\" tcp dport 8853 meta skuid \"atomos-resolver-tls\" accept\n\
+                     \t\toifname \"lo\" tcp dport 8853 reject with tcp reset\n";
+        assert!(
+            reserved(Some(crate::unbound::FRONT_ONLY)).ends_with(rules),
+            "{}",
+            reserved(Some(crate::unbound::FRONT_ONLY))
+        );
+        let (ruleset, claims) = written(ROUTER);
+        let output = ruleset
+            .find("hook output priority filter")
+            .expect("its output chain");
+        let at = ruleset.find(rules).expect("the rules for the port");
+        assert!(output < at, "{ruleset}");
+        // The breaker's needle, as the claim writes it, finds those two
+        // lines and no other.
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == "dns:proxied_for_the_front_alone")
+            .expect("claimed");
+        let atomos_config::expectations::Breaker::Commands { breaks, .. } = &claim.breaker else {
+            panic!("broken by commands: {:?}", claim.breaker);
+        };
+        let needle = "tcp dport 8853";
+        assert!(
+            breaks.contains(&format!("grep -F -- '{needle}'")),
+            "{breaks}"
+        );
+        assert_eq!(
+            ruleset.lines().filter(|line| line.contains(needle)).count(),
+            2,
+            "{ruleset}"
+        );
+        let (alone, _) = written("networks:\n  - network: lan\n    address: 192.168.10.5\n");
+        assert!(!alone.contains("8853"), "{alone}");
+    }
+}

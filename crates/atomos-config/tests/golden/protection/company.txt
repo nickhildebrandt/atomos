@@ -16,6 +16,7 @@ C1 berlin-office: its other clients              M5.72     run M5.74 held      -
 C3 berlin-office: another atomos server on it    M5.72     M5.71     M5.71     -         M5.71     design    -         M5.71     other
 C6 berlin-office: berlin-line                    M5.72     -         held      held      held      M5.58     -         held      -
 C9 berlin-office: tcp/53                         M5.72     -         held      held      held      M5.58     -         held      design
+C9 berlin-office: tcp/853                        M5.72     -         held      held      held      M5.58     -         held      design
 C9 berlin-office: tcp/4460                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 berlin-office: udp/53                         M5.72     -         held      held      held      M5.58     -         held      design
 C9 berlin-office: udp/67                         M5.72     -         held      design    held      M5.58     -         held      design
@@ -62,6 +63,15 @@ C9 berlin-office: tcp/53 (client to the provider's own openings)
   XDP  the ingress program, dropping before the stack, held by `ingress:attached/berlin-office`
   IDS  not built yet: roadmap row M5.58
   RL   the opening's limit per source, held by `firewall:limit/berlin-office/tcp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 berlin-office: tcp/853 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/berlin-office`
+  LST  the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/berlin-office`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/berlin-office/tcp/853`
   HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
 
 C9 berlin-office: tcp/4460 (client to the provider's own openings)
@@ -165,6 +175,7 @@ C1 vienna-office: its other clients              M5.72     run M5.74 held      -
 C3 vienna-office: another atomos server on it    M5.72     M5.71     M5.71     -         M5.71     design    -         M5.71     other
 C6 vienna-office: vienna-line                    M5.72     -         held      held      held      M5.58     -         held      -
 C9 vienna-office: tcp/53                         M5.72     -         held      held      held      M5.58     -         held      design
+C9 vienna-office: tcp/853                        M5.72     -         held      held      held      M5.58     -         held      design
 C9 vienna-office: tcp/4460                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 vienna-office: udp/53                         M5.72     -         held      held      held      M5.58     -         held      design
 C9 vienna-office: udp/67                         M5.72     -         held      design    held      M5.58     -         held      design
@@ -209,6 +220,15 @@ C9 vienna-office: tcp/53 (client to the provider's own openings)
   XDP  the ingress program, dropping before the stack, held by `ingress:attached/vienna-office`
   IDS  not built yet: roadmap row M5.58
   RL   the opening's limit per source, held by `firewall:limit/vienna-office/tcp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 vienna-office: tcp/853 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/vienna-office`
+  LST  the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/vienna-office`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/vienna-office/tcp/853`
   HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
 
 C9 vienna-office: tcp/4460 (client to the provider's own openings)
@@ -296,6 +316,7 @@ C1 zurich-office: its other clients              M5.72     run M5.74 held      -
 C3 zurich-office: another atomos server on it    M5.72     M5.71     M5.71     -         M5.71     design    -         M5.71     other
 C6 zurich-office: zurich-line                    M5.72     -         held      held      held      M5.58     -         held      -
 C9 zurich-office: tcp/53                         M5.72     -         held      held      held      M5.58     -         held      design
+C9 zurich-office: tcp/853                        M5.72     -         held      held      held      M5.58     -         held      design
 C9 zurich-office: tcp/4460                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 zurich-office: udp/53                         M5.72     -         held      held      held      M5.58     -         held      design
 C9 zurich-office: udp/67                         M5.72     -         held      design    held      M5.58     -         held      design
@@ -340,6 +361,15 @@ C9 zurich-office: tcp/53 (client to the provider's own openings)
   XDP  the ingress program, dropping before the stack, held by `ingress:attached/zurich-office`
   IDS  not built yet: roadmap row M5.58
   RL   the opening's limit per source, held by `firewall:limit/zurich-office/tcp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 zurich-office: tcp/853 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/zurich-office`
+  LST  the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/zurich-office`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/zurich-office/tcp/853`
   HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
 
 C9 zurich-office: tcp/4460 (client to the provider's own openings)

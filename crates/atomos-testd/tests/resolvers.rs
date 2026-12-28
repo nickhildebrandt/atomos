@@ -135,14 +135,16 @@ fn layered(layer: &Path, world: &str) -> (String, String) {
         layer,
         world,
         &atomos_modules::unbound::Upstream {
-            resolvers: atomos_modules::unbound::Resolvers {
+            root: atomos_modules::unbound::Root::Upstream(atomos_modules::unbound::Resolvers {
                 addresses: RESOLVERS.map(str::to_owned).to_vec(),
                 tls: Some(PROVEN.to_owned()),
-            },
+            }),
             refuse_rebinding: true,
             validate: true,
             protected: true,
             project: Vec::new(),
+            served: None,
+            project_root: None,
         },
     )
 }
@@ -177,7 +179,8 @@ fn layered_asking(
                     .lines()
                     .find_map(|line| line.strip_prefix("Environment="))
             })
-            .unwrap_or_else(|| panic!("{unit} is told the world's authority"))
+            // A world that asks nothing over TLS tells it nothing.
+            .unwrap_or_default()
             .to_owned()
     };
     for (path, contents) in &told {
@@ -329,17 +332,19 @@ const PROJECT_S: &str = "192.168.10.1";
 /// A project name its resolver answers, there.
 const PROJECT_NAME: &str = "gw.lab.example.com";
 
-/// What the lab's `name` asks the project's resolvers for, as the build
-/// derives it: a server whose way out is somebody else's router and whose
-/// `dns` block names Quad9, or a router with no way out (Q-268) that joins
-/// `lan` -- each on `lan`, which the lab's router runs.
-fn of_the_lab(name: &str) -> (Vec<atomos_modules::unbound::Zone>, String) {
-    let machines = atomos_config::recommended::by_name(
+/// The lab, as the build derives each machine of it: a router `gw` that
+/// runs `lan`; a router `gw2` with no way out (Q-268) that joins `lan`; a
+/// server `files` whose way out is somebody else's router and whose `dns`
+/// block names Quad9; and a desk on `lan` that names no resolvers and runs
+/// no network, which asks `gw` every name (`Forwarding::Project`).
+fn the_lab() -> Vec<atomos_config::schema::Config> {
+    atomos_config::recommended::by_name(
         "name: lab\ndomain: lab.example.com\nsites:\n  - name: berlin\n    timezone: \
          Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n  \
          - name: bench\n    range: 192.168.30.0/24\n    vlan: 30\n  - name: isp\n    internet: outbound\n    \
          range: 203.0.113.0/24\nmachines:\n  - name: gw\n    instances: one\n  - name: \
-         gw2\n    instances: one\n  - name: files\n    instances: one\n",
+         gw2\n    instances: one\n  - name: files\n    instances: one\n  - name: desk\n    \
+         instances: one\n",
         &[
             (
                 "gw",
@@ -356,17 +361,32 @@ fn of_the_lab(name: &str) -> (Vec<atomos_modules::unbound::Zone>, String) {
                  - network: isp\n    role: consumer\n    address: 203.0.113.5\n    \
                  gateway: 203.0.113.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
             ),
+            (
+                "desk",
+                "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.6\n",
+            ),
         ],
     )
-    .unwrap_or_else(|error| panic!("the lab: {}", atomos_error::said(&error)));
-    let named = |name: &str| {
-        machines
-            .iter()
-            .find(|config| config.name.value == name)
-            .unwrap_or_else(|| panic!("the lab has {name}"))
-    };
+    .unwrap_or_else(|error| panic!("the lab: {}", atomos_error::said(&error)))
+}
+
+/// The lab's machine `name`, as the build derives it.
+fn named<'a>(
+    lab: &'a [atomos_config::schema::Config],
+    name: &str,
+) -> &'a atomos_config::schema::Config {
+    lab.iter()
+        .find(|config| config.name.value == name)
+        .unwrap_or_else(|| panic!("the lab has {name}"))
+}
+
+/// What `machine` asks the project's resolvers for, as the build derives
+/// it, and the world a test stands for it.
+fn of_the_lab(
+    machine: &atomos_config::schema::Config,
+) -> (Vec<atomos_modules::unbound::Zone>, String) {
     (
-        named(name)
+        machine
             .project_zones()
             .into_iter()
             .map(|zone| atomos_modules::unbound::Zone {
@@ -374,28 +394,56 @@ fn of_the_lab(name: &str) -> (Vec<atomos_modules::unbound::Zone>, String) {
                 resolvers: zone.resolvers,
             })
             .collect(),
-        // The world the server's test stands for -- Quad9, proving its name
-        // -- which the router's no way out never reaches.
-        atomos_config::expectations::wire::world(named("files")),
+        atomos_config::expectations::wire::world(machine),
     )
 }
 
+/// How the project's resolver stands at [`PROJECT_S`] for a test: the
+/// daemon's `serve-dns`, over TLS on port 853 where it is certified -- for
+/// the name `certified` -- and the root the machine checks it against laid
+/// where the trust module puts the project's, where `rooted`; and the
+/// machine's Unbound, told to ask port 853 in the clear, over TCP, where
+/// `clear` -- a breaker the count of TLS's record type alone tells apart.
+#[derive(Debug, Clone, Copy)]
+struct Stand {
+    certified: Option<&'static str>,
+    rooted: bool,
+    clear: bool,
+}
+
+/// The project's resolver as the project's machines are to find it: over
+/// TLS under its name on `lan`, which its certificate is for, rooted where
+/// they look for the project's root.
+const STANDS: Stand = Stand {
+    certified: Some(PROJECT_NAME),
+    rooted: true,
+    clear: false,
+};
+
 /// What Unbound, told `upstream`, answers of the project's names and of
 /// the world's, the world standing at Quad9's addresses over TLS and the
-/// project's resolver at [`PROJECT_S`] in the clear, each the daemon's
+/// project's resolver at [`PROJECT_S`] as `stand` says, each the daemon's
 /// `serve-dns` from one zone that has [`PROJECT_NAME`] at the project's
-/// resolver's own address.
-fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String {
+/// resolver's own address -- and what left for that address, counted on
+/// the way out: to port 53, in the clear; to port 853, what begins with
+/// TLS's record type of a handshake (22, RFC 8446 section 5.1), which a
+/// query in the clear on that port never does -- its first byte is its
+/// length's high one.
+fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str, stand: Stand) -> String {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-resolvers-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let at = temporary.path();
+    // Where the project's resolver serves no TLS at first, the certificate
+    // is for its name too, which it serves once mended.
+    let mut proven = vec![PROVEN.to_owned()];
+    proven.push(stand.certified.unwrap_or(PROJECT_NAME).to_owned());
     let signed = atomos_engine::world::signed_naming(
         std::time::SystemTime::now(),
         &[],
         &[(PROJECT_NAME.to_owned(), PROJECT_S.parse().ok())],
-        &[PROVEN.to_owned()],
+        &proven,
     )
     .expect("the world, signed");
     let key_at = signed
@@ -407,6 +455,31 @@ fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String
     std::fs::write(at.join("key.pem"), &signed.clock[key_at..]).expect("written");
     let layer = at.join("layer");
     let (resolver_s, _) = layered_asking(&layer, world, upstream);
+    if stand.clear {
+        told_in_the_clear(&layer);
+    }
+    if stand.rooted {
+        laid(
+            &layer,
+            atomos_config::project::Trust::FILE,
+            &atomos_engine::world::authority().expect("the world's authority"),
+        );
+    }
+    let (project_s, listening) = match stand.certified {
+        Some(_) => (
+            format!(
+                "{project} {at}/zone {at}/certificate.pem {at}/key.pem",
+                project = PROJECT_S,
+                at = at.display()
+            ),
+            3,
+        ),
+        None => (format!("{PROJECT_S} {}/zone", at.display()), 2),
+    };
+    let mend = match stand.certified {
+        Some(_) => String::new(),
+        None => mend_script(at),
+    };
     let script = format!(
         "{laid}\n\
          export PATH=/usr/sbin:/usr/bin:/sbin:/bin\n\
@@ -414,12 +487,18 @@ fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String
          for address in 9.9.9.9 149.112.112.112 {project}; do ip address add $address/32 dev lo \
          || exit 1; done\n\
          mount -t tmpfs tmpfs /run && mkdir /run/unbound || exit 1\n\
+         nft add table inet counted && nft add counter inet counted clear && nft add counter \
+         inet counted tls && nft add chain inet counted out '{{ type filter hook output priority \
+         0; }}' && nft add rule inet counted out ip daddr {project} meta l4proto '{{ tcp, udp }}' \
+         th dport 53 counter name clear && nft add rule inet counted out ip daddr {project} tcp \
+         dport 853 @ih,0,8 0x16 counter name tls || exit 1\n\
          for resolver in 9.9.9.9 149.112.112.112; do {daemon} serve-dns $resolver {at}/zone \
          {at}/certificate.pem {at}/key.pem >> {at}/world.log 2>&1 & done\n\
-         {daemon} serve-dns {project} {at}/zone >> {at}/world.log 2>&1 &\n\
+         {daemon} serve-dns {project_s} >> {at}/world.log 2>&1 &\n\
+         project=$!\n\
          i=0; until [ \"$(ss -Hltn 'sport = :53' | wc -l)\" -eq 3 ] && [ \"$(ss -Hltn \
-         'sport = :853' | wc -l)\" -eq 2 ]; do i=$((i + 1)); [ $i -lt 100 ] || {{ echo '== the \
-         world never listened'; exit 1; }}; sleep 0.1; done\n\
+         'sport = :853' | wc -l)\" -eq {listening} ]; do i=$((i + 1)); [ $i -lt 100 ] || {{ echo \
+         '== the world never listened'; exit 1; }}; sleep 0.1; done\n\
          asked() {{ echo \"== $1\"; shift; \"$@\" 2>&1; }}\n\
          env {resolver_s} unbound -d > {at}/unbound.log 2>&1 &\n\
          i=0; until unbound-control status > /dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || \
@@ -429,13 +508,45 @@ fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String
          asked reverse-held unbound-control list_local_zones\n\
          asked reverse-asked unbound-control lookup 1.10.168.192.in-addr.arpa\n\
          asked world dig @127.0.0.1 +tries=1 +time=5 a.root-servers.net A\n\
+         asked infra unbound-control dump_infra\n\
+         asked clear nft list counter inet counted clear\n\
+         asked tls nft list counter inet counted tls\n\
+         {mend}\
          echo '== end'\n",
         laid = atomos_testkit::oracle::laid_over_with(&[&layer]),
         daemon = quoted(DAEMON),
         at = at.display(),
         project = PROJECT_S,
         name = PROJECT_NAME,
+        mend = mend,
     );
+    unshared(
+        &script,
+        at,
+        &[
+            ("the world's daemons said", "world.log"),
+            ("unbound said", "unbound.log"),
+        ],
+    )
+}
+
+/// The machine's Unbound laid in `layer` told to ask its resolvers on
+/// their port 853 in the clear, over TCP: the breaker [`Stand`]'s `clear`
+/// stands for.
+fn told_in_the_clear(layer: &Path) {
+    let written = layer.join("etc/unbound/unbound.conf");
+    let told = std::fs::read_to_string(&written).expect("laid");
+    let clear = told
+        .replace("forward-tls-upstream: yes", "forward-tls-upstream: no")
+        .replacen("server:\n", "server:\n    tcp-upstream: yes\n", 1);
+    assert_ne!(clear, told, "the project's resolver is asked over TLS");
+    std::fs::write(&written, clear).expect("written");
+}
+
+/// `script`, run by `sh` as root of a user, network, mount and process
+/// namespace of its own: what it printed, then each of `logs` -- a heading
+/// and a file in `at` -- asserted to have run to its `== end`.
+fn unshared(script: &str, at: &Path, logs: &[(&str, &str)]) -> String {
     let out = atomos_testkit::run::command("unshare")
         .args([
             "--user",
@@ -448,16 +559,18 @@ fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String
             "sh",
             "-c",
         ])
-        .arg(&script)
+        .arg(script)
         .output()
         .expect("unshare runs; the mechanism stage checks that it is installed");
-    let printed = format!(
-        "{}{}\n-- the world's daemons said:\n{}\n-- unbound said:\n{}",
+    let mut printed = format!(
+        "{}{}",
         String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr),
-        std::fs::read_to_string(at.join("world.log")).unwrap_or_default(),
-        std::fs::read_to_string(at.join("unbound.log")).unwrap_or_default()
+        String::from_utf8_lossy(&out.stderr)
     );
+    for (heading, file) in logs {
+        let said = std::fs::read_to_string(at.join(file)).unwrap_or_default();
+        printed.push_str(&["\n-- ", heading, ":\n", &said].concat());
+    }
     assert!(
         out.status.success() && printed.contains("== end"),
         "{printed}"
@@ -465,53 +578,110 @@ fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String
     printed
 }
 
+/// The script that mends a project's resolver with no listener on port 853:
+/// served over TLS under its name, then asked again, and Unbound's own
+/// account of it read, its infrastructure cache. Asked once a second until
+/// it answers, for at most 130 s: Unbound's longest time-out of a server,
+/// `infra-cache-max-rtt`'s 120 s, and ten more.
+fn mend_script(at: &Path) -> String {
+    format!(
+        "kill $project; wait $project 2> /dev/null\n\
+         {daemon} serve-dns {project} {at}/zone {at}/certificate.pem {at}/key.pem >> \
+         {at}/world.log 2>&1 &\n\
+         i=0; until [ \"$(ss -Hltn 'sport = :853' | wc -l)\" -eq 3 ]; do i=$((i + 1)); [ $i \
+         -lt 100 ] || {{ echo '== never mended'; exit 1; }}; sleep 0.1; done\n\
+         i=0; until dig @127.0.0.1 +tries=1 +time=2 {name} A | grep -q 'status: NOERROR'; \
+         do i=$((i + 1)); [ $i -lt 130 ] || break; sleep 1; done\n\
+         echo '== mended-after'; echo $i\n\
+         asked mended dig @127.0.0.1 +tries=1 +time=5 {name} A\n\
+         asked mended-infra unbound-control dump_infra\n",
+        daemon = quoted(DAEMON),
+        project = PROJECT_S,
+        at = at.display(),
+        name = PROJECT_NAME,
+    )
+}
+
+/// Whether nft's counter, as the script printed it under `label`, counted
+/// nothing.
+fn counted_nothing(printed: &str, label: &str) -> bool {
+    under(printed, label).contains("packets 0 bytes 0")
+}
+
 #[test]
-#[ignore = "an oracle: needs the pinned unbound, unbound-control, dig, ip and ss, and unshare, and the mechanism stage runs it"]
-fn a_machine_s_own_resolver_asks_the_project_s_for_the_project_s_names() {
-    // The owner's answer of 2026-12-22 (item 11.8): a machine that runs a
-    // resolver of its own asks it, and it asks the project's names of the
-    // project's resolver -- the instance's domain and the reverse zone of
-    // the network that one runs -- in the clear on the project's network,
-    // unchecked, their private addresses let through. Partitioned by what
-    // the machine forwards the rest to: Quad9 over TLS, every private
-    // address in an answer refused; or nobody (Q-268), every other name
-    // refused at once. Oracle: Unbound's own answers and its own account of
-    // whom it asks.
-    let (files, world) = of_the_lab("files");
-    let (gw2, _) = of_the_lab("gw2");
+#[ignore = "an oracle: needs the pinned unbound, unbound-control, dig, ip, ss and nft, and unshare, and the mechanism stage runs it"]
+fn a_machine_s_own_resolver_asks_the_project_s_over_tls_under_its_name_and_nothing_in_the_clear() {
+    // Q-634, D-20261224-0545 (from 2027-01-15 always encrypted), roadmap
+    // M5.132: a machine that runs a resolver of its own asks the project's
+    // resolver over TLS under its name on the network the two share -- the
+    // instance's domain and the reverse zone of the network it runs --
+    // unchecked, their private addresses let through, and nothing to its
+    // port 53. Property over what the machine forwards the rest to: Quad9
+    // over TLS, every private address in an answer refused; nobody (Q-268),
+    // every other name refused at once; or the project's resolver itself,
+    // which a machine that names none asks every name of. Oracle: Unbound's
+    // own answers and its own account of whom it asks, and what nft counts
+    // leaving for the project's resolver: nothing to port 53, and TLS's
+    // handshake to port 853, by its record type (RFC 7858 section 3.1, RFC
+    // 8446 section 5.1).
+    let lab = the_lab();
+    let (files, world) = of_the_lab(named(&lab, "files"));
+    let (gw2, _) = of_the_lab(named(&lab, "gw2"));
+    let desk = named(&lab, "desk");
+    let (desk_s, desk_world) = of_the_lab(desk);
+    assert_eq!(
+        desk.project_resolvers()
+            .iter()
+            .map(atomos_config::schema::dns::ProjectResolver::forwarded_to)
+            .collect::<Vec<_>>(),
+        [format!("{PROJECT_S}@853#{PROJECT_NAME}")]
+    );
     let server = atomos_modules::unbound::Upstream {
-        resolvers: atomos_modules::unbound::Resolvers {
+        root: atomos_modules::unbound::Root::Upstream(atomos_modules::unbound::Resolvers {
             addresses: RESOLVERS.map(str::to_owned).to_vec(),
             tls: Some(PROVEN.to_owned()),
-        },
+        }),
         refuse_rebinding: true,
         validate: true,
         protected: false,
         project: files,
+        served: None,
+        project_root: None,
     };
     let router = atomos_modules::unbound::Upstream {
-        resolvers: atomos_modules::unbound::Resolvers {
-            addresses: Vec::new(),
-            tls: None,
-        },
+        root: atomos_modules::unbound::Root::Refused,
         refuse_rebinding: false,
         validate: true,
         protected: false,
         project: gw2,
+        served: None,
+        project_root: Some(atomos_config::project::Trust::FILE.to_owned()),
     };
-    for (what, upstream, answered) in [
-        ("forwarding", server, "198.41.0.4"),
-        ("alone", router, "status: REFUSED"),
+    let asking = atomos_modules::unbound::Upstream {
+        root: atomos_modules::unbound::Root::Project(desk.project_resolvers()),
+        refuse_rebinding: false,
+        validate: true,
+        protected: false,
+        project: desk_s,
+        served: None,
+        project_root: Some(atomos_config::project::Trust::FILE.to_owned()),
+    };
+    for (what, upstream, world, answered) in [
+        ("forwarding", server, &world, "198.41.0.4"),
+        ("alone", router, &world, "status: REFUSED"),
+        ("the project's alone", asking, &desk_world, "198.41.0.4"),
     ] {
-        let printed = asked_of(&upstream, &world);
+        let printed = asked_of(&upstream, world, STANDS);
         let project = under(&printed, "project");
         assert!(
             project.contains("status: NOERROR") && project.contains(PROJECT_S),
             "{what}: {printed}"
         );
+        // Unbound's own account of whom it asks names the address alone;
+        // that it is asked over TLS, nft counts below.
         let asked = under(&printed, "project-asked");
         assert!(
-            asked.contains(PROJECT_S) && !asked.contains("9.9.9.9"),
+            asked.contains(&format!("\n{PROJECT_S} ")) && !asked.contains("9.9.9.9"),
             "{what}: {printed}"
         );
         assert!(
@@ -526,5 +696,133 @@ fn a_machine_s_own_resolver_asks_the_project_s_for_the_project_s_names() {
             under(&printed, "world").contains(answered),
             "{what}: {printed}"
         );
+        // Nothing to the project's resolver in the clear, and TLS's
+        // handshake on 853.
+        assert!(counted_nothing(&printed, "clear"), "{what}: {printed}");
+        assert!(!counted_nothing(&printed, "tls"), "{what}: {printed}");
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control, dig, ip, ss and nft, and unshare, and the mechanism stage runs it"]
+fn a_project_s_resolver_not_proven_over_tls_is_not_asked_and_nothing_falls_back_to_the_clear() {
+    // Breakers of Q-634's encrypted way, on a machine that asks the
+    // project's resolver every name: its certificate for another name, no
+    // listener on port 853, and the project's root missing where the
+    // machine looks for it -- each a failed answer (SERVFAIL), and nothing
+    // asked in the clear instead (`forward-first: no`, and no address of
+    // port 53 in a zone that names TLS); and the machine told to ask port
+    // 853 in the clear, which the count of TLS's handshakes does not take
+    // for TLS (the review's fifth finding). Technique: one breaker at a time
+    // against the stand that holds (oracle: what nft counts leaving -- to
+    // port 53 at all, to port 853 by TLS's record type, RFC 7858 section
+    // 3.1 -- and the answer's status, RFC 1035 section 4.1.1).
+    let lab = the_lab();
+    let desk = named(&lab, "desk");
+    let (zones, world) = of_the_lab(desk);
+    let asking = |stand: Stand| atomos_modules::unbound::Upstream {
+        root: atomos_modules::unbound::Root::Project(desk.project_resolvers()),
+        refuse_rebinding: false,
+        validate: true,
+        protected: false,
+        project: zones.clone(),
+        served: None,
+        // An image built before the project's root was made holds none.
+        project_root: stand
+            .rooted
+            .then(|| atomos_config::project::Trust::FILE.to_owned()),
+    };
+    for (what, stand) in [
+        (
+            "certified for another name",
+            Stand {
+                certified: Some("elsewhere.lab.example.com"),
+                rooted: true,
+                clear: false,
+            },
+        ),
+        (
+            "nothing on port 853",
+            Stand {
+                certified: None,
+                rooted: true,
+                clear: false,
+            },
+        ),
+        (
+            "the project's root missing",
+            Stand {
+                certified: Some(PROJECT_NAME),
+                rooted: false,
+                clear: false,
+            },
+        ),
+        (
+            "asked in the clear on port 853",
+            Stand {
+                certified: Some(PROJECT_NAME),
+                rooted: true,
+                clear: true,
+            },
+        ),
+    ] {
+        let printed = asked_of(&asking(stand), &world, stand);
+        for label in ["project", "world"] {
+            let answer = under(&printed, label);
+            assert!(
+                answer.contains("status: SERVFAIL") && !answer.contains("198.41.0.4"),
+                "{what}: {label}: {printed}"
+            );
+        }
+        assert!(counted_nothing(&printed, "clear"), "{what}: {printed}");
+        // Port 853 asked in the clear is no TLS: nothing it sent begins
+        // with a handshake's record type, though it sent to that port.
+        if stand.clear {
+            assert!(counted_nothing(&printed, "tls"), "{what}: {printed}");
+        }
+        // Unbound's own count of the failed tries, which the catalogue's
+        // `project-resolver-unreached` judges: three, its most.
+        let entry = format!("{PROJECT_S}@853 lab.example.com. ");
+        let counted = |label: &str| {
+            under(&printed, label)
+                .lines()
+                .find(|line| line.starts_with(&entry))
+                .map_or_else(|| panic!("{what}: {label}: {printed}"), str::to_owned)
+        };
+        assert!(counted("infra").contains(" tA 3 "), "{what}: {printed}");
+        // And the catalogue's reading of it, a fault (warning at 1, fault
+        // at 3: `project-resolver-failures`).
+        let judged = atomos_catalogue::runtime::evaluate::project_resolver_unreached(
+            PROJECT_S,
+            Some(under(&printed, "infra")),
+        );
+        assert_eq!(
+            judged.verdict,
+            atomos_catalogue::status::Verdict::Fault,
+            "{what}: {printed}"
+        );
+        // Mended -- port 853 served under the name -- it answers again by
+        // itself, with no restart, once its own backoff has passed (14 s
+        // on Unbound 1.26.3, its time-out then 12 s), and counts nought.
+        if stand.certified.is_none() {
+            let mended = under(&printed, "mended");
+            assert!(
+                mended.contains("status: NOERROR") && mended.contains(PROJECT_S),
+                "{what}: {printed}"
+            );
+            assert!(
+                counted("mended-infra").contains(" tA 0 "),
+                "{what}: {printed}"
+            );
+            let judged = atomos_catalogue::runtime::evaluate::project_resolver_unreached(
+                PROJECT_S,
+                Some(under(&printed, "mended-infra")),
+            );
+            assert_eq!(
+                judged.verdict,
+                atomos_catalogue::status::Verdict::Fine,
+                "{what}: {printed}"
+            );
+        }
     }
 }

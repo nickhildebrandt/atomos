@@ -697,6 +697,12 @@ impl<'t> Reader<'t> {
         let term = match word.as_str() {
             "accept" => Term::Verdict(Verdict::Accept),
             "drop" => Term::Verdict(Verdict::Drop),
+            "reject" => {
+                for word in ["with", "tcp", "reset"] {
+                    self.keyword(word)?;
+                }
+                Term::Verdict(Verdict::Reset)
+            }
             "synproxy" => {
                 self.synproxy()?;
                 Term::Verdict(Verdict::Synproxy)
@@ -718,6 +724,10 @@ impl<'t> Reader<'t> {
             "@th" => Term::Match(self.carried()?),
             "fib" => Term::Match(self.fib()?),
             "meta" if self.peek_word("mark") => self.mark()?,
+            "meta" if self.peek_word("skuid") => {
+                self.keyword("skuid")?;
+                Term::Match(Match::Owner(self.quoted("the account's name")?))
+            }
             "ct" if self.peek_word("timeout") => {
                 self.keyword("timeout")?;
                 self.keyword("set")?;

@@ -5,6 +5,7 @@ C1 lan-ber: its other clients              M5.72     run M5.74 held      -      
 C3 lan-ber: another atomos server on it    M5.72     M5.71     M5.71     -         M5.71     design    -         M5.71     other
 C5 lan-ber: uplink-ber                     M5.72     -         held      -         held      M5.58     M5.128    held      -
 C9 lan-ber: tcp/53                         M5.72     -         held      held      held      M5.58     -         held      design
+C9 lan-ber: tcp/853                        M5.72     -         held      held      held      M5.58     -         held      design
 C9 lan-ber: tcp/4460                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 lan-ber: tcp/7443                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 lan-ber: udp/53                         M5.72     -         held      held      held      M5.58     -         held      design
@@ -49,6 +50,15 @@ C9 lan-ber: tcp/53 (client to the provider's own openings)
   XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan-ber`
   IDS  not built yet: roadmap row M5.58
   RL   the opening's limit per source, held by `firewall:limit/lan-ber/tcp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 lan-ber: tcp/853 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan-ber`
+  LST  the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan-ber`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/lan-ber/tcp/853`
   HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
 
 C9 lan-ber: tcp/4460 (client to the provider's own openings)
@@ -136,6 +146,7 @@ C1 lan-ham: its other clients              M5.72     run M5.74 held      -      
 C3 lan-ham: another atomos server on it    M5.72     M5.71     M5.71     -         M5.71     design    -         M5.71     other
 C5 lan-ham: uplink-ham                     M5.72     -         held      -         held      M5.58     M5.128    held      -
 C9 lan-ham: tcp/53                         M5.72     -         held      held      held      M5.58     -         held      design
+C9 lan-ham: tcp/853                        M5.72     -         held      held      held      M5.58     -         held      design
 C9 lan-ham: tcp/4460                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 lan-ham: tcp/7443                       M5.72     -         held      design    held      M5.58     -         held      design
 C9 lan-ham: udp/53                         M5.72     -         held      held      held      M5.58     -         held      design
@@ -180,6 +191,15 @@ C9 lan-ham: tcp/53 (client to the provider's own openings)
   XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan-ham`
   IDS  not built yet: roadmap row M5.58
   RL   the opening's limit per source, held by `firewall:limit/lan-ham/tcp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 lan-ham: tcp/853 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan-ham`
+  LST  the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan-ham`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/lan-ham/tcp/853`
   HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
 
 C9 lan-ham: tcp/4460 (client to the provider's own openings)

@@ -1190,6 +1190,7 @@ fn asks(config: &atomos_config::schema::Config) -> &'static str {
     match config.resolution() {
         Resolution::Local(Forwarding::Upstream(_)) => "itself, forwarding",
         Resolution::Local(Forwarding::Alone) => "itself, alone",
+        Resolution::Local(Forwarding::Project) => "itself, of the project's",
         Resolution::Assigned => "what its networks name",
         Resolution::Absent => "nobody",
     }
@@ -1214,7 +1215,7 @@ fn each_machine_s_derived_facts_are_what_its_files_say() {
             false,
             false,
             false,
-            "what its networks name",
+            "itself, of the project's",
         ),
         (
             "studio/router.atomos.yaml",
@@ -1228,7 +1229,7 @@ fn each_machine_s_derived_facts_are_what_its_files_say() {
             false,
             false,
             false,
-            "what its networks name",
+            "itself, of the project's",
         ),
         (
             "lobby/kiosk01.atomos.yaml",

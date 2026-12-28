@@ -87,13 +87,13 @@ pub use hardening::{
     MASKED_GENERATORS, MASKED_UNITS, NAMING, NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS,
     POLKIT_PACKAGE, POWER_EXPOSURE, POWER_UNIT, REALTIME_EXPOSURE, REALTIME_UNIT,
     REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE,
-    RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE, SERIAL_PASSWORD_AGENT,
-    SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SIZING_EXPOSURE,
-    SMART_EXPOSURE, SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT, SessionKind, TELEMETRY_EXPOSURE,
-    TELEMETRY_METRICS_EXPOSURE, TELEMETRY_PROVIDER_EXPOSURE, THREATS_EXPOSURE,
-    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE,
-    TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES,
-    UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNHELD, UNPROFILED,
+    RESOLVER_NOT_UNPACKED, RESOLVER_TLS_EXPOSURE, RESOLVER_UNIT, Researched, SCAN_EXPOSURE,
+    SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_EXPOSURE,
+    SESSION_MANAGER_UNIT, SIZING_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT,
+    SessionKind, TELEMETRY_EXPOSURE, TELEMETRY_METRICS_EXPOSURE, TELEMETRY_PROVIDER_EXPOSURE,
+    THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE,
+    TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE,
+    UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNHELD, UNPROFILED,
     UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket,
     ZED_EXPOSURE, ceilings, console_session, graphics_device_rules, holding, pattern_matches,
     researched, udisks_declared, udisks_mount_options, unprofiled_on,
@@ -931,7 +931,8 @@ pub enum Check {
         /// The network whose address of this machine is audited.
         on: String,
     },
-    /// A TLS server of this machine's -- the keys of its clock -- at its
+    /// A TLS server of this machine's -- the keys of its clock, its resolver
+    /// over TLS -- at its
     /// address on `on`, asked from `network` as a client meets it, holds to
     /// atomos's narrow idea of safe (Q-249): TLS 1.3 agreed and nothing
     /// older; the key agreed in the post-quantum hybrid with a client that
@@ -1226,14 +1227,19 @@ pub enum Speaks {
     /// the machine's, in the hybrid where the client offers it (decision
     /// 0066).
     Nts,
+    /// The router's resolver over TLS on port 853 (Q-634, RFC 7858), served
+    /// by `atomos-resolver-tls`: met as its clients meet it, `dot` offered by
+    /// ALPN, its key agreed as every TLS server's of the machine's.
+    Dot,
 }
 
 impl Speaks {
-    /// How the wire writes it: `nts`.
+    /// How the wire writes it: `nts`, `dot`.
     #[must_use]
     pub fn written(self) -> &'static str {
         match self {
             Self::Nts => "nts",
+            Self::Dot => "dot",
         }
     }
 }

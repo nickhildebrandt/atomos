@@ -294,6 +294,12 @@ pub enum Match {
         /// The value they are compared with.
         value: u128,
     },
+    /// The account the local socket that sent the packet belongs to,
+    /// `meta skuid "name"`, by its name, which nftables resolves to the
+    /// account's number as it loads the ruleset. Only what the machine
+    /// sends has one: the evaluation, which follows arriving packets,
+    /// takes it on the output hook alone.
+    Owner(String),
 }
 
 /// The meter inside a set's element.
@@ -352,6 +358,10 @@ pub enum Verdict {
     Accept,
     /// `drop`.
     Drop,
+    /// `reject with tcp reset`: refused, and a reset sent back to who began
+    /// the connection, so that a refused client knows at once; to the
+    /// packet's fate a drop.
+    Reset,
     /// `synproxy ...`: answered by the SYN proxy, which takes the packet.
     Synproxy,
 }
