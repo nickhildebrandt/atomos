@@ -20,7 +20,7 @@
 
 use atomos_budget::{Budget, Limits, Resource};
 use atomos_jpeg2000::{Image, Settings};
-use atomos_syscall::process::{Resource as Limited, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource as Limited, Rlimit, getrlimit, setrlimit};
 
 /// The budget's bytes of one run.
 const BYTES: u64 = 16 << 20;

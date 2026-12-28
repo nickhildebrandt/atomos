@@ -12,7 +12,7 @@ use std::num::NonZeroUsize;
 use atomos_error::said;
 use atomos_paint::kurbo::Rect;
 use atomos_paint::pool::Pool;
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 
 use common::{ample, drawn, filled, list, request, rgb};
 

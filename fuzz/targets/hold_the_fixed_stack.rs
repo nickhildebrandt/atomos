@@ -16,7 +16,7 @@
 use std::hint::black_box;
 
 use atomos_fuzz::STACK_BYTES;
-use atomos_syscall::process::{Resource, getrlimit};
+use atomos_syscall_process::limit::{Resource, getrlimit};
 
 /// The levels of a kibibyte the recursion goes down at most: half the
 /// fixed stack.

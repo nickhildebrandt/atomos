@@ -12,7 +12,7 @@ use std::os::fd::AsFd as _;
 use std::os::unix::net::UnixStream;
 
 use atomos_syscall::net::{SendFlags, sendmsg};
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_varlink::connection::{Connection, Descriptors, Error, Filled};
 
 /// How many descriptors the process has open.

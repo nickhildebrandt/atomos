@@ -5,7 +5,8 @@
 // (ATTRIBUTION.md).
 
 //! A process's own calls: the signals it sends and notes, the children it
-//! waits for, the parent whose end it hears, and its mask of permissions.
+//! waits for, the parent whose end it hears, its limits and its mask of
+//! permissions.
 
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 
@@ -97,6 +98,21 @@ pub(crate) fn close_range_on_exec(first: u32) -> Result<(), Errno> {
 pub(crate) fn umask(mask: u32) -> u32 {
     // SAFETY: SC-16 -- an integer; it cannot fail.
     unsafe { libc::umask(mask) }
+}
+
+/// `prlimit(2)`: a limit read, and set where `new` is given.
+pub(crate) fn prlimit(
+    pid: i32,
+    resource: libc::__rlimit_resource_t,
+    new: Option<&libc::rlimit64>,
+) -> Result<libc::rlimit64, Errno> {
+    let mut old: libc::rlimit64 = zeroed();
+    let new = new.map_or(std::ptr::null(), std::ptr::from_ref);
+    // SAFETY: SC-4 -- the new limit is a borrowed `rlimit64` or null, which
+    // the call takes as "read only"; the old one is written and read only
+    // after the call succeeded.
+    checked(unsafe { libc::prlimit64(pid, resource, new, &raw mut old) })?;
+    Ok(old)
 }
 
 /// `prctl(PR_SET_CHILD_SUBREAPER)`: whether this process takes in the

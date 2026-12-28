@@ -10,8 +10,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_event_loop::{Error, EventLoop, Signals};
-use atomos_syscall::process::{self, Resource, Rlimit};
+use atomos_syscall::process;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall_process::process::{Signal, kill_process};
 use atomos_test_harness::{Threads, Trial};
 use atomos_testkit::timeout::Timeout;
@@ -93,11 +94,11 @@ fn a_dropped_source_unblocks_its_signals() {
 
 fn a_source_whose_descriptor_cannot_be_made_leaves_the_mask_as_it_was() {
     let before = blocked();
-    let limit = process::getrlimit(Resource::Nofile).expect("the limit");
+    let limit = getrlimit(Resource::Nofile).expect("the limit");
     let taken = exhausted(limit);
     let refused = Signals::new(&[Signal::TERM]);
     drop(taken);
-    process::setrlimit(Resource::Nofile, limit).expect("restored");
+    setrlimit(Resource::Nofile, limit).expect("restored");
     let Err(Error::Kernel { call, errno }) = refused else {
         panic!("made, with no descriptor left: {refused:?}");
     };
@@ -113,7 +114,7 @@ fn exhausted(limit: Rlimit) -> Vec<std::fs::File> {
         .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u64>().ok())
         .max()
         .expect("one at least");
-    process::setrlimit(
+    setrlimit(
         Resource::Nofile,
         Rlimit {
             current: Some(highest + 1),

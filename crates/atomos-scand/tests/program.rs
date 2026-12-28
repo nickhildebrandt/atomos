@@ -16,7 +16,7 @@ use std::time::Instant;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_syscall::net::{AddressFamily, SocketType};
-use atomos_syscall::process::{Resource, Rlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit};
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::said_lines;
 use atomos_testkit::timeout::Timeout;
@@ -167,8 +167,8 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
 /// The program `pid` limited to descriptors below `current`, at most the
 /// limit it inherited.
 fn limited(pid: u32, current: u64) {
-    let inherited = atomos_syscall::process::getrlimit(Resource::Nofile).expect("ours");
-    atomos_syscall::process::prlimit(
+    let inherited = atomos_syscall_process::limit::getrlimit(Resource::Nofile).expect("ours");
+    atomos_syscall_process::limit::prlimit(
         Some(Pid::from_child(pid).expect("a child")),
         Resource::Nofile,
         Rlimit {

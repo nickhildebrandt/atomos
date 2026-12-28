@@ -39,7 +39,7 @@ vello_cpu = { workspace = true }
 atomos-error = { workspace = true }
 # The address space's limit lowered, so that the pool meets a thread the
 # system will not make.
-atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # The tests' floats drawn within their bounds (§5d rule 34), and the
 # golden pictures of the imaging model's cases held to their references.
 atomos-testkit = { workspace = true }

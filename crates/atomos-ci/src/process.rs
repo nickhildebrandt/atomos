@@ -16,10 +16,13 @@
 //!   of the CI research) and no time is said in another zone, and without
 //!   what `cargo run` set for the driver alone -- its package's variables
 //!   and its libraries' path; the run's mask of permissions is `022`
-//!   ([`fixed_mask`]); and of the caller's variables of the project's own
-//!   only the inputs [`crate::inputs`] names, so that no switch of the
-//!   caller's makes a job write what it judges -- every program but the two
-//!   of the driver's own that read them whole
+//!   ([`fixed_mask`]); its soft limit of open descriptors 1024, the one
+//!   systemd starts every service with, so that a test is judged under the
+//!   limit the product meets whatever the run was started under
+//!   ([`fixed_descriptors`]); and of the caller's variables of the
+//!   project's own only the inputs [`crate::inputs`] names, so that no
+//!   switch of the caller's makes a job write what it judges -- every
+//!   program but the two of the driver's own that read them whole
 //!   ([`Program::with_the_caller_s_variables`]);
 //! - **a process group of its own**, its standard input closed, so that a
 //!   job and everything it starts is ended as one ([`Started::end`]), and
@@ -73,6 +76,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall_process::process::{
     Pid, Signal, WaitId, WaitIdOptions, kill_process_group, noted_signal, wait4, waitid,
 };
@@ -156,6 +160,51 @@ const FIRST_LOOK: Duration = Duration::from_millis(1);
 /// the person's own mask is (§13).
 pub fn fixed_mask() {
     let _ = atomos_syscall_process::process::umask(0o022);
+}
+
+/// The soft limit of open descriptors every program of the run starts with:
+/// 1024 -- systemd's default soft limit for every service
+/// (`DefaultLimitNOFILE=1024:524288`), so the limit a program on the machine
+/// starts with, and `select(2)`'s `FD_SETSIZE`. A test is judged under the
+/// limit the product meets, whatever the soft limit the run was started
+/// with -- a gate's wrapper gives 524288, a unit or a shell of the
+/// person's 1024 -- so that a gate, the release lane and a run by hand
+/// judge alike; a test that needs more makes room for itself
+/// (`atomos_testkit::descriptors::room_for`). The hard limit is left as it
+/// is, so that such a test can; where it is below 1024, the soft limit is
+/// the hard one.
+pub const DESCRIPTORS: u64 = 1024;
+
+/// The soft limit of `limit` the run sets: [`DESCRIPTORS`], or the hard
+/// limit where it is lower; the hard limit as it is.
+fn fixed(limit: Rlimit) -> Rlimit {
+    Rlimit {
+        current: Some(
+            limit
+                .maximum
+                .map_or(DESCRIPTORS, |maximum| maximum.min(DESCRIPTORS)),
+        ),
+        maximum: limit.maximum,
+    }
+}
+
+/// Why the run's limit of open descriptors could not be set.
+#[derive(Debug, thiserror::Error)]
+#[error("the soft limit of open descriptors every job starts with could not be set")]
+pub struct Unfixed(#[source] Errno);
+
+/// The run's soft limit of open descriptors set to [`DESCRIPTORS`], or to
+/// the hard limit where it is lower: every program it starts inherits it.
+///
+/// # Errors
+///
+/// What the kernel answered to the limit's read or set -- for this
+/// process's own and a soft limit no higher than the hard one, nothing it
+/// is known to answer; said rather than run on, as a run under another
+/// limit would judge apart.
+pub fn fixed_descriptors() -> Result<(), Unfixed> {
+    let limit = getrlimit(Resource::Nofile).map_err(Unfixed)?;
+    setrlimit(Resource::Nofile, fixed(limit)).map_err(Unfixed)
 }
 
 /// A program to start, and how.
@@ -1187,10 +1236,14 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit};
     use atomos_syscall_process::process::{Pid, Signal, kill_process_group};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Error, Exit, GRACE, Program, Started, Waited, fixed_mask, grown, of_the_runner};
+    use super::{
+        Error, Exit, GRACE, Program, Started, Waited, fixed, fixed_descriptors, fixed_mask, grown,
+        of_the_runner,
+    };
 
     #[test]
     fn a_program_runs_in_the_fixed_environment_and_says_what_it_says() {
@@ -1925,6 +1978,36 @@ mod tests {
             &std::fs::metadata(&path).expect("read").permissions(),
         );
         assert_eq!(mode & 0o777, 0o644);
+    }
+
+    /// Technique: decision table -- the hard limit none, above 1024, at it
+    /// and below it, under a soft limit above and below. Oracle: the rule
+    /// `DESCRIPTORS` states -- systemd's default soft limit, the hard one
+    /// where it is lower, the hard one never changed.
+    #[test]
+    fn the_run_s_soft_limit_of_descriptors_is_1024_or_the_hard_one_below_it() {
+        for (current, maximum, soft) in [
+            (Some(524_288), None, 1024),
+            (None, None, 1024),
+            (Some(524_288), Some(524_288), 1024),
+            (Some(64), Some(524_288), 1024),
+            (Some(1024), Some(1024), 1024),
+            (Some(512), Some(512), 512),
+            (Some(64), Some(512), 512),
+        ] {
+            let limit = Rlimit { current, maximum };
+            assert_eq!(
+                fixed(limit),
+                Rlimit {
+                    current: Some(soft),
+                    maximum
+                },
+                "{limit:?}"
+            );
+        }
+        let before = getrlimit(Resource::Nofile).expect("read");
+        fixed_descriptors().expect("set");
+        assert_eq!(getrlimit(Resource::Nofile), Ok(fixed(before)));
     }
 
     #[test]

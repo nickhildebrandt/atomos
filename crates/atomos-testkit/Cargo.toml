@@ -117,6 +117,8 @@ atomos-secret-patterns = { workspace = true }
 # caller's; and a program a test runs waited for without being reaped, and
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
+# And the soft limit of open descriptors a test raises to make room for
+# itself (the descriptors module).
 atomos-syscall-process = { workspace = true }
 # The harness of a `harness = false` target whose tests run in a network of
 # their own, which the program's main thread enters before any thread is
