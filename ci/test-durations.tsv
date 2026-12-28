@@ -1224,3 +1224,10 @@ crates/atomos-output/src/route.rs	Duration::from_secs(29)	how long a step runs, 
 crates/atomos-output/src/route.rs	Duration::from_secs(30)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
 crates/atomos-output/src/route.rs	Duration::from_mins(5)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
 crates/atomos-output/src/route.rs	Duration::from_mins(25)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
+crates/atomos-session-driver/src/observer/tests.rs	Duration::from_millis(1_500)	a first frame's presentation time the compositor tells, which the event read carries whole
+crates/atomos-session-driver/src/person/tests.rs	Duration::from_hours(1)	a presentation time an hour after the clock's now, the compositor's moment after Return however long the test runs, and the bound of the span measured to it
+crates/atomos-testd/src/opening.rs	Duration::from_micros(91_234)	the span to the overview closed that the answer line says, as docs/boot/testd.md shows it
+crates/atomos-testd/src/opening.rs	Duration::from_micros(180_512)	the span to the window mapped that the answer line says, as docs/boot/testd.md shows it
+crates/atomos-testd/src/opening.rs	Duration::from_micros(197_402)	the span to the first frame told that the answer line says, as docs/boot/testd.md shows it
+crates/atomos-testd/src/opening.rs	Duration::from_micros(196_830)	the span to the first frame presented that the answer line says, as docs/boot/testd.md shows it
+crates/atomos-testd/src/opening.rs	Duration::from_hours(1)	a presentation time an hour after the clock's now, the compositor's moment after Return however long the test runs

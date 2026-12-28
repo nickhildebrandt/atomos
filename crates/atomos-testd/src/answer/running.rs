@@ -149,6 +149,16 @@ impl Running {
         self.0.stdout.take()
     }
 
+    /// Killed now and reaped: how it ended, as the standard library says
+    /// it -- `signal: 9 (SIGKILL)` for one killed while it ran.
+    pub(crate) fn killed(mut self) -> String {
+        let _ = self.0.kill();
+        self.0
+            .wait()
+            .ok()
+            .map_or_else(String::new, |status| status.to_string())
+    }
+
     /// Its standard error, the same: what it complained of, read once it
     /// ended, since nothing empties it before.
     pub(crate) fn errors(&mut self) -> Option<impl std::io::Read + Send + 'static> {

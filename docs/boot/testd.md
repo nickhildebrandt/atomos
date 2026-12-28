@@ -1319,6 +1319,8 @@ coverage greeter.service<TAB>/srv/greeter
 woken atomos-node-health.service 600
 mark
 restart readings.service
+open de.ts13.atomos.TextEditor Text Editor
+abandon leftctrl
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -1675,6 +1677,59 @@ within 200 seconds: systemd's own 90 to stop and 90 to start, and its line.
 It says `TESTD restarted <unit>`, or after a tab why not. The steps
 themselves, and a test of steps' own claim, are never in a round nor
 broken in the breaking run: the run asks each by its id, once.
+**`open <app id> <name>`** opens an app as a person opens it, on an image
+whose test layer carries the fitting `road` (D-20261227-1526-4, roadmap
+M22.709): there the compositor serves its observation to this daemon's
+unit alone, and the daemon is the session's test agent. It observes the
+session, makes a virtual keyboard through uinput, and waits until the
+compositor tells that the session took the keyboard's event node -- once
+libinput added the device, having emptied what the node held when logind
+opened it for the compositor, so that no key is lost between the two, and
+which no opening of the node tells apart from logind's own watch for
+power buttons -- and by
+the observation until the session is unlocked; presses Super
+where the overview is closed, and waits until it is open with its search
+focused; types the name, reads what the compositor told meanwhile, and
+presses Return -- refusing, and saying why, where the session stays locked
+or the search unfocused, or locked or the search lost the keyboard while
+the name was typed, so that Return never reaches a lock screen, every key
+let go on every way out -- and waits until the overview closed, a window of the app's id not shown
+before is mapped, and its first frame presented, each wait a minute at
+most. It says the window's unit; four moments from Return in
+microseconds -- the overview closed, the window mapped and its first
+frame presented as the daemon read them, in the order the compositor
+tells them, and the first frame by the compositor's own presentation
+time --; and the proportional set size of every process of the unit's
+control group, in KiB, with how many processes it was read of:
+
+```
+TESTD opened de.ts13.atomos.Calculator	app-de.ts13.atomos.Calculator.service	91234	180512	197402	196830	48212	1
+TESTD opened failed de.ts13.atomos.Calculator	the app was not opened: the session is locked, so nothing is typed: its keys would go to the lock screen
+```
+
+It is how a test opens an app as a person does, by the keys a person
+presses, rather than by starting its unit beside the session; the moments
+are said, never judged.
+
+**`abandon <key>`** ends a program while its key is down, as a crash or the
+kernel's out-of-memory killer ends one -- the way out of the daemon's own
+that lets no key go itself, since a panic aborts a release build. The daemon
+runs itself as `hold-key <key>`: a virtual keyboard of its own, waited for
+until the compositor told that the session took its event node, as `open`
+waits, the key pressed on it, `held`
+printed, and then nothing until its standard input ends, which the daemon
+holds open. Once it printed `held` -- two minutes at most -- the daemon
+kills it and says how it ended:
+
+```
+TESTD abandoned leftctrl	signal: 9 (SIGKILL)
+TESTD abandoned failed leftctrl	it ended before it held the key; exit status: 1
+```
+
+The kernel ends the device with the program, and the session is to let
+every key of a device that went go; whether it did is what an `open` after
+it shows: `leftctrl`, the one key it holds, held still would turn the name
+typed into shortcuts.
 
 `atomos test` gives the prober its line on every run, as that is how it asks
 the operator's own tests, and the machine under test its own on every run as
