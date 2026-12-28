@@ -606,12 +606,12 @@ pub const KEYRING: Program = Program {
     undumpable: false,
 };
 
-/// `atomos-lease-names`, built by `crates/atomos-lease-names`.
-pub const LEASE_NAMES: Program = Program {
-    name: "atomos-lease-names",
-    package: "atomos-lease-names",
+/// `atomos-layers-generator`, built by `crates/atomos-layers-generator`.
+pub const LAYERS_GENERATOR: Program = Program {
+    name: "atomos-layers-generator",
+    package: "atomos-layers-generator",
     role: Role::Service,
-    path: "/usr/lib/atomos/atomos-lease-names",
+    path: "/usr/lib/atomos/atomos-layers-generator",
     identifier: None,
     data: &[],
     desktop: false,
@@ -626,12 +626,12 @@ pub const LEASE_NAMES: Program = Program {
     undumpable: false,
 };
 
-/// `atomos-layers-generator`, built by `crates/atomos-layers-generator`.
-pub const LAYERS_GENERATOR: Program = Program {
-    name: "atomos-layers-generator",
-    package: "atomos-layers-generator",
+/// `atomos-lease-names`, built by `crates/atomos-lease-names`.
+pub const LEASE_NAMES: Program = Program {
+    name: "atomos-lease-names",
+    package: "atomos-lease-names",
     role: Role::Service,
-    path: "/usr/lib/atomos/atomos-layers-generator",
+    path: "/usr/lib/atomos/atomos-lease-names",
     identifier: None,
     data: &[],
     desktop: false,
@@ -1710,6 +1710,14 @@ pub const LINKAGE: &[Linkage] = &[
             "libcrypto.so.3",
             "libgcc_s.so.1",
             "libpam.so.0",
+        ],
+    },
+    Linkage {
+        program: "atomos-network-manager",
+        libraries: &[
+            "libc.so.6",
+            "libcrypto.so.3",
+            "libgcc_s.so.1",
         ],
     },
     Linkage {

@@ -412,7 +412,11 @@ impl Legacy for Media {
             units
                 .iter()
                 .flat_map(systemd::written_by)
-                .chain([CLOCK_DROP_IN, SILENCE_DROP_IN].into_iter().map(Place::path))
+                .chain(
+                    [CLOCK_DROP_IN, SILENCE_DROP_IN]
+                        .into_iter()
+                        .map(Place::path),
+                )
                 .fold(step, Step::writes),
         ])
     }

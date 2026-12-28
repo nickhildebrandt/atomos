@@ -47,8 +47,9 @@ use atomos_testkit::timeout::Timeout;
 
 use super::alarms::Desktop;
 use super::media::{
-    PLAYBACK, READERS, SECONDS, a_stream_ran, ada_s_sound_units, bounded, counted_by_pipewire, pw_top_ended,
-    pw_top_reading, sampled, the_sound_stack_s_account, tone_samples_at, until_running, wave_at,
+    PLAYBACK, READERS, SECONDS, a_stream_ran, ada_s_sound_units, bounded, counted_by_pipewire,
+    pw_top_ended, pw_top_reading, sampled, the_sound_stack_s_account, tone_samples_at,
+    until_running, wave_at,
 };
 
 /// What starts every line of a measurement.
