@@ -31,10 +31,13 @@ set = "utilities"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-clocks"]
+family = "GNOME"
 follows = "51.0"
 licence = "GPL-2.0-or-later"
 name = "gnome-clocks"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-clocks"
+title = "GNOME Clocks"
 version = "51.0"
 
 # The window, its faces, pages and dialogs on a headless display: GTK on
@@ -45,6 +48,9 @@ name = "window"
 
 [dependencies]
 adw = { workspace = true }
+# The licence the app is conveyed under, by its SPDX identifier, which
+# its about dialog names beside its upstream's (R23.12).
+atomos-attribution = { workspace = true }
 # What the Clocks share with their alarm service (decision 0138): the
 # records' form, the files kept under the person's state directory and the
 # service's bus interface.

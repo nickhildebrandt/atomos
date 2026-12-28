@@ -20,9 +20,19 @@
 //! each upstream at the point the declaration says it is followed at
 //! (decision 0125 §6). One reader, so that what one of them takes as an
 //! origin no other reads otherwise (§5d rule 28).
+//!
+//! A ported upstream also names itself as a person meets it -- its `title`,
+//! its `family` where it has one, the `binaries` it installs -- and the
+//! point it is followed at is said in one of two forms: a release, by its
+//! tag, or a commit, in full, with the day it was `committed`. An app's
+//! build script states that point to the app's model by [`stated`], so
+//! that the about dialog shows what the manifest declares and nothing
+//! typed a second time (the desktop's rulebook, R23.12).
 
 use std::fmt;
+use std::path::Path;
 
+use atomos_cargo::Unread;
 use atomos_uri::Reference;
 use toml::de::{DeTable, DeValue};
 
@@ -46,6 +56,28 @@ pub const SOURCES: [(&str, &[u8]); 2] = [
 
 /// The table of a manifest the origin is declared in.
 pub const TABLE: &str = "package.metadata.atomos.origin";
+
+/// The variable a build script states an app's upstream's title in, as
+/// [`stated`] writes it.
+pub const TITLE: &str = "ATOMOS_ORIGIN_TITLE";
+
+/// The variable a build script states the release an app's upstream is
+/// followed at in: empty where it is followed at a commit.
+pub const RELEASE: &str = "ATOMOS_ORIGIN_RELEASE";
+
+/// The variable a build script states the day the commit an app's upstream
+/// is followed at was committed in: empty where it is followed at a
+/// release.
+pub const DAY: &str = "ATOMOS_ORIGIN_DAY";
+
+/// The variable a build script states an app's upstream's licence in, an
+/// SPDX expression as upstream states it.
+pub const LICENCE: &str = "ATOMOS_ORIGIN_LICENCE";
+
+/// The fewest hexadecimal digits in a row a person reads as a commit: Git's
+/// shortest abbreviation, and so more than a release a person reads may
+/// hold.
+const COMMIT_DIGITS: usize = 7;
 
 /// What a crate's code is, by where it comes from (CONTRIBUTING §5d rule
 /// 47, decision 0125 as amended on 2026-12-24).
@@ -132,6 +164,10 @@ pub struct Upstream {
     licence: String,
     published: Option<String>,
     checksum: Option<String>,
+    title: Option<String>,
+    family: Option<String>,
+    binaries: Vec<String>,
+    committed: Option<String>,
 }
 
 impl Upstream {
@@ -183,13 +219,48 @@ impl Upstream {
     pub fn checksum(&self) -> Option<&str> {
         self.checksum.as_deref()
     }
+
+    /// The project's name at the point followed, as a person meets it,
+    /// derived as CONTRIBUTING §5d rule 47 says: its app's name with its
+    /// family's before it where that is not the project's own, `GNOME
+    /// Weather`; a name of the project's own alone, `Vocalis`. A ported
+    /// upstream's alone.
+    #[must_use]
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+
+    /// The family of projects it belongs to, where it has one: `GNOME`. A
+    /// ported upstream's alone; never shown again beside a title that
+    /// already begins with it.
+    #[must_use]
+    pub fn family(&self) -> Option<&str> {
+        self.family.as_deref()
+    }
+
+    /// The programs it installs, by the names a person runs them by: the
+    /// Console's upstream's `kgx`. None for a ported upstream that installs
+    /// none, and for every other.
+    #[must_use]
+    pub fn binaries(&self) -> &[String] {
+        &self.binaries
+    }
+
+    /// The day the commit followed was committed, `YYYY-MM-DD` in UTC: a
+    /// ported upstream's followed at a commit alone. One followed at a
+    /// release is said by the release's tag, [`Upstream::follows`].
+    #[must_use]
+    pub fn committed(&self) -> Option<&str> {
+        self.committed.as_deref()
+    }
 }
 
 impl fmt::Display for Upstream {
-    /// Every field the declaration says: `rustix 1.1.6 of crates.io,
-    /// following 1.1.7, under MIT, its .crate's SHA-256 <digest>`, and of a
-    /// Git upstream that publishes its crate, `published on crates.io as
-    /// 0.7.0` before the checksum.
+    /// Every field the declaration says of where the code comes from:
+    /// `rustix 1.1.6 of crates.io, following 1.1.7, under MIT, its .crate's
+    /// SHA-256 <digest>`, and of a Git upstream that publishes its crate,
+    /// `published on crates.io as 0.7.0` before the checksum; the names a
+    /// ported upstream gives a person are no part of it.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let follows = self
             .follows
@@ -307,7 +378,8 @@ pub enum Error {
         /// The release followed.
         follows: String,
     },
-    /// Two upstreams of one name.
+    /// Two upstreams of one name, or one program a ported upstream names
+    /// twice among its binaries.
     #[error("{0} is declared twice")]
     Twice(String),
 }
@@ -315,8 +387,24 @@ pub enum Error {
 /// The keys of the origin's table.
 const ORIGIN_KEYS: &str = "kind and upstream";
 
-/// The keys of an upstream's table.
-const UPSTREAM_KEYS: &str = "checksum, follows, licence, name, published, source and version";
+/// The keys of an upstream's table, in order.
+const UPSTREAM: [&str; 11] = [
+    "binaries",
+    "checksum",
+    "committed",
+    "family",
+    "follows",
+    "licence",
+    "name",
+    "published",
+    "source",
+    "title",
+    "version",
+];
+
+/// The keys of an upstream's table, as an error says them.
+const UPSTREAM_KEYS: &str = "binaries, checksum, committed, family, follows, licence, name, \
+                             published, source, title and version";
 
 /// The prefix of a Git source.
 const GIT: &str = "git+";
@@ -416,17 +504,7 @@ pub fn read(manifest: &str) -> Result<Origin, Error> {
 fn upstream(kind: Kind, table: &DeTable<'_>) -> Result<Upstream, Error> {
     for (key, _) in table {
         let key = key.get_ref();
-        if ![
-            "checksum",
-            "follows",
-            "licence",
-            "name",
-            "published",
-            "source",
-            "version",
-        ]
-        .contains(&key.as_ref())
-        {
+        if !UPSTREAM.contains(&key.as_ref()) {
             return Err(Error::Unknown {
                 key: format!("upstream.{key}"),
                 beneath: "'s upstream",
@@ -489,15 +567,24 @@ fn upstream(kind: Kind, table: &DeTable<'_>) -> Result<Upstream, Error> {
         });
     }
     let licence = required("licence", "upstream's licence, as an SPDX expression")?;
-    if licence.trim() != licence || licence.is_empty() || !licence.is_ascii() {
+    if !is_expression(&licence) {
         return Err(malformed(
             "licence",
             &licence,
-            "is no SPDX expression: ASCII, not empty, no space at either end",
+            "is no SPDX expression: printable ASCII, not empty, no space at either end",
         ));
     }
     let published = published(kind, &source, field("published")?)?;
     let checksum = checksum(kind, &source, published.is_some(), field("checksum")?)?;
+    let names = names(
+        kind,
+        field("title")?,
+        field("family")?,
+        entry(table, "binaries")
+            .map(|(_, value)| binaries(value.get_ref()))
+            .transpose()?,
+    )?;
+    let committed = committed(kind, follows.as_deref(), field("committed")?)?;
     Ok(Upstream {
         name,
         source,
@@ -506,7 +593,173 @@ fn upstream(kind: Kind, table: &DeTable<'_>) -> Result<Upstream, Error> {
         licence,
         published,
         checksum,
+        title: names.title,
+        family: names.family,
+        binaries: names.binaries,
+        committed,
     })
+}
+
+/// Whether `licence` can be an SPDX expression: printable ASCII, not
+/// empty, and no space at either end.
+fn is_expression(licence: &str) -> bool {
+    licence.trim() == licence
+        && !licence.is_empty()
+        && licence
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() || byte == b' ')
+}
+
+/// The programs an upstream installs, read from its `binaries`' `value`.
+fn binaries(value: &DeValue<'_>) -> Result<Vec<String>, Error> {
+    let DeValue::Array(items) = value else {
+        return Err(Error::Shape {
+            key: "upstream.binaries".to_owned(),
+            what: "no array of strings",
+        });
+    };
+    items
+        .iter()
+        .map(|item| item.get_ref().as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| Error::Shape {
+            key: "upstream.binaries".to_owned(),
+            what: "no array of strings",
+        })
+}
+
+/// The names a ported upstream gives a person, as read.
+struct Names {
+    /// Its `title`.
+    title: Option<String>,
+    /// Its `family`.
+    family: Option<String>,
+    /// Its `binaries`.
+    binaries: Vec<String>,
+}
+
+/// The names an upstream of code of `kind` gives a person, `title`,
+/// `family` and `binaries` the values said: a ported upstream says its
+/// title and its binaries -- an empty list where it installs none -- and
+/// its family where it has one; no other kind says any.
+fn names(
+    kind: Kind,
+    title: Option<String>,
+    family: Option<String>,
+    binaries: Option<Vec<String>>,
+) -> Result<Names, Error> {
+    if kind != Kind::Ported {
+        let said = [
+            ("title", title.is_some()),
+            ("family", family.is_some()),
+            ("binaries", binaries.is_some()),
+        ];
+        return match said.into_iter().find(|(_, said)| *said) {
+            Some((key, _)) => Err(Error::Unwanted {
+                key: format!("upstream.{key}"),
+                kind,
+                why: "only a ported upstream names itself as a person meets it",
+            }),
+            None => Ok(Names {
+                title: None,
+                family: None,
+                binaries: Vec::new(),
+            }),
+        };
+    }
+    let title = title.ok_or_else(|| Error::Missing {
+        key: "upstream.title".to_owned(),
+        why: "a ported upstream names itself as a person meets it, in the about text",
+    })?;
+    for (key, value) in [("title", Some(&title)), ("family", family.as_ref())] {
+        if let Some(value) = value
+            && !is_said(value)
+        {
+            return Err(malformed(
+                key,
+                value,
+                "is no name a person reads: not empty, no space at either end, no control \
+                 character",
+            ));
+        }
+    }
+    let binaries = binaries.ok_or_else(|| Error::Missing {
+        key: "upstream.binaries".to_owned(),
+        why: "a ported upstream names the programs it installs, `[]` where it installs none",
+    })?;
+    for (index, binary) in binaries.iter().enumerate() {
+        if !is_program(binary) {
+            return Err(malformed(
+                "binaries",
+                binary,
+                "is no program's name: ASCII letters, digits, `.`, `-`, `_` and `+`",
+            ));
+        }
+        if binaries[..index].contains(binary) {
+            return Err(Error::Twice(format!("upstream.binaries {binary:?}")));
+        }
+    }
+    Ok(Names {
+        title: Some(title),
+        family,
+        binaries,
+    })
+}
+
+/// The day the commit code of `kind` follows was committed, `follows` the
+/// value of `follows` and `said` that of `committed`: a ported upstream
+/// followed at a commit, named in full, says it; one followed at a release
+/// says none, and its release holds no run of hexadecimal digits a person
+/// would read as a commit; no other kind says one.
+fn committed(
+    kind: Kind,
+    follows: Option<&str>,
+    said: Option<String>,
+) -> Result<Option<String>, Error> {
+    let Some(follows) = follows.filter(|_| kind == Kind::Ported) else {
+        return match said {
+            Some(_) => Err(Error::Unwanted {
+                key: "upstream.committed".to_owned(),
+                kind,
+                why: "only a ported upstream followed at a commit says the day it was committed",
+            }),
+            None => Ok(None),
+        };
+    };
+    // A commit is said by its digits alone, and never by fewer than a run a
+    // person would read as one: a short release of digits alone, `46`, is a
+    // release.
+    let commit =
+        follows.len() >= COMMIT_DIGITS && follows.bytes().all(|byte| byte.is_ascii_hexdigit());
+    match (commit, said) {
+        (true, _) if !is_commit(follows) => Err(malformed(
+            "follows",
+            follows,
+            "is no commit named in full: 40 lower-case hexadecimal digits, or 64",
+        )),
+        (true, Some(day)) if is_day(&day) => Ok(Some(day)),
+        (true, Some(day)) => Err(malformed(
+            "committed",
+            &day,
+            "is no day: YYYY-MM-DD, a day of the calendar",
+        )),
+        (true, None) => Err(Error::Missing {
+            key: "upstream.committed".to_owned(),
+            why: "a commit followed is shown by the day it was committed, never by its digits",
+        }),
+        (false, _) if longest_hexadecimal_run(follows) >= COMMIT_DIGITS => Err(malformed(
+            "follows",
+            follows,
+            "is no release a person reads: it holds seven or more hexadecimal digits in a row, \
+             which read as a commit",
+        )),
+        (false, Some(_)) => Err(Error::Unwanted {
+            key: "upstream.committed".to_owned(),
+            kind,
+            why: "a release followed is shown by its tag; only a commit followed says its day",
+        }),
+        (false, None) => Ok(None),
+    }
 }
 
 /// The crates.io release nearest below the commit code of `kind` from
@@ -641,6 +894,62 @@ fn is_name(text: &str) -> bool {
         })
 }
 
+/// Whether `text` is a name a person reads: not empty, no white space at
+/// either end, and no control character.
+fn is_said(text: &str) -> bool {
+    !text.is_empty() && text.trim() == text && !text.chars().any(char::is_control)
+}
+
+/// Whether `text` is a program's name as a person runs it.
+fn is_program(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_' | b'+'))
+}
+
+/// Whether `text` names a Git commit in full: SHA-1's 40 lower-case
+/// hexadecimal digits, or SHA-256's 64.
+fn is_commit(text: &str) -> bool {
+    matches!(text.len(), 40 | 64)
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// The most hexadecimal digits `text` holds in a row.
+fn longest_hexadecimal_run(text: &str) -> usize {
+    text.split(|character: char| !character.is_ascii_hexdigit())
+        .map(str::len)
+        .max()
+        .unwrap_or_default()
+}
+
+/// Whether `text` is a day of the calendar, `YYYY-MM-DD`, as ISO 8601
+/// writes it.
+fn is_day(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let shaped = bytes.len() == 10
+        && bytes.iter().enumerate().all(|(at, byte)| match at {
+            4 | 7 => *byte == b'-',
+            _ => byte.is_ascii_digit(),
+        });
+    if !shaped {
+        return false;
+    }
+    let number = |from: usize, to: usize| text[from..to].parse::<u32>().unwrap_or_default();
+    let (year, month, day) = (number(0, 4), number(5, 7), number(8, 10));
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=days).contains(&day)
+}
+
 /// Whether `text` is a repository's URL: an `https` URI read by the one
 /// reader of URI references (RFC 3986), of a host and a path, without a
 /// user, a query or a fragment -- no commit -- its path of letters, digits
@@ -676,13 +985,96 @@ pub fn is_sha256(text: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
+/// Why a build script cannot state the upstream an app ports.
+#[derive(Debug, thiserror::Error)]
+pub enum Unstated {
+    /// The app's manifest cannot be read.
+    #[error(transparent)]
+    Unread(#[from] Unread),
+    /// The app's manifest declares no origin that can be read.
+    #[error("{} declares no origin that can be read", manifest.display())]
+    Undeclared {
+        /// The manifest.
+        manifest: std::path::PathBuf,
+        /// Why.
+        #[source]
+        error: Error,
+    },
+    /// The app's manifest declares another origin than a port of one
+    /// upstream.
+    #[error(
+        "{} declares {kind} code of {count} upstreams, not a port of one: an app's about text names the one project it ports",
+        manifest.display()
+    )]
+    Unported {
+        /// The manifest.
+        manifest: std::path::PathBuf,
+        /// The kind it declares.
+        kind: Kind,
+        /// How many upstreams it declares.
+        count: usize,
+    },
+}
+
+/// What a build script says to Cargo of the one upstream the app whose
+/// manifest is at `manifest` ports: that it runs again when the manifest
+/// changes, and the upstream's [`TITLE`], [`RELEASE`] or [`DAY`] -- the
+/// other empty -- and [`LICENCE`] as variables of the crate it builds, from
+/// which the app's model makes its origin a constant.
+///
+/// # Errors
+///
+/// [`Unstated`]: a manifest that cannot be read, declares no origin that
+/// can be read, or one other than a port of one upstream.
+pub fn stated(manifest: &Path) -> Result<[String; 5], Unstated> {
+    let text = std::fs::read_to_string(manifest).map_err(|source| Unread {
+        path: manifest.to_owned(),
+        source,
+    })?;
+    let origin = read(&text).map_err(|error| Unstated::Undeclared {
+        manifest: manifest.to_owned(),
+        error,
+    })?;
+    let (Kind::Ported, [upstream]) = (origin.kind(), origin.upstreams()) else {
+        return Err(Unstated::Unported {
+            manifest: manifest.to_owned(),
+            kind: origin.kind(),
+            count: origin.upstreams().len(),
+        });
+    };
+    Ok(directives(manifest, upstream))
+}
+
+/// The directives of [`stated`] for `upstream`, ported and so whole, of the
+/// manifest at `manifest`.
+fn directives(manifest: &Path, upstream: &Upstream) -> [String; 5] {
+    let (release, day) = match upstream.committed() {
+        Some(day) => ("", day),
+        None => (upstream.follows().unwrap_or_default(), ""),
+    };
+    [
+        format!("cargo:rerun-if-changed={}", manifest.display()),
+        format!(
+            "cargo:rustc-env={TITLE}={}",
+            upstream.title().unwrap_or_default()
+        ),
+        format!("cargo:rustc-env={RELEASE}={release}"),
+        format!("cargo:rustc-env={DAY}={day}"),
+        format!("cargo:rustc-env={LICENCE}={}", upstream.licence()),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
+    use std::path::Path;
 
     use proptest::prelude::*;
 
-    use super::{Error, Kind, Origin, Source, read};
+    use super::{
+        COMMIT_DIGITS, DAY, Error, Kind, LICENCE, Origin, RELEASE, Source, TITLE, Unstated,
+        is_sha256, read, stated,
+    };
 
     /// The manifest `body` beneath its package's name.
     fn manifest(body: &str) -> String {
@@ -706,14 +1098,38 @@ mod tests {
         )))
     }
 
+    /// The commit the ported upstream below follows, in full.
+    const COMMIT: &str = "119761e55a61a56d1098ef1bb402cd7da60bf3cf";
+
     /// The fields of a whole crates.io upstream of adopted code.
     const CRATES_IO: &str = "checksum = \"0000000000000000000000000000000000000000000000000000000000000000\"\nfollows = \"1.1.7\"\nlicence = \"MIT\"\nname = \"rustix\"\nsource = \"crates.io\"\nversion = \"1.1.6\"\n";
 
-    /// The fields of a whole Git upstream of ported code.
-    const GIT: &str = "follows = \"119761e55a61\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://gitlab.gnome.org/GNOME/gnome-shell\"\nversion = \"48.7\"\n";
+    /// The fields of a Git upstream followed at a release, which adopted code
+    /// says whole and ported code says with its names.
+    const GIT: &str = "follows = \"48.7\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://gitlab.gnome.org/GNOME/gnome-shell\"\nversion = \"48.7\"\n";
+
+    /// The names a ported upstream gives a person.
+    const NAMES: &str = "binaries = [\"gnome-shell\", \"gnome-extensions\"]\nfamily = \"GNOME\"\ntitle = \"GNOME Shell\"\n";
 
     /// The fields of a whole Git upstream of studied or generated code.
     const READ: &str = "licence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://gitlab.gnome.org/GNOME/gnome-shell\"\nversion = \"48.7\"\n";
+
+    /// The fields of a whole ported upstream followed at a release.
+    fn ported() -> String {
+        format!("{GIT}{NAMES}")
+    }
+
+    /// The fields of a whole ported upstream followed at `follows`, a
+    /// release or a commit, with no day.
+    fn ported_at(follows: &str) -> String {
+        ported().replace("follows = \"48.7\"", &format!("follows = \"{follows}\""))
+    }
+
+    /// The fields of a whole ported upstream followed at [`COMMIT`],
+    /// committed on 2026-12-03.
+    fn ported_at_a_commit() -> String {
+        format!("{}committed = \"2026-12-03\"\n", ported_at(COMMIT))
+    }
 
     /// Verifies: REQ-CI-634 (CONTRIBUTING §5d rule 47: every crate
     /// declares its kind). Technique: partition, one case a kind.
@@ -747,7 +1163,7 @@ mod tests {
                 Some(64)
             )
         );
-        let ported = of(Kind::Ported, GIT).expect("ported");
+        let ported = of(Kind::Ported, &ported_at_a_commit()).expect("ported");
         assert_eq!(
             (
                 ported.upstreams()[0].source(),
@@ -755,7 +1171,7 @@ mod tests {
             ),
             (
                 &Source::Git("https://gitlab.gnome.org/GNOME/gnome-shell".to_owned()),
-                Some("119761e55a61")
+                Some(COMMIT)
             )
         );
         assert_eq!(
@@ -765,9 +1181,10 @@ mod tests {
                     "rustix 1.1.6 of crates.io, following 1.1.7, under MIT, its .crate's SHA-256 {}",
                     "0".repeat(64)
                 ),
-                "gnome-shell 48.7 of git+https://gitlab.gnome.org/GNOME/gnome-shell, following \
-                 119761e55a61, under GPL-2.0-or-later"
-                    .to_owned()
+                format!(
+                    "gnome-shell 48.7 of git+https://gitlab.gnome.org/GNOME/gnome-shell, following \
+                     {COMMIT}, under GPL-2.0-or-later"
+                )
             )
         );
         assert_eq!(
@@ -775,8 +1192,68 @@ mod tests {
             "gnome-shell 48.7 of git+https://gitlab.gnome.org/GNOME/gnome-shell, under GPL-2.0-or-later"
         );
         for kind in [Kind::Studied, Kind::Generated] {
-            let read = of(kind, &GIT.replace("follows = \"119761e55a61\"\n", "")).expect("read");
+            let read = of(kind, READ).expect("read");
             assert_eq!((read.kind(), read.upstreams()[0].follows()), (kind, None));
+        }
+    }
+
+    /// Verifies: REQ-CI-634 (a ported upstream names itself as a person meets
+    /// it, and the point it is followed at in one of two forms). Technique:
+    /// partition, a release and a commit followed, a family said and not.
+    /// Oracle: specification (CONTRIBUTING §5d rule 47).
+    #[test]
+    fn a_ported_upstream_names_itself_and_the_point_it_is_followed_at() {
+        let released = of(Kind::Ported, &ported()).expect("at a release");
+        let shell = &released.upstreams()[0];
+        assert_eq!(
+            (
+                shell.title(),
+                shell.family(),
+                shell.binaries(),
+                shell.follows(),
+                shell.committed()
+            ),
+            (
+                Some("GNOME Shell"),
+                Some("GNOME"),
+                ["gnome-shell".to_owned(), "gnome-extensions".to_owned()].as_slice(),
+                Some("48.7"),
+                None
+            )
+        );
+        let committed = of(Kind::Ported, &ported_at_a_commit()).expect("at a commit");
+        assert_eq!(
+            (
+                committed.upstreams()[0].follows(),
+                committed.upstreams()[0].committed()
+            ),
+            (Some(COMMIT), Some("2026-12-03"))
+        );
+        let alone = ported()
+            .replace("family = \"GNOME\"\n", "")
+            .replace("[\"gnome-shell\", \"gnome-extensions\"]", "[]");
+        let alone = of(Kind::Ported, &alone).expect("no family, no program");
+        assert_eq!(
+            (
+                alone.upstreams()[0].family(),
+                alone.upstreams()[0].binaries().len()
+            ),
+            (None, 0)
+        );
+        let sha256 = ported_at_a_commit().replace(COMMIT, &"a".repeat(64));
+        assert!(of(Kind::Ported, &sha256).is_ok(), "a SHA-256 commit");
+        for kind in [Kind::Adopted, Kind::Studied, Kind::Generated] {
+            let fields = if kind == Kind::Adopted { GIT } else { READ };
+            let read = of(kind, fields).expect("no names");
+            assert_eq!(
+                (
+                    read.upstreams()[0].title(),
+                    read.upstreams()[0].family(),
+                    read.upstreams()[0].binaries().len(),
+                    read.upstreams()[0].committed()
+                ),
+                (None, None, 0, None)
+            );
         }
     }
 
@@ -785,6 +1262,7 @@ mod tests {
     /// fields, CONTRIBUTING §5d rule 47).
     #[test]
     fn a_field_its_kind_asks_for_and_misses_is_the_reader_s_error() {
+        let ported = ported_at_a_commit();
         for (kind, fields, missing) in [
             (Kind::Adopted, CRATES_IO, "name"),
             (Kind::Adopted, CRATES_IO, "source"),
@@ -792,8 +1270,11 @@ mod tests {
             (Kind::Adopted, CRATES_IO, "follows"),
             (Kind::Adopted, CRATES_IO, "licence"),
             (Kind::Adopted, CRATES_IO, "checksum"),
-            (Kind::Ported, GIT, "follows"),
-            (Kind::Ported, GIT, "licence"),
+            (Kind::Ported, ported.as_str(), "follows"),
+            (Kind::Ported, ported.as_str(), "licence"),
+            (Kind::Ported, ported.as_str(), "title"),
+            (Kind::Ported, ported.as_str(), "binaries"),
+            (Kind::Ported, ported.as_str(), "committed"),
             (Kind::Studied, READ, "name"),
             (Kind::Studied, READ, "licence"),
             (Kind::Generated, READ, "source"),
@@ -816,6 +1297,12 @@ mod tests {
                         "follows" =>
                             "adopted and ported code says the release or commit it follows now",
                         "licence" => "upstream's licence, as an SPDX expression",
+                        "title" =>
+                            "a ported upstream names itself as a person meets it, in the about text",
+                        "binaries" =>
+                            "a ported upstream names the programs it installs, `[]` where it installs none",
+                        "committed" =>
+                            "a commit followed is shown by the day it was committed, never by its digits",
                         _ =>
                             "an adopted crates.io release is named by its .crate's SHA-256, as a lock names it",
                     },
@@ -839,6 +1326,16 @@ mod tests {
                 why: "the origin's kind",
             })
         );
+        assert_eq!(
+            read(&manifest(&format!(
+                "[[package.metadata.atomos.origin.upstream]]\n{READ}"
+            ))),
+            Err(Error::Missing {
+                key: "kind".to_owned(),
+                why: "the origin's kind",
+            }),
+            "an upstream declared without its origin's table"
+        );
         assert_eq!(read(&manifest("")), Err(Error::Absent));
         assert!(matches!(
             read("[package]\nname = \"a\"\n[package\n"),
@@ -860,6 +1357,29 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-634. Technique: equivalence classes, each of the five
+    /// kinds. Oracle: specification -- a kind is said by the one word the
+    /// declaration writes it with, and a refusal names it so.
+    #[test]
+    fn a_kind_is_said_by_the_word_the_declaration_writes_it_with() {
+        for (kind, word) in [
+            (Kind::Own, "own"),
+            (Kind::Adopted, "adopted"),
+            (Kind::Ported, "ported"),
+            (Kind::Studied, "studied"),
+            (Kind::Generated, "generated"),
+        ] {
+            assert_eq!(kind.to_string(), word);
+        }
+        assert_eq!(
+            of(Kind::Studied, GIT)
+                .expect_err("studied code follows nothing")
+                .to_string(),
+            "upstream.follows is no field of studied code: only adopted and ported code follows its \
+             upstream"
+        );
+    }
+
     /// Verifies: REQ-CI-634. Technique: partition, a field a kind
     /// does not take. Oracle: specification.
     #[test]
@@ -873,7 +1393,7 @@ mod tests {
             Err(Error::Unwanted { key, kind: Kind::Studied, .. }) if key == "upstream.follows"
         ));
         assert!(matches!(
-            of(Kind::Ported, &format!("{GIT}checksum = \"{}\"\n", "0".repeat(64))),
+            of(Kind::Ported, &format!("{}checksum = \"{}\"\n", ported(), "0".repeat(64))),
             Err(Error::Unwanted { key, kind: Kind::Ported, .. }) if key == "upstream.checksum"
         ));
         let git_adopted = GIT.replace("gnome-shell\"\n", "smithay\"\n");
@@ -890,9 +1410,47 @@ mod tests {
             Err(Error::Unwanted { key, kind: Kind::Adopted, .. }) if key == "upstream.published"
         ));
         assert!(matches!(
-            of(Kind::Ported, &format!("{GIT}published = \"48.7.0\"\n")),
+            of(Kind::Ported, &format!("{}published = \"48.7.0\"\n", ported())),
             Err(Error::Unwanted { key, kind: Kind::Ported, .. }) if key == "upstream.published"
         ));
+        for (kind, fields) in [
+            (Kind::Adopted, GIT),
+            (Kind::Studied, READ),
+            (Kind::Generated, READ),
+        ] {
+            for (key, line) in [
+                ("title", "title = \"GNOME Shell\"\n"),
+                ("family", "family = \"GNOME\"\n"),
+                ("binaries", "binaries = []\n"),
+                ("committed", "committed = \"2026-12-03\"\n"),
+            ] {
+                assert_eq!(
+                    of(kind, &format!("{fields}{line}")).map(|_| ()),
+                    Err(Error::Unwanted {
+                        key: format!("upstream.{key}"),
+                        kind,
+                        why: if key == "committed" {
+                            "only a ported upstream followed at a commit says the day it was committed"
+                        } else {
+                            "only a ported upstream names itself as a person meets it"
+                        },
+                    }),
+                    "{kind} saying {key}"
+                );
+            }
+        }
+        assert_eq!(
+            of(
+                Kind::Ported,
+                &format!("{}committed = \"2026-12-03\"\n", ported())
+            )
+            .map(|_| ()),
+            Err(Error::Unwanted {
+                key: "upstream.committed".to_owned(),
+                kind: Kind::Ported,
+                why: "a release followed is shown by its tag; only a commit followed says its day",
+            })
+        );
     }
 
     /// Verifies: REQ-CI-634 (an adopted Git upstream judged by the
@@ -962,7 +1520,7 @@ mod tests {
             Err(Error::Unknown { key, .. }) if key == "why"
         ));
         assert!(matches!(
-            of(Kind::Ported, &format!("{GIT}commit = \"x\"\n")),
+            of(Kind::Ported, &format!("{}commit = \"x\"\n", ported())),
             Err(Error::Unknown { key, .. }) if key == "upstream.commit"
         ));
         assert!(matches!(
@@ -975,7 +1533,7 @@ mod tests {
         ));
         assert!(matches!(
             read(&manifest("[package.metadata.atomos.origin]\nkind = \"ported\"\nupstream = \"gnome-shell\"\n")),
-            Err(Error::Shape { key, .. }) if key == "upstream"
+            Err(Error::Shape { key, what: "no array of tables" }) if key == "upstream"
         ));
         // An array whose items are not all tables: none of it, and no item
         // of it passed over.
@@ -994,8 +1552,12 @@ mod tests {
             );
         }
         assert!(matches!(
-            of(Kind::Ported, &GIT.replace("version = \"48.7\"", "version = 48")),
+            of(Kind::Ported, &ported().replace("version = \"48.7\"", "version = 48")),
             Err(Error::Shape { key, .. }) if key == "upstream.version"
+        ));
+        assert!(matches!(
+            of(Kind::Ported, &ported().replace("[\"gnome-shell\", \"gnome-extensions\"]", "\"gnome-shell\"")),
+            Err(Error::Shape { key, what: "no array of strings" }) if key == "upstream.binaries"
         ));
     }
 
@@ -1024,6 +1586,8 @@ mod tests {
             ("follows = \"1.1.7\"", "follows = \"v1.1.7\""),
             ("name = \"rustix\"", "name = \"Rustix\""),
             ("licence = \"MIT\"", "licence = \" MIT\""),
+            ("licence = \"MIT\"", "licence = \"MIT\\nOR Apache-2.0\""),
+            ("licence = \"MIT\"", "licence = \"MIT\\tOR Apache-2.0\""),
             (
                 "checksum = \"0000000000000000000000000000000000000000000000000000000000000000\"",
                 "checksum = \"00\"",
@@ -1040,7 +1604,7 @@ mod tests {
         assert!(matches!(
             of(
                 Kind::Ported,
-                &GIT.replace("version = \"48.7\"", "version = \"48 7\"")
+                &ported().replace("version = \"48.7\"", "version = \"48 7\"")
             ),
             Err(Error::Malformed { .. })
         ));
@@ -1058,7 +1622,7 @@ mod tests {
                 matches!(
                     of(
                         Kind::Ported,
-                        &GIT.replace("git+https://gitlab.gnome.org/GNOME/gnome-shell", wrong)
+                        &ported().replace("git+https://gitlab.gnome.org/GNOME/gnome-shell", wrong)
                     ),
                     Err(Error::Malformed { .. })
                 ),
@@ -1068,7 +1632,7 @@ mod tests {
         assert!(
             of(
                 Kind::Ported,
-                &GIT.replace("gitlab.gnome.org", "[2001:db8::1]:8443")
+                &ported().replace("gitlab.gnome.org", "[2001:db8::1]:8443")
             )
             .is_ok()
         );
@@ -1092,6 +1656,176 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-634 (the point a ported upstream is followed at in
+    /// one of two forms, a person never shown a commit's digits). Technique:
+    /// partition and boundary, each form of `follows` and of the day. Oracle:
+    /// specification (ISO 8601's calendar day; Git's shortest abbreviation,
+    /// seven digits).
+    #[test]
+    fn the_point_a_port_follows_is_held_to_its_two_forms() {
+        let at = |follows: &str, committed: Option<&str>| {
+            let fields = ported_at(follows);
+            let fields = committed.map_or(fields.clone(), |day| {
+                format!("{fields}committed = \"{day}\"\n")
+            });
+            of(Kind::Ported, &fields).map(|origin| {
+                let upstream = &origin.upstreams()[0];
+                (
+                    upstream.follows().map(str::to_owned),
+                    upstream.committed().map(str::to_owned),
+                )
+            })
+        };
+        for (follows, committed) in [
+            ("51.0", None),
+            ("2.84.4", None),
+            ("52.alpha", None),
+            ("v123456", None),
+            ("46", None),
+            ("2024", None),
+            ("abcdef", None),
+            (COMMIT, Some("2026-12-03")),
+            (COMMIT, Some("2024-02-29")),
+            (COMMIT, Some("2000-02-29")),
+            (COMMIT, Some("2026-01-31")),
+            (COMMIT, Some("2026-04-30")),
+        ] {
+            assert_eq!(
+                at(follows, committed),
+                Ok((Some(follows.to_owned()), committed.map(str::to_owned))),
+                "{follows} {committed:?}"
+            );
+        }
+        for (follows, committed, key, why) in [
+            (
+                "119761e55a61",
+                Some("2026-12-03"),
+                "follows",
+                "is no commit named in full: 40 lower-case hexadecimal digits, or 64",
+            ),
+            (
+                "119761E55A61A56D1098EF1BB402CD7DA60BF3CF",
+                Some("2026-12-03"),
+                "follows",
+                "is no commit named in full: 40 lower-case hexadecimal digits, or 64",
+            ),
+            (
+                "50.0-g1234567",
+                None,
+                "follows",
+                "is no release a person reads: it holds seven or more hexadecimal digits in a row, \
+                 which read as a commit",
+            ),
+            (
+                "v20261203",
+                None,
+                "follows",
+                "is no release a person reads: it holds seven or more hexadecimal digits in a row, \
+                 which read as a commit",
+            ),
+            (
+                "1234567",
+                None,
+                "follows",
+                "is no commit named in full: 40 lower-case hexadecimal digits, or 64",
+            ),
+        ] {
+            assert_eq!(
+                at(follows, committed),
+                Err(Error::Malformed {
+                    key: format!("upstream.{key}"),
+                    value: follows.to_owned(),
+                    why,
+                }),
+                "{follows}"
+            );
+        }
+        for day in [
+            "2026-12-3",
+            "2026/12/03",
+            "20261203xx",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-02-29",
+            "1900-02-29",
+            "2026-04-31",
+            "2026-12-00",
+            "2026-12-32",
+            "2026-1a-03",
+        ] {
+            assert_eq!(
+                at(COMMIT, Some(day)),
+                Err(Error::Malformed {
+                    key: "upstream.committed".to_owned(),
+                    value: day.to_owned(),
+                    why: "is no day: YYYY-MM-DD, a day of the calendar",
+                }),
+                "{day}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-634 (the names a ported upstream gives a person, each
+    /// in its form). Technique: partition, each name out of its form.
+    /// Oracle: specification.
+    #[test]
+    fn the_names_a_port_gives_a_person_are_held_to_their_forms() {
+        for (from, to, key, value) in [
+            ("title = \"GNOME Shell\"", "title = \"\"", "title", ""),
+            (
+                "title = \"GNOME Shell\"",
+                "title = \" GNOME Shell\"",
+                "title",
+                " GNOME Shell",
+            ),
+            (
+                "family = \"GNOME\"",
+                "family = \"GNOME\\n\"",
+                "family",
+                "GNOME\n",
+            ),
+            (
+                "[\"gnome-shell\", \"gnome-extensions\"]",
+                "[\"gnome shell\"]",
+                "binaries",
+                "gnome shell",
+            ),
+            (
+                "[\"gnome-shell\", \"gnome-extensions\"]",
+                "[\"bin/gnome-shell\"]",
+                "binaries",
+                "bin/gnome-shell",
+            ),
+            (
+                "[\"gnome-shell\", \"gnome-extensions\"]",
+                "[\"\"]",
+                "binaries",
+                "",
+            ),
+        ] {
+            let replaced = ported().replace(from, to);
+            assert!(
+                matches!(
+                    of(Kind::Ported, &replaced),
+                    Err(Error::Malformed { key: said, value: read, .. })
+                        if said == format!("upstream.{key}") && read == value
+                ),
+                "{to}"
+            );
+        }
+        assert_eq!(
+            of(
+                Kind::Ported,
+                &ported().replace(
+                    "[\"gnome-shell\", \"gnome-extensions\"]",
+                    "[\"kgx\", \"gapplication\", \"kgx\"]"
+                )
+            )
+            .map(|_| ()),
+            Err(Error::Twice("upstream.binaries \"kgx\"".to_owned()))
+        );
+    }
+
     /// Verifies: REQ-CI-634. Technique: partition. Oracle:
     /// specification (an upstream is named once a crate).
     #[test]
@@ -1104,6 +1838,114 @@ mod tests {
             read(&manifest(&twice)),
             Err(Error::Twice("rustix".to_owned()))
         );
+    }
+
+    /// The directives [`stated`] gives for a manifest whose text is `text`.
+    fn stated_of(text: &str) -> Result<[String; 5], Unstated> {
+        let directory = tempfile::tempdir().expect("a directory");
+        let manifest = directory.path().join("Cargo.toml");
+        std::fs::write(&manifest, text).expect("the manifest written");
+        stated(&manifest).map(|lines| {
+            lines.map(|line| line.replace(&manifest.display().to_string(), "<manifest>"))
+        })
+    }
+
+    /// Verifies: R23.12 (an app's about text says the point its
+    /// upstream is followed at as the manifest declares it). Technique:
+    /// partition, a release and a commit followed. Oracle: specification
+    /// (Cargo's build script directives; the rulebook, R23.12).
+    #[test]
+    fn a_build_script_states_the_point_a_port_follows_as_its_manifest_declares_it() {
+        let port = |fields: &str| manifest(&upstream(fields).replacen("KIND", "ported", 1));
+        assert_eq!(
+            stated_of(&port(&ported())).expect("a release"),
+            [
+                "cargo:rerun-if-changed=<manifest>".to_owned(),
+                format!("cargo:rustc-env={TITLE}=GNOME Shell"),
+                format!("cargo:rustc-env={RELEASE}=48.7"),
+                format!("cargo:rustc-env={DAY}="),
+                format!("cargo:rustc-env={LICENCE}=GPL-2.0-or-later"),
+            ]
+        );
+        assert_eq!(
+            stated_of(&port(&ported_at_a_commit())).expect("a commit"),
+            [
+                "cargo:rerun-if-changed=<manifest>".to_owned(),
+                format!("cargo:rustc-env={TITLE}=GNOME Shell"),
+                format!("cargo:rustc-env={RELEASE}="),
+                format!("cargo:rustc-env={DAY}=2026-12-03"),
+                format!("cargo:rustc-env={LICENCE}=GPL-2.0-or-later"),
+            ]
+        );
+    }
+
+    /// Verifies: R23.12. Technique: partition, each manifest a build
+    /// script cannot state an app's upstream from. Oracle: specification.
+    #[test]
+    fn a_build_script_states_nothing_of_a_manifest_that_declares_no_port_of_one_upstream() {
+        let unported = stated_of(&manifest(
+            &upstream(CRATES_IO).replacen("KIND", "adopted", 1),
+        ))
+        .expect_err("adopted");
+        assert!(
+            matches!(
+                unported,
+                Unstated::Unported {
+                    kind: Kind::Adopted,
+                    count: 1,
+                    ..
+                }
+            ),
+            "{unported:?}"
+        );
+        let two = format!(
+            "{}\n[[package.metadata.atomos.origin.upstream]]\n{}",
+            upstream(&ported()).replacen("KIND", "ported", 1),
+            ported().replace("gnome-shell\"\nsource", "mutter\"\nsource")
+        );
+        assert!(matches!(
+            stated_of(&manifest(&two)),
+            Err(Unstated::Unported {
+                kind: Kind::Ported,
+                count: 2,
+                ..
+            })
+        ));
+        let undeclared = stated_of(&manifest("")).expect_err("no origin");
+        assert!(
+            matches!(
+                &undeclared,
+                Unstated::Undeclared {
+                    error: Error::Absent,
+                    ..
+                }
+            ),
+            "{undeclared:?}"
+        );
+        assert!(atomos_error::said(&undeclared).contains("declares no origin that can be read"));
+        let missing = stated(Path::new("/nonexistent/atomos/Cargo.toml")).expect_err("no file");
+        assert!(
+            atomos_error::said(&missing)
+                .starts_with("/nonexistent/atomos/Cargo.toml cannot be read: "),
+            "{}",
+            atomos_error::said(&missing)
+        );
+    }
+
+    /// Verifies: REQ-CI-636 (C-ORIGIN-1's records of kept files name their
+    /// digests as `sha256sum` writes them). Technique: boundary. Oracle:
+    /// specification.
+    #[test]
+    fn a_digest_is_a_sha256_as_sha256sum_writes_it() {
+        assert!(is_sha256(&"0f".repeat(32)));
+        for digest in [
+            "0".repeat(63),
+            "0".repeat(65),
+            "0F".repeat(32),
+            "g".repeat(64),
+        ] {
+            assert!(!is_sha256(&digest), "{digest}");
+        }
     }
 
     /// The workspace's own declarations, one or more of each kind, each by
@@ -1151,6 +1993,13 @@ mod tests {
                     ("licence", Some(upstream.licence().to_owned())),
                     ("published", upstream.published().map(str::to_owned)),
                     ("checksum", upstream.checksum().map(str::to_owned)),
+                    ("title", upstream.title().map(str::to_owned)),
+                    ("family", upstream.family().map(str::to_owned)),
+                    (
+                        "binaries",
+                        (origin.kind() == Kind::Ported).then(|| upstream.binaries().join(", ")),
+                    ),
+                    ("committed", upstream.committed().map(str::to_owned)),
                 ]
                 .into_iter()
                 .filter_map(|(key, value)| Some((key.to_owned(), value?)))
@@ -1160,7 +2009,9 @@ mod tests {
     }
 
     /// The declaration of `manifest` as TOML's generic table holds it: its
-    /// kind, and each upstream's every key with its string.
+    /// kind, and each upstream's every key with its string -- a list of
+    /// strings, the programs a port installs, said by its items, a comma
+    /// between.
     fn fields_written(manifest: &str) -> (String, Vec<BTreeMap<String, String>>) {
         let table: toml::Table = manifest.parse().expect("a manifest");
         let origin = super::TABLE
@@ -1183,7 +2034,17 @@ mod tests {
                         .expect("a table")
                         .iter()
                         .map(|(key, value)| {
-                            (key.clone(), value.as_str().expect("a string").to_owned())
+                            let said = value.as_array().map_or_else(
+                                || value.as_str().expect("a string").to_owned(),
+                                |items| {
+                                    items
+                                        .iter()
+                                        .map(|item| item.as_str().expect("a string"))
+                                        .collect::<Vec<_>>()
+                                        .join(", ")
+                                },
+                            );
+                            (key.clone(), said)
                         })
                         .collect()
                 })
@@ -1233,6 +2094,70 @@ mod tests {
                     read
                 ),
                 None => prop_assert_eq!(read, Err(Error::Kind(name))),
+            }
+        }
+
+        /// Verifies: REQ-CI-634 and R23.12 (a person is never shown a
+        /// commit's digits; the brief aboutorigin, extending the owner's word of
+        /// 2026-12-21 on the app's own version). Technique: property, any
+        /// point a port may declare -- a commit in full, a run of digits
+        /// alone, a tag -- with a day of the calendar, a string of a day's
+        /// shape, or none. Oracle: invariant, judged without the reader's own
+        /// helpers: what a build script states of the point is one of the two
+        /// forms -- the tag followed and no day, or a commit's day and no
+        /// release -- neither holds seven hexadecimal digits in a row, and a
+        /// commit named in full with a day of the calendar is always read.
+        #[test]
+        fn the_point_a_port_states_is_one_of_two_forms_and_never_a_commit_s_digits(
+            follows in prop_oneof![
+                "[0-9a-f]{40}",
+                "[0-9a-f]{64}",
+                "[0-9a-f]{1,12}",
+                "[0-9A-Za-z.\\-_]{1,24}",
+            ],
+            day in proptest::option::of(prop_oneof![
+                (1970_u16..2100, 1_u8..=12, 1_u8..=28)
+                    .prop_map(|(year, month, day)| format!("{year:04}-{month:02}-{day:02}")),
+                "[0-9]{4}-[0-9]{2}-[0-9]{2}",
+            ]),
+        ) {
+            let fields = ported_at(&follows);
+            let fields = day
+                .as_ref()
+                .map_or(fields.clone(), |day| format!("{fields}committed = \"{day}\"\n"));
+            let commit = matches!(follows.len(), 40 | 64)
+                && follows.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+            let calendar = day.as_deref().is_some_and(|day| {
+                let parts: Vec<u32> = day.split('-').filter_map(|part| part.parse().ok()).collect();
+                matches!(parts.as_slice(), [1970..=2099, 1..=12, 1..=28])
+            });
+            let digits = |text: &str| {
+                text.as_bytes()
+                    .windows(COMMIT_DIGITS)
+                    .any(|run| run.iter().all(u8::is_ascii_hexdigit))
+            };
+            match of(Kind::Ported, &fields) {
+                Ok(origin) => {
+                    let [_, _, release, stated_day, _] =
+                        super::directives(Path::new("Cargo.toml"), &origin.upstreams()[0]);
+                    let release = release
+                        .strip_prefix(&format!("cargo:rustc-env={RELEASE}="))
+                        .expect("the release's directive")
+                        .to_owned();
+                    let stated_day = stated_day
+                        .strip_prefix(&format!("cargo:rustc-env={DAY}="))
+                        .expect("the day's directive")
+                        .to_owned();
+                    if commit {
+                        prop_assert_eq!(release.as_str(), "");
+                        prop_assert_eq!(Some(stated_day.as_str()), day.as_deref());
+                    } else {
+                        prop_assert_eq!(release.as_str(), follows.as_str());
+                        prop_assert_eq!(stated_day.as_str(), "");
+                    }
+                    prop_assert!(!digits(&release) && !digits(&stated_day), "{} {}", release, stated_day);
+                }
+                Err(error) => prop_assert!(!(commit && calendar), "{}", atomos_error::said(&error)),
             }
         }
     }
