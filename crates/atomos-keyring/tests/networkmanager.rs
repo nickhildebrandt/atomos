@@ -42,7 +42,7 @@ use atomos_keyring::networkmanager::{self, IDENTIFIER, Secrets};
 use atomos_keyring::secrets::{self, Table};
 use atomos_keyring::state::Cause;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
@@ -131,6 +131,9 @@ struct NetworkManager {
     /// What the keyring last wrote back of the PPPoE session's profile it
     /// let dial: its settings, and `Update2`'s flags.
     updated: Option<(Value, u32)>,
+    /// Whether the keyring, taken, lets the PPPoE sessions dial: where its
+    /// vault is open.
+    dials: bool,
 }
 
 impl NetworkManager {
@@ -150,6 +153,16 @@ impl NetworkManager {
         Self {
             connection,
             updated: None,
+            dials: true,
+        }
+    }
+
+    /// One on `bus` for a keyring whose vault is shut: taken, it lets no
+    /// session dial.
+    fn start_for_a_shut_vault(bus: &Bus) -> Self {
+        Self {
+            dials: false,
+            ..Self::start(bus)
         }
     }
 
@@ -195,7 +208,8 @@ impl NetworkManager {
             }
             // Taken, the keyring lets each PPPoE session the table names
             // dial: asked for here as NetworkManager is asked.
-            if answered.is_some_and(|answered| answered.kind() == Kind::MethodReturn) {
+            if self.dials && answered.is_some_and(|answered| answered.kind() == Kind::MethodReturn)
+            {
                 self.updated = Some(self.sessions_let_dial());
             }
             return (
@@ -275,9 +289,7 @@ fn vault_of_secrets() -> Arc<Vault> {
         ("office-wlan", b"a wireless passphrase".to_vec()),
         ("binary", vec![0xff, 0xfe]),
     ] {
-        vault
-            .put(name, &SecretBox::new(Box::new(secret)))
-            .expect("an entry");
+        vault.put(name, &Buffer::from(secret)).expect("an entry");
     }
     Arc::new(vault)
 }
@@ -542,7 +554,9 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
 /// Requirement: Q-499 and roadmap M7.34 -- where the vault did not open,
 /// the keyring still makes itself known and answers NetworkManager at
 /// once, for every network the table names, that it has no secret and
-/// why, so that exactly the networks needing a secret stay down. Technique:
+/// why, so that exactly the networks needing a secret stay down -- and
+/// lets no `PPPoE` session dial, which would be refused and dialled again
+/// without end (the QEMU run of 2026-12-28: 967 sessions in 290 s). Technique:
 /// state transition (the shut vault) over the questions the open vault
 /// answers. Oracle: the secret agent's `NoSecrets` error, carrying the
 /// cause.
@@ -551,7 +565,7 @@ fn a_shut_vault_answers_network_manager_at_once_that_it_has_no_secret_and_why() 
     let bus = network_manager_s_bus("shut");
     let (known, taken) = mpsc::channel();
     answering(&bus, known, Secrets::Shut(Cause::NoCredential));
-    let mut nm = NetworkManager::start(&bus);
+    let mut nm = NetworkManager::start_for_a_shut_vault(&bus);
     let (agent_name, _) = nm.registration();
     taken.recv_timeout(PATIENCE).expect("taken");
     let mut nm = nm.connection;
@@ -578,6 +592,18 @@ fn a_shut_vault_answers_network_manager_at_once_that_it_has_no_secret_and_why() 
             }
             other => panic!("{setting}: refused, not {other:?}"),
         }
+    }
+    // Nor does it let a session dial whose password it cannot give, which
+    // its provider would refuse and NetworkManager dial again without end:
+    // it answers in turn, and would have asked for the profile before it
+    // answered the questions above.
+    while let Some(message) = nm.receive(Duration::ZERO).expect("the bus") {
+        assert_ne!(
+            message.kind(),
+            Kind::MethodCall,
+            "NetworkManager asked {:?}",
+            message.member()
+        );
     }
 }
 

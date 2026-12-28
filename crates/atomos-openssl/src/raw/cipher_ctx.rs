@@ -368,36 +368,43 @@ impl CipherCtxRef {
     }
 
     /// Finishes the encryption or decryption (`EVP_CipherFinal`), writing
-    /// what remains -- a padded last block -- into the end of `output`,
-    /// which grows by it; a decryption with an AEAD cipher is checked
-    /// against its tag here.
+    /// what remains -- a padded last block -- at the start of `output` and
+    /// answering how many bytes it wrote; a decryption with an AEAD cipher
+    /// is checked against its tag here. An output of a caller's own -- a
+    /// secret's memory -- is written in place, and nothing of it is copied.
     ///
     /// # Errors
     ///
-    /// Where the padding or the tag does not check, or the context has no
-    /// cipher yet; `output` is then as it was.
-    pub fn cipher_final_vec(&mut self, output: &mut Vec<u8>) -> Result<usize, ErrorStack> {
+    /// Where `output` is shorter than a block, the padding or the tag does
+    /// not check, or the context has no cipher yet; nothing is written then.
+    pub fn cipher_final(&mut self, output: &mut [u8]) -> Result<usize, ErrorStack> {
         let block_size = self.block_size()?;
-        let base = output.len();
-        output.resize(base + block_size, 0);
+        if output.len() < block_size {
+            return Err(ErrorStack::internal_error(
+                "an output shorter than the cipher's block",
+            ));
+        }
         let mut written = 0;
         // SAFETY: OS-3: the context is borrowed mutably for the call. OS-6:
-        // OpenSSL writes at most a block, which the output holds from `base`
-        // (resized above).
-        let finished = unsafe {
-            cvt(ffi::EVP_CipherFinal(
-                self.as_ptr(),
-                output[base..].as_mut_ptr(),
-                &raw mut written,
-            ))
-        };
-        let written = if finished.is_ok() {
-            answered(written).min(block_size)
-        } else {
-            0
-        };
-        output.truncate(base + written);
-        finished.map(|_| written)
+        // OpenSSL writes at most a block, which the output holds (checked
+        // above).
+        cvt(unsafe { ffi::EVP_CipherFinal(self.as_ptr(), output.as_mut_ptr(), &raw mut written) })?;
+        Ok(answered(written).min(block_size))
+    }
+
+    /// [`cipher_final`](Self::cipher_final) into the end of `output`, which
+    /// grows by what the cipher wrote.
+    ///
+    /// # Errors
+    ///
+    /// As [`cipher_final`](Self::cipher_final)'s; `output` is then as it
+    /// was.
+    pub fn cipher_final_vec(&mut self, output: &mut Vec<u8>) -> Result<usize, ErrorStack> {
+        let base = output.len();
+        output.resize(base + self.block_size()?, 0);
+        let finished = self.cipher_final(&mut output[base..]);
+        output.truncate(base + finished.as_ref().map_or(0, |&written| written));
+        finished
     }
 }
 
@@ -419,6 +426,42 @@ mod tests {
 
     fn bytes(text: &str) -> Vec<u8> {
         hex::decode(text).expect("hexadecimal")
+    }
+
+    /// The last block is written into a slice of the caller's own, at its
+    /// start, where it holds a block; one byte less is refused before
+    /// OpenSSL is called, and the slice left as it was (boundary values of
+    /// the output's length).
+    ///
+    /// Verifies: OS-6
+    #[test]
+    fn the_last_block_is_written_into_a_slice_that_holds_a_block() {
+        let cipher = Cipher::fetch(c"AES-128-CBC").expect("AES-128-CBC");
+        let [key, iv, plain, sealed] = CBC.map(bytes);
+        let mut context = CipherCtx::new().expect("a context");
+        context
+            .encrypt_init(Some(&cipher), Some(&key), Some(&iv))
+            .expect("ready to encrypt");
+        // What `cipher_update` asks of its output: the input and a block.
+        let mut out = [0_u8; 48];
+        assert_eq!(
+            context
+                .cipher_update(&plain, Some(&mut out))
+                .expect("updated"),
+            32
+        );
+        let mut short = [0_u8; 15];
+        let refused = context.cipher_final(&mut short).expect_err("short");
+        assert!(
+            refused
+                .to_string()
+                .contains("shorter than the cipher's block"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(short, [0; 15]);
+        assert_eq!(context.cipher_final(&mut out[32..]).expect("finished"), 16);
+        assert_eq!(&out[..32], &sealed[..]);
     }
 
     #[test]

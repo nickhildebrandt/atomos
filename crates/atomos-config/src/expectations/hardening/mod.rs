@@ -27,6 +27,7 @@ mod command_line;
 mod consoles;
 mod helpers;
 mod media;
+mod unbound_control;
 
 use atomos_ingress_definition::attachment::Protection;
 use atomos_ingress_definition::units;
@@ -38,11 +39,11 @@ use super::{
 use crate::accounts::{MACHINE_PIDS, STOP_ANSWERED};
 use crate::schema::Config;
 use crate::schema::desktop::SCAND_UNIT;
-use crate::schema::dns::Resolution;
 use crate::schema::networks::Role;
 use command_line::command_line;
 use consoles::consoles;
 use helpers::{confined_helpers, helper_layers};
+use unbound_control::unbound_control_not_shipped;
 
 pub use consoles::{
     CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
@@ -54,6 +55,7 @@ pub use media::{
     UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, graphics_device_rules, udisks_declared,
     udisks_mount_options,
 };
+pub use unbound_control::RESOLVER_CONTROL_NOT_UNPACKED;
 
 /// Settings that hold on every image, whatever it is for.
 ///
@@ -221,22 +223,6 @@ pub const RESOLVER_NOT_UNPACKED: [&str; 5] = [
     "/etc/insserv.conf.d/unbound",
 ];
 
-/// What of Unbound's package an image does not carry because atomos's own
-/// client speaks Unbound's control protocol (decision 0313): Debian's
-/// `unbound-control`, which read Unbound's whole configuration and listed
-/// the machine's addresses over netlink for each command; the script that
-/// makes it certificates for a control over TLS no machine opens; and
-/// munin's plugin, a shell script that runs it for a munin no machine has
-/// (no shell program ships, the owner, D-20261223-0745). Unbound's own
-/// reload is `atomos-unbound-reload`, the feeds' loader and the lease names
-/// tell it by the client, and a breaker that sets a view's zone asks the
-/// test daemon. The manual pages stay, as every package's do.
-pub const RESOLVER_CONTROL_NOT_UNPACKED: [&str; 3] = [
-    "/usr/sbin/unbound-control",
-    "/usr/sbin/unbound-control-setup",
-    "/usr/share/munin/plugins/unbound_munin_",
-];
-
 /// The ceiling for the DHCP server of a network, Kea, in tenths: Debian's
 /// unit, which starts it as its own user and confines nothing else, scores
 /// 9.1; atomos's unit of each network's Kea, under the baseline, 1.9 -- its
@@ -352,17 +338,13 @@ pub const THREATS_SETS_EXPOSURE: u32 = 20;
 pub const INGRESS_EXPOSURE: u32 = 15;
 
 /// The ceiling for `atomos-ingress@<network>.service`, which attaches the
-/// program for a network: as the loader's, in the machine's network
-/// namespace with no address family, scoring 1.6; 1.9 the ceiling.
+/// program for a network, and for `atomos-ingress-card@<network>-<number>.service`,
+/// which judges a bond's networks on its card: as the loader's, in the
+/// machine's network namespace with no address family, scoring 1.6; 1.9
+/// the ceiling. The two are confined alike, every directive
+/// `systemd-analyze security` weighs the same (the unit module's
+/// `privileged` shape, `crates/atomos-modules/src/ingress.rs`).
 pub const INGRESS_ATTACH_EXPOSURE: u32 = 19;
-
-/// The ceiling for `atomos-ingress-cards@<network>.service`, which waits
-/// for the cards of the bond a network is on before its unit attaches the
-/// program (REQ-FIREWALL-214): the account that owns the pins with no
-/// capability, in the machine's network namespace with netlink alone,
-/// scoring 1.2 (systemd 257, `systemd-analyze security --offline`,
-/// 2026-12-25); 1.5 the ceiling.
-pub const INGRESS_CARDS_EXPOSURE: u32 = 15;
 
 /// The ceiling for `atomos-ingress-clients.service`, which tells the
 /// program the clients that hold a lease: a user of the moment with no
@@ -1703,6 +1685,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-feeds-sets.service"),
     unprofiled("atomos-ingress.service"),
     unprofiled("atomos-ingress@*.service"),
+    unprofiled("atomos-ingress-card@*.service"),
     unprofiled("atomos-ingress-clients.service"),
     unprofiled("atomos-dyndns.service"),
     unprofiled("atomos-node-journal.service"),
@@ -2169,40 +2152,6 @@ fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
     })
 }
 
-/// That Debian's control program of Unbound is not on a machine that runs
-/// the resolver, nor its certificates' script or munin's plugin that runs it
-/// ([`RESOLVER_CONTROL_NOT_UNPACKED`], decision 0313) -- not shipped at all,
-/// as the modules of [`module_tree`]'s categories are: atomos's own client
-/// is the one that tells Unbound -- its reload, the feeds' loader, the
-/// lease names -- and a program that read the resolver's configuration and
-/// the machine's addresses to tell it anything is not there to run. Asked
-/// of the running machine, so that a filter dpkg did not apply is found.
-/// Broken by a program put where Debian's was, and taken away again.
-///
-/// Class P: each path of [`RESOLVER_CONTROL_NOT_UNPACKED`] absent.
-fn unbound_control_not_shipped(config: &Config) -> Option<Expectation> {
-    if !matches!(config.resolution(), Resolution::Local(_)) {
-        return None;
-    }
-    let [control, ..] = RESOLVER_CONTROL_NOT_UNPACKED;
-    let gone: Vec<String> = RESOLVER_CONTROL_NOT_UNPACKED
-        .iter()
-        .map(|path| format!("test ! -e {path}"))
-        .collect();
-    Some(Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!("ln -s /usr/bin/true {control}"),
-            mends: format!("rm {control}"),
-        },
-        id: "hardening:not_shipped/unbound_control".to_owned(),
-        level: Level::Two,
-        origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), gone.join(" && ")],
-        },
-    })
-}
-
 /// That `unit` is held under `ceiling`.
 fn confined_under(unit: &str, ceiling: u32) -> Check {
     Check::CommandSucceeds {
@@ -2249,20 +2198,19 @@ const ONCE: [&str; 4] = [
 ];
 
 /// Whether `unit` runs once and ends: one of [`ONCE`], or a unit of the
-/// XDP ingress program's that loads or attaches it and is done (decision
-/// 0086), which `ingress:privilege_unheld` holds to having no process left,
-/// or that waits for a network's bond's cards before it is attached and is
-/// done as well (REQ-FIREWALL-214); or the journal's retention, which its
-/// timer starts every hour; or the unit that lays a cluster's authorities
-/// down before k3s starts, which k3s is part of: stopped, it would stop k3s
-/// with it.
+/// XDP ingress program's that loads or attaches it -- for a network or on a
+/// card of a bond -- and is done (decision 0086), which
+/// `ingress:privilege_unheld` holds to having no process left; or the
+/// journal's retention, which its timer starts every hour; or the unit that
+/// lays a cluster's authorities down before k3s starts, which k3s is part
+/// of: stopped, it would stop k3s with it.
 fn once(unit: &str) -> bool {
     ONCE.contains(&unit)
         || unit == crate::project::AUTHORITIES_UNIT
         || unit == retention_unit()
         || unit == units::UNIT
         || unit.starts_with("atomos-ingress@")
-        || unit.starts_with("atomos-ingress-cards@")
+        || unit.starts_with("atomos-ingress-card@")
 }
 
 /// The time service's units on a machine of `config` and their ceilings
@@ -2288,10 +2236,9 @@ fn timekeeping(config: &Config) -> Vec<(String, u32)> {
 
 /// The units of the XDP program and the ceiling each is held under, where
 /// there is an interface to attach it to (decision 0086): the one that
-/// loads it, each network's that attaches it, and the one that tells it
-/// the clients that hold a lease, where DHCP is limited; and each
-/// network's wait for its bond's cards, where the machine's binding gives
-/// it one.
+/// loads it, each network's that attaches it, each card's of a bond that
+/// judges the bond's networks on it, and the one that tells it the clients
+/// that hold a lease, where DHCP is limited.
 fn ingress(config: &Config) -> Vec<(String, u32)> {
     let attachments = crate::ingress::attachments(config);
     let mut held = Vec::new();
@@ -2304,10 +2251,10 @@ fn ingress(config: &Config) -> Vec<(String, u32)> {
             )
         }));
         held.extend(
-            attachments
+            crate::ingress::cards(config)
                 .iter()
-                .filter(|attachment| !attachment.sockets.is_empty())
-                .map(|attachment| (units::cards(&attachment.interface), INGRESS_CARDS_EXPOSURE)),
+                .filter_map(|socket| units::card_name(&attachments, socket))
+                .map(|name| (units::card_instance(&name), INGRESS_ATTACH_EXPOSURE)),
         );
     }
     if attachments

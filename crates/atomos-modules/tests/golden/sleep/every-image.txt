@@ -17,11 +17,18 @@ Restart=on-failure
 WatchdogSec=120s
 WatchdogSignal=SIGKILL
 KillSignal=SIGKILL
-# As root (§12b): this unit writes the power profiles to the processors' and the firmware's settings, root's files under /sys, and asks systemd's manager, which takes a power-off from root alone, to power the machine off at an empty battery.
+# As root (§12b): this unit writes the power profiles to the processors' and the firmware's settings, root's files under /sys, and asks systemd's manager over the system bus, which takes a power-off from root without asking polkit, to power the machine off at an empty battery.
 User=root
 Group=root
+X-AtomosManagerByBus=it starts poweroff.target (StartUnit, replace-irreversibly) at an empty battery, over the system bus
+PrivateUsers=yes
 PrivatePIDs=yes
 StateDirectory=atomos-power
+TemporaryFileSystem=/run
+BindReadOnlyPaths=/run/systemd/notify
+BindReadOnlyPaths=-/run/dbus
+BindReadOnlyPaths=-/run/systemd/sessions
+BindReadOnlyPaths=-/run/systemd/users
 ReadWritePaths=/sys/devices/system/cpu -/sys/firmware/acpi/platform_profile
 
 # Decided by atomos, not by the service (§12).
@@ -49,7 +56,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077

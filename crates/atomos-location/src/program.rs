@@ -38,7 +38,6 @@
 
 use std::collections::BTreeMap;
 use std::io::{PipeReader, PipeWriter, Read as _, Write as _};
-use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -121,15 +120,6 @@ impl Places {
             peers: atomos_peer::Roots::machine(),
         }
     }
-}
-
-/// The one socket systemd handed the process, of `listening` -- what
-/// `atomos_syscall::io::take_inherited` took --; none where it handed none
-/// or more than one.
-#[must_use]
-pub fn handed(listening: Vec<(String, OwnedFd)>) -> Option<UnixListener> {
-    let [(_, socket)] = <[(String, OwnedFd); 1]>::try_from(listening).ok()?;
-    Some(UnixListener::from(socket))
 }
 
 /// Why a keyed service has no key to be asked with. Never said with what

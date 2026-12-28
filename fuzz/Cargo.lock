@@ -1374,7 +1374,6 @@ dependencies = [
  "atomos-error",
  "atomos-ingress-definition",
  "atomos-journal",
- "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
@@ -1519,6 +1518,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-dns",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-journal",
  "atomos-namespace",
  "atomos-peer",
@@ -2607,6 +2607,7 @@ dependencies = [
 name = "atomos-secret"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall-process",
  "thiserror",
  "zeroize",
 ]

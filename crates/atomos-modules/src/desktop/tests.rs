@@ -591,7 +591,7 @@ mod scanning {
             "CapabilityBoundingSet=\n".to_owned(),
             "PrivateDevices=yes\n".to_owned(),
             "NoNewPrivileges=yes\n".to_owned(),
-            "SystemCallFilter=@system-service\n".to_owned(),
+            "SystemCallFilter=@system-service memfd_secret\n".to_owned(),
         ] {
             assert!(unit.contains(&line), "{line:?} in {unit}");
         }

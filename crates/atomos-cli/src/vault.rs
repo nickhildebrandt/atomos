@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error};
 use atomos_cryptography::password::Cost;
 use atomos_output::{Output, Summary};
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::{Vault, project};
 use atomos_yaml_edit::Replacement;
@@ -632,10 +632,7 @@ pub(crate) fn of_the_machine(
         // passphrase in the project's vault, which every computer shares,
         // for a vault that was never written.
         theirs
-            .put_generated(
-                &entry,
-                &SecretBox::new(Box::new(own.expose_secret().as_bytes().to_vec())),
-            )
+            .put_generated(&entry, &Buffer::from(own.expose_secret().as_bytes()))
             .context("keeping the machine's passphrase")?;
         write_project(&vault_path, &theirs)?;
     }
@@ -658,7 +655,7 @@ pub(crate) fn of_the_machine(
 
 /// A secret a machine refers to: its entry's name, and the secret as the
 /// project's vault holds it.
-type Referred<'w> = (&'w String, SecretBox<Vec<u8>>);
+type Referred<'w> = (&'w String, Buffer);
 
 /// Every secret the machine refers to, as `theirs` -- the project's vault at
 /// `vault_path` -- holds it, each held to the floor of every field that
@@ -915,21 +912,21 @@ pub(crate) fn set(
     };
     asking.ready(&opening_asks(config))?;
     asked_for_opening(config, asking)?;
-    let secret: SecretBox<Vec<u8>> = match (given, read) {
-        (_, Some(bytes)) => SecretBox::new(Box::new(bytes)),
+    let secret: Buffer = match (given, read) {
+        (_, Some(bytes)) => Buffer::from(bytes),
         (Given::Input, None) => {
             let mut bytes = Vec::new();
             std::io::Read::read_to_end(&mut std::io::stdin().lock(), &mut bytes)
                 .context("reading the secret from standard input")?;
-            SecretBox::new(Box::new(bytes))
+            Buffer::from(bytes)
         }
         (Given::Generated(length), None) => {
             let made = atomos_vault::random_secret(length).context("making the secret")?;
-            SecretBox::new(Box::new(made.expose_secret().as_bytes().to_vec()))
+            Buffer::from(made.expose_secret().as_bytes())
         }
         (_, None) => {
             let typed = Asking::secret(&format!("the secret for {entry:?}"))?;
-            SecretBox::new(Box::new(typed.expose_secret().as_bytes().to_vec()))
+            Buffer::from(typed.expose_secret().as_bytes())
         }
     };
     // Nothing given, or standard input that ended: an empty entry would be
@@ -1365,7 +1362,7 @@ mod tests {
 
     use atomos_cryptography::password::Cost;
     use atomos_monotonic::Moved;
-    use atomos_secret::SecretBox;
+    use atomos_secret::{Buffer, SecretBox};
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::{DeviceVault, Vault, project};
 
@@ -1411,8 +1408,8 @@ mod tests {
         );
     }
 
-    fn secret(text: &str) -> SecretBox<Vec<u8>> {
-        SecretBox::new(Box::new(text.as_bytes().to_vec()))
+    fn secret(text: &str) -> Buffer {
+        Buffer::from(text.as_bytes())
     }
 
     fn wanted(names: &[&str]) -> BTreeMap<String, Vec<Reason>> {
@@ -1579,17 +1576,11 @@ mod tests {
         let project_s = the_project_s(&project, &key);
         let kept = project_s.get(&passphrase_of("gw")).expect("its passphrase");
         assert_eq!(
-            kept.expose_secret().as_slice(),
+            kept.expose_secret(),
             first.passphrase.expose_secret().as_bytes()
         );
         let own = Vault::open(&first.written, &first.passphrase).expect("opens by its own");
-        assert_eq!(
-            own.get("pppoe-isp")
-                .expect("held")
-                .expose_secret()
-                .as_slice(),
-            b"line"
-        );
+        assert_eq!(own.get("pppoe-isp").expect("held").expose_secret(), b"line");
         assert!(!own.holds("tsig"), "another machine's secret is not in it");
         assert!(
             !first.written.starts_with(project::MAGIC),
@@ -1634,11 +1625,7 @@ mod tests {
         let own_now = Vault::open(&changed.written, &changed.passphrase).expect("opens");
         assert!(!own_now.holds("pppoe-isp"));
         assert_eq!(
-            own_now
-                .get("ca_root")
-                .expect("held")
-                .expose_secret()
-                .as_slice(),
+            own_now.get("ca_root").expect("held").expose_secret(),
             b"renewed"
         );
         // A rebuilt machine opens what it kept on its pool.

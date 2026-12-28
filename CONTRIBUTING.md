@@ -270,7 +270,15 @@ PAM):
   `unlinkat`, `renameat2`, `fstatfs`, `syncfs`, `getrandom` -- moved the
   same way on 2026-12-24, so that the CI's driver replaces and moves as
   every program does (§5d rule 52); `atomos-syscall`'s own functions of
-  those names hand them on.
+  those names hand them on. It grew once, by the owner's decision
+  D-20261224-1434-23 ([decision
+  0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
+  its amendment of 2026-12-27): secret memory -- `memfd_secret(2)`, the
+  guarded region it is mapped in, its pages made, and a part's slice lent
+  to read and to write (that crate's SC-17, SC-18) -- in
+  `atomos-syscall-process`'s `raw/memory.rs`, the one crate beneath both
+  `atomos-syscall` and `atomos-secret`, which holds every secret through it
+  and stays `#![forbid(unsafe_code)]`; the page size moved there with it.
 
   It moved out a second time, and grew by no call: Linux-PAM, the login
   daemon's binding (desktop-quality DQ-12), is `atomos-pam`, its `raw`
@@ -1931,7 +1939,7 @@ can test.
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
-| `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them |
+| `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, in memory the kernel itself does not map, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on atomos-syscall-process's secret memory and no OpenSSL, which every crate reaches, PID 1 among them |
 | `atomos-kiosk-options` | What a kiosk's configuration hands its compositor, in the one form both take: the administrator's key chord -- modifiers held and a function key pressed with them -- read and written, and the longest the screen may stay lit before it blanks |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-ledger` | The one append-only log engine (decision 0307): entries and their Merkle tree as C2SP tiles under write-once keys, the head a C2SP checkpoint signed by RFC 10073's composite and moved by compare and swap, RFC 9162's inclusion and consistency proofs, and a log's anchor in the TPM |
@@ -2004,7 +2012,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
-| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, the namespaces it leaves, a network card's index and flags, what the kernel says under `/proc` of a process group's processes and their threads, `openat2(2)`, a file opened beneath a directory through no symbolic link, and the control groups its processes are measured in, the one reader of their `cpu.stat` and `memory.peak`; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, the namespaces it leaves, a network card's index and flags, what the kernel says under `/proc` of a process group's processes and their threads, `openat2(2)`, a file opened beneath a directory through no symbolic link, and the control groups its processes are measured in, the one reader of their `cpu.stat` and `memory.peak`; secret memory, `memfd_secret(2)`'s, in guarded regions cut into parts -- the one place a secret's memory is made -- and the page size; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications', atomos-reflect's, the reactor's and, through atomos-serving, the socket services': descriptors waited for until readable or writable, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback in the order they came, and a run to its end that a stop ends (adopted from calloop) |
 | `atomos-serving` | The serving loop of atomos's socket services (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per user by typed caps, each counted for the user the kernel names, a service's own stop signals and its readiness told to the service manager |
@@ -2027,7 +2035,7 @@ can test.
 | `atomos-migrate` | The planner of migrations (roadmap M16.2) -- generation vectors, paths over declared edges, mixed-version windows, phases and the order inside a cluster, the breaking-change check, a plan graph in one canonical text, budgets derived by the structure function, the schedule back from the deadline with its shortage explained, impact per service from cost models, the re-plan comparison, and the isolated windows a machine's ledger measured -- the executor (roadmap M16.7) and its contract with the fleet and the world (M16.12): a planner handed the fleet and answering with the plan, and a reconciler handed the signed plan, an observation and a context of time, life and chance, and deciding effects fenced by the plan's digest and the lease's generation and holder, each written under an optimistic precondition, and waits each with its limit and its declared consequence -- no input or output of its own, so that the device, the cluster controller and the driver host it alike |
 | `atomos-migrate-simulator` | The deterministic simulation of the planner and the executor (roadmap M16.12): an in-memory fleet of units, groups, budgets and a clock, a seeded adversary that crashes units, delays, reorders and repeats observations, fails steps, cuts the driver off, takes the reconciler down between any two effects and takes it for dead while it decides on, a scheduler of its own, the invariants judged over every trace against the fleet, and the planner of M16.2 with a reference reconciler and a breaker for each invariant -- test code, never shipped |
 | `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, keyed in `atomos-objects`'s owned objects, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137), each kind's realiser's epoch worked out of the code its module reaches, and the content key of a computed resource and of a command (M15.78) -- pure, no input or output |
-| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
+| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it; and systemd's escape of a string or a path into a unit's name, the one a program names a unit by |
 | `atomos-objects` | The owned objects of decision 0275 and the words they are spelled in, for both sides of the workspace: the validated names and paths of the vocabulary, a socket's key as the kernel decides whether two binds overlap, a bus name, the one table of namespaces, every object in one spelling with containment and the locked core's mark -- pure, no input or output; the composition keys an image's declarations in them, and the test daemon a booted machine's sockets and bus names (roadmap M3.170) |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
@@ -2591,8 +2599,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-ingress-definition`, whose definition it loads and attaches by,
   on `atomos-syscall`, whose `bpf` calls load it -- a reader of the one
   object of its own, map relocations alone, no BPF library (decision 0086,
-  roadmap M5.159) -- and on `atomos-netlink`, whose route netlink a
-  network on a bond waits on for its cards. It runs on the target, as the units of the `ingress` module and Kea's
+  roadmap M5.159); a bond's card it finds in sysfs, and waits for none.
+  It runs on the target, as the units of the `ingress` module and Kea's
   start ask it, each for one job (decision 0086). `atomos-config`,
   `atomos-modules` and `atomos-engine` read none of it but the definition
   crate; `atomos-testd` reads the definition, and the loader too, which it
@@ -3190,9 +3198,9 @@ inherited from the workspace, each by the crate it is:
   and `atomos-terminal-text`, through which it escapes and measures every
   text it is handed; `atomos-tui` on the first too,
   the terminal's echo, on `atomos-syscall`, which reads a typed line a byte
-  at a time, and on `atomos-secret`, a leaf on nothing of this project,
+  at a time, and on `atomos-secret`, on `atomos-syscall-process` alone,
   whose `SecretBox` a typed secret is kept in, the one secret type of
-  atomos's own (decision 0156). Every tool shows and asks through them,
+  atomos's own, its bytes in secret memory (decision 0156). Every tool shows and asks through them,
   and they cannot reach into what they show.
 - `atomos-publicsuffix` depends on nothing of this project. It is the
   Public Suffix List's one reader, for the DHCP client, which refuses a
@@ -11846,9 +11854,8 @@ new case of `held`: its claims follow from it, and the module that runs it
 keeps it on with `systemd::kept_on` -- the pairwise test of atomos-modules
 fails every variant whose image keeps on other units than `held` names.
 systemd refuses such a unit a restart by hand as it does a stop: what the
-machine must do again on a running unit -- a network attached again as a
-card comes back -- is the unit's reload, and a test that must start it
-again lifts the refusal for that restart alone.
+machine must do again on a running unit is the unit's reload, and a test
+that must start it again lifts the refusal for that restart alone.
 
 ### Forbidden, or warned
 

@@ -94,7 +94,7 @@ fn a_machine_of_no_declaration_has_the_power_service_asking_the_manager_over_the
         "ProtectKernelTunables=yes\n",
         "StateDirectory=atomos-power\n",
         "NoNewPrivileges=yes\n",
-        "SystemCallFilter=@system-service\n",
+        "SystemCallFilter=@system-service memfd_secret\n",
         // The empty battery's guard looks after the machine: in the
         // agent's layer, under the base's floor, never in the workload a
         // kiosk or k3s fills (decision 0152).

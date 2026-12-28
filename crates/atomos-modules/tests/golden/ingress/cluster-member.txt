@@ -93,7 +93,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=bpf
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
@@ -156,7 +156,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=bpf
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
@@ -173,13 +173,6 @@ X-AtomosStartedBecause=the XDP program stands in front of the network stack from
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
 == /etc/systemd/system/atomos-ingress.service.d/10-atomos-kept-on.conf  file, 0644, 0:0
 # Written by atomos: atomos-ingress.service holds a protection of the running machine, kept on while it runs (decision 0086): a stop by hand is refused and an isolation leaves it running -- a protection is changed in the project, tested, then rolled out as a new version; the atomos Manual says why under "A protection stays on while the machine runs".
 # Changes here are replaced on the next build; change the configuration instead.
@@ -204,7 +197,6 @@ Slice=base-network.slice
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-ingress attach 1:lab=early
 ExecStopPost=/usr/lib/atomos/atomos-ingress detach 1:lab=early
-ExecReload=/usr/lib/atomos/atomos-ingress reattach 1:lab=early
 Restart=no
 User=atomos-ingress
 Group=atomos-ingress
@@ -237,7 +229,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=bpf
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
@@ -284,9 +276,6 @@ IgnoreOnIsolate=yes
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Upholds=atomos-ingress@lab.service
-== /etc/udev/rules.d/90-atomos-ingress.rules  file, 0644, 0:0
-# Written by atomos: the ingress program follows an interface that appears anew.
-# Changes here are replaced on the next build; change the configuration instead.
 == /usr/lib/atomos/xdp/ingress.o  file, 0644, 0:0
 ELF ingress
 (no newline at the end)

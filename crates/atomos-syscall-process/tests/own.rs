@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::control_group::{Group, Hierarchy};
+use atomos_syscall_process::memory::{self, Secret};
 use atomos_syscall_process::netdevice::{self, InterfaceFlags};
 use atomos_syscall_process::process::{
     self, Pid, Signal, WaitId, WaitIdOptions, kill_process, note_signals, noted_signal,
@@ -35,6 +36,7 @@ fn main() {
         Some(role) if role == "heir" => return heir(),
         Some(role) if role == "spinner" => return spinner(),
         Some(role) if role == "inheritor" => return inheritor(),
+        Some(role) if role == "locked" => return locked(),
         _ => {}
     }
     if std::env::var_os(ROLE).is_some_and(|role| role == "namespaced") {
@@ -47,6 +49,7 @@ fn main() {
     every_descriptor_from_the_first_is_closed_at_the_next_exec_and_none_now();
     a_network_of_its_own_has_its_loopback_brought_up_by_its_flags();
     a_group_s_processor_time_counts_what_a_reaped_child_in_it_spent();
+    secret_memory_is_refused_by_the_lock_limit_s_name();
     an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end();
 }
 
@@ -141,6 +144,35 @@ fn a_network_of_its_own_has_its_loopback_brought_up_by_its_flags() {
         output.status,
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+/// The role of a child started with a memory-lock limit of nought
+/// (`RLIMIT_MEMLOCK`, the limit secret memory is counted against): its
+/// first secret is refused by the limit's name, as its region's pages are
+/// made -- never by a signal when a page is touched later, which a kernel
+/// that counts secret memory as it is touched sends (Linux 6.12.113 and
+/// newer). A limit above nought is no fixed oracle there: the kernel counts
+/// the pages of every process of the user, every test beside this one.
+fn locked() {
+    assert_eq!(
+        Secret::new(1).map(drop),
+        Err(memory::Error::Unlocked {
+            length: memory::REGION
+        })
+    );
+}
+
+/// What a memory-lock limit that leaves no room makes of a program's first
+/// secret: the child of [`locked`] ends 0 only where its claim held.
+fn secret_memory_is_refused_by_the_lock_limit_s_name() {
+    let program = std::env::current_exe().expect("this program");
+    let ran = atomos_testkit::run::command("prlimit")
+        .arg("--memlock=0:0")
+        .arg(program)
+        .env(ROLE, "locked")
+        .output()
+        .expect("started");
+    assert!(ran.status.success(), "{ran:?}");
 }
 
 /// The role of a grandchild: the end of the shell that started it heard as

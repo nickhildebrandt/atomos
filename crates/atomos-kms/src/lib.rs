@@ -62,7 +62,7 @@
 //!         annotations: std::collections::BTreeMap::new(),
 //!     })
 //!     .expect("it opens");
-//! assert_eq!(opened.plaintext.expose_secret().as_slice(), [0x5e; SEED]);
+//! assert_eq!(opened.plaintext.expose_secret(), [0x5e; SEED]);
 //! ```
 
 #![forbid(unsafe_code)]

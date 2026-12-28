@@ -285,7 +285,7 @@ impl Agent {
         // Text, as NetworkManager takes every secret. It passes through the
         // message's buffers on its way, which nothing here wipes -- and is in
         // NetworkManager's memory afterwards anyway.
-        let text = String::from_utf8(held.expose_secret().clone()).map_err(|_| {
+        let text = String::from_utf8(held.expose_secret().to_vec()).map_err(|_| {
             Refusal::Failed(format!("the vault entry {} is not text", secret.entry))
         })?;
         say!(
@@ -416,7 +416,8 @@ pub fn answer(
     let mut lost = 0;
     loop {
         if std::mem::take(&mut arrived) {
-            register(&mut connection, &agent.table, known)?;
+            let open = matches!(agent.secrets, Secrets::Open(_));
+            register(&mut connection, (&agent.table, open), known)?;
         }
         // Messages let go while a call waited -- a stranger's flood -- may
         // have said NetworkManager went or came: the bus is asked again,
@@ -435,8 +436,11 @@ pub fn answer(
 }
 
 /// The keyring made known to NetworkManager, `known` called where it took
-/// it -- and then each `PPPoE` session `table` holds the password of let
-/// dial (`dialled`).
+/// it -- and then, where the vault is `open`, each `PPPoE` session `table`
+/// holds the password of let dial (`dialled`). Where it is shut, none is:
+/// a session no password can be given for would be refused by its
+/// provider and dialled again at once, without end (Q-499), so each stays
+/// as its profile was written, off, and says so.
 ///
 /// # Errors
 ///
@@ -445,7 +449,7 @@ pub fn answer(
 /// well.
 fn register(
     connection: &mut Connection,
-    table: &Table,
+    (table, open): (&Table, bool),
     known: &mut dyn FnMut(),
 ) -> Result<(), Error> {
     let register = Message::method_call(AGENT_MANAGER, "RegisterWithCapabilities")?
@@ -466,6 +470,15 @@ fn register(
     }
     for ((uuid, setting), secret) in table {
         if setting != PPPOE {
+            continue;
+        }
+        if !open {
+            say!(
+                Priority::Notice,
+                "NetworkManager does not dial {}: its password is in the vault, which is not open \
+                 at this start",
+                secret.network
+            );
             continue;
         }
         match dialled(connection, uuid) {

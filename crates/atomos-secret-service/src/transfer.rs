@@ -22,7 +22,7 @@
 use atomos_cryptography::secret_service::{ALGORITHM, Exchange, IV, TransferKey};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
-use atomos_secret::{Bytes, SecretBox, bytes};
+use atomos_secret::{Buffer, Bytes, bytes};
 
 /// The algorithm that sends a secret as it is.
 pub const PLAIN: &str = "plain";
@@ -194,7 +194,7 @@ impl Session {
             ))),
             Some(key) => key
                 .decrypt(carried.parameters, carried.value)
-                .map(|plain: SecretBox<Vec<u8>>| bytes(plain.expose_secret()))
+                .map(|plain: Buffer| bytes(plain.expose_secret()))
                 .map_err(|_| {
                     Refusal::InvalidArgs(format!(
                         "the secret did not decrypt under the session's key: its parameters must \

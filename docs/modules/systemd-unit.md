@@ -274,7 +274,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | --- | --- | --- | --- | --- |
 | `NetworkManager-wait-online.service` | the machine's | networks | as its package's `[Install]` says, enabled by the image's preset | what waits for the network to be online waits for NetworkManager to say it is |
 | `NetworkManager.service` | the machine's | networks | as its package's `[Install]` says, enabled by the image's preset | every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383) |
-| `atomos-ask-password-serial.service` | the machine's | keyring | with `atomos-keyring.service`; by its path unit | the keyring may ask for the vault's password, on the serial line too |
+| `atomos-ask-password-serial.service` | the machine's | keyring | by its path unit |  |
 | `atomos-backup-delegation.service` | the machine's | backup | at every boot, `multi-user.target` | the datasets the backup needs and its accounts' powers over each pool stand once the pool is imported |
 | `atomos-backup-endpoint.service` | the machine's | backup | at every boot, `multi-user.target` | the hub, or a machine fetching its backups back, connects when its own schedule says |
 | `atomos-backup-mark-data.service` | the machine's | backup | when another unit or a program asks for it |  |
@@ -359,10 +359,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-update-reboot.service` | the machine's | updates | when another unit or a program asks for it |  |
 | `atomos-update-receive@.service` | the machine's | updates | by its socket, an instance for each connection |  |
 | `atomos-update-report@.service` | the machine's | updates | by its socket, an instance for each connection |  |
-| `atomos-vault-directory.service` | the machine's | keyring | when another unit or a program asks for it |  |
-| `atomos-vault-mark.service` | the machine's | keyring | at every boot, `multi-user.target` | the TPM's mark is retried at every start until it holds |
-| `atomos-vault-open.service` | the machine's | keyring | at every boot, `sysinit.target` | the vault's passphrase atomos-init handed on is opened before the keyring starts |
-| `atomos-vault-seal.service` | the machine's | keyring | at every boot, `multi-user.target` | a passphrase the keyring left to seal is sealed at the start it was made |
+| `atomos-vault-opened.service` | the machine's | keyring | at every boot, `multi-user.target` | what needs a secret of the vault is held back at every start until the vault is open |
 | `atomos-wake.service` | the machine's | desktop | by its socket |  |
 | `atomos-zfs-arc.service` | the machine's | storage | at every boot, `local-fs.target` | the ARC is held to its share before any pool is read |
 | `console-setup.service` | the machine's | keyboard | as its package's `[Install]` says, enabled by the image's preset | every console shows the machine's font and takes its keyboard's layout once the system is up |
@@ -432,7 +429,7 @@ Every unit gets these, whatever the caller asked for:
 | `RestrictSUIDSGID` | `yes` | No setuid binary it drops can be used to climb back out |
 | `RemoveIPC`, `RestrictRealtime`, `RestrictNamespaces`, `LockPersonality` | `yes` | |
 | `SystemCallArchitectures` | `native` | |
-| `SystemCallFilter` | `@system-service` | The set a well-behaved service uses, and nothing beyond it |
+| `SystemCallFilter` | `@system-service memfd_secret` | The set a well-behaved service uses, and nothing beyond it but `memfd_secret(2)`, which systemd puts in no set: every secret atomos-secret's types hold is kept in the memory it makes, which the kernel itself does not map ([atomos-secret](../../crates/atomos-secret/src/lib.rs)), and a program refused it ends saying so rather than keep a secret in ordinary memory. It gives the program memory of its own alone, counted against its memory-lock limit |
 | `SystemCallErrorNumber` | `EPERM` | |
 | `MemoryDenyWriteExecute` | `yes` | No page is both writable and executable, so nothing the service was talked into downloading becomes something it runs |
 | `UMask` | `0077` | What it creates is readable by nobody else |
@@ -839,10 +836,10 @@ stopped by `SIGTERM` breaks it.
 | `systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it` | oracle | `systemd-analyze verify` loads the held mount and the standing unit it is bound to |
 | `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `user pid net`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
 | `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, starts after logins are allowed, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
-| `a_mount_is_named_as_systemd_names_its_path_and_where_matches_it` | L1 | Dashes, a leading dot, characters beyond ASCII, doubled slashes and `.` are named as systemd names them, and `Where=` is the path the name says |
-| `a_mount_that_cannot_be_said_is_refused_and_nothing_is_written` | L1 | A relative path, `..`, something that is not a device, `%`, a line break, a trailing space or backslash, and an option with a comma, a space or nothing in it |
-| `a_mount_that_cannot_be_written_says_which` | L1 | Where the unit or the device's drop-in would go is taken, and the refusal names the file |
-| `systemd_verifies_every_mount_under_the_name_it_insists_on` | oracle | Every name is `systemd-escape --path`'s, and `systemd-analyze verify` loads each unit — it refuses one whose `Where=` is not its name's path. A name with a colon is held to the first and not given to the second, which cannot process such a file at all |
+| `a_mount_is_named_as_systemd_names_its_path_and_where_matches_it` (`tests/systemd_mounts.rs`) | L1 | Dashes, a leading dot, characters beyond ASCII, doubled slashes and `.` are named as systemd names them, and `Where=` is the path the name says |
+| `a_mount_that_cannot_be_said_is_refused_and_nothing_is_written` (`tests/systemd_mounts.rs`) | L1 | A relative path, `..`, something that is not a device, `%`, a line break, a trailing space or backslash, and an option with a comma, a space or nothing in it |
+| `a_mount_that_cannot_be_written_says_which` (`tests/systemd_mounts.rs`) | L1 | Where the unit or the device's drop-in would go is taken, and the refusal names the file |
+| `systemd_verifies_every_mount_under_the_name_it_insists_on` (`tests/systemd_mounts.rs`) | oracle | Every name is `systemd-escape --path`'s, and `systemd-analyze verify` loads each unit — it refuses one whose `Where=` is not its name's path. A name with a colon is held to the first and not given to the second, which cannot process such a file at all |
 | `a_compositor_s_confinement_says_how_mesa_draws_in_it` | L1 | A compositor's session says `GALLIUM_DRIVER=softpipe` and `MESA_SHADER_CACHE_DISABLE=true` after its unit's own environment, beside its render nodes; a session that draws in text has its unit's environment alone |
 | `a_session_that_cannot_be_said_is_refused` | L1 | A dynamic user, a PAM name with a slash or none at all, console 0 and console 64, and a compositor's unit whose own environment names `GALLIUM_DRIVER` or `MESA_SHADER_CACHE_DISABLE` are each refused, and nothing is written |
 | `a_session_whose_group_connects_to_its_socket_opens_its_runtime_directory_to_the_group` | L1 | `GroupAccess::Connect` on a session writes `RuntimeDirectoryMode=0750` once, in place of the session's 0700, keeps the baseline's `UMask=0077`, and is refused for a user of the moment |

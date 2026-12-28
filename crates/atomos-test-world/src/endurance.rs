@@ -744,6 +744,7 @@ pub fn read(said: &str) -> Option<(Vec<Endured>, Summary)> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cryptography::random::Seeded;
     use proptest::prelude::*;
 
     use super::{
@@ -773,18 +774,11 @@ mod tests {
         )
     }
 
-    /// `count` values of Knuth's MMIX generator from `seed`, each below a
-    /// hundred thousand: independent noise, the same on every run.
+    /// `count` values of the workspace's seeded stream from `seed`, each
+    /// below a hundred thousand: independent noise, the same on every run.
     fn noise(seed: u64, count: usize) -> Vec<u64> {
-        let mut state = seed;
-        (0..count)
-            .map(|_| {
-                state = state
-                    .wrapping_mul(6_364_136_223_846_793_005)
-                    .wrapping_add(1_442_695_040_888_963_407);
-                (state >> 44) % 100_000
-            })
-            .collect()
+        let mut stream = Seeded::new(seed);
+        (0..count).map(|_| stream.up_to(99_999)).collect()
     }
 
     /// A rise of `per_sample` every sample, for the warm-up and `counted`
@@ -918,7 +912,7 @@ mod tests {
         // "a noisy flat series passes within its interval". Technique:
         // sixty-four recorded series of independent noise of a tenth of
         // their level about a flat line, each from its own seed, their
-        // ceiling so near that the interval of more than half of them
+        // ceiling so near that the interval of half of them
         // reaches past the slope that would use up what is left in thirty
         // days. Oracle: the row's rule: a flat resource lasts. The same
         // series judged by the rule written apart in Python agree.
@@ -940,7 +934,7 @@ mod tests {
                 straddling += 1;
             }
         }
-        assert_eq!(straddling, 36);
+        assert_eq!(straddling, 32);
     }
 
     #[test]
@@ -959,8 +953,8 @@ mod tests {
         assert_eq!(filled.verdict, Verdict::Lasts, "{}", filled.reason);
         for (seed, verdict) in [
             (2, Verdict::Lasts),
-            (3, Verdict::Exhausts),
-            (7, Verdict::Exhausts),
+            (6, Verdict::Exhausts),
+            (20, Verdict::Exhausts),
         ] {
             let leak: Vec<u64> = (0..)
                 .zip(noise(seed, 46))
@@ -981,7 +975,7 @@ mod tests {
         // the ceiling, so that the slope that uses up what is left in
         // thirty days is small beside the noise. Oracle: the row's rule: a
         // flat resource lasts. Judged by point estimates of the whole run
-        // and of each half, four of them would exhaust (the rule written
+        // and of each half, five of them would exhaust (the rule written
         // apart in Python).
         for seed in 1_u64..=64 {
             let levels: Vec<u64> = noise(seed, 60).into_iter().map(|n| 3_600_000 + n).collect();

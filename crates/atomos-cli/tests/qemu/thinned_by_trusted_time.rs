@@ -408,7 +408,7 @@ fn top() -> String {
 
 /// What the hub behind `port` holds of the cases' part, every dataset and
 /// snapshot, by name.
-fn received(port: u16, root: &Path) -> Vec<String> {
+fn held_of_the_part(port: u16, root: &Path) -> Vec<String> {
     let top = top();
     as_root(
         port,
@@ -606,10 +606,15 @@ fn a_hub_thins_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trusts() {
     let keep = kept_on_the_hub(port, &root);
     let (earlier, older, newest) = part_laid(port, &root, (now - keep - 86_400, now));
     clock_set(port, &root, now + JUMP);
-    let before = received(port, &root);
+    let before = held_of_the_part(port, &root);
     assert!(before.contains(&older), "{before:?}");
     let said = unit_ran(port, &root, THIN_UNIT, &[CLOCK_JUMPED, NO_TRUSTED_TIME]);
-    destroyed_nothing(&said, &before, &received(port, &root), "the hub, the jump");
+    destroyed_nothing(
+        &said,
+        &before,
+        &held_of_the_part(port, &root),
+        "the hub, the jump",
+    );
     jumped_in_this_boot(port, &root);
     machine
         .power_off(Timeout::Boot.duration())
@@ -630,7 +635,7 @@ fn a_hub_thins_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trusts() {
         &of_the_unit(THIN_UNIT),
         &[&destroyed],
     );
-    let left = received(port, &root);
+    let left = held_of_the_part(port, &root);
     assert!(run_of(&said).contains(&destroyed), "{said}");
     assert!(
         !left.contains(&earlier) && !left.contains(&older) && left.contains(&newest),
@@ -641,13 +646,13 @@ fn a_hub_thins_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trusts() {
     // received laid past keeping anew: nothing destroyed, said.
     let (_, older, _) = part_laid(port, &root, (now - keep - 86_400, now));
     clock_set(port, &root, now + DECADE);
-    let before = received(port, &root);
+    let before = held_of_the_part(port, &root);
     assert!(before.contains(&older), "{before:?}");
     let said = unit_ran(port, &root, THIN_UNIT, &[NO_TRUSTED_TIME, CLOCK_JUMPED]);
     destroyed_nothing(
         &said,
         &before,
-        &received(port, &root),
+        &held_of_the_part(port, &root),
         "the hub, ten years ahead",
     );
     drop(machine);

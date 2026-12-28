@@ -372,7 +372,7 @@ pub(crate) fn running(root: &Path, built: &Path) -> Running {
     });
     match (runs, was_built) {
         (Some((name, version)), Some((built_name, built_version)))
-            if name == built_name && version == built_version.to_ascii_uppercase() =>
+            if name == built_name && version == built_version =>
         {
             Running::TheImage
         }

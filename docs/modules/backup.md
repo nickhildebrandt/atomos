@@ -484,7 +484,7 @@ one resumed only at another site; properties over every scope and token
 the grammar allows. The fuzz targets `read_backup_scope` and
 `read_resume_token` hold the same of any input.
 
-**The programs, run** (`crates/atomos-modules/src/backup/programs.rs`),
+**The programs, run** (`crates/atomos-modules/src/backup/programs/mod.rs`),
 against a model of `zfs` -- datasets, snapshots, bookmarks, holds,
 properties, generations and streams, every call kept -- and stand-ins of
 `ssh`, `ssh-keygen`, `mount`, `date` and `atomos-time` -- a snapshot holding what its

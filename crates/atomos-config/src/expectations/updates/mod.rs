@@ -2458,7 +2458,7 @@ esac
             "{}",
             argv[2]
         );
-        assert_eq!(claims.len(), 26 + Class::ALL.len());
+        assert_eq!(claims.len(), 27 + Class::ALL.len());
     }
 
     #[test]
@@ -2498,7 +2498,7 @@ esac
         // and mended by what it held written back (the review of
         // 2026-12-16, finding 5).
         // And a claim for each class of the velocity brake after it.
-        assert_eq!(claims.len(), 26 + Class::ALL.len());
+        assert_eq!(claims.len(), 27 + Class::ALL.len());
         let recorded = claimed(&claims, "updates:recorded");
         assert_eq!(recorded.id, "updates:recorded");
         let Check::CommandSucceeds { argv } = &recorded.check else {

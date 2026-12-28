@@ -54,7 +54,7 @@ pub struct Pool {
     /// (zfs-tuning §4.2, §10): each written `true`, required -- the
     /// installation refuses a machine without the disks for it -- or
     /// `false`, never; absent, the installation's plan decides by the disks
-    /// it finds. Refused until that plan is built ([`not_built`]).
+    /// it finds. Refused until that plan is built (`not_built`).
     #[serde(default)]
     pub accelerate: Option<Spanned<Accelerate>>,
 
@@ -382,13 +382,13 @@ pub struct Dataset {
 
     /// What it holds, where that is not files of every kind: a fact of the
     /// data, which atomos cannot know, its properties following it. Refused
-    /// until the profiles per workload are built (M19.20, [`not_built`]).
+    /// until the profiles per workload are built (M19.20, `not_built`).
     #[serde(default)]
     pub holds: Option<Spanned<Workload>>,
 
     /// ZFS's own properties, for a workload atomos has no word for: an
     /// allow-list ([`zfs`]), set on the machine once the profiles per
-    /// workload are built (M19.20) and refused until then ([`not_built`]).
+    /// workload are built (M19.20) and refused until then (`not_built`).
     #[serde(default)]
     pub zfs: Option<Spanned<zfs::Properties>>,
 }

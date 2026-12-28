@@ -9,7 +9,7 @@
 
 use atomos_openssl::cipher::Cipher;
 use atomos_openssl::cipher_ctx::CipherCtx;
-use atomos_secret::{KEY, Key, SecretBox};
+use atomos_secret::{Buffer, KEY, Key};
 
 use crate::{policy, random};
 
@@ -116,15 +116,49 @@ fn sealed_under(
 /// # Errors
 ///
 /// [`Shut`], whatever kept it shut.
-pub fn unseal(key: &Key, sealed: &[u8], about: &[u8]) -> Result<SecretBox<Vec<u8>>, Shut> {
+pub fn unseal(key: &Key, sealed: &[u8], about: &[u8]) -> Result<Buffer, Shut> {
+    // Opened straight into the secret memory it is kept in, room made first
+    // for the body and a block.
+    let mut plain = Buffer::new();
+    plain.resize(room(sealed)?);
+    let opened = opened(key, sealed, about, plain.expose_secret_mut());
+    plain.truncate(opened?);
+    Ok(plain)
+}
+
+/// [`unseal`] for what holds no secret in the clear -- what a seal keeps
+/// whole whose secrets are each sealed again within it, a store of them --
+/// into ordinary memory, which holds as much as it needs: secret memory is
+/// for a secret, never for what only carries sealed ones.
+///
+/// # Errors
+///
+/// [`Shut`], whatever kept it shut.
+pub fn unseal_carrier(key: &Key, sealed: &[u8], about: &[u8]) -> Result<Vec<u8>, Shut> {
+    let mut plain = vec![0; room(sealed)?];
+    let opened = opened(key, sealed, about, &mut plain)?;
+    plain.truncate(opened);
+    Ok(plain)
+}
+
+/// The room what `sealed` opens to takes while it is opened: its body and
+/// a block.
+fn room(sealed: &[u8]) -> Result<usize, Shut> {
+    sealed
+        .len()
+        .checked_sub(NONCE + TAG)
+        .map(|body| body + TAG)
+        .ok_or(Shut)
+}
+
+/// `sealed` opened into `out`, which holds its body and a block: how many
+/// bytes it opened to.
+fn opened(key: &Key, sealed: &[u8], about: &[u8], out: &mut [u8]) -> Result<usize, Shut> {
     let (nonce, rest) = sealed.split_at_checked(NONCE).ok_or(Shut)?;
     let (body, tag) = rest
         .split_at_checked(rest.len().checked_sub(TAG).ok_or(Shut)?)
         .ok_or(Shut)?;
     let cipher = cipher().map_err(|_| Shut)?;
-    // Opened into the box it is kept in, room made first: a vector that grew
-    // would leave the bytes it held before where nothing wipes them.
-    let mut plain = SecretBox::new(Box::new(Vec::with_capacity(body.len() + TAG)));
     let opened = (|| {
         let mut context = CipherCtx::new()?;
         context.decrypt_init(Some(&cipher), Some(key.expose_secret()), Some(nonce))?;
@@ -132,13 +166,12 @@ pub fn unseal(key: &Key, sealed: &[u8], about: &[u8]) -> Result<SecretBox<Vec<u8
         // against it as they are opened.
         context.set_tag(tag)?;
         context.cipher_update(about, None)?;
-        let out = plain.expose_secret_mut();
-        context.cipher_update_vec(body, out)?;
-        context.cipher_final_vec(out)?;
-        Ok::<_, atomos_openssl::error::ErrorStack>(())
+        let updated = context.cipher_update(body, Some(out))?;
+        Ok::<_, atomos_openssl::error::ErrorStack>(
+            updated + context.cipher_final(&mut out[updated..])?,
+        )
     })();
-    opened.map_err(|_| Shut)?;
-    Ok(plain)
+    opened.map_err(|_| Shut)
 }
 
 #[cfg(test)]
@@ -445,7 +478,7 @@ mod tests {
             );
             let opened = unseal(&vector.key(), &sealed, &aad).expect("opened");
             assert_eq!(
-                opened.expose_secret().as_slice(),
+                opened.expose_secret(),
                 plaintext.as_slice(),
                 "case {case} of Appendix C"
             );
@@ -467,7 +500,13 @@ mod tests {
         let sealed = hex::decode(SEALED).expect("hex");
         assert_eq!(sealed.len(), NONCE + b"a secret, sealed once".len() + TAG);
         let opened = unseal(&key(7), &sealed, b"its name").expect("opened");
-        assert_eq!(opened.expose_secret().as_slice(), b"a secret, sealed once");
+        assert_eq!(
+            super::unseal_carrier(&key(7), &sealed, b"its name").expect("opened"),
+            opened.expose_secret()
+        );
+        assert!(super::unseal_carrier(&key(7), &sealed, b"another name").is_err());
+        assert!(super::unseal_carrier(&key(7), &sealed[..NONCE + TAG - 1], b"its name").is_err());
+        assert_eq!(opened.expose_secret(), b"a secret, sealed once");
         assert!(unseal(&key(7), &sealed, b"another name").is_err());
     }
 
@@ -475,7 +514,7 @@ mod tests {
     fn what_was_sealed_comes_back() {
         let sealed = seal(&key(1), b"a secret", b"its name").expect("sealed");
         let plain = unseal(&key(1), &sealed, b"its name").expect("opened");
-        assert_eq!(plain.expose_secret().as_slice(), b"a secret");
+        assert_eq!(plain.expose_secret(), b"a secret");
     }
 
     #[test]

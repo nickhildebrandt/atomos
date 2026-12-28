@@ -1026,9 +1026,9 @@ fn pushed_from(config: &Config) -> Vec<&atomos_yaml::Spanned<String>> {
 }
 
 /// The interfaces the receiver of pushed versions listens on, and no other
-/// (roadmap M9.61): every interface of each network [`pushed_from`] names
-/// ([`Config::interfaces`]), each once, in their order -- the wire's, and
-/// the tunnel beside it where an access joins the network. None where no
+/// (roadmap M9.61): every interface of each network [`Config::pushed_from`]
+/// names ([`Config::interfaces`]), each once, in their order -- the wire's,
+/// and the tunnel beside it where an access joins the network. None where no
 /// receiver runs. Never an interface the machine has besides: a network a
 /// person joins -- a cafe's, a hotel's -- is on no interface of a network
 /// the project names, as the atomos Network Manager admits no person's

@@ -373,24 +373,135 @@ fn the_program_on_a_bond_is_taken_off_each_of_its_cards() {
     }
 }
 
+/// The router of [`PROJECT`] bound to a machine whose `servers` is a bond
+/// of the cards `sockets`, `lan` tagged on it, and `uplink` on a card of
+/// its own.
+fn bonded(sockets: &[&str]) -> atomos_config::schema::Config {
+    let mut config = on(PROJECT, ROUTER).expect("the router");
+    config.machine = Some(atomos_config::machine::Machine {
+        hostname: "gw".to_owned(),
+        profiles: Vec::new(),
+        bound: vec!["lan".to_owned(), "servers".to_owned(), "uplink".to_owned()],
+        tagged: vec!["lan".to_owned()],
+        bonds: vec![atomos_config::machine::Bonded {
+            network: "servers".to_owned(),
+            mode: "802.3ad".to_owned(),
+            sockets: sockets.iter().map(|socket| (*socket).to_owned()).collect(),
+        }],
+        sockets: vec![
+            ("servers".to_owned(), "trunk".to_owned()),
+            ("lan".to_owned(), "trunk".to_owned()),
+            ("uplink".to_owned(), "52:54:00:00:30:09".to_owned()),
+        ],
+    });
+    config
+}
+
+/// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
 #[test]
-fn each_network_s_wait_for_its_cards_is_measured_under_its_ceiling_and_runs_once() {
+fn each_card_of_a_bond_is_judged_by_its_socket_and_a_card_of_its_own_is_none() {
+    // Partition: a bond's cards, by address and by slot, each once; a
+    // network on a card of its own, or a machine with no binding, has none.
+    let config = bonded(&["52:54:00:00:30:01", "pci-0000:00:10.0"]);
+    assert_eq!(
+        atomos_config::ingress::cards(&config),
+        ["52:54:00:00:30:01", "pci-0000:00:10.0"]
+    );
+    assert_eq!(
+        atomos_config::ingress::cards(&on(PROJECT, ROUTER).expect("the router")),
+        [] as [String; 0]
+    );
+    // Each card's unit, named by the bond's first network -- the VLAN
+    // `lan` -- and the card's number there, under the ceiling of a
+    // network's, which it is confined as; and kept on, as every unit whose
+    // stop takes the program off a port (decision 0086 as amended
+    // 2026-12-24), its claims' ids with no escape.
+    let ceilings = atomos_config::expectations::ceilings(&config);
+    let ids: Vec<String> = atomos_config::expectations::derive(&config)
+        .into_iter()
+        .map(|claim| claim.id)
+        .collect();
+    for name in ["lan-1", "lan-2"] {
+        for kept in ["kept_on", "kept_through_isolation"] {
+            let id = format!("ingress:{kept}/atomos-ingress-card@{name}.service");
+            assert!(ids.contains(&id), "{id} in {ids:?}");
+        }
+        assert!(
+            ceilings.contains(&(
+                format!("atomos-ingress-card@{name}.service"),
+                atomos_config::expectations::INGRESS_ATTACH_EXPOSURE
+            )),
+            "{ceilings:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
+#[test]
+fn a_breaker_that_starts_a_bond_s_network_again_tells_it_the_cards_its_unit_is_told() {
+    // Partition: the VLAN `lan` on the bond, whose unit is told the bond's
+    // cards, and whose breakers that start it again with another
+    // attachment tell them alike; `uplink`, on a card in no bond, none.
+    let config = bonded(&["52:54:00:00:30:01", "pci-0000:00:10.0"]);
+    let claims = atomos_config::expectations::derive(&config);
+    for id in ["ingress:judged/lan", "ingress:dhcp_flood/lan"] {
+        let Breaker::Commands { breaks, .. } = &claim(&claims, id).breaker else {
+            panic!("{id} is broken by commands");
+        };
+        assert!(
+            breaks.contains("/usr/lib/atomos/atomos-ingress attach 1:lan/")
+                && breaks.contains(" 52:54:00:00:30:01 pci-0000:00:10.0\n"),
+            "{id}: {breaks}"
+        );
+    }
+}
+
+/// Verifies: REQ-FIREWALL-219. Technique: decision-table. Oracle: specification.
+#[test]
+fn a_bond_s_card_plugged_in_again_is_asked_by_the_test_daemon_alone_on_the_bond_s_first_card() {
+    // On the first network Kea serves on a bond -- the VLAN `lan`, tagged on
+    // it -- and on the bond's first card: what the test daemon's
+    // `card-returned` is asked, by a test of the machine's own in the QEMU
+    // test of the router alone. No claim an image carries asks it: it has
+    // the kernel refuse the card's unit's run, which takes the program off
+    // the card (D-20261224-1421).
+    let config = bonded(&["52:54:00:00:30:01", "pci-0000:00:10.0"]);
+    assert_eq!(
+        atomos_config::expectations::card_returning(&config),
+        Some(["lan", "1", "10", "52:54:00:00:30:01", "lan-1"].map(str::to_owned))
+    );
+    assert!(
+        atomos_config::expectations::derive(&config)
+            .iter()
+            .all(|claim| !claim.id.starts_with("ingress:card_returned/"))
+    );
+    // None where no network Kea serves is on a bond: the router unbound.
+    assert_eq!(
+        atomos_config::expectations::card_returning(&on(PROJECT, ROUTER).expect("the router")),
+        None
+    );
+}
+
+/// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
+#[test]
+fn each_card_of_a_bond_is_measured_under_its_ceiling_and_runs_once() {
     let claims = atomos_config::expectations::derive(&bonded_router());
-    // Each network the binding gives a card waits for it in a unit of its
-    // own, measured under its ceiling; the uplink, on no card, has none.
+    // Each card of the bond is judged by a unit of its own, measured under
+    // the ceiling of a network's, which it is confined as; the uplink, on
+    // no bond, has none.
     let measured: Vec<&str> = claims
         .iter()
         .filter_map(|expectation| {
             expectation
                 .id
-                .strip_prefix("hardening:confined/atomos-ingress-cards@")
+                .strip_prefix("hardening:confined/atomos-ingress-card@")
         })
         .collect();
-    assert_eq!(measured, ["lan.service", "servers.service"]);
+    assert_eq!(measured, ["lan-1.service", "lan-2.service"]);
     assert_eq!(
         claim(
             &claims,
-            "hardening:confined/atomos-ingress-cards@lan.service"
+            "hardening:confined/atomos-ingress-card@lan-1.service"
         )
         .check,
         Check::CommandSucceeds {
@@ -399,16 +510,16 @@ fn each_network_s_wait_for_its_cards_is_measured_under_its_ceiling_and_runs_once
                 "security",
                 &format!(
                     "--threshold={}",
-                    atomos_config::expectations::INGRESS_CARDS_EXPOSURE
+                    atomos_config::expectations::INGRESS_ATTACH_EXPOSURE
                 ),
-                "atomos-ingress-cards@lan.service",
+                "atomos-ingress-card@lan-1.service",
             ]
             .map(str::to_owned)
             .to_vec()
         }
     );
-    // A oneshot that waits once and ends, as the program's others: of the
-    // program's units only the clients' teller is claimed running.
+    // A oneshot that judges its card and ends, as the program's others: of
+    // the program's units only the clients' teller is claimed running.
     let running: Vec<&str> = claims
         .iter()
         .filter_map(|expectation| expectation.id.strip_prefix("hardening:running/"))
@@ -453,8 +564,9 @@ fn kea_serves_what_the_program_protects_broken_by_its_interface_taken_from_it() 
     );
 }
 
+/// Verifies: REQ-FIREWALL-145. Technique: decision-table. Oracle: specification.
 #[test]
-fn a_card_plugged_in_and_a_vlan_made_again_are_broken_by_the_image_s_rule_held_aside() {
+fn a_card_plugged_in_and_a_vlan_made_again_are_broken_by_each_network_s_upholding_held_aside() {
     let claims = claims_on(PROJECT, ROUTER);
     let late = claim(&claims, "ingress:late_port/lan");
     assert_eq!(
@@ -466,10 +578,10 @@ fn a_card_plugged_in_and_a_vlan_made_again_are_broken_by_the_image_s_rule_held_a
     );
     assert_eq!(late.level, Level::Four);
     // What the image writes under /etc to start a network's unit as its
-    // interface or card appears moved aside -- each device's upholding
-    // drop-in and the rule; one of the same name under /run would be
-    // overridden by it, and break nothing -- and every network's unit
-    // started again once they are back.
+    // interface appears moved aside -- each device's upholding drop-in; one
+    // of the same name under /run would be overridden by it, and break
+    // nothing -- and every network's unit started again once they are
+    // back.
     let device = |network: &str| {
         format!(
             "'/etc/systemd/system/sys-subsystem-net-devices-{network}.device.d/\
@@ -486,14 +598,9 @@ fn a_card_plugged_in_and_a_vlan_made_again_are_broken_by_the_image_s_rule_held_a
         .map(|n| format!("mv '/run/atomos-held-upholds-{n}.conf' {}", device(n)))
         .collect();
     let held = Breaker::Commands {
-        breaks: format!(
-            "{} && mv /etc/udev/rules.d/90-atomos-ingress.rules /run/atomos-held-ingress.rules \
-             && systemctl daemon-reload && udevadm control --reload",
-            breaks.join(" && ")
-        ),
+        breaks: format!("{} && systemctl daemon-reload", breaks.join(" && ")),
         mends: format!(
-            "{} && mv /run/atomos-held-ingress.rules /etc/udev/rules.d/90-atomos-ingress.rules \
-             && systemctl daemon-reload && udevadm control --reload && {} && {} && {}",
+            "{} && systemctl daemon-reload && {} && {} && {}",
             mends.join(" && "),
             restarted("lan"),
             restarted("servers"),
@@ -566,13 +673,13 @@ fn a_card_plugged_in_is_claimed_on_a_network_whose_port_is_a_card() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
 #[test]
-fn a_bond_s_card_plugged_in_again_is_claimed_once_on_a_bond_of_two_cards() {
-    // The claim the bond's half of REQ-FIREWALL-198 is held to: once a
-    // machine, on the first network Kea serves on a bond of two cards or
-    // more -- one card taken off, the bond stays -- and none where no
+fn a_bond_s_card_plugged_in_again_is_asked_once_on_a_bond_of_two_cards() {
+    // Once a machine, on the first network Kea serves on a bond of two cards
+    // or more -- one card taken off, the bond stays -- and none where no
     // network served is on such a bond.
-    let bonded = |bond: &str, cards: &[&str], sockets: &[(&str, &str)]| -> Vec<Expectation> {
+    let asked = |bond: &str, cards: &[&str], sockets: &[(&str, &str)]| -> Option<String> {
         let mut config = on(PROJECT, ROUTER).expect("the router");
         config.machine = Some(atomos_config::machine::Machine {
             hostname: "gw".to_owned(),
@@ -589,61 +696,29 @@ fn a_bond_s_card_plugged_in_again_is_claimed_once_on_a_bond_of_two_cards() {
                 .map(|(network, socket)| ((*network).to_owned(), (*socket).to_owned()))
                 .collect(),
         });
-        atomos_config::expectations::derive(&config)
-            .into_iter()
-            .filter(|claim| claim.id.starts_with("ingress:bond_card/"))
-            .collect()
+        atomos_config::expectations::card_returning(&config).map(|[network, ..]| network)
     };
     let two = ["52:54:00:00:30:01", "52:54:00:00:30:02"];
-    let ids = |claims: Vec<Expectation>| -> Vec<String> {
-        claims.into_iter().map(|claim| claim.id).collect()
-    };
     // `lan` bonded itself.
-    let [bond] = <[Expectation; 1]>::try_from(bonded("lan", &two, &[]))
-        .unwrap_or_else(|claims| panic!("one claim: {claims:?}"));
-    assert_eq!(bond.id, "ingress:bond_card/lan");
-    assert_eq!(
-        bond.check,
-        Check::IngressBondCard {
-            interface: "lan".to_owned()
-        }
-    );
-    assert_eq!(bond.level, Level::Four);
-    assert_eq!(bond.origin.field, "networks.dhcp");
-    // Broken as a card plugged in is: the image's rule held aside, so that
-    // nothing reloads the network's unit as the card comes back.
-    assert_eq!(
-        bond.breaker,
-        claim(&claims_on(PROJECT, ROUTER), "ingress:late_port/lan").breaker
-    );
+    assert_eq!(asked("lan", &two, &[]).as_deref(), Some("lan"));
     // `lan` a VLAN on the bond `servers` is, the bond's socket named as the
     // settings name it.
     assert_eq!(
-        ids(bonded(
-            "servers",
-            &two,
-            &[("servers", "trunk"), ("lan", "trunk")]
-        )),
-        ["ingress:bond_card/lan"]
+        asked("servers", &two, &[("servers", "trunk"), ("lan", "trunk")]).as_deref(),
+        Some("lan")
     );
     // `lan` on a card of its own, beside the bond: no network served is on
     // the bond.
     assert_eq!(
-        ids(bonded(
+        asked(
             "servers",
             &two,
             &[("servers", "trunk"), ("lan", "52:54:00:00:30:03")]
-        )),
-        [] as [String; 0]
+        ),
+        None
     );
     // A bond of one card goes with it: nothing is plugged in again.
-    assert_eq!(ids(bonded("lan", &two[..1], &[])), [] as [String; 0]);
-    // The router whose networks are on cards of their own.
-    assert!(
-        claims_on(PROJECT, ROUTER)
-            .iter()
-            .all(|claim| !claim.id.starts_with("ingress:bond_card/"))
-    );
+    assert_eq!(asked("lan", &two[..1], &[]), None);
 }
 
 #[test]

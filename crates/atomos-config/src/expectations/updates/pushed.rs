@@ -893,7 +893,7 @@ mod tests {
             claims
                 .iter()
                 .map(|claim| claim.id.as_str())
-                .take(20)
+                .take(21)
                 .collect::<Vec<_>>(),
             [
                 "updates:slot",
