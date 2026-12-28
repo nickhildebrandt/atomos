@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Deflate;
 
 use super::layout::{
     AES, CENTRAL, DESCRIBED, DESCRIPTOR, ENCRYPTED, END, END64, LOCAL, LOCATOR64, MAXED, TIMESTAMP,
@@ -423,7 +424,7 @@ impl<W: Write + Seek> Writer<W> {
         // The CRC-32's register, all ones before the first byte.
         let mut sum = !0;
         if deflated {
-            let encoding = Encoding::Deflate(header.level.clamp(1, 9));
+            let encoding = Encoding::Deflate(Deflate(header.level.clamp(1, 9)));
             let mut encoder = Encoder::new(encoding, &mut self.out).map_err(Error::Write)?;
             copied(header.name, data, size, &mut sum, &mut encoder)?;
             encoder.finish().map_err(Error::Write)?;

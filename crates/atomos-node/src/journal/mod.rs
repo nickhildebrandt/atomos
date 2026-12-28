@@ -1205,7 +1205,8 @@ pub(crate) mod tests {
             usize::try_from(atomos_journal::reader::LARGEST).expect("a size"),
             b'a',
         );
-        let packed = atomos_archive_encoder::zstd_frame(0, &large).expect("compressed");
+        let packed = atomos_archive_encoder::zstd_frame(atomos_archive_methods::Zstd(0), &large)
+            .expect("compressed");
         // Compressed with Zstandard (OBJECT_COMPRESSED_ZSTD).
         let object = forging::data(&bytes, 1 << 2, &packed);
         let at = forging::appended(&mut bytes, &object);

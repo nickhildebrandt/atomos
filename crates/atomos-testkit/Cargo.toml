@@ -47,6 +47,9 @@ atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # a ZFS resume token's record, compressed with zlib as OpenZFS compresses
 # it. Written by the one encoder, which decodes nothing (C-FORMATS-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # The D-Bus bus of a test's own: atomos's own broker, the one the images
 # run (roadmap M22.39), its loop on a thread of the test's process -- the
 # broker a test meets is the broker atomos ships (the owner, 2026-12-22).

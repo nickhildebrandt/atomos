@@ -222,7 +222,8 @@ pub(crate) fn tarball(
 mod tests {
     use std::collections::BTreeMap;
 
-    use atomos_archive_encoder::{Encoder, Encoding, Xz};
+    use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Xz;
     use atomos_modulekit::rootfs::{Content, Entry};
 
     use super::{Unheld, Unpacked, held, tarball};

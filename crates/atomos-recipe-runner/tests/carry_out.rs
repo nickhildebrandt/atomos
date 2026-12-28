@@ -9,7 +9,8 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use atomos_archive::tar::{Format, Header, Kind, Writer};
-use atomos_archive_encoder::{Encoder, Encoding, Xz};
+use atomos_archive_encoder::Method;
+use atomos_archive_methods::{Bzip2, Gzip, Xz, Zstd};
 use atomos_recipe::plan::{CRATES, SOURCE, Step};
 use atomos_recipe::system::Configuration;
 use atomos_recipe::value::{Sha256, Word};
@@ -35,14 +36,12 @@ fn released(members: &[(&str, Member<'_>)]) -> Vec<u8> {
 
 /// `tar`, compressed by gzip.
 fn gzipped(tar: &[u8]) -> Vec<u8> {
-    compressed(Encoding::Gzip(1), tar)
+    compressed(Gzip(1), tar)
 }
 
-/// `tar`, compressed as `encoding` says by the workspace's one encoder.
-fn compressed(encoding: Encoding, tar: &[u8]) -> Vec<u8> {
-    let mut encoder = Encoder::new(encoding, Vec::new()).expect("an encoder");
-    std::io::Write::write_all(&mut encoder, tar).expect("the tar is compressed");
-    encoder.finish().expect("the stream is finished")
+/// `tar`, compressed by `method` by the workspace's one encoder.
+fn compressed(method: impl Method, tar: &[u8]) -> Vec<u8> {
+    atomos_archive_encoder::compressed(method, tar).expect("the tar is compressed")
 }
 
 /// A tar of `members`, each a path and what it is, uncompressed.
@@ -836,9 +835,9 @@ fn every_compression_a_release_is_published_in_is_read() {
         ("expat-2.7.1/", Member::Directory(0o755)),
         ("expat-2.7.1/README", Member::File(0o644, b"expat\n")),
     ]);
-    let xz = compressed(Encoding::Xz(Xz::preset(1)), &tar);
-    let bzip2 = compressed(Encoding::Bzip2(1), &tar);
-    let zstd = compressed(Encoding::Zstd(1), &tar);
+    let xz = compressed(Xz::preset(1), &tar);
+    let bzip2 = compressed(Bzip2(1), &tar);
+    let zstd = compressed(Zstd(1), &tar);
     for (form, bytes) in [
         ("gzip", gzipped(&tar)),
         ("xz", xz),

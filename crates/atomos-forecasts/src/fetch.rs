@@ -13,8 +13,10 @@
 //! **The request is MET's terms kept** (decision 0206, point 4): `GET` of
 //! [`MET`] with the cell's centre and nothing else in its query, the
 //! [`crate::USER_AGENT`] that names the client and the project and nothing
-//! of a person, `Accept-Encoding: gzip`, and `If-Modified-Since` with the
-//! `Last-Modified` held where one is. What happens with the answer --
+//! of a person, `Accept-Encoding: gzip` -- the answer decoded by the one
+//! client within [`LARGEST_TRANSFER`] as it is read
+//! ([`atomos_http_agent::Request::accepting`]) -- and `If-Modified-Since` with
+//! the `Last-Modified` held where one is. What happens with the answer --
 //! when to ask, what to keep, how long to wait after a 429 or a 403 -- is
 //! [`crate::service`]'s.
 //!
@@ -26,8 +28,7 @@
 
 use std::time::Duration;
 
-use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
-use atomos_forecasts_interface::forecast::{self, LARGEST};
+use atomos_forecasts_interface::forecast;
 use atomos_forecasts_interface::reply::Cause;
 
 use crate::answer::{self, Answer};
@@ -40,7 +41,7 @@ pub const MET: &str = "https://api.met.no/weatherapi/locationforecast/2.0/comple
 /// last byte: the forecasts' policy's deadline.
 pub const DEADLINE: Duration = atomos_http_agent::policy::FORECASTS.deadline();
 
-/// The most bytes read of an answer as it came, packed or not: MET's
+/// The most bytes read of an answer, as it came and unpacked alike: MET's
 /// complete answer is some 90 KB, 15 KB packed.
 pub const LARGEST_TRANSFER: u64 = 1 << 20;
 
@@ -109,16 +110,17 @@ pub enum Error {
     /// It answered with another status than a forecast's.
     #[error("MET answered {0}")]
     Status(u16),
-    /// Its answer is packed otherwise than with gzip.
-    #[error("MET's answer is packed as {0:?}, which was not asked for")]
-    Encoding(String),
-    /// Its answer is longer than [`LARGEST_TRANSFER`], or unpacks to more
-    /// than [`LARGEST`].
+    /// Its answer is packed otherwise than with gzip, or as no coding
+    /// atomos decodes.
+    #[error("MET's answer is packed as it was not asked for")]
+    Encoding(#[source] atomos_http_agent::Unread),
+    /// Its answer is longer than [`LARGEST_TRANSFER`], as it came or
+    /// unpacked.
     #[error("MET's answer is longer than the 1 MiB read")]
     TooLarge,
-    /// Its answer is no gzip stream, or a broken one.
-    #[error("MET's answer is no stream packed with gzip")]
-    Unpacking,
+    /// Its answer is no stream of its coding, or a broken one.
+    #[error("MET's answer is no stream packed as it says")]
+    Unpacking(#[source] atomos_http_agent::Unread),
     /// Its answer is no forecast.
     #[error("MET's answer is no forecast")]
     Malformed(#[source] forecast::Error),
@@ -130,7 +132,7 @@ impl Error {
     pub fn cause(&self) -> Cause {
         match self {
             Self::Unasked(_) | Self::Unread(_) | Self::Status(_) => Cause::Network,
-            Self::Encoding(_) | Self::TooLarge | Self::Unpacking | Self::Malformed(_) => {
+            Self::Encoding(_) | Self::TooLarge | Self::Unpacking(_) | Self::Malformed(_) => {
                 Cause::Malformed
             }
         }
@@ -148,8 +150,6 @@ pub struct Head {
     pub expires: Option<String>,
     /// Its `Date`.
     pub date: Option<String>,
-    /// Its `Content-Encoding`.
-    pub encoding: Option<String>,
 }
 
 /// MET, asked over one client.
@@ -204,7 +204,10 @@ impl Fetcher {
             .client
             .get(&address)
             .header("User-Agent", crate::USER_AGENT)
-            .header("Accept-Encoding", "gzip");
+            .accepting(
+                atomos_http::coding::Accepted::identity()
+                    .and(atomos_archive_methods::Gzip::default()),
+            );
         if let Some(modified) = modified {
             request = request.header("If-Modified-Since", modified);
         }
@@ -218,11 +221,12 @@ impl Fetcher {
             modified: said("last-modified"),
             expires: said("expires"),
             date: said("date"),
-            encoding: said("content-encoding"),
         };
         let body = if matches!(head.status, 200 | 203) {
             response.read().map_err(|why| match why {
                 atomos_http_agent::Unread::Oversized { .. } => Error::TooLarge,
+                atomos_http_agent::Unread::Coding(_) => Error::Encoding(why),
+                atomos_http_agent::Unread::Undecodable(_) => Error::Unpacking(why),
                 why => Error::Unread(why),
             })
         } else {
@@ -236,18 +240,6 @@ impl Fetcher {
     }
 }
 
-/// `packed`, a stream packed with gzip, unpacked to [`LARGEST`] at most.
-fn unpacked(packed: &[u8]) -> Result<Vec<u8>, Error> {
-    let bounds = Bounds {
-        expanded_bytes: u64::try_from(LARGEST).unwrap_or(u64::MAX),
-        memory_bytes: PRESET_MEMORY,
-    };
-    decode(Gzip, packed, bounds).map_err(|error| match error {
-        atomos_archive_decoder::Error::Expanded { .. } => Error::TooLarge,
-        _ => Error::Unpacking,
-    })
-}
-
 /// `modified`, where it is an HTTP date, read at `now`, short enough to be
 /// sent back.
 fn date(modified: Option<&String>, now: i64) -> Option<String> {
@@ -256,26 +248,19 @@ fn date(modified: Option<&String>, now: i64) -> Option<String> {
         .cloned()
 }
 
-/// What an answer with `head` and `body` -- as it came, read in whole for
-/// a forecast's status alone -- says, read at `now`.
+/// What an answer with `head` and `body` -- unpacked as it was read, read
+/// in whole for a forecast's status alone -- says, read at `now`.
 ///
 /// # Errors
 ///
 /// [`Error`], where it is no forecast or no status the service reads.
 pub fn answered(head: &Head, body: &[u8], now: i64) -> Result<Fetched, Error> {
     match head.status {
-        200 | 203 => {
-            let plain = match head.encoding.as_deref() {
-                None | Some("identity") => body.to_vec(),
-                Some("gzip") => unpacked(body)?,
-                Some(other) => return Err(Error::Encoding(other.to_owned())),
-            };
-            Ok(Fetched::Forecast {
-                answer: answer::read(&plain).map_err(Error::Malformed)?,
-                modified: date(head.modified.as_ref(), now),
-                deprecated: head.status == 203,
-            })
-        }
+        200 | 203 => Ok(Fetched::Forecast {
+            answer: answer::read(body).map_err(Error::Malformed)?,
+            modified: date(head.modified.as_ref(), now),
+            deprecated: head.status == 203,
+        }),
         304 => Ok(Fetched::Unchanged),
         429 => Ok(Fetched::Throttled),
         403 => Ok(Fetched::Refused),
@@ -285,13 +270,9 @@ pub fn answered(head: &Head, body: &[u8], now: i64) -> Result<Fetched, Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write as _;
-
-    use atomos_archive_encoder::{Encoder, Encoding};
-    use atomos_forecasts_interface::forecast::LARGEST;
     use atomos_forecasts_interface::reply::Cause;
 
-    use super::{Error, Fetched, Head, answered, unpacked};
+    use super::{Error, Fetched, Head, answered};
 
     /// MET's answer for Oslo, trimmed.
     fn oslo() -> Vec<u8> {
@@ -300,13 +281,6 @@ mod tests {
             "/tests/fixtures/met/oslo-complete.json"
         ))
         .expect("the fixture")
-    }
-
-    /// `bytes` packed with gzip.
-    fn packed(bytes: &[u8]) -> Vec<u8> {
-        let mut packing = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
-        packing.write_all(bytes).expect("packed");
-        packing.finish().expect("packed")
     }
 
     /// A moment of the tests', in seconds since 1970.
@@ -318,12 +292,11 @@ mod tests {
             modified: Some("Mon, 21 Dec 2026 01:07:01 GMT".to_owned()),
             expires: Some("Mon, 21 Dec 2026 01:37:13 GMT".to_owned()),
             date: Some("Mon, 21 Dec 2026 01:07:13 GMT".to_owned()),
-            encoding: None,
         }
     }
 
     #[test]
-    fn a_forecast_is_read_with_its_dates_plain_or_packed_and_a_203_says_so() {
+    fn a_forecast_is_read_with_its_dates_and_a_203_says_so() {
         let Ok(Fetched::Forecast {
             answer,
             modified,
@@ -335,25 +308,16 @@ mod tests {
         assert_eq!(answer.updated, 1_797_812_932);
         assert_eq!(modified.as_deref(), Some("Mon, 21 Dec 2026 01:07:01 GMT"));
         assert!(!deprecated);
-        let packed_head = Head {
-            encoding: Some("gzip".to_owned()),
-            ..head(203)
-        };
         let Ok(Fetched::Forecast {
-            answer: unpacked_answer,
+            answer: deprecated_answer,
             deprecated,
             ..
-        }) = answered(&packed_head, &packed(&oslo()), NOW)
+        }) = answered(&head(203), &oslo(), NOW)
         else {
             panic!("a forecast");
         };
         assert!(deprecated);
-        assert_eq!(unpacked_answer, answer);
-        let identity = Head {
-            encoding: Some("identity".to_owned()),
-            ..head(200)
-        };
-        assert!(answered(&identity, &oslo(), NOW).is_ok());
+        assert_eq!(deprecated_answer, answer);
         // A Last-Modified that is no date, or too long, is not sent back.
         for modified in [
             "yesterday",
@@ -387,38 +351,13 @@ mod tests {
         let error = answered(&head(500), b"", NOW).expect_err("a failure");
         assert_eq!(error.to_string(), "MET answered 500");
         assert_eq!(error.cause(), Cause::Network);
-        let brotli = Head {
-            encoding: Some("br".to_owned()),
-            ..head(200)
-        };
-        let error = answered(&brotli, b"", NOW).expect_err("a failure");
-        assert_eq!(
-            error.to_string(),
-            "MET's answer is packed as \"br\", which was not asked for"
-        );
-        assert_eq!(error.cause(), Cause::Malformed);
         let error = answered(&head(200), b"[]", NOW).expect_err("a failure");
         assert_eq!(
             atomos_error::said(&error),
             "MET's answer is no forecast: answer is no object"
         );
         assert_eq!(error.cause(), Cause::Malformed);
-    }
-
-    #[test]
-    fn a_packed_answer_unpacks_within_its_bound_or_not_at_all() {
-        assert_eq!(unpacked(&packed(b"{}")).expect("unpacked"), b"{}");
-        assert!(matches!(unpacked(b"plain"), Err(Error::Unpacking)));
-        // A bomb: two mebibytes of spaces, packed to a few kilobytes.
-        let bomb = packed(&vec![b' '; 2 * LARGEST]);
-        assert!(bomb.len() < 16 * 1024, "{}", bomb.len());
-        assert!(matches!(unpacked(&bomb), Err(Error::TooLarge)));
         assert_eq!(Error::TooLarge.cause(), Cause::Malformed);
-        assert_eq!(Error::Unpacking.cause(), Cause::Malformed);
-        assert_eq!(
-            Error::Unpacking.to_string(),
-            "MET's answer is no stream packed with gzip"
-        );
         assert_eq!(
             Error::TooLarge.to_string(),
             "MET's answer is longer than the 1 MiB read"

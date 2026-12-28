@@ -279,7 +279,7 @@ impl Inner {
         // No more than is left of what was asked: a byte past it is the
         // host's answer of another file.
         response.at_most(end - start - have);
-        let mut reader = response.reader();
+        let mut reader = response.undecoded();
         let mut buffer = vec![0u8; CHUNK];
         let mut arrived = 0u64;
         let asked = end - start - have;
@@ -421,7 +421,7 @@ impl Inner {
         };
         // Read within the answer's bound: a body of the limit itself is read
         // whole, and one byte more is refused.
-        let mut reader = response.reader();
+        let mut reader = response.undecoded();
         let mut body = Vec::new();
         let mut buffer = vec![0u8; CHUNK];
         loop {

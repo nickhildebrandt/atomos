@@ -444,7 +444,7 @@ impl Store {
         let mut writing = self.writing()?;
         self.usable(writing.holding_compressed())?;
         self.usable(atomos_archive_encoder::Encoder::new(
-            atomos_archive_encoder::Encoding::Zstd(level),
+            atomos_archive_encoder::Encoding::Zstd(atomos_archive_methods::Zstd(level)),
             writing,
         ))
     }

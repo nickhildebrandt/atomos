@@ -502,7 +502,8 @@ pub fn tree(rootfs: &Rootfs, dated: i64) -> Result<squashfs::Tree<'_>, Error> {
 #[cfg(test)]
 mod tests {
     use atomos_archive::name::Refusal;
-    use atomos_archive_encoder::{Encoder, Encoding, Xz};
+    use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Xz;
     use atomos_image::squashfs::{self, Attribute, Node};
     use atomos_modulekit::packages::Implied;
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, Unresolvable};

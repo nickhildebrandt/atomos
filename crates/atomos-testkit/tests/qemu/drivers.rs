@@ -12,7 +12,8 @@
 
 use std::collections::BTreeMap;
 
-use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Xz, decode};
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
+use atomos_archive_methods::Xz;
 use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_kernel_modules::builtin::Builtin;
 use atomos_kernel_modules::modinfo::{self, Modinfo};
@@ -180,7 +181,7 @@ pub(super) fn module_info(compressed: &[u8]) -> Modinfo {
         expanded_bytes: u64::MAX,
         memory_bytes: PRESET_MEMORY,
     };
-    let module = decode(Xz, compressed, everything).expect("a module xz unpacks");
+    let module = decode(Xz::default(), compressed, everything).expect("a module xz unpacks");
     modinfo::read(&module).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 

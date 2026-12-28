@@ -13,10 +13,13 @@
 //!   0122, item 7) -- the project's root, which the `trust` module puts
 //!   there, for a receiver under the project's domain, and the receiver's
 //!   own authority as the project names it, written here
-//!   ([`atomos_config::schema::telemetry::AUTHORITY`]), for one outside it -- and the
-//!   directory journald keeps the journal in -- on the pool where the
-//!   machine keeps it there, in memory otherwise. Names only, never a
-//!   secret.
+//!   ([`atomos_config::schema::telemetry::AUTHORITY`]), for one outside
+//!   it -- the coding its requests are sent in, Zstandard to the project's
+//!   own stores, where the release of each decodes it and the build refuses
+//!   otherwise, and gzip, which every receiver of OTLP's takes, to one
+//!   outside the domain (roadmap M7.72), and the directory journald keeps
+//!   the journal in -- on the pool where the machine keeps it there, in
+//!   memory otherwise. Names only, never a secret.
 //! - **Its unit**, through the unit module and so under the baseline every
 //!   unit carries: an account of its own, in the journal's group to read
 //!   journald's files and the directory alone read-only, the internet to
@@ -70,6 +73,7 @@ use atomos_config::schema::telemetry::{
 use atomos_config::schema::vault::GIVE;
 use atomos_config::schema::{Config, at};
 use atomos_config::state::{BUFFER, CURSOR};
+use atomos_http::coding::Coding;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -91,9 +95,76 @@ use crate::systemfile::{self, SystemFile};
 pub const ID: ModuleId = ModuleId::new("telemetry");
 
 /// The libraries the program is linked against (decision 0039): Debian's
-/// OpenSSL, and its Zstandard and XZ, which journald compresses a field
-/// with.
-const PACKAGES: [&str; 3] = ["libssl3t64", "libzstd1", "liblzma5"];
+/// OpenSSL, its Zstandard and XZ, which journald compresses a field with,
+/// and its zlib, whose gzip a receiver outside the project's domain is
+/// sent (Zstandard the project's own stores; roadmap M7.72).
+const PACKAGES: [&str; 4] = ["libssl3t64", "libzstd1", "liblzma5", "zlib1g"];
+
+/// A store of the project's own that the shipper sends to (decision 0122;
+/// roadmap M7.6 sets them up): the release the project runs, and the
+/// content codings its OTLP path decodes in that release, read in its
+/// source.
+#[derive(Debug, Clone, Copy)]
+struct Store {
+    /// Its name.
+    name: &'static str,
+    /// The release the project runs it at.
+    release: &'static str,
+    /// The codings its OTLP path decodes there.
+    decodes: &'static [Coding],
+}
+
+/// The project's own stores, as the newest records name their releases:
+/// `VictoriaMetrics` at v1.158.0 or later (decision 0278, section 4,
+/// which no longer takes Debian's 1.112.0 that decision 0122 named --
+/// D-20261223-0206), the maker's finished image (decision 0371;
+/// D-20261226-2106), and `VictoriaLogs` at v1.40.0, the one release a
+/// record names (decision 0371). Each decodes `zstd`, `gzip`, `deflate`,
+/// `snappy` and identity by its `Content-Encoding`
+/// (`lib/protoparser/protoparserutil/compress_reader.go`,
+/// `GetUncompressedReader`, through `app/vminsert/opentelemetry` and
+/// `app/vlinsert/opentelemetry`, read 2026-12-27); of those, the ones
+/// `atomos_http::coding` names. Debian's 1.112.0 decoded gzip alone.
+const STORES: [Store; 2] = [
+    Store {
+        name: "VictoriaMetrics",
+        release: "v1.158.0",
+        decodes: &[Coding::Zstd, Coding::Gzip, Coding::Identity],
+    },
+    Store {
+        name: "VictoriaLogs",
+        release: "v1.40.0",
+        decodes: &[Coding::Zstd, Coding::Gzip, Coding::Identity],
+    },
+];
+
+/// The coding the shipper sends the project's own stores, `stores`:
+/// Zstandard (roadmap M7.72), where the release of each decodes it.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] naming each store whose release does not decode
+/// it: the build refuses rather than ship what its store cannot read.
+fn own_coding(stores: &[Store]) -> Result<Coding, Error> {
+    let coding = Coding::Zstd;
+    let undecoded: Vec<String> = stores
+        .iter()
+        .filter(|store| !store.decodes.contains(&coding))
+        .map(|store| format!("{} {}", store.name, store.release))
+        .collect();
+    if undecoded.is_empty() {
+        return Ok(coding);
+    }
+    Err(Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "the journal and the metrics are sent the project's own stores in {}, which {} \
+             does not decode: a release of the store that decodes it is to be pinned first",
+            coding.word(),
+            undecoded.join(" and ")
+        ),
+    })
+}
 
 /// How long the shipper may go without a sign of life before systemd takes
 /// it for hung: it says one at every round and every half of this while it
@@ -396,7 +467,10 @@ impl Legacy for Telemetry {
         // The one authority the receiver is taken by: its own, where the
         // project names one for a receiver outside its domain, and the
         // project's root, which the trust module puts there, where not.
-        let (root, outside) = match step.inputs.get(RECEIVER_AUTHORITY) {
+        // And the coding it is sent: gzip, the one every receiver of OTLP's
+        // takes, outside the domain; Zstandard to the project's own stores,
+        // where their releases decode it.
+        let (root, outside, coding) = match step.inputs.get(RECEIVER_AUTHORITY) {
             Some(authority) => {
                 systemfile::install_value(
                     build.image,
@@ -408,9 +482,9 @@ impl Legacy for Telemetry {
                             .to_owned(),
                     },
                 )?;
-                (AUTHORITY, true)
+                (AUTHORITY, true, Coding::Gzip)
             }
-            None => (Trust::FILE, false),
+            None => (Trust::FILE, false, own_coding(&STORES)?),
         };
         let providers = input(SOURCES)?
             .split_whitespace()
@@ -428,6 +502,7 @@ impl Legacy for Telemetry {
             to: to.clone(),
             root: root.to_owned(),
             outside,
+            coding,
             journal: journal.clone(),
             sources: providers
                 .iter()
@@ -469,5 +544,40 @@ impl Legacy for Telemetry {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_http::coding::Coding;
+
+    use super::{STORES, Store, own_coding};
+
+    /// The project's own stores are sent Zstandard, which each one's
+    /// release decodes; a store whose release does not -- `VictoriaMetrics`
+    /// at Debian's 1.112.0, which decoded gzip alone -- is refused by the
+    /// build, named with its release. Technique: decision-table of the
+    /// stores' releases.
+    #[test]
+    fn the_own_stores_are_sent_zstandard_only_where_each_release_decodes_it() {
+        assert_eq!(own_coding(&STORES).ok(), Some(Coding::Zstd));
+        let refused = own_coding(&[
+            Store {
+                name: "VictoriaMetrics",
+                release: "v1.112.0",
+                decodes: &[Coding::Gzip, Coding::Identity],
+            },
+            STORES[1],
+        ])
+        .err()
+        .map(|error| atomos_error::said(&error));
+        assert_eq!(
+            refused.as_deref(),
+            Some(
+                "telemetry: the journal and the metrics are sent the project's own stores in zstd, \
+                 which VictoriaMetrics v1.112.0 does not decode: a release of the store that \
+                 decodes it is to be pinned first"
+            )
+        );
     }
 }

@@ -6,8 +6,9 @@
 
 use std::io::{Read, Write};
 
-use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
+use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY};
 use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_archive_methods::Gzip;
 
 use crate::feeds::Form;
 
@@ -164,7 +165,7 @@ pub(super) fn received<W: Write>(
     let stored = if packing {
         // gzip's fastest level, 1, which every build of the encoder takes:
         // a refusal of it would be the store's writer's, the one it wraps.
-        Stored::Packing(Encoder::new(Encoding::Gzip(1), writing).map_err(Unreceived::Store)?)
+        Stored::Packing(Encoder::new(Encoding::Gzip(Gzip(1)), writing).map_err(Unreceived::Store)?)
     } else {
         Stored::As(writing)
     };
@@ -181,7 +182,7 @@ pub(super) fn received<W: Write>(
                 memory_bytes: PRESET_MEMORY,
             };
             let mut unpacked = Digesting::new(UNPACKED);
-            let mut decoder = Decoder::new(Gzip, &mut arriving, bounds);
+            let mut decoder = Decoder::new(Gzip::default(), &mut arriving, bounds);
             std::io::copy(&mut decoder, &mut unpacked).map(|_| unpacked.finish())
         })
         .transpose();
@@ -221,15 +222,16 @@ pub(super) fn handled(form: Form, encoded: bool, nvd: bool) -> (bool, bool) {
 mod tests {
     use std::io::Write as _;
 
-    use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
+    use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
     use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_archive_methods::Gzip;
     use atomos_cache::Store;
 
     use super::{ARRIVING, Digesting, Unreceived, handled, received};
     use crate::feeds::Form;
 
     fn gzipped(bytes: &[u8]) -> Vec<u8> {
-        let mut encoder = Encoder::new(Encoding::Gzip(1), Vec::new()).expect("an encoder");
+        let mut encoder = Encoder::new(Encoding::Gzip(Gzip(1)), Vec::new()).expect("an encoder");
         encoder.write_all(bytes).expect("packed");
         encoder.finish().expect("packed")
     }
@@ -294,7 +296,7 @@ mod tests {
             expanded_bytes: u64::MAX,
             memory_bytes: PRESET_MEMORY,
         };
-        let unpacked = decode(Gzip, &kept, everything).expect("gzip");
+        let unpacked = decode(Gzip::default(), &kept, everything).expect("gzip");
         assert_eq!(unpacked, b"{\"a\": 1}");
 
         // Gzip that does not unpack, or is cut short, is said so.
