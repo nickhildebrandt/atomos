@@ -78,6 +78,7 @@ mod horizon;
 mod ingress;
 mod journal;
 mod manager;
+mod mapping;
 mod measured;
 mod memory;
 mod neighbours;
@@ -444,6 +445,10 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // Whether the kernel lays a helper's layers for a process without
         // privileges (decision 0139).
         Some("confinement") => exited("confinement", confinement::asked(rest)),
+        // Whether the machine's own files are mapped as the user interface
+        // library maps them, and a squashfs of a person's is read instead
+        // (decision 0393).
+        Some("mapping") => exited("mapping", mapping::asked(rest, std::io::stdout().lock())),
         // systemd's manager asked through atomos's one client of it, its
         // answers as `systemctl show` writes them (D-20261223-0653).
         Some("service-manager") => exited(
@@ -1414,6 +1419,7 @@ mod tests {
             "ask-time",
             "ask-nts",
             "confinement",
+            "mapping",
             "audit-tls",
             "audit-ssh",
             "air",
