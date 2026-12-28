@@ -243,8 +243,8 @@ pub const COLD_START: Card = Card {
                 Entry {
                     name: "The firmware refuses to start atomos",
                     text: "A firmware that lost its Secure Boot keys after weeks without power \
-                           refuses the project's system and its installer medium. Open the \
-                           firmware's setup and clear its Secure Boot keys, which leaves it in \
+                           refuses the project's system and its installation medium. Open the \
+                           firmware settings and clear its Secure Boot keys, which leaves it in \
                            setup mode, then start atomos Setup from the project's installer \
                            medium: it puts the project's keys back, and no key of yours is \
                            needed for that.",

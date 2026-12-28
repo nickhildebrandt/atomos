@@ -30,7 +30,7 @@ VRRP 3 authenticates nothing (RFC 9568, section 9). This decision's first
 form (2026-12-20, with a security round on 2026-12-21) read the
 advertisement off the wire and believed the link of the members' own over
 a shared link while it had carrier. The study vrrpauth (2026-12-23, its lab
-on the build machines) showed that this fails for the most common death:
+on the build hosts) showed that this fails for the most common death:
 a partner that loses its power drops the cable's carrier with it, the LAN
 decides again, and a stranger forging the dead partner's advertisements
 there keeps the backup from taking over. The owner then decided that a

@@ -19,7 +19,7 @@
 //! [`Engine::frame`]; the engine is made before the clock is read.
 //!
 //! The defragmenter is the slowest step of the path, about two
-//! microseconds a fragment on a build machine's core (the 1,600 bytes of a
+//! microseconds a fragment on a build host's core (the 1,600 bytes of a
 //! datagram laid, reserved and handed out again), so a corpus of fragments
 //! alone would hold it to a rate the prototype, which joined none, was
 //! never measured at.

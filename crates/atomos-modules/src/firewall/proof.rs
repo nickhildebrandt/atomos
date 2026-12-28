@@ -901,7 +901,7 @@ mod tests {
     #[test]
     fn a_mutant_that_resets_every_packet_to_the_front_s_port_is_refused() {
         // The router of `crates/atomos-cli/data/machines/uplinks`: out by a
-        // fibre at a fixed address and by LTE at a handed one, SSH reached
+        // fibre at a static address and by LTE at a handed one, SSH reached
         // by both, the provider of a network of its own.
         let config = configured(
             "domain: home.arpa\nnetworks:\n  - name: fibre\n    internet: exposed\n  - name: \

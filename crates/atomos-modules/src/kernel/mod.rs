@@ -7,7 +7,7 @@
 //! choose between here, and a configuration that could ask for no kernel would
 //! be a configuration that describes a system nobody can start.
 //!
-//! ## Why they are installed rather than taken from the build machine
+//! ## Why they are installed rather than taken from the build host
 //!
 //! The kernel, its modules and the EFI stub all come **from the image being
 //! built**, through [`crate::apt`], and not from the machine running the

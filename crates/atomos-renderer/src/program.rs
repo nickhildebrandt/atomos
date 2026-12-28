@@ -393,7 +393,7 @@ mod tests {
     }
 
     /// Every program, the external picture's among them, compiles and
-    /// links on the build machines' llvmpipe, all issued at once.
+    /// links on the build hosts' llvmpipe, all issued at once.
     /// Technique: partition. Oracle: specification (GLSL ES 3.00).
     #[test]
     fn every_program_links() {

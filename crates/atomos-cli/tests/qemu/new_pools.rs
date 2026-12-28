@@ -35,7 +35,7 @@ const HEADER: &str =
 # the creation. A line each: pool <partition> <devices> size <bytes> used
 # <bytes> available <bytes>. Written again by
 # ATOMOS_BLESS=1 cargo test -p atomos-cli --features qemu --test qemu --
-# new_pools:: in the QEMU tier, on a build machine. Only what OpenZFS's
+# new_pools:: in the QEMU tier, on a build host. Only what OpenZFS's
 # commands said is written here: no source code of OpenZFS was read to make it.
 ";
 

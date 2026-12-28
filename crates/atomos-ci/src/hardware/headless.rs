@@ -264,7 +264,7 @@ mod tests {
 <6>serving wayland-1 headless, 1280x800
 ";
 
-    /// What it says on a build machine, Mesa's software device.
+    /// What it says on a build host, Mesa's software device.
     const ON_THE_SOFTWARE_DEVICE: &str = "\
 <6>the headless screen is drawn by llvmpipe (LLVM 19.1.7, 256 bits), and names its clients no render node: the display's device names no DRM render node (EGL said 0x3000)
 <6>DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 3): 61 formats and modifiers, on no DRM device, so clients draw in software
