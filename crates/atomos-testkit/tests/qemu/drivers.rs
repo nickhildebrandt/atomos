@@ -176,7 +176,7 @@ pub(super) fn module_info(compressed: &[u8]) -> Modinfo {
 pub(super) fn measured(parts: &Parts, fs: &mut Initramfs, line: &str) -> String {
     use atomos_engine::measured;
 
-    if atomos_testkit::measured::measurement().is_none() {
+    if atomos_qemu::share::measurement().is_none() {
         return line.to_owned();
     }
     let files: BTreeMap<String, String> = drivers_of(parts, &FOR_THE_SHARE)
@@ -224,7 +224,7 @@ pub(super) fn measured(parts: &Parts, fs: &mut Initramfs, line: &str) -> String 
 /// it: in a measured run with the parameter that starts the measurement's
 /// first program ([`measured`]).
 pub(super) fn measured_line(line: &str) -> String {
-    match atomos_testkit::measured::measurement() {
+    match atomos_qemu::share::measurement() {
         Some(_) => format!("{line}{}", atomos_engine::measured::PARAMETER),
         None => line.to_owned(),
     }

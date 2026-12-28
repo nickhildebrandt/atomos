@@ -16,7 +16,12 @@
 //!
 //! What QEMU is told of a machine is [`atomos_qemu::machine`]'s to say, from
 //! the description [`Machine::described`] makes: this file says which
-//! machine, and starts it.
+//! machine, and starts it -- every machine of a run through one
+//! [`Launcher`], [`Qemu`], which a test of the harness replaces by machines
+//! standing in on their lines. In a measured run each machine is given a
+//! share of its own for its programs' coverage counters, a copy of the blank
+//! the run that measures laid ([`atomos_qemu::share`]): a file copied, no
+//! program of the host's started for it.
 //!
 //! Nothing the image is given is written back to it: its disk is attached
 //! with `snapshot=on`, so what the machine writes goes to a file QEMU throws
@@ -42,8 +47,7 @@ use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
-    self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, Format, Handed,
-    Identity, Port, Processor, QEMU, Reboot, Serial, Sound, Start, TESTD_PORT, Written,
+    self, Accelerator, CLOCK_PORT, Card, Display, QEMU, Serial, TESTD_PORT,
 };
 use atomos_qemu::monitor;
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
@@ -51,12 +55,6 @@ use atomos_qemu::verdict::{self, Verdict};
 use atomos_secret::SecretBox;
 
 use super::ended::daemon_ended;
-
-/// The serial number of the `NVMe` disk a machine's floor asks for
-/// ([`Beside::nvme`]), which QEMU needs of every `NVMe` disk: a name of
-/// the test's own, which no machine's settings name a disk of its own by,
-/// and each machine is given one such disk at most.
-const NVME_SERIAL: &str = "atomos-test-nvme";
 
 /// How long a TPM's manufacture is given: about 50 ms, and 0.35 s for the
 /// first of a run, which makes the run's certificate authority -- the rest
@@ -102,7 +100,7 @@ impl Clock {
 
     /// How a machine keeping it is given its processors: KVM and the
     /// host's, or emulated on the virtual clock.
-    fn accelerator(self) -> Accelerator {
+    pub(super) fn accelerator(self) -> Accelerator {
         match self {
             Self::Real => Accelerator::Kvm,
             Self::Virtual => Accelerator::Emulated,
@@ -392,17 +390,26 @@ impl Machine<'_> {
     /// Start it in `directory`, the run's, which every socket of its is below
     /// -- its wires, its switches' and its providers' ends among them -- with
     /// its files in `at`, `directory` itself or a directory below it: its
-    /// TPM first, a fresh one, then the machine.
+    /// TPM first, a fresh one, then the machine, given `share` to keep its
+    /// programs' coverage counters on, in a measured run ([`share_in`]).
     ///
     /// # Errors
     ///
     /// The firmware's variables could not be written, or its TPM or QEMU
     /// not started.
-    pub(crate) fn start(&self, directory: &Path, at: &Path) -> Result<Running, Error> {
+    pub(crate) fn start(
+        &self,
+        directory: &Path,
+        at: &Path,
+        share: Option<machine::Measurement>,
+    ) -> Result<Running, Error> {
         let opened = Directory::open(directory)
             .with_context(|| format!("opening {}", directory.display()))?;
         let readied = self.readied(at)?;
-        let described = self.described(directory, at, &readied.variables, &readied.emulator.tpm);
+        let described = machine::Machine {
+            measurement: share,
+            ..self.described(directory, at, &readied.variables, &readied.emulator.tpm)
+        };
         let errors = at.join(format!("{}.qemu.log", self.name));
         let log =
             File::create(&errors).with_context(|| format!("creating {}", errors.display()))?;
@@ -456,117 +463,59 @@ impl Machine<'_> {
             emulator,
         })
     }
+}
 
-    /// What it is, started in `directory`, its files in `at`, on the
-    /// `variables` and the `tpm` it was readied with: started from its one
-    /// disk, never written, first in its firmware's order, the disks the
-    /// test stands in for its mounts after it, and the `NVMe` disk its floor
-    /// asks for after them; its cards; a reboot it asks
-    /// for ending QEMU (a disturbance starts it again in place); its serial
-    /// line a socket as well where its passphrase is typed at it.
-    pub(super) fn described(
+/// How a run starts its machines: under QEMU ([`Qemu`]), as every run of
+/// `atomos test` does, and, in the harness's own tests, by machines standing
+/// in on their lines -- so that what a run asks of its machines and makes of
+/// their answers is tested without a hypervisor. Every machine a run starts,
+/// the image, the prober and the project's others, is started through one.
+pub(crate) trait Launcher {
+    /// `machine` started in `directory`, the run's, its files in `at`
+    /// ([`Machine::start`]).
+    ///
+    /// # Errors
+    ///
+    /// It cannot be started.
+    fn started(&self, machine: &Machine<'_>, directory: &Path, at: &Path)
+    -> Result<Running, Error>;
+}
+
+/// The launcher of every run of `atomos test`: each machine under QEMU, by
+/// [`Machine::start`] and nothing else -- given a share of its own where
+/// the run is measured ([`share_in`]).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Qemu;
+
+impl Launcher for Qemu {
+    fn started(
         &self,
+        machine: &Machine<'_>,
         directory: &Path,
         at: &Path,
-        variables: &Path,
-        tpm: &Tpm,
-    ) -> machine::Machine {
-        let file = |kind: &str| at.join(format!("{}.{kind}", self.name));
-        let log = file("serial.log");
-        let mut credentials: Vec<Credential> = Vec::new();
-        if let Some(Opened::Credential(file) | Opened::Staged(file)) = self.vault {
-            credentials.push(Credential::File(file.to_owned()));
-        }
-        credentials.extend(self.credentials.iter().cloned().map(Credential::File));
-        let disk = |file: &Path, format, written, boot_order| Disk {
-            file: file.to_owned(),
-            format,
-            bus: Bus::Virtio,
-            slot: None,
-            serial: None,
-            written,
-            boot_order,
-            block: BLOCK,
-        };
-        let mut disks = vec![Disk {
-            block: self.sector.block(),
-            ..disk(self.disk, Format::Qcow2, Written::Discarded, Some(0))
-        }];
-        disks.extend(
-            self.beside
-                .stood_in
-                .iter()
-                .map(|stood_in| disk(stood_in, Format::Raw, Written::Kept, None)),
-        );
-        disks.extend(self.beside.nvme.iter().map(|nvme| Disk {
-            bus: Bus::Nvme,
-            // The one number it is ever given, which reads as one: without
-            // it, [`machine::Machine::slots`] refuses the machine, naming
-            // the disk, so no machine starts without it.
-            serial: NVME_SERIAL.parse().ok(),
-            ..disk(nvme, Format::Raw, Written::Kept, None)
-        }));
-        machine::Machine {
-            accelerator: self.clock.accelerator(),
-            processor: Processor::Newest,
-            withheld: Vec::new(),
-            processors: self.processors,
-            memory: self.memory,
-            identity: Identity::Virtual,
-            // Until the start after the stand-in for atomos Setup's, where
-            // the test stands in for it: then as every other machine's.
-            reboot: if matches!(self.vault, Some(Opened::Staged(_))) {
-                Reboot::Restarts
-            } else {
-                Reboot::Ends
-            },
-            start: Start::Running,
-            clock: None,
-            directory: directory.to_owned(),
-            variables: variables.to_owned(),
-            tpm: Some(tpm.clone()),
-            serial: match self.vault {
-                Some(Opened::Typed(_)) => Serial::Socket {
-                    socket: file("serial.sock"),
-                    log,
-                    listens: true,
-                },
-                Some(Opened::Credential(_) | Opened::Staged(_)) | None => Serial::Logged { log },
-            },
-            // Its hypervisor, which a disturbance asks (Q-187): its cables,
-            // its reset button, what a reboot does.
-            monitor: self.monitor_in(at),
-            disks,
-            cards: self.cards.clone(),
-            handed: self
-                .handed
-                .iter()
-                .map(|(name, file)| Handed {
-                    name: (*name).to_owned(),
-                    file: file.clone(),
-                })
-                .collect(),
-            credentials,
-            ports: [
-                (self.lines.asked, TESTD_PORT, "asked.sock"),
-                (self.lines.timekeeping.is_some(), CLOCK_PORT, "clock.sock"),
-            ]
-            .into_iter()
-            .filter(|(wanted, _, _)| *wanted)
-            .map(|(_, name, socket)| Port {
-                name: name.to_owned(),
-                socket: file(socket),
-            })
-            .collect(),
-            display: self.display,
-            // Its GPU's one monitor as QEMU makes it up: a configuration
-            // says nothing of a monitor's size.
-            monitors: None,
-            vbe_writes: None,
-            measurement: None,
-            sound: Sound::None,
-        }
+    ) -> Result<Running, Error> {
+        let share = share_in(atomos_qemu::share::measurement().as_deref(), machine.name)?;
+        machine.start(directory, at, share)
     }
+}
+
+/// The share the machine `name` keeps its programs' coverage counters on,
+/// in a run measured at `measurement` (roadmap M0.101, M0.496): a copy of
+/// the blank share the run that measures laid there
+/// ([`atomos_qemu::share::made`]) -- a measured machine without one keeps
+/// them in its own memory until that is full, and its claims fail with
+/// it. None in a run that is not measured, as every run of an operator's
+/// is.
+///
+/// # Errors
+///
+/// The share cannot be made: the machine is not started unmeasured.
+fn share_in(measurement: Option<&Path>, name: &str) -> Result<Option<machine::Measurement>, Error> {
+    let Some(measurement) = measurement else {
+        return Ok(None);
+    };
+    let made = atomos_qemu::share::made(measurement);
+    Ok(Some(made.map_err(|why| anyhow!("{name}: {}", said(&why)))?))
 }
 
 impl Running {
@@ -699,7 +648,24 @@ impl Running {
         patience: Duration,
         answered: impl Fn(&str) -> bool,
     ) -> Result<String, Error> {
-        let found = |since: &str| since.lines().find(|line| answered(line)).map(str::to_owned);
+        self.told_as(line, patience, |said| {
+            answered(said).then(|| said.to_owned())
+        })
+    }
+
+    /// [`Self::told`], the line `answered` recognises read as it reads it:
+    /// what it makes of the first line after `line` it makes anything of.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::told`].
+    pub(crate) fn told_as<T>(
+        &mut self,
+        line: &str,
+        patience: Duration,
+        answered: impl Fn(&str) -> Option<T>,
+    ) -> Result<T, Error> {
+        let found = |since: &str| since.lines().find_map(&answered);
         let since = self.told_through(line, patience, &|since| found(since).is_some())?;
         found(&since).ok_or_else(|| anyhow::anyhow!("{line:?} was answered and then not"))
     }
@@ -1218,9 +1184,7 @@ pub(super) mod tests {
 
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::{
-        Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, Format, Handed,
-        Identity, Network, Place, Port, Processor, Reboot, Serial, Sound, Start, Written,
-        mebibytes,
+        Accelerator, Card, Credential, Display, Network, Reboot, Serial, mebibytes,
     };
     use atomos_qemu::tpm::Tpm;
     use atomos_qemu::verdict::Verdict;
@@ -1281,18 +1245,24 @@ pub(super) mod tests {
         }
     }
 
-    /// A machine running in `at` whose daemon answers each line said to it
-    /// on its line with the line `answers` makes of it. The daemon's thread
-    /// gives back every line it heard once the machine is gone -- the test
-    /// said at least one line to it, or the thread waits on its line still.
-    pub(in crate::testing) fn answering_on_a_stand_in(
+    /// A machine called `name` running in `at`, booted as a test image's
+    /// serial line says ([`BOOTED`]), whose daemon has said `first` on its
+    /// console and answers each line said to it on its line with the lines
+    /// `answers` makes of it, said after it -- as the daemon says them
+    /// (docs/boot/testd.md, "Asked on its line"). Its hypervisor's socket is
+    /// `name.qmp.sock` there. The daemon's thread gives back every line it
+    /// heard once its line is closed: by the machine, gone, or by a
+    /// connection that says nothing ([`StandIns`]'s end).
+    pub(in crate::testing) fn answering_as(
         at: &Path,
-        mut answers: impl FnMut(&str) -> String + Send + 'static,
+        (name, first): (&str, &[&str]),
+        mut answers: impl FnMut(&str) -> Vec<String> + Send + 'static,
     ) -> (Running, std::thread::JoinHandle<Vec<String>>) {
         use std::io::{BufRead as _, Write as _};
-        let socket = at.join("gw.asked.sock");
-        let serial = at.join("serial.log");
-        std::fs::write(&serial, BOOTED).expect("written");
+        let socket = at.join(format!("{name}.asked.sock"));
+        let serial = at.join(format!("{name}.serial.log"));
+        let begun: String = first.iter().flat_map(|line| [*line, "\n"]).collect();
+        std::fs::write(&serial, format!("{BOOTED}{begun}")).expect("written");
         let directory = Directory::open(at).expect("the run's directory");
         let listener =
             std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
@@ -1308,15 +1278,289 @@ pub(super) mod tests {
                         .append(true)
                         .open(&serial)
                         .expect("the log");
-                    writeln!(log, "{}", answers(&line)).expect("written");
+                    for answer in answers(&line) {
+                        writeln!(log, "{answer}").expect("written");
+                    }
                     heard.push(line);
                 }
                 heard
             })
         };
         let mut running = running_on_a_stand_in(at, serial);
+        name.clone_into(&mut running.name);
+        running.qmp = at.join(format!("{name}.qmp.sock"));
         running.asked = Some((socket, None));
         (running, daemon)
+    }
+
+    /// What the daemon of a machine standing in answers a line said to it
+    /// with.
+    type Answers = dyn FnMut(&str) -> Vec<String> + Send;
+
+    /// One machine's stand-in: what its daemon says first, and how it
+    /// answers.
+    struct Scripted {
+        first: Vec<String>,
+        answers: Box<Answers>,
+    }
+
+    /// Every line each machine standing in heard, by its name, over all its
+    /// starts.
+    type Heard = std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, Vec<String>>>>;
+
+    /// Machines standing in for those a run starts ([`super::Launcher`]),
+    /// each by its name: started, a machine running in a directory of its
+    /// own ([`answering_as`]) whose daemon has said what it is to say first
+    /// and answers each line said to it as it is to. Every line each heard
+    /// is kept by its name ([`Self::heard`]); a machine nothing stands in
+    /// for is not started. Each line a run never spoke on is closed when
+    /// this is dropped, so that no daemon's thread outlives the test.
+    pub(in crate::testing) struct StandIns {
+        directory: tempfile::TempDir,
+        scripted: std::collections::BTreeMap<String, std::sync::Arc<std::sync::Mutex<Scripted>>>,
+        heard: Heard,
+        /// Each start: the machine's name, its directory, held open, and its
+        /// daemon's socket there.
+        started: std::sync::Mutex<Vec<(String, Directory, PathBuf)>>,
+    }
+
+    impl StandIns {
+        /// None yet.
+        pub(in crate::testing) fn new() -> Self {
+            Self {
+                directory: tempfile::tempdir().expect("a directory of the stand-ins' own"),
+                scripted: std::collections::BTreeMap::new(),
+                heard: Heard::default(),
+                started: std::sync::Mutex::new(Vec::new()),
+            }
+        }
+
+        /// And the machine `name`, whose daemon says `first` and answers by
+        /// `answers`.
+        #[must_use]
+        pub(in crate::testing) fn with(
+            mut self,
+            name: &str,
+            first: &[&str],
+            answers: impl FnMut(&str) -> Vec<String> + Send + 'static,
+        ) -> Self {
+            self.scripted.insert(
+                name.to_owned(),
+                std::sync::Arc::new(std::sync::Mutex::new(Scripted {
+                    first: first.iter().map(|line| (*line).to_owned()).collect(),
+                    answers: Box::new(answers),
+                })),
+            );
+            self
+        }
+
+        /// The machines started, by their names, in the order they were.
+        pub(in crate::testing) fn starts(&self) -> Vec<String> {
+            self.started
+                .lock()
+                .expect("not poisoned")
+                .iter()
+                .map(|(name, _, _)| name.clone())
+                .collect()
+        }
+
+        /// Every line the daemon of the machine `name` heard, in order, over
+        /// all its starts.
+        pub(in crate::testing) fn heard(&self, name: &str) -> Vec<String> {
+            self.heard
+                .lock()
+                .expect("not poisoned")
+                .get(name)
+                .cloned()
+                .unwrap_or_default()
+        }
+    }
+
+    impl super::Launcher for StandIns {
+        fn started(
+            &self,
+            machine: &Machine<'_>,
+            _: &Path,
+            _: &Path,
+        ) -> Result<Running, anyhow::Error> {
+            let name = machine.name.to_owned();
+            let scripted = std::sync::Arc::clone(
+                self.scripted
+                    .get(&name)
+                    .ok_or_else(|| anyhow::anyhow!("no machine stands in for {name}"))?,
+            );
+            let mut started = self.started.lock().expect("not poisoned");
+            let at = self
+                .directory
+                .path()
+                .join(format!("{name}.{}", started.len()));
+            std::fs::create_dir(&at).expect("a start's directory");
+            let first = scripted.lock().expect("not poisoned").first.clone();
+            let first: Vec<&str> = first.iter().map(String::as_str).collect();
+            let heard = std::sync::Arc::clone(&self.heard);
+            let (running, _) = answering_as(&at, (machine.name, &first), move |line| {
+                heard
+                    .lock()
+                    .expect("not poisoned")
+                    .entry(name.clone())
+                    .or_default()
+                    .push(line.to_owned());
+                (scripted.lock().expect("not poisoned").answers)(line)
+            });
+            started.push((
+                machine.name.to_owned(),
+                Directory::open(&at).expect("the start's directory"),
+                at.join(format!("{}.asked.sock", machine.name)),
+            ));
+            Ok(running)
+        }
+    }
+
+    impl Drop for StandIns {
+        fn drop(&mut self) {
+            // A connection that says nothing: the end of a line nobody spoke
+            // on, whose daemon's thread waits for one still. One spoken on
+            // is closed already, its machine gone.
+            for (_, directory, socket) in self
+                .started
+                .get_mut()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .iter()
+            {
+                if let Ok(address) = directory.address(socket) {
+                    drop(std::os::unix::net::UnixStream::connect(address));
+                }
+            }
+        }
+    }
+
+    /// QEMU's monitor of a machine, played at its hypervisor's socket `qmp`
+    /// in its run's `directory` for `connections` connections: each
+    /// greeted, its negotiation answered and its one command answered, as
+    /// QMP answers one it carried out (docs: QEMU's QMP specification).
+    /// Every line it heard, in order, its negotiations among them.
+    pub(in crate::testing) fn hypervisor_on_a_stand_in(
+        (directory, qmp): (&Directory, &Path),
+        connections: usize,
+    ) -> std::thread::JoinHandle<Vec<String>> {
+        use std::io::{BufRead as _, Write as _};
+        let listener =
+            std::os::unix::net::UnixListener::bind(directory.address(qmp).expect("an address"))
+                .expect("the monitor");
+        std::thread::spawn(move || {
+            let mut heard = Vec::new();
+            for _ in 0..connections {
+                let (stream, _) = listener.accept().expect("connected");
+                let mut writer = stream.try_clone().expect("cloned");
+                let mut reader = std::io::BufReader::new(stream);
+                writer
+                    .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+                    .expect("greeted");
+                for _ in 0..2 {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).expect("heard");
+                    heard.push(line.trim().to_owned());
+                    writer.write_all(b"{\"return\": {}}\n").expect("answered");
+                }
+            }
+            heard
+        })
+    }
+
+    /// The harness's own stand-ins ([`StandIns`]): a run that
+    /// starts a machine its test stands nothing in for fails, naming it, and
+    /// one started is a machine of that name on its own line. Technique:
+    /// error guessing, and a start. Oracle: the refusal's sentence, and the
+    /// daemon's protocol (docs/boot/testd.md): what it said first, then its
+    /// answer to the line said to it, kept by its name.
+    #[test]
+    fn a_run_starts_the_machines_standing_in_by_their_names_and_no_other() {
+        use super::Launcher as _;
+        let firmware = super::Firmware::enforcing_unread(Vec::new());
+        let machines = StandIns::new().with("gw", &["TESTD probing"], |line| {
+            vec![format!("TESTD heard {line}"), "TESTD done".to_owned()]
+        });
+        let refused = machines
+            .started(
+                &Machine {
+                    name: "prober",
+                    ..gateway(&firmware)
+                },
+                Path::new("/run"),
+                Path::new("/run"),
+            )
+            .expect_err("nothing stands in for it");
+        assert_eq!(refused.to_string(), "no machine stands in for prober");
+        let mut running = machines
+            .started(&gateway(&firmware), Path::new("/run"), Path::new("/run"))
+            .expect("started");
+        let answer = running
+            .told("ask a:b", Timeout::Answer.duration(), |line| {
+                line == "TESTD done"
+            })
+            .expect("answered");
+        assert_eq!(answer, "TESTD done");
+        let said = running.said().expect("said");
+        assert!(
+            said.ends_with("TESTD probing\nTESTD heard ask a:b\nTESTD done\n"),
+            "{said}"
+        );
+        assert_eq!(machines.heard("gw"), ["ask a:b"]);
+        assert_eq!(machines.heard("prober"), Vec::<String>::new());
+        assert_eq!(machines.starts(), ["gw"]);
+        // Started again, its line a new one, and what it heard kept over
+        // both starts; the second never spoken on, closed at the end.
+        drop(running);
+        let again = machines
+            .started(&gateway(&firmware), Path::new("/run"), Path::new("/run"))
+            .expect("started again");
+        assert!(again.said().expect("said").ends_with("TESTD probing\n"));
+        assert_eq!(machines.starts(), ["gw", "gw"]);
+        drop(again);
+        drop(machines);
+    }
+
+    /// Verifies: REQ-TEST-874. Technique: scenario. Oracle: specification.
+    /// Q-187 -- a disturbance pulls a machine's cables and has
+    /// its reboots start it again or end it. Technique: scenario against a stand-in
+    /// hypervisor. Oracle: QMP's commands as QEMU's manual names them --
+    /// `set_link` takes a card's cable out or puts it back, `set-action`
+    /// says what a reboot does -- and an unanswered hypervisor said by its
+    /// socket's own path.
+    #[test]
+    fn a_machine_s_cables_and_its_reboots_are_asked_of_its_hypervisor() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let (running, _daemon) = answering_as(at, ("gw", &[]), |_| Vec::new());
+        let unasked = running.cable(0, false).expect_err("nothing serves it");
+        assert!(
+            atomos_error::said(unasked.as_ref()).starts_with(&format!(
+                "gw's hypervisor at {}: ",
+                at.join("gw.qmp.sock").display()
+            )),
+            "{}",
+            atomos_error::said(unasked.as_ref())
+        );
+        let hypervisor = hypervisor_on_a_stand_in((&running.directory, &running.qmp), 3);
+        running.cable(1, false).expect("its cable out");
+        running
+            .reboots_in_place(true)
+            .expect("a reboot starts it again");
+        running.reboots_in_place(false).expect("a reboot ends it");
+        let heard = hypervisor.join().expect("the monitor's side");
+        let commands: Vec<&str> = heard
+            .iter()
+            .map(String::as_str)
+            .filter(|line| !line.contains("qmp_capabilities"))
+            .collect();
+        assert_eq!(
+            commands,
+            [
+                r#"{"execute":"set_link","arguments":{"name":"card1","up":false}}"#,
+                r#"{"execute":"set-action","arguments":{"reboot":"reset"}}"#,
+                r#"{"execute":"set-action","arguments":{"reboot":"shutdown"}}"#,
+            ]
+        );
     }
 
     #[test]
@@ -1341,10 +1585,11 @@ pub(super) mod tests {
         "[ 0.0] Linux version 6.12.0\n[ 0.0] Secure boot enabled\n[ 1.0] booted\n";
 
     /// The firmware the tests' machines start in.
-    static FIRMWARE: super::Firmware = super::Firmware::enforcing_unread(Vec::new());
+    pub(in crate::testing) static FIRMWARE: super::Firmware =
+        super::Firmware::enforcing_unread(Vec::new());
 
     /// A card on the wire `socket`, bound to `slot` where it is.
-    fn card(address: &str, slot: Option<u8>, socket: &str) -> Card {
+    pub(in crate::testing) fn card(address: &str, slot: Option<u8>, socket: &str) -> Card {
         Card {
             address: address.parse().expect("a hardware address"),
             slot,
@@ -1374,231 +1619,6 @@ pub(super) mod tests {
             beside: super::Beside::default(),
             display: Display::None,
         }
-    }
-
-    #[test]
-    fn a_machine_is_described_with_the_display_it_is_given() {
-        // Technique: equivalence partitioning. Oracle: the harness's
-        // machine, whose VGA card sits in its display's slot (atomos-qemu).
-        let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
-        for display in [Display::None, Display::Vga] {
-            let machine = Machine {
-                display,
-                ..gateway(&FIRMWARE)
-            };
-            let described = machine.described(
-                Path::new("/run"),
-                Path::new("/run"),
-                Path::new("/run/gw.vars.fd"),
-                &tpm,
-            );
-            assert_eq!(described.display, display);
-            assert_eq!(
-                described.slots().expect("placed").display.is_some(),
-                display == Display::Vga
-            );
-        }
-    }
-
-    /// Verifies: REQ-PLANE-20. Technique: partition. Oracle: specification.
-    #[test]
-    fn the_nvme_disk_a_floor_asks_for_is_numbered_and_after_every_other_disk_and_bound_card() {
-        // Q-513: the Management Plane's machine boots with an NVMe disk of
-        // its own, which QEMU gives none without a serial; in the first slot
-        // free after the other disks, so that neither they nor a card bound
-        // to a slot moves -- here the one after the stand-in's.
-        let machine = Machine {
-            cards: vec![
-                card("52:54:00:00:30:01", None, "/run/wire0.sock"),
-                card("52:54:00:a0:00:00", Some(0x04), "/run/wire1.sock"),
-            ],
-            beside: super::Beside {
-                stood_in: vec![PathBuf::from("/run/standin0.raw")],
-                nvme: Some(PathBuf::from("/run/gw.nvme.raw")),
-            },
-            ..gateway(&FIRMWARE)
-        };
-        let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
-        let described = machine.described(
-            Path::new("/run"),
-            Path::new("/run"),
-            Path::new("/run/gw.vars.fd"),
-            &tpm,
-        );
-        assert_eq!(
-            described.disks.last(),
-            Some(&Disk {
-                file: PathBuf::from("/run/gw.nvme.raw"),
-                format: Format::Raw,
-                bus: Bus::Nvme,
-                slot: None,
-                serial: Some(super::NVME_SERIAL.parse().expect("a serial number")),
-                written: Written::Kept,
-                boot_order: None,
-                block: BLOCK,
-            })
-        );
-        let slots = described.slots().expect("placed");
-        assert_eq!(
-            slots.disks,
-            [Place::Virtio(0x02), Place::Virtio(0x03), Place::Nvme(0x05)]
-        );
-        assert_eq!(slots.cards, [0x06, 0x04]);
-        let told = described.arguments().expect("told").join(" ");
-        assert!(
-            told.contains("nvme,drive=disk2,addr=0x05,serial=atomos-test-nvme"),
-            "{told}"
-        );
-        // Without a floor's disk, nothing but the machine's own.
-        let plain = gateway(&FIRMWARE).described(
-            Path::new("/run"),
-            Path::new("/run"),
-            Path::new("/run/gw.vars.fd"),
-            &tpm,
-        );
-        assert!(plain.disks.iter().all(|disk| disk.bus == Bus::Virtio));
-    }
-
-    #[test]
-    fn a_disk_laid_out_in_4096_byte_sectors_is_presented_in_them_and_a_stand_in_in_512() {
-        // Decision 0133: the firmware finds the table where the disk's own
-        // sectors put it; a disk stood in for a mount is QEMU's usual.
-        let machine = Machine {
-            sector: atomos_image::sector::Size::Bytes4096,
-            beside: super::Beside {
-                stood_in: vec![PathBuf::from("/run/standin0.raw")],
-                nvme: None,
-            },
-            ..gateway(&FIRMWARE)
-        };
-        let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
-        let described = machine.described(
-            Path::new("/run"),
-            Path::new("/run"),
-            Path::new("/run/gw.vars.fd"),
-            &tpm,
-        );
-        let blocks: Vec<u32> = described.disks.iter().map(|disk| disk.block).collect();
-        assert_eq!(blocks, [4096, BLOCK]);
-    }
-
-    #[test]
-    fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
-        let mut capturing = card("52:54:00:00:30:01", None, "/run/wire0.sock");
-        capturing.capture = Some(Capture {
-            file: PathBuf::from("/run/card0.pcap"),
-            length: atomos_config::expectations::traffic::KEPT,
-        });
-        let machine = Machine {
-            cards: vec![
-                capturing,
-                card("52:54:00:a0:00:00", Some(0x10), "/run/wire1.sock"),
-            ],
-            handed: vec![("claims", PathBuf::from("/run/claims"))],
-            beside: super::Beside {
-                stood_in: vec![PathBuf::from("/run/standin0.raw")],
-                nvme: None,
-            },
-            lines: Lines {
-                asked: true,
-                timekeeping: None,
-            },
-            ..gateway(&FIRMWARE)
-        };
-        let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
-        let described = machine.described(
-            Path::new("/run"),
-            Path::new("/run"),
-            Path::new("/run/gw.vars.fd"),
-            &tpm,
-        );
-        assert_eq!(
-            described,
-            atomos_qemu::machine::Machine {
-                accelerator: Accelerator::Kvm,
-                // The newest processor KVM gives, the host's.
-                processor: Processor::Newest,
-                withheld: Vec::new(),
-                processors: NonZeroU32::MIN,
-                memory: mebibytes(1536),
-                identity: Identity::Virtual,
-                // A disturbance asks for a reboot in place where it wants one.
-                reboot: Reboot::Ends,
-                start: Start::Running,
-                // Its clock the host's, in UTC: `atomos test` sets none.
-                clock: None,
-                // Started in the run's directory, which its sockets are
-                // named in.
-                directory: PathBuf::from("/run"),
-                variables: PathBuf::from("/run/gw.vars.fd"),
-                // With its TPM (decision 0063), as the harness's.
-                tpm: Some(tpm),
-                serial: Serial::Logged {
-                    log: PathBuf::from("/run/gw.serial.log")
-                },
-                monitor: PathBuf::from("/run/gw.qmp.sock"),
-                disks: vec![
-                    // Its one disk, never written, and first in the
-                    // firmware's order: no disk stood in for a mount is
-                    // tried before it.
-                    Disk {
-                        file: PathBuf::from("/run/gw,1.disk.qcow2"),
-                        format: Format::Qcow2,
-                        bus: Bus::Virtio,
-                        slot: None,
-                        serial: None,
-                        written: Written::Discarded,
-                        boot_order: Some(0),
-                        block: BLOCK,
-                    },
-                    // The disk standing for a file system it mounts by its
-                    // label, written.
-                    Disk {
-                        file: PathBuf::from("/run/standin0.raw"),
-                        format: Format::Raw,
-                        bus: Bus::Virtio,
-                        slot: None,
-                        serial: None,
-                        written: Written::Kept,
-                        boot_order: None,
-                        block: BLOCK,
-                    },
-                ],
-                cards: machine.cards.clone(),
-                handed: vec![Handed {
-                    name: "claims".to_owned(),
-                    file: PathBuf::from("/run/claims")
-                }],
-                credentials: Vec::new(),
-                // A line to its daemon.
-                ports: vec![Port {
-                    name: "de.ts13.atomos.testd".to_owned(),
-                    socket: PathBuf::from("/run/gw.asked.sock")
-                }],
-                display: Display::None,
-                monitors: None,
-                vbe_writes: None,
-                measurement: None,
-                sound: Sound::None,
-            }
-        );
-        // Its disk in the first slot, the stand-in after it, the bound card
-        // in its slot, the other card after the disks, and the line where no
-        // disk or card goes.
-        let slots = described.slots().expect("placed");
-        assert_eq!(slots.disks, [Place::Virtio(0x02), Place::Virtio(0x03)]);
-        assert_eq!(slots.cards, [0x04, 0x10]);
-        assert_eq!(slots.ports, Some(0x1e));
-        // Every frame of the card the run looks through kept, a datagram of
-        // 576 bytes whole behind Ethernet's header and a VLAN's tag (RFC
-        // 2131's least a DHCP client takes, every option of it).
-        assert_eq!(
-            described.cards[0].capture,
-            Some(Capture {
-                file: PathBuf::from("/run/card0.pcap"),
-                length: 594
-            })
-        );
     }
 
     #[test]
@@ -1784,8 +1804,6 @@ pub(super) mod tests {
 
     #[test]
     fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_way() {
-        use std::io::{BufRead as _, BufReader, Write as _};
-
         use atomos_test_image::fitting::SETUP_STAGED;
 
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -1808,26 +1826,7 @@ pub(super) mod tests {
         assert!(said.contains(SETUP_STAGED));
         assert!(running.staged, "still to start again");
         // The start after it: told over QMP that a reboot ends it again, once.
-        let listener = std::os::unix::net::UnixListener::bind(
-            running.directory.address(&running.qmp).expect("an address"),
-        )
-        .expect("bound");
-        let qemu = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("connected");
-            let mut writer = stream.try_clone().expect("cloned");
-            let mut reader = BufReader::new(stream);
-            writer
-                .write_all(b"{\"QMP\": {\"version\": {}}}\n")
-                .expect("greeted");
-            let mut heard = Vec::new();
-            for _ in 0..2 {
-                let mut line = String::new();
-                reader.read_line(&mut line).expect("heard");
-                heard.push(line.trim().to_owned());
-                writer.write_all(b"{\"return\": {}}\n").expect("answered");
-            }
-            heard
-        });
+        let qemu = hypervisor_on_a_stand_in((&running.directory, &running.qmp), 1);
         std::fs::write(
             &serial,
             format!(
@@ -1858,6 +1857,38 @@ pub(super) mod tests {
         drop(running);
     }
 
+    /// Verifies: REQ-TEST-873. Technique: partition. Oracle: specification.
+    /// Roadmap M0.496 -- in a measured run every machine
+    /// `atomos test` starts is given a share of its own, a copy of the
+    /// run's blank, and one whose share cannot be made is not started,
+    /// named; in any other run none. Technique: equivalence partition of
+    /// the run -- not measured, measured without its blank, measured.
+    /// Oracle: atomos-qemu's share as its module states it -- under the
+    /// measurement's `shares`, as large as the blank -- and the refusal's
+    /// sentence naming the machine and the blank.
+    #[test]
+    fn a_machine_of_a_measured_run_is_given_a_share_of_its_own_and_of_any_other_run_none() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        assert!(super::share_in(None, "gw").expect("none").is_none());
+        let refused = super::share_in(Some(at), "gw").expect_err("no blank");
+        assert!(
+            atomos_error::said(refused.as_ref()).starts_with(&format!(
+                "gw: {}, the blank share a measured run lays for its machines, cannot be read",
+                at.join(atomos_qemu::share::BLANK).display()
+            )),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
+        let blank = std::fs::File::create(at.join(atomos_qemu::share::BLANK)).expect("made");
+        blank.set_len(2 << 20).expect("sized");
+        let share = super::share_in(Some(at), "gw")
+            .expect("made")
+            .expect("a share");
+        assert!(share.file.starts_with(at.join(atomos_qemu::share::SHARES)));
+        assert_eq!(share.size.get(), 2);
+    }
+
     #[test]
     fn a_machine_whose_slots_clash_is_not_started() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -1869,10 +1900,12 @@ pub(super) mod tests {
             ],
             ..gateway(&firmware)
         };
-        let refused = machine
-            .start(temporary.path(), temporary.path())
-            .expect_err("two cards in one slot")
-            .to_string();
+        // Through the launcher every run of `atomos test` starts its
+        // machines by.
+        let refused =
+            super::Launcher::started(&super::Qemu, &machine, temporary.path(), temporary.path())
+                .expect_err("two cards in one slot")
+                .to_string();
         assert_eq!(refused, "gw: card 0 and card 1 are both bound to slot 0x10");
     }
 

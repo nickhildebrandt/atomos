@@ -417,7 +417,7 @@ entered by the block that adds it.
 | Q-167 | amended 2026-12-20 | superseded by Q-314 | owed: MODULE, BUILD |
 | Q-168 | amended 2026-12-20 | superseded by Q-314 | REQ-SIGN-139; owed: DEP |
 | Q-169 | - | in force | REQ-TESTIMAGE-4; owed: TEST, IDENTITY |
-| Q-170 | - | in force | REQ-TESTIMAGE-6, REQ-VAULT-238; owed: TEST |
+| Q-170 | - | in force | REQ-TEST-872, REQ-TESTIMAGE-6, REQ-VAULT-238; owed: TEST |
 | Q-171 | amended 2026-12-16 | superseded by M5.29 | owed: DATABASE |
 | Q-172 | amended 2026-12-16 | superseded by M5.9 | owed: DATABASE |
 | Q-173 | - | in force | REQ-PERM-145 |
@@ -433,8 +433,8 @@ entered by the block that adds it.
 | Q-183 | - | in force | REQ-FIREWALL-166; owed: NET |
 | Q-184 | - | in force | REQ-BOOT-123, REQ-BOOT-125, REQ-TESTIMAGE-1, REQ-TESTIMAGE-2, REQ-TESTIMAGE-3; owed: TEST |
 | Q-185 | - | in force | REQ-TESTIMAGE-1; owed: TEST, CLI |
-| Q-186 | - | in force | owed: TEST |
-| Q-187 | - | in force | owed: TEST |
+| Q-186 | - | in force | REQ-TEST-870; owed: TEST |
+| Q-187 | - | in force | REQ-TEST-874; owed: TEST |
 | Q-188 | - | in force | REQ-CI-395, REQ-CI-396, REQ-CI-401, REQ-CI-490, REQ-CI-491, REQ-CI-494; owed: TEST |
 | Q-189 | - | in force | REQ-CI-444, REQ-CI-518 |
 | Q-190 | - | in force | owed: NET, CRYPTO |
@@ -486,7 +486,7 @@ entered by the block that adds it.
 | Q-236 | amended by [0082](../decisions/0082-no-compatibility-before-1-0.md) | in force | REQ-CRYPTO-3, REQ-VAULT-19, REQ-VAULT-35, REQ-VAULT-36; owed: CRYPTO |
 | Q-237 | - | in force | owed: CRYPTO, DEP |
 | Q-238 | amended 2026-12-16 | in force | REQ-BOOT-147; owed: OBSERVE, DEP |
-| Q-239 | - | in force | owed: TEST, CLI |
+| Q-239 | - | in force | REQ-TEST-870, REQ-TEST-871; owed: TEST, CLI |
 | Q-240 | - | in force | owed: STORAGE |
 | Q-241 | - | in force | REQ-PERM-55; owed: PERIPHERAL |
 | Q-242 | - | in force | owed: NET |
@@ -520,7 +520,7 @@ entered by the block that adds it.
 | Q-270 | - | in force | owed: CONFIG, DOCS |
 | Q-271 | - | in force | owed: CONFIG, CLI |
 | Q-272 | - | in force | REQ-FIREWALL-63, REQ-FIREWALL-92; owed: NET, CLUSTER |
-| Q-273 | - | in force in part; superseded in part by Q-380 | REQ-BOOT-78; owed: NET, CONFIG |
+| Q-273 | - | in force in part; superseded in part by Q-380 | REQ-BOOT-78, REQ-TEST-872; owed: NET, CONFIG |
 | Q-274 | - | in force | REQ-FIREWALL-3; owed: NET, CLUSTER |
 | Q-275 | - | in force | owed: NET, CONFIG |
 | Q-276 | amended 2026-12-16 | in force | none: moot since Q-314 removed the component it names |
@@ -577,7 +577,7 @@ entered by the block that adds it.
 | Q-327 | - | superseded by [0059](../decisions/0059-the-test-strategy.md) | REQ-CI-521 |
 | Q-328 | - | in force | REQ-BUILD-707, REQ-BUILD-708, REQ-BUILD-709, REQ-BUILD-710, REQ-BUILD-717, REQ-CI-337; owed: BUILD |
 | Q-329 | - | in force | none: wording and layout of the agents' documents |
-| Q-330 | - | in force | REQ-FIREWALL-4, REQ-FIREWALL-39; owed: NET, CONFIG |
+| Q-330 | - | in force | REQ-FIREWALL-4, REQ-FIREWALL-39, REQ-TEST-872; owed: NET, CONFIG |
 | Q-331 | amended 2026-12-14 | in force in part; superseded in part by Q-452 | REQ-SERVICES-3, REQ-SERVICES-11, REQ-SERVICES-17; owed: CONFIG |
 | Q-332 | - | in force | REQ-SIGN-136 |
 | Q-333 | - | in force | REQ-CI-415, REQ-CI-427; owed: TEST |
@@ -1003,7 +1003,7 @@ entered by the block that adds it.
 | M0.94 | 2026-12-20 | superseded by [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | REQ-BOOT-23, REQ-BOOT-24 |
 | M0.103 | - | in force | REQ-CI-362; owed: TEST |
 | M0.102 | - | in force | owed: TEST, SEC |
-| M0.101 | - | in force | REQ-CI-419, REQ-CI-421, REQ-CI-620, REQ-CI-621 |
+| M0.101 | - | in force | REQ-CI-419, REQ-CI-421, REQ-CI-620, REQ-CI-621, REQ-TEST-873 |
 | M0.111 | - | in force | REQ-CI-504; owed: DOCS |
 | M0.112 | - | in force | owed: OBSERVE, TEST |
 | M0.100 | - | in force | REQ-CI-446, REQ-CI-447, REQ-CI-448; owed: TEST |

@@ -10,7 +10,7 @@
 /// `atomos-init` (M0.101): a measured run whose share was not mounted would
 /// count nothing of this machine, and fails here rather than as a gap.
 pub(crate) fn it_handed_over(said: &str) {
-    let started = match atomos_testkit::measured::measurement() {
+    let started = match atomos_qemu::share::measurement() {
         Some(_) => {
             assert!(
                 said.contains(atomos_engine::measured::KEPT),

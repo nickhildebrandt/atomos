@@ -4392,6 +4392,19 @@ record of the test takes the consoles from there
 is copied; an empty value names no directory, and a console that cannot be
 copied fails the test.
 
+### Its machines' shares in a measured run
+
+`ATOMOS_MEASUREMENT=<directory>` has `atomos test` give each machine it
+starts a share of its own for its programs' coverage counters, as the release
+tier's coverage of the machines measures them (roadmap M0.101, M0.496): a copy
+of the blank share `<directory>/blank.ext4`, which the run that measures lays
+-- an ext4 file system without a journal -- under `<directory>/shares/`, its
+holes kept holes. `atomos test` makes no file system itself and starts no
+program of this machine's for it (CONTRIBUTING §15.9): where the blank is not
+there, or is no whole number of mebibytes, the machine is not started, and
+the run says which and why. Without it, or with an empty value, no machine is
+given a share, as in every run an operator starts.
+
 ## Which atomos it is
 
 `atomos --version`, or `-V`, says the exact atomos it is: the workspace's

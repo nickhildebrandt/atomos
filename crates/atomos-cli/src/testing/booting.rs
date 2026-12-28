@@ -619,8 +619,8 @@ impl Boot<'_> {
             // Its lines to the hub that pulls it, where the image is one.
             machine.lines = pulling::lines(self.carried.hub.as_ref(), &neighbour.name);
             running.push(
-                machine
-                    .start(run, at)
+                self.launcher
+                    .started(&machine, run, at)
                     .with_context(|| format!("starting {} beside it", neighbour.name))?,
             );
         }
@@ -892,9 +892,14 @@ fn disturbs(disturbing: &[Disturbance], (image_said, prober_said): (&str, &str))
         && !failed(prober_said, Speaker::Prober)
 }
 
-/// The prober started, once it says it stands on its wires.
-fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<Running, Error> {
-    let mut running = prober.start(run, run)?;
+/// The prober started by `launcher` from `run`, the first boot's or the
+/// breaking boot's, once it says it stands on every wire.
+pub(super) fn standing_prober(
+    launcher: &dyn qemu::Launcher,
+    prober: &qemu::Machine<'_>,
+    run: &Path,
+) -> Result<Running, Error> {
+    let mut running = launcher.started(prober, run, run)?;
     last_said(
         &mut running,
         "the prober",
@@ -934,6 +939,14 @@ pub(super) type Asks<'a> = (
     Option<&'a measuring::Measured>,
 );
 
+/// The machines of a boot, the image and the prober where one runs, and
+/// the launcher that starts them ([`super::Asked::launcher`]).
+pub(super) type Launched<'a> = (
+    &'a dyn qemu::Launcher,
+    &'a qemu::Machine<'a>,
+    Option<&'a qemu::Machine<'a>>,
+);
+
 /// What both machines said of a run's first boot: the image's answers, the
 /// prober's, each disturbance, and in a coverage run each service's
 /// coverage as the image's daemon answered it.
@@ -950,7 +963,7 @@ pub(super) fn asked_by_both(
     (display, disturbing, left, measured): Asks<'_>,
     carried: &Carried,
     (run, windows): (&Path, &mut Windows),
-    (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
+    (launcher, image, prober): Launched<'_>,
     (dialled, links, member): Alongside<'_>,
     listening: Option<Listening<'_>>,
 ) -> Result<Said, Error> {
@@ -970,10 +983,12 @@ pub(super) fn asked_by_both(
     let counting = Counting::said(output, answered_by_the_machines(carried, left));
 
     let mut prober_running = match (standing, prober) {
-        (Some(step), Some(prober)) => Some(route.run(step, || standing_prober(prober, run))?),
+        (Some(step), Some(prober)) => {
+            Some(route.run(step, || standing_prober(launcher, prober, run))?)
+        }
         _ => None,
     };
-    let mut running = route.run(starting, || image.start(run, run))?;
+    let mut running = route.run(starting, || launcher.started(image, run, run))?;
     let image_said = route.run(answering, || {
         let mut telling = answers_of(output, Speaker::Machine, (&counting, listening));
         last_said(
@@ -1886,6 +1901,46 @@ mod tests {
         );
     }
 
+    /// `then` handed the boot of `image`, called `gw.efi` at `path`, beside
+    /// `neighbours`, found by the prober as `found`, its keys `own`, its run
+    /// in `run` and its machines started by `launcher`.
+    fn booting<T>(
+        (image, path): (&super::Carried, &Path),
+        (neighbours, found, own): (
+            &[super::super::Neighbour],
+            super::super::Found<'_>,
+            &super::super::enrolling::Enrolled,
+        ),
+        (run, launcher): (&Path, &dyn super::qemu::Launcher),
+        then: impl FnOnce(&super::Boot<'_>) -> T,
+    ) -> T {
+        let unbroken = std::collections::BTreeMap::new();
+        let recorder = crate::testing::record::Recorder::new(
+            None,
+            crate::testing::record::Subject::new("gw", (path, None, None), run),
+            "",
+        );
+        then(&super::Boot {
+            path,
+            display: "gw.efi",
+            carried: image,
+            root: run,
+            testd: super::super::fixtures::Daemon::of(&[], &[]),
+            shadow: None,
+            prober: None,
+            keys: super::Beside::default(),
+            enrolled: own,
+            memory: None,
+            capture: false,
+            neighbours,
+            found,
+            unbroken: &unbroken,
+            recorder: &recorder,
+            launcher,
+        })
+    }
+
+    /// Verifies: REQ-TEST-872. Technique: partition. Oracle: specification.
     #[test]
     fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_starts() {
         // A machine of the project whose vault is opened at boot -- by its
@@ -1914,38 +1969,18 @@ mod tests {
             enrolled: enrolled(),
         }];
         let image = wired("", "", Vec::new());
-        let unbroken = std::collections::BTreeMap::new();
-        let own = enrolled();
-        let recorder = crate::testing::record::Recorder::new(
-            None,
-            crate::testing::record::Subject::new("gw", (&path, None, None), run),
-            "",
-        );
-        let boot = super::Boot {
-            path: &path,
-            display: "gw.efi",
-            carried: &image,
-            root: run,
-            testd: super::super::fixtures::Daemon::of(&[], &[]),
-            shadow: None,
-            prober: None,
-            keys: super::Beside::default(),
-            enrolled: &own,
-            memory: None,
-            capture: false,
-            neighbours: &neighbours,
-            found: super::super::Found::default(),
-            unbroken: &unbroken,
-            recorder: &recorder,
-        };
         let at = super::beside(run).expect("made");
         let besides = super::Besides {
             cards: vec![Vec::new()],
             ..super::Besides::default()
         };
-        let refused = boot
-            .neighbours_started(run, &at, &besides)
-            .expect_err("refused");
+        let refused = booting(
+            (&image, &path),
+            (&neighbours, super::super::Found::default(), &enrolled()),
+            (run, &super::super::Qemu),
+            |boot| boot.neighbours_started(run, &at, &besides).map(drop),
+        )
+        .expect_err("refused");
         assert_eq!(
             atomos_error::said(refused.as_ref()),
             "keeper opens its vault at boot, and nothing beside it has its passphrase"
@@ -1953,6 +1988,551 @@ mod tests {
         assert!(
             !at.join("keeper.vault.credential").exists(),
             "no credential written"
+        );
+    }
+
+    /// Verifies: REQ-TEST-872. Technique: scenario. Oracle: specification.
+    /// The project's test world (docs/planning/
+    /// the-project-test-world.md, step 3) and Q-170 -- each of the project's
+    /// other machines is started beside the image as its own test boots it:
+    /// made for a test where it ships, booted as it is where it is made for
+    /// one already, its vault opened by its own passphrase handed as its
+    /// hypervisor would; one that cannot be started is said by its name.
+    /// Technique: scenario -- a machine of each kind, standing in on its
+    /// line -- and error guessing. Oracle: the machines started, by name,
+    /// and the credential its vault is opened by, which only its own test's
+    /// files hold.
+    #[test]
+    fn the_project_s_other_machines_start_beside_the_image_as_their_own_tests_boot_them() {
+        use super::super::qemu::tests::StandIns;
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let (uki_of, _) = super::super::tests::an_image_carrying(run, "");
+        let path = run.join("image.efi");
+        std::fs::write(&path, uki_of("")).expect("written");
+        // Its build's record, keeping what the daemon links: the image
+        // that ships is made into one a test boots.
+        super::super::building::tests::recorded_keeping(
+            &path,
+            &super::super::building::tests::KEEPING,
+            &[],
+        );
+        let keys = run.join("keys");
+        std::fs::create_dir(&keys).expect("a keys directory");
+        crate::testing::enrolling::tests::a_db_key(&keys);
+        let enrolled =
+            |name: &str| super::super::enrolling::enrolled(Some(&keys), name).expect("enrolled");
+        let beside = |name: &str, fitted: bool, opened: bool| {
+            let mut carried = super::super::carried(&path).expect("carried");
+            carried.fitted = fitted;
+            carried.image.uki =
+                crate::testing::enrolling::tests::an_image_saying("quiet lockdown=integrity");
+            carried.vault = opened.then_some(atomos_config::schema::vault::Unlock::Hypervisor);
+            super::super::Neighbour {
+                name: name.to_owned(),
+                carried,
+                path: path.clone(),
+                passphrase: opened.then(|| SecretBox::from(String::from("its own"))),
+                another: false,
+                fixtures: Vec::new(),
+                enrolled: enrolled(name),
+            }
+        };
+        let neighbours = [beside("keeper", true, true), beside("files", false, false)];
+        let image = wired("", "", Vec::new());
+        let besides = super::Besides {
+            cards: vec![Vec::new(), Vec::new()],
+            ..super::Besides::default()
+        };
+        let at = super::beside(run).expect("made");
+        let both = StandIns::new()
+            .with("keeper", &[], |_| Vec::new())
+            .with("files", &[], |_| Vec::new());
+        let started = booting(
+            (&image, &path),
+            (&neighbours, super::super::Found::default(), &enrolled("gw")),
+            (run, &both),
+            |boot| boot.neighbours_started(run, &at, &besides),
+        )
+        .expect("both started");
+        assert_eq!(started.len(), 2);
+        drop(started);
+        assert_eq!(both.starts(), ["keeper", "files"]);
+        assert!(at.join("keeper.vault.credential").is_file());
+        assert!(!at.join("files.vault.credential").exists());
+        // One nothing can start: said by its name, as the run says it -- in
+        // a run of its own, where no credential was handed yet.
+        let again = run.join("again");
+        std::fs::create_dir(&again).expect("made");
+        let at = super::beside(&again).expect("made");
+        let keeper_alone = StandIns::new().with("keeper", &[], |_| Vec::new());
+        let refused = booting(
+            (&image, &path),
+            (&neighbours, super::super::Found::default(), &enrolled("gw")),
+            (&again, &keeper_alone),
+            |boot| boot.neighbours_started(&again, &at, &besides).map(drop),
+        )
+        .expect_err("files has no stand-in");
+        assert_eq!(keeper_alone.starts(), ["keeper"]);
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "starting files beside it: no machine stands in for files"
+        );
+    }
+
+    /// The machine `name` as a run describes it, with `cards` cards: what a
+    /// stand-in is started for.
+    fn described<'f>(
+        name: &'f str,
+        cards: usize,
+        firmware: &'f super::qemu::Firmware,
+    ) -> super::qemu::Machine<'f> {
+        super::qemu::Machine {
+            name,
+            cards: (0..cards)
+                .map(|index| Card {
+                    address: format!("52:54:00:00:00:{index:02x}")
+                        .parse()
+                        .expect("a hardware address"),
+                    slot: None,
+                    network: Network::Stream {
+                        socket: PathBuf::from(format!("/run/{name}-{index}.sock")),
+                        listens: false,
+                    },
+                    capture: None,
+                })
+                .collect(),
+            ..super::super::qemu::tests::gateway(firmware)
+        }
+    }
+
+    /// What both machines said of a boot of `carried` in `run`, started by
+    /// `machines`: the image, and the prober `with_prober`, each with
+    /// `cards` cards, asked as a run of `atomos test` asks them, nothing
+    /// disturbed and nothing measured.
+    fn asked_of(
+        carried: &super::Carried,
+        run: &Path,
+        machines: &dyn super::qemu::Launcher,
+        (cards, with_prober): (usize, bool),
+    ) -> super::Said {
+        let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
+        let (image, prober) = (
+            described("image", cards, &firmware),
+            described("prober", cards, &firmware),
+        );
+        let output = atomos_output::Output::new(false);
+        let mut windows = super::Windows::default();
+        super::asked_by_both(
+            &output,
+            ("gw.efi", &[], &std::collections::BTreeMap::new(), None),
+            carried,
+            (run, &mut windows),
+            (machines, &image, with_prober.then_some(&prober)),
+            (&[], &super::Conditions::default(), None),
+            None,
+        )
+        .expect("asked")
+    }
+
+    /// Verifies: REQ-TEST-870, STD-SEC-38. Technique: scenario. Oracle: specification.
+    /// docs/cli.md's `atomos test` and STD-SEC-38 -- an image tested alone is
+    /// started, its answers waited for to its summary, and asked at the end
+    /// whether `AppArmor` refused anything in its boot. Technique: scenario
+    /// against a machine standing in on its daemon's line. Oracle: the
+    /// daemon's protocol (docs/boot/testd.md, "Asked on its line"): its
+    /// round, then the one claim asked of it, and nothing of a prober.
+    #[test]
+    fn an_image_tested_alone_is_asked_its_round_and_at_the_end_what_apparmor_refused() {
+        use super::super::qemu::tests::BOOTED;
+        use super::super::qemu::tests::StandIns;
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let claims = format!(
+            "system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
+             {}\t1\thardening:-\tapparmor-quiet\n",
+            atomos_config::expectations::NOTHING_DENIED
+        );
+        let carried = wired("", &claims, Vec::new());
+        let round = [
+            "TESTD ok system:hostname/live [hostname:4]",
+            "TESTD summary 1 answered",
+        ];
+        let machines = StandIns::new().with("image", &round, |line| {
+            vec![format!(
+                "TESTD ok {} [hardening:-]",
+                line.trim_start_matches("ask ")
+            )]
+        });
+        let (image_said, prober_said, disturbed, answers) =
+            asked_of(&carried, temporary.path(), &machines, (0, false));
+        assert_eq!(
+            image_said,
+            format!(
+                "{BOOTED}{}\n{}\nTESTD ok {} [hardening:-]\n",
+                round[0],
+                round[1],
+                atomos_config::expectations::NOTHING_DENIED
+            )
+        );
+        assert_eq!(prober_said, "");
+        assert!(disturbed.is_empty() && answers.is_empty());
+        assert_eq!(
+            machines.heard("image"),
+            [format!(
+                "ask {}",
+                atomos_config::expectations::NOTHING_DENIED
+            )]
+        );
+    }
+
+    /// Verifies: REQ-TEST-870. Technique: scenario. Oracle: specification.
+    /// docs/cli.md's `atomos test`, Q-186 and the SYN proxy's floods (roadmap
+    /// M5.175) -- the prober is started first and stands on its wires, the
+    /// image answers its round, the prober its own, then the operator's
+    /// tests the image left to it, once each, and each flood it held asked
+    /// again between two counts of the image's connection table.
+    /// Technique: scenario against both machines standing in on their
+    /// daemons' lines. Oracle: the daemon's protocol: what each was told,
+    /// in order, and the prober's lines the run keeps -- its round, then
+    /// its answers.
+    #[test]
+    fn the_prober_stands_first_and_asks_its_round_the_operator_s_tests_and_each_flood() {
+        use super::super::qemu::tests::BOOTED;
+        use super::super::qemu::tests::StandIns;
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let claims = "system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
+                      tests:page\t4\ttests.page:15\thttp\tlan\tlan\thttp://x/\t200\t10\tGET\t-\t-\t-\n\
+                      firewall:syn/lan\t4\tfirewall:9\tport-open\tlan\ttcp/22\tsynproxied\n";
+        let carried = wired("", claims, vec![wire("52:54:00:00:00:02", "lan")]);
+        let round = [
+            "TESTD probing: on every wire",
+            "TESTD probed ok firewall:syn/lan [firewall:9]",
+            "TESTD probed summary 1 answered",
+        ];
+        let machines = StandIns::new()
+            .with(
+                "image",
+                &[
+                    "TESTD ok system:hostname/live [hostname:4]",
+                    "TESTD elsewhere tests:page [tests.page:15]\tthe prober asks it",
+                    "TESTD elsewhere firewall:syn/lan [firewall:9]\ta port is answered from a \
+                     network",
+                    "TESTD summary 1 answered, 2 elsewhere",
+                ],
+                |_| vec!["TESTD tracked 10 65536".to_owned()],
+            )
+            .with("prober", &round, |line| {
+                let id = line.trim_start_matches("ask ");
+                let origin = if id == "tests:page" {
+                    "tests.page:15"
+                } else {
+                    "firewall:9"
+                };
+                vec![format!("TESTD probed ok {id} [{origin}]")]
+            });
+        let (_, prober_said, disturbed, _) =
+            asked_of(&carried, temporary.path(), &machines, (1, true));
+        assert_eq!(
+            prober_said,
+            format!(
+                "{BOOTED}{}\n{}\n{}\nTESTD probed ok tests:page [tests.page:15]\n",
+                round[0], round[1], round[2]
+            ),
+            "a flood that held and filled no table adds nothing"
+        );
+        assert!(disturbed.is_empty());
+        assert_eq!(machines.heard("image"), ["tracked", "tracked"]);
+        assert_eq!(
+            machines.heard("prober"),
+            ["ask tests:page", "ask firewall:syn/lan"]
+        );
+    }
+
+    /// A machine of the project called `name`, beside the image: carrying
+    /// `networks` and `world`, its image's keys those in `keys`, and
+    /// whether it is another device of the class under test.
+    fn neighbour(
+        name: &str,
+        (networks, world): (&str, &str),
+        keys: &Path,
+        another: bool,
+    ) -> super::super::Neighbour {
+        let mut carried = wired(networks, "", Vec::new());
+        carried.world = world.to_owned();
+        super::super::Neighbour {
+            name: name.to_owned(),
+            carried,
+            path: PathBuf::from(format!("/run/{name}.efi")),
+            passphrase: None,
+            another,
+            fixtures: Vec::new(),
+            enrolled: super::super::enrolling::enrolled(Some(keys), name).expect("enrolled"),
+        }
+    }
+
+    /// The image's two wires: `wan`, its own, and `lan`, which `router`
+    /// shares with it.
+    fn gateway_s_wires() -> Vec<super::plan::Wire> {
+        let mut wan = wire("52:54:00:00:00:02", "wan");
+        wan.card = "52:54:00:00:00:01".to_owned();
+        let mut lan = wire("52:54:00:00:00:04", "lan");
+        lan.card = "52:54:00:00:00:03".to_owned();
+        vec![wan, lan]
+    }
+
+    /// A router's networks: `lan`, which it runs, and `fibre`, its way out
+    /// the internet is behind, each on a card of its own.
+    const ROUTER: &str = "lan\tprovider\t192.168.42.1/24\t-\t-\t-\t52:54:00:00:41:03\tuntagged\t-\t-\n\
+                          fibre\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:41:01\tuntagged\t-\t1\n";
+
+    /// A directory of keys of the test's own in `run`, its db key made.
+    fn keys_in(run: &Path) -> PathBuf {
+        let keys = run.join("keys");
+        std::fs::create_dir(&keys).expect("a keys directory");
+        crate::testing::enrolling::tests::a_db_key(&keys);
+        keys
+    }
+
+    /// Verifies: REQ-TEST-872. Technique: scenario. Oracle: specification.
+    /// The project's test world (docs/planning/
+    /// the-project-test-world.md, step 2) -- every segment a neighbour is
+    /// on runs through a switch of the test's: the image's card and the
+    /// prober's on one it shares, the prober standing as the world on a
+    /// neighbour's way out the image is not on (Q-330), and a segment of
+    /// the image's alone left to its own wire's switch. Technique: scenario
+    /// over the three kinds of segment. Oracle: the switch's ports as it
+    /// names their sockets, the neighbour's cards by the addresses its
+    /// networks bind, and the networks it runs.
+    #[test]
+    fn the_project_s_machines_are_wired_beside_the_image_on_the_segments_they_share() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let keys = keys_in(run);
+        let own = super::super::enrolling::enrolled(Some(&keys), "gw").expect("enrolled");
+        let image = wired("", "", gateway_s_wires());
+        let router = neighbour(
+            "router",
+            (ROUTER, "clock\tsth1.nts.netnod.se\n"),
+            &keys,
+            false,
+        );
+        let conditions = std::sync::Arc::new(super::Conditions::default());
+        let path = run.join("gw.efi");
+        let besides = booting(
+            (&image, &path),
+            (
+                std::slice::from_ref(&router),
+                super::super::Found::default(),
+                &own,
+            ),
+            (run, &super::super::Qemu),
+            |boot| boot.beside_it(run, &[], &conditions),
+        )
+        .expect("wired");
+        let ends = |port: &str| Network::Datagram {
+            local: run.join(format!("{port}.card.sock")),
+            remote: run.join(format!("{port}.switch.sock")),
+        };
+        // The lan's and the fibre's; the wan is the image's alone.
+        assert_eq!(besides.switches.len(), 2);
+        assert_eq!(
+            besides.shared,
+            std::collections::BTreeMap::from([(1, (ends("lan-0"), ends("lan-2")))]),
+            "the image's lan on the segment's switch, the prober's card at its last port"
+        );
+        let cards: Vec<(String, &Network)> = besides.cards[0]
+            .iter()
+            .map(|card| (card.address.to_string(), &card.network))
+            .collect();
+        assert_eq!(
+            cards,
+            [
+                ("52:54:00:00:41:03".to_owned(), &ends("lan-1")),
+                ("52:54:00:00:41:01".to_owned(), &ends("fibre-0")),
+            ]
+        );
+        assert!(
+            besides.cards[0]
+                .iter()
+                .all(|card| card.slot.is_none() && card.capture.is_none())
+        );
+        // The prober as the world on the router's way out.
+        assert_eq!(
+            besides.world_networks,
+            ROUTER
+                .lines()
+                .nth(1)
+                .map(|line| format!("{line}\n"))
+                .expect("its way out")
+        );
+        assert_eq!(besides.world_cards.len(), 1);
+        let world = &besides.world_cards[0];
+        assert_eq!(world.network, ends("fibre-1"));
+        assert_eq!(
+            besides.world_wires,
+            format!("fibre\t{}\tuntagged\n", world.address)
+        );
+        // The lan, which the router runs, the image found there by its
+        // name; and the router's clock beside the image's world.
+        assert_eq!(besides.provided, "lan\tgw.efi\n");
+        assert_eq!(besides.world, "clock\tsth1.nts.netnod.se\n");
+        assert_eq!(besides.certified, ["sth1.nts.netnod.se"]);
+        drop(besides);
+        // Alone, nothing is beside it, and no switch is started.
+        let alone = booting(
+            (&image, &path),
+            (&[], super::super::Found::default(), &own),
+            (run, &super::super::Qemu),
+            |boot| boot.beside_it(run, &[], &conditions),
+        )
+        .expect("nothing to wire");
+        assert!(alone.switches.is_empty() && alone.shared.is_empty() && alone.cards.is_empty());
+    }
+
+    /// Every machine's wires, as a boot plans them: the image's first, as
+    /// `gw`, then each of `others` by the networks it carries.
+    fn every_machine_s_wires<'n>(
+        image: &super::Carried,
+        others: &'n [super::super::Neighbour],
+    ) -> Vec<(&'n str, Vec<super::plan::Wire>)> {
+        std::iter::once(("gw", image.wires.clone()))
+            .chain(others.iter().map(|other| {
+                let bindings = atomos_config::expectations::wire::bindings(&other.carried.networks)
+                    .expect("bindings");
+                (
+                    other.name.as_str(),
+                    super::plan::wires(&bindings).expect("wires"),
+                )
+            }))
+            .collect()
+    }
+
+    /// Verifies: REQ-TEST-872. Technique: partition. Oracle: specification.
+    /// Q-273 -- the prober finds the image on a network a
+    /// neighbour runs by the name it is answered by there, a class's device
+    /// by its card, and beside it another device of its class. Technique:
+    /// partition over how the image is found. Oracle: the prober's
+    /// `provided` file as docs/boot/testd.md reads it: the network, how the
+    /// image is found, the other device's card.
+    #[test]
+    fn a_network_the_image_runs_beside_a_neighbour_is_handed_with_the_name_it_is_found_by() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let keys = keys_in(run);
+        let own = super::super::enrolling::enrolled(Some(&keys), "gw").expect("enrolled");
+        let image = wired("", "", gateway_s_wires());
+        let path = run.join("gw.efi");
+        let provided = |others: &[super::super::Neighbour], found| {
+            booting(
+                (&image, &path),
+                (others, found, &own),
+                (run, &super::super::Qemu),
+                |boot| {
+                    boot.provided(&every_machine_s_wires(&image, others))
+                        .expect("provided")
+                },
+            )
+        };
+        let router = [neighbour("router", (ROUTER, ""), &keys, false)];
+        let named = super::super::Found {
+            named: Some("gw.office.example"),
+            class: false,
+        };
+        assert_eq!(provided(&router, named), "lan\tgw.office.example\n");
+        // A class's device, found by its card; another of its class beside
+        // it, found by its own on the same network.
+        let sensor = |networks: &str| neighbour("sensor2", (networks, ""), &keys, true);
+        let class = [
+            neighbour("router", (ROUTER, ""), &keys, false),
+            sensor("lan\tconsumer\tdhcp\t-\t-\t-\t52:54:00:00:51:01\tuntagged\t-\t-\n"),
+        ];
+        let by_card = super::super::Found {
+            named: None,
+            class: true,
+        };
+        assert_eq!(
+            provided(&class, by_card),
+            "lan\t52:54:00:00:00:03\t52:54:00:00:51:01\n"
+        );
+        // Another device that is not on the network: none beside it.
+        let elsewhere = [
+            neighbour("router", (ROUTER, ""), &keys, false),
+            sensor("iot\tconsumer\tdhcp\t-\t-\t-\t52:54:00:00:51:01\tuntagged\t-\t-\n"),
+        ];
+        assert_eq!(
+            provided(&elsewhere, super::super::Found::default()),
+            "lan\tgw.efi\n"
+        );
+    }
+
+    /// Verifies: REQ-TEST-872. Technique: fault-injection. Oracle: specification.
+    /// The project's test world refuses what a switch would
+    /// have to be told about, naming the machine (`plan::segments`), and
+    /// what the test does not boot beside a provider yet. Technique: error
+    /// guessing, one refusal each. Oracle: the messages of the networks
+    /// file's reader, of the plan, and the boot's own.
+    #[test]
+    fn a_world_beside_the_image_that_cannot_be_wired_is_said_naming_its_machine() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let keys = keys_in(run);
+        let own = super::super::enrolling::enrolled(Some(&keys), "gw").expect("enrolled");
+        let image = wired("", "", gateway_s_wires());
+        let path = run.join("gw.efi");
+        let conditions = std::sync::Arc::new(super::Conditions::default());
+        let refused =
+            |networks: &str,
+             at: &Path,
+             providers: &[(usize, atomos_provider_simulator::Concentrator)]| {
+                let router = [neighbour("router", (networks, ""), &keys, false)];
+                let error = booting(
+                    (&image, &path),
+                    (&router, super::super::Found::default(), &own),
+                    (run, &super::super::Qemu),
+                    |boot| boot.beside_it(at, providers, &conditions).map(drop),
+                )
+                .expect_err("refused");
+                atomos_error::said(error.as_ref())
+            };
+        let unread = refused("lan\tprovider\n", run, &[]);
+        assert!(unread.starts_with("router: its networks, "), "{unread}");
+        let unbound = refused("lan\tprovider\t-\t-\t-\t-\t-\tuntagged\t-\t-\n", run, &[]);
+        assert!(
+            unbound.starts_with("router: the network lan is bound to no socket"),
+            "{unbound}"
+        );
+        assert_eq!(
+            refused(
+                "lan\tprovider\t-\t-\t-\t-\t52:54:00:00:41:03\ttagged\t-\t-\n",
+                run,
+                &[]
+            ),
+            "lan arrives untagged on gw.efi's wire and tagged on router's, and the test's \
+             switch is told no port's mode"
+        );
+        let unstarted = refused(ROUTER, &run.join("missing"), &[]);
+        assert!(
+            unstarted.starts_with("starting the switch on lan: "),
+            "{unstarted}"
+        );
+        // A provider the image dials on the wire the router shares.
+        let provided = run.join("provider1");
+        std::fs::create_dir(&provided).expect("the provider's directory");
+        let concentrator = atomos_provider_simulator::Concentrator::start(
+            &provided,
+            atomos_provider_simulator::Terms {
+                account: "home".to_owned(),
+                password: SecretBox::new(Box::from(b"its password".as_slice())),
+                proof: atomos_provider_simulator::Proof::Pap,
+                beyond: true,
+            },
+        )
+        .expect("a provider");
+        assert_eq!(
+            refused(ROUTER, run, &[(1, concentrator)]),
+            "gw.efi: lan is dialed through a provider the test stands in front of, and \
+             another machine of the project is on it, which the test does not boot beside a \
+             provider yet"
         );
     }
 }

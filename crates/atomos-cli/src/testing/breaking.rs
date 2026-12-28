@@ -11,7 +11,7 @@ use anyhow::Error;
 use atomos_output::{Output, Summary};
 use atomos_test_world::answer::Speaker;
 
-use super::booting::{refusals, starting_the_prober};
+use super::booting::{Launched, refusals, standing_prober, starting_the_prober};
 use super::record::Listening;
 use super::report::{Broken, BrokenClaim, Given};
 use super::telling::{
@@ -19,7 +19,7 @@ use super::telling::{
 };
 use super::{
     ASKED_INSIDE, ASKED_OUTSIDE, BREAKING, BROKEN, Carried, MACHINE_STARTED, PROBER_STARTED,
-    PROBING, STANDING, qemu, report,
+    PROBING, qemu, report,
 };
 
 /// The step the prober breaks what it asks in.
@@ -42,7 +42,7 @@ pub(super) fn broken_by(
     (display, first): (&str, &str),
     (carried, unbroken): (&Carried, &BTreeMap<String, String>),
     run: &Path,
-    (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
+    (launcher, image, prober): Launched<'_>,
     listening: Option<Listening<'_>>,
 ) -> Result<String, Error> {
     let route = output.route(format!("Break what {display} claims"));
@@ -57,10 +57,12 @@ pub(super) fn broken_by(
     route.plan();
 
     let mut prober_running = match (standing, prober) {
-        (Some(step), Some(prober)) => Some(route.run(step, || standing_on_its_wires(prober, run))?),
+        (Some(step), Some(prober)) => {
+            Some(route.run(step, || standing_prober(launcher, prober, run))?)
+        }
         _ => None,
     };
-    let mut running = route.run(starting, || image.start(run, run))?;
+    let mut running = route.run(starting, || launcher.started(image, run, run))?;
     let image_said = route.run(answering, || {
         last_said(
             &mut running,
@@ -229,21 +231,6 @@ fn each_from_a_network(
     Ok(lines)
 }
 
-/// The prober started from `run` for the breaking boot, and standing on
-/// every wire once it says so.
-fn standing_on_its_wires(prober: &qemu::Machine<'_>, run: &Path) -> Result<qemu::Running, Error> {
-    let mut running = prober.start(run, run)?;
-    last_said(
-        &mut running,
-        "the prober",
-        "standing on its wires",
-        STANDING,
-        "TESTD probed ",
-        |said| said.contains("TESTD probing"),
-    )?;
-    Ok(running)
-}
-
 /// What the prober breaks from the networks, where it does: what held as
 /// the first boot's prober asked it -- the round it does not ask again --
 /// and the operator's tests as this boot's asked them, the later answer of
@@ -294,7 +281,7 @@ fn broken_from_a_network(
     prober: &mut qemu::Running,
     (id, horizon): (&str, bool),
 ) -> Result<Broken, Error> {
-    if horizon && let Some(came) = beyond(&asked_once_more(prober, "beyond", id)?) {
+    if horizon && let Some(came) = beyond(asked_once_more(prober, "beyond", id)?) {
         return Ok(came);
     }
     let broke = image.told(&format!("break {id}"), BREAK, |line| {
@@ -357,11 +344,9 @@ fn asked_until(
 ) -> Result<Option<String>, Error> {
     let started = std::time::Instant::now();
     loop {
-        let line = asked_once_more(prober, "ask", id)?;
-        let why = match report::answered(&line, Speaker::Prober).map(|claim| claim.given) {
-            Some(Given::Held) => None,
-            Some(Given::Failed(why) | Given::Unbuilt(why) | Given::Unjudged(why)) => Some(why),
-            None => Some(format!("the prober said {line:?}")),
+        let why = match asked_once_more(prober, "ask", id)? {
+            Given::Held => None,
+            Given::Failed(why) | Given::Unbuilt(why) | Given::Unjudged(why) => Some(why),
         };
         if why.is_none() == holding || started.elapsed() >= patience {
             return Ok(why);
@@ -376,12 +361,14 @@ fn asked_until(
 }
 
 /// The prober told `word` of the claim `id` -- `ask`, or `beyond` -- and
-/// what it said of it. One of the operator's tests is given as long as one
+/// its answer to it. One of the operator's tests is given as long as one
 /// may take: a scan of every port, an audit.
-fn asked_once_more(prober: &mut qemu::Running, word: &str, id: &str) -> Result<String, Error> {
+fn asked_once_more(prober: &mut qemu::Running, word: &str, id: &str) -> Result<Given, Error> {
     let once = if report::operators(id) { A_TEST } else { ONCE };
-    prober.told(&format!("{word} {id}"), once, |line| {
-        report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
+    prober.told_as(&format!("{word} {id}"), once, |line| {
+        report::answered(line, Speaker::Prober)
+            .filter(|claim| claim.id == id)
+            .map(|claim| claim.given)
     })
 }
 
@@ -398,21 +385,20 @@ fn horizons(claims: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// What the prober's `said` of a horizon asked beyond it makes of the
-/// claim: nothing yet where its horizon failed, as it must -- the verb's
+/// What the prober's answer of a horizon asked beyond it, `given`, makes
+/// of the claim: nothing yet where its horizon failed, as it must -- the verb's
 /// own judgment, `within its horizon` -- and otherwise a breaker that is
 /// wrong: one that held, or failed for another reason, which shows nothing
 /// of the horizon.
-fn beyond(said: &str) -> Option<Broken> {
-    match report::answered(said, Speaker::Prober).map(|claim| claim.given) {
-        Some(Given::Failed(why)) if why.contains("within its horizon of") => None,
-        Some(Given::Held) => Some(Broken::Held(
+fn beyond(given: Given) -> Option<Broken> {
+    match given {
+        Given::Failed(why) if why.contains("within its horizon of") => None,
+        Given::Held => Some(Broken::Held(
             "its horizon held one second past the last instant its certificate lasts".to_owned(),
         )),
-        Some(Given::Failed(why) | Given::Unbuilt(why) | Given::Unjudged(why)) => Some(
-            Broken::Unmended(format!("its horizon could not be asked beyond it: {why}")),
-        ),
-        None => Some(Broken::Unmended(format!("the prober said {said:?}"))),
+        Given::Failed(why) | Given::Unbuilt(why) | Given::Unjudged(why) => Some(Broken::Unmended(
+            format!("its horizon could not be asked beyond it: {why}"),
+        )),
     }
 }
 
@@ -478,10 +464,11 @@ mod tests {
     use atomos_output::{Output, Summary};
 
     use super::{
-        CONSOLE_WHILE_BROKEN, beyond, broken_summary, horizons, none_refused, to_break,
-        told_while_broken, unless_unbroken, while_broken,
+        CONSOLE_WHILE_BROKEN, asked_until, beyond, broken_summary, horizons, none_refused,
+        to_break, told_while_broken, unless_unbroken, while_broken,
     };
-    use crate::testing::report::{Broken, BrokenClaim};
+    use crate::testing::qemu::tests::answering_as;
+    use crate::testing::report::{Broken, BrokenClaim, Given};
 
     fn claim(id: &str, broken: Broken) -> BrokenClaim {
         BrokenClaim {
@@ -724,17 +711,23 @@ mod tests {
         use std::collections::BTreeSet;
         use std::sync::{Arc, Mutex};
 
-        use crate::testing::qemu::tests::answering_on_a_stand_in;
+        use crate::testing::qemu::tests::answering_as;
 
         let (image_at, prober_at) = (
             tempfile::tempdir().expect("the image's directory"),
             tempfile::tempdir().expect("the prober's directory"),
         );
         let broken = Arc::new(Mutex::new(BTreeSet::new()));
-        let (mut image, image_heard) =
-            answering_on_a_stand_in(image_at.path(), image_s_daemon(Arc::clone(&broken)));
-        let (mut prober, prober_heard) =
-            answering_on_a_stand_in(prober_at.path(), prober_s_daemon(broken));
+        let (mut image, image_heard) = {
+            let mut daemon = image_s_daemon(Arc::clone(&broken));
+            answering_as(image_at.path(), ("gw", &[]), move |line| vec![daemon(line)])
+        };
+        let (mut prober, prober_heard) = {
+            let mut daemon = prober_s_daemon(broken);
+            answering_as(prober_at.path(), ("gw", &[]), move |line| {
+                vec![daemon(line)]
+            })
+        };
         let asked: BTreeMap<String, String> = [
             "a:fails",
             "b:unbroken",
@@ -834,31 +827,51 @@ mod tests {
         );
     }
 
-    /// Equivalence partition of what the prober says of a horizon asked
+    /// Equivalence partition of what the prober answers of a horizon asked
     /// beyond it, the oracle the `horizon` verb's own words: failed within
     /// its horizon, as it must, goes on to the port's breaker; held is a
-    /// breaker that held; failed otherwise, or no answer, shows nothing of
-    /// the horizon -- a breaker that is wrong.
+    /// breaker that held; failed otherwise shows nothing of the horizon --
+    /// a breaker that is wrong.
     #[test]
     fn a_horizon_asked_beyond_it_must_fail_by_the_verb_s_own_judgment() {
-        let said = |answer: &str| format!("TESTD probed {answer} tests:a-day [tests.tls:9]");
         assert_eq!(
-            beyond(&format!(
-                "{}\tclock.example.org on 10.0.0.1:4460 from lan: horizon: the certificate ends \
-                 in 23h 59min 59s, within its horizon of 1d",
-                said("failed")
+            beyond(Given::Failed(
+                "clock.example.org on 10.0.0.1:4460 from lan: horizon: the certificate ends in \
+                 23h 59min 59s, within its horizon of 1d"
+                    .to_owned()
             )),
             None
         );
-        assert!(matches!(beyond(&said("ok")), Some(Broken::Held(_))));
+        assert!(matches!(beyond(Given::Held), Some(Broken::Held(_))));
         assert!(matches!(
-            beyond(&format!("{}\tnot asked: no wire is on lan", said("failed"))),
+            beyond(Given::Failed("not asked: no wire is on lan".to_owned())),
             Some(Broken::Unmended(why)) if why.ends_with("not asked: no wire is on lan")
         ));
-        assert!(matches!(
-            beyond("TESTD probing"),
-            Some(Broken::Unmended(why)) if why == "the prober said \"TESTD probing\""
-        ));
+    }
+
+    /// Verifies: REQ-TEST-871. Technique: boundary. Oracle: specification.
+    /// Q-239's patience: a claim is asked until it comes to the state asked
+    /// for or its patience is over, why it failed the last time said --
+    /// here no patience at all, so the prober's first answer to it is the
+    /// answer, and it is asked once.
+    #[test]
+    fn a_claim_is_asked_no_longer_than_its_patience() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let (mut prober, heard) = answering_as(at.path(), ("prober", &[]), |line| {
+            let id = line.trim_start_matches("ask ");
+            vec![
+                format!("TESTD probed failed {id} [{id}:1]\tno wire is on lan"),
+                format!("TESTD probed ok {id} [{id}:1]"),
+            ]
+        });
+        let why = asked_until(&mut prober, "a:one", Duration::ZERO, true).expect("asked once");
+        assert_eq!(
+            why.as_deref(),
+            Some("no wire is on lan"),
+            "its first answer"
+        );
+        drop(prober);
+        assert_eq!(heard.join().expect("the prober's daemon"), ["ask a:one"]);
     }
 
     /// Verifies: STD-SEC-38 (a VM test with any refusal of `AppArmor` fails,
@@ -881,5 +894,145 @@ mod tests {
         ] {
             assert!(none_refused(held, "gw").is_ok(), "{held}");
         }
+    }
+
+    /// The image and the prober of the breaking boot's scenario below: the
+    /// image breaks and mends each claim it is told to and, told to break
+    /// every claim, says its breaking run; the prober holds the operator's
+    /// test when it is asked as at the first boot, and each claim fails
+    /// while broken and holds once mended.
+    fn breaking_stand_ins() -> crate::testing::qemu::tests::StandIns {
+        use crate::testing::qemu::tests::StandIns;
+        let mut asked = BTreeMap::<String, usize>::new();
+        StandIns::new()
+            .with(
+                "gw",
+                &[
+                    "TESTD elsewhere a:one [a:1]\ta port is answered from a network",
+                    "TESTD ok b:one [b:1]",
+                    "TESTD elsewhere tests:page [tests.page:15]\tthe prober asks it",
+                    "TESTD summary 1 answered, 2 elsewhere",
+                ],
+                |line| match line.split_once(' ') {
+                    Some(("break", id)) => vec![format!("TESTD broke {id}")],
+                    Some(("mend", id)) => vec![format!("TESTD mended {id}")],
+                    _ => vec![
+                        "TESTD broken failed b:one [b:1]\tnothing matched".to_owned(),
+                        "TESTD broken summary 1 broken".to_owned(),
+                    ],
+                },
+            )
+            .with(
+                "prober",
+                &[
+                    "TESTD probing: on every wire",
+                    "TESTD probed ok a:one [a:1]",
+                    "TESTD probed summary 1 answered",
+                ],
+                move |line| {
+                    let id = line.trim_start_matches("ask ");
+                    let origin = if id == "a:one" {
+                        "a:1"
+                    } else {
+                        "tests.page:15"
+                    };
+                    let count = asked.entry(id.to_owned()).or_default();
+                    *count += 1;
+                    // The operator's test asked once as at the first boot
+                    // before it is broken; each claim failing while broken.
+                    let while_broken = if id == "a:one" { 1 } else { 2 };
+                    vec![if *count == while_broken {
+                        format!("TESTD probed failed {id} [{origin}]\tno answer")
+                    } else {
+                        format!("TESTD probed ok {id} [{origin}]")
+                    }]
+                },
+            )
+    }
+
+    /// Verifies: REQ-TEST-871. Technique: scenario. Oracle: specification.
+    /// Q-239 -- the breaking boot starts the prober first, on
+    /// its wires, then the image; waits for both rounds; asks the operator's
+    /// tests as the first boot did; breaks from the networks each claim the
+    /// prober saw hold at the first boot, and each of those tests; then
+    /// tells the image to break every claim it answered. Technique:
+    /// scenario, both machines standing in on their lines. Oracle: the
+    /// daemon's protocol (docs/boot/testd.md, "Asked on its line"): what
+    /// each machine was told, in order, and the run's lines -- the image's
+    /// breaking run's, then the prober's outcomes, as Q-239 says them.
+    #[test]
+    fn the_breaking_boot_starts_the_prober_first_breaks_from_the_networks_then_inside() {
+        use crate::testing::qemu::tests::gateway;
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let claims = "a:one\t4\ta:1\tport-open\tlan\ttcp/22\tlan\n\
+                      b:one\t4\tb:1\tcommand-contains\tgw\thostname\n\
+                      tests:page\t4\ttests.page:15\thttp\tlan\tlan\thttp://x/\t200\t10\tGET\t-\t-\t-\n";
+        let carried = crate::testing::tests::wired(
+            "",
+            claims,
+            vec![crate::testing::tests::wire("52:54:00:00:00:02", "lan")],
+        );
+        let machines = breaking_stand_ins();
+        let firmware = crate::testing::qemu::Firmware::enforcing_unread(Vec::new());
+        let image = gateway(&firmware);
+        let prober = crate::testing::qemu::Machine {
+            name: "prober",
+            ..gateway(&firmware)
+        };
+        let said = super::broken_by(
+            &Output::new(false),
+            ("gw.efi", "TESTD probed ok a:one [a:1]\n"),
+            (&carried, &BTreeMap::new()),
+            temporary.path(),
+            (&machines, &image, Some(&prober)),
+            None,
+        )
+        .expect("broken");
+        assert!(
+            said.starts_with(
+                "TESTD broken failed b:one [b:1]\tnothing matched\nTESTD broken summary 1 broken\n"
+            ),
+            "{said}"
+        );
+        let came: Vec<(String, Broken)> = crate::testing::report::every_broken(&said)
+            .into_iter()
+            .map(|claim| (claim.id, claim.broken))
+            .collect();
+        assert_eq!(
+            came,
+            // Each by its id, as the record lists them.
+            [
+                ("a:one".to_owned(), Broken::Failed("no answer".to_owned())),
+                (
+                    "b:one".to_owned(),
+                    Broken::Failed("nothing matched".to_owned())
+                ),
+                (
+                    "tests:page".to_owned(),
+                    Broken::Failed("no answer".to_owned())
+                ),
+            ]
+        );
+        assert_eq!(machines.starts(), ["prober", "gw"], "the prober first");
+        assert_eq!(
+            machines.heard("gw"),
+            [
+                "break a:one",
+                "mend a:one",
+                "break tests:page",
+                "mend tests:page",
+                "break"
+            ]
+        );
+        assert_eq!(
+            machines.heard("prober"),
+            [
+                "ask tests:page",
+                "ask a:one",
+                "ask a:one",
+                "ask tests:page",
+                "ask tests:page"
+            ]
+        );
     }
 }
