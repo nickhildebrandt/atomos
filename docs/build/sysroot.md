@@ -110,7 +110,12 @@ changed since the pin was made: the pin is of an older recipe, and the
 refusal names both keys and says that `cargo xtask sysroot pin` makes it
 anew. The pin's own bytes made under another key are laid: the key moves
 with every change of the code the recipe's module reaches, a moved
-comment included, and the bytes only with what the build reads. So a
+comment included, and the bytes only with what the build reads. The
+bytes compared are always those of the step key of the checkout at hand:
+the store is asked under the key the recipe computes, never under the
+pin's, so a recipe that changed is built once under its own key and
+compared, and the pin's bytes kept under the pin's key never stand in for
+it. A sysroot already laid as its pins is not built again. So a
 build that is not reproducible is told as such only under the pin's own
 key: on a machine whose store keeps that key's result, or from a checkout
 of the pin's own commit.

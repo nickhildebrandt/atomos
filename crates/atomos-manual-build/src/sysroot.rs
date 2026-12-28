@@ -17,7 +17,14 @@
 //!   (`atomos_sysroot::is_development`) is held to the pin, and the sysroot
 //!   laid whole; other bytes than the pin's are refused, under another step
 //!   key than the pin's as a pin of an older recipe, under its own as a
-//!   build that is not reproducible (`atomos_sysroot::laid::lay`).
+//!   build that is not reproducible (`atomos_sysroot::laid::lay`). The
+//!   bytes decide and the key only explains, because the bytes compared are
+//!   always those of the step key of the tree at hand: the store is asked
+//!   under the key the recipe computes, never under the pin's, so a recipe
+//!   that changed is built once under its own key and compared, and the
+//!   pin's bytes kept under the pin's key never stand in for it. What is
+//!   not asked of the facility at all is a component already laid as its
+//!   pin: the sysroot's own files, carried over or left as they are.
 //! - **Pinned** (`cargo xtask sysroot pin`): every component built against
 //!   the lock list's state of the archive -- the archive as it is now where
 //!   the list has none, or a component no environment of it -- and the lock
@@ -526,6 +533,17 @@ mod tests {
 
     /// The stand-in recipe, making `tree` under the step key `address`.
     fn keyed(facility: &dyn Facility, tree: Rootfs, address: [u8; 32]) -> Result<Kept, Refused> {
+        environment(facility)?;
+        Ok(Kept {
+            tree,
+            address,
+            made: Made::Built,
+        })
+    }
+
+    /// The stand-in recipe's environment, the test archive's root, said
+    /// installed by dpkg's database and held to.
+    fn environment(facility: &dyn Facility) -> Result<(), Refused> {
         let refused = |refusal| Refused::sandboxed(RECIPE, "laying", refusal);
         let packages = facility.packages(&[]).map_err(refused)?;
         let status = packages
@@ -544,11 +562,57 @@ mod tests {
                 .map_err(|source| Refused::tree(RECIPE, "the environment", source))
         };
         facility.kept_environment((&[], &[(RECIPE, [1; 32])]), &laying)?;
+        Ok(())
+    }
+
+    /// The stand-in OpenZFS asked of the facility's own store under `key`,
+    /// as `atomos_modules::zfs` asks it: the result kept there under `key`,
+    /// or else built -- its library `library` -- and kept; where `library`
+    /// is none, a build that refuses, so that only a kept result serves.
+    fn stored(
+        facility: &dyn Facility,
+        key: [u8; 32],
+        library: Option<&'static [u8]>,
+    ) -> Result<Kept, Refused> {
+        environment(facility)?;
+        let (tree, made) = facility.recipe(("the stand-in OpenZFS", &key), &mut || {
+            library.map(zfs).ok_or_else(|| Refused::Unsupported {
+                module: RECIPE,
+                problem: "the compiler is gone".to_owned(),
+            })
+        })?;
         Ok(Kept {
             tree,
-            address,
-            made: Made::Built,
+            address: key,
+            made,
         })
+    }
+
+    /// The step key the stored stand-in is pinned under.
+    const PINNED: [u8; 32] = [3; 32];
+
+    /// The step key of the stored stand-in's changed recipe.
+    const CHANGED: [u8; 32] = [4; 32];
+
+    /// The stored stand-in as pinned: built under [`PINNED`] and kept.
+    fn stored_pinned(facility: &dyn Facility) -> Result<Kept, Refused> {
+        stored(facility, PINNED, Some(b"\x7fELF libzfs".as_slice()))
+    }
+
+    /// The stored stand-in that cannot build, under [`PINNED`].
+    fn served_pinned(facility: &dyn Facility) -> Result<Kept, Refused> {
+        stored(facility, PINNED, None)
+    }
+
+    /// The stored stand-in's recipe changed: other bytes, under
+    /// [`CHANGED`].
+    fn stored_changed(facility: &dyn Facility) -> Result<Kept, Refused> {
+        stored(facility, CHANGED, Some(b"\x7fELF changed".as_slice()))
+    }
+
+    /// The stored stand-in that cannot build, under [`CHANGED`].
+    fn served_changed(facility: &dyn Facility) -> Result<Kept, Refused> {
+        stored(facility, CHANGED, None)
     }
 
     /// OpenZFS making the library `b"\x7fELF libzfs"`.
@@ -821,6 +885,87 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         );
         as_pinned(&root, &pins);
+    }
+
+    #[test]
+    fn a_changed_recipe_is_built_under_its_own_key_and_never_served_the_pin_s_bytes() {
+        // Requirement: the bytes decide and the key only explains: a laying
+        // compares the bytes built under the step key of the tree at hand,
+        // and never takes the pin's bytes from the store under the pin's key
+        // (roadmap M24.8). Technique: the pin's result kept in the step
+        // store by the facility itself, under the pin's key; then the recipe
+        // changed to make other bytes under another key; each fact asked of
+        // a recipe that cannot build, which only the store can serve.
+        // Oracle: the pin, the store's answers, and the error's kind and
+        // both keys.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (registry, output) = (registry(true), Output::new(false));
+        let (workspace, root, store) = (
+            directory.path().join("workspace"),
+            directory.path().join("sysroot"),
+            directory.path().join("store"),
+        );
+        std::fs::create_dir_all(workspace.join(PINS)).expect("made");
+        std::fs::create_dir_all(workspace.join("ci")).expect("made");
+        let laying = |recipe: Recipe<'_>| {
+            if root.exists() {
+                std::fs::remove_dir_all(&root).expect("taken away");
+            }
+            let components = [openzfs(recipe)];
+            lay(
+                (&workspace, &root),
+                std::slice::from_ref(&read_pin(&workspace)),
+                &with(&store, &registry, &components),
+                &output,
+            )
+        };
+        let components = [openzfs(&stored_pinned)];
+        pin(
+            &workspace,
+            &root,
+            &with(&store, &registry, &components),
+            &output,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(read_pin(&workspace).key, PINNED);
+
+        // The pin's bytes are in the store under the pin's key: a recipe
+        // that cannot build is served them, and they are laid.
+        assert!(
+            laying(&served_pinned).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        );
+        as_pinned(&root, &[read_pin(&workspace)]);
+
+        // The recipe changed: asked under its own key, which the store does
+        // not hold, it is built, and its other bytes are refused as a pin of
+        // an older recipe -- the pin's bytes kept under the pin's key are
+        // never taken for it.
+        assert!(matches!(
+            laying(&stored_changed),
+            Err(Error::Laid(laid::Unlaid::Recipe {
+                pinned: PINNED,
+                built: CHANGED,
+                ..
+            }))
+        ));
+        // Built once and kept under its own key: served from there now, and
+        // refused the same.
+        assert!(matches!(
+            laying(&served_changed),
+            Err(Error::Laid(laid::Unlaid::Recipe {
+                pinned: PINNED,
+                built: CHANGED,
+                ..
+            }))
+        ));
+    }
+
+    /// The pin of OpenZFS the workspace at `workspace` holds.
+    fn read_pin(workspace: &Path) -> Pin {
+        atomos_sysroot::pin::read(
+            &std::fs::read_to_string(workspace.join(PINS).join("openzfs.pin")).expect("written"),
+        )
+        .expect("a pin")
     }
 
     #[test]
