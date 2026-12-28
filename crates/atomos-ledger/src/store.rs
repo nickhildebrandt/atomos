@@ -519,9 +519,12 @@ mod tests {
         );
         // The file staged for it, never named, is taken away all the same.
         assert_eq!(staged(&directory), 0);
-        assert_eq!(
-            store.remove("tile/0").expect_err("not empty").kind(),
-            ErrorKind::DirectoryNotEmpty
+        // Not empty, by either number a file system answers.
+        let full = store.remove("tile/0").expect_err("not empty");
+        assert!(
+            atomos_syscall_process::Errno::says_directory_not_empty(&full),
+            "{}",
+            atomos_error::said(&full)
         );
         assert_eq!(
             store.list("tile/0/000").expect_err("a file").kind(),

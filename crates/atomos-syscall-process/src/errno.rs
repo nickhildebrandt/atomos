@@ -144,6 +144,27 @@ impl Errno {
         io::Error::from(self).kind()
     }
 
+    /// Whether the number says a directory that is not empty, as a call
+    /// that replaces or removes one answers -- `rename(2)` onto it,
+    /// `rmdir(2)`, `unlinkat(2)` with `AT_REMOVEDIR`: `EEXIST` or
+    /// `ENOTEMPTY`, POSIX.1-2017 allowing either for `rename(2)` and
+    /// `rmdir(2)` alike (XFS answers a rename the first, ext4 and tmpfs the
+    /// second). The one rule every caller reads it by, so that none takes
+    /// one number for the refusal and the other for a failure.
+    #[must_use]
+    pub fn is_directory_not_empty(self) -> bool {
+        NOT_EMPTY.contains(&self)
+    }
+
+    /// Whether `error` says a directory that is not empty: its number read
+    /// as [`Errno::is_directory_not_empty`] reads it, and never where it
+    /// carries none. [`io::ErrorKind::DirectoryNotEmpty`] is not asked: the
+    /// standard library gives it to `ENOTEMPTY` alone.
+    #[must_use]
+    pub fn says_directory_not_empty(error: &io::Error) -> bool {
+        Self::from_io_error(error).is_some_and(Self::is_directory_not_empty)
+    }
+
     /// The number the last call of this thread set, read right after the
     /// call returned its failure: by this crate's raw module and by
     /// atomos-syscall's, the one way either reads it.
@@ -156,6 +177,11 @@ impl Errno {
         )
     }
 }
+
+/// The numbers a call that replaces or removes a directory that is not
+/// empty fails with: `rename(2)` and `rmdir(2)` in POSIX.1-2017 name both,
+/// and a file system answers either.
+const NOT_EMPTY: [Errno; 2] = [Errno::EXIST, Errno::NOTEMPTY];
 
 impl From<Errno> for io::Error {
     fn from(errno: Errno) -> Self {
@@ -182,6 +208,42 @@ mod tests {
         assert_eq!(Errno::ACCESS.kind(), io::ErrorKind::PermissionDenied);
         assert_eq!(Errno::from_raw_os_error(libc::EBUSY), Errno::BUSY);
         assert_eq!(Errno::BUSY.raw_os_error(), libc::EBUSY);
+    }
+
+    #[test]
+    fn a_directory_not_empty_is_read_from_either_number_and_from_no_other() {
+        // rename(2) and rmdir(2) of a directory that is not empty fail with
+        // EEXIST or ENOTEMPTY, POSIX allowing either: both say it, and so
+        // does an I/O error that carries either.
+        for said in [Errno::EXIST, Errno::NOTEMPTY] {
+            assert!(said.is_directory_not_empty(), "{said}");
+            assert!(
+                Errno::says_directory_not_empty(&io::Error::from(said)),
+                "{said}"
+            );
+        }
+        // Every other number, to the kernel's largest (`MAX_ERRNO`, 4095),
+        // says something else.
+        for number in (1..4096).filter(|&n| n != libc::EEXIST && n != libc::ENOTEMPTY) {
+            let other = Errno::from_raw_os_error(number);
+            assert!(!other.is_directory_not_empty(), "{other}");
+            assert!(
+                !Errno::says_directory_not_empty(&io::Error::from(other)),
+                "{other}"
+            );
+        }
+        // An error that carries no number says nothing of a directory, the
+        // standard library's kind for ENOTEMPTY alone included.
+        for unnumbered in [
+            io::Error::from(io::ErrorKind::DirectoryNotEmpty),
+            io::Error::from(io::ErrorKind::AlreadyExists),
+            io::Error::other("no number"),
+        ] {
+            assert!(
+                !Errno::says_directory_not_empty(&unnumbered),
+                "{unnumbered}"
+            );
+        }
     }
 
     #[test]

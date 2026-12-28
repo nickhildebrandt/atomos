@@ -331,7 +331,7 @@ impl Held {
             }
             if let Some(directory) = &laid.made
                 && let Err(error) = std::fs::remove_dir(directory)
-                && error.kind() != std::io::ErrorKind::DirectoryNotEmpty
+                && !atomos_syscall_process::Errno::says_directory_not_empty(&error)
             {
                 why.push(format!("{}: {}", directory.display(), said(&error)));
             }
