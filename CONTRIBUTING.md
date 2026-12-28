@@ -8260,6 +8260,59 @@ holds a cell behind a name of its own, a name a glob imports, a global
 reached through a function of a crate outside these, and a `static` a
 foreign macro writes into its expansion.
 
+55. **A test that starts a process runs in a process of its own**
+    (raceclasses1, roadmap M0.558; decision 0144, amended 2026-12-28). A
+    program's tests run side by side, threads of one process, and a
+    program one of them starts is a fork of that process: until it
+    executes, it holds a copy of every descriptor the process has open --
+    those of the tests beside it too. A file another test still writes
+    then cannot be executed (`ETXTBSY`, rule 36), a listener another test
+    closed still takes connections or holds its port (rule 37), a pipe
+    another test closed does not end. Mended one test at a time eight
+    times between 2026-12-13 and 12-21 ([the escape
+    ledger](docs/escapes.md), ESC-13), the class has an instance wherever
+    any code of a test beside it opens a descriptor; a test alone in its
+    process has none beside it. So every test that starts a process is
+    named in `ci/forking-tests.tsv` -- its crate, its target as cargo names
+    it, its full name, the features of its crate it is compiled with, and
+    the programs it starts -- and the CI's runner
+    (`atomos_ci::programs::forking`) leaves it out of its program's runs
+    side by side and runs it alone, `<test> --exact --test-threads 1`, in
+    a process of its own; a test the runner's `--skip` took away only
+    because its name holds a listed one's runs in a run of its own, named
+    exactly. A row goes with its test: a program whose own listing lacks
+    a test the list names of its target, where its step's words choose
+    none of its tests and cargo built it with the row's features, is not
+    started, the test named, so that a test renamed or taken away has its
+    row renamed or taken away in the same change. Every program the runner
+    starts is told which of the two it is (`ATOMOS_TEST_PROCESS`,
+    `shared` or `alone`), the verdict's repetitions of a failed test the
+    same -- every one `shared` where the list cannot be read, which the
+    verdict says -- and the testkit's one
+    way to start a program, `atomos_testkit::run::command` -- which
+    `orphanless`, `cleared`, `pinned` and `Run` start through -- refuses
+    in a process whose tests share it, naming the test and the list. A
+    `harness = false` target that starts a process (`atomos-test-harness`'s:
+    a desktop test program's one compositor, tests that need its main
+    thread as GTK does, decision 0104; or one with a `main` of its own,
+    atomos-syscall-process's `own`) is listed whole, test `*`: its
+    tests run one after another in its one process (`--test-threads 1`),
+    none beside another.
+
+**Enforcement of rule 55:** by construction where a gate runs the tests:
+the runner's split and its marker, and the testkit's refusal, which a
+test that starts a program through the testkit and is not listed meets
+in the first gate that runs it -- `std::process::Command::new` is refused
+in tests by `clippy.toml` (§7), so the testkit's is the way. What the
+construction does not reach, and review holds: a process the code under
+test starts by its own way (a product's `Command`, its `pidfd_spawn`)
+from a test not listed; a start from a thread a test spawned, refused
+there but seen only where the test joins that thread; a test run by
+`cargo test` alone, outside the runner, which is told nothing and starts
+its programs; `cargo xtask rerun`, which runs a program whole as cargo
+started it; and the flakes stage's rounds, which run every program whole
+(01-raceclasses2 carries them).
+
 ### Another's code
 
 47. **Another's code is a dependency as published, or adopted** (decision
