@@ -29,7 +29,7 @@
 //! units' journals, are kept in its workspace (`evidence.txt`) as each is
 //! read, before anything is asserted of it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use atomos_testkit::qemu::plain;
 use atomos_testkit::timeout::Timeout;
@@ -37,7 +37,9 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{every_claim_it_makes_about_itself, pool_disks, pool_listed, tail};
 use super::building::{Starting, around, built_answering, output, signing_keys};
 use super::kept::vault_secret;
-use super::mirrored::{ABSENT, CONFIGURATION, POOL, Start, off, started, stopped_once_it_says};
+use super::mirrored::{
+    ABSENT, CONFIGURATION, POOL, Start, off, started, stopped_once_it_says, virtually_on,
+};
 use super::pooled::refusing;
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::changed_in_its_project;
@@ -215,21 +217,22 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
         pool_listed(POOL, MEMBERS).as_bytes(),
         Starting::Built(&output(at, "efi")),
     );
-    let machine = (at, disk.as_path(), own.as_str(), PHYSICAL);
+    let machine = (at, own.as_str());
+    let virtual_with = |members: &[PathBuf]| virtually_on(&disk, (members, PHYSICAL));
 
-    stopped_while_it_waits(machine, &members[..3]);
+    stopped_while_it_waits((at, disk.as_path(), own.as_str(), PHYSICAL), &members[..3]);
 
-    let mut short = started(machine, &members[..3], "short", &[]);
+    let mut short = started(machine, virtual_with(&members[..3]), "short", &[]);
     short_of_a_disk(&short);
     off(&mut short);
 
-    let mut whole = started(machine, &members, "whole", &[]);
+    let mut whole = started(machine, virtual_with(&members), "whole", &[]);
     created_whole(&whole);
     every_claim_it_makes_about_itself(&whole.said, &[], 20);
     off(&mut whole);
 
     let absent_ids: Vec<&str> = ABSENT.iter().map(|(id, _)| *id).collect();
-    let mut absent = started(machine, &members[..2], "absent", &absent_ids);
+    let mut absent = started(machine, virtual_with(&members[..2]), "absent", &absent_ids);
     absent.evidence("started without two disks");
     let import = format!("atomos-pool-import-{POOL}.service");
     let imported = journal_of(&absent, &import, "err");
@@ -253,7 +256,7 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
     every_claim_it_makes_about_itself(&absent.said, ABSENT, 20);
     off(&mut absent);
 
-    let mut gone = started(machine, &[], "gone", &[]);
+    let mut gone = started(machine, virtual_with(&[]), "gone", &[]);
     let refused = journal_of(&gone, &import, "err");
     assert!(
         refused.contains(&format!("the pool {POOL}, "))
@@ -281,7 +284,7 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
     );
     off(&mut gone);
 
-    let mut back = started(machine, &members, "back", &[]);
+    let mut back = started(machine, virtual_with(&members), "back", &[]);
     let resilvered = back.read(
         "every disk back, resilvered, cleared by the operator, and the health check",
         &format!(
