@@ -1,0 +1,64 @@
+[package]
+name = "atomos-release-signer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The release signer (decision 0115 as amended 2026-12-28, roadmap M2.14): the one program that opens the release key, the owner's one file on his signing computer loaded as its unit's credential and refused where it is not root's; it takes the one typed request the owner carried in, checks the one build's statement against its commit and list itself, writes CHECKS.txt, and signs the list and CHECKS.txt with Q-410's composite in process, or says why not; and checks an answer as the lane does before the release is laid out; never shipped"
+
+[package.metadata.atomos]
+domain = "tools"
+# What this crate's program is to atomos's one table of programs
+# (crates/atomos-programs): a program of the release's hosts, in no image.
+host = "tool"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[[bin]]
+name = "atomos-release-signer"
+path = "src/main.rs"
+
+[dependencies]
+# Q-410's composite, ML-DSA-87 with ECDSA P-384, made from the key's seed
+# and signing under a release's namespaces; and SHA-256, the sum
+# `CHECKS.txt` names the statement by. The one cryptography crate (§4).
+atomos-cryptography = { workspace = true }
+# An error said with every cause under it, as every program says its last
+# word (§5d rule 39).
+atomos-error = { workspace = true }
+# Every line it says, through the process's journal with its priority
+# (decision 0256, §12d): a refusal or a failure an error, a signing a
+# notice.
+atomos-journal = { workspace = true }
+# The list, the statement, CHECKS.txt and the request and answer, one
+# definition for the lane and the signer.
+atomos-release-record = { workspace = true }
+# The seed, read into memory wiped when it goes.
+atomos-secret = { workspace = true }
+# A name moved the one way (§5d rule 52): a request taken, an answer
+# moved into place.
+atomos-syscall-process = { workspace = true }
+# Which atomos made it, `--version` (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The lane, which the end to end runs beside the signer as the publishing
+# builder runs it.
+atomos-ci = { workspace = true }
+# A program a test starts, written by a process of its own (§5d rule 36),
+# and every wait of a test bounded by its category (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+# The moments the statement of a test's build says, by jiff, the
+# workspace's one calendar (decision 0107).
+jiff = { workspace = true }
+# A property held over lists the signer is given.
+proptest = { workspace = true }
+# Directories of the tests' own: an exchange, a credentials directory.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

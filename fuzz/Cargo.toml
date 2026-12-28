@@ -126,6 +126,9 @@ atomos-instance-channel = { path = "../crates/atomos-instance-channel" }
 # the counts stage reads of valgrind's tools (`count_valgrind_outputs`,
 # measurement 0498).
 atomos-ci = { path = "../crates/atomos-ci" }
+# A release's list of sums, its statement and CHECKS.txt
+# (`read_release_statements`, decision 0115).
+atomos-release-record = { path = "../crates/atomos-release-record" }
 # A person's software's coverage, LCOV's tracefile and V8's JSON, as the
 # coverage run of `atomos test` reads them (`read_lcov`, `read_v8_coverage`;
 # roadmap M3.155).

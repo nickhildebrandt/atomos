@@ -397,22 +397,24 @@ atomos-ci	test/password_lists	a_test_that_fails_is_not_run_or_does_not_build_fai
 atomos-ci	test/password_lists	lists_their_kept_sources_make_pass	-	starts cargo, sha256sum
 atomos-ci	test/reaper	an_orphan_that_ends_while_the_driver_runs_is_reaped_at_once	-	starts sh
 atomos-ci	test/release	a_build_s_file_beyond_the_longest_is_refused_unread	-	starts git, openssl, sha256sum
+atomos-ci	test/release	a_build_with_an_artefact_named_as_a_file_of_the_release_is_refused	-	starts git and sha256sum
 atomos-ci	test/release	a_commit_whose_list_holds_a_row_for_a_shipped_language_is_held	-	starts git
 atomos-ci	test/release	a_commit_whose_release_set_is_no_root_of_the_epoch_generator_is_held_though_its_build_attests_it	-	starts git, openssl, sha256sum
-atomos-ci	test/release	a_key_sealed_to_one_tpm_signs_where_that_tpm_opens_it_and_another_tpm_opens_nothing	-	starts openssl, swtpm, swtpm_setup, unshare
-atomos-ci	test/release	a_lane_whose_signer_does_not_answer_is_refused_and_says_so	-	starts git, openssl, sha256sum
+atomos-ci	test/release	a_refusal_carried_back_is_handed_to_the_verifier_and_nothing_is_laid_out	-	starts git, install, refuses and sha256sum
 atomos-ci	test/release	a_release_build_past_its_deadline_is_ended_and_leaves_no_release	-	starts bash, cargo, git, rustc, sha256sum
-atomos-ci	test/release	a_release_build_that_attests_its_commit_is_signed_by_both_halves_over_its_own_list	-	starts git, openssl, sha256sum
+atomos-ci	test/release	a_release_build_that_attests_its_commit_is_asked_for_whole_and_waits_as_long_as_its_request_stands	-	starts git and sha256sum
 atomos-ci	test/release	a_release_build_whose_job_is_asked_to_end_ends_its_script_and_says_so	-	starts bash, cargo, git, rustc, sha256sum
 atomos-ci	test/release	a_release_build_whose_list_or_statement_is_none_is_refused	-	starts git, openssl, sha256sum
 atomos-ci	test/release	a_release_build_whose_statement_is_not_of_the_tested_package_of_the_commit_is_refused	-	starts git, openssl, sha256sum
 atomos-ci	test/release	a_release_build_whose_version_or_lock_list_is_not_its_commit_s_is_refused_by_the_lane	-	starts git, openssl, sha256sum
-atomos-ci	test/release	a_signature_by_a_key_that_is_not_the_project_s_is_refused_by_the_lane	-	starts git, openssl, sha256sum
-atomos-ci	test/release	a_signer_that_refuses_is_said_by_the_lane_and_an_answer_of_another_list_is_refused	-	starts git, openssl, sha256sum
-atomos-ci	test/release	checks_txt_is_the_same_bytes_for_the_same_request_and_nothing_where_one_thing_differs	-	starts openssl
-atomos-ci	test/release	one_exchange_signs_twice_in_a_row_with_a_refusal_between	-	starts git, openssl, sha256sum
-atomos-ci	test/release	the_signer_checks_for_itself_and_signs_nothing_it_was_not_given_to_check	-	starts openssl
-atomos-ci	test/release	what_the_signer_signs_is_exactly_the_list_its_build_attests	-	starts openssl
+atomos-ci	test/release	a_release_whose_artefact_changed_or_whose_answer_lacks_a_file_is_not_laid_out	-	starts git, install, sha256sum and verifies
+atomos-ci	test/release	a_request_of_another_commit_or_an_answer_of_none_gives_way_to_the_new_request	-	starts git and sha256sum
+atomos-ci	test/release	a_verified_answer_lays_the_signed_release_out_whole_and_the_request_answered_goes	-	starts git, install, sha256sum and verifies
+atomos-ci	test/release	an_answer_changed_while_it_is_verified_lays_out_the_bytes_verified	-	starts git, install, sha256sum and verifies-meanwhile
+atomos-ci	test/release	an_answer_is_checked_only_in_a_checkout_that_is_its_commit_as_it_is	-	starts git, install, sha256sum and verifies
+atomos-ci	test/release	an_answer_of_another_commit_not_laid_out_stands_and_no_new_request_is_made_over_it	-	starts git and sha256sum
+atomos-ci	test/release	an_answer_to_the_commit_is_taken_by_what_its_verifier_says	-	starts git, install, rejects, sha256sum, undecided, verifier and verifies
+atomos-ci	test/release	an_outbox_that_cannot_be_written_is_said_with_its_path	-	starts git and sha256sum
 atomos-ci	test/replay	a_build_past_its_bound_and_a_program_not_found_fail_saying_why	-	starts cargo, git, prlimit
 atomos-ci	test/replay	a_replay_asked_to_end_is_cancelled	-	starts cargo, git
 atomos-ci	test/replay	a_replay_asked_to_end_while_a_target_runs_is_cancelled	-	starts cargo, git, prlimit
@@ -1709,6 +1711,17 @@ atomos-reflect	test/serving	a_loop_that_cannot_wait_ends_the_reflector_with_a_fa
 atomos-reflect	test/serving	an_ssdp_announcement_and_a_search_s_answer_are_passed_where_the_device_is_reached	-	starts unshare
 atomos-reflect	test/serving	multicast_dns_heard_from_a_device_is_reflected_from_the_router_and_said_goodbye_to	-	starts unshare
 atomos-reflect	test/within	a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_its_answer_the_client_alone	-	starts unshare, nsenter, ip, timeout and python3
+atomos-release-signer	test/released	a_laid_out_release_is_taken_whole_from_a_plain_static_web_server_by_its_public_half_alone	-	starts atomos-release-signer, curl, git, sha256sum and unshare
+atomos-release-signer	test/released	a_refusal_of_the_signer_s_reaches_the_lane_and_stays_until_a_person_clears_it	-	starts atomos-release-signer, git, sha256sum and unshare
+atomos-release-signer	test/released	a_release_build_that_attests_its_commit_is_signed_end_to_end_and_laid_out_whole	-	starts atomos-release-signer, git, sha256sum and unshare
+atomos-release-signer	test/released	a_signature_by_a_key_that_is_not_the_project_s_is_refused_by_the_lane	-	starts atomos-release-signer, git, sha256sum and unshare
+atomos-release-signer	test/released	an_artefact_changed_after_its_request_is_refused_and_nothing_is_laid_out	-	starts atomos-release-signer, git, sha256sum and unshare
+atomos-release-signer	test/released	each_line_of_the_signer_is_said_with_its_priority	-	starts unshare
+atomos-release-signer	test/released	the_program_answers_each_command_and_refuses_what_it_is_not_given	-	starts unshare
+atomos-release-signer	test/released	the_program_says_what_it_could_not_write_and_which_atomos_made_it	-	starts unshare
+atomos-release-signer	test/released	the_program_signs_nothing_with_a_key_not_root_s	-	starts unshare
+atomos-release-signer	test/released	the_signer_s_dependency_closure_is_the_golden_list	-	starts cargo
+atomos-release-signer	test/released	the_verifier_gives_no_verdict_on_a_public_half_that_is_not_there_or_no_pem	-	starts unshare
 atomos-scan	test/scan	the_step_holds_back_what_debian_itself_says_a_released_version_mends	-	starts the pinned dpkg, and unshare
 atomos-scand	test/program	the_program_says_its_version_and_the_commit_it_was_built_from	-	starts atomos-scand
 atomos-scand	test/program	the_program_serves_its_socket_until_it_is_shut_down	-	starts atomos-scand
@@ -2475,17 +2488,15 @@ atomos-xtask	test/programs	what_cargo_hands_its_runner_is_noted_whole_and_taken_
 atomos-xtask	test/programs	what_is_no_text_or_has_no_name_is_not_recorded	-	starts atomos-xtask
 atomos-xtask	test/release	a_build_asked_to_end_ends_its_own_build_with_it	-	starts atomos-xtask, git, kill
 atomos-xtask	test/release	a_build_that_fails_or_leaves_no_artefact_s_name_leaves_no_release	-	starts atomos-xtask, git
-atomos-xtask	test/release	a_lane_that_cannot_sum_the_statement_writes_no_checks_and_hands_nothing_over	-	starts atomos-xtask, git
+atomos-xtask	test/release	a_command_release_does_not_take_is_a_usage_error_naming_those_it_takes	-	starts atomos-xtask and git
 atomos-xtask	test/release	a_release_is_built_from_its_commit_alone_listed_and_attested_and_not_built_twice	-	starts atomos-xtask, git
 atomos-xtask	test/release	a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them	-	starts atomos-xtask, git
-atomos-xtask	test/release	a_signer_that_cannot_start_openssl_refuses_and_says_so	-	starts atomos-xtask, git, openssl
 atomos-xtask	test/release	an_artefact_one_build_alone_made_is_refused_and_no_diffoscope_is_asked	-	starts atomos-xtask, git
+atomos-xtask	test/release	an_attested_release_build_is_asked_for_through_the_outbox_and_waited_for_without_waiting	-	starts atomos-xtask and git
 atomos-xtask	test/release	an_attested_release_build_is_held_while_its_release_set_is_no_root	-	starts atomos-xtask, git
-atomos-xtask	test/release	an_attested_release_build_is_signed_by_the_signer_and_verified_by_the_lane	-	starts atomos-xtask, git, openssl
 atomos-xtask	test/release	diffoscope_s_report_on_the_first_difference_is_kept_or_its_absence_said	-	starts atomos-xtask, git, install
 atomos-xtask	test/release	the_changed_surroundings_reach_the_build_each_of_them_and_its_difference_is_named	-	starts atomos-xtask, git
 atomos-xtask	test/release	the_programs_are_not_listed_and_none_built_where_the_set_cannot_be_read	-	starts atomos-xtask and git
-atomos-xtask	test/release	the_signer_runs_only_as_its_unit_and_signs_nothing_without_a_request	-	starts atomos-xtask, git
 atomos-xtask	test/release	two_builds_of_the_same_bytes_agree_wherever_they_ran	-	starts atomos-xtask, git
 atomos-xtask	test/restructure	the_task_reaches_the_move_and_refuses_a_command_it_does_not_take	-	starts atomos-xtask
 atomos-xtask	test/schedule	a_list_of_rust_s_manifests_not_had_after_the_stable_release_fails_the_refresh	-	starts atomos-xtask and install

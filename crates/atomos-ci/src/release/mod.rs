@@ -14,12 +14,12 @@
 //!   builds' directories compared byte for byte, the first artefact that
 //!   differs named and `diffoscope`'s report on it kept ([`compare`],
 //!   [`evidence`]): a test of repeatability, scheduled by no job;
-//! - `release request [--keys <directory>] <revision> <build> <exchange>`
-//!   -- the lane on the signing machine: the release build checked, held to
-//!   the publication's precondition ([`held`]), handed to the signer, its
-//!   answer verified ([`sign::request`]);
-//! - `release sign <exchange>` -- the signer, the one program the release
-//!   key is opened for ([`sign::sign`]);
+//! - `release request [--keys <directory>] <revision> <build> <outbox>`
+//!   -- the lane on the publishing builder: the release build checked, held
+//!   to the publication's precondition ([`held`]), its request written into
+//!   the outbox for the owner to carry to his signing computer, and the
+//!   answer he carries back verified and the signed release laid out whole
+//!   for the web space ([`lane`]);
 //! - `release programs [--measured] [--unchanged] [--tested] [--target-dir
 //!   <directory>] [--messages <file>]` -- every program a release carries,
 //!   the release set, built the one way the effect stage, the release step,
@@ -31,33 +31,42 @@
 //! epoch generator's root `release` and written down for the release's
 //! shell steps.
 //!
-//! Exit: 0 built, agreed or signed; 1 refused or failed; 2 attested and held
-//! (not signed, and why); 3 a usage error; 128 and the signal where a build
-//! was asked to end. No release is published here:
-//! the publication waits for the release set to be a root of the epoch
+//! The release key never comes here: it is the owner's one file on his
+//! signing computer, where the release signer, `atomos-release-signer`,
+//! answers the request he brought (decision 0115 as amended on 2026-12-28,
+//! D-20261227-1526-9). No machine fetches a request, and nothing of
+//! atomos's serves the release: the laid-out directory is copied as it is
+//! to ordinary web space.
+//!
+//! Exit: 0 built, agreed, or signed and laid out; 1 refused or failed;
+//! 2 attested and held (not signed, and why); 3 a usage error; 4 asked, and
+//! not answered yet; 128 and the signal where a build was asked to end. No
+//! release is signed while the release set is not a root of the epoch
 //! generator (the coordinator, 2026-12-22), which [`held`] reads.
 
 pub mod build;
-pub mod checks;
 pub mod compare;
 pub mod evidence;
 pub mod held;
+pub mod lane;
 pub mod programs;
-pub mod provenance;
 pub mod set;
-pub mod sign;
-pub mod sums;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_output::Output;
+use atomos_release_record::provenance::{Environment, Unknown};
+use atomos_release_record::sums::valid_name;
 
-use crate::release::build::{Built, Environment};
-use crate::release::sign::{Answer, Asked, Outcome};
+use crate::release::build::Built;
+use crate::release::lane::{Asked, Outcome};
 
 /// The status of a release build attested and held.
 pub const HELD: u8 = 2;
+
+/// The status of a release asked to be signed and not answered yet.
+pub const PENDING: u8 = 4;
 
 /// A command line of `release`, read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,20 +93,15 @@ pub enum Command {
     },
     /// `request`.
     Request {
-        /// The public halves' directory, the repository's `docs/` unless
+        /// The public half's directory, the repository's `docs/` unless
         /// named.
         keys: Option<PathBuf>,
         /// The revision.
         revision: String,
         /// The release build's directory.
         build: PathBuf,
-        /// The exchange directory.
-        exchange: PathBuf,
-    },
-    /// `sign`.
-    Sign {
-        /// The exchange directory.
-        exchange: PathBuf,
+        /// The outbox.
+        outbox: PathBuf,
     },
     /// `programs`.
     Programs(programs::Request),
@@ -107,17 +111,17 @@ pub enum Command {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misused {
     /// No such command.
-    #[error("release takes build, compare, request, sign or programs, not {0}")]
+    #[error("release takes build, compare, request or programs, not {0}")]
     Command(String),
     /// None at all.
-    #[error("release takes build, compare, request, sign or programs")]
+    #[error("release takes build, compare, request or programs")]
     None,
     /// Not the words the command takes.
     #[error("usage: cargo xtask release {0}")]
     Words(&'static str),
     /// A surroundings' name that is none.
     #[error(transparent)]
-    Environment(#[from] build::Unknown),
+    Environment(#[from] Unknown),
     /// The release VM's build names no stage-3 run, or a rebuild names one.
     #[error(
         "the release VM's build names the stage-3 run that tested it, as a file is named (--tested-by <run>), and a rebuild names none"
@@ -129,8 +133,7 @@ pub enum Misused {
 const BUILD: &str =
     "build [--environment reference|changed] [--tested-by <run>] <revision> <builds>";
 const COMPARE: &str = "compare [--evidence <directory>] <first> <second>";
-const REQUEST: &str = "request [--keys <directory>] <revision> <build> <exchange>";
-const SIGN: &str = "sign <exchange>";
+const REQUEST: &str = "request [--keys <directory>] <revision> <build> <outbox>";
 
 /// `release`'s command line read.
 ///
@@ -168,19 +171,13 @@ pub fn read_command(words: &[String]) -> Result<Command, Misused> {
             _ => Err(Misused::Words(COMPARE)),
         },
         "request" => match positional(REQUEST)? {
-            [revision, build, exchange] => Ok(Command::Request {
+            [revision, build, outbox] => Ok(Command::Request {
                 keys: option.map(PathBuf::from),
                 revision: revision.clone(),
                 build: PathBuf::from(build),
-                exchange: PathBuf::from(exchange),
+                outbox: PathBuf::from(outbox),
             }),
             _ => Err(Misused::Words(REQUEST)),
-        },
-        "sign" => match positional(SIGN)? {
-            [exchange] => Ok(Command::Sign {
-                exchange: PathBuf::from(exchange),
-            }),
-            _ => Err(Misused::Words(SIGN)),
         },
         other => Err(Misused::Command(other.to_owned())),
     }
@@ -207,7 +204,7 @@ fn read_build(mut rest: &[String]) -> Result<Command, Misused> {
     }
     let environment = environment.unwrap_or(Environment::Reference);
     let fitting = match environment {
-        Environment::Reference => tested_by.as_deref().is_some_and(sums::valid_name),
+        Environment::Reference => tested_by.as_deref().is_some_and(valid_name),
         Environment::Changed => tested_by.is_none(),
     };
     if !fitting {
@@ -256,7 +253,7 @@ pub fn main(words: &[String], output: &Output) -> ExitCode {
             evidence,
             first,
             second,
-        } => match sign::compared(&first, &second, evidence.as_deref()) {
+        } => match compare::compared(&first, &second, evidence.as_deref()) {
             Ok((agreed, commit)) => {
                 output.note(&format!(
                     "the two builds agree on {} artefact(s) of {commit}",
@@ -274,35 +271,15 @@ pub fn main(words: &[String], output: &Output) -> ExitCode {
             keys,
             revision,
             build,
-            exchange,
+            outbox,
         } => match root() {
-            Ok(root) => requested(output, &root, keys, &revision, &build, &exchange),
+            Ok(root) => requested(output, &root, keys, &revision, &build, &outbox),
             Err(why) => failed(output, &why),
         },
         Command::Programs(request) => match root() {
             Ok(root) => built_programs(output, &root, &request, &programs::stated),
             Err(why) => failed(output, &why),
         },
-        Command::Sign { exchange } => {
-            let Some(credentials) = std::env::var_os("CREDENTIALS_DIRECTORY") else {
-                return failed(
-                    output,
-                    "no CREDENTIALS_DIRECTORY: the signer runs as its unit, which opens the release key from the TPM",
-                );
-            };
-            match sign::sign(&exchange, Path::new(&credentials)) {
-                Ok(Answer::Nothing) => {
-                    output.note("no request to sign");
-                    ExitCode::SUCCESS
-                }
-                Ok(Answer::Signed) => {
-                    output.note("signed");
-                    ExitCode::SUCCESS
-                }
-                Ok(Answer::Refused(refusal)) => failed(output, &atomos_error::said(&refusal)),
-                Err(error) => failed(output, &atomos_error::said(&error)),
-            }
-        }
     }
 }
 
@@ -365,14 +342,15 @@ fn built_programs(
     }
 }
 
-/// `release request`, run.
+/// `release request`, run on the repository at `root`, the verifier the
+/// release signer of the repository's own commit ([`lane::verifier`]).
 fn requested(
     output: &Output,
     root: &Path,
     keys: Option<PathBuf>,
     revision: &str,
     build: &Path,
-    exchange: &Path,
+    outbox: &Path,
 ) -> ExitCode {
     let keys = keys.unwrap_or_else(|| root.join("docs"));
     let asked = Asked {
@@ -380,12 +358,20 @@ fn requested(
         keys: &keys,
         revision,
         build,
-        exchange,
-        within: sign::ANSWER_WITHIN,
+        outbox,
+        verifier: lane::verifier(),
     };
-    match sign::request(&asked) {
-        Ok(Outcome::Signed(answer)) => {
-            output.note(&format!("signed: {}", answer.display()));
+    said_outcome(output, lane::request(&asked))
+}
+
+/// What a run of the lane came to, said, and its status.
+fn said_outcome(output: &Output, outcome: Result<Outcome, lane::Error>) -> ExitCode {
+    match outcome {
+        Ok(Outcome::Signed(release)) => {
+            output.note(&format!(
+                "signed and laid out, to be copied to the web space as it is: {}",
+                release.display()
+            ));
             ExitCode::SUCCESS
         }
         Ok(Outcome::Held(held)) => {
@@ -394,6 +380,20 @@ fn requested(
                 atomos_error::said(&held)
             ));
             ExitCode::from(HELD)
+        }
+        Ok(Outcome::Requested(request)) => {
+            output.note(&format!(
+                "asked: carry {} to the signing computer, and its answer back beside it",
+                request.display()
+            ));
+            ExitCode::from(PENDING)
+        }
+        Ok(Outcome::Waiting(request)) => {
+            output.note(&format!(
+                "asked before, and not answered yet: {} waits to be carried to the signing computer, or its answer to be carried back",
+                request.display()
+            ));
+            ExitCode::from(PENDING)
         }
         Ok(Outcome::Refused(refusal)) => failed(output, &atomos_error::said(&refusal)),
         Err(error) => failed(output, &atomos_error::said(&error)),
@@ -412,9 +412,61 @@ mod tests {
     use std::process::ExitCode;
 
     use atomos_output::Output;
+    use atomos_release_record::provenance::Environment;
 
-    use super::{Command, Misused, built_programs, programs, read_command, set};
-    use crate::release::build::Environment;
+    use super::{
+        Command, HELD, Misused, PENDING, built_programs, programs, read_command, said_outcome, set,
+    };
+    use crate::release::held::Held;
+    use crate::release::lane::{Error, Outcome, Refusal};
+
+    /// A status as it is compared: its form.
+    fn status(code: ExitCode) -> String {
+        format!("{code:?}")
+    }
+
+    /// Verifies: REQ-SIGN-204, REQ-SIGN-205. Technique: partition. Oracle:
+    /// the release command's documented statuses (0 signed and laid out,
+    /// 1 refused or failed, 2 held, 4 pending).
+    #[test]
+    fn each_outcome_of_a_run_ends_with_its_status() {
+        // Partition of the lane's outcomes and its failure, each said and
+        // ended by its status.
+        let output = Output::new(false);
+        for (outcome, expected) in [
+            (
+                Ok(Outcome::Signed(PathBuf::from("/outbox/release"))),
+                ExitCode::SUCCESS,
+            ),
+            (
+                Ok(Outcome::Held(Held::NoRoot {
+                    commit: "c".to_owned(),
+                })),
+                ExitCode::from(HELD),
+            ),
+            (
+                Ok(Outcome::Requested(PathBuf::from("/outbox/request"))),
+                ExitCode::from(PENDING),
+            ),
+            (
+                Ok(Outcome::Waiting(PathBuf::from("/outbox/request"))),
+                ExitCode::from(PENDING),
+            ),
+            (
+                Ok(Outcome::Refused(Refusal::Rejected("no".to_owned()))),
+                ExitCode::FAILURE,
+            ),
+            (
+                Err(Error::Verifier {
+                    status: 9,
+                    said: "gone".to_owned(),
+                }),
+                ExitCode::FAILURE,
+            ),
+        ] {
+            assert_eq!(status(said_outcome(&output, outcome)), status(expected));
+        }
+    }
 
     fn read(words: &[&str]) -> Result<Command, Misused> {
         read_command(
@@ -479,13 +531,7 @@ mod tests {
                 keys: Some(PathBuf::from("/k")),
                 revision: "main".to_owned(),
                 build: PathBuf::from("/1"),
-                exchange: PathBuf::from("/x"),
-            })
-        );
-        assert_eq!(
-            read(&["sign", "/x"]),
-            Ok(Command::Sign {
-                exchange: PathBuf::from("/x")
+                outbox: PathBuf::from("/x"),
             })
         );
     }
@@ -497,11 +543,11 @@ mod tests {
         let said = |words: &[&str]| read(words).map_err(|error| atomos_error::said(&error));
         assert_eq!(
             said(&[]),
-            Err("release takes build, compare, request, sign or programs".to_owned())
+            Err("release takes build, compare, request or programs".to_owned())
         );
         assert_eq!(
             said(&["publish"]),
-            Err("release takes build, compare, request, sign or programs, not publish".to_owned())
+            Err("release takes build, compare, request or programs, not publish".to_owned())
         );
         let usage = |command: &str| Err(format!("usage: cargo xtask release {command}"));
         assert_eq!(said(&["build", "main"]), usage(super::BUILD));
@@ -511,8 +557,11 @@ mod tests {
             said(&["request", "main", "/1", "/2", "/x"]),
             usage(super::REQUEST)
         );
-        assert_eq!(said(&["sign"]), usage(super::SIGN));
-        assert_eq!(said(&["sign", "/x", "/y"]), usage(super::SIGN));
+        // The signer is a program of its own, on the signing computer.
+        assert_eq!(
+            said(&["sign", "/x"]),
+            Err("release takes build, compare, request or programs, not sign".to_owned())
+        );
         assert_eq!(
             said(&["build", "main", "--environment", "changed", "/b"]),
             usage(super::BUILD)
@@ -521,7 +570,6 @@ mod tests {
             said(&["compare", "--keys", "/k", "/1"]),
             usage(super::COMPARE)
         );
-        assert_eq!(said(&["sign", "--evidence"]), usage(super::SIGN));
         assert_eq!(
             said(&["request", "--keys", "/k", "--keys", "/k", "a", "b"]),
             usage(super::REQUEST)
