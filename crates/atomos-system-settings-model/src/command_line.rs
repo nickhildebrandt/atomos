@@ -161,7 +161,7 @@ mod tests {
         for panel in ALL {
             assert_eq!(asked(&[panel.word()]), Ok(shown(Some(panel), None)));
         }
-        assert_eq!(asked(&["blue"]), Ok(shown(Some(Panel::Bluetooth), None)));
+        assert_eq!(asked(&["net"]), Ok(shown(Some(Panel::Network), None)));
         assert_eq!(
             asked(&["--search", "batt", "power"]),
             Ok(shown(Some(Panel::Power), Some("batt")))
@@ -177,8 +177,8 @@ mod tests {
             asked(&["nightlight"]).err().as_deref(),
             Some(
                 "invalid argument 'nightlight' for 'PANEL'\nValid arguments are:\n  - 'wifi'\n  \
-                 - 'network'\n  - 'bluetooth'\n  - 'display'\n  - 'sound'\n  - 'power'\n  - \
-                 'keyboard'\n  - 'system'\n  - 'datetime'\n  - 'users'\n  - 'about'"
+                 - 'network'\n  - 'display'\n  - 'sound'\n  - 'power'\n  - 'keyboard'\n  - \
+                 'system'\n  - 'datetime'\n  - 'users'\n  - 'about'"
             )
         );
         assert!(
