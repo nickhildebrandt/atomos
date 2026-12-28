@@ -5,10 +5,10 @@
 //! block commented out; its first administrator, the person running it,
 //! with their key (decision 0057); the project's one recovery key (Q-384),
 //! its words shown once -- or written to the file named -- and kept nowhere else; the
-//! project's vault beside it, encrypted to both; the keys directory, with the
-//! machine's Secure Boot db key and certificate in it (Q-405) and its PCR
-//! policy key (decision 0065), and the line `.gitignore` needs so that the
-//! keys are not.
+//! project's vault beside it, encrypted to both; the project's keys
+//! directory, with its one Secure Boot db key and certificate in it (Q-405,
+//! D-20261213-0062), and the machine's own below it, with its PCR policy key
+//! (decision 0065); and the line `.gitignore` needs so that the keys are not.
 //! A single machine is a project of one: a second joins without anything of
 //! the first rewritten.
 //!
@@ -117,7 +117,7 @@ pub(crate) fn init(
     }
     let keys = crate::material::beside(&project);
     keys_directory(&keys)?;
-    let secure_boot = secure_boot_keys(&keys.join(&name), &name)?;
+    let secure_boot = secure_boot_keys(&keys, &name)?;
     let policy = policy_key(&keys.join(&name))?;
     let ignored = ignored(directory, &[format!("/{}/", file_name(&keys))])?;
     let agents = agents_written(&agents_file, agents_planned(&agents_file)?)?;
@@ -272,11 +272,12 @@ fn keys_directory(keys: &Path) -> Result<(), Error> {
         .with_context(|| format!("making {}", keys.display()))
 }
 
-/// The machine's Secure Boot db key and its certificate in `keys`, its own
-/// keys directory, made for the project `project` (Q-405): every build signs
-/// with them, and none is built without them. The key the builder's alone,
-/// beside its certificate, each written whole or not at all; a pair there
-/// already is kept. What was done, as the summary says it.
+/// The project's Secure Boot db key and its certificate in `keys`, the
+/// project's keys directory, above its machines' own, made for the project
+/// `project` (Q-405): every build of every machine of it signs with them,
+/// and none is built without them. The key the builder's alone, beside its
+/// certificate, each written whole or not at all; a pair there already is
+/// kept. What was done, as the summary says it.
 ///
 /// # Errors
 ///
@@ -293,8 +294,8 @@ fn secure_boot_keys(keys: &Path, project: &str) -> Result<String, Error> {
 
 /// The machine's PCR policy key in `keys`, its own keys directory (decision
 /// 0065): the key its images sign the PCR policy with, which the machine
-/// seals its secrets to -- never the db key, which the project's machines
-/// share. One there already is kept. What was done, as the summary says it.
+/// seals its secrets to -- never the db key, which is the project's, above
+/// it. One there already is kept. What was done, as the summary says it.
 ///
 /// # Errors
 ///

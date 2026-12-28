@@ -100,7 +100,9 @@ fn a_publication_is_held_to_the_db_certificate_before_the_machine_is_reached() {
     );
     assert!(!ok, "{said}");
     assert!(
-        said.contains("keys/secure-boot-db.crt is not there, and a version is held to the db"),
+        said.contains(
+            "atomos.project.keys/secure-boot-db.crt is not there, and a version is held to the db"
+        ),
         "{said}"
     );
     assert!(!said.contains("not reached"), "{said}");

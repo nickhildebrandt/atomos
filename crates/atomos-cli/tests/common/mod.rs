@@ -74,22 +74,28 @@ impl std::ops::Deref for Workspace {
     }
 }
 
-/// The two keys a build signs with, of the test's own, in `keys`, as `atomos
-/// init` makes a project's first machine's: a db key and its certificate
-/// (Q-405), and a PCR policy key (decision 0065) -- each unless one is there
-/// already: every build signs with them, and none builds without them. The
-/// directory and the keys the builder's alone.
+/// The two keys a build of the machine whose keys directory is `keys`
+/// signs with, of the test's own, as `atomos init` makes a project's first
+/// machine's: the project's db key and its certificate (Q-405) in the
+/// project's keys directory, the one `keys` lies in --
+/// `atomos.project.keys/` of `atomos.project.keys/<machine>/` -- and the
+/// machine's PCR policy key (decision 0065) in `keys`; each unless one is
+/// there already: every build signs with them, and none builds without
+/// them. The directories and the keys the builder's alone.
 pub(crate) fn signing_keys(keys: &Path) {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 
-    let policy = keys.join("pcr-policy.key");
-    let key = keys.join("secure-boot-db.key");
-    if !policy.exists() {
+    let directory = |path: &Path| {
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
-            .create(keys)
+            .create(path)
             .expect("a keys directory");
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).expect("its own");
+    };
+    let policy = keys.join("pcr-policy.key");
+    if !policy.exists() {
+        directory(keys);
         let made =
             atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the test's own");
         std::fs::write(
@@ -102,20 +108,19 @@ pub(crate) fn signing_keys(keys: &Path) {
         .expect("the policy key");
         std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
     }
+    let project = keys
+        .parent()
+        .expect("a machine's keys lie in its project's");
+    let key = project.join("secure-boot-db.key");
     if key.exists() {
         return;
     }
     let (private, certificate) =
         atomos_engine::secure_boot::made_for_a_project("test").expect("a key of the test's own");
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(keys)
-        .expect("a keys directory");
-    std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
+    directory(project);
     std::fs::write(&key, private.expose_secret().as_bytes()).expect("the key");
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
-    std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
+    std::fs::write(project.join("secure-boot-db.crt"), certificate).expect("the certificate");
 }
 
 /// The state directory every `atomos` the tests start keeps its state in

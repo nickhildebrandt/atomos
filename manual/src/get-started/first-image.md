@@ -274,7 +274,8 @@ $ atomos test first-image.img --keys atomos.project.keys/first-image
 `--keys` names the directory the build kept the machine's keys in,
 `atomos.project.keys/first-image/`. An image file does not say which project
 it came from, so `atomos test` needs to be told where its keys are. The test
-reads the certificate of the machine's Secure Boot key there, never the key
+reads the certificate of the project's Secure Boot key in the project's keys
+directory, `atomos.project.keys/`, the parent of `--keys`, never the key
 itself, and enrols it in the virtual machine's firmware, so that the machine
 starts under Secure Boot, as it does in use. Without `--keys`, `atomos test`
 refuses the image before it starts anything.
