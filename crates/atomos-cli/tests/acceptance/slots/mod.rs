@@ -61,7 +61,10 @@ use super::vm::changed_in_its_project;
 use crate::common::administrator::atomos_typed_as;
 use crate::common::copied;
 use crate::common::fixtures;
-use minimum::{minimum_counted_to, minimum_kept, minimum_taken_away};
+use tpm_record::{
+    minimum_counted_to, minimum_kept, minimum_taken_away, record_in, record_taken_away,
+    record_written_elsewhere, seeded, why_no_record,
+};
 
 pub(crate) use super::said::{
     after_the_last, entries, has_entry, held, held_with_the_updater, of_the_start, until_said,
@@ -69,6 +72,8 @@ pub(crate) use super::said::{
 };
 pub(crate) use chosen::started_into_once_the_version_before_was_chosen;
 pub(crate) use unlike::spoiled_past_its_parity;
+
+mod tpm_record;
 
 /// What the second build adds, so that its system is another, with another
 /// root hash and other partitions.
@@ -147,6 +152,16 @@ pub(crate) struct Started {
     pub(crate) port: u16,
 }
 
+/// How a machine is started: at the host's moment or the one given,
+/// with the boot loader's entry chosen where one is, asked on its line
+/// or not, and handed what beside the vault's passphrase.
+type Starting<'a> = (
+    Option<&'a machine::Moment>,
+    Option<&'a str>,
+    bool,
+    &'a [(&'a str, &'a str)],
+);
+
 impl Updated {
     /// What `atomos-init` says on every start of the version on the disk
     /// ([`verified`]).
@@ -171,7 +186,7 @@ impl Updated {
     /// [`Updated::started`], its daemon told that `failing` fail where it
     /// boots -- claims a TPM the test gave a state of its own breaks.
     pub(crate) fn started_failing(&self, at: &Path, failing: &[&str]) -> Started {
-        self.started_as(at, failing, (None, None))
+        self.started_as(at, failing, (None, None, false, &[]))
     }
 
     /// [`Updated::started`], the boot loader's entry `entry` chosen for this
@@ -179,17 +194,28 @@ impl Updated {
     /// `LoaderEntryOneShot`, which the menu sets for a choice of one start,
     /// and which systemd-boot takes away as it starts it.
     pub(crate) fn started_choosing(&self, at: &Path, entry: &str) -> Started {
-        self.started_as(at, &[], (None, Some(entry)))
+        self.started_as(at, &[], (None, Some(entry), false, &[]))
+    }
+
+    /// [`Updated::started`], with the line its daemon is asked on
+    /// ([`qemu::asked`]) -- a claim broken, asked and mended by the test --
+    /// and handed `handed` beside the vault's passphrase, each a
+    /// credential's name and what it holds, as a hypervisor hands one.
+    pub(crate) fn started_on_its_line(&self, at: &Path, handed: &[(&str, &str)]) -> Started {
+        self.started_as(at, &[], (None, None, true, handed))
     }
 
     /// [`Updated::started`], its daemon told that `failing` fail where it
     /// boots, its real-time clock starting at `clock`, where one is given,
-    /// and at the host's moment otherwise.
+    /// and at the host's moment otherwise; the boot loader's entry
+    /// `chosen` chosen for it, where one is; with the line its daemon is
+    /// asked on where `line`, and handed `handed` beside the vault's
+    /// passphrase.
     fn started_as(
         &self,
         at: &Path,
         failing: &[&str],
-        (clock, chosen): (Option<&machine::Moment>, Option<&str>),
+        (clock, chosen, line, handed): Starting<'_>,
     ) -> Started {
         let own = its_vault_s_passphrase(at, &self.slotted);
         let firmware = enrolled_firmware(&at.join("first/keys"), at);
@@ -242,7 +268,13 @@ impl Updated {
                         ]
                         .into_iter()
                         .chain(qemu::failing(failing))
+                        .chain(handed.iter().map(|(name, value)| credential(name, value)))
                         .collect(),
+                        ports: if line {
+                            vec![qemu::asked(at)]
+                        } else {
+                            Vec::new()
+                        },
                         ..described(at)
                     },
                 ),
@@ -2279,23 +2311,6 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) 
     booted
 }
 
-/// The TPM of the machine started in `at` -- swtpm, its state in `at`'s
-/// `tpm`, manufactured as the test kit manufactures a machine's -- given
-/// `seed` before the machine first starts: each a tool of `tpm2-tools` and
-/// its arguments, each to succeed.
-fn seeded(at: &Path, seed: &[(&str, &[&str])]) {
-    let tpm = atomos_testkit::qemu::manufactured(at);
-    let served = atomos_testkit::qemu::Served::of(&tpm);
-    for (tool, arguments) in seed {
-        let out = served
-            .tool(tool)
-            .args(*arguments)
-            .output()
-            .expect("the tool runs");
-        assert!(out.status.success(), "{tool}: {out:?}");
-    }
-}
-
 /// The TPM of the machine started in `at` as atomos Setup leaves it once it
 /// installed `version`: every index of atomos's laid, the minimum counted to
 /// its day and the record of the last version marked good written with it,
@@ -2365,73 +2380,6 @@ fn recorded_by_its_installation(at: &Path, version: &str) {
         "the record Setup wrote; read, the TPM said: {}",
         why_no_record(at)
     );
-}
-
-/// The record of the last version marked good of the TPM of the machine in `at`
-/// ([`seeded`]) taken away, as a system that holds the owner's empty
-/// authorization takes it.
-fn record_taken_away(at: &Path) {
-    let index = format!("{:#x}", atomos_tpm_model::NvIndex::Proven.handle());
-    seeded(at, &[("tpm2_nvundefine", &[index.as_str(), "-C", "o"])]);
-    assert_eq!(record_in(at), None, "the record taken away");
-}
-
-/// The TPM of the machine started in `at` ([`seeded`]) given a record of
-/// the last version marked good of the day of `version`, defined and
-/// written on the host under `TPM2_PolicyPCR` of the host emulator's PCR 7
-/// -- another Secure Boot state than the machine's, as another system the
-/// firmware starts writes one (decision 0094).
-fn record_written_elsewhere(at: &Path, version: &str) {
-    use atomos_tpm_model::{NvIndex, SIZE};
-    let left = at.join("seeded");
-    std::fs::create_dir_all(&left).expect("a directory");
-    let day = atomos_update::floor::day_of(version).expect("a day");
-    let written = atomos_image::floor::count(day.number()).to_be_bytes();
-    let value = left.join("record");
-    std::fs::write(&value, written).expect("left to be written");
-    let policy = left.join("record-policy");
-    let index = format!("{:#x}", NvIndex::Proven.handle());
-    let commands = format!(
-        "/usr/bin/tpm2_createpolicy --policy-pcr -l sha256:7 -L {policy} >/dev/null && \
-         /usr/bin/tpm2_nvdefine {index} -C o -s {SIZE} -a {attributes:#x} -L {policy} \
-         >/dev/null && /usr/bin/tpm2_nvwrite -C {index} -P pcr:sha256:7 -i {value} {index}",
-        policy = policy.display(),
-        attributes = NvIndex::Proven.attributes(),
-        value = value.display(),
-    );
-    seeded(at, &[("sh", &["-c", &commands])]);
-    assert_eq!(record_in(at), Some(written.to_vec()), "written elsewhere");
-}
-
-/// The file beside a TPM's workspace that holds what the last read of its
-/// record said on its standard error.
-const NO_RECORD: &str = "record-read.errors";
-
-/// What the last read of the record in `at` said on its standard error.
-fn why_no_record(at: &Path) -> String {
-    std::fs::read_to_string(at.join(NO_RECORD)).unwrap_or_default()
-}
-
-/// What the record of the last version marked good of the TPM of the machine in
-/// `at` ([`seeded`]) holds, read on the host by its own empty
-/// authorization: none where the TPM holds no index there.
-fn record_in(at: &Path) -> Option<Vec<u8>> {
-    let read = at.join("record-read");
-    let _ = std::fs::remove_file(&read);
-    let index = format!("{:#x}", atomos_tpm_model::NvIndex::Proven.handle());
-    // What tpm2_nvread says where it reads nothing is kept beside, for a
-    // test that expected a record to say why there was none
-    // ([`why_no_record`]).
-    let command = format!(
-        "/usr/bin/tpm2_nvread -C {index} -s {} -o {} {index} 2>{} || :",
-        atomos_tpm_model::SIZE,
-        read.display(),
-        at.join(NO_RECORD).display()
-    );
-    seeded(at, &[("sh", &["-c", &command])]);
-    let held = std::fs::read(&read).ok();
-    let _ = std::fs::remove_file(&read);
-    held
 }
 
 /// The F2 breaker of the review of 2026-12-16 (decision 0094, amended
@@ -2691,7 +2639,7 @@ impl Updated {
     /// [`Updated::started`], its real-time clock starting at `base`: a
     /// wall clock set forward, as root or a firmware would set it.
     pub(crate) fn started_clocked(&self, at: &Path, base: &machine::Moment) -> Started {
-        self.started_as(at, &[], (Some(base), None))
+        self.started_as(at, &[], (Some(base), None, false, &[]))
     }
 
     /// `atomos publish --planned` of [`Updated::image`] to the machine
@@ -2920,24 +2868,16 @@ pub(crate) fn starting(version: &str) -> String {
     format!("atomos-init: the version is {version}")
 }
 
-// The minimum's counter of the TPM, laid, read, counted and taken away on
-// the host (split from this file, CONTRIBUTING.md §5d rule 10).
-#[path = "slots_minimum.rs"]
-mod minimum;
-
 // A machine started into the version before, chosen at the boot loader's
 // menu once, then pushed the same version again (split from this file,
 // CONTRIBUTING.md §5d rule 10).
-#[path = "slots_chosen.rs"]
 mod chosen;
 
 // A version published unlike as it was built: spoiled past its parity, or
 // signed by another project's db key (split from this file,
 // CONTRIBUTING.md §5d rule 10).
-#[path = "slots_unlike.rs"]
 mod unlike;
 
 // A directory copied as it is, its links with it (split from this file,
 // CONTRIBUTING.md §5d rule 10).
-#[path = "slots_copied.rs"]
 mod copied;
