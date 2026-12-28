@@ -25,8 +25,8 @@
 //!
 //! What this crate implements, it reads from here: the parameters are typed
 //! values -- [`SEAL`], [`OBJECT_SEAL`], [`PASSWORD`], [`KEY_DERIVATION`],
-//! [`MAC`], [`TLS_CLIENT`], [`TLS_SERVER`] -- that the modules take their constants
-//! from, so that the table and the code cannot say two things. A row is
+//! [`MAC`], [`TLS_CLIENT`], [`TLS_SERVER`], [`SSH`] -- that the modules take
+//! their constants from, so that the table and the code cannot say two things. A row is
 //! [`Status::Held`] only with the profile the code reads, and its words are
 //! held to that profile's by this crate's tests.
 
@@ -204,6 +204,14 @@ pub enum Profile {
     /// [`crate::digest::Checksum`]'s: the digests a protocol fixes over the
     /// bytes it carries, compared with the peer's.
     Checksum,
+    /// [`SshProfile`]'s key exchange, which `sshd` offers and the backup's
+    /// client asks for.
+    SshKeyAgreement(&'static SshProfile),
+    /// [`SshProfile`]'s ciphers and MACs.
+    SshCiphersAndMacs(&'static SshProfile),
+    /// [`SshProfile`]'s signatures: the host keys, the persons' keys and
+    /// the authorities' signatures.
+    SshSignatures(&'static SshProfile),
 }
 
 /// The packet protection row's algorithm: what [`Profile::QuicPackets`]
@@ -224,6 +232,12 @@ const CHAP_PARAMETERS: &str = "MD5 over the identifier, the secret and the chall
 const CHECKSUM_PARAMETERS: &str = "over the bytes a protocol carries, compared with the \
      checksum its peer sent: S3's ETag and Content-MD5, its x-amz-checksum headers; never a \
      signature's digest, and nothing trusted by it";
+
+/// The SSH ciphers' and MACs' row's parameters: what
+/// [`Profile::SshCiphersAndMacs`] says.
+const SSH_CIPHERS_AND_MACS_PARAMETERS: &str = "sshd's, the backup endpoint's and the backup's \
+     client's; the cipher authenticates what it seals, so the MAC is never used beside it, and \
+     is named for a peer that would look for one";
 
 impl Profile {
     /// The algorithm, as a row says it.
@@ -263,6 +277,12 @@ impl Profile {
                     .collect();
                 format!("{}, as the protocol names each", words.join(", "))
             }
+            Self::SshKeyAgreement(ssh) => format!("{} alone", ssh.key_exchange),
+            Self::SshCiphersAndMacs(ssh) => format!("{}; {}", ssh.ciphers, ssh.macs),
+            Self::SshSignatures(ssh) => format!(
+                "host keys {}; persons' keys {}; authorities {}",
+                ssh.host_keys, ssh.person_keys, ssh.authorities
+            ),
         }
     }
 
@@ -322,6 +342,19 @@ impl Profile {
                 packets.link.word()
             )),
             Self::Checksum => Some(CHECKSUM_PARAMETERS.to_owned()),
+            Self::SshKeyAgreement(ssh) => Some(format!(
+                "the highest key exchange the image's {} offers, the middle level as well, so \
+                 one list for every peer; no other offered or taken; once the image's OpenSSH \
+                 offers {}, that alone between atomos's machines and first towards every other \
+                 peer",
+                ssh.openssh, ssh.next
+            )),
+            Self::SshCiphersAndMacs(_) => Some(SSH_CIPHERS_AND_MACS_PARAMETERS.to_owned()),
+            Self::SshSignatures(ssh) => Some(format!(
+                "a machine's own keys {} alone, the backup's host key and its machines' keys \
+                 among them; RSA, ECDSA and DSA refused",
+                ssh.key
+            )),
             Self::Digest(_) | Self::Randomness => None,
         }
     }
@@ -785,6 +818,73 @@ pub const CMS: CmsProfile = CmsProfile {
         CmsSignature::CompositeMlDsa87EcdsaP384,
     ],
     written: &[CmsSignature::RsaPkcs1Sha256, CmsSignature::EcdsaP384Sha384],
+/// How atomos speaks SSH, each list as OpenSSH's configuration writes it,
+/// most wanted first: what `sshd` and the backup's endpoint offer, and what
+/// the backup's client asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SshProfile {
+    /// The OpenSSH the image ships, whose lists these are read against.
+    pub openssh: &'static str,
+    /// The key exchanges, `KexAlgorithms`.
+    pub key_exchange: &'static str,
+    /// The key exchange above [`Self::key_exchange`] that the image's
+    /// OpenSSH does not offer: once it does, the one key exchange between
+    /// atomos's machines, and the first towards every other peer.
+    pub next: &'static str,
+    /// The ciphers, `Ciphers`.
+    pub ciphers: &'static str,
+    /// The MACs, `MACs`.
+    pub macs: &'static str,
+    /// The one kind of key a machine makes for itself: its host key, the
+    /// backup endpoint's, and the keys its accounts log in elsewhere with.
+    pub key: &'static str,
+    /// What a client takes a project's machine by, `HostKeyAlgorithms`:
+    /// its certificate first, which the project's SSH host authority signed
+    /// (decision 0268), then its bare key (Q-128) -- a client given its
+    /// list orders it no further, so the certificate is named first.
+    pub host_keys: &'static str,
+    /// What a person signs in with, `PubkeyAcceptedAlgorithms`: Ed25519,
+    /// on a FIDO2 security key or not, each with its certificate (the
+    /// owner's decisions of 2026-12-23 and 2026-12-24 01:20, Q-087).
+    pub person_keys: &'static str,
+    /// What an authority's signature over a certificate may be,
+    /// `CASignatureAlgorithms`.
+    pub authorities: &'static str,
+}
+
+/// How atomos speaks SSH (the standard's phase 2, item 11; roadmap M4.24).
+///
+/// The key exchange is the highest the image's OpenSSH offers, and nothing
+/// else: `mlkem768x25519-sha256`, ML-KEM-768 with X25519, the strongest of
+/// those `ssh -Q kex` of OpenSSH 10.0p2 lists -- it lists no ML-KEM-1024
+/// with P-384 -- so that no session recorded now can be read with a
+/// quantum computer later. The owner asks for the highest level everywhere,
+/// that alone between atomos's machines, and towards the outside the middle
+/// level beside it (D-20261227-1555-8, amending Q-411): with OpenSSH 10.0
+/// the two are one, so one list serves every peer. Not
+/// `sntrup761x25519-sha512` (Q-411), whose NTRU Prime is no standard of
+/// NIST's, and no classical exchange: an older exchange with a foreign
+/// server is only an exception named for it and acknowledged
+/// (D-20261227-2253-12), which none of the peers these lists serve needs.
+/// OpenSSH has offered `mlkem768x25519-sha256` since 9.9, the oldest client
+/// that connects.
+///
+/// AES-256-GCM, whose tag authenticates what it seals and which every
+/// processor atomos runs on does in hardware (BSI TR-02102-4); its MAC is
+/// never used, and is the BSI's encrypt-then-MAC with SHA-512. Ed25519 for
+/// every key and every authority (EX-4; the owner, 2026-12-24 01:20), a
+/// person's on a FIDO2 security key or not.
+pub const SSH: SshProfile = SshProfile {
+    openssh: "OpenSSH 10.0",
+    key_exchange: "mlkem768x25519-sha256",
+    next: "mlkem1024nistp384-sha384",
+    ciphers: "aes256-gcm@openssh.com",
+    macs: "hmac-sha2-512-etm@openssh.com",
+    key: "ssh-ed25519",
+    host_keys: "ssh-ed25519-cert-v01@openssh.com,ssh-ed25519",
+    person_keys: "ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,\
+                  sk-ssh-ed25519-cert-v01@openssh.com",
+    authorities: "ssh-ed25519",
 };
 
 /// A standing exception: a constraint outside atomos dictates the algorithm
@@ -1014,41 +1114,44 @@ const PURPOSES: [Row; 35] = [
     Row {
         purpose: Purpose::SshKeyAgreement,
         primary: "mlkem768x25519-sha256 alone",
-        parameters: "a declared ssh_sntrup761 adds sntrup761x25519-sha512 after it; a \
-                     classical key exchange cannot be declared",
-        sources: &["draft-ietf-sshm-mlkem-hybrid-kex"],
+        parameters: "the highest key exchange the image's OpenSSH 10.0 offers, the middle level \
+                     as well, so one list for every peer; no other offered or taken; once the \
+                     image's OpenSSH offers mlkem1024nistp384-sha384, that alone between \
+                     atomos's machines and first towards every other peer",
+        sources: &[
+            "draft-ietf-sshm-mlkem-hybrid-kex",
+            "FIPS 203",
+            "Q-411",
+            "D-20261227-1555-8",
+        ],
         exception: None,
-        status: Status::Planned {
-            item: Some("phase 2, item 11"),
-            today: None,
-            until: "2027-03-22",
-            row: "M4.24",
-            granted: None,
-        },
+        status: Status::Held(Profile::SshKeyAgreement(&SSH)),
     },
     Row {
         purpose: Purpose::SshCiphersAndMacs,
         primary: "aes256-gcm@openssh.com; hmac-sha2-512-etm@openssh.com",
-        parameters: "for sshd and the backup's client",
-        sources: &["BSI TR-02102-4"],
+        parameters: "sshd's, the backup endpoint's and the backup's client's; the cipher \
+                     authenticates what it seals, so the MAC is never used beside it, and is \
+                     named for a peer that would look for one",
+        sources: &["BSI TR-02102-4", "RFC 5647"],
         exception: None,
-        status: Status::Planned {
-            item: Some("phase 2, item 11"),
-            today: None,
-            until: "2027-03-22",
-            row: "M4.24",
-            granted: None,
-        },
+        status: Status::Held(Profile::SshCiphersAndMacs(&SSH)),
     },
     Row {
         purpose: Purpose::SshSignatures,
         primary: "Ed25519, sk-ssh-ed25519",
-        parameters: "host, user and CA keys; RSA refused",
-        sources: &["RFC 8709"],
+        parameters: "persons' and authorities' keys; RSA refused; the host key moves into the \
+                     TPM (D-20261225-0413-7, roadmap M4.54), whose block amends this row's \
+                     host-key words",
+        sources: &["RFC 8709", "Q-087", "decision 0268"],
         exception: Some(Exception::Ex4),
+        // Planned for the host key alone: what the code does today --
+        // Ed25519 for every key, the persons', the authorities' and the
+        // host's -- is the profile's, and the host key's kind is the TPM's
+        // block's to settle.
         status: Status::Planned {
             item: Some("phase 2, item 11"),
-            today: None,
+            today: Some(Profile::SshSignatures(&SSH)),
             until: "2027-03-22",
             row: "M4.24",
             granted: None,
