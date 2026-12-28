@@ -19,11 +19,12 @@ use std::fs::File;
 use std::io::{self, Write};
 use std::time::{Duration, UNIX_EPOCH};
 
+use atomos_archive::name::Name;
+
 use crate::control::{Control, copied};
 use crate::destination::{Batch, Destination, Unpublished};
 use crate::entry::{Entry, EntryKind};
 use crate::error::Error;
-use crate::path::EntryPath;
 use crate::reading::{self, Archive, damaged};
 use crate::time::Clock;
 
@@ -39,7 +40,7 @@ pub enum Replace {
     #[default]
     Nothing,
     /// Those the person chose, by the name they have in the destination.
-    Chosen(HashSet<EntryPath>),
+    Chosen(HashSet<Name>),
 }
 
 /// What to extract, and how.
@@ -49,7 +50,7 @@ pub struct Request {
     pub positions: Vec<usize>,
     /// The folder whose contents go into the destination: the folder the
     /// person was in, so that `docs/a.txt` chosen in `docs` becomes `a.txt`.
-    pub base: EntryPath,
+    pub base: Name,
     /// Whether entries keep the folders they lie in; otherwise every file
     /// goes straight into the destination.
     pub keep_structure: bool,
@@ -80,7 +81,7 @@ pub enum Skip {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Conflict {
     /// The name, relative to the destination.
-    pub target: EntryPath,
+    pub target: Name,
     /// Whether what is there is newer than the entry.
     pub newer: bool,
 }
@@ -91,13 +92,13 @@ pub struct Report {
     /// The files and links made.
     pub made: usize,
     /// What was left out, and why.
-    pub skipped: Vec<(EntryPath, Skip)>,
+    pub skipped: Vec<(Name, Skip)>,
 }
 
 /// Where `entry` goes in the destination; nothing for a folder where
 /// folders are not kept.
 #[must_use]
-pub(crate) fn target(entry: &Entry, request: &Request) -> Option<EntryPath> {
+pub(crate) fn target(entry: &Entry, request: &Request) -> Option<Name> {
     if request.keep_structure {
         return Some(
             entry
@@ -109,12 +110,12 @@ pub(crate) fn target(entry: &Entry, request: &Request) -> Option<EntryPath> {
     if entry.is_folder() {
         return None;
     }
-    EntryPath::root().child(entry.path.last()).ok()
+    Name::root().child(entry.path.last()).ok()
 }
 
 /// The entries the request extracts, in the archive's order, each with
 /// where it goes.
-fn plan<'a>(archive: &'a Archive, request: &Request) -> Vec<(&'a Entry, EntryPath)> {
+fn plan<'a>(archive: &'a Archive, request: &Request) -> Vec<(&'a Entry, Name)> {
     let positions = if request.positions.is_empty() {
         archive.listing.all()
     } else {
@@ -198,8 +199,8 @@ pub fn extract(
                 .map_err(|source| written(destination, target, source))?;
         }
     }
-    let mut made: HashSet<EntryPath> = HashSet::new();
-    let mut made_files: HashSet<EntryPath> = HashSet::new();
+    let mut made: HashSet<Name> = HashSet::new();
+    let mut made_files: HashSet<Name> = HashSet::new();
     let mut batch = destination.batch(control.register());
     let said =
         |unpublished: Unpublished| written(destination, &unpublished.path, unpublished.source);
@@ -275,9 +276,9 @@ pub fn extract(
 #[derive(Debug, Default)]
 struct Writes {
     /// Each file's place, and where it goes.
-    files: BTreeMap<usize, EntryPath>,
+    files: BTreeMap<usize, Name>,
     /// Each entry's place, and where it goes.
-    targets: HashMap<usize, EntryPath>,
+    targets: HashMap<usize, Name>,
     /// The places of the hard links written as a copy.
     copies: HashSet<usize>,
     /// The bytes the files say they take.
@@ -285,7 +286,7 @@ struct Writes {
 }
 
 /// What the entries `planned` write; those left out are said in `report`.
-fn writes(archive: &Archive, planned: &[(&Entry, EntryPath)], report: &mut Report) -> Writes {
+fn writes(archive: &Archive, planned: &[(&Entry, Name)], report: &mut Report) -> Writes {
     let mut writes = Writes::default();
     let Writes {
         files,
@@ -326,9 +327,9 @@ fn writes(archive: &Archive, planned: &[(&Entry, EntryPath)], report: &mut Repor
 /// again under the file's name is -- nor a link's copy yet.
 fn unchosen_file<'a>(
     archive: &'a Archive,
-    original: &EntryPath,
+    original: &Name,
     chosen: &HashSet<usize>,
-    targets: &HashMap<usize, EntryPath>,
+    targets: &HashMap<usize, Name>,
 ) -> Option<&'a Entry> {
     archive
         .listing
@@ -347,10 +348,10 @@ fn unchosen_file<'a>(
 /// where it was not, which the link may not point at.
 fn made_original<'a>(
     archive: &Archive,
-    original: &EntryPath,
-    targets: &'a HashMap<usize, EntryPath>,
-    made_files: &HashSet<EntryPath>,
-) -> Option<&'a EntryPath> {
+    original: &Name,
+    targets: &'a HashMap<usize, Name>,
+    made_files: &HashSet<Name>,
+) -> Option<&'a Name> {
     archive
         .listing
         .item(original)
@@ -362,7 +363,7 @@ fn made_original<'a>(
 
 /// Gives the folders made their times, deepest first, after everything in
 /// them was written.
-fn timed_folders(destination: &Destination, planned: &[(&Entry, EntryPath)], clock: &dyn Clock) {
+fn timed_folders(destination: &Destination, planned: &[(&Entry, Name)], clock: &dyn Clock) {
     for (entry, target) in planned.iter().rev() {
         if let Some(seconds) = entry
             .is_folder()
@@ -380,10 +381,10 @@ fn timed_folders(destination: &Destination, planned: &[(&Entry, EntryPath)], clo
 /// there; the reason to skip it otherwise.
 fn decided(
     destination: &Destination,
-    target: &EntryPath,
+    target: &Name,
     entry: &Entry,
     request: &Request,
-    made: &HashSet<EntryPath>,
+    made: &HashSet<Name>,
     clock: &dyn Clock,
 ) -> Result<Result<bool, Skip>, Error> {
     // A name this extraction wrote already is the archive's own: its later
@@ -422,7 +423,7 @@ fn write_file(
     archive: &Archive,
     destination: &Destination,
     entry: &Entry,
-    target: &EntryPath,
+    target: &Name,
     data: &mut dyn io::BufRead,
     replace: bool,
     room: u64,
@@ -525,7 +526,7 @@ struct NoRoom {
 
 /// The error of a name in the destination that could not be written: no
 /// room where a [`Room`] stopped it.
-fn written(destination: &Destination, target: &EntryPath, source: io::Error) -> Error {
+fn written(destination: &Destination, target: &Name, source: io::Error) -> Error {
     match source
         .get_ref()
         .and_then(|inner| inner.downcast_ref::<NoRoom>())
@@ -542,7 +543,7 @@ fn written(destination: &Destination, target: &EntryPath, source: io::Error) -> 
 }
 
 /// The error of a name in the destination that could not be looked at.
-fn looked(destination: &Destination, target: &EntryPath, source: io::Error) -> Error {
+fn looked(destination: &Destination, target: &Name, source: io::Error) -> Error {
     Error::Open {
         path: destination.path_of(target),
         source,
@@ -554,11 +555,11 @@ mod tests {
     use std::fs::File;
     use std::io::Write;
 
+    use atomos_archive::name::{Bounds, Form, Name};
+
     use super::{Room, written};
-    use crate::control::Limits;
     use crate::destination::Destination;
     use crate::error::Error;
-    use crate::path::EntryPath;
 
     #[test]
     fn a_file_is_stopped_at_the_room_it_may_take() {
@@ -580,7 +581,7 @@ mod tests {
         assert_eq!(refused.kind(), std::io::ErrorKind::StorageFull);
         let destination = Destination::open(folder.path())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let target = EntryPath::read(b"out", &Limits::default())
+        let target = Name::read(b"out", Form::Normalised, Bounds::default())
             .unwrap_or_else(|refusal| panic!("{refusal:?}"));
         let said = written(&destination, &target, refused);
         assert!(

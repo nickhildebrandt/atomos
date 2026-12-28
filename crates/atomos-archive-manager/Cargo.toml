@@ -41,6 +41,10 @@ name = "window"
 
 [dependencies]
 adw = { workspace = true }
+# An entry's name, the one checked name of an archive's member (decision
+# 0135 §7 as amended 2026-12-27), which the engine's listing and the
+# window's folders hold.
+atomos-archive = { workspace = true }
 # The engine: the archives read, listed, extracted and written, without a
 # screen.
 atomos-archive-manager-model = { workspace = true }

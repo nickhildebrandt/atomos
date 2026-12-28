@@ -3,7 +3,8 @@
 //! One entry of an archive as its listing holds it (upstream's `FrFileData`,
 //! `src/fr-file-data.h`), and an entry whose name was refused.
 
-use crate::path::{EntryPath, Refusal};
+use atomos_archive::name::{Name, Refusal};
+
 use crate::time::Modified;
 
 /// What an entry is.
@@ -16,7 +17,7 @@ pub enum EntryKind {
     /// A symbolic link to the target written, as bytes.
     SymbolicLink(Vec<u8>),
     /// A hard link to another entry of the archive.
-    HardLink(EntryPath),
+    HardLink(Name),
     /// A device, a pipe or another special file, which is listed and never
     /// made.
     Special,
@@ -26,7 +27,7 @@ pub enum EntryKind {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Entry {
     /// Its name.
-    pub path: EntryPath,
+    pub path: Name,
     /// What it is.
     pub kind: EntryKind,
     /// Its size; nothing where the archive does not say it.

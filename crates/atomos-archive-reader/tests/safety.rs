@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use atomos_archive::name::Refusal;
 use atomos_archive::tar::{self, Format, Header, Writer};
 use atomos_archive::zip;
 use atomos_archive_manager_model::codec::Level;
@@ -22,12 +23,11 @@ use atomos_archive_manager_model::destination::{Destination, Kind};
 use atomos_archive_manager_model::entry::EntryKind;
 use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::extraction::{self, Replace, Request, Skip};
-use atomos_archive_manager_model::path::Refusal;
 use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::time::Utc;
 use atomos_archive_manager_model::writing;
 
-use common::{Node, entry_path, opened, said, scratch, tree};
+use common::{Node, member_name, opened, said, scratch, tree};
 
 /// One member of a tar archive made by hand: its name as raw bytes.
 struct Member<'a> {
@@ -171,7 +171,7 @@ fn a_link_the_archive_makes_is_never_written_through() {
         ],
     );
     let report = extract_all(&path, &out).unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(report.skipped, vec![(entry_path("escape"), Skip::Folder)]);
+    assert_eq!(report.skipped, vec![(member_name("escape"), Skip::Folder)]);
     assert_eq!(tree(&outside), BTreeMap::new());
     assert_eq!(
         tree(&out),
@@ -219,8 +219,8 @@ fn no_file_gets_a_set_user_id_bit_and_no_device_is_made() {
     assert_eq!(
         report.skipped,
         vec![
-            (entry_path("null"), Skip::Special),
-            (entry_path("pipe"), Skip::Special)
+            (member_name("null"), Skip::Special),
+            (member_name("pipe"), Skip::Special)
         ]
     );
     assert_eq!(common::mode(&out.join("tool")) & 0o7000, 0);
@@ -247,7 +247,7 @@ fn a_hard_link_out_of_the_archive_is_never_made() {
     let out = root.path().join("out");
     fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
     let report = extract_all(&path, &out).unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(report.skipped, vec![(entry_path("passwd"), Skip::Special)]);
+    assert_eq!(report.skipped, vec![(member_name("passwd"), Skip::Special)]);
     assert_eq!(tree(&out), BTreeMap::new());
 }
 
@@ -414,7 +414,7 @@ fn a_member_is_found_as_what_it_is_through_no_link() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&std::io::Error::from(error))));
     let destination = Destination::open(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let kind = |name: &str| destination.kind(&entry_path(name));
+    let kind = |name: &str| destination.kind(&member_name(name));
     assert_eq!(kind("docs/notes.txt").ok(), Some(Kind::File));
     assert_eq!(kind("docs").ok(), Some(Kind::Folder));
     assert_eq!(kind("notes.pdf").ok(), Some(Kind::Link));
@@ -460,7 +460,7 @@ fn a_link_replaces_a_file_and_is_never_written_through() {
     extraction::extract(&archive, &request, &destination, &Utc, &Control::new())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
-        destination.kind(&entry_path("notes.pdf")).ok(),
+        destination.kind(&member_name("notes.pdf")).ok(),
         Some(Kind::Link)
     );
     assert_eq!(fs::read(&secret).ok(), Some(b"secret".to_vec()));

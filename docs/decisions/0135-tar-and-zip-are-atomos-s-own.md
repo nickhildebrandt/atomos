@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-20 · **Status:** amended 2026-12-28 (a member of a
 kind with no data its header alone, a size readers part ways over
-refused); amended 2026-12-25 (a member described once); amended
+refused); amended 2026-12-27 (§7, the one checked name of an archive's
+member); amended 2026-12-25 (a member described once); amended
 2026-12-24 (the bounded decoder; the readers a crate of their own); accepted (the owner, 2026-12-20:
 tar and
 ZIP written by atomos itself, replacing the `tar` and `zip` crates; deflate
@@ -18,7 +19,9 @@ the coordinator's ruling of 2026-12-22 22:22, built 2026-12-24: the readers
 a crate of their own (below; roadmap M12.90); block contentstrict (2026-12-25: §1, a
 member described once, M24.83); the codecowners block (2026-12-25,
 below: the common `ar` format read by `atomos-archive-read`, and the
-CRC-32 `atomos-crc`'s); and block tarbodyless (2026-12-28: §1, a
+CRC-32 `atomos-crc`'s); block membernames (2026-12-27: §7, the one
+checked name of an archive's member, M12.117; the coordinator's ruling
+S2 of 2026-12-27 20:03); and block tarbodyless (2026-12-28: §1, a
 member of a kind with no data its header alone, M4.269)
 
 > **Amended 2026-12-24** (roadmap M4.171, block boundeddecoder): the
@@ -252,6 +255,38 @@ no rescue shell any more.)*
    that leads out stays where a name becomes a path: the Archive Manager's
    `EntryPath` and its `openat2` destination, the layer reader, the package
    reader -- each with its own tests, unchanged by this decision.
+
+   **Amended 2026-12-27** (block membernames, roadmap M12.117; the
+   coordinator's ruling S2 of 2026-12-27 20:03): the refusal of `..`, of an
+   absolute name and of a zero byte is no longer each caller's. It is
+   `atomos_archive::name`'s, the one checked name of an archive's member,
+   `Name`, which every caller holds: the Archive Manager's `EntryPath`,
+   moved there whole and renamed, the layer reader, a release's content pin
+   (`atomos_engine::content`) and its unpacking for the build
+   (`atomos_recipe_runner::unpack`), and a toolchain's tarball. A name is
+   read normalised, as tar extracts a member and a layer is applied -- a
+   leading `/`, empty and `.` components dropped -- or canonical, as
+   `git archive` writes it, where any of them refuses it: the difference is
+   a parameter, never a second reader; a release's members are named below
+   its one top directory by one function of the type. A name's bounds, its
+   bytes (`NAME_BYTES`, Linux's `PATH_MAX`) and its depth (`DEPTH`), are
+   constants of `atomos-archive`, which the readers' `Limits` and the
+   Archive Manager's take, its reader's protocol carrying twice the bytes
+   (`MAXIMUM_NAME`) so that a name within the bound arrives whole. The destination -- `openat2` beneath it, a link
+   that leads out, a name laid twice -- stays the caller's, as above. Why:
+   the content pin and the unpacking each refused a hostile name with a
+   copy of one function; had the copies parted, a release would have been
+   verified as one tree and built from another (D-20261226-2153: one way,
+   and the old way gone). The property test
+   `what_the_content_pin_verifies_is_what_the_unpacking_lays`
+   (`atomos-engine`'s `tests/content.rs`) holds the two to one tree. The
+   engine's readers of a Debian package's members (`bootstrap`, `deb`)
+   read each name, and the member a hard link names, by the same type,
+   normalised -- dpkg-deb's leading `./` dropped -- and as text
+   (`atomos_engine::deb::path_of`; the coordinator's ruling of 2026-12-28
+   03:48): a member that climbs out, holds a zero byte or is no UTF-8 is
+   refused at its name, before the image tree's own rule of a path
+   (`atomos_modulekit::rootfs`) is asked.
 
 ## Consequences
 

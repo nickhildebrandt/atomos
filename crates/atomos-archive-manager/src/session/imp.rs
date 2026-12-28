@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use adw::subclass::prelude::*;
+use atomos_archive::name::Name;
 use atomos_archive_manager_model::control::Control;
 use atomos_archive_manager_model::format::Format;
-use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading::{Archive, Reader};
 use glib::prelude::*;
 
@@ -64,11 +64,11 @@ pub struct Session {
     /// The archive's file while it is being opened.
     pub(super) opening: RefCell<Option<PathBuf>>,
     /// The folder shown.
-    pub(super) folder: RefCell<EntryPath>,
+    pub(super) folder: RefCell<Name>,
     /// The folders gone back from, the latest last.
-    pub(super) back: RefCell<Vec<EntryPath>>,
+    pub(super) back: RefCell<Vec<Name>>,
     /// The folders gone forward from.
-    pub(super) forward: RefCell<Vec<EntryPath>>,
+    pub(super) forward: RefCell<Vec<Name>>,
     /// The rows of the list.
     pub(super) items: gio::ListStore,
     /// The rows of the sidebar's top: the archive itself.

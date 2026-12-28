@@ -77,9 +77,10 @@ pub const MAXIMUM_CHOSEN: usize = (MAXIMUM_MESSAGE - 1) / 8;
 
 /// The bytes of an entry's name or link a [`Answer::Member`] carries at
 /// most: a longer one is cut there, its whole length said beside it, and
-/// refused by the engine as too long. Twice Linux's `PATH_MAX`, so that a
-/// name within the engine's own limit always arrives whole.
-pub const MAXIMUM_NAME: usize = 8 << 10;
+/// refused by the engine as too long. Twice the one bound of a member's
+/// name ([`atomos_archive::name::NAME_BYTES`], Linux's `PATH_MAX`), so that
+/// a name within the engine's own limit always arrives whole.
+pub const MAXIMUM_NAME: usize = 2 * atomos_archive::name::NAME_BYTES;
 
 /// The bytes of a failure's detail at most: what the reader says of a
 /// damaged archive, cut at a character's boundary.
