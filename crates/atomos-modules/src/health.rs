@@ -239,6 +239,7 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             capabilities: &[Capability::ReachHardware, Capability::Administer],
             writes: &[],
             runtime: None,
+            private_runtime: false,
             state: None,
             configuration_mode: None,
             devices: DISKS,

@@ -154,6 +154,7 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     capabilities: &[Capability::ManageNetwork, Capability::RawSocket],
     writes: &[],
     runtime: Some("wpa_supplicant"),
+    private_runtime: false,
     state: None,
     configuration_mode: None,
     devices: &["/dev/rfkill rw"],
@@ -297,6 +298,7 @@ pub(crate) const BLUEZ: systemd::Daemon<'static> = systemd::Daemon {
     capabilities: &[Capability::ManageNetwork, Capability::BindPrivilegedPort],
     writes: &[],
     runtime: None,
+    private_runtime: false,
     state: Some("bluetooth"),
     // Debian's unit asks 0555 of /etc/bluetooth, which its package lays
     // 0755: systemd said at every start that the two differ (measurement

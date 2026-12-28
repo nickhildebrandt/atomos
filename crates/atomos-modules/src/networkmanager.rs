@@ -126,6 +126,7 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     ],
     writes: &["/etc/NetworkManager", "/var/lib/NetworkManager"],
     runtime: Some("NetworkManager"),
+    private_runtime: false,
     state: None,
     configuration_mode: None,
     // Granted for what is built and booted, and nothing ahead of it: a PPPoE

@@ -17,18 +17,24 @@ pub(crate) fn text(image: &Rootfs, path: &str) -> String {
 
 /// The ruleset an image carries, `/etc/nftables.conf` -- with each file it
 /// includes written in its place, as nftables reads them: the SYN proxy's
-/// thresholds, and the sets of countries the image's floor fills -- so that
-/// the text is the whole ruleset wherever it is loaded.
+/// thresholds, those of the least table the image carries and those
+/// `atomos-connection-table` writes from them where it sizes the least
+/// table, and the sets of countries the image's floor fills -- so that the
+/// text is the whole ruleset wherever it is loaded.
 pub(crate) fn rules(image: &Rootfs) -> String {
+    use atomos_config::filtering::{LEAST_HANDSHAKE_LIMITS, SIZED_HANDSHAKE_LIMITS};
     let mut written = text(image, "/etc/nftables.conf");
-    for (indent, path) in [
-        ("\t", atomos_config::filtering::HANDSHAKE_LIMITS),
-        ("", atomos_feeds::floor::SETS),
-    ] {
-        let included = format!("{indent}include \"{path}\"\n");
-        if written.contains(&included) {
-            written = written.replace(&included, &text(image, path));
-        }
+    let least = format!("\tinclude \"{LEAST_HANDSHAKE_LIMITS}\"\n");
+    if written.contains(&least) {
+        let carried = text(image, LEAST_HANDSHAKE_LIMITS);
+        let sized = atomos_connection_table::handshakes(atomos_connection_table::LEAST, &carried);
+        written = written
+            .replace(&least, &carried)
+            .replace(&format!("\tinclude \"{SIZED_HANDSHAKE_LIMITS}\"\n"), &sized);
+    }
+    let countries = format!("include \"{}\"\n", atomos_feeds::floor::SETS);
+    if written.contains(&countries) {
+        written = written.replace(&countries, &text(image, atomos_feeds::floor::SETS));
     }
     written
 }

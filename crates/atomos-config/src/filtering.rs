@@ -183,19 +183,42 @@ pub fn proxied(config: &Config) -> Vec<Proxied> {
         .collect()
 }
 
-/// The named limit of the SYNs to `port` on `network`: `handshakes.` and
-/// both -- what `atomos-connection-table` finds in [`HANDSHAKE_LIMITS`] by
-/// its `limit <name> {` line.
+/// The name of the SYNs to `port` on `network`: `handshakes.` and both --
+/// the variable a rule names its limit by (`limit name $<name>`), the
+/// limit `atomos-connection-table` writes for the table it sizes, and,
+/// with [`LEAST_LIMIT`] after it, the image's limit for the least table.
 #[must_use]
 pub fn handshake_limit(network: &str, port: u16) -> String {
     format!("handshakes.{network}.tcp{port}")
 }
 
-/// Where the image carries the SYN proxy's thresholds, a named limit for
-/// each port, which the ruleset includes -- written for the least table by
-/// the build, and again by `atomos-connection-table` at every start for the
-/// table it sizes (`atomos_connection_table::HANDSHAKES` names it).
-pub const HANDSHAKE_LIMITS: &str = "/etc/atomos/handshakes.nft";
+/// What follows a port's name ([`handshake_limit`]) in the name of the
+/// image's limit for the least table, which the variable of the port's
+/// name names until the start's file names another.
+pub const LEAST_LIMIT: &str = ".least";
+
+/// Where `atomos-connection-table` writes the SYN proxy's thresholds of the
+/// table it sizes at every start ([`sized_handshake_limits`]): under
+/// `/run`, as a start writes nothing of the image's (STD-STRUCT-27;
+/// `atomos_connection_table::HANDSHAKES` names it).
+pub const HANDSHAKE_LIMITS: &str = "/run/atomos-connection-table/handshakes.nft";
+
+/// What the ruleset includes after [`LEAST_HANDSHAKE_LIMITS`]: every
+/// `.nft` file of [`HANDSHAKE_LIMITS`]' directory, a wildcard that
+/// nftables takes as nothing where no file matches (measured with Debian's
+/// nft 1.1.3, block startwritesinrun) -- so that the ruleset loads with the
+/// least table's thresholds where the start wrote none, and with the sized
+/// table's where it did. The file is written whole or not at all, by a
+/// name of the replacement's own that no `*.nft` matches, so that no
+/// half of it is ever read.
+pub const SIZED_HANDSHAKE_LIMITS: &str = "/run/atomos-connection-table/*.nft";
+
+/// Where the image carries the SYN proxy's limits for the least table and
+/// the variables that name them ([`handshake_limits`]), which the ruleset
+/// includes and `atomos-connection-table` reads the ports' names from;
+/// nothing writes it (`atomos_connection_table::LEAST_HANDSHAKES` names
+/// it).
+pub const LEAST_HANDSHAKE_LIMITS: &str = "/etc/atomos/handshakes.nft";
 
 /// The rate of SYNs, a second, above which the SYN proxy answers those of
 /// one of `openings` proxied openings, on a table of `entries` -- and below
@@ -216,15 +239,39 @@ pub fn threshold(entries: u64, openings: usize) -> u64 {
     (entries / FLOOD_SHARE / HANDSHAKE_SECONDS / openings).max(1)
 }
 
-/// [`HANDSHAKE_LIMITS`]' named limits, for a table of `entries`, one for
-/// each of `limits` -- the text `atomos-connection-table` writes in its
-/// stead, and the build for the least table.
+/// [`LEAST_HANDSHAKE_LIMITS`]' text, for a table of `entries`: for each
+/// port's name of `limits`, a limit of that name and [`LEAST_LIMIT`] at the
+/// threshold of all of them, and the variable of the port's name, which
+/// names it.
 #[must_use]
 pub fn handshake_limits(entries: u64, limits: &[String]) -> String {
     let rate = threshold(entries, limits.len());
     let mut out = String::new();
     for name in limits {
-        let _ = write!(out, "limit {name} {{\n\trate over {rate}/second\n}}\n");
+        let _ = write!(
+            out,
+            "limit {name}{LEAST_LIMIT} {{\n\trate over {rate}/second\n}}\n\
+             define {name} = \"{name}{LEAST_LIMIT}\"\n"
+        );
+    }
+    out
+}
+
+/// [`HANDSHAKE_LIMITS`]' text, for a table of `entries`: for each port's
+/// name of `limits`, a limit of that name at the threshold of all of them,
+/// and the variable of the port's name redefined to name it -- the text
+/// `atomos-connection-table` writes for the table it sizes
+/// (`atomos_connection_table::handshakes`, which a property test holds to
+/// it).
+#[must_use]
+pub fn sized_handshake_limits(entries: u64, limits: &[String]) -> String {
+    let rate = threshold(entries, limits.len());
+    let mut out = String::new();
+    for name in limits {
+        let _ = write!(
+            out,
+            "limit {name} {{\n\trate over {rate}/second\n}}\nredefine {name} = \"{name}\"\n"
+        );
     }
     out
 }
@@ -432,7 +479,7 @@ mod tests {
 
     use super::{
         BOGONS, RECEIVE_BUFFER, RECEIVE_BUFFER_ASKED, WINDOW_SCALE, bogons, globally_reachable,
-        handshake_limit, handshake_limits, threshold, window_scale,
+        handshake_limit, handshake_limits, sized_handshake_limits, threshold, window_scale,
     };
 
     #[test]
@@ -526,10 +573,20 @@ mod tests {
         let limits = [handshake_limit("fibre", 22), handshake_limit("fibre", 443)];
         assert_eq!(
             handshake_limits(131_072, &limits),
-            "limit handshakes.fibre.tcp22 {\n\trate over 34/second\n}\n\
-             limit handshakes.fibre.tcp443 {\n\trate over 34/second\n}\n"
+            "limit handshakes.fibre.tcp22.least {\n\trate over 34/second\n}\n\
+             define handshakes.fibre.tcp22 = \"handshakes.fibre.tcp22.least\"\n\
+             limit handshakes.fibre.tcp443.least {\n\trate over 34/second\n}\n\
+             define handshakes.fibre.tcp443 = \"handshakes.fibre.tcp443.least\"\n"
+        );
+        assert_eq!(
+            sized_handshake_limits(4_194_304, &limits),
+            "limit handshakes.fibre.tcp22 {\n\trate over 1092/second\n}\n\
+             redefine handshakes.fibre.tcp22 = \"handshakes.fibre.tcp22\"\n\
+             limit handshakes.fibre.tcp443 {\n\trate over 1092/second\n}\n\
+             redefine handshakes.fibre.tcp443 = \"handshakes.fibre.tcp443\"\n"
         );
         assert_eq!(handshake_limits(131_072, &[]), "");
+        assert_eq!(sized_handshake_limits(131_072, &[]), "");
     }
 
     #[test]

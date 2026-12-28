@@ -407,6 +407,7 @@ const QUIET: Daemon = Daemon {
     capabilities: &[],
     writes: &[],
     runtime: None,
+    private_runtime: false,
     state: None,
     configuration_mode: None,
     devices: &[],
@@ -461,6 +462,7 @@ fn a_daemon_is_hardened_as_it_is_described() {
             lifted: &[("ProtectClock", "it keeps the clock")],
             capabilities: &[Capability::SetClock],
             runtime: Some("quiet"),
+            private_runtime: true,
             state: Some("quiet"),
             configuration_mode: Some(0o2750),
             tasks: Some(1),
@@ -477,6 +479,8 @@ fn a_daemon_is_hardened_as_it_is_described() {
         "# Lifted from the baseline: ProtectClock, because it keeps the clock.\n",
         // Kept when it stops, as the directory it made itself would be.
         "RuntimeDirectory=quiet\nRuntimeDirectoryPreserve=yes\n",
+        // Its own alone to enter, where it holds a secret.
+        "RuntimeDirectoryPreserve=yes\nRuntimeDirectoryMode=0700\n",
         // And one that outlives it, its account's.
         "StateDirectory=quiet\n",
         // Its configuration directory's mode as its package has it, in the
@@ -610,6 +614,7 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
         (
             Daemon {
                 runtime: Some(""),
+                private_runtime: false,
                 ..QUIET
             },
             "is not a directory's name",
@@ -627,6 +632,15 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
                 ..QUIET
             },
             "is not the baseline's to lift",
+        ),
+        // A secret's directory asked of a daemon that has none.
+        (
+            Daemon {
+                runtime: None,
+                private_runtime: true,
+                ..QUIET
+            },
+            "root's alone, a directory under /run it names none of",
         ),
     ] {
         let said = atomos_error::said(&harden(&mut common::image(), &refused).expect_err(why));

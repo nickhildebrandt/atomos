@@ -1746,6 +1746,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             capabilities: &[Capability::Administer],
             writes: &[],
             runtime: Some(ZED_RUNTIME),
+            private_runtime: false,
             state: None,
             configuration_mode: None,
             devices: &[

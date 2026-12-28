@@ -1168,36 +1168,6 @@ const TEXT_LIMIT: u64 = 16 * 1024 * 1024;
 /// Directories that are the kernel talking rather than the image.
 const NOT_THE_IMAGE: &[&str] = &["/proc", "/sys", "/dev", "/run"];
 
-/// What a running machine is *supposed* to have made for itself.
-///
-/// Master prompt section 25 leaves exactly two things to the first boot, and
-/// one of them is this machine's own keys: the image ships none, `sshd` makes a
-/// set the first time it starts, and by the time anything asks this question
-/// they are there. A claim that failed on them would be a claim that fails on
-/// every machine that works.
-///
-/// Both halves have to match — the directory `sshd` reads them from and the
-/// name it gives them — so that neither everything in `/etc/ssh` nor anything
-/// called `ssh_host_something` somewhere else is excused.
-///
-/// ssl-cert's snakeoil key is not among them: no machine makes one (the
-/// cryptography standard of 2026-12-13), so one found is a leak like any.
-const THE_MACHINES_OWN: &[(&str, &str)] = &[("/etc/ssh", "ssh_host_")];
-
-/// Whether this is a file the machine is supposed to have made for itself:
-/// in that directory of the tree being asked about, not in one of the same
-/// name further down -- a root filesystem kept inside this one has an
-/// `etc/ssh` of its own, and a key there is not this machine's.
-fn the_machines_own(root: &Path, path: &Path) -> bool {
-    let Some((directory, name)) = path.parent().zip(path.file_name()) else {
-        return false;
-    };
-    THE_MACHINES_OWN.iter().any(|(within, called)| {
-        directory == root.join(within.trim_start_matches('/'))
-            && name.to_string_lossy().starts_with(called)
-    })
-}
-
 /// The first file under a directory that looks like private key material,
 /// each directory's files looked at in the order of their names and its
 /// directories walked after them, in the order of theirs
@@ -1249,9 +1219,6 @@ fn private_key_under(root: &Path, own: &[&str]) -> Result<Option<String>, String
         let (files, directories) = in_walking_order(listed);
         for file in files {
             let path = directory.join(file);
-            if the_machines_own(root, &path) {
-                continue;
-            }
             if holds_a_private_key(&path).map_err(|error| unreadable(&path, error))? {
                 return Ok(Some(path.to_string_lossy().into_owned()));
             }
@@ -2347,34 +2314,39 @@ mod tests {
         assert!(why.contains("could not be looked at"), "{why}");
     }
 
+    /// Requirement: a machine's own SSH host key lies under `/run`, which
+    /// the walk passes over as no part of the image, and a key in `/etc/ssh`
+    /// is found as any other (STD-STRUCT-27: a start writes nothing of the image's).
+    /// Technique: equivalence partitioning -- a key where the host key was
+    /// once made, a key under a name of its own beside it, and one under
+    /// `/run` alone. Oracle: the first file of each that begins like a
+    /// private key.
     #[test]
-    fn the_host_key_this_machine_made_for_itself_is_not_a_leak() {
-        // The claim would otherwise fail on every machine that works: the image
-        // ships no host key, `sshd` makes one the first time it starts, and by
-        // the time anything asks, it is there (master prompt section 25).
+    fn a_host_key_in_etc_ssh_is_a_leak_like_any_other() {
         let scratch = directory("hostkey");
         let root = scratch.directory.path().to_path_buf();
+        let made = root.join("run/atomos-ssh-host-key");
+        std::fs::create_dir_all(&made).expect("a writable temporary directory");
+        std::fs::write(
+            made.join("ssh_host_ed25519_key"),
+            "-----BEGIN OPENSSH PRIVATE KEY-----\nmade here\n",
+        )
+        .expect("a writable file");
+        // Passed over as the machine's `/run` is (`NOT_THE_IMAGE`).
+        let run = root.join("run").to_string_lossy().into_owned();
+        assert_eq!(super::private_key_under(&root, &[run.as_str()]), Ok(None));
         let ssh = root.join("etc/ssh");
         std::fs::create_dir_all(&ssh).expect("a writable temporary directory");
-        let host = ssh.join("ssh_host_ed25519_key");
-        std::fs::write(&host, "-----BEGIN OPENSSH PRIVATE KEY-----\nmade here\n")
-            .expect("a writable file");
-
-        assert_eq!(
-            super::private_key_under(&root, &[]),
-            Ok(None),
-            "a host key in /etc/ssh is what a machine that works looks like"
-        );
-
-        // And the same file under another name is still found: what is excused
-        // is the host key, not the directory.
-        let other = ssh.join("service.key");
-        std::fs::write(&other, "-----BEGIN PRIVATE KEY-----\nsomething else\n")
-            .expect("a writable file");
-        let found = super::private_key_under(&root, &[])
-            .expect("readable")
-            .expect("the other key is found");
-        assert!(found.ends_with("service.key"), "{found}");
+        for name in ["ssh_host_ed25519_key", "service.key"] {
+            let key = ssh.join(name);
+            std::fs::write(&key, "-----BEGIN OPENSSH PRIVATE KEY-----\nleft here\n")
+                .expect("a writable file");
+            let found = super::private_key_under(&root, &[run.as_str()])
+                .expect("readable")
+                .expect("the key is found");
+            assert!(found.ends_with(&format!("etc/ssh/{name}")), "{found}");
+            std::fs::remove_file(&key).expect("removed");
+        }
     }
 
     #[test]
