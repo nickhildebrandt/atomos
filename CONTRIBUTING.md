@@ -3381,9 +3381,10 @@ inherited from the workspace, each by the crate it is:
   the manual's build read one notation one way.
 - `atomos-text` depends on nothing of this project: the user interface
   library's text (decision 0393) stands on its libraries -- ICU4X's
-  properties, unicode-bidi -- whose Unicode its tests hold to the tree's
-  one database (decision 0397), so that the components, the editor and the
-  terminal reach one bidirectional algorithm and one version of Unicode.
+  properties and segmenters, unicode-bidi -- whose Unicode its tests hold
+  to the tree's one database (decisions 0397 and 0426), so that the
+  components, the editor and the terminal reach one bidirectional
+  algorithm, one segmentation and one version of Unicode.
 - `atomos-catalogue` depends on nothing of this project: the shape of an
   entry of the catalogue of findings and the one severity (decision 0154,
   roadmap M3.114), which `atomos-config` declares its entries in and
@@ -7782,9 +7783,17 @@ dependency alone. A library of another version is not taken in, and the
 tree moves to a new version of Unicode with its libraries, rules and data
 together. The bidirectional algorithm is unicode-bidi's alone, without its
 own table of classes, on `atomos_text::bidirectional::Properties`, which
-gives the bracket pairs too: for the user interface now, and for the
-terminal once its own emulator replaces VTE, which runs fribidi meanwhile
-(REQ-TEXT-3); no second source, ICU4X's glue to unicode-bidi refused.
+gives the bracket pairs too: for the user interface now, through
+`atomos_text::bidirectional::Paragraphs`, and for the terminal once its
+own emulator replaces VTE, which runs fribidi meanwhile (REQ-TEXT-3); no
+second source, ICU4X's glue to unicode-bidi refused. Where a line may end
+and what a text's graphemes, words and sentences are is
+`atomos_text::segmentation`'s alone (decision 0426): ICU4X's `neo`
+machines of UAX #14 and #29, whose symbols the tests hold to the tree's
+properties over every code point, with ICU's dictionaries for Thai, Lao,
+Khmer and Burmese, each run of theirs broken alone; Unicode's own
+conformance files of the version, beside the database, hold it case by
+case.
 
 **Enforcement:** the lint stage's rule of this section
 (`atomos_conformance::character_database`) fails a width table or a

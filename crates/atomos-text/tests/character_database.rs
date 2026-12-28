@@ -13,8 +13,10 @@
 //! said as the runs of code points that differ, with both values: a
 //! library of another version of Unicode fails here the day it is taken in.
 
+mod common;
+
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use icu_properties::props::{
@@ -26,6 +28,7 @@ use icu_properties::props::{
 };
 use icu_properties::script::ScriptWithExtensions;
 use icu_properties::{CodePointMapData, CodePointSetData, PropertyNamesShort};
+use icu_segmenter::provider::{Baked, SegmenterStateMachine};
 use unicode_bidi::data_source::{BidiDataSource, BidiMatchedOpeningBracket};
 
 /// A bracket's pair as unicode-bidi's source gives it -- its opening
@@ -573,4 +576,495 @@ fn unicode_ident_gives_every_code_point_the_tree_s_identifier_properties() {
         none,
         "XID_Continue"
     );
+}
+
+/// Each code point's value of `property` by the table, as an index into
+/// the property's values in the order they are first met: a column of the
+/// whole code space, made in one pass over its runs.
+fn column(property: &str) -> (Vec<u16>, Vec<String>) {
+    let runs = &table().runs[property];
+    let mut names: Vec<String> = Vec::new();
+    let mut values = Vec::with_capacity(0x11_0000);
+    for (at, (start, value)) in runs.iter().enumerate() {
+        let end = runs.get(at + 1).map_or(LAST + 1, |(next, _)| *next);
+        let index = names
+            .iter()
+            .position(|name| name == value)
+            .unwrap_or_else(|| {
+                names.push(value.clone());
+                names.len() - 1
+            });
+        let index = u16::try_from(index).expect("fewer values than u16 holds");
+        values.extend((*start..end).map(|_| index));
+    }
+    assert_eq!(values.len(), 0x11_0000, "{property} covers the code space");
+    (values, names)
+}
+
+/// The classes of a segmenter's states no text tells apart: states of one
+/// label -- whether and how they accept, and the lookahead they record --
+/// whose transitions on every symbol lead to states of one class, found
+/// by refining the partition by labels until it holds (Moore's
+/// minimisation). The trash state, where no transition leads on, is a
+/// class of its own.
+fn state_classes(machine: &SegmenterStateMachine<'_>) -> Vec<usize> {
+    let states = machine.states.len();
+    let transitions: Vec<u8> = machine.transitions.iter().collect();
+    let symbols = transitions.len() / states;
+    let target = |state: usize, symbol: usize| -> usize {
+        transitions
+            .get(state + symbol * states)
+            .map_or(states, |&next| usize::from(next).min(states))
+    };
+    let labels: Vec<String> = machine
+        .states
+        .iter()
+        .map(|label| format!("{label:?}"))
+        .chain(std::iter::once("trash".to_owned()))
+        .collect();
+    let mut classes = number(&labels);
+    loop {
+        let signatures: Vec<(usize, Vec<usize>)> = (0..=states)
+            .map(|state| {
+                let next = (0..symbols)
+                    .map(|symbol| {
+                        if state == states {
+                            classes[states]
+                        } else {
+                            classes[target(state, symbol)]
+                        }
+                    })
+                    .collect();
+                (classes[state], next)
+            })
+            .collect();
+        let refined = number(&signatures);
+        if refined.iter().max() == classes.iter().max() {
+            return refined;
+        }
+        classes = refined;
+    }
+}
+
+/// Each item's index among the distinct items, in the order first met.
+fn number<T: PartialEq>(items: &[T]) -> Vec<usize> {
+    let mut seen: Vec<&T> = Vec::new();
+    items
+        .iter()
+        .map(|item| {
+            seen.iter()
+                .position(|other| *other == item)
+                .unwrap_or_else(|| {
+                    seen.push(item);
+                    seen.len() - 1
+                })
+        })
+        .collect()
+}
+
+/// What a segmenter's machine does with each code point: the class of its
+/// symbol -- symbols that lead from every state to states of one class
+/// ([`state_classes`]) are one class, as no text tells them apart, those
+/// past the machine's table one with no transition at all -- and the
+/// script whose dictionary a run of it goes to, if any.
+fn behaviours(machine: &SegmenterStateMachine<'_>) -> Vec<(usize, String)> {
+    let states = machine.states.len();
+    let transitions: Vec<u8> = machine.transitions.iter().collect();
+    let symbols = transitions.len() / states;
+    let classes = state_classes(machine);
+    // A symbol past the table has no transition from any state, as the
+    // machine reads one: the trash state's.
+    let column = |symbol: usize| -> Vec<usize> {
+        (0..states)
+            .map(|state| {
+                let next = if symbol < symbols {
+                    transitions
+                        .get(state + symbol * states)
+                        .map_or(states, |&next| usize::from(next).min(states))
+                } else {
+                    states
+                };
+                classes[next]
+            })
+            .collect()
+    };
+    let columns: Vec<Vec<usize>> = (0..=symbols).map(column).collect();
+    let class = |symbol: u8| {
+        let symbol = usize::from(symbol).min(symbols);
+        columns
+            .iter()
+            .position(|other| *other == columns[symbol])
+            .unwrap_or(symbol)
+    };
+    (0..=LAST)
+        .map(|code| {
+            let symbol = machine.symbols.get32(code);
+            if let Some(pseudo) = symbol.checked_sub(machine.pseudo_symbol_shift) {
+                let (symbol, script) = machine
+                    .pseudo_symbol_map
+                    .get(usize::from(pseudo))
+                    .expect("a pseudo symbol of the map");
+                (class(symbol), format!("{script:?}"))
+            } else {
+                (class(symbol), "None".to_owned())
+            }
+        })
+        .collect()
+}
+
+/// A reduction of a property's value to what a machine's rules tell apart.
+type Reduce = dyn Fn(&str) -> String + Sync;
+
+/// The tuples of the table's values that no one of `behaviours` answers:
+/// for each tuple of `properties` some code points share, the behaviours
+/// they get, when more than one, with a code point of each. Empty, every
+/// code point the machine tells apart from another differs in a property
+/// its rules read, by the tree's values: a code point of another version's
+/// value is answered as the code points of that value are, apart from
+/// those of its value in the tree. Beside them, the code points whose
+/// tuple no other has, which no other answers for, in order.
+fn disagreements(
+    behaviours: &[(usize, String)],
+    properties: &[(&str, &Reduce)],
+) -> (Vec<String>, Vec<u32>) {
+    let columns: Vec<(Vec<u16>, Vec<String>)> = properties
+        .iter()
+        .map(|(name, _)| {
+            if *name == DOTTED_CIRCLE {
+                (Vec::new(), Vec::new())
+            } else {
+                column(name)
+            }
+        })
+        .collect();
+    let mut by_tuple: BTreeMap<Vec<String>, BTreeMap<(usize, String), u32>> = BTreeMap::new();
+    let mut members: BTreeMap<Vec<String>, (usize, u32)> = BTreeMap::new();
+    for code in 0..=LAST {
+        let at = usize::try_from(code).expect("a code point is an index");
+        let tuple: Vec<String> = properties
+            .iter()
+            .zip(&columns)
+            .map(|((name, reduce), (values, names))| {
+                if *name == DOTTED_CIRCLE {
+                    (code == 0x25cc).to_string()
+                } else {
+                    reduce(&names[usize::from(values[at])])
+                }
+            })
+            .collect();
+        by_tuple
+            .entry(tuple.clone())
+            .or_default()
+            .entry(behaviours[at].clone())
+            .or_insert(code);
+        let member = members.entry(tuple).or_insert((0, code));
+        member.0 += 1;
+    }
+    let differing = by_tuple
+        .iter()
+        .filter(|(_, answers)| answers.len() > 1)
+        .map(|(tuple, answers)| {
+            let each: Vec<String> = answers
+                .iter()
+                .map(|((class, script), code)| format!("{class}/{script} at U+{code:04X}"))
+                .collect();
+            format!("{}: {}", tuple.join(","), each.join("; "))
+        })
+        .collect();
+    let mut alone: Vec<u32> = members
+        .values()
+        .filter(|&&(count, _)| count == 1)
+        .map(|&(_, code)| code)
+        .collect();
+    alone.sort_unstable();
+    (differing, alone)
+}
+
+/// A property's value as it is.
+fn whole(value: &str) -> String {
+    value.to_owned()
+}
+
+/// A script as the segmenters tell scripts apart: those whose runs go to a
+/// dictionary -- Thai, Lao, Khmer, Myanmar, and Chinese and Japanese --
+/// Hangul, and any other.
+fn dictionary_script(value: &str) -> String {
+    match value {
+        "Thai" | "Laoo" | "Khmr" | "Mymr" | "Hani" | "Hira" | "Kana" | "Hang" => value.to_owned(),
+        _ => "other".to_owned(),
+    }
+}
+
+/// A general category as UAX #14 reads it: a mark (LB1's `SA` of `Mn` or
+/// `Mc`), an initial or a final quotation mark (`LB15a`, `LB15b`), an
+/// unassigned code point (`LB30b`), or any other.
+fn line_category(value: &str) -> String {
+    match value {
+        "Mn" | "Mc" | "Pi" | "Pf" | "Cn" => value.to_owned(),
+        _ => "other".to_owned(),
+    }
+}
+
+/// An East Asian width as UAX #14 reads it: East Asian (`F`, `W`, `H`;
+/// `LB19a`, LB30) or not.
+fn east_asian(value: &str) -> String {
+    match value {
+        "F" | "W" | "H" => "East Asian".to_owned(),
+        _ => "other".to_owned(),
+    }
+}
+
+/// What stands in a machine's tuple for DOTTED CIRCLE, which UAX #14's
+/// rule `LB28a` names by itself: no property tells it apart.
+const DOTTED_CIRCLE: &str = "U+25CC";
+
+/// The version of ICU4X whose compiled machines these tests read: its
+/// `SegmenterStateMachine`, a transition at `state + symbol * states`,
+/// pseudo symbols from `pseudo_symbol_shift` on, read through the compiled
+/// data's constants ICU4X's documentation hides (decision 0426, point 1).
+const ICU4X: &str = "2.4.0";
+
+/// One of ICU4X's four machines: the property it is of, the behaviour of
+/// every code point, the properties its rules read, each reduced to what
+/// they tell apart, and Unicode's conformance file of its rules.
+struct Machine {
+    /// The property the machine is of.
+    property: &'static str,
+    /// What the machine does with each code point ([`behaviours`]).
+    behaviours: Vec<(usize, String)>,
+    /// The properties its rules read.
+    reads: Vec<(&'static str, &'static Reduce)>,
+    /// The conformance file of its rules.
+    file: &'static str,
+}
+
+/// The four machines of the compiled data, the code points' behaviours
+/// read once.
+fn machines() -> &'static [Machine] {
+    static MACHINES: OnceLock<Vec<Machine>> = OnceLock::new();
+    MACHINES.get_or_init(|| {
+        // The compiled data's constants, which the segmenters' constructors
+        // read and ICU4X's documentation hides (decision 0426, point 1).
+        vec![
+            Machine {
+                property: "Line_Break",
+                behaviours: behaviours(Baked::SINGLETON_SEGMENTER_BREAK_LINE_V2),
+                reads: vec![
+                    ("lb", &whole),
+                    ("ea", &east_asian),
+                    ("gc", &line_category),
+                    ("ExtPict", &whole),
+                    (DOTTED_CIRCLE, &whole),
+                    ("sc", &dictionary_script),
+                ],
+                file: "LineBreakTest.txt",
+            },
+            Machine {
+                property: "Grapheme_Cluster_Break",
+                behaviours: behaviours(Baked::SINGLETON_SEGMENTER_BREAK_GRAPHEME_CLUSTER_V2),
+                reads: vec![("GCB", &whole), ("InCB", &whole), ("ExtPict", &whole)],
+                file: "GraphemeBreakTest.txt",
+            },
+            Machine {
+                property: "Word_Break",
+                behaviours: behaviours(Baked::SINGLETON_SEGMENTER_BREAK_WORD_V2),
+                reads: vec![
+                    ("WB", &whole),
+                    ("ExtPict", &whole),
+                    ("lb", &whole),
+                    ("sc", &dictionary_script),
+                ],
+                file: "WordBreakTest.txt",
+            },
+            Machine {
+                property: "Sentence_Break",
+                behaviours: behaviours(Baked::SINGLETON_SEGMENTER_BREAK_SENTENCE_V2),
+                reads: vec![("SB", &whole)],
+                file: "SentenceBreakTest.txt",
+            },
+        ]
+    })
+}
+
+/// The code points whose tuple of the values a machine's rules read no
+/// other code point has, by machine, in the order of [`machines`]: the
+/// comparison, which holds code points of one tuple alike, holds nothing
+/// of them, so each is a character of a case of the machine's conformance
+/// file, which holds its answers, or answered as another code point of its
+/// value of the machine's property is.
+const ALONE: [(&str, &[u32]); 4] = [
+    (
+        "Line_Break",
+        &[
+            0x000a, 0x000d, 0x0020, 0x002d, 0x002f, 0x0085, 0x0e4f, 0x0f7f, 0x17d6, 0x17db, 0x200b,
+            0x200d, 0x25cc, 0x2763, 0x3000, 0x3035, 0xfe19, 0xfffc, 0x16fe4,
+        ],
+    ),
+    ("Grapheme_Cluster_Break", &[0x000a, 0x000d, 0x200c, 0x200d]),
+    (
+        "Word_Break",
+        &[
+            0x000a, 0x000d, 0x0020, 0x0022, 0x0027, 0x002d, 0x002e, 0x002f, 0x0085, 0x00ad, 0x058a,
+            0x066c, 0x0e4f, 0x0f7f, 0x17d6, 0x17db, 0x200b, 0x200d, 0x2024, 0x2027, 0x202f, 0x2139,
+            0x2763, 0x3035, 0xff07, 0xfffc,
+        ],
+    ),
+    ("Sentence_Break", &[0x000a, 0x000d]),
+];
+
+/// The code points of the cases of a conformance file.
+fn written_in(file: &str) -> BTreeSet<u32> {
+    common::database(file)
+        .lines()
+        .map(|line| line.split('#').next().unwrap_or_default())
+        .flat_map(str::split_whitespace)
+        .filter_map(|token| u32::from_str_radix(token, 16).ok())
+        .collect()
+}
+
+/// Verifies: REQ-TEXT-1. Technique: exhaustive (every code point, through
+/// the symbol each of ICU4X's four segmenters' compiled machines reads it
+/// as). Oracle: reference (the tree's database, by its table): the
+/// machines of UAX #14 and #29 -- `Line_Break`, `Grapheme_Cluster_Break`,
+/// `Word_Break` and `Sentence_Break`, with the properties their rules read
+/// beside them -- answer every code point as the tree's values make it;
+/// a code point whose tuple of values is its own is named in [`ALONE`],
+/// and is a character of a case of the machine's conformance file or
+/// answered as another code point of its value of the machine's property.
+#[test]
+fn icu4x_s_segmenters_tell_the_code_points_apart_as_the_tree_s_properties_do() {
+    let failed: Vec<String> = machines()
+        .iter()
+        .zip(ALONE)
+        .flat_map(|(machine, (property, named))| {
+            assert_eq!(machine.property, property);
+            findings(machine, &machine.behaviours, named)
+        })
+        .collect();
+    assert_eq!(failed, Vec::<String>::new());
+}
+
+/// What the comparison finds of `behaviours`, a machine's answers to every
+/// code point: the tuples of values not answered alike; the code points
+/// whose tuple is their own, unless they are `named`; and each of those
+/// neither a character of a case of the machine's conformance file nor
+/// answered as another code point of its value of the machine's property.
+fn findings(machine: &Machine, behaviours: &[(usize, String)], named: &[u32]) -> Vec<String> {
+    let property = machine.property;
+    let (differing, alone) = disagreements(behaviours, &machine.reads);
+    let mut found: Vec<String> = differing
+        .iter()
+        .map(|tuple| format!("{property}: {tuple}"))
+        .collect();
+    if alone != named {
+        let written: Vec<String> = alone.iter().map(|code| format!("0x{code:04x}")).collect();
+        found.push(format!("{property}: alone {}", written.join(", ")));
+    }
+    let cases = written_in(machine.file);
+    let (values, value_names) = column(machine.reads[0].0);
+    let index = |code: u32| usize::try_from(code).expect("a code point is an index");
+    let value_at = |code: u32| &value_names[usize::from(values[index(code)])];
+    for &code in &alone {
+        let shared = (0..=LAST).any(|other| {
+            other != code
+                && value_at(other) == value_at(code)
+                && behaviours[index(other)] == behaviours[index(code)]
+        });
+        if !cases.contains(&code) && !shared {
+            found.push(format!(
+                "{property}: U+{code:04X} in no case of {}, answered as no other of {}",
+                machine.file,
+                value_at(code)
+            ));
+        }
+    }
+    found
+}
+
+/// Verifies: REQ-TEXT-1. Technique: error guessing (two breakers planted:
+/// a code point answered as one of another class, and a code point whose
+/// tuple is its own answered as none of its value is). Oracle:
+/// specification (the comparison): LATIN CAPITAL LETTER A answered as
+/// DIGIT ONE is found by its tuple and its code point, and THAI CHARACTER
+/// FONGMAN, in no case of `LineBreakTest.txt`, answered as LEFT
+/// PARENTHESIS is found by its code point.
+#[test]
+fn a_code_point_answered_unlike_its_class_is_found() {
+    let line = &machines()[0];
+    let named = ALONE[0].1;
+    assert_eq!(
+        findings(line, &line.behaviours, named),
+        Vec::<String>::new()
+    );
+    let mut broken = line.behaviours.clone();
+    broken[0x41] = broken[0x31].clone();
+    let found = findings(line, &broken, named);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("U+0041"), "{found:?}");
+    let mut broken = line.behaviours.clone();
+    broken[0x0e4f] = broken[0x28].clone();
+    let found = findings(line, &broken, named);
+    assert_eq!(
+        found,
+        ["Line_Break: U+0E4F in no case of LineBreakTest.txt, answered as no other of AL"],
+    );
+}
+
+/// Verifies: REQ-TEXT-1. Technique: boundary (the version of the lock).
+/// Oracle: specification (decision 0426, point 1): the lock holds the
+/// version of `icu_segmenter` whose machines these tests read as
+/// [`ICU4X`] lays them out; another stops here by name, to be read again.
+#[test]
+fn the_lock_holds_icu4x_2_4_0_whose_machines_these_tests_read() {
+    let path = format!("{}/../../Cargo.lock", env!("CARGO_MANIFEST_DIR"));
+    let lock = std::fs::read_to_string(&path).expect(&path);
+    let version = lock
+        .split("[[package]]")
+        .find(|package| package.contains("\nname = \"icu_segmenter\"\n"))
+        .and_then(|package| {
+            package
+                .lines()
+                .find_map(|line| line.strip_prefix("version = "))
+        })
+        .expect("icu_segmenter in the lock");
+    assert_eq!(
+        version.trim_matches('"'),
+        ICU4X,
+        "these tests read icu_segmenter's compiled machines as ICU4X {ICU4X} lays them out: \
+         read the layout of the new version, then name it"
+    );
+}
+
+/// Verifies: REQ-TEXT-4. Technique: exhaustive (every code point of class
+/// `SA`). Oracle: reference (the tree's database, by its table): ICU4X's
+/// line machine sends a code point of class `SA` to the dictionary of its
+/// script -- Thai, Lao, Khmer or Myanmar -- and one of any other script to
+/// none, so that the runs `line_breaks` gives the dictionary, of class
+/// `SA` and of one script each, are runs the dictionary takes whole.
+#[test]
+fn icu4x_s_line_machine_sends_a_code_point_of_class_sa_to_the_dictionary_of_its_script() {
+    let line = &machines()[0];
+    let (classes, class_names) = column("lb");
+    let (scripts, script_names) = column("sc");
+    let mut counted = 0;
+    let mut wrong = Vec::new();
+    for (at, (_, given)) in line.behaviours.iter().enumerate() {
+        if class_names[usize::from(classes[at])] != "SA" {
+            continue;
+        }
+        counted += 1;
+        let expected = match script_names[usize::from(scripts[at])].as_str() {
+            "Thai" => "Thai",
+            "Laoo" => "Lao",
+            "Khmr" => "Khmer",
+            "Mymr" => "Myanmar",
+            _ => "None",
+        };
+        if given != expected {
+            wrong.push(format!("U+{at:04X}: {given}, of {expected}"));
+        }
+    }
+    println!("{counted} code points of class SA");
+    assert!(counted > 0, "code points of class SA");
+    assert_eq!(wrong, Vec::<String>::new());
 }

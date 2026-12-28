@@ -544,6 +544,13 @@ unicode-normalization = { version = "0.1.26", default-features = false, features
 # of unicode-bidi's, one whose bracket pairs are unicode-bidi's own of
 # Unicode 16 (decision 0397 point 3, C-UNICODE-2).
 icu_properties = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
+# ICU4X's segmenters (decision 0426): UAX #14 and #29 of the tree's one
+# version of Unicode by their `neo` machines, which only the feature
+# `unstable` builds (ICU4X's stable line segmenter is of UAX #14 15.1),
+# on their compiled data, with ICU's dictionaries of Thai, Lao, Khmer and
+# Burmese; without `lstm`, whose models are a hundredth of the speed and
+# bring `unsafe` and two crates of mathematics, and without `auto`.
+icu_segmenter = { version = "2.4.0", default-features = false, features = ["compiled_data", "unstable"] }
 # The Unicode Bidirectional Algorithm (UAX #9), the one atomos runs for
 # the user interface and the terminal alike (design R27): without its
 # own table of classes (Unicode 16), so that its data is atomos-text's

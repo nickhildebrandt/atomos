@@ -15,25 +15,38 @@
 //! another version fails them the day it is taken in.
 //!
 //! The bidirectional algorithm is run by unicode-bidi alone on
-//! [`bidirectional::Properties`] -- here, and in the terminal once its own
+//! [`bidirectional::Properties`] -- here, through
+//! [`bidirectional::Paragraphs`], and in the terminal once its own
 //! emulator replaces VTE, which runs fribidi meanwhile (REQ-TEXT-3, owed
 //! by the queued block 06-termemulator2):
 //!
 //! ```
-//! use atomos_text::bidirectional::Properties;
-//! use unicode_bidi::BidiInfo;
+//! use atomos_text::bidirectional::Paragraphs;
 //!
 //! // "abc", a space, and HEBREW LETTER ALEF and BET: one paragraph,
 //! // left to right, whose last two characters run right to left.
 //! let text = "abc \u{5d0}\u{5d1}";
-//! let info = BidiInfo::new_with_data_source(&Properties, text, None);
-//! let paragraph = &info.paragraphs[0];
-//! assert!(paragraph.level.is_ltr());
-//! let (_, runs) = info.visual_runs(paragraph, paragraph.range.clone());
-//! assert_eq!(runs, [0..4, 4..8]);
-//! assert!(info.levels[4].is_rtl());
+//! let paragraphs = Paragraphs::new(text, None);
+//! assert!(!paragraphs.paragraphs()[0].is_right_to_left());
+//! let runs = paragraphs.line(0..text.len());
+//! assert_eq!(runs.len(), 2);
+//! assert_eq!((runs[1].range.clone(), runs[1].is_right_to_left()), (4..8, true));
+//! ```
+//!
+//! [`segmentation`] says where a line may end and what a text's
+//! graphemes, words and sentences are (UAX #14 and #29), by ICU4X's
+//! segmenters, with ICU's dictionaries for Thai, Lao, Khmer and Burmese
+//! (decision 0426):
+//!
+//! ```
+//! use atomos_text::segmentation::{Break, line_breaks};
+//!
+//! let breaks = line_breaks("Hello world\n");
+//! let offsets: Vec<(usize, Break)> = breaks.iter().map(|at| (at.offset, at.kind)).collect();
+//! assert_eq!(offsets, [(6, Break::Allowed), (12, Break::Mandatory)]);
 //! ```
 
 #![forbid(unsafe_code)]
 
 pub mod bidirectional;
+pub mod segmentation;
