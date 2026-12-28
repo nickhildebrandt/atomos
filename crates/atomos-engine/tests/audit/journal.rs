@@ -1081,6 +1081,7 @@ fn who_asked_for_a_package_is_read_from_the_plan() {
             step,
             module: ModuleId::new(module),
             key: atomos_engine::keys::Key::root(),
+            own: atomos_engine::keys::Key::root(),
             installs: true,
         }
     };
