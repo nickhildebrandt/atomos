@@ -6,8 +6,10 @@
 //! confinement, end to end, also while the person's other processes hold
 //! more descriptors in flight than the helper may open, and why it hands
 //! over none (decision 0247 §3); the helpers it finds by descent exactly
-//! those it started; and the first frame's processor time against its
-//! budget (rule R22.7, measurement 0173).
+//! those it started; the first frame's processor time against its budget
+//! (rule R22.7, measurement 0173); and its decodes of the picture, one
+//! each, the helper's and the same decode's in the test's process (roadmap
+//! M0.504).
 //!
 //! The helper of the trace, the breakers and the budget is this binary
 //! itself, started as the probe: its `main` takes its descriptors as the
@@ -30,6 +32,7 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
+use std::io::{Read as _, Write as _};
 use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, RawFd};
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
@@ -47,7 +50,7 @@ use atomos_picture::client::{Error, Loader};
 use atomos_picture::protocol::{
     self, Colour, Format, LONGEST_MESSAGE, MemoryFormat, Message, Refusal, Request, Space,
 };
-use atomos_picture_loader::decode;
+use atomos_picture_loader::decode::{self, counted};
 use atomos_picture_loader::{LIMITS, answer, given, memory, resized, system_calls, work};
 use atomos_statistics::{BudgetSequence, Level, Sample};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -67,6 +70,7 @@ use atomos_testkit::run::{Bound, Overrun};
 use atomos_testkit::timeout::Timeout;
 use moxcms::ColorProfile;
 
+use common::decodes::{self, NotOnce};
 use common::{difference, frames, images};
 
 /// The first argument that makes this binary the probe.
@@ -121,6 +125,21 @@ const OVERHEAD_PERCENT: u64 = 160;
 
 /// The screen a first frame is made for.
 const SCREEN: (u32, u32) = (2560, 1600);
+
+/// The picture whose decodes are counted, by its width and height: a
+/// photo the frame of [`COUNTED_FRAME`] decodes at a quarter of its
+/// transform, as the budget's photo for the screen decodes at a half --
+/// the same scaled decode, small enough that the build measured for
+/// coverage, whose counters slow the decoder many times over, decodes it
+/// twice well within the helper's limit of processor time: two of the
+/// budget's frames took the helper past its 30 s there (2026-12-28).
+const COUNTED_PICTURE: (u32, u32) = (640, 400);
+
+/// The box and the frame [`COUNTED_PICTURE`] is asked for.
+const COUNTED_FRAME: (u32, u32) = (160, 100);
+
+/// What the probe's line of its decodes begins with, the number after it.
+const DECODES_SAID: &str = "decodes of its picture: ";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
@@ -192,6 +211,18 @@ fn main() -> ExitCode {
             "the_budget_says_whether_it_judged_its_absolute_number",
             the_budget_says_whether_it_judged_its_absolute_number,
         ),
+        Trial::test(
+            "the_first_frame_decodes_its_picture_once",
+            the_first_frame_decodes_its_picture_once,
+        ),
+        Trial::test(
+            "a_helper_that_decodes_twice_is_judged_a_decode_done_twice",
+            a_helper_that_decodes_twice_is_judged_a_decode_done_twice,
+        ),
+        Trial::test(
+            "a_picture_refused_by_its_decoder_is_a_decode_and_one_refused_at_its_header_none",
+            a_picture_refused_by_its_decoder_is_a_decode_and_one_refused_at_its_header_none,
+        ),
         Trial::test("the_first_frame_measured", || {
             the_first_frame_measured();
             Ok(())
@@ -210,8 +241,10 @@ fn main() -> ExitCode {
 /// The probe's work: `arguments` are the layers -- `helper` (the helper's
 /// own), `traced` (its limits, and a list of every call), or some of
 /// `limits`, `privileges`, `access` and `calls` (its list) -- and what to
-/// do: `work` (the helper's, ended as its program ends it), `ready` (say
-/// so), `silent` (nothing, as a helper that hangs), `open` (a file),
+/// do: `work` (the helper's, ended as its program ends it), `counted` (the
+/// same, its decodes said on its standard error before its end,
+/// [`said_decodes`]), `ready` (say so), `silent` (nothing, as a helper that
+/// hangs), `open` (a file),
 /// `descriptor` (its channel sent on itself), `flags` (its channel's own
 /// flags read, `F_GETFD`), `status` (its channel's status flags read,
 /// `F_GETFL`) or `socket` (a call off the list). Never returns: it waits on
@@ -231,10 +264,13 @@ fn probe(arguments: &[String]) -> ! {
             // filter ends it. A work that ended is told to the test as the
             // helper's end, at once and with its cause -- never waited out
             // as a helper that hangs.
-            "work" => {
+            "work" | "counted" => {
                 // Held to the exit, as the program holds its descriptors.
                 let mut given = Ok(given);
                 work(&mut given);
+                if argument(1) == "counted" {
+                    said_decodes();
+                }
                 std::process::exit(0);
             }
             "ready" => Some("ok".to_owned()),
@@ -278,6 +314,18 @@ fn probe(arguments: &[String]) -> ! {
             std::process::exit(0);
         }
     }
+}
+
+/// The probe's decodes of its picture, said on its standard error once its
+/// work has ended: a line of [`DECODES_SAID`] and the number. Nothing is
+/// left to say it to where the line cannot be written, and the test then
+/// finds no line.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the probe's standard error is the test's pipe, the count's way back to it; no person's (CONTRIBUTING.md §6b)"
+)]
+fn said_decodes() {
+    let _ = writeln!(std::io::stderr(), "{DECODES_SAID}{}", counted::decodes());
 }
 
 /// The layers named, laid in their order.
@@ -1110,45 +1158,73 @@ fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() 
 fn the_probe_ends_its_work_as_the_helper_s_program_does() -> Result<(), Failed> {
     let directory = directory();
     let (_, picture) = written(directory.path(), "photo.jpg", &images::photo_jpeg(64, 48));
-    let (mut said, standard_error) = std::io::pipe().expect("a pipe");
+    let line = said_at_its_end(
+        "work",
+        &picture,
+        |_| {},
+        |channel| {
+            let request = Request::fitted(32, 32, Colour::Native).expect("a box");
+            let _memory = requested(channel, &request.bytes());
+        },
+    )?;
+    if line == work_ended() {
+        Ok(())
+    } else {
+        Err(format!(
+            "a probe whose answer could not be sent said {line:?}, not {:?}",
+            work_ended()
+        )
+        .into())
+    }
+}
+
+/// What the probe says on its standard error as its work ends, its answer
+/// refused (`EPIPE`): the helper's line of the journal.
+fn work_ended() -> String {
+    format!(
+        "<3>[helper-work-ended] the decode helper's work ended: {}\n",
+        std::io::Error::from(Errno::PIPE)
+    )
+}
+
+/// What the probe doing `action` on `picture` under the helper's own layers
+/// said on its standard error, a pipe of the test's, by its end: `asked` of
+/// it first, then the test's end of its channel shut for reading and
+/// `ending` sent, whose answer -- a frame or a refusal -- the helper cannot
+/// send (`EPIPE`), so that its work ends and its filter ends it at its
+/// exit. Asserted: ended by `SIGSYS` within a tenth of the strictest
+/// timeout ([`at_once`]).
+fn said_at_its_end(
+    action: &str,
+    picture: &std::fs::File,
+    asked: impl FnOnce(&mut Probe),
+    ending: impl FnOnce(&UnixDatagram),
+) -> Result<String, String> {
+    let (mut said, standard_error) = std::io::pipe().map_err(|error| atomos_error::said(&error))?;
     let mut probe = Probe::start_saying(
-        &["helper", "work"],
-        Some(&picture),
+        &["helper", action],
+        Some(picture),
         Some(standard_error.as_fd()),
     );
     drop(standard_error);
-    // Shut for reading before the request is sent: the helper's first
-    // answer is refused (`EPIPE`), whenever it comes.
+    asked(&mut probe);
     probe
         .channel
         .shutdown(std::net::Shutdown::Read)
         .map_err(|error| atomos_error::said(&error))?;
-    let request = Request::fitted(32, 32, Colour::Native).expect("a box");
-    let _memory = requested(&probe.channel, &request.bytes());
+    ending(&probe.channel);
     let ended = probe.helper.wait_within(at_once());
     if !matches!(ended, Ok(Some(ChildStatus::Killed(Signal::SYS)))) {
-        let _ = probe.helper.end();
         return Err(format!(
             "a probe whose answer could not be sent, within {:?}: {ended:?}",
             at_once()
-        )
-        .into());
+        ));
     }
     drop(probe);
-    let mut line = String::new();
-    std::io::Read::read_to_string(&mut said, &mut line).expect("its standard error");
-    let expected = format!(
-        "<3>[helper-work-ended] the decode helper's work ended: {}\n",
-        std::io::Error::from(Errno::PIPE)
-    );
-    if line == expected {
-        Ok(())
-    } else {
-        Err(
-            format!("a probe whose answer could not be sent said {line:?}, not {expected:?}")
-                .into(),
-        )
-    }
+    let mut lines = String::new();
+    said.read_to_string(&mut lines)
+        .map_err(|error| atomos_error::said(&error))?;
+    Ok(lines)
 }
 
 /// How soon a helper whose work ended is ended by its filter: a tenth of
@@ -1329,21 +1405,29 @@ fn first_frame_in(path: &Path, environment: &[OsString]) -> (u64, Duration, u64,
     let picture = std::fs::File::open(path).expect("the photo");
     let started = Instant::now();
     let mut probe = Probe::start_in(&["helper", "work"], Some(&picture), environment);
-    let request = Request::fitted(SCREEN.0, SCREEN.1, Colour::Native).expect("a box");
-    let _memory = requested(&probe.channel, &request.bytes());
-    let (answer, short) = answer_on(&probe.channel, &mut probe.helper);
+    frame_answered(&mut probe, SCREEN, (2400, 1600), started);
     let took = started.elapsed();
-    assert!(
-        matches!(answer.as_slice(), [(Message::Metadata(_), 0), (Message::Frame(header), 0)]
-            if (header.width, header.height) == (2400, 1600)),
-        "the first frame: {answer:?}, after {took:?}; {}",
-        said_short(short.as_ref())
-    );
     let nanoseconds = processor_nanoseconds(probe.helper.pidfd());
     let all = all_threads_nanoseconds(probe.helper.pidfd());
     let peak = peak_address_space(probe.helper.pidfd());
     drop(probe);
     (nanoseconds, took, all, peak)
+}
+
+/// A frame fitted into `fitted` asked of `probe`, started at `started`,
+/// and its answer held: the frame's header after its metadata, the frame
+/// `size`.
+fn frame_answered(probe: &mut Probe, fitted: (u32, u32), size: (u32, u32), started: Instant) {
+    let request = Request::fitted(fitted.0, fitted.1, Colour::Native).expect("a box");
+    let _memory = requested(&probe.channel, &request.bytes());
+    let (answer, short) = answer_on(&probe.channel, &mut probe.helper);
+    assert!(
+        matches!(answer.as_slice(), [(Message::Metadata(_), 0), (Message::Frame(header), 0)]
+            if (header.width, header.height) == size),
+        "the frame: {answer:?}, after {:?}; {}",
+        started.elapsed(),
+        said_short(short.as_ref())
+    );
 }
 
 /// The most address space the process of `pidfd` had mapped, in bytes:
@@ -1565,6 +1649,129 @@ fn the_budget_says_whether_it_judged_its_absolute_number() -> Result<(), Failed>
         }
         other => Err(format!("the failures: {other:?}").into()),
     }
+}
+
+/// Verifies: R22.7. Technique: scenario. Oracle: specification.
+/// One first frame of a photo, and the same decode in this process, held
+/// to one decode of the picture each (roadmap M0.504): the helper's
+/// counted by the probe under the helper's own confinement and said once
+/// its work has ended ([`helper_decodes`]); the shared decode's here, the
+/// call the budget's reference makes for its frame, and a PNG's beside it.
+/// The helper's count alone holds the shared decode too, which its work
+/// calls; the shared decode's own says which of the two a fault is in. A
+/// count, which load does not move, so that a decode done twice fails on
+/// every machine: the overhead cannot see it, as it slows the reference
+/// alike, and a shared machine does not judge the absolute figure
+/// (measurement 0427, sections 4 and 5). Counted, not timed, it is judged
+/// in every build, the one measured for coverage among them, on a photo
+/// smaller than the budget's taking the same scaled decode
+/// ([`COUNTED_PICTURE`]).
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn the_first_frame_decodes_its_picture_once() -> Result<(), Failed> {
+    let photo = counted_photo();
+    let helper = helper_decodes(&photo, 1)?;
+    let shared = decodes_of(|| decode::decode(Format::Jpeg, &photo, Some(COUNTED_FRAME)))?;
+    let png = images::png(2, 2, 2, 8, &[0; 12], &[]);
+    let png = decodes_of(|| decode::decode(Format::Png, &png, None))?;
+    let note = decodes::judged(&[
+        ("the helper's first frame", helper),
+        ("the shared decode of the photo for the frame", shared),
+        ("the shared decode of a PNG", png),
+    ])
+    .map_err(|not_once| atomos_error::said(&not_once))?;
+    println!("{note}");
+    Ok(())
+}
+
+/// Verifies: R22.7. Technique: fault-injection. Oracle: specification.
+/// The count's fault laid into the helper's own span: the probe asked for
+/// a second frame before its work ends decodes the photo twice in its
+/// process, as a decode done twice would, and the count it says on its
+/// standard error is judged so. So the helper's count is read from its
+/// process, not taken for one.
+fn a_helper_that_decodes_twice_is_judged_a_decode_done_twice() -> Result<(), Failed> {
+    match decodes::judged(&[("the helper", helper_decodes(&counted_photo(), 2)?)]) {
+        Err(NotOnce::Repeated {
+            what: "the helper",
+            decodes: 2,
+        }) => Ok(()),
+        other => Err(format!("a helper asked for two frames: {other:?}").into()),
+    }
+}
+
+/// Verifies: R22.7. Technique: partition -- refused by the decoder,
+/// refused before it. Oracle: specification, `decode::counted`: a decode
+/// is the decoder asked for the pixels, whether it then refuses them or
+/// not, so that the photo's data cut short counts one; a picture refused at
+/// its header is no decode, nor one beyond the bounds.
+fn a_picture_refused_by_its_decoder_is_a_decode_and_one_refused_at_its_header_none()
+-> Result<(), Failed> {
+    let photo = counted_photo();
+    let refused = |bytes: &[u8]| {
+        let before = counted::decodes();
+        let refusal = decode::decode(Format::Jpeg, bytes, Some(COUNTED_FRAME)).err();
+        (refusal, counted::decodes() - before)
+    };
+    let cut = refused(&images::cut(&photo, photo.len() / 2));
+    let headless = refused(b"no picture at all");
+    let beyond = refused(&images::declaring(&photo, 65_000, 65_000));
+    if cut == (Some(Refusal::Corrupt), 1)
+        && headless == (Some(Refusal::Corrupt), 0)
+        && beyond == (Some(Refusal::TooManyPixels), 0)
+    {
+        Ok(())
+    } else {
+        Err(format!(
+            "the refusals and their decodes: cut {cut:?}, no header {headless:?}, beyond the \
+             bounds {beyond:?}"
+        )
+        .into())
+    }
+}
+
+/// The photo whose decodes are counted, [`COUNTED_PICTURE`].
+fn counted_photo() -> Vec<u8> {
+    images::photo_jpeg(COUNTED_PICTURE.0, COUNTED_PICTURE.1)
+}
+
+/// The decodes the helper makes for `frames` frames of `photo`, each fitted
+/// into [`COUNTED_FRAME`]: the probe's under the helper's own confinement,
+/// said on its standard error once its work has ended -- ended by a
+/// datagram that is no request, whose refusal it cannot send, so that no
+/// decode follows -- after the line of its work's end.
+fn helper_decodes(photo: &[u8], frames: usize) -> Result<u64, String> {
+    let directory = directory();
+    let (_, picture) = written(directory.path(), "photo.jpg", photo);
+    let said = said_at_its_end(
+        "counted",
+        &picture,
+        |probe| {
+            for _ in 0..frames {
+                frame_answered(probe, COUNTED_FRAME, COUNTED_FRAME, Instant::now());
+            }
+        },
+        |channel| {
+            channel
+                .send(b"no request")
+                .expect("a datagram that is no request");
+        },
+    )?;
+    said.strip_prefix(&work_ended())
+        .and_then(|rest| rest.strip_prefix(DECODES_SAID))
+        .and_then(|rest| rest.strip_suffix('\n'))
+        .and_then(|decodes| decodes.parse().ok())
+        .ok_or_else(|| format!("the probe said {said:?}, not its work's end and then its decodes"))
+}
+
+/// The decodes `decoding` makes in this process, which runs one test at a
+/// time: the count's difference over it, once it decoded.
+fn decodes_of(decoding: impl FnOnce() -> Result<decode::Decoded, Refusal>) -> Result<u64, String> {
+    let before = counted::decodes();
+    decoding().map_err(|refusal| atomos_error::said(&refusal))?;
+    Ok(counted::decodes() - before)
 }
 
 /// The processor time this thread has used, in nanoseconds, by its own

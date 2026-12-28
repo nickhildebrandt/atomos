@@ -67,6 +67,9 @@ png = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The tests' helper and decoders, each decode of a picture counted
+# (`decode::counted`, roadmap M0.504).
+atomos-picture-loader = { features = ["counted"], workspace = true }
 # A test's PNG chunks framed by the one writer of a PNG's framing, its
 # CRC-32 atomos-checksum's (decisions 0251 and 0234).
 atomos-png = { workspace = true }
@@ -92,6 +95,13 @@ tempfile = { workspace = true }
 # Why a helper's answer stopped short, an error said with its causes
 # (§5d rule 39).
 thiserror = { workspace = true }
+
+[features]
+# Each decode of a picture counted, so that the tests hold a first frame
+# to one (`decode::counted`, roadmap M0.504): the tests' one helper, which
+# no shipped program is built with -- the helper as shipped counts
+# nothing; nothing checks it until roadmap M0.580.
+counted = []
 
 [lints]
 workspace = true
