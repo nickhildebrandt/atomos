@@ -48,7 +48,7 @@ use super::desktop::{
     unit_property,
 };
 use super::desktop_apps::every_app_opened;
-use super::login::{HeldLogin, logged_in, logged_in_as, output_as};
+use super::login::{Anew, HeldLogin, logged_in, logged_in_anew, logged_in_as, output_as};
 
 /// What starts every line that names a part of the readout.
 pub(crate) const READ: &str = "READ memory";
@@ -613,12 +613,15 @@ pub(crate) fn a_login_that_fills_memory_leaves_the_session(
 
     // Each directory a tenth of the memory, all three past the fifth a login
     // holds: killed, it alone. The login says its own scope first, which
-    // every kill must be inside.
-    let (_, filled) = logged_in(
+    // every kill must be inside: a login of its own, whose session is the
+    // subject.
+    let (_, filled) = logged_in_anew(
+        "ada",
         port,
         key,
         "echo \"scope $(sed 's/^0:://' /proc/self/cgroup)\"; for d in /tmp /var/tmp /dev/shm; do \
          head -c 400M /dev/urandom > $d/fill; done; echo survived",
+        Anew::Session,
     );
     assert!(!filled.contains("survived"), "{filled}");
     let scope = filled
@@ -1528,8 +1531,9 @@ const SERVICE: &str = "atomos-probe-service";
 /// The person's account's slice, as root reads it.
 const ACCOUNT_OF_ADA: &str = "a=/sys/fs/cgroup/user.slice/user-$(id -u ada).slice";
 
-/// One attack of measurement 0409: `start` run as ada, which leaves the
-/// attack running and answers; [`TURNED_FOR`] seconds of it read each
+/// One attack of measurement 0409: `start` run as ada -- on the connection
+/// kept for her, or on one of its own where `own` says why -- which leaves
+/// the attack running and answers; [`TURNED_FOR`] seconds of it read each
 /// second; `stop`, given the start's answer, run as root, which ends it
 /// whatever it did. Read
 /// before and after: what the kernel killed, the session's processes, the
@@ -1538,7 +1542,7 @@ fn turned(
     machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
-    start: &str,
+    (start, own): (&str, Option<Anew>),
     stop: &dyn Fn(&str) -> String,
     name: &str,
 ) -> Turned {
@@ -1575,7 +1579,10 @@ fn turned(
         .trim()
         .parse()
         .unwrap_or_else(|_| panic!("{name}: the guest's clock unread: {began}"));
-    let (started, answer) = logged_in(port, key, start);
+    let (started, answer) = match own {
+        Some(because) => logged_in_anew("ada", port, key, start, because),
+        None => logged_in(port, key, start),
+    };
     println!("{READ} {name} started ({started}): {}", answer.trim());
     let (_, samples) = logged_in_as(
         "root",
@@ -1699,8 +1706,11 @@ pub(crate) fn kept_and_weighed(
         machine,
         port,
         (key, root),
-        "systemd-run --user --quiet --unit=atomos-probe-leak \
-         /usr/lib/atomos/atomos-testd fill-memory",
+        (
+            "systemd-run --user --quiet --unit=atomos-probe-leak \
+             /usr/lib/atomos/atomos-testd fill-memory",
+            None,
+        ),
         &|_| {
             format!(
                 "{ACCOUNT_OF_ADA}; for g in $a/user@*.service/app.slice/atomos-probe-leak.service; \
@@ -1714,8 +1724,14 @@ pub(crate) fn kept_and_weighed(
         machine,
         port,
         (key, root),
-        &format!(
-            "setsid -f bash -c '{bomb}' >/dev/null 2>&1 </dev/null; sed 's/^0:://' /proc/self/cgroup"
+        // In a login of its own: its scope, which the bomb fills and the
+        // stop kills, is the subject.
+        (
+            &format!(
+                "setsid -f bash -c '{bomb}' >/dev/null 2>&1 </dev/null; sed 's/^0:://' \
+                 /proc/self/cgroup"
+            ),
+            Some(Anew::Session),
         ),
         // The login's own scope, as it said it, whatever the bomb holds of it
         // by then.
@@ -1733,7 +1749,10 @@ pub(crate) fn kept_and_weighed(
         machine,
         port,
         (key, root),
-        &format!("systemd-run --user --quiet --unit=atomos-probe-forks bash -c '{bomb}'"),
+        (
+            &format!("systemd-run --user --quiet --unit=atomos-probe-forks bash -c '{bomb}'"),
+            None,
+        ),
         &|_| {
             format!(
                 "{ACCOUNT_OF_ADA}; for g in \

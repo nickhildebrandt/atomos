@@ -1314,4 +1314,5 @@ crates/atomos-syscall-process/src/accounting.rs	Duration::from_millis(500)	the u
 crates/atomos-syscall-process/src/accounting.rs	Duration::from_millis(10)	a time read from a stat or schedstat line under test
 crates/atomos-syscall-process/src/accounting.rs	Duration::from_millis(1250)	a thread's time on a processor, read from a schedstat line
 crates/atomos-syscall-process/src/accounting.rs	Duration::from_millis(6080)	a wait on the run queue, read from a schedstat line
+crates/atomos-cli/tests/acceptance/connection.rs	Duration::from_secs(2)	the allowance one new SSH connection costs at the firewall, thirty a minute, which the reckoning of its limit is held to
 crates/atomos-resolver-tls/src/serve.rs	Duration::from_secs(3)	the handshake's deadline a test's front is given, at whose end its silent client is closed

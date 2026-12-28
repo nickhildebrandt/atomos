@@ -105,6 +105,8 @@ pub(crate) const SSHD: u16 = 22;
 /// and that port, once QEMU's own socket listens on it
 /// (`atomos_testkit::listening`): a port found free can be another's by the
 /// time QEMU binds it, and QEMU then ends and is started again on another.
+/// A connection kept to an earlier machine on the port is ended, and the
+/// firewall of the new one reckoned whole ([`super::connection::anew`]).
 pub(crate) fn with_ssh_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine, u16) {
     with_ssh_forwarded_to(None, boot)
 }
@@ -116,7 +118,7 @@ pub(crate) fn with_ssh_forwarded_to(
     address: Option<StaticAddress>,
     boot: impl Fn(Network) -> Machine,
 ) -> (Machine, u16) {
-    listening::started(
+    let (machine, port) = listening::started(
         Transport::Tcp,
         |port| {
             Ok(boot(Network::User {
@@ -129,7 +131,9 @@ pub(crate) fn with_ssh_forwarded_to(
         },
         Machine::pid,
     )
-    .expect("QEMU forwards a port of its own to the machine's sshd")
+    .expect("QEMU forwards a port of its own to the machine's sshd");
+    super::connection::anew(port, super::connection::Again::Started);
+    (machine, port)
 }
 
 /// The host keys of `kinds` the sshd behind `port` answers with, as a client
@@ -138,6 +142,11 @@ pub(crate) fn with_ssh_forwarded_to(
 pub(crate) fn host_keys_at(port: u16, kinds: &str, patience: Duration) -> Vec<String> {
     let until = std::time::Instant::now() + patience;
     loop {
+        // A connection of ssh-keyscan's for each kind, each taking its turn
+        // in the firewall's limit.
+        for _ in kinds.split(',') {
+            let _ = super::connection::admitted_by_its_firewall(port);
+        }
         let scanned = atomos_testkit::run::command("ssh-keyscan")
             .args(["-T", "5", "-t", kinds, "-p", &port.to_string(), "127.0.0.1"])
             .output()
@@ -214,7 +223,11 @@ const AGENT_UNIT: &str = "atomos-ssh-host-key-agent.service";
 /// `act`, run as root through `port` with the key `root`, and whether
 /// `ssh.service` is active: `agent anew ssh anew active` where both were.
 /// Read once both are active again with the agent's invocation another, or
-/// after twenty seconds.
+/// after twenty seconds. Each on a connection of its own: the server a
+/// login reaches after the restart is the subject ([`Anew::Login`]), which
+/// a connection kept from before it would never ask.
+///
+/// [`Anew::Login`]: super::connection::Anew::Login
 pub(crate) fn agent_and_sshd_after(port: u16, root: &Path, act: &str) -> String {
     let script = format!(
         "agent={AGENT_UNIT}; \
@@ -227,7 +240,8 @@ pub(crate) fn agent_and_sshd_after(port: u16, root: &Path, act: &str) -> String 
          ssh $(test \"$(invocation ssh.service)\" != \"$s\" && echo anew || echo same) \
          $(systemctl is-active ssh.service)\""
     );
-    let (ran, said) = super::login::logged_in_as("root", port, root, &script);
+    let (ran, said) =
+        super::login::logged_in_anew("root", port, root, &script, super::connection::Anew::Login);
     assert!(ran, "root's script did not run: {said}");
     said.trim().to_owned()
 }

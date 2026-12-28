@@ -1053,22 +1053,25 @@ fn a_journal_cut_short_is_kept_as_read() {
 fn a_line_a_test_types_into_a_program_is_withheld_from_its_record() {
     // Technique: boundary values of a typed line's length (one short
     // of the shortest memorized secret, the shortest), on the test's
-    // thread and on one that records nothing. Oracle: the console as
+    // thread and on one that records nothing; and a line as long handed
+    // over as no secret, by the caller's word. Oracle: the console as
     // kept -- the long line withheld wherever it stands, the short one
-    // left, since it may be any word.
+    // left, since it may be any word, and the handed one left.
     let short = "y".repeat(TYPED_SECRET - 1);
     let long = "z".repeat(TYPED_SECRET);
+    let handed = "h".repeat(TYPED_SECRET);
     let (_directory, workspace, record) = places();
     let (at, into) = (workspace.clone(), record.clone());
-    let (said_short, said_long) = (short.clone(), long.clone());
+    let (said_short, said_long, said_handed) = (short.clone(), long.clone(), handed.clone());
     std::thread::Builder::new()
         .name("evidence::typed".to_owned())
         .spawn(move || {
             begin_in("evidence::typed", &at, &into, Bounds::KEPT).expect("begun");
             drop(Run::new("true").stdin(format!("{said_short}\r\n{said_long}\n")));
+            drop(Run::new("true").input(format!("{said_handed}\n")));
             std::fs::write(
                 at.join("serial.log"),
-                format!("{said_short} and {said_long}, twice {said_long}\n"),
+                format!("{said_short} and {said_long}, twice {said_long}, {said_handed}\n"),
             )
             .expect("written");
             end(true).expect("kept");
@@ -1078,7 +1081,7 @@ fn a_line_a_test_types_into_a_program_is_withheld_from_its_record() {
         .expect("recorded");
     assert_eq!(
         unpacked(&record.join("consoles/1-serial.log.gz")),
-        format!("{short} and <withheld>, twice <withheld>\n")
+        format!("{short} and <withheld>, twice <withheld>, {handed}\n")
     );
 }
 

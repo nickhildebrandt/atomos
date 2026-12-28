@@ -39,7 +39,7 @@ pub(super) fn workspace_in(under: &Path) -> Workspace {
     // changed `named_for` made, the path is a directory of `under`'s own,
     // never `under` itself, which the emptying would take away.
     let path = under.join(format!(
-        "atomos-qemu-{}",
+        "{NAMED}{}",
         named_for(CHECKOUT, caller, program, test)
     ));
     if let Err(error) = std::fs::create_dir_all(&path) {
@@ -274,6 +274,35 @@ pub(super) fn emptied_by(path: &Path, atomos: &Path) {
     );
 }
 
+/// How every test's directory's name begins, before [`named_for`]'s digits.
+const NAMED: &str = "atomos-qemu-";
+
+/// The test's directory ([`workspace`](super::workspace)) that `path` lies
+/// in, or is: the nearest of its ancestors named as a test's directory is
+/// named -- `atomos-qemu-`, six hexadecimal digits of the checkout, `-`,
+/// twelve of the test, as the workspace is named. None where it lies in no test's
+/// directory. What a helper given only a path in it -- a key, a disk --
+/// keeps a file of the test's own in, beside the files the test made.
+#[must_use]
+pub fn workspace_holding(path: &Path) -> Option<PathBuf> {
+    path.ancestors()
+        .find(|ancestor| {
+            ancestor
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_prefix(NAMED))
+                .and_then(|digits| digits.split_once('-'))
+                .is_some_and(|(checkout, test)| {
+                    checkout.len() == 6
+                        && test.len() == 12
+                        && [checkout, test]
+                            .iter()
+                            .all(|part| part.bytes().all(|byte| byte.is_ascii_hexdigit()))
+                })
+        })
+        .map(Path::to_path_buf)
+}
+
 /// Where tests' directories are: on a disk, not in a temporary directory
 /// that is memory (§10). How long its path is matters to no socket: each
 /// is named in its machine's directory (`atomos_qemu::directory`).
@@ -378,5 +407,48 @@ impl Drop for Workspace {
             }
             Ok(()) => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::{named_for, workspace_holding};
+
+    /// Partitions of a path: in a test's directory, deep or the directory
+    /// itself, under any place; in a directory merely named alike, or in
+    /// none. Oracle: the names `named_for` makes.
+    /// Verifies: M0.572
+    #[test]
+    fn the_test_s_directory_a_path_lies_in_is_found_by_its_name() {
+        let named = format!("atomos-qemu-{}", named_for("/c", "tests/a.rs", "a", "t"));
+        let workspace = Path::new("/var/tmp").join(&named);
+        assert_eq!(
+            workspace_holding(&workspace.join("first/keys/ssh-root")),
+            Some(workspace.clone())
+        );
+        assert_eq!(workspace_holding(&workspace), Some(workspace.clone()));
+        let elsewhere = PathBuf::from("/tmp/x").join(&named).join("ada");
+        assert_eq!(
+            workspace_holding(&elsewhere),
+            elsewhere.parent().map(Path::to_path_buf)
+        );
+        assert_eq!(
+            workspace_holding(Path::new("/var/tmp/atomos-qemu-keys/ssh-root")),
+            None
+        );
+        assert_eq!(
+            workspace_holding(Path::new("/var/tmp/atomos-qemu-0123456-0123456789ab/x")),
+            None
+        );
+        assert_eq!(
+            workspace_holding(Path::new("/var/tmp/atomos-qemu-01234g-0123456789ab/x")),
+            None
+        );
+        assert_eq!(
+            workspace_holding(Path::new("/home/someone/keys/ssh-root")),
+            None
+        );
     }
 }
