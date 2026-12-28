@@ -738,6 +738,20 @@ fn held(props: &Props, set: &Props) -> bool {
 /// `hosted_sound`): where it is not handed, no card is here to be hosted.
 const CARD: &str = "ATOMOS_PIPEWIRE_CARD";
 
+/// Whether this machine has a sound card: each card's control device,
+/// `controlC<n>`, under `/dev/snd`. A kernel with ALSA's core and no card's
+/// driver has that directory too, holding the sequencer's and the timer's
+/// devices alone, which no card makes.
+fn a_card_is_here() -> bool {
+    match std::fs::read_dir("/dev/snd") {
+        Ok(entries) => entries
+            .map(|entry| entry.expect("an entry of /dev/snd"))
+            .any(|entry| entry.file_name().to_string_lossy().starts_with("controlC")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => panic!("/dev/snd could not be read: {error}"),
+    }
+}
+
 /// The nodes of `media_class` the daemon made of the device `device`.
 fn nodes_of<'a>(
     connection: &'a Connection,
@@ -851,13 +865,13 @@ fn defaulted(session: &Session, policy: &mut Connection, sink: u32) {
 /// profile and port on, its nodes in the adapter), its profiles read and
 /// one chosen -- off, then back --, a route's mute and volumes set and read
 /// back, its sink's ports laid out, the sink made the default, and the
-/// card let go of. Where no card is handed, this machine has none either,
-/// or the test fails saying how to hand it.
+/// card let go of. Where no card is handed, this machine has none either
+/// ([`a_card_is_here`]), or the test fails saying how to hand it.
 #[test]
 fn a_session_s_card_hosted_by_the_client_takes_its_profile_route_ports_and_default() {
     let Some(card) = std::env::var_os(CARD) else {
         assert!(
-            !std::path::Path::new("/dev/snd").exists(),
+            !a_card_is_here(),
             "this machine has a sound card: hand its ALSA path in {CARD} (hw:0), with no \
              session manager running"
         );
