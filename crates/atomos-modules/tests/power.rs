@@ -62,9 +62,10 @@ fn a_machine_of_no_declaration_has_the_power_service_on_systemd_s_socket() {
     assert!(
         unit.contains(
             "[Unit]\nDescription=The power profiles and the empty battery's power-off\n\
+             StartLimitIntervalSec=235s\nStartLimitBurst=5\n\
              Requires=atomos-power.socket\nAfter=atomos-power.socket\n\n[Service]\n"
         ),
-        "ordered after its socket alone: {unit}"
+        "ordered after its socket alone, its tries' start limit before: {unit}"
     );
     for line in [
         "ExecStart=/usr/lib/atomos/atomos-power\n",
@@ -73,6 +74,9 @@ fn a_machine_of_no_declaration_has_the_power_service_on_systemd_s_socket() {
         // Hung, it is killed at once: as the first of its own PID
         // namespace it would be given no SIGABRT.
         "WatchdogSec=120s\nWatchdogSignal=SIGKILL\n",
+        // A start that hangs is killed at its try's timeout, and tried
+        // five times (the brief sessionhang, CONTRIBUTING §11d).
+        "TimeoutStopSec=5s\nTimeoutStartSec=30s\nTimeoutStartFailureMode=kill\n",
         "StandardInput=socket\n",
         "User=root\nGroup=root\nPrivatePIDs=yes\n",
         "CapabilityBoundingSet=\n",

@@ -53,7 +53,8 @@ pub use baseline::BASELINE;
 pub use compile::Walls;
 pub use identity::{Pids, Root, Slice, User};
 pub use lifecycle::{
-    Backoff, Command, Failing, Kind, Output, Patience, Recovery, Restart, Stopped, Succeeding,
+    BETWEEN_TRIES, Backoff, Command, Failing, Kind, Output, Patience, Recovery, Restart,
+    STOP_DEFAULT, Stopped, Succeeding, Tries,
 };
 pub use paths::{DevSeen, Directories, GroupAccess, Shown};
 pub use resources::Limits;

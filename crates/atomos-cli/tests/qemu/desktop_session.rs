@@ -84,7 +84,11 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     // screen is read as fast as QEMU answers, and the times and the
     // compositor's cost are said for measurement 0187. Then its compositor
     // is killed once, and comes back as its lock's record kept by systemd
-    // says (S3). Then the session is made to fail for good, and the
+    // says (S3). A start held back two thirds of its try still comes; a
+    // compositor that never serves is ended at each try's timeout and
+    // given up after its tries, the consoles taking the screen with
+    // systemd's word of what failed (the brief sessionhang). Then the
+    // session is made to fail for good by a crash at every start, and the
     // consoles take the screen: no failure leaves the logo standing -- and
     // started anew with a drawing unit that fails, as a GPU's driver
     // crashing in it would, the consoles take it again, the compositor
@@ -100,13 +104,16 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
         told,
     } = powered_on.session();
     the_screen_s_console_claimed(&told);
-    the_compositor_s_cost(&machine, port, &at.join("keys/ssh-root"));
+    let root = at.join("keys/ssh-root");
+    the_compositor_s_cost(&machine, port, &root);
     a_killed_compositor_takes_its_lock_s_record_back(&machine, port, &key);
+    acceptance::desktop_start::a_session_slow_to_start_still_comes(port, &root);
+    acceptance::desktop_start::a_session_that_never_serves_is_given_up_to_the_consoles(
+        &machine, port, &root,
+    );
     a_session_that_cannot_start_gives_the_screen_to_the_consoles(&machine, port, &key);
     acceptance::desktop_shell::a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
-        &machine,
-        port,
-        &at.join("keys/ssh-root"),
+        &machine, port, &root,
     );
     machine
         .power_off(Timeout::Boot.duration())

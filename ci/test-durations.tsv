@@ -800,6 +800,31 @@ crates/atomos-files/tests/window/browsing.rs	Duration::from_millis(300)	a window
 crates/atomos-sound-recorder/tests/window/preferences.rs	Duration::from_millis(250)	a window: a meter whose source cannot be made or started is not to run within it
 crates/atomos-ci/src/deadline.rs	Duration::from_millis(1_000_500)	the subject: a ceiling of a fraction of a second, which a hang is held to and never below
 crates/atomos-modules/tests/firewall.rs	Duration::from_secs(1)	REQ-FIREWALL-6's budget for the proof, the measurement's subject: its median run is held to it
+crates/atomos-modules/src/desktop.rs	Duration::from_secs(420)	the bound the session's tries' window is held to, seven minutes: a hang ends at the consoles within a few minutes
+crates/atomos-modules/src/desktop.rs	Duration::from_millis(10_200)	the compositor's own longest stop, which the session's stop bound holds: concealing 3.2 s, asking 2 x 1 s, its apps 5 s
+crates/atomos-modules/src/desktop.rs	Duration::from_millis(23_200)	ten times the slowest start of measurement 0477, 2.32 s, the least a try may be
+crates/atomos-modules/src/sleep/power.rs	Duration::from_millis(12_800)	ten times the power service's slowest start of measurement 0477, 1.28 s, the least its try may be
+crates/atomos-modules/src/sleep/power.rs	Duration::from_secs(1)	the least stop bound of the power service: ten times its slowest stop of measurement 0477, 0.10 s
+crates/atomos-modules/tests/systemd_manifest.rs	Duration::from_secs(30)	a try of a start, the timeout a unit is written with
+crates/atomos-modules/tests/systemd_manifest.rs	Duration::from_secs(20)	a try of a start, the timeout a unit is written with
+crates/atomos-modules/tests/systemd_manifest.rs	Duration::from_secs(5)	a stop's bound, the timeout a unit is written with
+crates/atomos-modules/tests/systemd_runs.rs	Duration::from_secs(30)	a try of a start, the timeout a unit is written with
+crates/atomos-modules/tests/systemd_runs.rs	Duration::from_secs(10)	a try of a start, the timeout a unit is written with
+crates/atomos-modules/tests/systemd_runs.rs	Duration::from_secs(5)	a stop's bound, the timeout a unit is written with
+crates/atomos-modules/tests/systemd_runs.rs	Duration::from_millis(1_500)	a try of a start of a part of a second, as a unit writes it
+crates/atomos-modules/tests/systemd_runs.rs	Duration::from_micros(999)	a try of a start below a millisecond, which a unit writes rounded up
+crates/atomos-modules/tests/systemd_runs.rs	Duration::from_millis(1)	the least stop bound a unit writes
+crates/atomos-modules/tests/systemd_sessions.rs	Duration::from_secs(5)	a kiosk program's stop bound, the timeout its unit is written with
+crates/atomos-modules/tests/systemd_users.rs	Duration::from_secs(30)	a try of a start, the timeout a unit is written with
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(30)	a try of a start, the desktop's, whose window is worked out
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(90)	systemd's default stop timeout, DefaultTimeoutStopSec=
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(5)	a stop's bound whose window is worked out
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(15)	the session's stop bound whose window is worked out
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(235)	a window worked out by hand: 5 x (30 + 3 x 5 + 2) s
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(385)	a window worked out by hand: 5 x (30 + 3 x 15 + 2) s
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(1510)	a window worked out by hand: 5 x (30 + 3 x 90 + 2) s
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_millis(1)	the least try of a start, a millisecond
+crates/atomos-program-manifest/tests/tries.rs	Duration::from_millis(2001)	a window worked out by hand: one try of a millisecond and 2 s after it
 crates/atomos-ntp/src/source.rs	Duration::from_secs(6)	a moment past the five seconds a source waits for an answer, at which it takes none
 crates/atomos-ntp/src/time.rs	Duration::from_millis(2500)	a length converted to NTP's fixed point
 crates/atomos-ntp/src/time.rs	Duration::from_secs(3)	the distance between two monotonic moments, measured either way

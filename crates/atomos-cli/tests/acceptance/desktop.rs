@@ -1418,16 +1418,27 @@ const AFTER_THE_FAILURE: &str = "systemctl show -p ActiveState -p Result atomos-
 
 /// A session that cannot start leaves no logo standing (decision 0269):
 /// its compositor killed, by `ada` whose it is, each time systemd starts it
-/// again, until the restarts pass systemd's start limit and the session's
-/// unit fails for good; its failure starts the unit that puts every
-/// console back on the screen, which the framebuffer console then holds
-/// bound, and the screen shows a console rather than the logo or the
-/// session's last frame.
+/// again, until the restarts pass its start limit and the session's unit
+/// fails for good; its failure starts the unit that puts every console
+/// back on the screen -- a run of it that ends after the check began --,
+/// which the framebuffer console then holds bound, and the screen shows a
+/// console rather than the logo or the session's last frame.
 pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
     machine: &Machine,
     port: u16,
     key: &Path,
 ) {
+    // When the consoles' unit last ended, if it ran before in this boot --
+    // an earlier check's failure may have started it: its run for this
+    // failure is one that ends after.
+    let before = as_ada(
+        port,
+        key,
+        "systemctl show -p ExecMainExitTimestampMonotonic --value atomos-consoles.service",
+        "the consoles' last run",
+    )
+    .trim()
+    .to_owned();
     let until = Instant::now() + Timeout::Boot.duration();
     let said = loop {
         let (_, said) = logged_in(
@@ -1453,11 +1464,11 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
         std::thread::sleep(Duration::from_millis(300));
     };
     // The consoles' unit runs once the session's has failed: read until it
-    // ran, within the bound.
+    // ran anew, within the bound.
     let ran = |said: &str| {
         said.lines().any(|line| {
             line.strip_prefix("consoles ExecMainExitTimestampMonotonic=")
-                .is_some_and(|at| at.trim() != "0")
+                .is_some_and(|at| at.trim() != "0" && at.trim() != before)
         })
     };
     let mut said = said;

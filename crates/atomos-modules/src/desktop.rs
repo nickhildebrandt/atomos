@@ -206,7 +206,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Device, Exception, Kind, Limits, Network, Output, PersonBus, PersonsOwn,
+    Capability, Device, Exception, Kind, Limits, Network, Output, Patience, PersonBus, PersonsOwn,
     ProgramManifest, Recovery, Restart, Root, Screen, Session, Slice, User,
 };
 
@@ -217,6 +217,7 @@ use crate::systemd::{
     self, Accepting, Address, Answers, Framing, Listening, Service, Stage, Starts,
 };
 use crate::systemfile::{self, SystemFile};
+use crate::tries::{SESSION_STOPPED, STOPPED, TRIED};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("desktop");
@@ -968,6 +969,8 @@ pub fn scan_service() -> Service {
         groups: &atomos_scand::found::MDNS_GROUPS,
     });
     program.kind = Kind::Notify;
+    program.start_patience = Some(Patience::Tried(TRIED));
+    program.stopped = STOPPED;
     program.user = User::Fixed(SCAN_SERVICE.to_owned());
     program.netlink = true;
     // No device of the machine's: a /dev of its own, with the pseudo
@@ -2023,6 +2026,11 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     // Up once it serves (`READY=1`): the shell's parts, ordered after it,
     // find its socket there.
     program.kind = Kind::Notify;
+    // A compositor that never serves is given up after its tries, and the
+    // consoles take the screen (`OnFailure=`), rather than started again
+    // for ever before a black one.
+    program.start_patience = Some(Patience::Tried(TRIED));
+    program.stopped = SESSION_STOPPED;
     program.limits.files = Some(COMPOSITOR_FILES);
     program.user = User::Fixed(person.to_owned());
     program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
@@ -2066,10 +2074,11 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     let drawing = format!("{DRAWING}.service");
     service.requires.push(drawing.clone());
     service.after.push(drawing);
-    // A session that cannot start -- its restarts past systemd's start
-    // limit -- leaves no picture of its own: the consoles are put back on
-    // the screen, with systemd's word of the failure on them, rather than
-    // the firmware's logo left standing (decision 0269).
+    // A session that cannot start -- its restarts past its start limit,
+    // whether its compositor ends at each start or never serves within
+    // its tries ([`TRIED`]) -- leaves no picture of its own: the consoles
+    // are put back on the screen, with systemd's word of the failure on
+    // them, rather than the firmware's logo left standing (decision 0269).
     service.on_failure = vec![CONSOLES_UNIT.to_owned()];
     // After the power service, which every image runs (the sleep module's):
     // the row of the boot -- the profile kept, or balanced's on battery --
@@ -2118,6 +2127,11 @@ fn greeter_session() -> Service {
     // Up once it serves (`READY=1`): the login screen, ordered after it,
     // finds its socket there.
     program.kind = Kind::Notify;
+    // A compositor that never serves is given up after its tries, and the
+    // consoles take the screen (`OnFailure=`), rather than started again
+    // for ever before a black one -- as the person's session's is.
+    program.start_patience = Some(Patience::Tried(TRIED));
+    program.stopped = SESSION_STOPPED;
     program.limits.files = Some(COMPOSITOR_FILES);
     program.user = User::Fixed(GREETER.to_owned());
     program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
@@ -2314,6 +2328,8 @@ fn session_manager(person: &str, uid: Option<u32>) -> Service {
     .reaching(Network::Unix);
     program.start = vec![atomos_programs::SESSION_MANAGER.path.to_owned()];
     program.kind = Kind::Notify;
+    program.start_patience = Some(Patience::Tried(TRIED));
+    program.stopped = STOPPED;
     program.watchdog = Some("120s".to_owned());
     program.user = User::Fixed(person.to_owned());
     program
@@ -2897,5 +2913,74 @@ mod tests {
             service.program.start,
             [atomos_programs::SESSION_MANAGER.path]
         );
+    }
+
+    /// Requirement: a session whose compositor hangs before it serves ends
+    /// at the consoles within a few minutes, and a start that is only slow
+    /// still comes (the coordinator's brief sessionhang, decision 0269):
+    /// each service of the desktop systemd waits to hear is up and starts
+    /// again is tried [`TRIED`] -- its unit ending each start at its
+    /// timeout, refusing the start after its tries, and the session's
+    /// failure putting the consoles on the screen. Technique: one case per
+    /// such service, and the boundaries of the tries against the
+    /// measurement. Oracle: measurement 0477 (the slowest of 1,933
+    /// starts, 2.32 s) and the units as written, read by
+    /// systemd.service(5) and systemd.unit(5).
+    #[test]
+    fn each_service_of_the_desktop_that_says_it_is_up_is_given_up_after_its_tries() {
+        use std::time::Duration;
+
+        use atomos_program_manifest::{Patience, Tries};
+
+        use super::{CONSOLES_UNIT, SESSION_STOPPED, TRIED, greeter_session, scan_service};
+
+        let session = unit("ada", Some(1000));
+        assert_eq!(session.on_failure, [CONSOLES_UNIT]);
+        assert_eq!(greeter_session().on_failure, [CONSOLES_UNIT]);
+        for (service, stop, window) in [
+            (session, "15s", "385s"),
+            (session_manager("ada", Some(1000)), "5s", "235s"),
+            (greeter_session(), "15s", "385s"),
+            (scan_service(), "5s", "235s"),
+        ] {
+            let name = service.program.name.clone();
+            assert_eq!(
+                service.program.start_patience,
+                Some(Patience::Tried(TRIED)),
+                "{name}"
+            );
+            let mut image = atomos_modulekit::rootfs::Rootfs::new();
+            crate::systemd::install(&mut image, super::ID, &service)
+                .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
+            let written = image
+                .read(&format!("/etc/systemd/system/{name}.service"))
+                .map_or_else(|| panic!("{name}'s unit"), String::from_utf8_lossy);
+            for line in [
+                "TimeoutStartSec=30s".to_owned(),
+                "TimeoutStartFailureMode=kill".to_owned(),
+                format!("TimeoutStopSec={stop}"),
+                format!("StartLimitIntervalSec={window}"),
+                "StartLimitBurst=5".to_owned(),
+            ] {
+                assert_eq!(
+                    written.lines().filter(|written| *written == line).count(),
+                    1,
+                    "{line} in {name}:\n{written}"
+                );
+            }
+        }
+        // Within a few minutes: every try, its stop waits and the time
+        // after it, seven at most; the session's stop longer than its
+        // compositor's own, 10.2 s at most; each a start ten times the
+        // slowest measured at least.
+        let Tries { each, count } = TRIED;
+        let window = TRIED.window(SESSION_STOPPED.bound());
+        assert!(window <= Duration::from_secs(420), "{window:?}");
+        assert!(
+            SESSION_STOPPED.bound() >= Duration::from_millis(10_200),
+            "{SESSION_STOPPED:?}"
+        );
+        assert!(each >= Duration::from_millis(23_200), "{TRIED:?}");
+        assert!(count > 1, "{TRIED:?}");
     }
 }

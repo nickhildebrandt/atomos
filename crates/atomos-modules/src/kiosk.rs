@@ -85,6 +85,7 @@
 //! own (§11c).
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use atomos_config::memory::Shares;
 use atomos_config::schema::kiosk::{
@@ -676,7 +677,7 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
         // so a program that has none is killed five seconds into its stop,
         // which stands between the screen and the next program.
         manifest.pids = Pids::Own;
-        manifest.stopped = Stopped::WithinSeconds;
+        manifest.stopped = Stopped::Within(Duration::from_secs(5));
         environment.extend([
             ("XDG_RUNTIME_DIR".to_owned(), format!("/run/{STATE}")),
             ("WAYLAND_DISPLAY".to_owned(), SOCKET.to_owned()),
