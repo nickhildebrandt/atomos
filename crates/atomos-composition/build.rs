@@ -47,10 +47,6 @@ fn main() {
          pub(crate) const EPOCHS: &[(&str, [u8; 32])] = &[\n{rows}];\n"
     );
     print!("{}", epochs.instructions());
-    atomos_epoch::generate(
-        std::env::var_os("OUT_DIR").as_deref(),
-        "realisers.rs",
-        &generated,
-    )
-    .unwrap_or_else(|error| atomos_epoch::stop(&error, whose));
+    atomos_epoch::generate("realisers.rs", &generated)
+        .unwrap_or_else(|error| atomos_epoch::stop(&error, whose));
 }

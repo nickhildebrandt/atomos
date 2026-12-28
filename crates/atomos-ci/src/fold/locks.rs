@@ -507,6 +507,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-511. Technique: partition. Oracle: specification.
     #[test]
     fn a_package_added_on_each_side_is_kept_and_every_version_of_a_name_too() {
         let base = lock(&[("a", "1.0.0", &["io"]), ("io", "1.0.11", &[])]);
@@ -533,6 +534,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-511. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_package_one_side_took_out_and_the_other_left_is_taken_out() {
         let base = lock(&[("a", "1.0.0", &["old"]), ("old", "0.1.0", &[])]);
@@ -554,6 +556,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-511. Technique: decision-table. Oracle: specification.
+    ///
     /// QA's fold of 2026-12-22: ours moved `zeroize` from the base's 1.9.0
     /// to 1.9.2, theirs left it at 1.9.0 and changed the lock elsewhere.
     /// The moved version is kept, and the base's, held by theirs alone,
@@ -602,6 +606,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-511. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_version_both_sides_moved_apart_is_a_conflict() {
         let base = lock(&[("a", "1.0.0", &["zeroize"]), ("zeroize", "1.9.0", &[])]);
@@ -642,6 +647,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-511. Technique: partition. Oracle: specification.
     #[test]
     fn a_dependency_on_a_package_the_merge_took_out_is_a_conflict() {
         let base = lock(&[("a", "1.0.0", &[]), ("old", "0.1.0", &[])]);
@@ -656,6 +662,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-511. Technique: decision-table. Oracle: specification.
     #[test]
     fn dependencies_merge_as_sets_and_checksums_as_values() {
         let base = lock(&[
@@ -700,6 +707,7 @@ mod tests {
         assert_eq!(merge(&base, &changed("x"), &base), Ok(changed("x")));
     }
 
+    /// Verifies: REQ-CI-511. Technique: partition. Oracle: specification.
     #[test]
     fn dependencies_each_side_added_to_one_package_are_both_kept() {
         // The fold of 2026-12-22: both sides gave the fuzz targets' package
@@ -727,6 +735,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-511. Technique: partition. Oracle: specification.
     #[test]
     fn a_package_both_added_is_one_and_its_dependencies_both_sides_gave() {
         let base = lock(&[("x", "1", &[])]);
@@ -811,6 +820,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-511. Technique: partition. Oracle: specification.
     #[test]
     fn versions_equal_to_semantic_versioning_but_written_apart_are_two_packages() {
         let lock = read(&lock(&[("a", "1.02.0", &[]), ("a", "1.2.0", &[])])).expect("read");
@@ -873,6 +883,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-511. Technique: property. Oracle: specification.
         #[test]
         fn a_lock_side_left_as_the_base_takes_the_other_lock_whole(
             base in proptest::collection::btree_set((0_u8..3, 0_u8..2), 0..6),

@@ -234,6 +234,8 @@ fn two_compiles_of_the_sources_give_the_same_bytes() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-136. Technique: partition.
+/// Oracle: reference (Debian's clang-19's object of the sources).
 /// Verifies: REQ-SEC-23. Technique: scenario. Oracle: specification (the
 /// digest the compiler record holds, reviewed against the sources).
 #[test]

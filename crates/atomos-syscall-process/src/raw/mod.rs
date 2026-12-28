@@ -177,6 +177,10 @@ unsafe impl Zeroable for libc::rusage {}
 // SAFETY: SC-4 -- as above, integers and an array of them, read only
 // after `fstatfs` wrote them.
 unsafe impl Zeroable for libc::statfs {}
+// SAFETY: SC-4 -- as above, integers and a union of an integer and a
+// pointer, null when zero, which `timer_create` reads with
+// `SIGEV_THREAD_ID` as the thread's ID set before the call.
+unsafe impl Zeroable for libc::sigevent {}
 // SAFETY: SC-4 -- as above, a name of bytes and a union of integers and
 // pointers, null when zero, read only after the call that writes them.
 unsafe impl Zeroable for libc::ifreq {}
@@ -201,8 +205,8 @@ mod tests {
         // library's call, after which nothing runs: the signal 0 asked of a
         // process ID beyond the kernel's largest. Not the standard library's
         // `metadata`, which after its first failure in a process asks the
-        // kernel whether `statx` is there and leaves EFAULT behind (the
-        // flake hunt, 2026-12-21).
+        // kernel whether `statx` is there and leaves EFAULT behind
+        // (measurement 0154, the flake hunt).
         let _ = super::process::kill(i32::MAX, 0);
         assert_eq!(checked(-1), Err(Errno::SRCH));
         assert_eq!(checked(3), Ok(3));
@@ -378,12 +382,11 @@ mod tests {
         "PPPIOCGIDLE64",
         // the time service's (decision 0207): a datagram sent, by the
         // Network Manager's `send` above (a socket shut is the broker's
-        // `shutdown` above); the ioctls
-        // that read a structure the kernel writes, their trait, and the
-        // test's own structure under it; the three structures zeroed for
-        // the clock's discipline and the PTP clock's offsets, the two of
-        // those the ioctls write, and the discipline itself,
-        // `clock_adjtime`.
+        // `shutdown` above); the ioctls that read a structure the kernel
+        // writes, their trait, and the test's own structure under it;
+        // the three structures zeroed for the clock's discipline and the
+        // PTP clock's offsets, the two of those the ioctls write, and the
+        // discipline itself, `clock_adjtime`.
         "Written",
         "ioctl_written",
         "Written for the test's Waiting",
@@ -398,6 +401,36 @@ mod tests {
         // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
         "sysinfo",
         "Zeroable for sysinfo",
+        // the kernel's mount interface, by which the document store
+        // mounts each app's view in a user namespace of its own and an
+        // app's sandbox helper attaches it (decision 0334): a file
+        // system's context opened and configured, mounted detached, and
+        // the mount moved into place.
+        "fsopen",
+        "fsconfig",
+        "fsmount",
+        "move_mount",
+        // a lock waited for until a deadline (CONTRIBUTING §5d rule 42,
+        // roadmap M0.186): `flock(2)` made once, ended by a timer of the
+        // waiting thread's own -- its thread's ID, the timer made with
+        // its event zeroed, armed and deleted -- whose signal a handler
+        // that does nothing catches without `SA_RESTART`, unblocked in
+        // that thread for the wait: the set and the mask before, and the
+        // mask set again.
+        "flock",
+        "gettid",
+        "Zeroable for sigevent",
+        "timer_create",
+        "timer_settime",
+        "timer_delete",
+        "sigaction for interrupting",
+        "sigaddset for thread_mask",
+        "pthread_sigmask for thread_mask",
+        "pthread_sigmask for set_thread_mask",
+        // the directory a child of `pidfd_spawn` works in, its first action
+        // (decision 0139): QEMU started in its machine's directory with
+        // exactly the descriptors it is handed (roadmap M0.186).
+        "posix_spawn_file_actions_addchdir_np",
         // every inherited descriptor marked to close at the next
         // `execve(2)`, `close_range(2)`: the test programs' runner
         // hands them none of its starter's -- the CI's jobserver among
@@ -601,6 +634,21 @@ mod tests {
         // the answers handed to PAM reads each block its allocator made
         // before releasing it (PAM-4, the review of 2026-12-24).
         let tested = ["the property's read of a released block"];
+        // Each site named once: a name said twice counts a site that is
+        // not there (two lines laid together named the same eight).
+        let mut named: Vec<&str> = added
+            .iter()
+            .chain(SINCE)
+            .chain(&moved_added)
+            .copied()
+            .collect();
+        named.sort_unstable();
+        let twice: Vec<&str> = named
+            .windows(2)
+            .filter(|pair| pair[0] == pair[1])
+            .map(|pair| pair[0])
+            .collect();
+        assert!(twice.is_empty(), "sites named twice: {twice:?}");
         assert_eq!(
             unsafe_sites(),
             211 + added.len() + SINCE.len() + moved_added.len() + generated.len() + tested.len()

@@ -263,7 +263,11 @@ machine where its entry starts it.
 The installer medium carries every machine of the project whose target is
 an installation, in the project's order. Naming one machine names its
 project. A virtual machine is not on a medium, and a project of virtual
-machines alone has no medium: the command says to name one of them.
+machines alone has no medium: the command says to name one of them. A
+machine of the test world alone (`target: test_world`) is never written: a
+medium leaves it out, and naming it is refused, as `atomos install` and
+`atomos publish` refuse it -- `atomos test` boots it, and nothing installs
+it or publishes to it.
 
 Each machine the medium carries is given its settings file with
 `--settings <machine>=<file>`, once for each machine, and for every one.

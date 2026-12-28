@@ -12,7 +12,7 @@ use atomos_testkit::qemu::{self, Machine, asked, booted_from, card, described, p
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, reported, tail,
+    every_claim_it_makes_about_itself, it_handed_over, reported, reported_at, tail,
 };
 use crate::acceptance::building::{build_from, enrolled_firmware, its_raw_disk, started_from};
 use crate::acceptance::kept::with_ssh_forwarded;
@@ -153,22 +153,23 @@ fn started_with_its_home<T>(at: &Path, home: &Path, asked_of: impl FnOnce(u16, &
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    let said = plain(&machine.said());
     it_handed_over(&said);
     assert!(
-        reported(&said)
+        reported(&answered)
             .iter()
             .any(|line| line.starts_with(&format!("TESTD ok {HOME_CLAIM} "))),
         "the claim of ada's home did not hold on the start of {}:\n{}",
         at.display(),
-        tail(&said)
+        tail(&answered)
     );
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answered, &[], 20);
     let key = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &key);
     let answer = asked_of(port, &key);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     answer
 }

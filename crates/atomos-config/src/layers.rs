@@ -36,7 +36,8 @@ pub enum Layer {
     /// The firewall, the links, addresses, routes, the resolver, DHCP and
     /// the clock taken from the network.
     Network,
-    /// The vault and the keyring, and what holds the machine's identity.
+    /// The vault and the keyring, what holds the machine's identity, and
+    /// what admits a device to the machine.
     Trust,
     /// What looks after the machine: logins over SSH, telemetry, updates,
     /// backups, its health.

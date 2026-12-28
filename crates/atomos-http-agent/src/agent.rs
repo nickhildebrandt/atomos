@@ -1187,6 +1187,7 @@ pub(crate) fn passed_over(input: &mut Vec<u8>, strays: usize) -> Result<usize, F
 mod tests {
     use std::net::TcpListener;
 
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::{MOST_STRAY, passed_over};
@@ -1200,8 +1201,8 @@ mod tests {
     /// `127.0.0.1`, and the listener's end of it -- which has said a byte
     /// not asked for, come to the connection, where `unasked`.
     fn kept_to(listener: &TcpListener, unasked: bool) -> (super::Connection, std::net::TcpStream) {
-        let at = listener.local_addr().expect("its address");
-        let stream = std::net::TcpStream::connect(at).expect("a connection");
+        let at = Port::of_listener(listener).expect("its address");
+        let stream = std::net::TcpStream::connect(at.address()).expect("a connection");
         let (mut server, _) = listener.accept().expect("accepted");
         if unasked {
             std::io::Write::write_all(&mut server, b"x").expect("written");
@@ -1212,7 +1213,7 @@ mod tests {
             input: Vec::new(),
             received: super::RECEIVED,
             servers: super::Servers::Others,
-            key: Some((false, "127.0.0.1".to_owned(), at.port())),
+            key: Some((false, "127.0.0.1".to_owned(), at.number())),
         };
         (connection, server)
     }
@@ -1228,7 +1229,7 @@ mod tests {
         let first = TcpListener::bind("127.0.0.1:0").expect("a port");
         let second = TcpListener::bind("127.0.0.1:0").expect("a port");
         let address = |listener: &TcpListener| {
-            let port = listener.local_addr().expect("its address").port();
+            let port = Port::of_listener(listener).expect("its address");
             crate::Address::read(&format!("http://127.0.0.1:{port}/")).expect("an address")
         };
         let pool = super::Pool::new(1, 2);
@@ -1263,7 +1264,7 @@ mod tests {
     #[test]
     fn a_kept_connection_is_asked_again_and_one_the_server_closed_is_replaced() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let server = std::thread::spawn(move || {
             let mut carried = Vec::new();
             for answers in [2, 1] {
@@ -1295,7 +1296,7 @@ mod tests {
     #[test]
     fn a_post_on_a_kept_connection_the_server_closed_is_not_asked_again() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let (asked, heard) = std::sync::mpsc::channel::<()>();
         let server = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
@@ -1334,7 +1335,7 @@ mod tests {
     #[test]
     fn a_get_on_a_kept_connection_the_server_closed_is_asked_again_on_a_fresh_one() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let server = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
             let mut client = crate::tests::served(client);
@@ -1443,7 +1444,7 @@ mod tests {
         answer: &'static [u8],
     ) -> (Option<Failure>, String) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         // The answer said at once, and all the client sends read until it
         // lets the connection go.
         let server = std::thread::spawn(move || {
@@ -1468,7 +1469,7 @@ mod tests {
             }
             String::from_utf8_lossy(&asked).into_owned()
         });
-        let stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("a connection");
+        let stream = std::net::TcpStream::connect(port.address()).expect("a connection");
         let connection = super::Connection {
             wire: super::Wire::Stream(Box::new(crate::tests::Plain(crate::tests::served(stream)))),
             input: Vec::new(),
@@ -1686,7 +1687,7 @@ mod tests {
     #[test]
     fn a_request_is_flushed_before_its_answer_is_awaited() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let server = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
             let mut client = crate::tests::served(client);
@@ -1716,9 +1717,9 @@ mod tests {
     #[test]
     fn a_tunnel_no_request_line_or_connection_takes_is_refused_as_such() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let held = |refusing: bool| {
-            let stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connected");
+            let stream = std::net::TcpStream::connect(port.address()).expect("connected");
             Held {
                 stream: crate::tests::Plain(atomos_cryptography::tls::Uninterrupted::unbounded(
                     stream,

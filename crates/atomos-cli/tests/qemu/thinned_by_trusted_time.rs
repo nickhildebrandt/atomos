@@ -20,8 +20,8 @@
 //! machine keeps, so that each case asks the thinning to destroy what a
 //! clock taken as it stands would destroy. Oracles: the snapshots and
 //! bookmarks left (`zfs list`), the thinning unit's own journal -- why it
-//! destroyed nothing, said by `atomos-time` -- and the time service's
-//! record (`jumped yes`). Controls:
+//! destroyed nothing, said by `atomos-time` -- and what the time service
+//! says over its interface (`jumped yes`). Controls:
 //! a trusted clock with no jump thins as the keep period says, and a start
 //! after the jump, with a trusted time, thins the date the jump kept back,
 //! with nobody asked -- a boot judges anew.
@@ -33,18 +33,20 @@
 //! keeps.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use atomos_config::schema::backup::{RECEIVED, RECEIVED_AT, SETTINGS, THIN_UNIT, mark_unit};
 use atomos_qemu::machine::{self, Moment};
+use atomos_testkit::followed::Followed;
 use atomos_testkit::qemu::{
-    Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
+    Answered, Machine, asked, bench, booted_from, card, credential, described, enclosing, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::booted::reported_at;
 use crate::acceptance::building::{built_answering, enrolled_firmware, signing_keys, started_from};
 use crate::acceptance::kept::{vault_secret, with_ssh_forwarded_to};
-use crate::acceptance::pooled::as_root;
+use crate::acceptance::pooled::{as_root, line_followed_as};
 use crate::acceptance::projects::BACKED_UP;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::root_logs_in;
@@ -65,8 +67,8 @@ const DECADE: u64 = 3652 * 86_400;
 /// How far the wall clock is set ahead inside a boot for the jump: past the
 /// time service's own steering over any time since its last trusted moment
 /// a test waits (`atomos_time::trust::steered_at_most` of an hour is under
-/// 3 s), and short of `STALE_AFTER`, 2048 s, so that the record is not stale
-/// by it.
+/// 3 s), and short of `STALE_AFTER`, 2048 s, so that the synchronisation
+/// the time service said last is not stale by it.
 const JUMP: u64 = 300;
 
 /// What `atomos-time trusted` says where no time is trusted, as
@@ -75,6 +77,13 @@ const NO_TRUSTED_TIME: &str = "no time is trusted";
 
 /// And where the clock jumped, as `atomos_time::program::CLOCK_JUMPED` says.
 const CLOCK_JUMPED: &str = "the clock jumped ahead in this boot";
+
+/// The time service's interface followed by systemd's own Varlink client:
+/// `de.ts13.atomos.Time`'s `Watch` at its socket, as
+/// `atomos_time_interface::{SOCKET, WATCH}` name them -- the synchronisation
+/// at once and again at each change, one line each.
+const WATCHED: &str = "varlinkctl --json=short call --more /run/atomos-time/de.ts13.atomos.Time \
+                       de.ts13.atomos.Time.Watch '{}'";
 
 /// The hub's pool, which holds what it received.
 const HOLDING: &str = "backups";
@@ -154,7 +163,8 @@ fn member_built(at: &Path, member: &Member) -> String {
         "keeper.atomos.yaml",
         "files.atomos.yaml",
     ] {
-        std::fs::copy(Path::new(BACKED_UP).join(file), at.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(BACKED_UP).join(file), at.join(file))
+            .expect("the fixture");
     }
     let configuration = at.join(format!("{}.atomos.yaml", member.name));
     let fixture = std::fs::read_to_string(&configuration)
@@ -191,13 +201,13 @@ fn member_built(at: &Path, member: &Member) -> String {
 /// is given, and the hypervisor hidden where `hidden` -- no clock of the
 /// hypervisor's to set it by, and no network that reaches a server. Once
 /// its daemon summed its boot up and root logs in: the machine, its SSH
-/// port, root's key and what it said.
+/// port, root's key and what its daemon answered on its own line.
 fn member_started(
     (at, member): (&Path, &Member),
     name: &str,
     own: &str,
     (clock, hidden): (Option<&Moment>, bool),
-) -> (Machine, u16, PathBuf, String) {
+) -> (Machine, u16, PathBuf, Answered) {
     let workspace = at.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the machine");
     let (machine, port) = with_ssh_forwarded_to(Some(on_the_lab(member)), |network| {
@@ -221,49 +231,61 @@ fn member_started(
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
-    (machine, port, root, said)
+    (machine, port, root, answered)
 }
 
 /// The time the time service trusts on the machine behind `port`, in
-/// seconds since 1970, once it trusts one: asked as the backup's programs
-/// ask it, after the kernel's word that the clock is set, again each second
-/// for a minute at most -- the record is written anew each round.
+/// seconds since 1970, once it trusts one: its interface followed
+/// ([`WATCHED`]) until it says the clock synchronised with a trusted moment
+/// of this boot -- within a boot's patience, as the hypervisor's clock or a
+/// server sets it -- then asked as the backup's programs ask it.
 fn trusted_now(port: u16, root: &Path) -> u64 {
+    line_followed_as(
+        ("root", port, root),
+        WATCHED,
+        (
+            "a synchronised clock with a trusted moment",
+            Timeout::Boot.duration(),
+        ),
+        |said| said.contains(r#""standing":"synchronised""#) && said.contains(r#""trusted":"#),
+    );
     let asked = as_root(
         port,
         root,
-        "/usr/lib/atomos/atomos-time wait 180 || true; for _ in $(seq 60); do \
-         /usr/lib/atomos/atomos-time trusted 2>/dev/null && exit 0; sleep 1; done; \
-         /usr/lib/atomos/atomos-time status; exit 0",
+        "/usr/lib/atomos/atomos-time trusted 2>/dev/null || /usr/lib/atomos/atomos-time status; \
+         exit 0",
     );
     asked
         .lines()
         .next()
         .and_then(|line| line.trim().parse().ok())
-        .unwrap_or_else(|| panic!("no time was trusted within a minute:\n{asked}"))
+        .unwrap_or_else(|| panic!("no time was trusted, the time service said one:\n{asked}"))
 }
 
 /// `unit` started once on the machine behind `port`, to its
 /// end: what its run said -- the unit's lines of the boot's journal past
-/// those it held before the start, once they hold one of `awaited`, read
-/// again each second for half a minute at most, once where nothing is
-/// awaited. Read by the unit, never by its invocation: journald names no
-/// invocation for a line whose writer ended before it read the line's
-/// sender, as `atomos-time trusted`'s word does (seen on 2026-12-27: the
-/// unit's `_SYSTEMD_UNIT`, its own process, no `_SYSTEMD_INVOCATION_ID`).
+/// those it held before the start, once they hold one of `awaited`
+/// ([`said_once_it_holds`]), at once where nothing is awaited. Read by the
+/// unit, never by its invocation: journald names no invocation for a line
+/// whose writer ended before it read the line's sender, as `atomos-time
+/// trusted`'s word does (seen on 2026-12-27: the unit's `_SYSTEMD_UNIT`, its
+/// own process, no `_SYSTEMD_INVOCATION_ID`).
 fn unit_ran(port: u16, root: &Path, unit: &str, awaited: &[&str]) -> String {
-    said_once_it_holds(
-        (port, root, unit),
-        &format!(
-            "before=$({} | wc -l); systemctl start {unit}",
-            of_the_unit(unit)
-        ),
-        &format!("{} | tail -n +$((before + 1))", of_the_unit(unit)),
-        awaited,
-    )
+    let before = lines_of_the_unit(port, root, unit);
+    as_root(port, root, &format!("systemctl start {unit}"));
+    said_once_it_holds((port, root, unit), before, awaited)
+}
+
+/// How many lines of the boot's journal `unit`'s processes said so far.
+fn lines_of_the_unit(port: u16, root: &Path, unit: &str) -> usize {
+    let counted = as_root(port, root, &format!("{} | wc -l", of_the_unit(unit)));
+    counted
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("no count of {unit}'s lines: {counted}"))
 }
 
 /// The snapshot unit of `files`'s pool run once: [`unit_ran`]. It and the
@@ -294,40 +316,76 @@ fn of_the_unit(unit: &str) -> String {
     format!("journalctl --boot --quiet --no-pager --output=cat _SYSTEMD_UNIT={unit}")
 }
 
-/// What `read` reads of the journal, after `first` ran, on the machine
-/// behind `port`: read again each second for half a minute at most until
-/// it holds one of `awaited`, once where nothing is awaited. Where none
-/// came, what tells why follows: `unit`'s state, the boot's journal
-/// entries of the backup's units and the time service with the fields
-/// journald gave them, and what `atomos-time trusted` answers now.
+/// What `unit` said in the boot on the machine behind `port`, past its
+/// first `before` lines: once one of them holds one of `awaited` -- its
+/// journal followed as `journalctl --follow` says each line, as journald
+/// reads a program's stream after the program has gone on, within
+/// [`Timeout::Answer`] -- at once where nothing is awaited. Where none came,
+/// what tells why follows [`NONE_AWAITED`]: `unit`'s state, the boot's
+/// journal entries of the backup's units and the time service with the
+/// fields journald gave them, and what `atomos-time trusted` answers now.
 fn said_once_it_holds(
     (port, root, unit): (u16, &Path, &str),
-    first: &str,
-    read: &str,
+    before: usize,
     awaited: &[&str],
 ) -> String {
+    let read = format!("{} | tail -n +{}", of_the_unit(unit), before + 1);
     if awaited.is_empty() {
-        return as_root(port, root, &format!("{first}; {read}"));
+        return as_root(port, root, &read);
     }
-    let any = awaited
-        .iter()
-        .map(|one| format!("*'{one}'*"))
-        .collect::<Vec<_>>()
-        .join("|");
-    as_root(
+    let within = Timeout::Answer.duration();
+    let mut seen = 0;
+    let came = followed_as_root(
+        port,
+        root,
+        &format!("{} --lines=all --follow", of_the_unit(unit)),
+        within,
+    )
+    .until(Instant::now() + within, |line| {
+        seen += 1;
+        seen > before && awaited.iter().any(|one| line.contains(one))
+    })
+    .is_some();
+    let said = as_root(port, root, &read);
+    if came {
+        return said;
+    }
+    let why = as_root(
         port,
         root,
         &format!(
-            "{first}; for _ in $(seq 30); do said=$({read}); case $said in {any}) break ;; esac; \
-             sleep 1; done; printf '%s\\n' \"$said\"; case $said in {any}) ;; *) echo \"{NONE_AWAITED}\"; \
-             systemctl show --property=InvocationID \
-             --property=Result --property=ExecMainStatus {unit}; journalctl --boot \
-             --no-pager --lines=600 --output=json \
+            "systemctl show --property=InvocationID --property=Result --property=ExecMainStatus \
+             {unit}; journalctl --boot --no-pager --lines=600 --output=json \
              --output-fields=MESSAGE,PRIORITY,_PID,_SYSTEMD_INVOCATION_ID,_SYSTEMD_UNIT,\
              SYSLOG_IDENTIFIER,_TRANSPORT | grep -E 'backup|atomos-time' | tail -n 40; \
-             /usr/lib/atomos/atomos-time trusted; echo \"atomos-time trusted ended $?\" ;; esac"
+             /usr/lib/atomos/atomos-time trusted; echo \"atomos-time trusted ended $?\""
         ),
-    )
+    );
+    format!("{said}\n{NONE_AWAITED}\n{why}")
+}
+
+/// `command` run by root on the machine behind `port` with `root`'s key
+/// over one SSH session, followed as it says each line: ended on the
+/// machine at `within` by coreutils' `timeout`, as sshd signals no command
+/// of a session without a terminal as the session goes. SSH's options are
+/// [`line_followed_as`]'s; a follower to whom no line is an answer too.
+fn followed_as_root(port: u16, root: &Path, command: &str, within: Duration) -> Followed {
+    let mut ssh = atomos_testkit::run::command("ssh");
+    ssh.args(["-q", "-i"]).arg(root).args([
+        "-o",
+        "StrictHostKeyChecking=no",
+        "-o",
+        "UserKnownHostsFile=/dev/null",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-p",
+        &port.to_string(),
+        "root@127.0.0.1",
+        &format!("exec timeout {} {command}", within.as_secs().max(1)),
+    ]);
+    Followed::started(&format!("root's `{command}` over SSH"), ssh)
 }
 
 /// What a run said, of `said` as [`said_once_it_holds`] read it: never the
@@ -379,16 +437,18 @@ fn clock_set(port: u16, root: &Path, seconds: u64) {
     as_root(port, root, &format!("date --utc --set=@{seconds}"));
 }
 
-/// That the time service's record of the machine behind `port` says its
-/// clock jumped in this boot, once the synchroniser wrote it: read each
-/// second for half a minute at most.
+/// That the time service of the machine behind `port` says its clock
+/// jumped in this boot: its interface followed ([`WATCHED`]) until it says
+/// so, within [`Timeout::Answer`] -- the synchroniser publishes it at the
+/// round that finds it -- and `atomos-time status` printing it.
 fn jumped_in_this_boot(port: u16, root: &Path) {
-    let status = as_root(
-        port,
-        root,
-        "for _ in $(seq 30); do /usr/lib/atomos/atomos-time status | grep -qx 'jumped yes' \
-         && break; sleep 1; done; /usr/lib/atomos/atomos-time status",
+    line_followed_as(
+        ("root", port, root),
+        WATCHED,
+        ("the clock jumped in this boot", Timeout::Answer.duration()),
+        |said| said.contains(r#""jumped":true"#),
     );
+    let status = as_root(port, root, "/usr/lib/atomos/atomos-time status");
     assert!(status.lines().any(|line| line == "jumped yes"), "{status}");
 }
 
@@ -537,7 +597,7 @@ fn a_backup_destroys_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trus
         "the jump, later",
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 
     // Control: the next start, with a trusted time -- a boot judges anew,
@@ -550,12 +610,7 @@ fn a_backup_destroys_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trus
     snapshotted(port, &root, &[]);
     // Its timer may have run it as the machine started: the boot's runs.
     let destroyed = format!("{middle} is past keeping, and destroyed");
-    let said = said_once_it_holds(
-        (port, &root, SNAPSHOT_UNIT),
-        "true",
-        &of_the_unit(SNAPSHOT_UNIT),
-        &[&destroyed],
-    );
+    let said = said_once_it_holds((port, &root, SNAPSHOT_UNIT), 0, &[&destroyed]);
     assert!(
         run_of(&said).contains(&destroyed)
             && !snapshots_and_bookmarks(port, &root).contains(&middle),
@@ -576,7 +631,7 @@ fn a_backup_destroys_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trus
         "ten years ahead",
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 
     // (b) A start with the real-time clock ten years ahead and no time
@@ -624,7 +679,7 @@ fn a_hub_thins_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trusts() {
     );
     jumped_in_this_boot(port, &root);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 
     // Control: the next start, with a trusted time -- a boot judges anew --
@@ -636,12 +691,7 @@ fn a_hub_thins_nothing_by_a_clock_it_cannot_trust_and_thins_by_one_it_trusts() {
     unit_ran(port, &root, THIN_UNIT, &[]);
     // Its timer may have run it as the machine started: the boot's runs.
     let destroyed = format!("{older} is past keeping, and destroyed");
-    let said = said_once_it_holds(
-        (port, &root, THIN_UNIT),
-        "true",
-        &of_the_unit(THIN_UNIT),
-        &[&destroyed],
-    );
+    let said = said_once_it_holds((port, &root, THIN_UNIT), 0, &[&destroyed]);
     let left = held_of_the_part(port, &root);
     assert!(run_of(&said).contains(&destroyed), "{said}");
     assert!(

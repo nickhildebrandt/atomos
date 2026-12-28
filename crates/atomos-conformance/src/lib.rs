@@ -43,6 +43,7 @@
 #![forbid(unsafe_code)]
 
 mod accuracy;
+mod api;
 mod attributes;
 mod binaries;
 mod blessing;
@@ -64,7 +65,6 @@ mod digests;
 mod direction;
 pub mod documents;
 pub mod domains;
-mod durations;
 mod errors;
 mod examples;
 mod float_ranges;
@@ -92,6 +92,7 @@ mod names;
 pub mod obsolete;
 pub mod oracles;
 pub mod order;
+mod orderings;
 pub mod origin;
 pub mod owners;
 mod pages;
@@ -561,6 +562,7 @@ pub const RULES: &[Rule] = &[
     window_waits::RULE,
     journal_readers::RULE,
     lock::RULE,
+    orderings::RULE,
     said_tests::RULE,
     written_ports::RULE,
     markers::RULE,
@@ -657,7 +659,6 @@ pub const RULES: &[Rule] = &[
     provision::RULE,
     pauses::RULE,
     pauses::POLLS_RULE,
-    durations::RULE,
     pages::RULE,
     generated::RULE,
     cryptography::fences::OPENSSL,
@@ -667,6 +668,7 @@ pub const RULES: &[Rule] = &[
     upstreams::WAYLAND_BACKEND,
     character_database::libraries::RULE,
     rule_ids::RULE,
+    api::RULE,
     blessing::RULE,
 ];
 
@@ -923,6 +925,7 @@ mod tests {
         "C-WAITS-1",
         "C-JOURNAL-1",
         "R22.61",
+        "C-ORDERING-1",
         "C-TESTCODE-7",
         "C-PORTS-1",
         "C-COMMIT-1",
@@ -995,10 +998,10 @@ mod tests {
         "C-SHIPPING-1",
         "C-TEST-44",
         "C-CODE-44",
-        "C-TEST-35",
         "C-GENERATED-1",
         "C-FORMATS-3",
         "C-RULES-1",
+        "C-API-2",
         "C-GOLDEN-1",
     ];
 
@@ -1755,10 +1758,12 @@ mod tests {
     }
 
     proptest! {
-        // Each case runs the 65 rules of two sets four times over -- together,
-        // alone, and a file at a time -- so fewer cases than the tier's
-        // keep the property within the unit tests' time.
-        #![proptest_config(atomos_testkit::properties::with_cases(48))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            48,
+            "Each case runs the 65 rules of two sets four times over -- together, alone, and a \
+            file at a time -- so fewer cases than the tier's keep the property within the unit \
+            tests' time."
+        ))]
 
         /// Verifies: REQ-CI-42 (the oneparse block). Technique:
         /// metamorphic, over generated Rust. Oracle: invariant -- a rule

@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the daemon says of sshd's own reading of its configuration: the
+//! lines of `sshd -T` (sshd(8)), each a keyword in lower case and its value,
+//! of the keywords a claim names, compared whole with the values it gives --
+//! read here, not by a claim's script through `awk`, which the image does
+//! not carry (archreview-r26 R26-6).
+
+use crate::answer::{Answer, PATIENCE, output_within};
+
+/// The answer to `sshd-reads <keyword> <value> ...`, or `None` where the
+/// claim is of another kind.
+pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
+    if kind != "sshd-reads" {
+        return None;
+    }
+    if fields.is_empty() || !fields.len().is_multiple_of(2) {
+        return Some(Answer::Failed(format!(
+            "{fields:?} are no keywords each with a value"
+        )));
+    }
+    let ran = output_within(&["sshd", "-T"], PATIENCE);
+    Some(answered(
+        fields,
+        ran.map(|ran| (ran.worked, ran.printed, ran.said)),
+    ))
+}
+
+/// The answer from what `sshd -T` did: whether it worked, what it printed
+/// and what it said; or why it could not be run.
+fn answered(fields: &[&str], ran: Result<(bool, String, String), String>) -> Answer {
+    match ran {
+        Ok((true, printed, _)) => judged(fields, &printed),
+        Ok((false, _, said)) => {
+            Answer::Failed(format!("sshd -T read no configuration: {}", said.trim()))
+        }
+        Err(why) => Answer::Failed(format!("sshd -T could not be run: {why}")),
+    }
+}
+
+/// Whether `printed`, what `sshd -T` printed, has for each keyword of
+/// `fields` -- keyword and value in turn -- exactly its values, in order.
+fn judged(fields: &[&str], printed: &str) -> Answer {
+    let mut keywords: Vec<&str> = Vec::new();
+    for pair in fields.chunks(2) {
+        if !keywords.contains(&pair[0]) {
+            keywords.push(pair[0]);
+        }
+    }
+    let said = |values: &dyn Fn(&str) -> Vec<String>| {
+        keywords
+            .iter()
+            .map(|keyword| match values(keyword).as_slice() {
+                [] => format!("no {keyword}"),
+                values => format!("{keyword} {}", values.join(", ")),
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    let expected = said(&|keyword| {
+        fields
+            .chunks(2)
+            .filter(|pair| pair[0] == keyword)
+            .map(|pair| pair[1].to_owned())
+            .collect()
+    });
+    let found = said(&|keyword| {
+        printed
+            .lines()
+            .filter_map(|line| line.split_once(' '))
+            .filter(|(read, _)| *read == keyword)
+            .map(|(_, value)| value.to_owned())
+            .collect()
+    });
+    Answer::compared(
+        expected == found,
+        format!("sshd reads {found}"),
+        expected,
+        found,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{about, answered, judged};
+    use crate::answer::Answer;
+
+    const KEY: &str = "/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key";
+    const AGENT: &str = "/run/atomos-ssh-host-key-agent/socket";
+
+    #[test]
+    fn each_keyword_is_read_exactly_with_its_values_or_the_claim_fails_saying_what_was() {
+        // Technique: equivalence partitioning of what sshd read of a
+        // keyword -- exactly the values, another, one more, none. Oracle:
+        // sshd(8) `-T`, a keyword in lower case and its value a line.
+        let fields = ["hostkey", KEY, "hostkeyagent", AGENT];
+        let read = |printed: &str| judged(&fields, printed);
+        assert_eq!(
+            read(&format!("port 22\nhostkey {KEY}\nhostkeyagent {AGENT}\n")).word(),
+            "ok"
+        );
+        for wrong in [
+            format!("hostkey /etc/ssh/ssh_host_ed25519_key\nhostkeyagent {AGENT}"),
+            format!("hostkey {KEY}"),
+            format!("hostkey {KEY}\nhostkey /etc/ssh/ssh_host_rsa_key\nhostkeyagent {AGENT}"),
+            "port 22".to_owned(),
+        ] {
+            assert_eq!(read(&wrong).word(), "failed", "{wrong}");
+        }
+        let Answer::Compared(said) = read(&format!("hostkey {KEY}\nhostkey /x\n")) else {
+            panic!("compared");
+        };
+        assert_eq!(
+            said.expected,
+            format!("hostkey {KEY}; hostkeyagent {AGENT}")
+        );
+        assert_eq!(said.found, format!("hostkey {KEY}, /x; no hostkeyagent"));
+        // A keyword given twice is read twice, in order.
+        assert_eq!(
+            judged(
+                &["hostkey", "/a", "hostkey", "/b"],
+                "hostkey /a\nhostkey /b\n"
+            )
+            .word(),
+            "ok"
+        );
+        assert_eq!(
+            judged(
+                &["hostkey", "/a", "hostkey", "/b"],
+                "hostkey /b\nhostkey /a\n"
+            )
+            .word(),
+            "failed"
+        );
+    }
+
+    #[test]
+    fn what_sshd_could_not_read_or_was_not_run_to_read_fails_with_its_reason() {
+        let fields = ["hostkey", KEY];
+        assert_eq!(
+            answered(
+                &fields,
+                Ok((true, format!("hostkey {KEY}\n"), String::new()))
+            )
+            .word(),
+            "ok"
+        );
+        let Answer::Failed(why) = answered(
+            &fields,
+            Ok((
+                false,
+                String::new(),
+                "/etc/ssh/sshd_config: line 3: Bad\n".to_owned(),
+            )),
+        ) else {
+            panic!("an unread configuration fails");
+        };
+        assert_eq!(
+            why,
+            "sshd -T read no configuration: /etc/ssh/sshd_config: line 3: Bad"
+        );
+        let Answer::Failed(why) = answered(&fields, Err("no sshd".to_owned())) else {
+            panic!("no sshd fails");
+        };
+        assert_eq!(why, "sshd -T could not be run: no sshd");
+        // Asked of this machine, whatever its sshd is or is not: a host key
+        // no machine names is not what it reads.
+        let asked = about("sshd-reads", &["hostkey", "/atomos-nowhere"]).expect("judged");
+        assert_eq!(asked.word(), "failed", "{asked:?}");
+    }
+
+    #[test]
+    fn a_claim_of_another_kind_or_of_no_pairs_is_not_asked_of_sshd() {
+        assert!(about("file-equals", &["a", "b"]).is_none());
+        for fields in [&[][..], &["hostkey"][..]] {
+            let Some(Answer::Failed(why)) = about("sshd-reads", fields) else {
+                panic!("no pairs fails");
+            };
+            assert!(why.ends_with("are no keywords each with a value"), "{why}");
+        }
+    }
+}

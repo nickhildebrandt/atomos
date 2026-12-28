@@ -131,7 +131,7 @@ mod tests {
     }
 
     impl Asked for Line {
-        fn said(&self) -> Result<String, Error> {
+        fn said(&mut self) -> Result<String, Error> {
             Ok(String::new())
         }
 

@@ -6,9 +6,11 @@
 //! - `check [FILE]`: the configuration the build wrote read as the service
 //!   reads it, and refused as it would refuse it -- what the build's own
 //!   tests ask of every file it writes (CONTRIBUTING §7);
-//! - `status`: the record the synchronising process keeps, printed whole;
-//! - `wait SECONDS`: until the kernel says the clock is synchronised, or
-//!   the seconds are up;
+//! - `status`: what the synchronising process knows of the clock, asked
+//!   over its interface and printed whole;
+//! - `wait SECONDS`: until the time service says the clock is
+//!   synchronised, or the seconds are up; `wait`, with no bound: until it
+//!   is synchronised, however late ([`crate::waiting`]);
 //! - `steer`: the steerer, on the socket systemd hands it;
 //! - `retain-journal DAYS steered|unsettable [-]DIRECTORY...`: the
 //!   journal kept for its days by the clock as the time service set it
@@ -30,8 +32,7 @@ use atomos_journal::Priority;
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::net::{RecvFlags, accept, recv, send};
 use atomos_syscall_process::Errno;
-use atomos_time_record::waiting::{self, Waited};
-use atomos_time_record::{BootMoment, Status};
+use atomos_time_interface::BootMoment;
 
 use crate::configuration::{self, Configuration};
 use crate::lookup;
@@ -70,47 +71,29 @@ pub enum Error {
         /// The file.
         path: PathBuf,
     },
-    /// The status record is none.
-    #[error("{path} is no status record of the time service's")]
-    Status {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        source: atomos_time_record::Malformed,
-    },
-    /// The machine's accounts name no steerer, whose number the time
-    /// service's records are taken by (decision 0295).
-    #[error(
-        "{path} has no account {}, whose number the time service's records are taken by",
-        retention::STEERER_ACCOUNT
-    )]
-    NoSteerer {
-        /// The accounts' file.
-        path: PathBuf,
-    },
-    /// The machine's accounts give the steerer another number than the one
-    /// older boots' records were taken by (decision 0295).
-    #[error(
-        "{path} gives the account {} the number {id}, not {}, the number its name leads to and \
-         older boots' records were taken by",
-        retention::STEERER_ACCOUNT,
-        retention::STEERER_NUMBER
-    )]
-    RenumberedSteerer {
-        /// The accounts' file.
-        path: PathBuf,
-        /// The number it gives.
-        id: u32,
-    },
 }
+
+/// The synchronising process's runtime directory on the machine, where its
+/// interface's socket and the steerer's lie.
+pub const RUNTIME: &str = "/run/atomos-time";
+
+/// How long the time service is given to answer a call: its start, where
+/// a call started it ([`atomos_time_interface`]'s socket activation), and a
+/// round of its own.
+pub const ANSWERED_WITHIN: Duration = Duration::from_secs(10);
 
 /// The places the program reads and writes, the machine's or a test's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Context {
     /// The configuration, [`configuration::FILE`] on the machine.
     pub configuration: PathBuf,
-    /// The status record, [`atomos_time_record::FILE`] on the machine.
-    pub status: PathBuf,
+    /// The synchronising process's runtime directory, `/run/atomos-time`
+    /// on the machine: what it leaves there for a process of its own
+    /// started again in the same boot ([`crate::synchronise`]'s `set`).
+    pub runtime: PathBuf,
+    /// Where the time service's interface is asked,
+    /// [`atomos_time_interface::SOCKET`] on the machine.
+    pub interface: PathBuf,
     /// The steerer's socket, [`steering::SOCKET`] on the machine.
     pub socket: PathBuf,
     /// Where the machine names its resolvers, [`lookup::RESOLV_CONF`] on
@@ -133,7 +116,8 @@ impl Context {
     pub fn of_the_machine() -> Self {
         Self {
             configuration: PathBuf::from(configuration::FILE),
-            status: PathBuf::from(atomos_time_record::FILE),
+            runtime: PathBuf::from(RUNTIME),
+            interface: PathBuf::from(atomos_time_interface::SOCKET),
             socket: PathBuf::from(steering::SOCKET),
             resolvers: PathBuf::from(lookup::RESOLV_CONF),
             suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
@@ -252,24 +236,15 @@ pub fn check(path: &Path, suffixes: &Path, journal: &mut dyn Write) -> ExitCode 
     }
 }
 
-/// `atomos-time status`: the record printed whole on `out`, as it was
-/// read -- or why there is none.
-pub fn status(context: &Context, out: &mut dyn Write, journal: &mut dyn Write) -> ExitCode {
-    let path = &context.status;
-    let read = std::fs::read_to_string(path)
-        .map_err(|source| Error::Unread {
-            path: path.clone(),
-            source,
-        })
-        .and_then(|text| {
-            Status::read(&text).map_err(|source| Error::Status {
-                path: path.clone(),
-                source,
-            })
-        });
-    match read {
-        Ok(record) => {
-            if out.write_all(record.written().as_bytes()).is_err() {
+/// `atomos-time status`: what the time service at `interface` knows of
+/// the clock, asked over its interface within [`ANSWERED_WITHIN`] and
+/// printed whole on `out` -- or why it said nothing.
+pub fn status(interface: &Path, out: &mut dyn Write, journal: &mut dyn Write) -> ExitCode {
+    let asked = atomos_time_interface::client::Client::connect(interface)
+        .and_then(|mut client| client.status(ANSWERED_WITHIN));
+    match asked {
+        Ok(synchronisation) => {
+            if out.write_all(synchronisation.written().as_bytes()).is_err() {
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
@@ -278,7 +253,11 @@ pub fn status(context: &Context, out: &mut dyn Write, journal: &mut dyn Write) -
             say(
                 journal,
                 Priority::Error,
-                format_args!("no status of the time service: {}", said(&error)),
+                format_args!(
+                    "no status of the time service at {}: {}",
+                    interface.display(),
+                    said(&error)
+                ),
             );
             ExitCode::FAILURE
         }
@@ -307,17 +286,18 @@ pub const CLOCK_JUMPED: &str = "the clock jumped ahead in this boot";
 /// What [`TRUSTED`] says nothing is, where it answers no trusted time.
 const DESTROYS_NOTHING: &str = "nothing is destroyed by the clock";
 
-/// `atomos-time trusted`: the time trusted -- the clock read `reading`,
-/// judged by the status record ([`trust::judged`]) -- in whole seconds
-/// since 1970 on `out`, and the exit status success; where the clock jumped
-/// ahead in this boot, the time all the same and [`JUMPED`], said on
-/// `journal` as a warning; and where no time is trusted -- the clocks or
-/// the record unread, the record's clock keeping no time, or none trusted
-/// in this boot -- nothing on `out` and [`UNTRUSTED`], said as a warning
-/// with why.
+/// `atomos-time trusted`: the time trusted -- the clocks as `read` reads
+/// them once the time service at `interface` answered, judged by what it
+/// says ([`trust::judged`]), asked within [`ANSWERED_WITHIN`] -- in whole
+/// seconds since 1970 on `out`, and the exit status success; where the
+/// clock jumped ahead in this boot, the time all the same and [`JUMPED`],
+/// said on `journal` as a warning; and where no time is trusted -- the
+/// service silent, the clocks unread, its clock keeping no time, or none
+/// trusted in this boot -- nothing on `out` and [`UNTRUSTED`], said as a
+/// warning with why.
 pub fn trusted(
-    context: &Context,
-    reading: Result<BootMoment, Errno>,
+    interface: &Path,
+    read: impl FnOnce() -> Result<BootMoment, Errno>,
     out: &mut dyn Write,
     journal: &mut dyn Write,
 ) -> ExitCode {
@@ -329,7 +309,23 @@ pub fn trusted(
         );
         ExitCode::from(UNTRUSTED)
     };
-    let reading = match reading {
+    let asked = atomos_time_interface::client::Client::connect(interface)
+        .and_then(|mut client| client.status(ANSWERED_WITHIN));
+    let synchronisation = match asked {
+        Ok(synchronisation) => synchronisation,
+        Err(error) => {
+            return untrusted(
+                journal,
+                &format_args!(
+                    "the time service at {} said nothing: {}",
+                    interface.display(),
+                    said(&error)
+                ),
+            );
+        }
+    };
+    // Read once it answered: what it says is never dated after the clocks.
+    let reading = match read() {
         Ok(reading) => reading,
         Err(error) => {
             return untrusted(
@@ -338,23 +334,7 @@ pub fn trusted(
             );
         }
     };
-    let path = &context.status;
-    let record = std::fs::read_to_string(path)
-        .map_err(|source| Error::Unread {
-            path: path.clone(),
-            source,
-        })
-        .and_then(|text| {
-            Status::read(&text).map_err(|source| Error::Status {
-                path: path.clone(),
-                source,
-            })
-        });
-    let record = match record {
-        Ok(record) => record,
-        Err(error) => return untrusted(journal, &said(&error)),
-    };
-    let (now, status) = match trust::judged(&record, reading) {
+    let (now, status) = match trust::judged(&synchronisation, reading) {
         Trusted::Now(now) => (now, ExitCode::SUCCESS),
         Trusted::Jumped { now, ahead } => {
             let by = ahead.map_or_else(String::new, |ahead| {
@@ -376,47 +356,6 @@ pub fn trusted(
         return untrusted(journal, &"its time could not be told");
     }
     status
-}
-
-/// The exit status of an `atomos-time wait` whose time ran out with the
-/// clock not yet synchronised, or that nothing can set: its own, apart from
-/// 1 -- the kernel would not say how the clock stands, a failure -- and 2,
-/// the usage, so that the waiter's unit counts this one alone as no failure
-/// of its own (`SuccessExitStatus=3`).
-pub const NOT_YET: u8 = 3;
-
-/// `atomos-time wait SECONDS`: the one wait for the clock
-/// ([`waiting::on_the_machine`], which the updater's check of the minimum
-/// version waits by too), `within` at most, woken by the time service's
-/// runtime directory and by the clock set, the kernel asked as every reader
-/// of the clock's state asks it; its end said on `journal` and given as the
-/// exit status ([`said_waited`]).
-pub fn wait_on_the_machine(within: Duration, journal: &mut dyn Write) -> ExitCode {
-    said_waited(waiting::on_the_machine(within), journal)
-}
-
-/// How a wait ended, `waited`, said on `journal` at the weight the wait's
-/// own rule gives it ([`Waited::warning`]), and its exit status: success
-/// where the kernel says the clock is synchronised, [`NOT_YET`] where the
-/// time ran out or nothing can set the clock -- never taken for
-/// synchronised -- and a failure, said as an error with its cause, where
-/// the kernel would not say or the clock's changes could not be watched or
-/// waited for.
-pub fn said_waited(waited: Result<Waited, waiting::Error>, journal: &mut dyn Write) -> ExitCode {
-    match waited {
-        Ok(waited) if waited.warning() => {
-            say(journal, Priority::Warning, waited);
-            ExitCode::from(NOT_YET)
-        }
-        Ok(waited) => {
-            say(journal, Priority::Info, waited);
-            ExitCode::SUCCESS
-        }
-        Err(error) => {
-            say(journal, Priority::Error, said(&error));
-            ExitCode::FAILURE
-        }
-    }
 }
 
 /// The role that keeps the journal for its days, as its unit names it.
@@ -501,9 +440,6 @@ pub struct Retained {
     pub directories: Vec<Directory>,
     /// Where the machine's ID is: `/etc/machine-id` on the machine.
     pub machine: PathBuf,
-    /// Where the machine's accounts are, which number the steerer's
-    /// ([`retention::Steerer`]): `/etc/passwd` on the machine.
-    pub accounts: PathBuf,
 }
 
 /// The share of the filesystem journald lets its files take, as its
@@ -819,8 +755,10 @@ fn read_journals(
 }
 
 /// Whose journal [`retain_journal`] judges: the machine's ID, which names
-/// its directory, and the steerer whose records date it where the keeper is
-/// the steerer -- or none, either said, where it cannot be read.
+/// its directory -- or none, said, where it cannot be read -- and the
+/// steerer whose records date it where the keeper is the steerer: its
+/// account at the number the image gives it ([`retention::STEERER`]),
+/// asked of nobody.
 fn whose_journal(
     retained: &Retained,
     journal: &mut dyn Write,
@@ -845,46 +783,9 @@ fn whose_journal(
     };
     let steerer = match retained.keeper {
         Keeper::Nothing => None,
-        Keeper::Steerer => match steerer(&retained.accounts) {
-            Ok(steerer) => Some(steerer),
-            Err(error) => {
-                say(
-                    journal,
-                    Priority::Error,
-                    format_args!(
-                        "the steerer, whose records date the journal: {}; nothing is judged",
-                        said(&error)
-                    ),
-                );
-                return None;
-            }
-        },
+        Keeper::Steerer => Some(retention::STEERER),
     };
     Some((machine, steerer))
-}
-
-/// The steerer as the machine's accounts at `accounts` number it: a
-/// record is the steerer's by its number alone (decision 0295).
-///
-/// # Errors
-///
-/// [`Error::Unread`] where the accounts cannot be read,
-/// [`Error::NoSteerer`] where they name no steerer, and
-/// [`Error::RenumberedSteerer`] where they give it another number.
-fn steerer(accounts: &Path) -> Result<retention::Steerer, Error> {
-    let passwd = std::fs::read_to_string(accounts).map_err(|source| Error::Unread {
-        path: accounts.to_owned(),
-        source,
-    })?;
-    retention::Steerer::in_passwd(&passwd).map_err(|unnumbered| match unnumbered {
-        retention::Unnumbered::Absent => Error::NoSteerer {
-            path: accounts.to_owned(),
-        },
-        retention::Unnumbered::Renumbered(id) => Error::RenumberedSteerer {
-            path: accounts.to_owned(),
-            id,
-        },
-    })
 }
 
 /// How the clock of the boot that writes the journal, `running`, was set,

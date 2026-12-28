@@ -28,7 +28,7 @@
 //! master key two devices share: two devices of one image open each
 //! other's disks with nothing.
 
-use atomos_cryptography::seal;
+use atomos_cryptography::{base64, seal};
 use atomos_secret::{KEY, Key, SecretBox};
 
 use crate::format::{self, Error};
@@ -102,7 +102,7 @@ impl MasterWrap {
     /// base64.
     #[must_use]
     pub fn written(&self) -> String {
-        format!("{MAGIC}\n{}\n", format::base64::encode(&self.0))
+        format!("{MAGIC}\n{}\n", base64::encode_unpadded(&self.0))
     }
 
     /// The master wrap `written` holds, read for its shape alone: what opens
@@ -123,7 +123,7 @@ impl MasterWrap {
         }
         let wrapped = lines
             .next()
-            .and_then(format::base64::decode)
+            .and_then(|line| base64::decode_unpadded(line).ok())
             .ok_or_else(|| damaged("the second line is no wrapped key in base64"))?;
         if wrapped.len() != format::WRAPPED {
             return Err(damaged(&format!(
@@ -207,9 +207,12 @@ mod tests {
         assert!(refused(wrap.trim_end()).contains("does not end after its two lines"));
         // A changed byte reads, and opens nothing.
         let line = wrap.lines().nth(1).expect("a line");
-        let mut bytes = crate::format::base64::decode(line).expect("base64");
+        let mut bytes = atomos_cryptography::base64::decode_unpadded(line).expect("base64");
         bytes[20] ^= 1;
-        let changed = format!("{MAGIC}\n{}\n", crate::format::base64::encode(&bytes));
+        let changed = format!(
+            "{MAGIC}\n{}\n",
+            atomos_cryptography::base64::encode_unpadded(&bytes)
+        );
         assert!(matches!(
             MasterWrap::read(&changed).expect("read").opened(&device(1)),
             Err(Error::DeviceMaster)
@@ -219,7 +222,10 @@ mod tests {
     /// A master wrap's text of `bytes`, its character at `at` changed to
     /// `by` where `changed` says so.
     fn text_of(bytes: &[u8], (changed, at, by): (bool, prop::sample::Index, char)) -> String {
-        let text = format!("{MAGIC}\n{}\n", crate::format::base64::encode(bytes));
+        let text = format!(
+            "{MAGIC}\n{}\n",
+            atomos_cryptography::base64::encode_unpadded(bytes)
+        );
         if !changed {
             return text;
         }

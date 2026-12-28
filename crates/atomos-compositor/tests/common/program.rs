@@ -8,7 +8,7 @@
 use std::ffi::OsStr;
 use std::io::{BufRead as _, BufReader, Read};
 use std::os::fd::AsFd;
-use std::process::{Child, ChildStderr, Command, Stdio};
+use std::process::{Child, ChildStderr, Stdio};
 use std::time::Instant;
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -43,8 +43,7 @@ pub(crate) struct Killed(pub(crate) Child);
 impl Drop for Killed {
     fn drop(&mut self) {
         // A child already waited for is not signalled again.
-        let _killed = self.0.kill();
-        let _waited = self.0.wait();
+        atomos_testkit::run::stopped(&mut self.0);
     }
 }
 
@@ -61,7 +60,7 @@ pub(crate) fn started_on(arguments: &[&OsStr], variables: &[(&str, &OsStr)]) -> 
 /// environment's `variables` set: no session's bus but one `--bus` names
 /// among `arguments`, so that no test reaches the machine's.
 pub(crate) fn started_by(
-    mut command: Command,
+    mut command: atomos_testkit::run::Command,
     arguments: &[&OsStr],
     variables: &[(&str, &OsStr)],
 ) -> Started {

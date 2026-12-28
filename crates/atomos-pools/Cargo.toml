@@ -6,13 +6,14 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The program every unit of a pool runs, the creating one among them (Q-370, decision 0054): each asks it for an act in one argument vector, done through ZFS's libraries (`atomos-zfs`) and never a shell, `zpool` or `zfs` -- the pool created at the machine's first start and its GUID kept, its import by that GUID from its members alone, the room its datasets keep, its keys, its scrub, its trim, the check of its health and of its room, and the ARC's most, a share of the machine's memory, written to OpenZFS at every start -- as `atomos-pools-model` decides; the one crate of the pools that links ZFS"
+description = "The program every unit of a pool runs, the creating one among them (Q-370, decision 0054): each asks it for an act in one argument vector, done through ZFS's libraries (`atomos-zfs`) and never a shell, `zpool` or `zfs` -- the pool created at the machine's first start and its GUID kept, its import by that GUID from its members alone, the room its datasets keep, its keys, its scrub, its trim, the check of its health and of its room, and the ARC's most, a share of the machine's memory, and the host ID, of the machine's ID, written for OpenZFS at every start -- as `atomos-pools-model` decides; the one crate of the pools that links ZFS"
 
 [package.metadata.atomos]
 domain = "machine"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
+libraries = ["libc.so.6", "libcrypto.so.3", "libgcc_s.so.1", "libnvpair.so.3", "libzfs.so.7", "libzfs_core.so.3"]
 role = "service"
 
 [package.metadata.atomos.origin]
@@ -47,7 +48,8 @@ atomos-zfs = { workspace = true }
 atomos-zfs-model = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against (tests/linked.rs, decision 0039).
+# The program run by the one way a test runs one, its wait bounded (§5d rule
+# 35).
 atomos-testkit = { workspace = true }
 
 [lints]

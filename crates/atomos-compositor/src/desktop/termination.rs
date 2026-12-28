@@ -779,7 +779,10 @@ mod tests {
 
     /// The signal that ended `child`.
     fn its_signal(child: &mut std::process::Child) -> Option<i32> {
-        std::os::unix::process::ExitStatusExt::signal(&child.wait().expect("its status"))
+        std::os::unix::process::ExitStatusExt::signal(
+            &atomos_testkit::run::reaped(child, atomos_testkit::timeout::Timeout::Answer)
+                .expect("its status"),
+        )
     }
 
     /// Requirement: a client with no process named ends nothing but its

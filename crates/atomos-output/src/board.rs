@@ -3,7 +3,7 @@
 //! The lines at the foot of the terminal that change while a command runs:
 //! one for each running step -- its activity indicator, its place, its name,
 //! the bytes it has moved and the time it has taken -- and under it, once it
-//! has logged anything, what it is doing now. Everything else a command says
+//! has logged anything, what it is doing now, a part of the step's own entry. Everything else a command says
 //! goes above them, once, as it is.
 //!
 //! Written here rather than taken from `indicatif` (Q-205): what is drawn is
@@ -25,23 +25,24 @@ use crate::look::{self, Look};
 /// How often the indicator and the times move.
 const TICK: Duration = Duration::from_millis(100);
 
-/// A line on the board, as [`Board::add`] answers it.
+/// A running step on the board, as [`Board::add`] answers it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Id(u64);
 
-/// What a line on the board shows.
+/// A running step as the board shows it: its line, and under it what it is
+/// doing now, once anything is logged.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Line {
-    /// A running step: its place, its name, since when, and how many bytes of
-    /// how many it has moved, if it moves bytes.
-    Step {
-        place: String,
-        name: String,
-        since: Instant,
-        bytes: Option<(u64, u64)>,
-    },
-    /// What the step above it is doing now.
-    Doing(String),
+pub(crate) struct Running {
+    /// Its place on the route: `[9/41]`.
+    pub(crate) place: String,
+    /// Its name.
+    pub(crate) name: String,
+    /// When it began.
+    pub(crate) since: Instant,
+    /// How many bytes of how many it has moved, if it moves bytes.
+    pub(crate) bytes: Option<(u64, u64)>,
+    /// What it is doing now: the newest line logged while it runs.
+    pub(crate) doing: Option<String>,
 }
 
 /// The board, drawn on a terminal, or nothing at all where there is none.
@@ -55,14 +56,14 @@ impl std::fmt::Debug for Board {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Board")
-            .field("lines", &self.state().lines.len())
+            .field("steps", &self.state().steps.len())
             .finish_non_exhaustive()
     }
 }
 
-/// The board's lines, and where they are drawn.
+/// The board's running steps, and where they are drawn.
 struct State {
-    lines: Vec<(Id, Line)>,
+    steps: Vec<(Id, Running)>,
     next: u64,
     /// How many rows of it are on the screen now, the cursor at the end of
     /// the last.
@@ -86,7 +87,7 @@ impl Board {
         width: Box<dyn Fn() -> usize + Send>,
     ) -> Self {
         let shared = Arc::new(Mutex::new(State {
-            lines: Vec::new(),
+            steps: Vec::new(),
             next: 0,
             on_screen: 0,
             frame: 0,
@@ -100,15 +101,17 @@ impl Board {
         let ticker = drawn.then(|| {
             let (shared, stop) = (Arc::clone(&shared), Arc::clone(&stop));
             std::thread::spawn(move || {
+                // Ordering: Acquire -- pairs with the Release store in `Board::drop`; the
+                // flag publishes no data of its own, the state being behind its mutex.
                 while !stop.load(Ordering::Acquire) {
                     #[expect(
                         clippy::disallowed_methods,
                         reason = "the indicator's next frame and the time it shows, drawn each \
-                                  tick: an animation's period, which no event marks"
+                                tick: an animation's period, which no event marks"
                     )]
                     std::thread::sleep(TICK);
                     let mut state = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                    if !state.paused && !state.lines.is_empty() {
+                    if !state.paused && !state.steps.is_empty() {
                         state.frame = state.frame.wrapping_add(1);
                         state.draw();
                     }
@@ -127,42 +130,39 @@ impl Board {
         self.shared.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Put a line on the board: at its foot, or right under `after`.
-    pub(crate) fn add(&self, line: Line, after: Option<Id>) -> Id {
+    /// Put a running step on the board, at its foot.
+    pub(crate) fn add(&self, step: Running) -> Id {
         let mut state = self.state();
         let id = Id(state.next);
         state.next += 1;
-        let at = after
-            .and_then(|after| state.lines.iter().position(|(id, _)| *id == after))
-            .map_or(state.lines.len(), |at| at + 1);
-        state.lines.insert(at, (id, line));
+        state.steps.push((id, step));
         state.draw();
         id
     }
 
-    /// Change what a line shows.
-    pub(crate) fn update(&self, id: Id, change: impl FnOnce(&mut Line)) {
+    /// Change what a running step shows: nothing, for one taken off.
+    pub(crate) fn update(&self, id: Id, change: impl FnOnce(&mut Running)) {
         let mut state = self.state();
-        if let Some((_, line)) = state.lines.iter_mut().find(|(line, _)| *line == id) {
-            change(line);
+        if let Some((_, step)) = state.steps.iter_mut().find(|(step, _)| *step == id) {
+            change(step);
             state.draw();
         }
     }
 
-    /// What a line shows now, for a test to read.
+    /// What a running step shows now, for a test to read.
     #[cfg(test)]
-    pub(crate) fn line(&self, id: Id) -> Option<Line> {
+    pub(crate) fn step(&self, id: Id) -> Option<Running> {
         self.state()
-            .lines
+            .steps
             .iter()
-            .find(|(line, _)| *line == id)
-            .map(|(_, line)| line.clone())
+            .find(|(step, _)| *step == id)
+            .map(|(_, step)| step.clone())
     }
 
-    /// Take a line off the board.
+    /// Take a step off the board.
     pub(crate) fn remove(&self, id: Id) {
         let mut state = self.state();
-        state.lines.retain(|(line, _)| *line != id);
+        state.steps.retain(|(step, _)| *step != id);
         state.draw();
     }
 
@@ -198,6 +198,8 @@ impl Board {
 impl Drop for Board {
     /// The ticker stops, and nothing of the board is left on the screen.
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the ticker's Acquire load; the flag publishes
+        // no data of its own, the state being behind its mutex and the ticker joined.
         self.stop.store(true, Ordering::Release);
         let ticker = self
             .ticker
@@ -240,9 +242,9 @@ impl State {
         let width = (self.width)().saturating_sub(1);
         let spinner = look::SPINNER[self.frame % look::SPINNER.len()];
         let lines: Vec<String> = self
-            .lines
+            .steps
             .iter()
-            .map(|(_, line)| rendered(self.look, line, spinner, width))
+            .flat_map(|(_, step)| rendered(self.look, step, spinner, width))
             .collect();
         let mut out = self.home();
         out.push_str(&lines.join("\n"));
@@ -262,39 +264,36 @@ impl State {
     }
 }
 
-/// A line as the terminal shows it, `width` columns at most.
-fn rendered(look: Look, line: &Line, spinner: &str, width: usize) -> String {
-    match line {
-        Line::Step {
-            place,
-            name,
-            since,
-            bytes,
-        } => {
-            let took = look::duration(since.elapsed());
-            let right = match bytes {
-                Some((done, total)) => {
-                    format!("{} of {}  {took}", look::size(*done), look::size(*total))
-                }
-                None => took,
-            };
-            let start = format!(" {spinner} {place} ");
-            let room = width
-                .saturating_sub(look::width(&start))
-                .saturating_sub(look::width(&right) + 1);
-            let name = look::cut(name, room);
-            let left = format!(" {} {} {name}", look.turning(spinner), look.dim(place));
-            let gap = width
-                .saturating_sub(look::width(&left) + look::width(&right))
-                .max(1);
-            format!("{left}{}{}", " ".repeat(gap), look.dim(&right))
+/// A running step as the terminal shows it, each line `width` columns at
+/// most: its own, and what it is doing under it.
+fn rendered(look: Look, step: &Running, spinner: &str, width: usize) -> Vec<String> {
+    let took = look::duration(step.since.elapsed());
+    let right = match step.bytes {
+        Some((done, total)) => {
+            format!("{} of {}  {took}", look::size(done), look::size(total))
         }
-        Line::Doing(text) => {
-            let start = format!("   {} ", look::ACTIVITY);
-            let text = look::cut(text, width.saturating_sub(look::width(&start)));
-            look.dim(&format!("{start}{text}"))
-        }
+        None => took,
+    };
+    let start = format!(" {spinner} {} ", step.place);
+    let room = width
+        .saturating_sub(look::width(&start))
+        .saturating_sub(look::width(&right) + 1);
+    let name = look::cut(&step.name, room);
+    let left = format!(
+        " {} {} {name}",
+        look.turning(spinner),
+        look.dim(&step.place)
+    );
+    let gap = width
+        .saturating_sub(look::width(&left) + look::width(&right))
+        .max(1);
+    let mut lines = vec![format!("{left}{}{}", " ".repeat(gap), look.dim(&right))];
+    if let Some(doing) = &step.doing {
+        let start = format!("   {} ", look::ACTIVITY);
+        let text = look::cut(doing, width.saturating_sub(look::width(&start)));
+        lines.push(look.dim(&format!("{start}{text}")));
     }
+    lines
 }
 
 #[cfg(test)]
@@ -304,7 +303,10 @@ pub(crate) mod tests {
     use std::sync::{Arc, Mutex, PoisonError};
     use std::time::{Duration, Instant};
 
-    use super::{Board, Line, TICK};
+    use atomos_testkit::timeout::Timeout;
+    use atomos_testkit::waited::received;
+
+    use super::{Board, Running};
     use crate::look::Look;
 
     /// Bytes written, kept for the test to read.
@@ -425,12 +427,13 @@ pub(crate) mod tests {
         (board, kept, told)
     }
 
-    fn step(name: &str) -> Line {
-        Line::Step {
+    fn step(name: &str) -> Running {
+        Running {
             place: "[3/9]".to_owned(),
             name: name.to_owned(),
             since: Instant::now(),
             bytes: None,
+            doing: None,
         }
     }
 
@@ -441,11 +444,10 @@ pub(crate) mod tests {
     #[test]
     fn a_running_step_is_one_line_and_what_it_does_is_one_under_it() {
         let (board, kept) = board(60);
-        let installing = board.add(step("Install packages: chromium"), None);
-        board.add(
-            Line::Doing("Unpacking chromium ...".to_owned()),
-            Some(installing),
-        );
+        let installing = board.add(step("Install packages: chromium"));
+        board.update(installing, |step| {
+            step.doing = Some("Unpacking chromium ...".to_owned());
+        });
         let screen = seen(&kept);
         assert_eq!(screen.len(), 2, "{screen:?}");
         assert!(
@@ -462,7 +464,7 @@ pub(crate) mod tests {
     #[test]
     fn what_is_said_goes_above_and_the_board_comes_back_under_it() {
         let (board, kept) = board(60);
-        let one = board.add(step("Lay the root filesystem"), None);
+        let one = board.add(step("Lay the root filesystem"));
         board.above(" \u{2713} [1/9] Read configuration");
         board.above(" \u{2713} [2/9] Check schema");
         let screen = seen(&kept);
@@ -481,8 +483,10 @@ pub(crate) mod tests {
     fn no_line_reaches_the_edge_of_the_terminal() {
         let (board, kept) = board(40);
         let long = "a step whose name is far longer than any terminal this narrow";
-        let id = board.add(step(long), None);
-        board.add(Line::Doing(long.to_owned()), Some(id));
+        board.add(Running {
+            doing: Some(long.to_owned()),
+            ..step(long)
+        });
         for row in seen(&kept) {
             assert!(crate::look::width(&row) < 40, "{row:?}");
         }
@@ -492,12 +496,8 @@ pub(crate) mod tests {
     #[test]
     fn a_step_that_moves_bytes_says_how_many_of_how_many() {
         let (board, kept) = board(80);
-        let id = board.add(step("Lay the root filesystem"), None);
-        board.update(id, |line| {
-            if let Line::Step { bytes, .. } = line {
-                *bytes = Some((12_900_000, 42_000_000));
-            }
-        });
+        let id = board.add(step("Lay the root filesystem"));
+        board.update(id, |step| step.bytes = Some((12_900_000, 42_000_000)));
         assert!(
             seen(&kept)[0].contains("12.3 MiB of 40.1 MiB"),
             "{:?}",
@@ -505,26 +505,57 @@ pub(crate) mod tests {
         );
     }
 
+    /// State transition of a drawn board (a line added, then nothing
+    /// said), oracle the module's contract: the indicator and the time are
+    /// drawn again each tick on their own, and the board stays one line.
+    #[test]
+    fn a_step_taken_off_is_changed_no_more_and_a_log_counts_the_steps_left() {
+        // State transition: a step removed, then changed -- the change finds
+        // no step, and none is made of it. Oracle: the board's steps stay as
+        // the removal left them; a log of the board says how many steps it
+        // has, never what they say.
+        let (board, kept) = board(60);
+        let kept_step = board.add(step("Lay the root filesystem"));
+        let gone = board.add(step("Check schema"));
+        assert_eq!(format!("{board:?}"), "Board { steps: 2, .. }");
+        board.remove(gone);
+        board.update(gone, |step| step.name = "never shown".to_owned());
+        assert_eq!(
+            board.step(kept_step).map(|step| step.name).as_deref(),
+            Some("Lay the root filesystem")
+        );
+        assert!(seen(&kept)[0].contains("Lay the root filesystem"));
+        assert_eq!(format!("{board:?}"), "Board { steps: 1, .. }");
+    }
+
     #[test]
     fn the_indicator_and_the_time_move_on_their_own() {
         let (board, kept, told) = told_board(60);
-        board.add(step("Squash the root filesystem"), None);
+        board.add(step("Squash the root filesystem"));
         // What the line's adding wrote is told already: the ticker alone
         // writes after it, and where it drew in between, it draws again.
         while told.try_recv().is_ok() {}
-        // The ticker's drawing waited for, for a minute at most --
-        // `Timeout::Start`'s, which this crate's tests do not reach -- never
-        // a pause it must have drawn within, which a loaded machine's
-        // scheduler outlasts.
-        let drawn = told.recv_timeout(TICK * 600);
+        // The ticker's drawing waited for, within a start's liveness bound
+        // -- a minute, which a passing test does not reach -- never a pause
+        // it must have drawn within, which a loaded machine's scheduler
+        // outlasts.
+        let drawn = received(&told, Timeout::Start);
         assert_eq!(drawn, Ok(()), "drawn again without anything said");
         assert_eq!(seen(&kept).len(), 1, "and still one line");
     }
 
+    /// State transition of a drawn board (drawn, suspended, drawn again),
+    /// oracle the contract of `Board::suspended`: while the work runs the
+    /// board is off the screen and nothing of it is drawn, and afterwards
+    /// it is back.
     #[test]
     fn a_question_has_the_terminal_to_itself() {
         let (board, kept, told) = told_board(60);
-        board.add(step("Open the vault"), None);
+        board.add(step("Open the vault"));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a window that is the case's subject (§5d rule 44): two ticks and a half in which the suspended board is not to be drawn; an event would be the ticker's word that it ticked twice while the board was suspended, which the board does not give"
+        )]
         let asked = board.suspended(|| {
             let screen = seen(&kept);
             assert!(screen.iter().all(String::is_empty), "{screen:?}");
@@ -550,7 +581,7 @@ pub(crate) mod tests {
             Box::new(kept.clone()),
             Box::new(|| 80),
         );
-        board.add(step("Lay the root filesystem"), None);
+        board.add(step("Lay the root filesystem"));
         board.above("a line");
         drop(board);
         assert_eq!(

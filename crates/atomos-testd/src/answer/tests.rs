@@ -2,7 +2,9 @@
 
 //! The tests of the daemon's answers: each kind of claim asked of a
 //! machine's state, the line an answer is said on, its evidence -- what was
-//! asked, the raw answer and when -- and the programs the daemon talks to.
+//! asked, the raw answer and when -- and the programs the daemon talks to; a
+//! module of its own beside `answer` so that neither file is longer than the
+//! rule's bound (C-LENGTH-1).
 
 #![cfg(test)]
 
@@ -58,20 +60,11 @@ fn a_program_talked_to_hears_and_answers_a_line_at_a_time_and_says_how_it_ended(
 }
 
 #[test]
-fn a_list_beneath_a_file_or_a_program_that_is_not_there_says_why() {
+fn a_program_that_is_not_there_says_why_it_was_not_started() {
     let temporary = tempfile::Builder::new()
-        .prefix("atomos-answer-unreadable-")
+        .prefix("atomos-answer-unstarted-")
         .tempdir()
         .expect("a directory of the test's own");
-    let file = temporary.path().join("file");
-    std::fs::write(&file, "x").expect("written");
-    let beneath = format!("{}/x", file.display());
-    let why = super::acl_of(&beneath).expect_err("not a directory");
-    assert!(
-        why.starts_with(&format!("{beneath}'s access control list cannot be read: "))
-            && why.ends_with("(os error 20)"),
-        "{why}"
-    );
     let nowhere = temporary.path().join("nowhere");
     let program = nowhere.to_str().expect("UTF-8");
     let Err(why) = super::start(&[program]) else {
@@ -90,45 +83,6 @@ fn a_list_beneath_a_file_or_a_program_that_is_not_there_says_why() {
             && why.ends_with("(os error 2)"),
         "{why}"
     );
-}
-
-#[test]
-fn an_access_control_list_is_read_as_getfacl_writes_it() {
-    let acl = |entries: &[(u16, u16, u32)]| {
-        let mut value = 2u32.to_le_bytes().to_vec();
-        for (tag, bits, id) in entries {
-            value.extend(tag.to_le_bytes());
-            value.extend(bits.to_le_bytes());
-            value.extend(id.to_le_bytes());
-        }
-        value
-    };
-    let any = u32::MAX;
-    assert_eq!(
-        super::entries(&acl(&[
-            (1, 7, any),
-            (2, 6, 4243),
-            (4, 5, any),
-            (8, 5, 4242),
-            (0x10, 5, any),
-            (0x20, 0, any)
-        ])),
-        Some(
-            [
-                "user::rwx",
-                "user:4243:rw-",
-                "group::r-x",
-                "group:4242:r-x",
-                "mask::r-x",
-                "other::---"
-            ]
-            .map(str::to_owned)
-            .to_vec()
-        )
-    );
-    assert_eq!(super::entries(b"\x01\0\0\0"), None, "another version");
-    assert_eq!(super::entries(&[2, 0, 0, 0, 1]), None, "not whole entries");
-    assert_eq!(super::entries(&acl(&[(0x40, 7, any)])), None, "no such tag");
 }
 
 /// Verifies: REQ-SEC-3. Technique: example. Oracle: specification --
@@ -161,64 +115,25 @@ fn a_path_without_an_access_control_list_holds_no_entry() {
     assert!(why.ends_with("is not there"), "{why}");
 }
 
-use atomos_accounts::Database;
 use proptest::prelude::{Just, Strategy as _, prop_assert_eq, proptest};
 
-use super::{
-    Answer, Listed, Owner, Said, about, content, in_walking_order, name_among, shorten, value,
-};
+use super::{Answer, Listed, Said, about, content, in_walking_order, shorten, value};
 use crate::claim::Claim;
 
 #[test]
-fn an_id_is_named_by_the_first_entry_of_its_database_that_has_it() {
-    let passwd = "root:x:0:0:root:/root:/bin/sh\n+::::::\nwww-data:x:33:33::/var/www:/bin/sh\nweb:x:33:33::/:/bin/sh\n";
-    assert_eq!(
-        name_among(Database::Passwd, passwd, 33).as_deref(),
-        Some("www-data")
-    );
-    assert_eq!(name_among(Database::Passwd, passwd, 34), None);
-    let group = "root:x:0:\nwww-data:x:33:\n";
-    assert_eq!(
-        name_among(Database::Group, group, 33).as_deref(),
-        Some("www-data")
-    );
-    assert_eq!(
-        name_among(Database::Group, passwd, 0),
-        None,
-        "a passwd line is no group"
-    );
-}
-
-#[test]
-fn an_owner_is_judged_by_its_number_or_the_name_the_database_gives_it() {
-    let owner = Owner {
-        id: 33,
-        path: "/srv/www",
-        relation: "owned by",
-    };
-    let passwd = "root:x:0:0:root:/root:/bin/sh\nwww-data:x:33:33::/var/www:/usr/sbin/nologin\n";
-    let judged = |contents, wanted| owner.judged(Database::Passwd, contents, wanted);
-    assert_eq!(judged(None, "33"), Answer::Ok(value("33")));
-    assert_eq!(
-        judged(None, "34"),
-        Answer::Failed("/srv/www is owned by 33, not 34".to_owned())
-    );
-    assert_eq!(
-        judged(Some(passwd), "www-data"),
-        Answer::Ok(value("www-data (33)"))
-    );
-    assert_eq!(
-        judged(Some(passwd), "root"),
-        Answer::Failed("/srv/www is owned by \"www-data\"".to_owned())
-    );
-    assert_eq!(
-        judged(Some("root:x:0:0:root:/root:/bin/sh\n"), "www-data"),
-        Answer::Failed("/srv/www is owned by 33, which /etc/passwd does not name".to_owned())
-    );
-    assert_eq!(
-        judged(None, "www-data"),
-        Answer::Failed("/etc/passwd is not readable, so \"www-data\" is a guess".to_owned())
-    );
+fn a_kernel_setting_s_claim_is_answered_from_the_kernel_s_own_proc_sys() {
+    // Requirement: a claim of the kind is asked of the running kernel,
+    // under /proc/sys. Technique: a setting every Linux kernel shows the
+    // same, read by the claim's own dispatch. Oracle: uname(2)'s system
+    // name, which `kernel.ostype` is.
+    assert!(matches!(
+        about(&claim("kernel-setting", &["kernel.ostype", "Linux"])),
+        Answer::Ok(_)
+    ));
+    assert!(matches!(
+        about(&claim("kernel-setting-not", &["kernel/ostype", "Linux"])),
+        Answer::Failed(_)
+    ));
 }
 
 /// A claim of this kind, with these fields.
@@ -265,6 +180,60 @@ fn file(name: &str, contents: &str) -> Scratch {
     std::fs::write(&path, contents).expect("a writable temporary directory");
     scratch.path = path.to_string_lossy().into_owned();
     scratch
+}
+
+/// Each kind a module of its own answers is reached through the one
+/// dispatch, and its answer is the module's: a claim of each that
+/// cannot hold here, failed with the module's reason.
+#[test]
+fn the_kinds_of_the_daemon_s_own_modules_are_answered_through_the_dispatch() {
+    for (kind, fields, why) in [
+        (
+            "memory-share",
+            &["/nonexistent/size", "0", "1"][..],
+            "/nonexistent/size cannot be read",
+        ),
+        (
+            "capabilities",
+            &["x.service", "zz"],
+            "\"zz\" is no capability set",
+        ),
+        (
+            "fully-named",
+            &["guest", "x", "y"],
+            "\"guest\" is no machine's name",
+        ),
+        (
+            "sshd-reads",
+            &["hostkey"],
+            "[\"hostkey\"] are no keywords each with a value",
+        ),
+        (
+            "time-source-answers",
+            &["atomos-nowhere.invalid"],
+            "no status of the time service",
+        ),
+        (
+            "link-held",
+            &["atomos-none0", "carrier", "none"],
+            "the kernel has no interface atomos-none0",
+        ),
+        (
+            "route-taken",
+            &["nowhere", "lo", "-"],
+            "\"nowhere\" is no address",
+        ),
+        (
+            "kea-serves-not",
+            &["atomos-none0"],
+            "atomos-none0 is not there",
+        ),
+    ] {
+        let Answer::Failed(said) = about(&claim(kind, fields)) else {
+            panic!("{kind} cannot hold here");
+        };
+        assert!(said.starts_with(why), "{kind}: {said}");
+    }
 }
 
 #[test]
@@ -362,8 +331,8 @@ fn a_disc_claim_is_answered_by_the_disc_s_mount() {
 
 /// Requirement: STD-STRUCT-27 -- what a start wrote is asked as every
 /// claim is, by its own answer, never a kind this daemon does not know.
-/// Technique: one representative, held to the kind's own answer of
-/// the same host. Oracle: docs/boot/testd.md (`writes-declared`).
+/// Technique: one representative, held to the kind's own answer of the
+/// same host. Oracle: docs/boot/testd.md (`writes-declared`).
 #[test]
 fn what_a_start_wrote_is_answered_by_its_own_kind() {
     // Whatever this host holds at the record's place: the same answer.
@@ -570,7 +539,7 @@ fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
         "gw02".to_owned(),
     );
     let read =
-        Line::read(&compared.line(Speaker::Machine, &claim, (None, took, 1_798_134_594_000)))
+        Line::read(&compared.lines(Speaker::Machine, &claim, (None, took, 1_798_134_594_000))[0])
             .expect("an answer line");
     assert_eq!(
         read,
@@ -585,11 +554,13 @@ fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
             ..Line::new(Speaker::Machine, Verdict::Failed, "area:facet", "field:1")
         }
     );
-    let bare = Line::read(&Answer::Ok(value("gw01")).line(
-        Speaker::Prober,
-        &claim,
-        (Some("lan"), took, 1_798_134_594_000),
-    ))
+    let bare = Line::read(
+        &Answer::Ok(value("gw01")).lines(
+            Speaker::Prober,
+            &claim,
+            (Some("lan"), took, 1_798_134_594_000),
+        )[0],
+    )
     .expect("an answer line");
     assert_eq!(
         (
@@ -616,7 +587,7 @@ fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
         ),
     ] {
         let line =
-            Line::read(&answer.line(Speaker::Machine, &claim, (None, took, 1_798_134_594_000)))
+            Line::read(&answer.lines(Speaker::Machine, &claim, (None, took, 1_798_134_594_000))[0])
                 .expect("an answer line");
         assert_eq!(line.verdict, verdict, "{answer:?}");
         assert_eq!(line.reason, answer.detail());
@@ -699,7 +670,7 @@ fn a_yes_or_no_is_asked_by_how_the_command_ends() {
     let script = format!(
         "{}; echo {} >&2; [ \"$(echo 1)\" -ge 2 ]",
         ": ".repeat(40),
-        "why ".repeat(70)
+        "why ".repeat(super::COMPLAINT / 4 + 10)
     );
     let Answer::Failed(why) = about(&claim("command-succeeds", &["sh", "-c", &script])) else {
         panic!("it did not succeed");
@@ -709,8 +680,11 @@ fn a_yes_or_no_is_asked_by_how_the_command_ends() {
         .expect("both");
     assert_eq!(command, format!("sh -c {script}"), "the command whole");
     assert!(command.ends_with("-ge 2 ]"), "{why}");
-    assert!(said.starts_with(&"why ".repeat(60)), "{why}");
-    assert_eq!(said.chars().count(), 241, "{why}");
+    assert!(
+        said.starts_with(&"why ".repeat(super::COMPLAINT / 4 - 10)),
+        "{why}"
+    );
+    assert_eq!(said.chars().count(), super::COMPLAINT + 1, "{why}");
     // What it said over several lines, said on the one line of the
     // daemon's answer.
     let Answer::Failed(why) = about(&claim(
@@ -865,10 +839,8 @@ fn a_link_that_points_where_it_should() {
 
 #[test]
 fn a_mode_that_is_not_the_one_claimed_says_the_one_it_is() {
-    use std::os::unix::fs::PermissionsExt as _;
     let path = file("mode", "x");
-    std::fs::set_permissions(&*path, std::fs::Permissions::from_mode(0o640))
-        .expect("a settable mode");
+    atomos_testkit::mode::set(&*path, 0o640).expect("a settable mode");
 
     assert_eq!(
         about(&claim("file-mode", &[&path, "640"])),
@@ -878,21 +850,6 @@ fn a_mode_that_is_not_the_one_claimed_says_the_one_it_is() {
         panic!("it is not 644");
     };
     assert!(why.ends_with("640"), "{why}");
-}
-
-#[test]
-fn an_owner_is_looked_up_where_the_names_are() {
-    // This test runs as whoever runs it, so what is asserted is the
-    // lookup rather than a particular name: the file belongs to somebody,
-    // and claiming it belongs to root is wrong unless it does.
-    let path = file("owner", "x");
-    let Answer::Failed(why) = about(&claim("file-owner", &[&path, "definitely_not_a_user"])) else {
-        panic!("nobody is called that");
-    };
-    assert!(
-        why.contains("owned by") || why.contains("does not name"),
-        "{why}"
-    );
 }
 
 #[test]
@@ -1156,16 +1113,20 @@ fn a_pipe_in_the_walk_is_passed_rather_than_waited_on() {
     assert_eq!(key_under(scratch.directory.path(), &[]), Ok(None));
 }
 
+/// Partition: a command past its patience of a second. Oracle: the
+/// daemon's contract for every command it runs -- one that does not end
+/// within its patience is stopped, and the failure names it and the
+/// patience. Held by its cause, never by how soon it came (§5d rule 45):
+/// only a command stopped at its patience is said not to have answered;
+/// one left to its end, thirty seconds on, would have answered.
 #[test]
 fn a_command_that_does_not_answer_is_stopped_and_named() {
-    let started = std::time::Instant::now();
     let why = super::output_within(&["sleep", "30"], std::time::Duration::from_secs(1))
         .expect_err("it does not finish in time");
     assert!(
         why.contains("sleep 30 did not answer within 1 seconds"),
         "{why}"
     );
-    assert!(started.elapsed() < std::time::Duration::from_secs(10));
 }
 
 #[test]
@@ -1231,7 +1192,7 @@ fn a_key_after_its_certificates_is_found_and_the_words_alone_are_not() {
 #[test]
 fn the_machine_s_zone_is_asked_without_the_caller_s() {
     let named = |zone| {
-        super::dated(zone)
+        super::running::dated(zone)
             .get_envs()
             .map(|(key, value)| (key.to_owned(), value.map(ToOwned::to_owned)))
             .collect::<Vec<_>>()
@@ -1254,7 +1215,14 @@ fn the_zone_this_machine_is_in_is_asked_of_the_c_library() {
 
     // Its raw answer: the offset and abbreviation `date` gave, the one
     // value the claim is judged by.
-    let offset = super::dated(None).output().expect("date runs");
+    let mut date = super::running::dated(None);
+    date.stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let offset = atomos_testkit::run::finished(
+        date.spawn().expect("date starts"),
+        atomos_testkit::timeout::Timeout::Answer,
+    )
+    .expect("date runs");
     assert_eq!(
         about(&claim("timezone", &[&mine])),
         Answer::Ok(value(String::from_utf8_lossy(&offset.stdout).trim())),
@@ -1546,7 +1514,10 @@ type Answering = fn(&[u8]) -> Vec<u8>;
 /// makes of it.
 fn a_clock(answer: Answering) -> std::net::SocketAddrV4 {
     let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
-    let std::net::SocketAddr::V4(at) = socket.local_addr().expect("its address") else {
+    let std::net::SocketAddr::V4(at) = atomos_testkit::port::Port::of_datagrams(&socket)
+        .expect("its port")
+        .address()
+    else {
         panic!("bound to an IPv4 address");
     };
     std::thread::spawn(move || {
@@ -1605,14 +1576,9 @@ fn only_a_server_s_answer_to_this_request_is_an_answer() {
 
 #[test]
 fn a_clock_that_is_not_there_does_not_answer() {
-    // A port that was bound and given back: nobody listens there.
-    let at = {
-        let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
-        let std::net::SocketAddr::V4(at) = socket.local_addr().expect("its address") else {
-            panic!("bound to an IPv4 address");
-        };
-        at
-    };
+    // A port held that refuses every datagram: nobody answers there,
+    // and no other test's socket is given it meanwhile (§5d rule 37).
+    let (_held, at) = atomos_testkit::listening::refusing_datagrams();
     let why = super::asked_for_the_time(at).expect_err("nobody is there");
     assert!(why.contains("no answer"), "{why}");
 }
@@ -1707,7 +1673,9 @@ fn a_page_claim_s_request_content_is_asked_by_its_digest_alone_whatever_its_leng
             kind: kind.to_owned(),
             fields,
         };
-        Answer::Ok(value("200")).line(Speaker::Prober, &claim, (None, Duration::ZERO, 1))
+        Answer::Ok(value("200"))
+            .lines(Speaker::Prober, &claim, (None, Duration::ZERO, 1))
+            .swap_remove(0)
     };
     for kind in ["http", "http-not", "http-node", "http-node-not"] {
         let said = line(kind, fields(&base64));
@@ -1754,7 +1722,7 @@ fn every_answer_line_says_its_kind_what_was_asked_its_raw_answer_and_when() {
     };
     let (took, at) = (Duration::from_millis(2), 1_798_134_594_000);
     let line = |answer: &Answer| {
-        Line::read(&answer.line(Speaker::Machine, &claim, (None, took, at)))
+        Line::read(&answer.lines(Speaker::Machine, &claim, (None, took, at))[0])
             .expect("an answer line")
     };
     for (answer, raw) in [
@@ -1792,11 +1760,9 @@ fn every_answer_line_says_its_kind_what_was_asked_its_raw_answer_and_when() {
         fields: vec!["x".repeat(300)],
         ..claim.clone()
     };
-    let read = Line::read(&Answer::Ok(content("1")).line(
-        Speaker::Machine,
-        &long,
-        (None, Duration::ZERO, at),
-    ))
+    let read = Line::read(
+        &Answer::Ok(content("1")).lines(Speaker::Machine, &long, (None, Duration::ZERO, at))[0],
+    )
     .expect("an answer line");
     assert!(
         matches!(read.asked, Some(Said::Digest { length: 300, .. })),
@@ -1876,29 +1842,4 @@ fn the_machine_id_is_kept_where_atomos_init_said_it_kept_it_and_nowhere_else() {
         panic!("silence passed");
     };
     assert!(why.contains("said nothing"), "{why}");
-}
-
-#[test]
-fn the_machine_id_is_read_from_its_own_line_and_never_from_the_host_id_line() {
-    use super::kept_as_said;
-    let id = "4f1c2b8a9e7d4c3b8a1f2e3d4c5b6a79";
-    let kept = format!("atomos-init: the machine ID is {id}, kept on vda1\n");
-    // Both lines, in the order atomos-init says them: the host ID's
-    // comes last, and names the machine ID as what it is taken from.
-    let hostid = "atomos-init: the host ID is 4c5b6a79, of the machine ID\n";
-    let held = Answer::Ok(value(
-        "the ID the machine runs with is the one atomos-init said kept on vda1",
-    ));
-    assert_eq!(kept_as_said(&format!("{kept}{hostid}"), id), held);
-    let no_hostid = "atomos-init: no host ID, as the machine ID is made by systemd for this boot\n";
-    assert_eq!(kept_as_said(&format!("{kept}{no_hostid}"), id), held);
-    // Each line alone: the machine ID's is the answer, and the host ID's
-    // says nothing of the machine ID's keeping.
-    assert_eq!(kept_as_said(&kept, id), held);
-    for alone in [hostid, no_hostid] {
-        let Answer::Failed(why) = kept_as_said(alone, id) else {
-            panic!("the host ID's line alone passed: {alone}");
-        };
-        assert_eq!(why, "atomos-init said nothing of the machine ID", "{alone}");
-    }
 }

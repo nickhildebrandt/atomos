@@ -105,3 +105,14 @@ vault's vectors and old vaults; the OpenPGP verifier against `gpgv` and
 `sqv`; Authenticode against `sbverify` and OVMF; the CA against `openssl
 verify`; SSH keys against `ssh-keygen -y`; WireGuard keys against RFC 7748's
 vectors and `wg pubkey`; TSIG against `nsupdate`.
+
+## Amendment (2026-12-24, block standardscrypto): TLS 1.3 alone
+
+The HTTPS row's "TLS 1.2 at the least" is withdrawn: `atomos-https`'s one
+client speaks TLS 1.3 alone; TLS 1.2 is only an acknowledged exception for
+a named service, of which none is granted (D-20261222-2056-2;
+[decision 0066](0066-post-quantum-key-exchange.md)'s amendment of this day).
+A second implementation of cryptography stays out as before: every
+cryptographic package of either lock is a row of `ci/cryptography-crates.tsv`
+with its kind, held by the contract stage's audit, and no list of forbidden
+crates stands beside it (the coordinator's ruling of 2026-12-24).

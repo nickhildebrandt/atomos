@@ -18,6 +18,7 @@ use atomos_syscall::net::{AddressFamily, SocketType};
 use atomos_syscall::process::{Resource, Rlimit};
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::Database;
 
 /// Verifies: decision 0068. Technique: specification based. Oracle: the
 /// identity line every atomos program says.
@@ -146,7 +147,15 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     assert_eq!(&ready[..length], b"READY=1");
     assert!(state.join("jobs").is_dir());
     // CUPS-Get-Printers, as libcups asks it: the machine's directory hands
-    // this machine no printer, so none is listed.
+    // this machine no printer, so none is listed -- to a caller the
+    // machine's user database names by an account's name, which the program
+    // asks (decision 0317); where it names none, or does not answer, as on
+    // a host without `systemd-userdbd`, the caller is refused.
+    let uid = atomos_syscall::process::getuid().as_raw();
+    let expected = match atomos_peer::accounts::named(&Database::machine(), uid) {
+        Ok(Some(_)) => 0x0000,
+        _ => 0x0401,
+    };
     let listed = |connection: UnixStream| {
         let mut connection = Uninterrupted::new(connection, Timeout::Answer.duration());
         connection.write_all(&cups_get_printers()).expect("sent");
@@ -158,16 +167,15 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
             .expect("a head");
         assert!(answer.starts_with(b"HTTP/1.1 200 OK\r\n"));
         let read = message::read(&answer[at + 4..]).expect("an IPP answer");
-        assert_eq!(read.code, 0x0000);
+        assert_eq!(read.code, expected);
         assert_eq!(read.request, 1);
     };
     listed(UnixStream::connect(&path).expect("connected"));
     // The first line the program says that `matches`, skipping others: a
     // run of failures is said at its 1st, 2nd, 4th... failure.
     let seen = |matches: &dyn Fn(&str) -> bool| loop {
-        let line = said
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("a line in time");
+        let line =
+            atomos_testkit::waited::received(&said, Timeout::Answer).expect("a line in time");
         if matches(&line) {
             return line;
         }
@@ -176,8 +184,10 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     // and the service says so and waits it out.
     limited(pid, 1);
     let waiting = UnixStream::connect(&path).expect("connected");
+    // Past what the machine's user database said of the caller, where it
+    // said anything.
     assert_eq!(
-        seen(&|_| true),
+        seen(&|line| line.contains("a connection could not be accepted")),
         "<3>atomos-printd: /run/atomos-printd/ipp: a connection could not be accepted, 1 time(s) \
          in a row: Too many open files (os error 24); asked again in 10 ms"
     );
@@ -253,9 +263,7 @@ impl Driven {
     /// and it is killed.
     fn ended(&mut self, within: Timeout) -> Option<std::process::ExitStatus> {
         let mut child = self.0.take()?;
-        let ended = atomos_testkit::run::ended(&child, within).unwrap_or(false);
-        let status = child.wait().ok();
-        status.filter(|_| ended)
+        atomos_testkit::run::reaped(&mut child, within).ok()
     }
 }
 

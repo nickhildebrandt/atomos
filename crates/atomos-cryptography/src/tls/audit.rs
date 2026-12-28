@@ -491,6 +491,7 @@ mod tests {
     use std::process::{Child, Stdio};
 
     use atomos_openssl::x509::X509;
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::{
@@ -605,8 +606,7 @@ mod tests {
                     }
                 }
             });
-            let port = heard
-                .recv_timeout(Timeout::Start.duration())
+            let port = atomos_testkit::waited::received(&heard, Timeout::Start)
                 .ok()
                 .and_then(|address| address.rsplit_once(':')?.1.parse().ok())
                 .expect("s_server says where it listens within thirty seconds");
@@ -620,8 +620,7 @@ mod tests {
 
     impl Drop for Server {
         fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
+            atomos_testkit::run::stopped(&mut self.0);
         }
     }
 
@@ -657,10 +656,9 @@ mod tests {
         let child = command.spawn().expect("the test again");
         let (said, heard) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = said.send(child.wait_with_output());
+            let _ = said.send(atomos_testkit::run::finished(child, Timeout::Answer));
         });
-        let ran = heard
-            .recv_timeout(Timeout::Start.duration())
+        let ran = atomos_testkit::waited::received(&heard, Timeout::Start)
             .expect("the test run again ends within a minute")
             .expect("its output");
         let stdout = String::from_utf8_lossy(&ran.stdout);
@@ -799,7 +797,8 @@ mod tests {
         // what is read, and whether it is an answer is the caller's to say.
         let server = crate::tls::Server::self_certified("site.test").expect("a server");
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let bound = Port::of_listener(&listener).expect("its port");
+        let port = bound.number();
         let serving = std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("a client");
             let mut tls = server.accept(stream).expect("a handshake");
@@ -1072,7 +1071,8 @@ mod tests {
         // A server name of more than 255 bytes, which the extension cannot
         // carry (RFC 6066 section 3): OpenSSL refuses to begin.
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let bound = Port::of_listener(&listener).expect("its port");
+        let port = bound.number();
         let long = format!("{}.test", "a".repeat(256));
         let unbegun = handshake(connected(port), &long, &Offer::tls13()).expect_err("unbegun");
         assert!(

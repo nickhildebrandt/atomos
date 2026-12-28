@@ -28,14 +28,21 @@
 //! # Example
 //!
 //! ```
-//! use atomos_objects::SocketKey;
+//! use atomos_objects::{Namespace, Object, SocketKey};
 //!
-//! // A unit's listener, as a module declares it and the test daemon finds it.
-//! let ssh = SocketKey::read("inet:host:tcp/22:10.0.0.1")?;
-//! let web = SocketKey::read("inet:host:tcp/80:10.0.0.1")?;
-//! // The kernel refuses a second bind of one key, never one of another port.
-//! assert!(ssh.overlaps(&ssh));
-//! assert!(!ssh.overlaps(&web));
+//! let ssh = Object::read("listen:inet:host:tcp/22:[::]")?;
+//! assert_eq!(ssh.namespace(), Namespace::Listen);
+//! assert_eq!(ssh.to_string(), "listen:inet:host:tcp/22:[::]");
+//! // `::` without v6only takes IPv4's traffic too: the kernel refuses the
+//! // later of the two binds.
+//! let every = SocketKey::read("inet:host:tcp/22:[::]")?;
+//! let ipv4 = SocketKey::read("inet:host:tcp/22:0.0.0.0")?;
+//! assert!(every.overlaps(&ipv4));
+//!
+//! // A subtree's claim is a claim on every path below it, `/lib` held
+//! // below `/usr` as Debian's merged `/usr` has it.
+//! let modules = Object::read("path:/usr/lib/modules/")?;
+//! assert!(modules.includes(&Object::read("path:/lib/modules/6.12")?));
 //! # Ok::<(), atomos_objects::Invalid>(())
 //! ```
 //!

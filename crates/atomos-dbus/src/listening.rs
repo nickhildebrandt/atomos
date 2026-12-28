@@ -172,7 +172,6 @@ mod tests {
     //! inotify(7), the event each state is told by.
 
     use std::os::fd::OwnedFd;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
     use atomos_syscall::fs::{AtFlags, CWD, Timestamps};
@@ -339,10 +338,9 @@ mod tests {
         }
         let shut = at.path().join("shut");
         std::fs::create_dir(&shut).expect("made");
-        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).expect("shut");
+        atomos_testkit::mode::set(&shut, 0o000).expect("shut");
         let refused = watched(&shut.join("dbus/bus")).err();
-        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700))
-            .expect("its own again, to be removed");
+        atomos_testkit::mode::set(&shut, 0o700).expect("its own again, to be removed");
         assert_eq!(refused, Some(Errno::ACCESS));
     }
 }

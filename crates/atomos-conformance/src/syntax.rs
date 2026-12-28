@@ -71,6 +71,25 @@ fn tokens(path: &str, bytes: &[u8]) -> Result<TokenStream, Unreadable> {
     })
 }
 
+/// What the file at `path` of `bytes` says of the test code of its crate's
+/// module graph ([`crate::test_code`]), from its tokens as the run read
+/// them, read once in a run ([`memoised`]) however many rules ask for a
+/// tree's test code -- each walk of the tokens copies them -- or nothing
+/// where it is no Rust: the rule that reads it says it cannot.
+pub(crate) fn tested(path: &str, bytes: &[u8]) -> Option<Rc<crate::test_code::Read>> {
+    remembered(&TESTED, path, bytes, || {
+        tokens(path, bytes).map(|tokens| Rc::new(crate::test_code::Read::of(tokens)))
+    })
+    .ok()
+}
+
+/// What `parse` makes of the TOML document at `path` of `bytes`, made once
+/// in a run ([`memoised`]) however many rules read the document -- a
+/// manifest is read by a dozen -- and anew outside one.
+pub(crate) fn toml_parsed(path: &str, bytes: &[u8], parse: impl FnOnce() -> Parsed) -> Parsed {
+    remembered(&TOML, path, bytes, parse)
+}
+
 /// What one run of the rules over a tree has read ([`memoised`]): each
 /// file by its path, with the bytes it was read from and what reading them
 /// gave.
@@ -82,7 +101,7 @@ struct Kept<T> {
     /// The bytes read.
     bytes: Box<[u8]>,
     /// What reading them gave.
-    read: Result<T, Unreadable>,
+    read: T,
 }
 
 /// Why a file is no Rust a rule can read, as its finding says it.
@@ -91,9 +110,15 @@ struct Unreadable(String);
 
 thread_local! {
     /// The files lexed in the run, each once ([`lexed`]).
-    static LEXED: Read<TokenStream> = const { RefCell::new(None) };
+    static LEXED: Read<Result<TokenStream, Unreadable>> = const { RefCell::new(None) };
     /// The files parsed in the run, each once ([`read`]).
-    static PARSED: Read<Rc<syn::File>> = const { RefCell::new(None) };
+    static PARSED: Read<Result<Rc<syn::File>, Unreadable>> = const { RefCell::new(None) };
+    /// What the files say of the module graph's test code, each read once
+    /// in the run ([`tested`]).
+    static TESTED: Read<Result<Rc<crate::test_code::Read>, Unreadable>> =
+        const { RefCell::new(None) };
+    /// The TOML documents read in the run, each once ([`toml_parsed`]).
+    static TOML: Read<Parsed> = const { RefCell::new(None) };
     /// What the run derived once from the tree it reads whole
     /// ([`derived`]).
     static DERIVED: RefCell<Option<Derived>> = const { RefCell::new(None) };
@@ -104,7 +129,7 @@ thread_local! {
 
 /// What a run derived from each file's tokens ([`from_tokens`]): by the
 /// kind derived and the file's path, with the bytes it was read from.
-type FromTokens = HashMap<(TypeId, String), Kept<Rc<dyn Any>>>;
+type FromTokens = HashMap<(TypeId, String), Kept<Result<Rc<dyn Any>, Unreadable>>>;
 
 /// What a run has derived from the tree it reads whole ([`derived`]): the
 /// tree, by its address alone -- never read through it -- and each index
@@ -117,6 +142,10 @@ struct Derived {
     /// Each index derived from it, by its type.
     kept: HashMap<TypeId, Rc<dyn Any>>,
 }
+
+/// A TOML document as a run read it ([`toml_parsed`]): its table, or the line
+/// where the reading stopped and why.
+pub(crate) type Parsed = Result<Rc<toml::Table>, (usize, String)>;
 
 #[cfg(test)]
 thread_local! {
@@ -152,15 +181,19 @@ pub(crate) fn memoised<T>(whole: &Tree, ending: Ending, run: impl FnOnce() -> T)
         fn drop(&mut self) {
             let lexed = LEXED.with(|read| read.borrow_mut().take());
             let parsed = PARSED.with(|read| read.borrow_mut().take());
+            let tested = TESTED.with(|read| read.borrow_mut().take());
+            let toml = TOML.with(|read| read.borrow_mut().take());
             let derived = DERIVED.with(|derived| derived.borrow_mut().take());
             let from_tokens = FROM_TOKENS.with(|kept| kept.borrow_mut().take());
             if self.0 == Ending::WithTheProcess {
-                std::mem::forget((lexed, parsed, derived, from_tokens));
+                std::mem::forget((lexed, parsed, tested, toml, derived, from_tokens));
             }
         }
     }
     LEXED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
     PARSED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
+    TESTED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
+    TOML.with(|read| *read.borrow_mut() = Some(HashMap::new()));
     FROM_TOKENS.with(|kept| *kept.borrow_mut() = Some(HashMap::new()));
     DERIVED.with(|derived| {
         *derived.borrow_mut() = Some(Derived {
@@ -288,8 +321,8 @@ fn remembered<T: Clone>(
     memory: &'static std::thread::LocalKey<Read<T>>,
     path: &str,
     bytes: &[u8],
-    read: impl FnOnce() -> Result<T, Unreadable>,
-) -> Result<T, Unreadable> {
+    read: impl FnOnce() -> T,
+) -> T {
     let kept = memory.with(|memory| {
         memory
             .borrow()
@@ -1034,7 +1067,13 @@ mod tests {
         });
         let kinds: Vec<(String, &str, usize)> = super::readings()
             .into_iter()
-            .map(|((path, kind), count)| (path, kind.rsplit("::").next().unwrap_or(kind), count))
+            .map(|((path, kind), count)| {
+                // What a reading kept, `Result<T, Unreadable>`: named by its T.
+                let read = kind
+                    .split_once('<')
+                    .map_or(kind, |(_, inner)| inner.split(',').next().unwrap_or(inner));
+                (path, read.rsplit("::").next().unwrap_or(read), count)
+            })
             .collect();
         assert_eq!(
             kinds,

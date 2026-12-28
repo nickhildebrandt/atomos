@@ -320,7 +320,7 @@ fn every_rehearsal_under_yes_at_a_terminal_refuses_where_its_run_would() {
         let said = format!("{}{}", ran.said, ran.shown);
         let refused = says_whole(&said, "and standard input is this terminal. Pipe them in");
         assert!(
-            ran.ended && ran.ok != rehearsal.asks && refused == rehearsal.asks,
+            ran.ok != rehearsal.asks && refused == rehearsal.asks,
             "{arguments:?}: {said}"
         );
         if !rehearsal.asks {

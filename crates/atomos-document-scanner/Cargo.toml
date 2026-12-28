@@ -78,6 +78,9 @@ atomos-desktop-testkit = { workspace = true }
 atomos-json = { workspace = true }
 # The desktop's smallest size (R23.7), which the windows are held to.
 atomos-layout = { workspace = true }
+# The tests' scan service waiting on its sockets: poll(2), for the app's
+# next bytes and for room for its replies.
+atomos-syscall = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The scan service the window tests stand up in its place: Varlink,

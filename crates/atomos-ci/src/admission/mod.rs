@@ -407,6 +407,11 @@ struct Runner<'a> {
 /// Where the room could not be read, the broker could not listen, a test's
 /// end could not be waited for or how it came out not written, or the run
 /// was ended by a signal.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the driver's own bound: it waits for a test's event until its next look at the \
+              ledger, and looks then whatever came"
+)]
 pub fn run(run: &Run, tests: Vec<Test>, estimate: impl Fn(&str) -> u64) -> Result<usize, Error> {
     let reading = run.host.read().map_err(Error::Room)?;
     let (room, said) = run.host.room(&reading);

@@ -516,6 +516,10 @@ fn watch(shared: &Shared, app_id: &str, main: Pid, mut journal: impl Journal) {
         let wait = match state.next(Instant::now()) {
             Next::Say(wait) => wait,
             Next::Sleep(left) => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the watchdog asleep until the wait open is UNANSWERED old, woken at once as it stops"
+                )]
                 let (slept, _timed_out) = shared
                     .changed
                     .wait_timeout_while(state, left, |state| !state.stopping)
@@ -820,8 +824,7 @@ mod tests {
 
     /// The next entry said, within the answer's bound.
     fn next(said: &Receiver<Said>) -> Said {
-        said.recv_timeout(Timeout::Answer.duration())
-            .expect("an entry within the bound")
+        atomos_testkit::waited::received(said, Timeout::Answer).expect("an entry within the bound")
     }
 
     /// A main loop, a thread of its own, that marks a key and, `marked`,

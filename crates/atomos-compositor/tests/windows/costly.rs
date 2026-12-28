@@ -302,9 +302,11 @@ fn every_moving_frame_drawn_within_a_refresh_is_shown_at_the_blank_after_the_one
 }
 
 proptest! {
-    // Each case is a session of its own; sixteen reach every rate below
-    // and costs across a refresh.
-    #![proptest_config(atomos_testkit::properties::with_cases(16))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        16,
+        "Each case is a session of its own; sixteen reach every rate below and costs across \
+        a refresh."
+    ))]
 
     /// Whatever the passage's frames cost below nine tenths of a refresh
     /// each, on any of the monitors' common rates, every blank from the
@@ -321,9 +323,11 @@ proptest! {
 }
 
 proptest! {
-    // Each case is a session of its own; sixteen reach every rate below
-    // and costs across five refreshes.
-    #![proptest_config(atomos_testkit::properties::with_cases(16))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        16,
+        "Each case is a session of its own; sixteen reach every rate below and costs across \
+        five refreshes."
+    ))]
 
     /// Whatever the first frame drawn costs, up to five refreshes, on any
     /// of the monitors' common rates, each blank from its presentation on

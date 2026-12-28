@@ -380,7 +380,6 @@ pub fn run(merge: Merge, arguments: &Arguments, output: &Output) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
 
     use atomos_output::Output;
 
@@ -474,8 +473,7 @@ mod tests {
             ],
             "x.md",
         );
-        std::fs::set_permissions(&arguments.ours, std::fs::Permissions::from_mode(0o444))
-            .expect("read-only");
+        atomos_testkit::mode::set(&arguments.ours, 0o444).expect("read-only");
         let refused = drive(Merge::Rows, &arguments).expect_err("not written");
         assert!(
             atomos_error::said(&refused).contains("ours could not be written: "),

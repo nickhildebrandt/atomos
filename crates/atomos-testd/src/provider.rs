@@ -687,6 +687,7 @@ mod tests {
     };
     use atomos_dns::name::Name;
     use atomos_dns::tsig::{self, BADKEY, BADSIG, BADTIME, Signature};
+    use atomos_testkit::port::Port;
 
     use super::{
         RECORD, Served, TERMS, Terms, Update, answer, conversation, conversing, https, mac, record,
@@ -1129,8 +1130,8 @@ mod tests {
                 .expect("a certificate"),
         );
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let client = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
-            .expect("connected");
+        let bound = Port::of_listener(&listener).expect("its port");
+        let client = std::net::TcpStream::connect(bound.address()).expect("connected");
         let (accepted, _) = listener.accept().expect("the client's connection");
         let out_of_descriptors = || Err(std::io::Error::from_raw_os_error(24));
         let mut paused = Vec::new();
@@ -1184,8 +1185,8 @@ mod tests {
                 .expect("a certificate"),
         );
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let mut client = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
-            .expect("connected");
+        let bound = Port::of_listener(&listener).expect("its port");
+        let mut client = std::net::TcpStream::connect(bound.address()).expect("connected");
         let asked = question("example.com", TYPE_SOA);
         atomos_dns::tcp::write(&mut client, &asked).expect("asked");
         let (accepted, _) = listener.accept().expect("the client's connection");
@@ -1224,7 +1225,9 @@ mod tests {
             .expect("a certificate");
         let certificate = server.certificate().to_owned();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let address = listener.local_addr().expect("its address");
+        let address = atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its address")
+            .address();
         let conversed = std::thread::spawn(move || {
             let kept = std::sync::Mutex::new(());
             [(); 2].map(|()| {
@@ -1628,8 +1631,7 @@ mod tests {
         // A record it could not keep fails the server: its directory one
         // no file is made in.
         let mode = |mode| {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(at, std::fs::Permissions::from_mode(mode)).expect("a mode");
+            atomos_testkit::mode::set(at, mode).expect("a mode");
         };
         let added = changing(vec![domain_s(CLASS_IN, 60, Data::Address4(first))]);
         mode(0o555);

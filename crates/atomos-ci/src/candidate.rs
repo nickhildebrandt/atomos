@@ -422,6 +422,12 @@ fn pinned(root: &Path) -> Result<atomos_toolchain_file::Pin, Error> {
 /// # Errors
 ///
 /// [`Error::Uncopied`]: it could not be copied.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a product's copy of two text files of a toolchain snapshot, no program among them: \
+              without it the candidate would be judged against the snapshot of the tree's own \
+              pin rather than its own"
+)]
 fn copied(snapshot: &Path, rustup_home: &Path, judged: Option<&str>) -> Result<(), Error> {
     let into = snapshot_in(rustup_home);
     let uncopied = |from: PathBuf| {
@@ -1165,14 +1171,11 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
     /// go is said before anything is installed.
     #[test]
     fn a_lane_that_cannot_leave_the_stage_s_word_is_refused_before_anything_runs() {
-        use std::os::unix::fs::PermissionsExt as _;
         let fixture = Fixture::new();
         let snapshot = fixture.path("machine/atomos-toolchain-snapshot");
-        std::fs::set_permissions(&snapshot, std::fs::Permissions::from_mode(0o555))
-            .expect("read-only");
+        atomos_testkit::mode::set(&snapshot, 0o555).expect("read-only");
         let refused = fixture.failed(&fixture.setting(&[]));
-        std::fs::set_permissions(&snapshot, std::fs::Permissions::from_mode(0o755))
-            .expect("writable again");
+        atomos_testkit::mode::set(&snapshot, 0o755).expect("writable again");
         assert!(
             refused.starts_with(&format!(
                 "the toolchain snapshot in {} is not taken: the candidate stage runs as the \
@@ -1185,11 +1188,9 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
         // A home that cannot be removed: its directory read-only.
         let homes = fixture.path("root/target/candidate");
         fixture.write("root/target/candidate/1.100.0/rustup/settings.toml", "");
-        std::fs::set_permissions(&homes, std::fs::Permissions::from_mode(0o555))
-            .expect("read-only");
+        atomos_testkit::mode::set(&homes, 0o555).expect("read-only");
         let refused = fixture.failed(&fixture.setting(&[]));
-        std::fs::set_permissions(&homes, std::fs::Permissions::from_mode(0o755))
-            .expect("writable again");
+        atomos_testkit::mode::set(&homes, 0o755).expect("writable again");
         assert!(
             refused.starts_with(&format!(
                 "{} could not be removed: ",

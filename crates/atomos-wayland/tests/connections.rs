@@ -77,7 +77,9 @@ fn a_process_at_its_bound_is_refused_while_another_process_is_served() {
         "the second process did not end"
     );
     assert!(
-        child.wait().expect("its status").success(),
+        atomos_testkit::run::reaped(&mut child, Timeout::Answer)
+            .expect("its status")
+            .success(),
         "the second process failed"
     );
     // Its connections wait in the socket's queue: each is taken at once.

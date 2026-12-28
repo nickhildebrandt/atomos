@@ -202,6 +202,7 @@ fn a_disk_is_listed_as_carried_as_the_machine_finds_it_carried() {
         block: directory.path().join("sys"),
         dev: directory.path().join("dev"),
         hostid: directory.path().join("hostid"),
+        machine_id: directory.path().join("machine-id"),
         record: directory.path().join("pools.id"),
         members: directory.path().join("members.id"),
         arc_share: directory.path().join("zfs-arc-share"),
@@ -448,11 +449,7 @@ fn each_disk_of_its_own_is_given_a_boot_entry_first_and_with_no_load_options() {
     // Again: the same entries taken again, nothing written -- the
     // variables made read-only, so that any write would fail.
     for name in ["Boot0001", "Boot0002", "BootOrder"] {
-        std::fs::set_permissions(
-            efivars.join(format!("{name}-{VENDOR}")),
-            std::os::unix::fs::PermissionsExt::from_mode(0o444),
-        )
-        .expect("a mode");
+        atomos_testkit::mode::set(efivars.join(format!("{name}-{VENDOR}")), 0o444).expect("a mode");
     }
     let again = entries(&Firmware::Variables(efivars.clone()), &Destination::This);
     assert_eq!(again, Ok(written));
@@ -644,6 +641,54 @@ fn a_disk_written_as_a_file_is_read_back_and_one_with_another_uki_is_said() {
             .contains(&format!("reading {} back", targets[0].path.display())),
         "{}",
         atomos_error::said(&refused)
+    );
+}
+
+#[test]
+fn a_disk_that_reads_back_as_no_disk_is_said_by_its_path() {
+    // Partition of what is read back through what was written: no disk
+    // at all, here a few bytes. Oracle: every disk is read back (§7), and
+    // one that does not read is said by where it is.
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("disk.raw");
+    std::fs::write(&path, b"no disk").expect("written");
+    let target = Target {
+        path: path.clone(),
+        bytes: 7,
+        ..target(1)
+    };
+    let file = std::fs::File::open(&path).expect("opened");
+    let refused = read_back(
+        &[target],
+        vec![file],
+        b"a uki",
+        "gw",
+        &atomos_output::Output::new(false),
+    )
+    .expect_err("no disk");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.starts_with(&format!("reading {} back: ", path.display())),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_disk_too_small_for_its_layout_is_said_by_its_path_its_serial_and_its_pool() {
+    // Boundary below the least a boot disk is (decision 0061): a gibibyte
+    // holds no ESP and two slots. Oracle: the refusal names the disk as
+    // the settings and the command name it, before anything is written.
+    let small = Target {
+        bytes: 1 << 30,
+        ..target(1)
+    };
+    let refused = laid_out(&declaring(1, false), (b"a uki", &[]), None, &[small], "gw")
+        .map(drop)
+        .expect_err("too small");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.starts_with("/srv/images/1.raw (S1, of the pool data): "),
+        "{said}"
     );
 }
 

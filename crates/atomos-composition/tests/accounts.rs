@@ -59,6 +59,8 @@ fn named(namespace: &str, name: &str) -> Interface {
     }
 }
 
+/// Verifies: REQ-PERM-2. Technique: exhaustive. Oracle: specification (decision 0026's tables
+/// by their documented forms, and its counts of names).
 #[test]
 fn the_reader_holds_every_name_of_both_tables_and_nothing_else() {
     let lines = lines();
@@ -81,6 +83,8 @@ fn the_reader_holds_every_name_of_both_tables_and_nothing_else() {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-PERM-2. Technique: property. Oracle: specification (the packages each
+    /// line of decision 0026's tables names).
     #[test]
     fn every_name_of_both_tables_has_a_provider_that_meets_a_need_on_it(
         at in any::<prop::sample::Index>(),
@@ -167,6 +171,8 @@ fn needs() -> Builder {
     builder
 }
 
+/// Verifies: REQ-PERM-2. Technique: partition. Oracle: specification (an account base-passwd
+/// makes, a group three packages make, a name no table brings).
 #[test]
 fn a_need_on_an_account_debian_makes_is_met_and_one_on_an_unknown_name_is_not() {
     let composition: Composition = needs()
@@ -210,6 +216,8 @@ fn a_need_on_an_account_debian_makes_is_met_and_one_on_an_unknown_name_is_not() 
     );
 }
 
+/// Verifies: REQ-PERM-4. Technique: partition. Oracle: specification (decision 0026: a module
+/// needs an account or a group Debian makes, and never declares it).
 #[test]
 fn a_resource_for_an_account_or_group_debian_makes_is_refused() {
     for (resource, object, maker) in [

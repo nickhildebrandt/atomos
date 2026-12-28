@@ -75,9 +75,9 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // The clock before any network: the one process that sets it, as the
     // time service asks within the image's bounds.
     ("atomos-time-steer.service", true, Layer::Clock),
-    // Storage: the pools, their room and keys, the ARC's share of memory,
-    // what looks after them, and a restore carried out before the datasets
-    // mount.
+    // Storage: the pools, their room and keys, the host ID they are
+    // imported under, the ARC's share of memory, what looks after them, and
+    // a restore carried out before the datasets mount.
     ("atomos-pool-", false, Layer::Storage),
     ("atomos-early-key.service", true, Layer::Storage),
     ("atomos-early-unlock.service", true, Layer::Storage),
@@ -87,6 +87,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-restore-", false, Layer::Storage),
     ("zfs-zed.service", true, Layer::Storage),
     ("atomos-zfs-arc.service", true, Layer::Storage),
+    ("atomos-zfs-hostid.service", true, Layer::Storage),
     // The network: the firewall, the size of its connection table and its
     // sets, links, the ingress program, DHCP, the resolver, the reflection
     // of multicast DNS and SSDP between the networks a router provides, and
@@ -105,6 +106,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-reflect@", false, Layer::Network),
     ("atomos-time.service", true, Layer::Network),
     ("atomos-time-wait.service", true, Layer::Network),
+    ("atomos-time-synchronised.service", true, Layer::Network),
     ("atomos-time-serve.service", true, Layer::Network),
     // Trust: the keyring, which opens the vault (the TPM's way in its own
     // unit since decision 0258 as amended 2026-12-23), the vault's gate
@@ -113,12 +115,17 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-keyring.service", true, Layer::Trust),
     ("atomos-vault-opened.service", true, Layer::Trust),
     ("atomos-ask-password-serial.service", true, Layer::Trust),
+    // What admits a device to the machine, and what opens the gates where
+    // it could not run (decision 0310; 0152's table, 2026-12-28).
+    ("atomos-hotplug.service", true, Layer::Trust),
+    ("atomos-hotplug-open.service", true, Layer::Trust),
     ("atomos-ssh-host-key", false, Layer::Trust),
     // The agent: logins, the journal's retention and shipping, the
-    // machine's health -- the grant of realtime scheduling among it, whose
-    // canary guards the processors against realtime threads --, its
-    // updates, its backups, its domain, the feeds it fetches, and atomos
-    // Setup's install program and the restart after it (roadmap M8.29).
+    // security events' shipping, the machine's health -- the grant of
+    // realtime scheduling among it, whose canary guards the processors
+    // against realtime threads --, its updates, its backups, its domain,
+    // the feeds it fetches, and atomos Setup's install program and the
+    // restart after it (roadmap M8.29).
     ("ssh.service", true, Layer::Agent),
     ("atomos-desktop-console.service", true, Layer::Agent),
     ("atomos-kiosk-console.service", true, Layer::Agent),
@@ -126,6 +133,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("sshd-keygen.service", true, Layer::Agent),
     ("atomos-time-retain-journal.service", true, Layer::Agent),
     ("atomos-node-journal.service", true, Layer::Agent),
+    ("atomos-node-security.service", true, Layer::Agent),
     ("atomos-node-health.service", true, Layer::Agent),
     ("atomos-realtime.service", true, Layer::Agent),
     ("smartmontools.service", true, Layer::Agent),
@@ -257,6 +265,8 @@ fn every_service_weighs_to_the_kernel_s_killer_as_its_layer_is_killed() {
             "atomos-desktop.service 0",
             "atomos-greeter-session-console.service -1000",
             "atomos-greeter-session.service 0",
+            // Decision 0310: its end would open every gate.
+            "atomos-hotplug.service -1000",
             "atomos-kiosk-console.service -1000",
             "k3s.service -998"
         ]

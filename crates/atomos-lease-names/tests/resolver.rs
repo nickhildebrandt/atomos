@@ -270,8 +270,7 @@ fn a_lease_s_name_is_answered_again_by_the_first_query_after_a_reload_and_gone_o
     assert_eq!(ended, 0, "{}\n{}", String::from_utf8_lossy(&journal), log());
     wait.stepped();
     assert!(
-        child
-            .wait()
+        atomos_testkit::run::reaped(&mut child, Timeout::Start)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .success(),
         "{}",

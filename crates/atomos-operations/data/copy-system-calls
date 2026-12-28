@@ -1,0 +1,46 @@
+# The system calls this helper makes once it is confined, from its trace (decision 0139).
+# A call with a reason after it is the margin, allowed though the trace need not show it.
+brk  # the allocator grows its main arena
+clone
+close
+copy_file_range
+exit
+fchmod
+fcntl
+fdatasync
+fstat
+fstatfs
+fsync  # a file synced as it is complete where one sync of the file system does not hold every file (FUSE)
+ftruncate  # a file a stopped copy wrote part of, cut back as the copy goes on
+futex
+getdents64
+gettid
+linkat  # the one move's fallback for a name not to be replaced, on a file system without RENAME_NOREPLACE (NFS, 9p, FUSE)
+madvise
+mkdirat
+mmap
+mprotect
+mremap  # realloc grows a buffer in place
+munmap
+newfstatat
+openat
+openat2
+pread64
+pwrite64
+readlinkat
+recvfrom
+renameat2
+rseq
+rt_sigaction
+rt_sigprocmask
+sched_getaffinity
+sched_yield  # a lock of the standard library spins before it waits
+sendto
+set_robust_list
+sigaltstack
+statx
+symlinkat
+syncfs
+unlinkat
+utimensat
+write

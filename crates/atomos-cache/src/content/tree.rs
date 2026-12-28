@@ -563,16 +563,25 @@ pub(crate) fn lay<'s>(
 fn opened_to_be_removed(tree: &Tree, root: &Path) {
     for (path, entry) in tree.below() {
         if entry.body == Body::Directory {
-            let _ =
-                std::fs::set_permissions(below(root, path), std::fs::Permissions::from_mode(0o700));
+            let _ = given_mode(&below(root, path), 0o700);
         }
     }
 }
 
-/// The entry at `at` given `mode`, without the bits of [`POWERS`]: the
-/// mode a laid tree's directory or file takes from its manifest.
-fn given_mode(at: &Path, mode: u32) -> Result<(), Refused> {
-    std::fs::set_permissions(at, std::fs::Permissions::from_mode(mode & !POWERS)).map_err(io(at))
+/// What is at `path` given `mode`, a link followed: the one place a laid
+/// tree's modes are set -- the store's trees, and the sandbox's of the
+/// engine: the image's, a recipe's place, a kept tree.
+///
+/// # Errors
+///
+/// What the system said.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a laid tree's entries take the modes their manifest, package or recipe records, \
+              for the programs among them to run"
+)]
+pub fn given_mode(path: &Path, mode: u32) -> Result<(), std::io::Error> {
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
 }
 
 /// [`lay`]'s work, into `root`, made already.
@@ -637,7 +646,7 @@ fn laid<'s>(
     for (path, entry) in tree.below().iter().rev() {
         let at = below(root, path);
         if matches!(entry.body, Body::Directory | Body::File { .. }) {
-            given_mode(&at, entry.mode)?;
+            given_mode(&at, entry.mode & !POWERS).map_err(io(&at))?;
         }
         timed(&at, entry.time).map_err(io(&at))?;
     }

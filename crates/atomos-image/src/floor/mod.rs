@@ -119,6 +119,8 @@ impl Floor {
 mod tests {
     use super::{EPOCH_DAY, Floor, count, day};
 
+    /// Verifies: REQ-UPDATE-70. Technique: boundary, metamorphic. Oracle: specification (the count
+    /// of a day `d` is `d - 2026-01-01 + 1`).
     #[test]
     fn a_count_is_a_day_from_the_first_of_2026() {
         assert_eq!(day(1), EPOCH_DAY);

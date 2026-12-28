@@ -9,6 +9,14 @@
 //! (2026-12-17).
 //!
 //! And the package's maintainer is the project, at its one address.
+//!
+//! It holds, too, the breaker of the linkage check on the bytes a release
+//! ships (REQ-BUILD-15): this test's own ELF, its loader rewritten to musl's,
+//! departs from its row by the loader alone. It lives here because atomos-cli
+//! is the crate with both the table of linkages (atomos-programs) and the one
+//! ELF reader (atomos-image) in reach, and so that the breaker runs in stage
+//! 2 on every change, where the acceptance test that holds the real programs
+//! to their rows runs in the effect stage alone.
 
 #[expect(
     dead_code,
@@ -548,7 +556,7 @@ fn a_target_without_the_release_s_tools_has_nothing_laid() {
         said,
         format!(
             "release_lay: {}/release/{TOOL} is not built: cargo xtask release programs builds \
-             it with the programs\n",
+              it with the programs\n",
             target.path().display(),
         )
     );
@@ -794,6 +802,63 @@ fn release_set_reads_the_set_s_programs_in_its_order_and_refuses_a_set_it_cannot
     assert!(
         said.contains("release_set: a checkout is to be named"),
         "{said}"
+    );
+}
+
+/// Verifies: REQ-BUILD-15, REQ-DEP-6. Technique: partition. Oracle:
+/// specification.
+///
+/// The read the effect stage's acceptance test makes of every program a
+/// release ships (`tests/qemu/linked.rs`), on a real program: this test's
+/// own, as the linker wrote it, held to a row of exactly what it needs,
+/// departs in nothing; the same bytes with musl's loader written where
+/// glibc's was -- a fixture of a program linked against another C library
+/// -- depart by the loader alone, read by the same reader of ELF.
+#[test]
+fn a_program_with_another_c_library_s_loader_departs_from_its_row_by_it() {
+    let own =
+        std::fs::read(std::env::current_exe().expect("this test's program")).expect("its bytes");
+    let read = atomos_elf::read(&own).expect("an ELF program");
+    let libraries: Vec<&'static str> = read
+        .needed
+        .iter()
+        .map(|library| &*String::leak(library.clone()))
+        .collect();
+    let row = atomos_programs::Linkage {
+        program: "released",
+        libraries: Vec::leak(libraries),
+    };
+    assert_eq!(read.interpreter.as_deref(), Some(atomos_programs::LOADER));
+    assert_eq!(
+        row.departures(read.interpreter.as_deref(), &read.needed),
+        []
+    );
+    // musl's loader's path over glibc's, the rest of glibc's length zeros,
+    // wherever the path is written: its PT_INTERP's segment among them.
+    let (glibc, musl) = (
+        atomos_programs::LOADER.as_bytes(),
+        b"/lib/ld-musl-x86_64.so.1",
+    );
+    let mut foreign = own;
+    let mut written = 0;
+    let mut from = 0;
+    while let Some(at) = foreign[from..]
+        .windows(glibc.len())
+        .position(|window| window == glibc)
+    {
+        let at = from + at;
+        foreign[at..at + glibc.len()].fill(0);
+        foreign[at..at + musl.len()].copy_from_slice(musl);
+        written += 1;
+        from = at + glibc.len();
+    }
+    assert!(written >= 1, "the program names its loader");
+    let read = atomos_elf::read(&foreign).expect("still an ELF program");
+    assert_eq!(
+        row.departures(read.interpreter.as_deref(), &read.needed),
+        [atomos_programs::Departure::Loader(
+            "/lib/ld-musl-x86_64.so.1".to_owned()
+        )]
     );
 }
 

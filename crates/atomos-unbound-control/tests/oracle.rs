@@ -266,7 +266,9 @@ fn unbound_answers_each_command_as_it_answers_its_own_client() {
     let mut rest = String::new();
     std::io::Read::read_to_string(&mut said, &mut rest).expect("the rest of its output");
     assert!(
-        child.wait().expect("it ends").success(),
+        atomos_testkit::run::reaped(&mut child, Timeout::Start)
+            .expect("it ends")
+            .success(),
         "{rest}\n{}",
         log()
     );
@@ -485,7 +487,13 @@ fn unbound_answers_a_view_s_zone_a_status_and_a_reload_as_its_own_client() {
         "{rest:?}"
     );
     held_by_debian(&rest, replayed_commands.len(), &status, &log());
-    assert!(child.wait().expect("it ends").success(), "{}", log());
+    assert!(
+        atomos_testkit::run::reaped(&mut child, Timeout::Start)
+            .expect("it ends")
+            .success(),
+        "{}",
+        log()
+    );
     read_as_written(&log(), replayed_commands);
 }
 
@@ -764,7 +772,13 @@ fn unbound_forgets_the_servers_it_asks_and_lists_its_zones_as_its_own_client() {
         "{rest:?}\n{}",
         log()
     );
-    assert!(child.wait().expect("it ends").success(), "{}", log());
+    assert!(
+        atomos_testkit::run::reaped(&mut child, Timeout::Start)
+            .expect("it ends")
+            .success(),
+        "{}",
+        log()
+    );
     // What this client told, read as written; Debian's client writes its
     // own with a space more.
     read_as_written(

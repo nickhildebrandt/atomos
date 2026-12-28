@@ -8,14 +8,13 @@
 //! (D-20261226-1715); and systemd's manager out of its reach and the
 //! keyring's (decision 0327).
 
-use std::time::Duration;
+use atomos_testkit::qemu::{asked, workspace};
 
-use atomos_testkit::qemu::workspace;
-
+use crate::vault_opened::{ASKED, asked_on_the_line};
 use crate::{
     Machine, PASSPHRASE, Timeout, booted_from, built_answering, card, described, edited,
     enrolled_firmware, every_claim_it_makes_about_itself, kept_in_its_project, logged_in_as,
-    machine, plain, reported, root_logs_in, said_times, signing_keys, started_from, tail,
+    machine, plain, reported, reported_at, root_logs_in, signing_keys, started_from, tail,
     vault_secret, with_ssh_forwarded,
 };
 
@@ -35,6 +34,12 @@ const QUESTION: &str = "the question of the serial line agent";
 
 /// What is typed on the serial line in answer.
 const ANSWER: &str = "typed-on-the-serial-line";
+
+/// What systemd says as the question's unit ends: well, or failed.
+const QUESTION_ENDED: [&str; 2] = [
+    "atomos-test-question.service: Deactivated successfully",
+    "atomos-test-question.service: Failed with result",
+];
 
 /// What root writes on the serial line once a carriage return was typed
 /// there: the end of what the line is read for in answer to it.
@@ -76,7 +81,7 @@ fn nothing_answers_on_the_line(machine: &Machine, port: u16, key: &std::path::Pa
         &format!("printf '%s\\n' {MARK} >/dev/ttyS0"),
     );
     assert!(marked, "root could not write on the serial line:\n{why}");
-    let said = machine.until(&[MARK], Timeout::Boot.duration());
+    let said = machine.until(&[MARK], Timeout::Boot);
     let window = plain(&said[before..]);
     let answered = window.split(MARK).next().unwrap_or_default();
     let words: Vec<&str> = answered
@@ -139,7 +144,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(&at, "passphrase_kept");
+    let own = vault_secret(&at, "machines/kept/passphrase");
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), &at),
@@ -148,30 +153,30 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(&at))],
                 cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
+                // Its daemon's line, which its answers come back on.
+                ports: vec![asked(&at)],
                 ..described(&at)
             },
         )
     });
-    // Typed once the console's agent reads, as the asking machine's is.
+    // Typed once the console's agent reads, as the asking machine's is: its
+    // prompt on the line.
     let asking = "Starting password query on /dev/ttyS0";
-    let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
-    assert!(said.contains(asking), "it did not ask:\n{}", tail(&said));
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the agent asks before it reads the serial line, and no line says it reads: the passphrase is typed a second after the question"
-    )]
-    std::thread::sleep(Duration::from_secs(1));
+    let _ = machine.until_said(asking, 1, Timeout::Boot);
+    asked_on_the_line(&machine, ASKED, 1);
     machine.type_line(&own);
-    // The whole boot: its round, and its end ([`BOOTED`]).
-    let said = plain(&machine.until(&["TESTD summary", BOOTED], Timeout::Boot.duration()));
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    // The whole boot: its round, and its end ([`BOOTED`]), before anything
+    // more is typed on the line or read from it.
+    let _ = machine.until(&[BOOTED], Timeout::Boot);
     assert!(
-        reported(&said)
+        reported(&answered)
             .iter()
             .any(|line| line.starts_with("TESTD ok vault:opened_by/passphrase ")),
         "the vault was not opened by its passphrase:\n{}",
-        tail(&said)
+        tail(&answered)
     );
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answered, &[], 20);
 
     let key = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &key);
@@ -179,25 +184,20 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     asked_with_the_agent_watching(&machine, port, &key);
     // Asked while the agent waits on the line: it runs only then.
     the_manager_is_out_of_reach_of_the_agent_and_the_keyring(port, &key);
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the agent asks before it reads the serial line, and no line says it reads: the answer is typed a second after the question"
-    )]
-    std::thread::sleep(Duration::from_secs(1));
+    let from = machine.said().len();
     machine.type_line(ANSWER);
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    let answered = loop {
-        let (_, answer) = logged_in_as("root", port, &key, "cat /run/atomos-test-answer");
-        if answer.trim() == ANSWER || std::time::Instant::now() > until {
-            break answer;
-        }
-        // Not faster: the machine takes thirty logins a minute.
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the answer asked over ssh every three seconds, the logins the machine takes; the event it should wait on instead: the agent's line of the answer, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    };
+    // The question's unit ends once systemd-ask-password has written what it
+    // was given, and systemd says so -- the journal carries its line to the
+    // console -- whether it ended well or not: then the answer is read once.
+    let _ = machine.waiting_for(
+        &format!("any of {QUESTION_ENDED:?}: the question's unit ended"),
+        Timeout::Boot,
+        |said| {
+            said.get(said.floor_char_boundary(from)..)
+                .is_some_and(|since| QUESTION_ENDED.iter().any(|ended| since.contains(ended)))
+        },
+    );
+    let (_, answered) = logged_in_as("root", port, &key, "cat /run/atomos-test-answer");
     assert_eq!(
         answered.trim(),
         ANSWER,
@@ -258,13 +258,8 @@ fn asked_with_the_agent_watching(machine: &Machine, port: u16, key: &std::path::
         ),
     );
     assert!(asked, "the question was not asked:\n{why}");
-    let said = said_times(machine, QUESTION, 1, Timeout::Boot.duration());
-    assert!(
-        said.contains(QUESTION),
-        "the agent did not ask on the serial line:\n{}\n{}",
-        tail(&said),
-        unit_said(port, key, AGENT)
-    );
+    // The serial line's agent asks on the line, and reads it.
+    asked_on_the_line(machine, QUESTION, 1);
 }
 
 /// What the machine says of `unit`, for a message where it is not as the
