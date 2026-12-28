@@ -592,7 +592,7 @@ crates/atomos-engine/src/progress.rs	replace Progress::allows with ()	1	87:9	202
 crates/atomos-engine/src/progress.rs	replace Progress::began with ()	1	75:9	2026-12-11	e2f31700
 crates/atomos-engine/src/progress.rs	replace Progress::ended with ()	1	80:9	2026-12-11	e2f31700
 crates/atomos-engine/src/progress.rs	replace Stages::bounds -> &[Bound] with Vec::leak(Vec::new())	1	212:9	2026-12-11	e2f31700
-crates/atomos-engine/src/recorded.rs	delete field recorded from struct Self expression in crate::build::Prepared::from_record	1	421:13	2026-12-11	e2f31700
+crates/atomos-engine/src/recorded/mod.rs	delete field recorded from struct Self expression in crate::build::Prepared::from_record	1	421:13	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/kept.rs	replace match guard error.kind() == io::ErrorKind::NotFound with true in directory	1	327:23	2026-12-11	90d38b14
 crates/atomos-engine/src/sandbox/mod.rs	delete ! in coverage::copied	2	268:16 284:16	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace != with == in discard	1	1408:40	2026-12-11	e2f31700

@@ -199,7 +199,7 @@ pub(crate) fn every_claim_it_makes_about_itself(
     let reported = reported(said);
     let summary = reported
         .iter()
-        .find_map(|line| line.strip_prefix("TESTD summary "))
+        .find_map(|line| summary_of(line))
         .unwrap_or_else(|| panic!("the daemon did not report:\n{}", tail(said)));
     every_failure_read(said);
 
@@ -251,15 +251,27 @@ pub(crate) fn every_claim_it_makes_about_itself(
         );
     }
 
-    let answered: usize = summary
-        .split_once(" answered")
-        .and_then(|(count, _)| count.parse().ok())
-        .unwrap_or_default();
+    let (answered, _) = summary;
     assert!(
         answered > at_least,
         "only {answered} claim(s) were answered on the machine, which is too few to mean \
-         anything: {summary}"
+         anything"
     );
+}
+
+/// What the summary of the machine's daemon `line` says, where it says
+/// one: how many claims held, and how many did not pass -- failed, or not
+/// judged ([`atomos_test_world::said::Summary`]).
+fn summary_of(line: &str) -> Option<(usize, usize)> {
+    match atomos_test_world::said::Summary::read(line)? {
+        atomos_test_world::said::Summary::Machine {
+            answered,
+            failed,
+            unjudged,
+            ..
+        } => Some((answered, failed + unjudged)),
+        atomos_test_world::said::Summary::Prober { .. } => None,
+    }
 }
 
 /// The attack round was made on the start that `said` it (decision 0152):
@@ -352,21 +364,13 @@ pub(crate) fn not_passed(line: &str) -> Option<&str> {
 pub(crate) fn every_failure_read(said: &impl AsRef<Transcript>) {
     let said = said.as_ref();
     let mut read = 0_usize;
-    let summary = reported(said)
+    let (_, failed) = reported(said)
         .into_iter()
         .find_map(|line| {
             read += usize::from(not_passed(line).is_some());
-            line.strip_prefix("TESTD summary ")
+            summary_of(line)
         })
         .unwrap_or_else(|| panic!("the daemon did not report:\n{}", tail(said)));
-    let counted = |verdict: &str| -> usize {
-        summary
-            .split(", ")
-            .find_map(|part| part.strip_suffix(verdict))
-            .and_then(|count| count.parse().ok())
-            .unwrap_or_else(|| panic!("the daemon's summary counts no{verdict}: {summary}"))
-    };
-    let failed = counted(" failed") + counted(" unjudged");
     assert!(
         read >= failed,
         "the daemon's summary says {failed} claim(s) did not pass, and {read} such line(s) \
