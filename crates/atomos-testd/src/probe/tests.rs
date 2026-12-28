@@ -9,9 +9,36 @@ use std::net::Ipv4Addr;
 use atomos_monotonic::{Moved, Now as _};
 
 use super::layout::{networks, plan};
-use super::{Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed};
+use super::{
+    Internet, Prober, Wire, asked_round, carried, could_not, dhcp, port, read_handed, served_reply,
+};
 use crate::answer::Answer;
+use crate::asked::Service;
 use crate::settling::SETTLING;
+
+/// Verifies: C-TECHNOLOGIES-1. Technique: partition. Oracle: specification.
+/// What serving a service came to -- some served, none, refused -- and
+/// a prober that could ask nothing, as docs/boot/testd.md says them.
+#[test]
+fn what_the_prober_could_not_do_is_said_with_why() {
+    use atomos_test_world::said::Act;
+    assert_eq!(
+        could_not("private: no card".to_owned()),
+        "TESTD probed nothing\tprivate: no card"
+    );
+    assert_eq!(
+        served_reply(Act::Gone, Service::Dns, Ok(2)).written(),
+        "TESTD probed gone dns"
+    );
+    assert_eq!(
+        served_reply(Act::Back, Service::Dhcp, Ok(0)).written(),
+        "TESTD probed back dhcp\tthe prober serves none"
+    );
+    assert_eq!(
+        served_reply(Act::Gone, Service::Dhcp, Err("no namespace".to_owned())).written(),
+        "TESTD probed gone dhcp\tno namespace"
+    );
+}
 
 #[test]
 fn a_device_is_never_printed_with_its_private_half() {

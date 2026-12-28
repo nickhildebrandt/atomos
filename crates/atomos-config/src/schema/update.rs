@@ -86,9 +86,6 @@ pub const PROGRAM: &str = atomos_programs::UPDATE.path;
 /// units on a boot systemd-boot counts (decision 0067).
 pub const TRIAL_GENERATOR: &str = atomos_programs::TRIAL_GENERATOR.path;
 
-/// Where the build lists the administrators whose signature it takes.
-pub const ADMINISTRATORS: &str = "/etc/atomos/administrators";
-
 /// Where the build writes the velocity brake's limits the writer counts an
 /// update by (decision 0097).
 pub const BRAKE: &str = atomos_brake::limits::IN_IMAGE;
