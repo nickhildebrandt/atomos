@@ -92,6 +92,7 @@ use atomos_wayland_protocols::ext_data_control::server::ext_data_control_device_
 use atomos_wayland_protocols::ext_data_control::server::ext_data_control_offer_v1::ExtDataControlOfferV1;
 use atomos_wayland_protocols::ext_data_control::server::ext_data_control_source_v1::ExtDataControlSourceV1;
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_protocols::selection::SECRET_MARK;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::ClientId;
@@ -107,11 +108,6 @@ use crate::quota;
 use crate::retained::{Charge, Retained, hold};
 use crate::seat::{Inner, SeatData, SeatState};
 use crate::serial::Serial;
-
-/// The mime type by which a source marks what it offers as a secret:
-/// `KeePassXC`'s and `wl-copy --sensitive`'s, KDE's Klipper convention. Its
-/// presence is the mark, whatever its value (decision 0303, item 7).
-pub const SECRET_MARK: &str = "x-kde-passwordManagerHint";
 
 /// What the compositor is asked by a selection.
 pub trait SelectionHandler {

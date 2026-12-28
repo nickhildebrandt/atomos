@@ -9,6 +9,8 @@
 mod common;
 #[path = "gtk/gestures.rs"]
 mod gestures;
+#[path = "gtk/secret_mark.rs"]
+mod secret_mark;
 
 use std::cell::Cell;
 use std::fs::File;
