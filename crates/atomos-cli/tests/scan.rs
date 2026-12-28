@@ -1242,9 +1242,11 @@ fn an_acknowledgement_of_the_step_changes_no_step_of_the_build() {
         )
         .expect("asked");
         let aux = asked
-            .gather(&atomos_modulekit::sources::Sources::new(
-                "../../examples/ci",
-            ))
+            .gather(
+                &registry,
+                &atomos_modulekit::sources::Sources::new("../../examples/ci"),
+                None,
+            )
             .expect("gathered");
         let plan = asked.derive(&registry, &aux).expect("a plan");
         (

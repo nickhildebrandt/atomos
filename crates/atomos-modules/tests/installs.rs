@@ -70,7 +70,7 @@ fn plan_of(
     let asked = atomos_engine::plan::Answers::of(config, &registry, &Generated::default())
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
     let auxiliary = asked
-        .gather(sources)
+        .gather(&registry, sources, None)
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
     asked
         .derive(&registry, &auxiliary)

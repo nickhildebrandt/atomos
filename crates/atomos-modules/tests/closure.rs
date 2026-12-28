@@ -52,12 +52,14 @@ fn every_variant_s_modules_are_what_it_asks_for_and_what_those_need_each_said_wh
         )
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
         let auxiliary = asked
-            .gather(&common::nothing_to_read())
+            .gather(&registry, &common::nothing_to_read(), None)
             .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
         let planned = asked
             .derive(&registry, &auxiliary)
             .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
-        let modules = asked.modules(&registry);
+        let modules = asked
+            .modules(&registry)
+            .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
         let asked: BTreeSet<ModuleId> = planned.steps.iter().map(|step| step.module).collect();
         planning_somewhere.extend(&asked);
 
