@@ -30,6 +30,9 @@ atomos-archive = { workspace = true }
 # Deflate, ZIP's method 8, read by the one bounded decoder (roadmap M4.80),
 # held to the size the directory names.
 atomos-archive-decoder = { workspace = true }
+# The one day count of the calendar, which a RAR entry's file time is
+# counted by, past jiff's years to a FILETIME's 60056.
+atomos-calendar = { workspace = true }
 # The one CRC-32 (decision 0234), which every ZIP and RAR entry and every
 # RAR header is held to.
 atomos-crc = { workspace = true }
