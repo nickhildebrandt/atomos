@@ -1494,7 +1494,7 @@ fn nobody_but_the_relay_s_account_is_in_the_relay_s_group() {
     // The account the configuration reserves is the one the service names.
     assert_eq!(
         atomos_config::expectations::RELAY_ACCOUNT,
-        atomos_hotplug::relay::ACCOUNT
+        atomos_hardware_admission_interface::relay::ACCOUNT
     );
     let desk = build(
         "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
