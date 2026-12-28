@@ -21,7 +21,9 @@ use std::path::{Path, PathBuf};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_syscall_process::replacement::moved_across;
 
-use super::tree::{Leaf, Manifest, at, belong, belongs, carried, write_leaves};
+use super::tree::{
+    Fields, LENGTH, Leaf, Manifest, at, belong, belongs, carried, count, field, write_leaves,
+};
 
 /// What the tree on disk needs besides the files staged for it: the paths to
 /// take away, and the names to give files once they are in place.
@@ -38,13 +40,13 @@ impl Staged {
     /// As bytes, for the file the two halves of the sandbox share.
     /// Length-prefixed throughout, like the manifest beside it.
     #[must_use]
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn written(&self) -> Vec<u8> {
         let mut out = Vec::new();
-        out.extend_from_slice(&(self.gone.len() as u64).to_le_bytes());
+        count(&mut out, self.gone.len());
         for path in &self.gone {
             field(&mut out, path.as_bytes());
         }
-        out.extend_from_slice(&(self.links.len() as u64).to_le_bytes());
+        count(&mut out, self.links.len());
         for (name, file) in &self.links {
             field(&mut out, name.as_bytes());
             field(&mut out, file.as_bytes());
@@ -52,60 +54,35 @@ impl Staged {
         out
     }
 
-    /// Back from those bytes.
+    /// Back from those bytes: the one reading of each, so that a record read
+    /// is written again as the very bytes it was read from.
     ///
     /// # Errors
     ///
-    /// [`io::Error`] for bytes that are not this: the two halves of one build
-    /// disagreeing about their own format.
-    pub fn decode(bytes: &[u8]) -> Result<Self, io::Error> {
-        let mut reading = Reading { bytes, at: 0 };
+    /// [`io::Error`] for bytes that are not this -- a field cut short, a path
+    /// not in UTF-8, a count of more than the bytes left could hold, or a
+    /// byte past the record's end: the two halves of one build disagreeing
+    /// about their own format.
+    pub fn read(bytes: &[u8]) -> Result<Self, io::Error> {
+        Self::read_from(&mut Fields::new(bytes)).ok_or_else(unreadable)
+    }
+
+    /// The record in `fields`, which it reads to their end, or none for
+    /// bytes [`Staged::written`] never writes.
+    fn read_from(fields: &mut Fields<'_>) -> Option<Self> {
         let mut staged = Self::default();
-        for _ in 0..reading.count()? {
-            staged.gone.push(reading.text()?);
+        // A path is a field of at least its length; a link is two.
+        for _ in 0..fields.count(LENGTH)? {
+            staged.gone.push(fields.text()?);
         }
-        for _ in 0..reading.count()? {
-            staged.links.push((reading.text()?, reading.text()?));
+        for _ in 0..fields.count(2 * LENGTH)? {
+            staged.links.push((fields.text()?, fields.text()?));
         }
-        if reading.at != bytes.len() {
-            return Err(unreadable());
-        }
-        Ok(staged)
+        fields.done().then_some(staged)
     }
 }
 
-/// One length-prefixed field.
-fn field(out: &mut Vec<u8>, bytes: &[u8]) {
-    out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
-    out.extend_from_slice(bytes);
-}
-
-/// Bytes read from the front.
-struct Reading<'a> {
-    bytes: &'a [u8],
-    at: usize,
-}
-
-impl Reading<'_> {
-    fn take(&mut self, count: usize) -> Result<&[u8], io::Error> {
-        let end = self.at.checked_add(count).ok_or_else(unreadable)?;
-        let slice = self.bytes.get(self.at..end).ok_or_else(unreadable)?;
-        self.at = end;
-        Ok(slice)
-    }
-
-    fn count(&mut self) -> Result<usize, io::Error> {
-        let raw = self.take(8)?;
-        let value = u64::from_le_bytes(raw.try_into().map_err(|_| unreadable())?);
-        usize::try_from(value).map_err(|_| unreadable())
-    }
-
-    fn text(&mut self) -> Result<String, io::Error> {
-        let count = self.count()?;
-        String::from_utf8(self.take(count)?.to_vec()).map_err(|_| unreadable())
-    }
-}
-
+/// What [`Staged::read`] says of bytes it does not read as a record.
 fn unreadable() -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidData,
@@ -511,36 +488,137 @@ mod tests {
     }
 
     mod records {
+        use proptest::prelude::{Strategy, any, prop};
+
         use crate::sandbox::kept::Staged;
 
+        /// Any record: paths of any text, the empty one among them, any
+        /// number of them gone and linked.
+        fn any_record() -> impl Strategy<Value = Staged> {
+            (
+                prop::collection::vec(".{0,12}", 0..4),
+                prop::collection::vec((".{0,12}", ".{0,12}"), 0..4),
+            )
+                .prop_map(|(gone, links)| Staged { gone, links })
+        }
+
+        /// What [`Staged::read`] says of `bytes`, which are no record.
+        fn refused(bytes: &[u8]) -> (std::io::ErrorKind, String) {
+            let error = Staged::read(bytes).expect_err("not a record");
+            (error.kind(), error.to_string())
+        }
+
+        /// The one refusal of every byte string that is no record.
+        fn unreadable() -> (std::io::ErrorKind, String) {
+            (
+                std::io::ErrorKind::InvalidData,
+                "a record of what was staged that is not one".to_owned(),
+            )
+        }
+
+        /// Technique: equivalence partitions -- a record, a byte past its
+        /// end, its end cut off, a path not in UTF-8. Oracle: specification
+        /// -- the record's form, two counts each followed by as many fields.
         #[test]
         fn a_record_of_what_was_staged_reads_back_and_nothing_else_reads_as_one() {
             let staged = Staged {
                 gone: vec!["etc/old".to_owned()],
                 links: vec![("usr/bin/vi".to_owned(), "usr/bin/vim".to_owned())],
             };
-            let bytes = staged.encode();
-            assert_eq!(Staged::decode(&bytes).expect("its own record"), staged);
-            let refused = |bytes: &[u8]| {
-                let error = Staged::decode(bytes).expect_err("not a record");
-                (error.kind(), error.to_string())
-            };
-            let unreadable = (
-                std::io::ErrorKind::InvalidData,
-                "a record of what was staged that is not one".to_owned(),
-            );
-            // A byte past its end, its end cut off, and a path not in UTF-8.
-            assert_eq!(refused(&[bytes.as_slice(), &[0]].concat()), unreadable);
-            assert_eq!(refused(&bytes[..bytes.len() - 1]), unreadable);
+            let bytes = staged.written();
+            assert_eq!(Staged::read(&bytes).expect("its own record"), staged);
+            assert_eq!(refused(&[bytes.as_slice(), &[0]].concat()), unreadable());
+            assert_eq!(refused(&bytes[..bytes.len() - 1]), unreadable());
             let mut foreign = Staged {
                 gone: vec!["x".to_owned()],
                 links: Vec::new(),
             }
-            .encode();
+            .written();
             foreign[16] = 0xff;
-            assert_eq!(refused(&foreign), unreadable);
-            // A count past what any slice could hold.
-            assert_eq!(refused(&u64::MAX.to_le_bytes()), unreadable);
+            assert_eq!(refused(&foreign), unreadable());
+            let mut linked = Staged {
+                gone: Vec::new(),
+                links: vec![("x".to_owned(), "y".to_owned())],
+            }
+            .written();
+            // The file a link names, after the count, the name and the
+            // file's length.
+            linked[33] = 0xff;
+            assert_eq!(refused(&linked), unreadable());
+        }
+
+        /// Technique: boundary value analysis -- no paths, an empty path, a
+        /// count of more than the bytes left hold, a count no input could
+        /// hold. Oracle: specification -- each path at least its length's
+        /// eight bytes, each link two such.
+        #[test]
+        fn a_count_the_bytes_left_cannot_hold_is_refused_at_once() {
+            let nothing = [0u8; 16];
+            assert_eq!(
+                Staged::read(&nothing).expect("nothing staged"),
+                Staged::default()
+            );
+            assert_eq!(refused(&[]), unreadable(), "no count");
+            assert_eq!(refused(&nothing[..8]), unreadable(), "no count of links");
+            // One empty path gone: its field is its length alone.
+            let one_empty = [&1u64.to_le_bytes()[..], &[0; 16]].concat();
+            assert_eq!(
+                Staged::read(&one_empty).expect("one empty path"),
+                Staged {
+                    gone: vec![String::new()],
+                    links: Vec::new(),
+                }
+            );
+            // Two paths gone in the eight bytes that hold one's length alone.
+            let two = [&2u64.to_le_bytes()[..], &[0; 8]].concat();
+            assert_eq!(refused(&two), unreadable());
+            // Counts no input holds: refused before a path is read, so that
+            // none is read for long.
+            for count in [1u64 << 32, 1 << 63, u64::MAX] {
+                assert_eq!(refused(&count.to_le_bytes()), unreadable(), "{count} gone");
+                let links = [&[0; 8][..], &count.to_le_bytes(), &[0; 64]].concat();
+                assert_eq!(refused(&links), unreadable(), "{count} links");
+            }
+        }
+
+        proptest::proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+
+            /// Technique: property-based, over any record. Oracle:
+            /// invariant -- the record written reads back as itself.
+            #[test]
+            fn any_record_of_what_was_staged_reads_back_as_itself(staged in any_record()) {
+                let bytes = staged.written();
+                proptest::prop_assert_eq!(Staged::read(&bytes).ok(), Some(staged));
+            }
+
+            /// Technique: property-based boundary, every proper prefix of
+            /// any record. Oracle: specification -- a record ends where its
+            /// last count says, so none cut short of that still reads.
+            #[test]
+            fn no_record_of_what_was_staged_reads_cut_short(staged in any_record()) {
+                let bytes = staged.written();
+                for end in 0..bytes.len() {
+                    proptest::prop_assert!(Staged::read(&bytes[..end]).is_err(), "{end}");
+                }
+            }
+
+            /// Technique: property-based, any record with one byte of it
+            /// changed. Oracle: invariant -- what reads is written as the
+            /// very bytes it was read from.
+            #[test]
+            fn a_changed_record_reads_only_as_what_writes_it(
+                staged in any_record(),
+                at in any::<prop::sample::Index>(),
+                byte in any::<u8>(),
+            ) {
+                let mut bytes = staged.written();
+                let at = at.index(bytes.len());
+                bytes[at] = byte;
+                if let Ok(read) = Staged::read(&bytes) {
+                    proptest::prop_assert_eq!(read.written(), bytes);
+                }
+            }
         }
     }
 
