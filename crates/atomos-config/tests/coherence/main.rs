@@ -17,6 +17,7 @@ mod dns;
 mod dyndns;
 mod files;
 mod firewall;
+mod fonts;
 mod kiosk;
 mod networks;
 mod operator_tests;

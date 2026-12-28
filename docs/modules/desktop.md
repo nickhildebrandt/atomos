@@ -271,6 +271,26 @@ opens, and **the browser** it opens in, offline.
   which the image has once the account is made, and which must be the one
   the plan gave it. Not the memory module's own step: it comes before this
   module's packages, which every account comes after.
+- **The project's own fonts** (`desktop.fonts`, the owner, 2026-12-27,
+  D-20261227-1526-29: no Fonts app, a project's fonts are brought by a
+  module): each font file the block names, read from the project, every
+  face of it read by the one reader of fonts (`atomos_font::faces`) and
+  held to the embedding right its entry names, laid under its file's name
+  in `/usr/share/fonts/project`, `0644` and root's, as a package lays its
+  fonts, so that every program that asks fontconfig finds it -- the apps
+  through GTK and Pango, Chromium -- and the PDF engine's index of the
+  machine's faces, which walks `/usr/share/fonts` itself and which only
+  the `desktop:fonts/scripts` claim asks today. fontconfig's programs come
+  with it, and `fc-cache` builds the cache of the image's fonts at the
+  build's end with every other cache ([image
+  caches](../build/image-caches.md), D-20261224-1356). A step of its own,
+  the library's one (`atomos_modules::project_fonts`), which the kiosk
+  plans too: no module of its own, as a new module would plan a legacy
+  step, which `ci/legacy-modules.tsv` refuses, or declare files the engine
+  does not lay yet (roadmap M3.137, M3.218). Each font, with the licence
+  and the right the project names and the faces it holds, is in the
+  build's record and the image's bill of materials
+  ([record](../build/manifest.md)).
 - **The apps** the image carries -- the Settings and the applications
   chosen --, each a unit of the person's service manager,
   `app-<identifier>.service` in `app.slice` (systemd's convention for an
@@ -746,6 +766,7 @@ the browse's window, and nothing else of multicast DNS.
 | --- | --- | --- | --- | --- |
 | `desktop.users` | list of account names | — | always | The people who sit at the machine. **A requirement**: each is declared under `users`, as a person (`service: false`), each once. A service's account, a name `users` does not declare, or an empty list is refused at this field. **One person** until the walls between persons stand (REQ-LOGIN-175) -- the lock, no device kept by a session at the back, each person's bus and network profiles their own, the lock before a switch --, a login screen alone lifting nothing: a second is refused |
 | `desktop.applications` | list of application names | every application | no | The applications the desktop takes, **these alone**, each once: `[files, calculator]`; `[]` for the session alone. A new application atomos adds does not come. Refused beside `without` |
+| `desktop.fonts` | list of fonts | none | no | The project's own fonts, each once by its file's name, laid in `/usr/share/fonts/project`. Each entry: `file`, a TrueType or OpenType font or collection relative to the configuration, read by `validate` and the build alike -- one no font, a link, a directory or not there is refused, naming the file; `licence`, the SPDX licence expression it is under, shown in the bill of materials -- its grammar alone checked, an identifier not held to the SPDX License List; `embedding`, the right every face of it states in its OS/2 table: `installable`, `editable`, `preview_and_print` or `restricted`, a face that states another refused, naming it. Two fonts of one name, or a name the programs would not find -- a dot first, or no ending of `.ttf`, `.otf`, `.ttc` or `.otc`, the font reader's one list, by which the PDF engine's index takes a file for a font -- are refused, and so is a file outside the project, where a directory on its way leads elsewhere |
 | `desktop.without` | list of application names | none left out | no | The applications the desktop leaves out, each once: **every other comes**, an application atomos adds later too. Refused beside `applications`, and written empty |
 
 An application is named by its program's name without `atomos-`, written
@@ -1325,6 +1346,8 @@ journal keep every line the kernel and systemd say.
 | `desktop:compositor/as-shipped` | L2 | `systemctl show --property=ExecStart atomos-desktop.service` says no `--check-every-frame` | The compositor of a machine in use starts as it ships: the check of every frame is asked for only by `--check-every-frame`, the compositor's word of a test, which only a test image's drop-in gives (the image's own units are held to it at its build; the coordinator's ruling Q1, 2026-12-27: no signal, and no argument but a test's, changes what a shipped program does). Its debug detail -- each frame's record, the diagnosis of ends and frames, the attribution of frames -- is no argument: it follows the image's `diagnostics` block (decision 0352). The breaker lays a drop-in that starts it with `--check-every-frame`, read by systemd as it is laid; the running compositor is left as it is |
 | `desktop:compositor/undumpable` | L2 | `file-mode`: `/usr/lib/atomos/atomos-compositor` is `0711` | The compositor's program is executable and not readable by the person it runs as, so that the kernel starts it undumpable from its `execve(2)` on, and no other process of the person's reaches the lock's record it is handed at its start (decision 0365). PID 1 executes it in the machine's user namespace, and a program its person cannot read stays the machine's even where she starts it in a namespace of her own ([who may trace a process](hardening.md#who-may-trace-a-process)). The breaker binds a readable copy over it |
 | `desktop:compositor/owner` | L2 | `file-owner`: `/usr/lib/atomos/atomos-compositor` is `root`'s | The compositor's program is owned by root: its mode keeps it from its person's reading only where the person is not its owner, for an owner reads by the owner's bits (decision 0365). The breaker binds a copy of the same mode owned by another user over it, under which the mode's claim still holds |
+| `desktop:font/<name>` | L1 | `file-matches-source`: `/usr/share/fonts/project/<name>` is the project's file, byte for byte | One claim for each font of the project's the block names: the image carries it as it is. Broken by the daemon's own breaker, the file's content replaced |
+| `desktop:font_found/<name>` | L3 | `fc-list --format=%{file}\n` names `/usr/share/fonts/project/<name>` | fontconfig, which every program asks, finds it. Broken by a tmpfs over the directory |
 | `desktop:fonts/mapped` | L3 | `command-succeeds`: `atomos-testd mapping /usr/share/fonts /run/systemd/volatile-root` | The image's fonts are mapped as the user interface library maps them, and a file another than root may write or a squashfs reached another way is read (decision 0393, SC-20; decision 0061, amended 2026-12-27): the record of the verified layer's device atomos-init writes before the first unit starts, `/run/atomos/verified-layer`, and its directory are root's and written by no one else; the first face is a file of the verified layer, and its mapping is the bytes a read gives; the last face, its times set to their own values by root -- which copies it up into the root's layer in memory, keeping the layer's device -- is mapped still, its bytes as before, and once given to another user (`nobody`) is refused a mapping and read, then given back to root; the partition the system was read from, mounted as squashfs through a loop device as a person's image is -- the same bytes, past dm-verity -- holds the first face, which is refused a mapping and read whole, its bytes the face's. The breaker lays a face of a file system in memory over the fonts |
 | `desktop:manual/<page>` | L2 | `manual-page`: the page, every file it loads or links to on the disk, and the search index it names (`path_to_searchindex_js`) are there | One claim for each page of the manual's part The atomos Desktop -- `desktop/index.html` and every app's page, `desktop/calculator.html` among them -- read from the manual's own table of contents, never a second list (`atomos_config::schema::desktop::pages`). Help's page shows, with its style and its search, offline. The breaker moves the page aside |
 | `desktop:no-kiosk` | L2 | `systemctl show --property=LoadState atomos-kiosk.service` says `LoadState=not-found` | A machine with a session for people carries no kiosk's login, which logs its account in at boot with no password (the owner, 2026-12-22); the check of the file refuses a `kiosk` beside a `desktop`, and the build's audit an image with both units. The breaker lays a kiosk unit that does nothing in `/run/systemd/system` and reloads |

@@ -253,10 +253,18 @@ it is one of a closed set, `block` where it holds others.
 | `kiosk.display` | fact | `graphical`, `text` | graphical beside `url`, which a page is shown on, and written there refused; refused where not written beside `command`, as what a program draws on is a fact of the program (D4) |
 | `kiosk.administrator_key` | opening | chord | none: no key leads out of the kiosk; refused on `display: text`, which has no compositor to read it |
 | `kiosk.blank_after` | narrowing | duration | none: the screen never blanks; written for a kiosk on `display: text`, which has no compositor to blank it, an error |
+| `kiosk.fonts` | list | list of block | none: the kiosk draws with the image's own fonts alone; refused on `display: text`, whose console draws with its own font |
+| `kiosk.fonts.file` | fact | text | Refused: the font file; atomos cannot know which the project means |
+| `kiosk.fonts.licence` | fact | text | Refused: the licence the project has the font under; atomos cannot know it, and the image's bill of materials says it |
+| `kiosk.fonts.embedding` | fact | `installable`, `editable`, `preview_and_print`, `restricted` | Refused: the embedding right the font's maker states in it, which the entry names so that the project says what a document may embed |
 | `desktop` | feature | block | nothing |
 | `desktop.users` | fact | list of text | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
 | `desktop.applications` | narrowing | list of `archive_manager`, `calculator`, `clocks`, `console`, `files`, `sound_recorder`, `system_monitor`, `text_editor` | none: every application of the atomos Desktop Utilities, one atomos adds later too |
 | `desktop.without` | narrowing | list of `archive_manager`, `calculator`, `clocks`, `console`, `files`, `sound_recorder`, `system_monitor`, `text_editor` | none: every application of the atomos Desktop Utilities, one atomos adds later too |
+| `desktop.fonts` | list | list of block | none: the desktop carries the image's own fonts alone |
+| `desktop.fonts.file` | fact | text | Refused: the font file; atomos cannot know which the project means |
+| `desktop.fonts.licence` | fact | text | Refused: the licence the project has the font under; atomos cannot know it, and the image's bill of materials says it |
+| `desktop.fonts.embedding` | fact | `installable`, `editable`, `preview_and_print`, `restricted` | Refused: the embedding right the font's maker states in it, which the entry names so that the project says what a document may embed |
 | `ssh` | feature | block | none, and SSH off |
 | `ssh.reachable_from` | opening | list of text | none, and nothing reaches SSH -- an `ssh` block nothing reaches, refused as one that does nothing |
 | `ssh.users` | list | list of block | Refused: who logs in; SSH that lets nobody in is SSH off |

@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	aabc1e97ab2552df
+inputs	e2dbd50189eae6d0
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -1520,6 +1520,7 @@ release	atomos-feeds 0.1.0	-
 release	atomos-files 0.1.0	-
 release	atomos-files-model 0.1.0	-
 release	atomos-fnmatch 0.1.0	-
+release	atomos-font 0.1.0	-
 release	atomos-foreign 0.1.0	-
 release	atomos-frametrace 0.1.0	-
 release	atomos-geometry 0.1.0	-
@@ -2031,6 +2032,7 @@ atomos-cli	atomos-event-loop 0.1.0	-
 atomos-cli	atomos-fat 0.1.0	-
 atomos-cli	atomos-feeds 0.1.0	-
 atomos-cli	atomos-fnmatch 0.1.0	-
+atomos-cli	atomos-font 0.1.0	-
 atomos-cli	atomos-foreign 0.1.0	-
 atomos-cli	atomos-gettext 0.1.0	-
 atomos-cli	atomos-git-object 0.1.0	-
@@ -2168,6 +2170,8 @@ atomos-cli	atomos-zfs-model 0.1.0	-
 atomos-cli	autocfg 1.5.1	-
 atomos-cli	bitflags 2.13.2	std
 atomos-cli	brotli-decompressor 6.4.2	-
+atomos-cli	bytemuck 1.25.2	bytemuck_derive,derive,min_const_generics
+atomos-cli	bytemuck_derive 1.12.1	-
 atomos-cli	bzip2 0.6.1	bzip2-sys
 atomos-cli	bzip2-sys 0.1.13+1.0.8	-
 atomos-cli	cc 1.4.7	parallel
@@ -2182,6 +2186,8 @@ atomos-cli	downcast-rs 1.2.1	default,std
 atomos-cli	equivalent 1.0.3	-
 atomos-cli	find-msvc-tools 0.1.13	-
 atomos-cli	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,libz-sys,zlib
+atomos-cli	foldhash 0.2.0	-
+atomos-cli	font-types 0.12.7	bytemuck,std
 atomos-cli	hashbrown 0.17.2	-
 atomos-cli	heck 0.5.0	-
 atomos-cli	indexmap 2.15.0	std
@@ -2197,10 +2203,12 @@ atomos-cli	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netl
 atomos-cli	memchr 2.8.3	alloc,std
 atomos-cli	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,default,lut,neon,neon_luts,neon_shaper_fixed_point_paths,neon_shaper_paths,sse,sse_luts,sse_shaper_fixed_point_paths,sse_shaper_paths
 atomos-cli	num-traits 0.2.19	default,std
+atomos-cli	once_cell 1.21.4	alloc,race
 atomos-cli	pkg-config 0.3.34	-
 atomos-cli	proc-macro2 1.0.107	default,proc-macro
 atomos-cli	pxfm 0.2.2	default
 atomos-cli	quote 1.0.47	default,proc-macro
+atomos-cli	read-fonts 0.47.0	agl,std,type1
 atomos-cli	rustix 1.1.7	alloc,default,event,fs,net,process,std
 atomos-cli	serde 1.0.228	default,derive,serde_derive,std
 atomos-cli	serde_core 1.0.228	alloc,result,std
@@ -2208,10 +2216,13 @@ atomos-cli	serde_core 1.0.228	result,std
 atomos-cli	serde_derive 1.0.228	default
 atomos-cli	serde_spanned 1.1.3	alloc,serde,std
 atomos-cli	shlex 2.0.1	default,std
+atomos-cli	skrifa 0.50.0	agl,std,type1
 atomos-cli	smallvec 1.16.7	const_generics,const_new,union
+atomos-cli	stable_deref_trait 1.2.1	alloc
 atomos-cli	strsim 0.11.1	-
 atomos-cli	syn 2.0.119	clone-impls,derive,parsing,printing,proc-macro
-atomos-cli	syn 3.0.10	clone-impls,default,derive,full,parsing,printing,proc-macro
+atomos-cli	syn 3.0.10	clone-impls,default,derive,extra-traits,fold,full,parsing,printing,proc-macro,visit
+atomos-cli	synstructure 0.14.0	default,proc-macro
 atomos-cli	thiserror 2.0.21	default,std
 atomos-cli	thiserror-impl 2.0.21	-
 atomos-cli	tinyvec 1.13.3	alloc,default
@@ -2225,6 +2236,10 @@ atomos-cli	vcpkg 0.2.15	-
 atomos-cli	wayland-backend 0.3.17	-
 atomos-cli	wayland-sys 0.31.11	-
 atomos-cli	winnow 1.0.5	-
+atomos-cli	yoke 0.8.4	alloc,default,derive,zerofrom
+atomos-cli	yoke-derive 0.8.4	-
+atomos-cli	zerofrom 0.1.8	alloc,derive
+atomos-cli	zerofrom-derive 0.1.8	-
 atomos-cli	zeroize 1.9.2	alloc,default
 atomos-cli	zmij 1.0.23	-
 atomos-cli	zstd 0.14.5	pkg-config
@@ -2300,6 +2315,7 @@ atomos-manual-build	atomos-event-loop 0.1.0	-
 atomos-manual-build	atomos-fat 0.1.0	-
 atomos-manual-build	atomos-feeds 0.1.0	-
 atomos-manual-build	atomos-fnmatch 0.1.0	-
+atomos-manual-build	atomos-font 0.1.0	-
 atomos-manual-build	atomos-foreign 0.1.0	-
 atomos-manual-build	atomos-frametrace 0.1.0	-
 atomos-manual-build	atomos-geometry 0.1.0	-
@@ -2464,6 +2480,8 @@ atomos-manual-build	bitflags 2.13.2	std
 atomos-manual-build	block-buffer 0.12.1	-
 atomos-manual-build	brotli 9.1.6	-
 atomos-manual-build	brotli-decompressor 6.4.2	-
+atomos-manual-build	bytemuck 1.25.2	bytemuck_derive,derive,min_const_generics
+atomos-manual-build	bytemuck_derive 1.12.1	-
 atomos-manual-build	byteorder-lite 0.1.0	default,std
 atomos-manual-build	bzip2 0.6.1	bzip2-sys
 atomos-manual-build	bzip2-sys 0.1.13+1.0.8	-
@@ -2495,7 +2513,9 @@ atomos-manual-build	fdeflate 0.3.7	-
 atomos-manual-build	find-msvc-tools 0.1.13	-
 atomos-manual-build	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxide,runtime_detection,rust_backend,zlib
 atomos-manual-build	fnv 1.0.7	default,std
+atomos-manual-build	foldhash 0.2.0	-
 atomos-manual-build	font-awesome-as-a-crate 0.3.1	-
+atomos-manual-build	font-types 0.12.7	bytemuck,std
 atomos-manual-build	getrandom 0.4.3	-
 atomos-manual-build	handlebars 6.4.4	default
 atomos-manual-build	hashbrown 0.17.2	-
@@ -2560,6 +2580,7 @@ atomos-manual-build	pulldown-cmark-escape 0.11.0	-
 atomos-manual-build	pxfm 0.2.2	default
 atomos-manual-build	quick-error 2.0.1	-
 atomos-manual-build	quote 1.0.47	default,proc-macro
+atomos-manual-build	read-fonts 0.47.0	agl,std,type1
 atomos-manual-build	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
 atomos-manual-build	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
 atomos-manual-build	regex-syntax 0.8.12	default,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
@@ -2574,14 +2595,17 @@ atomos-manual-build	sha2 0.11.3	alloc,default,oid
 atomos-manual-build	shlex 2.0.1	default,std
 atomos-manual-build	simd-adler32 0.3.10	const-generics,default,std
 atomos-manual-build	siphasher 1.0.5	default,std
+atomos-manual-build	skrifa 0.50.0	agl,std,type1
 atomos-manual-build	smallvec 1.16.7	const_generics,const_new,union
+atomos-manual-build	stable_deref_trait 1.2.1	alloc
 atomos-manual-build	stacker 0.1.25	-
 atomos-manual-build	string_cache 0.9.0	-
 atomos-manual-build	string_cache_codegen 0.6.1	-
 atomos-manual-build	strsim 0.11.1	-
 atomos-manual-build	syn 2.0.119	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro
-atomos-manual-build	syn 3.0.10	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit-mut
+atomos-manual-build	syn 3.0.10	clone-impls,default,derive,extra-traits,fold,full,parsing,printing,proc-macro,visit,visit-mut
 atomos-manual-build	syn 3.0.10	full,parsing,printing,visit
+atomos-manual-build	synstructure 0.14.0	default,proc-macro
 atomos-manual-build	tempfile 3.27.0	default,getrandom
 atomos-manual-build	tendril 0.5.1	-
 atomos-manual-build	thiserror 2.0.21	default,std
@@ -2606,6 +2630,10 @@ atomos-manual-build	wayland-backend 0.3.17	-
 atomos-manual-build	wayland-sys 0.31.11	-
 atomos-manual-build	web_atoms 0.2.6	-
 atomos-manual-build	winnow 1.0.5	-
+atomos-manual-build	yoke 0.8.4	alloc,default,derive,zerofrom
+atomos-manual-build	yoke-derive 0.8.4	-
+atomos-manual-build	zerofrom 0.1.8	alloc,derive
+atomos-manual-build	zerofrom-derive 0.1.8	-
 atomos-manual-build	zeroize 1.9.2	alloc,default
 atomos-manual-build	zmij 1.0.23	-
 atomos-manual-build	zstd 0.14.5	pkg-config

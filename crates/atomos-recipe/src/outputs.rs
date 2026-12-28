@@ -28,7 +28,7 @@ use std::fmt::Write as _;
 use serde::Deserialize;
 
 use super::reason::Reason;
-use super::value::{ImagePath, Licence, Name, Word};
+use super::value::{ImagePath, Name, Word};
 
 /// A recipe's outputs, in two parts, and what it leaves out; none by
 /// default, as a pass of the toolchain that installs nothing into the
@@ -152,7 +152,7 @@ pub struct Output {
     /// Its owner and group, by the accounts' names; none for root's.
     pub owner: Option<(Name, Name)>,
     /// Its licence where it differs from the release's.
-    pub licence: Option<Licence>,
+    pub licence: Option<atomos_cargo::licence::Licence>,
     /// Why the plan lays it, for a file of the release that a build which
     /// installs itself does not install; none for every other output
     /// (`super::Contradiction::UnreasonedFrom`).
@@ -297,8 +297,8 @@ struct RawOutput {
     owner: Option<Name>,
     #[serde(default)]
     group: Option<Name>,
-    #[serde(default)]
-    licence: Option<Licence>,
+    #[serde(default, deserialize_with = "super::value::own_licence")]
+    licence: Option<atomos_cargo::licence::Licence>,
     #[serde(default)]
     opens_no_libraries: Option<Reason>,
     #[serde(default)]

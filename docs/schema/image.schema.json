@@ -382,6 +382,19 @@
           },
           "x-atomos-kind": "narrowing",
           "x-atomos-absent": "none: every application of the atomos Desktop Utilities, one atomos adds later too"
+        },
+        "fonts": {
+          "description": "The project's own fonts the desktop carries beside its own, each once by its file's name, for its apps, its browser and its PDF engine alike: none where absent.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Font"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: the desktop carries the image's own fonts alone"
         }
       },
       "required": [
@@ -660,6 +673,51 @@
           "x-atomos-absent": "nothing"
         }
       },
+      "additionalProperties": false
+    },
+    "Font": {
+      "type": "object",
+      "description": "A font of the project's.",
+      "properties": {
+        "file": {
+          "description": "The font file, a path on the build machine, relative to the file that names it: a TrueType or OpenType font, or a collection of them. Laid under its own name, which no other font of the image's shares.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the font file; atomos cannot know which the project means"
+        },
+        "licence": {
+          "description": "The licence the project has the font under, an SPDX licence expression: `OFL-1.1`, `Apache-2.0`, or a maker's own terms as `LicenseRef-` and a name. Held to the expression's grammar alone: an identifier off the SPDX License List of an identifier's shape is read as written. What the image's bill of materials says it is under.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the licence the project has the font under; atomos cannot know it, and the image's bill of materials says it"
+        },
+        "embedding": {
+          "description": "What a document made on the machine may do with the font, as its maker states it in the font (OpenType's `fsType`): `installable`, `editable`, `preview_and_print` or `restricted`. Every face of the file states it, or the font is refused.",
+          "type": "string",
+          "enum": [
+            "installable",
+            "editable",
+            "preview_and_print",
+            "restricted"
+          ],
+          "x-atomos-words": {
+            "installable": "The face may be embedded in a document and installed from it on the machine that receives it.",
+            "editable": "The face may be embedded in a document that is opened to be edited, and its text changed.",
+            "preview_and_print": "The face may be embedded in a document that is opened read-only to be viewed or printed.",
+            "restricted": "The face may not be embedded in a document at all."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the embedding right the font's maker states in it, which the entry names so that the project says what a document may embed"
+        }
+      },
+      "required": [
+        "file",
+        "licence",
+        "embedding"
+      ],
       "additionalProperties": false
     },
     "ImageFile": {
@@ -1086,6 +1144,19 @@
           "x-atomos-value": "duration",
           "x-atomos-kind": "narrowing",
           "x-atomos-absent": "none: the screen never blanks; written for a kiosk on `display: text`, which has no compositor to blank it, an error"
+        },
+        "fonts": {
+          "description": "The project's own fonts a graphical kiosk's page or application is drawn with beside the image's own, each once by its file's name: none where absent. Never on `display: text`, whose console draws with its own font.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Font"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: the kiosk draws with the image's own fonts alone; refused on `display: text`, whose console draws with its own font"
         }
       },
       "required": [

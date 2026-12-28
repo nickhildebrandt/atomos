@@ -22,6 +22,11 @@
 //! its [`Metrics`]: the em, the line's extent above and below the
 //! baseline, and the advance of each character's glyph.
 //!
+//! [`faces()`] reads a font file as a project hands one to an image
+//! (D-20261227-1526-29): each face it holds -- one, or a collection's --
+//! measured by the same reader, with its family, its style and the
+//! embedding right its maker states ([`Embedding`]).
+//!
 //! The licence reserves the name "Liberation" (and "Arimo", "Tinos",
 //! "Cousine"): a subset of a face, which is a modified version under the
 //! licence, is published under another family name.
@@ -38,6 +43,8 @@
 
 #![forbid(unsafe_code)]
 
+mod faces;
+
 use std::fmt;
 use std::sync::OnceLock;
 
@@ -46,6 +53,8 @@ use skrifa::charmap::Charmap;
 use skrifa::raw::TableProvider;
 use skrifa::raw::tables::hmtx::Hmtx;
 use skrifa::{FontRef, MetadataProvider};
+
+pub use faces::{EXTENSIONS, Embedding, Held, MOST_FACES, Permission, faces, is_font_file_name};
 
 /// A face of the documents' typefaces, compiled in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -234,6 +243,25 @@ pub enum Malformed {
         /// The units per em the font states.
         units: u16,
     },
+    /// A collection that holds no face, or more than [`MOST_FACES`].
+    #[error(
+        "the collection says it holds {count} faces, where a collection holds at least one and \
+         at most {most}",
+        most = faces::MOST_FACES
+    )]
+    Faces {
+        /// The faces its header counts.
+        count: u32,
+    },
+    /// A face of a collection that does not read.
+    #[error("the collection's face {index}, counted from nought, does not read")]
+    Face {
+        /// Its place in the collection, from nought.
+        index: u32,
+        /// Why.
+        #[source]
+        why: Box<Malformed>,
+    },
 }
 
 /// The metrics of the font `program`, read by decision 0254's reader.
@@ -247,6 +275,12 @@ pub fn read(program: &[u8]) -> Result<Metrics<'_>, Malformed> {
     let font = FontRef::new(program).map_err(|error| Malformed::NoFont {
         reason: said(&error),
     })?;
+    measured(&font)
+}
+
+/// The metrics of the face `font`, whether it is a file's one font or a
+/// collection's face ([`faces()`]).
+fn measured<'a>(font: &FontRef<'a>) -> Result<Metrics<'a>, Malformed> {
     let table = |table: &'static str| move |_| Malformed::Table { table };
     let head = font.head().map_err(table("head"))?;
     let hhea = font.hhea().map_err(table("hhea"))?;

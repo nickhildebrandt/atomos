@@ -22,6 +22,7 @@ mod exhaustion;
 mod files;
 mod filtering;
 mod firewall;
+mod fonts;
 mod hardening;
 mod hardware;
 mod health;

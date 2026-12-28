@@ -502,7 +502,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "image",
         "reference.atomos.yaml image:receiver_only_on_named_networks",
-        "updates.reachable_from:738:28",
+        "updates.reachable_from:744:28",
     ),
     (
         "ingress",
@@ -607,7 +607,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "tests",
         "reference.atomos.yaml tests:nightly-check",
-        "tests.command:439:14",
+        "tests.command:445:14",
     ),
     (
         "time",

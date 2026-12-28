@@ -18,6 +18,10 @@
 //! be readable, or be a socket; the build finds that out by reading, with the
 //! engine's own reader, and `validate` runs that reader too before it says
 //! anything. One reader, so the two cannot disagree about what a source is.
+//! A project's own font is the one source whose bytes are read here: what
+//! makes it one an image may carry -- a font, of the embedding right its
+//! entry names -- is in its bytes alone, and the build holds them to it by
+//! the same function ([`crate::schema::fonts::Font::checked`]).
 //!
 //! It is also where a source is held to the project (D-20261224-1424-2): a
 //! relative source whose links lead out of the configuration's directory is
@@ -75,6 +79,11 @@ pub fn check(
             // copy's documents held to the bytes it takes ([`attached`]),
             // a service's dashboards below.
             Input::Sent { .. } | Input::Document { .. } | Input::Dashboard { .. } => continue,
+            // A font is the one source whose bytes are read here.
+            Input::Font { font, field, .. } => {
+                font_reads(&display, config_path, font, &field)?;
+                continue;
+            }
         };
         let resolved = source(config_path, &file.from.value);
         let location = Location {
@@ -217,6 +226,17 @@ pub enum Input<'a> {
         /// The dashboard, as the file writes it.
         from: &'a str,
     },
+    /// A project's own font (`desktop.fonts`, `kiosk.fonts`,
+    /// D-20261227-1526-29), relative to the machine's own file, read whole
+    /// by the check and the build alike, a link refused.
+    Font {
+        /// The file that names it.
+        named_in: &'a Path,
+        /// The field it is written under, `<block>.fonts.file`.
+        field: String,
+        /// The font's entry.
+        font: &'a crate::schema::fonts::Font,
+    },
 }
 
 impl Input<'_> {
@@ -228,7 +248,8 @@ impl Input<'_> {
             | Self::Laid { named_in, .. }
             | Self::Sent { named_in, .. }
             | Self::Document { named_in, .. }
-            | Self::Dashboard { named_in, .. } => named_in,
+            | Self::Dashboard { named_in, .. }
+            | Self::Font { named_in, .. } => named_in,
         }
     }
 
@@ -240,6 +261,7 @@ impl Input<'_> {
             Self::Laid { file, .. } => &file.from.value,
             Self::Sent { body, .. } => body,
             Self::Document { from, .. } | Self::Dashboard { from, .. } => from,
+            Self::Font { font, .. } => &font.file.value,
         }
     }
 
@@ -256,7 +278,8 @@ impl Input<'_> {
             | Self::Laid { .. }
             | Self::Sent { .. }
             | Self::Document { .. }
-            | Self::Dashboard { .. } => None,
+            | Self::Dashboard { .. }
+            | Self::Font { .. } => None,
         }
     }
 
@@ -267,7 +290,9 @@ impl Input<'_> {
     pub fn followed(&self) -> bool {
         match self {
             Self::Document { .. } | Self::Dashboard { .. } => true,
-            Self::Copied { .. } | Self::Laid { .. } | Self::Sent { .. } => false,
+            Self::Copied { .. } | Self::Laid { .. } | Self::Sent { .. } | Self::Font { .. } => {
+                false
+            }
         }
     }
 }
@@ -275,9 +300,9 @@ impl Input<'_> {
 /// Every source of `config` the build reads on the build machine, read
 /// from `config_path` -- the machine's own file -- and `project_path`, its
 /// project's, where it is a machine of one: every copy's with its security
-/// documents, each service's dashboards, then each test's files' and the
-/// file its request carries. What the project's own file names beside
-/// them is [`read_for_the_project`]'s.
+/// documents, each service's dashboards, each test's files' and the file
+/// its request carries, then the project's own fonts. What the project's
+/// own file names beside them is [`read_for_the_project`]'s.
 pub fn read_by_the_build<'a>(
     config: &'a Config,
     config_path: &'a Path,
@@ -328,7 +353,16 @@ pub fn read_by_the_build<'a>(
                 })
                 .chain(sent)
         });
-    copied.chain(dashboards).chain(tested)
+    // A project's own fonts, which the build reads and lays as the
+    // project's files (D-20261227-1526-29).
+    let fonts = crate::schema::fonts::carried(config).flat_map(move |(block, fonts)| {
+        fonts.iter().map(move |font| Input::Font {
+            named_in: config_path,
+            field: format!("{block}.fonts.file"),
+            font,
+        })
+    });
+    copied.chain(dashboards).chain(tested).chain(fonts)
 }
 
 /// Every file the project's own file `project_path` names for the check to
@@ -355,6 +389,99 @@ pub fn read_for_the_project<'a>(
                 from: &document.value,
             });
         dashboards.chain(documents)
+    })
+}
+
+/// A font of the project's, read where the build reads it and held, by the
+/// one reader of fonts, to being one whose every face states the embedding
+/// right its entry names ([`crate::schema::fonts::Font::checked`]): the
+/// one level of this check that reads a source's bytes, since a file that
+/// is no font, or one that says another right than the project's, is found
+/// by nothing short of reading it -- and the build reads it with the same
+/// function, so that the two cannot disagree.
+///
+/// The file itself, as the build reads it: not a link, which the build
+/// does not follow, nor a directory; and in the project, where every
+/// directory on its way leads -- a font is the project's own, laid for
+/// every program to read, so none comes from elsewhere on the build
+/// machine, where its mode would be somebody else's decision.
+fn font_reads(
+    display: &str,
+    config_path: &Path,
+    font: &crate::schema::fonts::Font,
+    field: &str,
+) -> Result<(), Error> {
+    let resolved = source(config_path, &font.file.value);
+    let refused = |problem: &str, expected: &str, found: String, remedy: &str| {
+        Invalid {
+            path: display.to_owned(),
+            location: Location {
+                line: font.file.defined.line(),
+                column: font.file.defined.column(),
+            },
+            field: field.to_owned(),
+            problem: problem.to_owned(),
+            expected: expected.to_owned(),
+            found,
+            remedy: remedy.to_owned(),
+        }
+        .at()
+    };
+    let not_there = |error: std::io::Error| {
+        refused(
+            "the font file is not there",
+            "a readable font file in the project",
+            format!("{}: {}", resolved.display(), atomos_error::said(&error)),
+            "paths are relative to the configuration file. This is checked before anything is \
+             built, so the build has not started",
+        )
+    };
+    let kind = std::fs::symlink_metadata(&resolved)
+        .map_err(not_there)?
+        .file_type();
+    let other = if kind.is_symlink() {
+        Some("a link")
+    } else if kind.is_dir() {
+        Some("a directory")
+    } else if kind.is_file() {
+        None
+    } else {
+        Some("no regular file")
+    };
+    if let Some(other) = other {
+        return Err(refused(
+            "a font that is not a file itself",
+            "the font file itself",
+            format!("{} is {other}", resolved.display()),
+            "a font is read and laid from its own file, never through a link or from a \
+             directory: name the file itself",
+        ));
+    }
+    let place = std::fs::canonicalize(directory_of(&resolved)).map_err(not_there)?;
+    let project = std::fs::canonicalize(directory_of(config_path)).map_err(not_there)?;
+    if !place.starts_with(&project) {
+        return Err(refused(
+            "a font outside the project",
+            "a font file in the configuration's directory or below it",
+            format!(
+                "{} is in {}, outside {}",
+                resolved.display(),
+                place.display(),
+                project.display()
+            ),
+            "a font is the project's own and travels with it: put the file beside the \
+             configuration, and name it by a path relative to it",
+        ));
+    }
+    let program = std::fs::read(&resolved).map_err(not_there)?;
+    font.checked(&program).map(|_| ()).map_err(|unchecked| {
+        refused(
+            "a font file the image cannot carry as its entry names it",
+            "a TrueType or OpenType font or collection, every face of which states the \
+             embedding right the entry names",
+            format!("{}: {}", resolved.display(), atomos_error::said(&unchecked)),
+            "the build reads the file with the same reader, and refuses it as this does",
+        )
     })
 }
 
@@ -401,7 +528,8 @@ pub fn test_sources(
             Input::Copied { .. }
             | Input::Sent { .. }
             | Input::Document { .. }
-            | Input::Dashboard { .. } => None,
+            | Input::Dashboard { .. }
+            | Input::Font { .. } => None,
         })
         .collect()
 }

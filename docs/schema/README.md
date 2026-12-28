@@ -1239,6 +1239,57 @@ The login screen, the shell and the apps' own confinement are rows of their
 own (M22.17, the shell's rows, M22.3); until they are built, the session
 opens without a login.
 
+### The project's own fonts
+
+A project brings its own fonts into its images by naming them on what shows
+text -- a desktop, or a kiosk on a graphical display -- the same entries on
+each (the owner, 2026-12-27, D-20261227-1526-29: no Fonts app; fonts come
+into an image by a module):
+
+```yaml
+desktop:
+  users: [ben]
+  fonts:
+    - file: fonts/Acme-Sans.otf              # a path beside this file
+      licence: OFL-1.1                        # an SPDX licence expression
+      embedding: installable                  # what the font itself states
+    - file: fonts/Acme-Serif.ttc
+      licence: LicenseRef-Acme-Font-EULA      # a maker's own terms
+      embedding: preview_and_print
+```
+
+`file` is the font: a TrueType or OpenType font, or a collection of them,
+read by the one reader of fonts atomos has; a web font's WOFF is unpacked
+first. It is laid under its own name in `/usr/share/fonts/project`, where
+every program finds it through fontconfig -- the apps, the browser, a
+kiosk's page by its family's name -- and the font cache is built with the
+image's others at the build's end. The PDF engine's index of the machine's
+fonts walks `/usr/share/fonts` itself and holds it too; no program of the
+image asks that index yet, only the desktop's `desktop:fonts/scripts` claim.
+Each name is laid once: two files of one name are refused, and so is a name
+beginning with a dot, which fontconfig passes over, or one not ending in
+`.ttf`, `.otf`, `.ttc` or `.otc` (in any case), the font reader's one list
+of a font file's endings, by which that index takes a file for a font. The
+font is the project's own: the file itself, never a link to it, in the
+configuration's directory or below it, where no directory on its way leads
+elsewhere.
+
+`licence` is the licence the project has the font under, as an [SPDX licence
+expression](https://spdx.github.io/spdx-spec/v3.0.1/annexes/spdx-license-expressions/).
+Only the expression's grammar is checked: each identifier is held to the
+shape of one, not to the SPDX License List, so `Proprietary` is read as
+`MIT` is, and the bill of materials says what was written. A maker's own
+terms are spelled `LicenseRef-` and a name, as the specification spells
+them. `embedding` is what a document made on the machine may do with it, in
+the words of OpenType's `fsType`: `installable`, `editable`,
+`preview_and_print` or `restricted`. Both are written, because atomos
+cannot know the licence and the right is the maker's word: `validate` and
+the build read every face of the file and refuse a font whose faces state
+another right than its entry names, saying both. The image's record and its bill of materials name each
+font with its licence, its right and its faces ([the
+record](../build/manifest.md)). On `display: text` a kiosk names none: its
+console draws with its own font.
+
 ## SSH, because it is the case everything else follows
 
 SSH is off unless an `ssh:` block exists, and the block carries no hardening

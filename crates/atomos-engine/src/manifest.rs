@@ -131,6 +131,13 @@ pub struct Manifest {
     /// resolves to one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub taken: Vec<Taken>,
+    /// The project's own fonts the image carries (D-20261227-1526-29), in
+    /// the order its configuration names them: each by its place and the
+    /// SHA-256 of the bytes the image holds there, with the licence and the
+    /// embedding right the project names and the faces the file holds.
+    /// Empty where it carries none: the key is always written, as every
+    /// other of the record's is.
+    pub fonts: Vec<Font>,
     /// Every account and group the image defines, by name: what atomos
     /// Identity holds its persons' and groups' names to, so that none is
     /// one an image uses (decision 0388).
@@ -1115,6 +1122,100 @@ pub struct LaidLink {
     pub target: String,
 }
 
+/// A font of the project's the image carries, read from the finished tree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Font {
+    /// Where it is in the image.
+    pub path: String,
+    /// Its file, as the configuration names it.
+    pub file: String,
+    /// The SHA-256 of its bytes, as `sha256sum` says it.
+    pub sha256: String,
+    /// The licence the project has it under, an SPDX licence expression.
+    pub licence: String,
+    /// Its embedding right's usage permission, as the project names it and
+    /// every face states it: `installable`, `editable`, `preview_and_print`
+    /// or `restricted`.
+    pub embedding: &'static str,
+    /// Each face the file holds, in its order.
+    pub faces: Vec<FontFace>,
+}
+
+/// A face of a project's font.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FontFace {
+    /// Its family.
+    pub family: String,
+    /// Its style.
+    pub style: String,
+    /// Whether a document may embed it only whole, never a subset.
+    pub whole_only: bool,
+    /// Whether a document may embed only its bitmaps.
+    pub bitmaps_only: bool,
+}
+
+/// A font the configuration names that the finished tree does not hold as
+/// the build laid it.
+#[derive(Debug, thiserror::Error)]
+pub enum Unlaid {
+    /// Nothing, or no file, is at its place.
+    #[error("the project's font {path} is not in the finished image, where the build laid it")]
+    Missing {
+        /// Its place.
+        path: String,
+    },
+    /// What is there is not what its entry names.
+    #[error("the project's font {path}, as the finished image holds it")]
+    Unchecked {
+        /// Its place.
+        path: String,
+        /// Why.
+        #[source]
+        why: atomos_config::schema::fonts::Unchecked,
+    },
+}
+
+/// The project's own fonts `config` names, as the finished tree `image`
+/// holds them: a desktop's or a kiosk's, each read again by the one reader
+/// of fonts, for its faces -- what the image carries, never what was
+/// handed to the build.
+///
+/// # Errors
+///
+/// [`Unlaid`] for a font that is not at its place in the tree, or whose
+/// bytes there are not the font its entry names.
+pub fn fonts(config: &atomos_config::schema::Config, image: &Rootfs) -> Result<Vec<Font>, Unlaid> {
+    atomos_config::schema::fonts::carried(config)
+        .flat_map(|(_, fonts)| fonts)
+        .map(|font| {
+            let path = font.path();
+            let bytes = image
+                .read(&path)
+                .ok_or_else(|| Unlaid::Missing { path: path.clone() })?;
+            let faces = font.checked(bytes).map_err(|why| Unlaid::Unchecked {
+                path: path.clone(),
+                why,
+            })?;
+            Ok(Font {
+                sha256: digest(bytes),
+                file: font.file.value.clone(),
+                licence: font.licence.value.0.to_string(),
+                embedding: font.embedding.value.0.word(),
+                faces: faces
+                    .into_iter()
+                    .map(|face| FontFace {
+                        family: face.family,
+                        style: face.style,
+                        whole_only: face.embedding.whole_only,
+                        bitmaps_only: face.embedding.bitmaps_only,
+                    })
+                    .collect(),
+                path,
+            })
+        })
+        .collect()
+}
+
 /// The package tooling a finished image does without (Q-402, decision
 /// 0064): what was taken out, and what of it stayed because the image needs
 /// it.
@@ -1226,6 +1327,7 @@ impl Manifest {
             tooling: Tooling::default(),
             laid: Vec::new(),
             taken: Vec::new(),
+            fonts: Vec::new(),
             accounts: Accounts::default(),
             copied: Vec::new(),
             downloaded: Vec::new(),

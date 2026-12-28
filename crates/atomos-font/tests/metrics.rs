@@ -7,19 +7,13 @@
 //! straight from the bytes, by the specification's layout, as the oracle
 //! -- and the widths to the metric compatibility the faces were made for.
 
+mod common;
+
 use atomos_font::{Face, Malformed, Undrawn, read};
 use skrifa::string::StringId;
 use skrifa::{FontRef, MetadataProvider};
 
-/// The big-endian `u16` at `at` in `bytes`.
-fn u16_at(bytes: &[u8], at: usize) -> u16 {
-    u16::from_be_bytes([bytes[at], bytes[at + 1]])
-}
-
-/// The big-endian `u32` at `at` in `bytes`.
-fn u32_at(bytes: &[u8], at: usize) -> u32 {
-    u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
-}
+use common::{u16_at, u32_at};
 
 /// The bytes of the table `tag` of the font `font`, by its table directory
 /// (OpenType, "Table directory": a 12-byte header, then 16-byte records

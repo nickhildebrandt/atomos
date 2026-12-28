@@ -270,6 +270,37 @@ fn faces_step(config: &Config, declared: atomos_config::error::Location) -> Opti
     .then(|| crate::fonts::faces_step(ID, "kiosk", declared, crate::fonts::Shown::Screen))
 }
 
+/// Where the page may go, as Chromium's filters write it: the allowing
+/// filters, the denying ones and the hosts reached by plain HTTP, entry for
+/// entry, the browser's precedence being the list's (Q-153, Q-194). Where an
+/// allowing entry and a denying one are the same, the list denies and the
+/// browser would allow, so the allowing one is left out: nothing else says
+/// as much as either.
+///
+/// And an `http` entry is plain HTTP to its host: Chromium upgrades a page
+/// to `https` of its own accord, which nothing allowed, and shows the
+/// refusal instead -- unless the host is one it is told not to.
+fn filters(kiosk: &atomos_config::schema::kiosk::Kiosk) -> (Vec<String>, Vec<String>, Vec<String>) {
+    atomos_config::schema::kiosk::Rules::of(kiosk).map_or_else(Default::default, |rules| {
+        let denied: Vec<String> = rules.deny.iter().map(Listed::as_filter).collect();
+        let allowed = rules
+            .allow
+            .iter()
+            .map(Listed::as_filter)
+            .filter(|filter| !denied.contains(filter))
+            .collect();
+        let mut plain: Vec<String> = rules
+            .allow
+            .iter()
+            .filter(|entry| entry.scheme == "http")
+            .map(Listed::as_plain_host)
+            .collect();
+        plain.sort();
+        plain.dedup();
+        (allowed, denied, plain)
+    })
+}
+
 impl Legacy for Kiosk {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(block) = &config.kiosk else {
@@ -296,34 +327,7 @@ impl Legacy for Kiosk {
             ),
             (None, None) => return Ok(Vec::new()),
         };
-        // Where the page may go, as Chromium's filters write it: entry for
-        // entry, the browser's precedence being the list's (Q-153, Q-194).
-        // Where an allowing entry and a denying one are the same, the list
-        // denies and the browser would allow, so the allowing one is left
-        // out: nothing else says as much as either.
-        //
-        // And an `http` entry is plain HTTP to its host: Chromium upgrades a
-        // page to `https` of its own accord, which nothing allowed, and shows
-        // the refusal instead -- unless the host is one it is told not to.
-        let (allowed, denied, plain): (Vec<String>, Vec<String>, Vec<String>) =
-            atomos_config::schema::kiosk::Rules::of(kiosk).map_or_else(Default::default, |rules| {
-                let denied: Vec<String> = rules.deny.iter().map(Listed::as_filter).collect();
-                let allowed = rules
-                    .allow
-                    .iter()
-                    .map(Listed::as_filter)
-                    .filter(|filter| !denied.contains(filter))
-                    .collect();
-                let mut plain: Vec<String> = rules
-                    .allow
-                    .iter()
-                    .filter(|entry| entry.scheme == "http")
-                    .map(Listed::as_plain_host)
-                    .collect();
-                plain.sort();
-                plain.dedup();
-                (allowed, denied, plain)
-            });
+        let (allowed, denied, plain) = filters(kiosk);
         // What a graphical kiosk's compositor is told beyond what it shows,
         // each into the step, so that a change of either is a change of the
         // plan: the administrator's chord as the compositor reads it, and
@@ -390,10 +394,17 @@ impl Legacy for Kiosk {
             SeatSession::Kiosk(block),
             Shares::of(config),
         );
-        // The account's bound last, as the desktop's: it waits for the
-        // account, which waits for the install.
+        // The project's own fonts its page or its application is drawn
+        // with, on a graphical display alone, which coherence holds: first,
+        // a step that installs, as every step before the accounts does. The
+        // account's bound last, as the desktop's: it waits for the account,
+        // which waits for the install.
+        let fonts = crate::project_fonts::step(ID, &kiosk.fonts, ("kiosk.fonts", at(block)));
         let steps = [Some(step), faces_step(config, at(block)), Some(held)];
-        Ok(steps.into_iter().flatten().collect())
+        Ok(fonts
+            .into_iter()
+            .chain(steps.into_iter().flatten())
+            .collect())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -402,6 +413,9 @@ impl Legacy for Kiosk {
         }
         if crate::fonts::lays(step) {
             return crate::fonts::laid(build, step);
+        }
+        if crate::project_fonts::lays(step) {
+            return crate::project_fonts::laid(build, ID, step);
         }
         let input = |name: &str| {
             step.inputs.get(name).ok_or_else(|| Error::Unsupported {

@@ -665,7 +665,7 @@ impl Legacy for Desktop {
         // build would refuse (`bus::compiled_policy`).
         crate::bus::compiled_policy(ID, REALTIME_POLICY, &realtime_policy())?;
         let written = written(&programs)?;
-        Ok(desktop
+        let sessions = desktop
             .value
             .opened_at_boot()
             .into_iter()
@@ -684,8 +684,13 @@ impl Legacy for Desktop {
                         )
                     }),
                 )
-            })
-            .collect())
+            });
+        // The project's own fonts first, beside the session's, for its apps,
+        // its browser and its PDF engine alike: a step that installs, as
+        // every step before the accounts does.
+        let fonts =
+            crate::project_fonts::step(ID, &desktop.value.fonts, ("desktop.fonts", at(desktop)));
+        Ok(fonts.into_iter().chain(sessions).collect())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -694,6 +699,9 @@ impl Legacy for Desktop {
         }
         if crate::fonts::lays(step) {
             return crate::fonts::laid(build, step);
+        }
+        if crate::project_fonts::lays(step) {
+            return crate::project_fonts::laid(build, ID, step);
         }
         let person = step
             .inputs

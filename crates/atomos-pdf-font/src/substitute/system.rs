@@ -262,12 +262,14 @@ fn links_within(path: &Path, root: Option<&Path>) -> bool {
     target.starts_with(root) && target.is_file()
 }
 
-/// Whether `path` names a font file by its extension.
+/// Whether `path` names a font file by its extension, one of the font
+/// reader's one list of them ([`atomos_font::EXTENSIONS`]), which a
+/// project's font is named by too.
 fn is_font_file(path: &Path) -> bool {
     path.extension()
         .and_then(std::ffi::OsStr::to_str)
         .is_some_and(|extension| {
-            ["ttf", "otf", "ttc", "otc"]
+            atomos_font::EXTENSIONS
                 .iter()
                 .any(|known| extension.eq_ignore_ascii_case(known))
         })
