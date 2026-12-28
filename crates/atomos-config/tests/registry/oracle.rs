@@ -14,7 +14,7 @@
 //! a required key left out; and each document with one key the schema lets
 //! a file leave out left out, which the reader is to read.
 
-use serde_json::Value;
+use atomos_json::Value;
 
 /// One line of a generated document.
 #[derive(Debug, Clone)]

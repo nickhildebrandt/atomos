@@ -2,7 +2,7 @@
 
 //! JSON as the registry builds its schema: objects keep the order they are
 //! built in, so that the schema reads in the order of the reader's types,
-//! and `serde_json` writes it, as it writes every JSON of the crate's.
+//! and `atomos-json` writes it, as it writes every JSON of the crate's.
 
 use serde::ser::{Serialize, Serializer};
 
@@ -27,12 +27,12 @@ impl Json {
         Self::Text(text.to_owned())
     }
 
-    /// The value as `serde_json` writes it indented, and a line's end after
+    /// The value as `atomos-json` writes it indented, and a line's end after
     /// it.
     pub(super) fn written(&self) -> String {
         // Booleans, numbers, strings and what holds only them, each
         // object's keys strings: nothing here can fail to serialise.
-        let mut text = serde_json::to_string_pretty(self).unwrap_or_default();
+        let mut text = atomos_json::to_string_pretty(self).unwrap_or_default();
         text.push('\n');
         text
     }
@@ -59,7 +59,7 @@ mod tests {
     /// Verifies: S-DOC-1. Technique: partition. Oracle: reference.
     ///
     /// Each shape of value, an object's members out of their keys' order
-    /// among them, read back by `serde_json` -- the reader of JSON the crate
+    /// among them, read back by `atomos-json` -- the reader of JSON the crate
     /// has -- as what was built, in the order it was built.
     #[test]
     fn a_value_is_written_as_built_and_objects_keep_their_order() {
@@ -74,10 +74,10 @@ mod tests {
         ]);
         let written = built.written();
         assert!(written.ends_with("}\n"));
-        let read: serde_json::Value = serde_json::from_str(&written).expect("JSON");
+        let read: atomos_json::Value = atomos_json::from_str(&written).expect("JSON");
         assert_eq!(
             read,
-            serde_json::json!({
+            atomos_json::json!({
                 "z": false,
                 "a": [u64::MAX, []],
                 "m": {},

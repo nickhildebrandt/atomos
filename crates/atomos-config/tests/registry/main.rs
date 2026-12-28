@@ -655,8 +655,8 @@ fn two_blocks_described_apart_under_one_name_are_found() {
 /// The document the oracle's generator writes from `file`'s JSON Schema:
 /// every property it reads, or with `only_required` the required alone.
 fn generated_lines(file: File, only_required: bool) -> Vec<oracle::Line> {
-    let schema: serde_json::Value =
-        serde_json::from_str(&registry().json_schema(file)).expect("the schema is JSON");
+    let schema: atomos_json::Value =
+        atomos_json::from_str(&registry().json_schema(file)).expect("the schema is JSON");
     oracle::lines_of_block(&schema, file.root().name, 0, only_required)
 }
 
@@ -839,8 +839,8 @@ fn a_document_people_write_is_read_and_each_violation_made_of_it_is_refused() {
 /// `u16`.
 #[test]
 fn a_count_s_schema_holds_its_type_s_most() {
-    let schema: serde_json::Value =
-        serde_json::from_str(&registry().json_schema(File::Project)).expect("the schema is JSON");
+    let schema: atomos_json::Value =
+        atomos_json::from_str(&registry().json_schema(File::Project)).expect("the schema is JSON");
     let port = &schema["definitions"]["Link"]["properties"]["port"];
     assert_eq!(port["minimum"], 0);
     assert_eq!(port["maximum"], u16::MAX);
