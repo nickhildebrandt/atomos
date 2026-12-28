@@ -5498,8 +5498,8 @@ source until the base's SDK lays that library's headers in the sysroot
    `src/`. A crate reads nothing from another crate's `src/` or `tests/`. A
    fact a script under `ci/` needs as well is read by the script from there,
    and never written a second time in the script
-   (`crates/atomos-engine/data/release-paths`, which the engine's build
-   script and atomos-ci's `release programs` both read). **A table of data a
+   (`crates/atomos-ci/data/release-paths`, which atomos-ci's `release
+   programs` reads). **A table of data a
    published source defines is generated from that source, never written
    by hand** (learned from Microsoft Edit, which generates its Unicode
    tables from the Unicode Character Database): the generator and the
