@@ -23,6 +23,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The one definition of a quantile a read back's measured percentiles are
+# said in (decision 0343).
+atomos-statistics = { workspace = true }
 # How long a test waits for its threads before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }

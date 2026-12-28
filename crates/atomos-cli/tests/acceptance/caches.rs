@@ -18,6 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_statistics::Sample;
+
 use super::desktop::as_ada;
 use super::pooled::as_root;
 
@@ -339,17 +341,20 @@ pub(crate) fn the_starts_measured(port: u16, (key, root): (&Path, &Path)) {
     println!("{said}");
     for (program, spent) in starts_by_program(&said) {
         let first = spent.first().copied().unwrap_or_default();
-        let mut sorted = spent.clone();
-        sorted.sort_unstable();
-        let at = |share: usize| sorted.get(sorted.len() * share / 100).copied();
+        let microseconds: Vec<i64> = spent
+            .iter()
+            .map(|&start| i64::try_from(start).expect("microseconds within i64"))
+            .collect();
+        // In microseconds, the median by the one definition of a median.
+        let sample = Sample::of_integers(&microseconds).expect("a start or more");
         println!(
             "{MEASURED} {program}: {} starts, the first {:.1} ms, the median {:.1} ms, the \
              least {:.1} ms, the most {:.1} ms",
             spent.len(),
             milliseconds(first),
-            milliseconds(at(50).unwrap_or_default()),
-            milliseconds(sorted.first().copied().unwrap_or_default()),
-            milliseconds(sorted.last().copied().unwrap_or_default()),
+            sample.median() / 1000.0,
+            sample.least() / 1000.0,
+            sample.most() / 1000.0,
         );
     }
 }

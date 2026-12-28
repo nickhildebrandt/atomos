@@ -49,6 +49,7 @@ use atomos_picture::protocol::{
 };
 use atomos_picture_loader::decode;
 use atomos_picture_loader::{LIMITS, answer, given, memory, resized, system_calls, work};
+use atomos_statistics::{BudgetSequence, Level, Sample};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::fcntl_getfl;
 use atomos_syscall::io::{fcntl_getfd, retry_on_intr};
@@ -1456,7 +1457,9 @@ fn overhead(run: &Run) -> u64 {
 /// where `reserved` says so: what was judged, or why it fails. The
 /// overhead -- the helper's time in hundredths of the decode and resize
 /// beside it, which a busy machine slows alike -- is judged at the median
-/// of every run, on any machine. The absolute budget is judged as every
+/// of every run, on any machine, and says whether the median's confidence
+/// sequence over them decided it or it is "undecided, judged by its point"
+/// (§5d rule 45, decision 0343 as amended 2026-12-28). The absolute budget is judged as every
 /// absolute budget is ([`Absolute::judged_where`]): by the least time of
 /// the runs alone on their core, nine of them, as what the machine's other
 /// work does to the helper's processor time -- its core's other thread, the
@@ -1465,13 +1468,23 @@ fn overhead(run: &Run) -> u64 {
 /// as on a shared one other cores' work slows even nine runs alone over it
 /// (2 of 300 tests at a heavy load, measurement 0427).
 fn judged(runs: &[Held<Run>], reserved: bool) -> Result<String, String> {
-    let mut overheads: Vec<u64> = runs.iter().map(|run| overhead(&run.value)).collect();
-    overheads.sort_unstable();
-    let overhead = overheads[overheads.len() / 2];
-    if overhead > OVERHEAD_PERCENT {
+    let overheads: Vec<i64> = runs
+        .iter()
+        .map(|run| i64::try_from(overhead(&run.value)).unwrap_or(i64::MAX))
+        .collect();
+    let overhead = Sample::of_integers(&overheads)
+        .expect("a run or more")
+        .median();
+    let how = BudgetSequence::of_integer_set(
+        Level::MEDIAN,
+        i64::try_from(OVERHEAD_PERCENT).expect("a bound within i64"),
+        &overheads,
+    )
+    .said();
+    if overhead > f64::from(u32::try_from(OVERHEAD_PERCENT).expect("a bound within u32")) {
         return Err(format!(
             "the first frame took {overhead} hundredths of the decode and resize beside it at the \
-             median of {} runs, over the bound of {OVERHEAD_PERCENT}",
+             median of {} runs, over the bound of {OVERHEAD_PERCENT}, {how}",
             runs.len()
         ));
     }
@@ -1480,7 +1493,7 @@ fn judged(runs: &[Held<Run>], reserved: bool) -> Result<String, String> {
         .judged_where(&helper, reserved)
         .map_err(|error| atomos_error::said(&error))?;
     Ok(format!(
-        "{absolute}; its overhead, {overhead} hundredths, within {OVERHEAD_PERCENT}"
+        "{absolute}; its overhead, {overhead} hundredths, within {OVERHEAD_PERCENT}, {how}"
     ))
 }
 
@@ -1494,17 +1507,28 @@ fn the_budget_says_whether_it_judged_its_absolute_number() -> Result<(), Failed>
     };
     // The absolute budget is judged by the shared judgement, on the runs
     // alone (atomos_testkit::budget, whose tests hold its verdicts); the
-    // overhead beside it, on every run.
+    // overhead beside it, on every run. Nine runs never decide a median:
+    // each is said undecided, judged by its point.
     let within = vec![run(BUDGET_NANOSECONDS, OVERHEAD_PERCENT, true); FIRST_FRAME.count.alone];
     let judged_within = judged(&within, true)?;
     if !judged_within.starts_with(&format!(
         "absolute budget judged on {0} of {0} runs, those alone on their core: the first frame \
-         took {BUDGET_NANOSECONDS} ns at the least",
+         took {BUDGET_NANOSECONDS} ns at the least, within {BUDGET_NANOSECONDS} ns, undecided, \
+         judged by its point; ",
         FIRST_FRAME.count.alone
     )) || !judged_within.ends_with(&format!(
-        "its overhead, {OVERHEAD_PERCENT} hundredths, within {OVERHEAD_PERCENT}"
+        "its overhead, {OVERHEAD_PERCENT} hundredths, within {OVERHEAD_PERCENT}, undecided, \
+         judged by its point"
     )) {
         return Err(format!("nine runs alone within: {judged_within}").into());
+    }
+    // Ten runs whose overhead is all within decide its median.
+    let decided = judged(&[run(BUDGET_NANOSECONDS, 120, true); 10], true)?;
+    if !decided.ends_with(&format!(
+        "its overhead, 120 hundredths, within {OVERHEAD_PERCENT}, decided by its 99 % confidence \
+         sequence"
+    )) {
+        return Err(format!("ten runs alone within: {decided}").into());
     }
     // Nine runs alone over the budget on a shared machine: not judged
     // there, said with the figure.
@@ -1528,7 +1552,9 @@ fn the_budget_says_whether_it_judged_its_absolute_number() -> Result<(), Failed>
     ) {
         (Err(budget), Err(overhead), Err(reserved))
             if budget.contains("over the budget")
-                && overhead.contains("over the bound")
+                && overhead.ends_with(&format!(
+                    "over the bound of {OVERHEAD_PERCENT}, undecided, judged by its point"
+                ))
                 && reserved.starts_with(
                     "absolute budget not judged on a machine reserved for it: 8 of 8 runs",
                 ) =>
@@ -1573,26 +1599,23 @@ fn the_first_frame_measured() {
     for _ in 0..runs {
         let (nanoseconds, took, threads) = first_frame(&picture);
         processor.push(nanoseconds);
-        wall.push(took.as_nanos());
+        wall.push(u64::try_from(took.as_nanos()).unwrap_or(u64::MAX));
         all.push(threads);
     }
-    processor.sort_unstable();
-    wall.sort_unstable();
-    all.sort_unstable();
-    let at = |times: &[u64], share: usize| times[(times.len() * share / 100).min(times.len() - 1)];
-    let wall_at = |share: usize| wall[(wall.len() * share / 100).min(wall.len() - 1)];
+    let [processor, wall, all] = [processor, wall, all].map(|times| of_integers(&times));
+    let p95 = |sample: &Sample| sample.quantile_rounded(Level::percent::<95>());
     println!(
         "first frame for {}x{}: processor p50 {} p95 {} max {} ns; to its header p50 {} p95 {} \
          ns; all its threads p50 {} p95 {} ns; load {:.2} per processor",
         SCREEN.0,
         SCREEN.1,
-        at(&processor, 50),
-        at(&processor, 95),
-        processor[runs - 1],
-        wall_at(50),
-        wall_at(95),
-        at(&all, 50),
-        at(&all, 95),
+        processor.median_rounded(),
+        p95(&processor),
+        processor.most_rounded(),
+        wall.median_rounded(),
+        p95(&wall),
+        all.median_rounded(),
+        p95(&all),
         load_per_processor(),
     );
     the_parts_measured();
@@ -1625,15 +1648,15 @@ fn the_arenas_measured() {
             peaks.push(peak);
             processor.push(nanoseconds);
         }
-        peaks.sort_unstable();
-        processor.sort_unstable();
+        let peaks = of_integers(&peaks);
+        let processor = of_integers(&processor);
         println!(
             "arenas {name}: the helper's peak address space p50 {} MiB (least {}, most {}); \
              processor p50 {} ns; load {:.2} per processor",
-            peaks[5] >> 20,
-            peaks[0] >> 20,
-            peaks[10] >> 20,
-            processor[5],
+            peaks.median_rounded() >> 20,
+            peaks.least_rounded() >> 20,
+            peaks.most_rounded() >> 20,
+            processor.median_rounded(),
             load_per_processor(),
         );
     }
@@ -1641,17 +1664,26 @@ fn the_arenas_measured() {
 
 /// The median of fifteen runs of `body`, in nanoseconds of the clock, each
 /// handed what `made` makes for it outside the time.
-fn median_of_fifteen<T>(made: &dyn Fn() -> T, body: &dyn Fn(T)) -> u128 {
-    let mut times: Vec<u128> = (0..15)
+fn median_of_fifteen<T>(made: &dyn Fn() -> T, body: &dyn Fn(T)) -> i64 {
+    let times: Vec<u64> = (0..15)
         .map(|_| {
             let input = made();
             let started = Instant::now();
             body(input);
-            started.elapsed().as_nanos()
+            u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX)
         })
         .collect();
-    times.sort_unstable();
-    times[7]
+    of_integers(&times).median_rounded()
+}
+
+/// The sample of `values` ([`Sample`], the one definition of a median),
+/// each beyond `i64` its end.
+fn of_integers(values: &[u64]) -> Sample {
+    let values: Vec<i64> = values
+        .iter()
+        .map(|&value| i64::try_from(value).unwrap_or(i64::MAX))
+        .collect();
+    Sample::of_integers(&values).expect("a value or more")
 }
 
 /// The helper's work in parts, in this process: the decode at the scale

@@ -34,6 +34,7 @@ use atomos_confinement::layers::{
 };
 use atomos_confinement::system_calls::{AllowList, Entry};
 use atomos_confinement::trace;
+use atomos_statistics::{Level, Sample};
 use atomos_syscall::process::{ChildStatus, Resource};
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::thread::{self, CapabilitySet, CapabilitySets};
@@ -1659,15 +1660,19 @@ fn the_layers_take_within_the_start_budget_of_processor_time() -> Result<(), Fai
 )]
 fn the_start_budget_measured() {
     let layers: Vec<Start> = (0..300).map(|_| start(None)).collect();
-    let percentiles = |mut values: Vec<u128>| {
-        values.sort_unstable();
-        let at = |share: usize| values[(values.len() * share / 100).min(values.len() - 1)];
+    // Each by the one definition of a quantile (Hyndman and Fan's eighth).
+    let percentiles = |values: Vec<u128>| {
+        let values: Vec<i64> = values
+            .into_iter()
+            .map(|value| i64::try_from(value).expect("nanoseconds within i64"))
+            .collect();
+        let sample = Sample::of_integers(&values).expect("starts");
         format!(
             "p50 {} p95 {} p99 {} max {}",
-            at(50),
-            at(95),
-            at(99),
-            values[values.len() - 1]
+            sample.median_rounded(),
+            sample.quantile_rounded(Level::percent::<95>()),
+            sample.quantile_rounded(Level::percent::<99>()),
+            sample.most_rounded()
         )
     };
     let walls = percentiles(layers.iter().map(|start| start.wall).collect());

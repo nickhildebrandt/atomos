@@ -83,10 +83,5 @@ pub mod line;
 pub mod marker;
 pub mod run;
 pub mod scene;
-// The order statistics and the sign test of CONTRIBUTING §5d rule 45, kept
-// beside `atomos_statistics` for the app memory claims and the archive
-// reader's budgets until one way between them is made: the block
-// 02-onesequentialrule carries them into it (ruled 2026-12-27).
-pub mod statistics;
 pub mod trace;
 pub mod tracefs;

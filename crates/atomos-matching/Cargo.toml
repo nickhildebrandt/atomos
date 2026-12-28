@@ -24,6 +24,9 @@ thiserror = { workspace = true }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
+# The one definition of a quantile the keystrokes' 95th percentile and
+# median are said in (decision 0343).
+atomos-statistics = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }

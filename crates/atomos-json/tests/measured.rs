@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_error::said;
+use atomos_statistics::Sample;
 use atomos_testkit::own_time::own_time;
 use serde::Deserialize;
 
@@ -314,13 +315,26 @@ fn sampled_pass(work: &mut dyn FnMut() -> usize, passes: u32) -> Duration {
     took / passes
 }
 
-/// The median and the fastest of `times`.
-fn pass_time_of(mut times: Vec<Duration>) -> PassTime {
-    times.sort_unstable();
-    PassTime {
-        median: times.get(times.len() / 2).copied().unwrap_or_default(),
-        fastest: times.first().copied().unwrap_or_default(),
-    }
+/// The median, by the one definition of a median ([`Sample::median`]),
+/// and the fastest of `times`: nought of none.
+fn pass_time_of(times: &[Duration]) -> PassTime {
+    let nanoseconds: Vec<i64> = times
+        .iter()
+        .map(|time| i64::try_from(time.as_nanos()).expect("nanoseconds within i64"))
+        .collect();
+    let time = |nanoseconds: i64| {
+        Duration::from_nanos(u64::try_from(nanoseconds).expect("a time no less than nought"))
+    };
+    Sample::of_integers(&nanoseconds).map_or(
+        PassTime {
+            median: Duration::ZERO,
+            fastest: Duration::ZERO,
+        },
+        |sample| PassTime {
+            median: time(sample.median_rounded()),
+            fastest: time(sample.least_rounded()),
+        },
+    )
 }
 
 /// Both libraries' pass times of one case: warmed, then [`SAMPLES`]
@@ -357,8 +371,8 @@ fn timed_side_by_side(
         case,
         input: corpus.name,
         bytes,
-        atomos: pass_time_of(atomos_times),
-        serde: pass_time_of(serde_times),
+        atomos: pass_time_of(&atomos_times),
+        serde: pass_time_of(&serde_times),
     }
 }
 
