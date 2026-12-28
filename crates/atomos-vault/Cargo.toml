@@ -42,6 +42,9 @@ jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The reference an OpenSSH host pattern is matched by in the overlap's
+# property test.
+atomos-fnmatch = { workspace = true }
 # The program Git asks for a passphrase, written so that starting it is never
 # refused as busy (§5d rule 36).
 atomos-testkit = { workspace = true }
