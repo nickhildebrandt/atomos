@@ -489,7 +489,7 @@ fn a_missing_or_late_list_refuses_nothing_and_is_said_once_with_its_way_out() {
     assert_eq!(source.said(), ["revocation-list-missing"]);
     assert!(
         REVOCATION_LIST_MISSING
-            .logged
+            .logged()
             .is_some_and(|logged| !logged.remedy.is_empty())
     );
     // A list signed two days ago: late, still used, nothing refused.
@@ -580,7 +580,7 @@ fn a_list_cut_short_or_written_over_after_its_reading_answers_not_known_once_sai
     assert_eq!(source.said(), [REVOCATION_LIST_UNREADABLE.id]);
     assert!(
         REVOCATION_LIST_UNREADABLE
-            .logged
+            .logged()
             .is_some_and(|logged| !logged.remedy.is_empty())
     );
     // A list renamed over it: taken, current again.

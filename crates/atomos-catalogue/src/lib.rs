@@ -31,6 +31,7 @@
 
 pub mod fitness;
 pub mod journal;
+pub mod page;
 pub mod runtime;
 pub mod status;
 
@@ -242,9 +243,10 @@ pub enum Known {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Entry {
     /// What it is looked up and acknowledged by: lower case, words joined by
-    /// hyphens, never reused. Its page is `docs/warnings/<id>.md`, and a
-    /// runtime entry's, one with a [`Entry::check`],
-    /// `docs/warnings/runtime/<id>.md`.
+    /// hyphens, never reused -- an entry no longer raised keeps its page,
+    /// which says so. Its page is `docs/warnings/<id>.md`, and a runtime
+    /// entry's, one with a check, `docs/warnings/runtime/<id>.md`; in the
+    /// manual, `reference/warnings/<id>.md` ([`page`]).
     pub id: &'static str,
     /// What it is about.
     pub category: Category,
@@ -266,20 +268,17 @@ pub struct Entry {
     /// acknowledged has one, and no other: what is not held is never
     /// weighed.
     pub impact: Option<Severity>,
-    /// Its runtime part, where it is a check a running machine judges
-    /// itself by ([`runtime`]): what it judges, by what rule, what it
-    /// means and what to do. None for a finding a command raises.
-    pub check: Option<&'static runtime::Check>,
+    /// What it says of itself beside these facts: written for a finding a
+    /// command raises, its check's for a check a running machine judges
+    /// itself by ([`runtime`]), what a running program's message means
+    /// ([`journal::Logged`]), or none of atomos's for another's message
+    /// systemd's catalogue explains.
+    pub explanation: Explanation,
     /// Its identifier in the journal, `MESSAGE_ID`, where a running
     /// program says it there ([`journal::MessageId`]): the one place an
     /// entry of the journal gets one. None for an entry the journal never
     /// carries.
     pub message_id: Option<journal::MessageId>,
-    /// What the catalogue says of it as a message a running program logs:
-    /// what it means and what to do ([`journal::Logged`]). None for a check,
-    /// whose [`Entry::check`] says it, and for a finding a command raises,
-    /// whose page does.
-    pub logged: Option<&'static journal::Logged>,
 }
 
 impl Entry {
@@ -291,17 +290,92 @@ impl Entry {
         format!("{}[{}]", self.kind.said(), self.id)
     }
 
-    /// What a finding of its check means; none for an entry without one,
-    /// whose page says it.
+    /// Its runtime part, where it is a check a running machine judges
+    /// itself by: what it judges, by what rule, what it means and what to
+    /// do. None for a finding a command raises.
     #[must_use]
-    pub fn explanation(&self) -> Option<&'static str> {
-        self.check.map(|check| check.explanation)
+    pub fn check(&self) -> Option<&'static runtime::Check> {
+        match self.explanation {
+            Explanation::Check(check) => Some(check),
+            Explanation::Written(_) | Explanation::Logged(_) | Explanation::Foreign => None,
+        }
     }
+
+    /// What the catalogue says of it as a message a running program logs:
+    /// what it means and what to do. None for a check, whose
+    /// [`Entry::check`] says it, for a finding a command raises, whose page
+    /// does, and for another's message.
+    #[must_use]
+    pub fn logged(&self) -> Option<&'static journal::Logged> {
+        match self.explanation {
+            Explanation::Logged(logged) => Some(logged),
+            Explanation::Written(_) | Explanation::Check(_) | Explanation::Foreign => None,
+        }
+    }
+}
+
+/// What an entry's page says beside its facts, in the sections every page
+/// has (archreview-r26 P-13, after rustc's index of its error codes and
+/// clippy's pages of its lints): what a finding of it says, why it
+/// matters, an example and what to do -- the one text [`page`] writes into
+/// the repository's pages and the manual's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Explanation {
+    /// Written for a finding a command raises.
+    Written(&'static Written),
+    /// A check's: a running machine's own judgement says what it reads and
+    /// what a finding of it means, its rule how it is judged and what to do
+    /// at each verdict, and its vectors are its example.
+    Check(&'static runtime::Check),
+    /// A running program's message, where no check says it: its line in
+    /// systemd's catalogue and the journal's page.
+    Logged(&'static journal::Logged),
+    /// Another's message atomos reads -- systemd's own: no text of atomos's,
+    /// as systemd's catalogue, which every image carries, explains it.
+    Foreign,
+}
+
+/// The text written for a finding a command raises: each a section of its
+/// page, in Markdown. A link names a page of the repository as
+/// `docs/warnings/` reaches it -- another entry's `<id>.md`, a decision
+/// `../decisions/<file>`, the catalogue's own `README.md#<section>` --
+/// which [`page`] writes as the place a page is read from reaches it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Written {
+    /// What a finding of it says, and where and when it is raised.
+    pub says: &'static str,
+    /// Why it matters: why it is held, said or refused.
+    pub matters: &'static str,
+    /// A run that raises it, shown as the run says it: none where no
+    /// command that reads only files raises it.
+    pub example: Option<&'static Example>,
+    /// What to do about it: what to write instead, or how to mend what it
+    /// met -- and, for a held finding, how to acknowledge it where it is
+    /// right anyway.
+    pub remedy: &'static str,
+}
+
+/// A run that raises a finding: `atomos validate` of a configuration of
+/// the repository, and what it says, as the documentation's transcripts
+/// show a run -- `[..]` for a field that differs from run to run, `...` on
+/// a line of its own for the lines left out -- and the
+/// check of the documentation's transcripts runs it and holds it to what
+/// the page shows (CONTRIBUTING §8).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Example {
+    /// What it shows, in a sentence.
+    pub shows: &'static str,
+    /// The configuration validated, from the repository's root: a file of
+    /// `docs/listings/` or of an example project, `examples/`.
+    pub listing: &'static str,
+    /// What the run says, every line after the command's, the transcript's
+    /// first line its status: `? failed` where it fails.
+    pub said: &'static str,
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Category, Entry, Kind, Known, Severity};
+    use super::{Category, Entry, Explanation, Kind, Known, Severity, Written};
     use crate::status::Verdict;
 
     proptest::proptest! {
@@ -370,9 +444,13 @@ mod tests {
             subject: None,
             title: "A finding",
             impact: None,
-            check: None,
+            explanation: Explanation::Written(&Written {
+                says: "It says something.",
+                matters: "It matters.",
+                example: None,
+                remedy: "Mend it.",
+            }),
             message_id: None,
-            logged: None,
         };
         assert_eq!(
             [

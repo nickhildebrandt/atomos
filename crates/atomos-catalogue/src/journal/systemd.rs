@@ -25,9 +25,8 @@ const fn foreign(id: &'static str, kind: Kind, title: &'static str, message_id: 
         subject: None,
         title,
         impact: None,
-        check: None,
+        explanation: crate::Explanation::Foreign,
         message_id: Some(MessageId::new(message_id)),
-        logged: None,
     }
 }
 
@@ -140,7 +139,7 @@ mod tests {
         // subject, and nothing of atomos's.
         let made = foreign("systemd-x", Kind::Information, "X", 1);
         assert_eq!(
-            (made.message_id, made.title, made.check, made.logged),
+            (made.message_id, made.title, made.check(), made.logged()),
             (Some(MessageId::new(1)), "X", None, None)
         );
         let names: BTreeSet<&str> = ENTRIES.iter().map(|entry| entry.id).collect();
@@ -148,7 +147,7 @@ mod tests {
         for entry in ENTRIES {
             assert!(entry.id.starts_with("systemd-"), "{}", entry.id);
             assert!(
-                entry.logged.is_none() && entry.check.is_none(),
+                entry.logged().is_none() && entry.check().is_none(),
                 "{}",
                 entry.id
             );

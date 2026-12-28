@@ -263,7 +263,8 @@ check that enforces it.
 | [Open questions](docs/QUESTIONS.md) | What is unresolved, and the index of every settled question |
 | [Decided, not built yet](docs/planning/decided.md) | Decisions taken and not yet implemented, in full |
 | [Roadmap](docs/planning/roadmap.md) | Every planned item to 1.0, with its progress |
-| [Warnings](docs/warnings/README.md) | The catalogue of every warning atomos raises |
+| [Findings](docs/findings.md) | What a finding is: its four kinds, its severity, its acknowledgement |
+| [The catalogue of findings](docs/warnings/README.md) | Every finding atomos says, each with its page, which the manual shows and a finding said names |
 | [Building atomos](docs/building.md) | The build machine, the toolchain and the package |
 | [What a machine needs](docs/requirements.md) | The hardware atomos supports |
 | [Test kinds](docs/test-kinds.md) | Which kinds of test each crate has |
