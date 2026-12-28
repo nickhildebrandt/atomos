@@ -543,6 +543,7 @@ dependencies = [
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-replication",
+ "atomos-secret",
  "atomos-security-documents",
  "atomos-test-world",
  "atomos-text-location",
