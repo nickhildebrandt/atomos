@@ -8,6 +8,9 @@
 //! - [`Form`]: a table's columns, declared by its reader once, by name and
 //!   in their order; every row read by them, refused at its line where a
 //!   column is missing, empty or one too many, and written by them;
+//! - [`facts`]: what a table says of itself in lines of its prose a mark
+//!   begins, each a key and a value, refused by its line alone where it is
+//!   none;
 //! - [`declaration`]: what one of the repository's lists declares of itself
 //!   in its header, its kind and its columns (CONTRIBUTING §10), which a
 //!   list's reader holds its form to ([`Form::declared`]);
@@ -53,4 +56,6 @@ pub mod declaration;
 mod form;
 pub mod list;
 
-pub use form::{Fields, Form, Misfit, Refused, Rows, Undeclared, Unwritable};
+pub use form::{
+    Fact, Fields, Form, Misfit, Refused, Rows, Undeclared, Unstated, Unwritable, facts,
+};
