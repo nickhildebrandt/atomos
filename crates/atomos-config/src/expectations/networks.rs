@@ -146,7 +146,7 @@ fn observed(config: &Config) -> Vec<Expectation> {
             },
             id: format!("isolation:leak/{}", network.name.value),
             level: Level::Three,
-            origin: Origin::declared("networks.network", network.name.defined.line()),
+            origin: Origin::placed("networks.network", &network.name),
             check: Check::IsolationLeakSaid {
                 network: network.name.value.clone(),
                 provider: provider.to_owned(),
