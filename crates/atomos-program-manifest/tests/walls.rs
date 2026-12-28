@@ -933,3 +933,52 @@ fn start_and_end_are_said_as_systemd_names_them() {
         assert_eq!(restart.directive(), said);
     }
 }
+
+/// Requirement: the lines a console's holder and a person's own say, as the
+/// unit module writes them. Technique: one example of each, a place read
+/// and one written. Oracle: systemd.exec(5)'s directives, the values the
+/// documentation of each function names.
+#[test]
+fn a_console_s_holder_and_a_person_s_own_say_their_lines() {
+    use atomos_program_manifest::{PersonsOwn, console_held};
+    use atomos_programs::{HomeBase, HomePlace};
+    use atomos_unit_file::written::Line;
+    const PLACES: [HomePlace; 2] = [
+        HomePlace {
+            base: HomeBase::Config,
+            name: "dconf",
+            writes: false,
+        },
+        HomePlace {
+            base: HomeBase::Cache,
+            name: "fontconfig",
+            writes: true,
+        },
+    ];
+    let text = |lines: Vec<Line>| lines.iter().map(Line::text).collect::<Vec<_>>();
+    assert_eq!(
+        text(console_held(2)),
+        [
+            "TTYPath=/dev/tty2",
+            "TTYReset=yes",
+            "TTYVHangup=yes",
+            "TTYVTDisallocate=yes",
+            "StandardInput=tty-fail",
+            "StandardOutput=journal",
+            "StandardError=journal",
+        ]
+    );
+    let own = PersonsOwn {
+        uid: 1000,
+        home: "/home/ada".to_owned(),
+        places: &PLACES,
+    };
+    assert_eq!(
+        text(own.binds("/run/thing")),
+        [
+            "BindPaths=/run/user/1000:/run/thing/runtime",
+            "BindReadOnlyPaths=-/home/ada/.config/dconf:/run/thing/config/dconf",
+            "BindPaths=-/home/ada/.cache/fontconfig:/run/thing/cache/fontconfig",
+        ]
+    );
+}

@@ -11,6 +11,7 @@ pub(crate) mod waited;
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_unit_file::Statement;
 
 use reader::{UNKNOWN, Unit, specified};
 
@@ -620,7 +621,7 @@ pub(crate) fn defaults(image: &Rootfs, manager: Manager) -> Defaults {
     );
     let section = Section(
         files
-            .flat_map(|(path, contents)| lines_of(&path, &contents, "Manager"))
+            .flat_map(|(path, contents)| lines_of(&path, &contents, "Manager", Read::After))
             .collect(),
     );
     let last = |key: &str, own: &str, unset: Said| {
@@ -912,16 +913,20 @@ fn loaded_of(image: &Rootfs, manager: Manager, kind: &str, own: &str) -> Vec<Loa
                     }
                 }
             }
-            let files: Vec<(&str, String)> = text(path)
-                .map(|contents| (path, contents))
+            let files: Vec<(&str, String, Read)> = text(path)
+                .map(|contents| (path, contents, Read::Own))
                 .into_iter()
-                .chain(drop_ins.into_values())
+                .chain(
+                    drop_ins
+                        .into_values()
+                        .map(|(file, contents)| (file, contents, Read::After)),
+                )
                 .collect();
             let of = |name: &str| {
                 Section(
                     files
                         .iter()
-                        .flat_map(|(file, contents)| lines_of(file, contents, name))
+                        .flat_map(|(file, contents, read)| lines_of(file, contents, name, *read))
                         .collect(),
                 )
             };
@@ -1024,17 +1029,45 @@ pub(crate) fn below_their_start(image: &Rootfs) -> Vec<atomos_config::requiremen
         .collect()
 }
 
+/// Whether a file is a unit's own or one read after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Read {
+    /// A unit's own file: systemd loads nothing of a unit whose own file
+    /// it refuses a line of.
+    Own,
+    /// A drop-in or a manager's configuration: systemd keeps what it read
+    /// of it before a line it refuses.
+    After,
+}
+
 /// The assignments of the sections named `section` of the file at `path`,
-/// as the image keys it, whose text is `contents`: a unit file, a drop-in
-/// or a manager's configuration, read as
-/// [`atomos_modulekit::unit_file::assignments`] reads it.
-fn lines_of(path: &str, contents: &str, section: &str) -> Vec<Line> {
-    atomos_modulekit::unit_file::assignments(contents, section)
+/// as the image keys it, whose text is `contents`, read as `read`, by the
+/// one reader of unit files ([`atomos_unit_file::statements`]): none of a
+/// unit's own file systemd refuses, those before the refusal of a drop-in
+/// or a configuration.
+fn lines_of(path: &str, contents: &str, section: &str, read: Read) -> Vec<Line> {
+    let statements = atomos_unit_file::statements(contents);
+    if read == Read::Own
+        && statements
+            .iter()
+            .any(|statement| matches!(statement, Statement::Refused(_)))
+    {
+        return Vec::new();
+    }
+    let mut current = None;
+    statements
         .into_iter()
-        .map(|(key, value)| Line {
-            file: format!("/{path}"),
-            key,
-            value,
+        .filter_map(|statement| match statement {
+            Statement::Header { name, .. } => {
+                current = Some(name);
+                None
+            }
+            Statement::Assigned(assignment) if current.as_deref() == Some(section) => Some(Line {
+                file: format!("/{path}"),
+                key: assignment.key,
+                value: assignment.value,
+            }),
+            _ => None,
         })
         .collect()
 }
@@ -1321,6 +1354,41 @@ mod tests {
                 unit("two@.service", Some(8)),
                 unit("web.service", None),
             ]
+        );
+    }
+
+    /// Verifies: REQ-BOOT-212. Technique: partition. Oracle: systemd 257
+    /// measured (`systemd --test`, 2026-12-28): a drop-in keeps what came
+    /// before a header it refuses; a unit's own file it refuses a line of
+    /// loads nothing.
+    #[test]
+    fn a_refused_line_ends_a_drop_in_and_takes_a_unit_s_own_file_whole() {
+        let mut image = Rootfs::new();
+        let systemd = "/usr/lib/systemd/system";
+        for (path, contents) in [
+            (
+                format!("{systemd}/kept.service"),
+                "[Service]\nExecStart=/usr/bin/true\n",
+            ),
+            (
+                format!("{systemd}/kept.service.d/50-a.conf"),
+                "[Service]\nSlice=workload.slice\nTasksMax=3\n[Broken\nTasksMax=9\n",
+            ),
+            (
+                format!("{systemd}/refused.service"),
+                "[Service]\nSlice=workload.slice\nTasksMax=5\n[Broken\n",
+            ),
+        ] {
+            image
+                .put(&path, Entry::file(contents, 0o644))
+                .expect("a unit's path");
+        }
+        assert_eq!(
+            workload_tasking(&image),
+            [Tasking {
+                unit: "kept.service".to_owned(),
+                most: Some(3),
+            }]
         );
     }
 

@@ -1,0 +1,9 @@
+outside
+[Unit]
+Description=a\\\
+ b
+[Service]
+ExecStart=-+"/bin/a b" \x41 ; @/bin/c c
+noequals
+=novalue
+[Install

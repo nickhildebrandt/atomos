@@ -6,9 +6,10 @@
 
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_unit_file::written::Part;
 
 use super::drop_ins::unsayable_daemon;
-use super::{DIRECTORY, Daemon, ID};
+use super::{DIRECTORY, Daemon, ID, text_or_refusal, unit_of};
 use crate::systemfile::SystemFile;
 
 /// A daemon a package ships, run as `user` rather than root: told its user,
@@ -38,15 +39,16 @@ pub fn run_as(rootfs: &mut Rootfs, daemon: &Daemon<'_>, user: &str) -> Result<()
     capabilities.sort_unstable();
     capabilities.dedup();
     let kept: Vec<&str> = capabilities.iter().map(|c| c.directive()).collect();
-    let out = format!(
-        "[Service]\nUser={user}\nAmbientCapabilities=\nAmbientCapabilities={}\n",
-        kept.join(" ")
-    );
+    let mut part = Part::new("Service");
+    part.directive("User", user)
+        .directive("AmbientCapabilities", "")
+        .directive("AmbientCapabilities", kept.join(" "));
+    let drop_in = unit_of([part]);
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{}.d/91-atomos-user.conf", daemon.unit),
-            contents: out,
+            contents: text_or_refusal(&drop_in, &format!("the user of {}", daemon.unit))?,
             because: format!(
                 "{} runs as {user}, with the capabilities its hardening keeps",
                 daemon.unit

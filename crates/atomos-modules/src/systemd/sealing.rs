@@ -12,8 +12,9 @@ use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{Device, ProgramManifest};
+use atomos_unit_file::written::{Part, Unit};
 
-use super::{DIRECTORY, ID};
+use super::{DIRECTORY, ID, text_or_refusal};
 use crate::systemfile::SystemFile;
 
 /// What systemd opens at run time to reach a TPM, which Debian's systemd
@@ -144,18 +145,21 @@ pub fn hold_the_pcr_barrier(rootfs: &mut Rootfs, step: &Step) -> Result<(), Erro
             ),
         });
     }
+    let mut barrier = Part::new("Unit");
+    barrier
+        .comment("Decision 0065: what is sealed to the image's signed PCR policy opens")
+        .comment("until this unit measures sysinit into PCR 11. Where that fails the")
+        .comment("moment stays open, so the machine stops; and nothing that configures")
+        .comment("a network starts before it.")
+        .directive("FailureAction", "halt")
+        .directive("Before", "network-pre.target");
+    let mut drop_in = Unit::new();
+    drop_in.push(barrier);
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{PCR_BARRIER}.d/10-atomos.conf"),
-            contents: "[Unit]\n\
-                       # Decision 0065: what is sealed to the image's signed PCR policy opens\n\
-                       # until this unit measures sysinit into PCR 11. Where that fails the\n\
-                       # moment stays open, so the machine stops; and nothing that configures\n\
-                       # a network starts before it.\n\
-                       FailureAction=halt\n\
-                       Before=network-pre.target\n"
-                .to_owned(),
+            contents: text_or_refusal(&drop_in, &format!("the drop-in of {PCR_BARRIER}"))?,
             because: "decision 0065's barrier, before any network".to_owned(),
         },
     )

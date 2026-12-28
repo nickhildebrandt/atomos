@@ -924,8 +924,9 @@ fn links_and_drop_ins_are_derived_where_systemd_reads_them() {
 }
 
 /// Verifies: REQ-RESOURCE-4. Technique: partition over a service's
-/// directives: an absolute program with each prefix systemd takes, a
-/// program found by its search path, an account by its name and one that
+/// directives: an absolute program with each prefix systemd takes, quoted
+/// too, one whose quote is never closed, a program found by its search
+/// path, an account by its name and one that
 /// is no name, a value that starts with an identifier, a search path that
 /// names directories, and a section and a target that run nothing.
 /// Oracle: specification (systemd.service(5), systemd.exec(5)).
@@ -940,6 +941,8 @@ fn a_service_needs_its_programs_and_accounts_by_their_names() {
                     ("ExecStartPre", "+/usr/bin/a"),
                     ("ExecStart", "true"),
                     ("ExecStop", "!!/lib/b --c"),
+                    ("ExecStartPost", "'-/usr/bin/q' --r"),
+                    ("ExecStopPost", "'/usr/bin/unclosed"),
                     ("ExecReload", ""),
                     ("ExecSearchPath", "/usr/local/bin:/usr/bin"),
                     ("User", "a b"),
@@ -955,6 +958,7 @@ fn a_service_needs_its_programs_and_accounts_by_their_names() {
         needs,
         [
             "interface:path:/usr/bin/a",
+            "interface:path:/usr/bin/q",
             "interface:path:/usr/lib/b",
             "interface:group:video",
         ]

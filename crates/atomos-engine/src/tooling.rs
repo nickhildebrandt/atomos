@@ -1028,7 +1028,7 @@ fn run_by_units(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Result<Wanted, 
         });
     for (unit, contents) in units {
         let contents = String::from_utf8_lossy(contents);
-        let (started, _) = crate::edges::started(image, unit, &contents);
+        let (started, _, _) = crate::edges::started(image, unit, &contents);
         for started in &started {
             // A path the search finds nothing at is walked all the same:
             // one round the image's links refuses the step with its links,
@@ -1554,7 +1554,10 @@ mod tests {
                 &[],
                 vec![(
                     unit.trim_start_matches('/').to_owned(),
-                    atomos_modulekit::rootfs::Entry::file(text.as_bytes().to_vec(), 0o644),
+                    atomos_modulekit::rootfs::Entry::file(
+                        format!("[Service]\n{text}").into_bytes(),
+                        0o644,
+                    ),
                 )],
             )
             .expect("laid as a package lays it");

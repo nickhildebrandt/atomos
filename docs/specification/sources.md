@@ -1292,6 +1292,7 @@ entered by the block that adds it.
 | M3.253 | - | in force | REQ-ENGINE-5, REQ-ENGINE-7 |
 | M3.188 | - | in force | REQ-CONFIG-615, REQ-CONFIG-616, REQ-NET-420, REQ-NET-748, REQ-NET-749 |
 | M3.302 | - | in force | REQ-CONTAINER-102, REQ-TEST-864, REQ-TEST-865, REQ-TEST-866, REQ-TEST-867 |
+| M3.340 | - | in force | none: one reader and writer of systemd's unit files, whose behaviour is systemd's own (systemd.syntax(7)), its sites' requirements their own areas' (REQ-BOOT-215) |
 | M4.1 | - | in force | REQ-DEP-260, REQ-SIGN-1, REQ-SIGN-40 |
 | M4.2 | - | in force | REQ-DEP-261 |
 | M4.3 | amended 2026-12-23 | in force | REQ-SCAN-2, REQ-SCAN-3, REQ-SCAN-6, REQ-SCAN-8, REQ-SCAN-11, REQ-SCAN-14, REQ-SCAN-15, REQ-SCAN-21, REQ-SCAN-23, REQ-SCAN-103, REQ-SCAN-106 |

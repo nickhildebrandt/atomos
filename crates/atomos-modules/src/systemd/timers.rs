@@ -6,8 +6,9 @@
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_unit_file::written::Part;
 
-use super::{Activation, AtBoot, DIRECTORY, ID, Kind, Service, Stage};
+use super::{Activation, AtBoot, DIRECTORY, ID, Kind, Service, Stage, text_or_refusal, unit_of};
 use crate::systemfile::SystemFile;
 
 /// A timer that starts a service of atomos's own now and then: a `.timer`
@@ -79,6 +80,23 @@ const TIMERS: &str = Stage::Timers.target();
 pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result<(), Error> {
     timed_alone(timer)?;
     let service = timer.service;
+    let name = format!("{}.timer", service.program.name);
+    let mut about = Part::new("Unit");
+    about.directive("Description", timer.description);
+    let mut schedule = Part::new("Timer");
+    schedule
+        .directive("OnCalendar", timer.calendar)
+        .directive("RandomizedDelaySec", timer.spread)
+        .directive("Persistent", "yes")
+        .directive("Unit", format!("{}.service", service.program.name));
+    let mut install = Part::new("Install");
+    install.directive("WantedBy", TIMERS);
+    // Said before the service is written, so that a timer refused leaves
+    // nothing behind.
+    let contents = text_or_refusal(
+        &unit_of([about, schedule, install]),
+        &format!("the timer of {}", service.program.name),
+    )?;
     match timer.first {
         First::AtItsDate => super::install(rootfs, module, service)?,
         First::WithTheTimers(because) => super::install(
@@ -96,25 +114,11 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
             },
         )?,
     }
-    let name = format!("{}.timer", service.program.name);
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{name}"),
-            contents: format!(
-                "[Unit]\n\
-                 Description={}\n\
-                 \n\
-                 [Timer]\n\
-                 OnCalendar={}\n\
-                 RandomizedDelaySec={}\n\
-                 Persistent=yes\n\
-                 Unit={}.service\n\
-                 \n\
-                 [Install]\n\
-                 WantedBy={TIMERS}\n",
-                timer.description, timer.calendar, timer.spread, service.program.name
-            ),
+            contents,
             because: format!("when {} runs", service.program.name),
         },
     )?;
@@ -247,22 +251,23 @@ pub fn watch(rootfs: &mut Rootfs, module: ModuleId, watch: &Watch<'_>) -> Result
         });
     }
     let name = format!("{}.path", watch.service);
+    let mut about = Part::new("Unit");
+    about.directive("Description", watch.description);
+    let mut watched = Part::new("Path");
+    watched
+        .directive("PathExists", watch.file)
+        .directive("Unit", format!("{}.service", watch.service));
+    let mut install = Part::new("Install");
+    install.directive("WantedBy", "paths.target");
+    let contents = text_or_refusal(
+        &unit_of([about, watched, install]),
+        &format!("the path unit of {}", watch.service),
+    )?;
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{name}"),
-            contents: format!(
-                "[Unit]\n\
-                 Description={}\n\
-                 \n\
-                 [Path]\n\
-                 PathExists={}\n\
-                 Unit={}.service\n\
-                 \n\
-                 [Install]\n\
-                 WantedBy=paths.target\n",
-                watch.description, watch.file, watch.service
-            ),
+            contents,
             because: format!("what starts {}", watch.service),
         },
     )?;
@@ -331,16 +336,27 @@ pub fn marked(rootfs: &mut Rootfs, module: ModuleId, marked: &Marked<'_>) -> Res
     {
         return Err(unsaid(marked.file));
     }
+    let refused = format!("the marked target {}", marked.target);
+    let mut reached = Part::new("Unit");
+    reached.directive("Description", marked.description);
+    let target = text_or_refusal(&unit_of([reached]), &refused)?;
+    let mut about = Part::new("Unit");
+    about.directive(
+        "Description",
+        format!("{}, as {} is there", marked.description, marked.file),
+    );
+    let mut watched = Part::new("Path");
+    watched
+        .directive("PathExists", marked.file)
+        .directive("Unit", marked.target);
+    let mut install = Part::new("Install");
+    install.directive("WantedBy", "paths.target");
+    let path_unit = text_or_refusal(&unit_of([about, watched, install]), &refused)?;
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{}", marked.target),
-            contents: format!(
-                "[Unit]
-Description={}
-",
-                marked.description
-            ),
+            contents: target,
             because: format!("what is reached once {} is there", marked.file),
         },
     )?;
@@ -349,18 +365,7 @@ Description={}
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{name}"),
-            contents: format!(
-                "[Unit]\n\
-                 Description={}, as {} is there\n\
-                 \n\
-                 [Path]\n\
-                 PathExists={}\n\
-                 Unit={}\n\
-                 \n\
-                 [Install]\n\
-                 WantedBy=paths.target\n",
-                marked.description, marked.file, marked.file, marked.target
-            ),
+            contents: path_unit,
             because: format!("what reaches {}", marked.target),
         },
     )?;
@@ -441,33 +446,32 @@ pub fn deadline(
     }
     let name = format!("{}.timer", deadline.service);
     let after: String = deadline.after.iter().flat_map(|unit| [" ", unit]).collect();
+    let mut about = Part::new("Unit");
+    about
+        .directive("Description", deadline.description)
+        .directive("DefaultDependencies", "no")
+        .directive("Requires", "sysinit.target")
+        .directive("After", format!("sysinit.target{after}"))
+        .directive("Conflicts", "shutdown.target")
+        .directive("Before", "shutdown.target");
+    let mut schedule = Part::new("Timer");
+    schedule
+        .directive("OnActiveSec", deadline.span)
+        .directive("AccuracySec", "1min")
+        .directive("Unit", format!("{}.service", deadline.service));
+    let mut install = Part::new("Install");
+    install
+        .directive("WantedBy", "multi-user.target")
+        .directive(super::STARTED_BECAUSE, deadline.because);
+    let contents = text_or_refusal(
+        &unit_of([about, schedule, install]),
+        &format!("the deadline of {}", deadline.service),
+    )?;
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{name}"),
-            contents: format!(
-                "[Unit]\n\
-                 Description={}\n\
-                 DefaultDependencies=no\n\
-                 Requires=sysinit.target\n\
-                 After=sysinit.target{after}\n\
-                 Conflicts=shutdown.target\n\
-                 Before=shutdown.target\n\
-                 \n\
-                 [Timer]\n\
-                 OnActiveSec={}\n\
-                 AccuracySec=1min\n\
-                 Unit={}.service\n\
-                 \n\
-                 [Install]\n\
-                 WantedBy=multi-user.target\n\
-                 {}={}\n",
-                deadline.description,
-                deadline.span,
-                deadline.service,
-                super::STARTED_BECAUSE,
-                deadline.because
-            ),
+            contents,
             because: format!("by when {} runs", deadline.service),
         },
     )?;

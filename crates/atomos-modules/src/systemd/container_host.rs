@@ -4,9 +4,8 @@
 //! says in place of §12's baseline, under the exception granted under
 //! Q-550 (CONTRIBUTING §15.17).
 
-use std::fmt::Write as _;
-
 use atomos_config::project::{DELEGATED_CONTROLLERS, K3S_SUBGROUP};
+use atomos_unit_file::written::Part;
 
 /// What the container host's unit says in place of the baseline
 /// ([`atomos_program_manifest::Exception::ContainerHost`]): why `NoNewPrivileges` is lifted
@@ -20,29 +19,25 @@ use atomos_config::project::{DELEGATED_CONTROLLERS, K3S_SUBGROUP};
 /// them -- the tasks bounded by the workload's slice alone, its pods being
 /// below its group. How long its start may take and how many files it may
 /// open are the service's own, said as every unit says them.
-pub(super) fn container_host(out: &mut String) {
-    let _ = writeln!(
-        out,
-        "# No NoNewPrivileges: every process it starts inherits it, and\n\
-         # KubeVirt's handler is privileged and its launcher needs file\n\
-         # capabilities (decision 0148). A container is held to it by its\n\
-         # admission: the restricted standard forbids escalation.\n\
-         # The kubelet's controllers are delegated by name: systemd enables\n\
-         # them down to here, the kubelet's root, and nothing else writes a\n\
-         # group systemd made.\n\
-         Delegate={}\n\
-         # Its control groups have one writer, k3s: without INVOCATION_ID it\n\
-         # runs runc and the kubelet with the control-group file system's\n\
-         # driver below its own group, where systemd never applies a\n\
-         # container's devices again over those KubeVirt grants a VM's\n\
-         # hotplugged volume (roadmap M11.22, measurement 0408).\n\
-         UnsetEnvironment=INVOCATION_ID\n\
-         DelegateSubgroup={K3S_SUBGROUP}\n\
-         KillMode=process\n\
-         LimitNPROC=infinity\n\
-         # Its pods are below its group: bounded by the workload's slice's\n\
-         # tasks, not by systemd's default for a service (DefaultTasksMax).\n\
-         TasksMax=infinity",
-        DELEGATED_CONTROLLERS.join(" ")
-    );
+pub(super) fn container_host(part: &mut Part) {
+    part.comment("No NoNewPrivileges: every process it starts inherits it, and")
+        .comment("KubeVirt's handler is privileged and its launcher needs file")
+        .comment("capabilities (decision 0148). A container is held to it by its")
+        .comment("admission: the restricted standard forbids escalation.")
+        .comment("The kubelet's controllers are delegated by name: systemd enables")
+        .comment("them down to here, the kubelet's root, and nothing else writes a")
+        .comment("group systemd made.")
+        .directive("Delegate", DELEGATED_CONTROLLERS.join(" "))
+        .comment("Its control groups have one writer, k3s: without INVOCATION_ID it")
+        .comment("runs runc and the kubelet with the control-group file system's")
+        .comment("driver below its own group, where systemd never applies a")
+        .comment("container's devices again over those KubeVirt grants a VM's")
+        .comment("hotplugged volume (roadmap M11.22, measurement 0408).")
+        .directive("UnsetEnvironment", "INVOCATION_ID")
+        .directive("DelegateSubgroup", K3S_SUBGROUP)
+        .directive("KillMode", "process")
+        .directive("LimitNPROC", "infinity")
+        .comment("Its pods are below its group: bounded by the workload's slice's")
+        .comment("tasks, not by systemd's default for a service (DefaultTasksMax).")
+        .directive("TasksMax", "infinity");
 }
