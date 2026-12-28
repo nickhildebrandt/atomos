@@ -1477,9 +1477,9 @@ processor time, and the exponents of their growth, said -- a measurement, never
 judged. --into names a directory not there yet.
 
       --candidate=PATH        the candidate held against the version before,
-                              its budgets or the reference: scenario verify's
-                              and budget verify's checkout, trend verify's
-                              trend
+                              its budgets or the reference: scenario verify's,
+                              scenario why's and budget verify's checkout,
+                              trend verify's trend
       --atomos=PROGRAM        the atomos program whose validate --plan the
                               synthetic project is measured by
       --into=DIRECTORY        make what it makes in DIRECTORY (each command's
@@ -2573,6 +2573,8 @@ Commands:
                               any waits for
   verify                      Measure the scenarios of two versions in turn,
                               judged by their budgets
+  why                         Say the commit the bench compares the candidate
+                              with, and why
 
 ==> cargo xtask scenario list <==
 Usage: cargo xtask scenario list [OPTION]...
@@ -2605,9 +2607,9 @@ validate-instructions-a-machine.
 
       --before=DIRECTORY      the checkout compared with, as it was before
       --candidate=PATH        the candidate held against the version before,
-                              its budgets or the reference: scenario verify's
-                              and budget verify's checkout, trend verify's
-                              trend
+                              its budgets or the reference: scenario verify's,
+                              scenario why's and budget verify's checkout,
+                              trend verify's trend
       --into=DIRECTORY        make what it makes in DIRECTORY (each command's
                               help says where it is not named)
       --rounds=COUNT          runs a version of each scenario of minutes, or
@@ -2648,6 +2650,34 @@ Exit status:
 Examples:
   $ cargo xtask scenario verify --before ../atomos-base --candidate . --into /srv/work/bench/myblock --scenario office-cold
       one scenario of the release before and the candidate, in turn
+
+==> cargo xtask scenario why <==
+Usage: cargo xtask scenario why [OPTION]...
+Say the commit the bench compares the candidate with, and why
+
+The commit the release tier's bench compares the candidate in --candidate's
+checkout with, written alone on its line on standard output, and why on
+standard error: the release before, main -- the checkout's, else fetched from
+the repository it was cloned from -- or, where no release is, the base
+ci/bench-base.tsv pins. Where there is none, or the one there is cannot be
+built as it was released, it says why and exits 1.
+
+      --candidate=PATH        the candidate held against the version before,
+                              its budgets or the reference: scenario verify's,
+                              scenario why's and budget verify's checkout,
+                              trend verify's trend
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask scenario why --candidate .
+      the base this checkout is compared with, and why
 
 ==> cargo xtask schedule <==
 Usage: cargo xtask schedule [OPTION]... COMMAND [ARGUMENT]...
@@ -3031,9 +3061,9 @@ said not comparable.
       --reference=FILE        the reference's trend: the desktop held against,
                               GNOME's frozen records
       --candidate=PATH        the candidate held against the version before,
-                              its budgets or the reference: scenario verify's
-                              and budget verify's checkout, trend verify's
-                              trend
+                              its budgets or the reference: scenario verify's,
+                              scenario why's and budget verify's checkout,
+                              trend verify's trend
       --again=FILE            a second trend of the candidate's image, whose
                               distance from the first is the day's noise
   -v, --verbose               say everything every step logs, between the steps

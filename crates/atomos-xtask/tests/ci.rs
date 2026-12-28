@@ -11,6 +11,8 @@
 //! `ATOMOS_BLESS=1 cargo test -p atomos-xtask --test ci` writes the golden
 //! plan under `tests/golden/plan/` again.
 
+#[path = "ci/bench_stage.rs"]
+mod bench_stage;
 #[path = "ci/character_database.rs"]
 mod character_database;
 #[path = "ci/command_line.rs"]
@@ -228,6 +230,19 @@ const THREAT_MODEL: &str = "# The threat model\n\n**Reviewed:** 2026-12-31 \u{b7
      | --- | --- | --- | --- |\n| the vault | the ESP | critical | every secret |\n\n\
      | Record | What it models | Boundaries |\n| --- | --- | --- |\n";
 
+/// The bench's pinned base, none (C-BENCH-2): the fixture's list of its
+/// head alone.
+const BENCH_BASE: (&str, &str) = (
+    "ci/bench-base.tsv",
+    "# kind: data\n# columns:\tbase\twhy\tdecision\n",
+);
+
+/// The measurement the fixture's budget names as its bound.
+const BOUND: (&str, &str) = (
+    "docs/measurements/0220-the-fixture-s-bound.md",
+    "# 0220 -- The fixture's bound\n",
+);
+
 impl Fixture {
     /// A repository whose list of tools is `tools`, its files staged: with
     /// the workspace and fuzz targets' project the deps fixture writes, which
@@ -283,10 +298,8 @@ impl Fixture {
                 "# Measurements\n\n[0220](0220-the-fixture-s-bound.md)\n",
             ),
             // The measurement stage 1's bound stands on (C-BUDGETS-1).
-            (
-                "docs/measurements/0220-the-fixture-s-bound.md",
-                "# 0220 -- The fixture's bound\n",
-            ),
+            BOUND,
+            BENCH_BASE,
             // The tests on their way out, none: a run reads the list before
             // its jobs, and one not in the index is never taken as empty.
             (
