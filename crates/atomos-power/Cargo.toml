@@ -14,7 +14,7 @@ description = "The power service of atomos (decision 0202): the power profiles w
 # what it needs, whether an image carries it yet.
 domain = "machine"
 role = "service"
-serves = ["Power"]
+serves = ["de.ts13.atomos.Power"]
 
 [package.metadata.atomos.origin]
 kind = "own"

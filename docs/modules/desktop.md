@@ -6,9 +6,9 @@ The atomos Desktop on the machine's screen, for the person the configuration
 names (Q-465, roadmap M12.1): a machine with a `desktop` block starts
 straight into that person's session, the compositor drawing on the screen
 and the Settings and the applications it takes in it -- every one by
-default, the atomos Desktop Utilities whole: Text Editor, Calculator,
-Clocks, Sound Recorder, Archive Manager, Files, System Monitor, Console and
-Camera, each there to be opened and none started before it is used
+default, the atomos Desktop Utilities an image carries: Text Editor,
+Calculator, Clocks, Sound Recorder, Archive Manager, Files, System Monitor
+and Console, each there to be opened and none started before it is used
 (rulebook R22.63) -- with **the atomos Manual**, which every app's Help
 opens, and **the browser** it opens in, offline.
 
@@ -25,7 +25,7 @@ opens, and **the browser** it opens in, offline.
   the image installs them, and its about dialog reads them from the table
   of programs to credit them (`packages`: GtkSourceView for the Text Editor and the
   Calculator, GMP, MPFR and MPC for the Calculator's numbers, VTE for the
-  Console, GStreamer for the Sound Recorder and the Camera, libgweather's
+  Console, GStreamer for the Sound Recorder and the Clocks, libgweather's
   catalogues of its conditions and its places' names for the Clocks and
   the Weather (decision 0108), the
   compressors for the Archive Manager). An application not chosen leaves
@@ -685,11 +685,12 @@ the browse's window, and nothing else of multicast DNS.
 
 An application is named by its program's name without `atomos-`, written
 in `snake_case` as every value of the file is: `archive_manager`,
-`calculator`, `camera`, `clocks`, `console`, `files`, `sound_recorder`,
+`calculator`, `clocks`, `console`, `files`, `sound_recorder`,
 `system_monitor`, `text_editor` -- the applications of the atomos Desktop
-Utilities in atomos's one table of programs, each in it by a line of its
-manifest (`set = "utilities"`), so that one atomos adds is a name the file
-takes with nothing else to change. A name of no application is refused,
+Utilities in atomos's one table of programs that an image carries, each
+in it by a line of its manifest (`set = "utilities"`) and none declared
+`carried = false`, so that one atomos adds is a name the file takes with
+nothing else to change. A name of no application is refused,
 naming the nearest and every name there is; so is a part of the session,
 `system_settings`, which every desktop has. What an application needs is never named: it comes with it.
 
