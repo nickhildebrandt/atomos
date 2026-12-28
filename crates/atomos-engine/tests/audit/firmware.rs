@@ -3,7 +3,7 @@
 //! What a finished image's firmware must be: each file under
 //! `/usr/lib/firmware` the kernel step's record's or a package's, never
 //! both, held to the record by what it reaches (roadmap M24.15) -- the
-//! audit's check of the firmware, beside `audit.rs`'s checks of what an
+//! audit's check of the firmware, beside the other checks of what an
 //! image must not contain.
 
 use atomos_engine::audit;
@@ -21,9 +21,7 @@ fn firmware(
 ) -> Rootfs {
     use std::fmt::Write as _;
 
-    let mut image = Rootfs::new();
-    // `/lib` is `/usr/lib`, as on every merged Debian.
-    image.link("/lib", "usr/lib").expect("/lib");
+    let mut image = super::merged_usr();
     for (path, bytes) in files {
         image
             .write(&format!("/usr/lib/firmware/{path}"), bytes, 0o644)
