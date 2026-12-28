@@ -6848,7 +6848,11 @@ again to write it (`atomos_syscall_process::file::openat2`,
     directory, or the harness's home for a window target); it never takes
     the system's temporary directory or the target's for one, since on a
     host they may lie on one file system with the test's directory and the
-    harness's home (the release host's do, on purpose; 2026-12-27). Where
+    harness's home (the release host's do, on purpose; 2026-12-27). A test
+    that needs what one file system keeps and another may not -- a link's
+    target of `PATH_MAX - 1` bytes, which tmpfs keeps and XFS refuses --
+    makes its directory under `/dev/shm` as well, and asserts first, by
+    fstatfs(2), that it is tmpfs. Where
     the code reaches a socket in a directory deeper than an address holds,
     rule 40's way, the test makes it deep on purpose
     (`atomos_testkit::qemu::deeper_than_an_address`).
@@ -7511,7 +7515,14 @@ again to write it (`atomos_syscall_process::file::openat2`,
     under; a zone it reads is named, or taken out of what it asks (a
     caller's `TZ` was read as the machine's zone); it relies on nothing a
     thread of the harness may have done before it (std's `statx` probe left
-    EFAULT in a thread's errno, which a test of one thread read). A datagram
+    EFAULT in a thread's errno, which a test of one thread read). Where a
+    manual page names more than one answer Linux gives for one condition,
+    the code says the one meaning they share and a test holds it on every
+    file system: rename(2)'s "ENOTEMPTY or EEXIST" over a non-empty
+    directory, ENOTEMPTY from tmpfs and EEXIST from XFS, a move says as a
+    name taken (`atomos_syscall_process::replacement`). An answer the page names as POSIX's
+    alone is none of Linux's: rmdir(2)'s EEXIST, which tmpfs, ext4, XFS,
+    btrfs and OpenZFS never give (their sources, read 2026-12-28). A datagram
     it sends goes to a socket it holds for as long as it sends there, and a
     socket that waits for one peer's datagrams is connected to it: a SYN a
     test's flood sent to a port no socket of its own held reached another
