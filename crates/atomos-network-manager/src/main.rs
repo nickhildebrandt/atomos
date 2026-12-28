@@ -4,21 +4,24 @@
 //! addresses, routes and rules, driving the kernel towards the network
 //! plan the image holds ([`atomos_network_manager::program::PLAN`]).
 //!
-//! Without an argument it is the reconciler, which systemd starts, and what
-//! it says goes to the journal. `engine` makes it a link's engine
-//! ([`atomos_network_manager::engine`]): an instance systemd starts for
-//! each connection the reconciler makes to the engines' socket
-//! (`Accept=yes`), the connection handed to it as its one descriptor, and
-//! what it says goes to its standard error, which systemd connects to the
-//! journal. `--version` says the version.
+//! Its command line ([`atomos_network_manager::command_line`]), which
+//! answers `--help` and `--version` too: `reconcile` makes it the
+//! reconciler, which systemd starts, and what it says goes to the journal;
+//! `engine` makes it a link's engine ([`atomos_network_manager::engine`]):
+//! an instance systemd starts for each connection the reconciler makes to
+//! the engines' socket (`Accept=yes`), the connection handed to it as its
+//! one descriptor, and what it says goes to its standard error, which
+//! systemd connects to the journal.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
 use atomos_journal::message::network_manager::NETWORK_MANAGER_START_REFUSED;
 use atomos_journal::notify::{Systemd, inherited};
+use atomos_network_manager::command_line::{COMMAND_LINE, ENGINE};
 use atomos_network_manager::engine::{serve, slot};
 use atomos_network_manager::program::{Places, say};
 use atomos_network_manager::snapshot::Store;
@@ -30,16 +33,27 @@ fn main() -> ExitCode {
     // Its names read first: the take removes them, a refused one too.
     let names = std::env::var("LISTEN_FDNAMES").ok();
     let taken = atomos_syscall::io::take_inherited(&[]).map(|mut taken| taken.listening());
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if arguments.first().is_some_and(|word| word == "engine") {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    let invocation = match atomos_output::invoked_with_refusals(
+        &COMMAND_LINE,
+        &identity,
+        &mut atomos_journal::command_line_refusals(&mut atomos_journal::Process, Priority::Error),
+    ) {
+        ControlFlow::Continue(invocation) => invocation,
+        ControlFlow::Break(status) => return ExitCode::from(status),
+    };
+    // The tree gives `engine` or `reconcile`: anything but an engine is the
+    // reconciler.
+    let engine_asked = std::ptr::eq(invocation.command(), &raw const ENGINE);
+    if engine_asked {
         // An engine says what it says on its standard error, the stream
         // systemd connects to the journal, and never by journald's socket,
         // which its filter would not let it send on: kept before anything
-        // of the process says a word, so that it is always kept.
+        // of the process says a word past its command line. A refusal of
+        // the command line, which comes before the tree names the command,
+        // is said in the journal at error as every other part of it is
+        // (no word is read beside the tree, D-20261226-1701).
         atomos_journal::keep_the_stream();
-    }
-    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
-        return ExitCode::from(status);
     }
     // What systemd handed, taken at the start above: the model a restart
     // kept, or an engine's connection. Not taken, what systemd holds is not
@@ -57,21 +71,10 @@ fn main() -> ExitCode {
             );
         })
         .ok();
-    match arguments.as_slice() {
-        [] => reconciler(handed),
-        [command] if command == "engine" => engine(handed),
-        _ => {
-            say(
-                &mut atomos_journal::Process,
-                (Priority::Error, &NETWORK_MANAGER_START_REFUSED),
-                format!(
-                    "it takes no argument but engine and --version, and was given {}",
-                    arguments.join(" ")
-                ),
-                &[],
-            );
-            ExitCode::from(2)
-        }
+    if engine_asked {
+        engine(handed)
+    } else {
+        reconciler(handed)
     }
 }
 
@@ -102,7 +105,7 @@ fn engine(handed: Option<Vec<(String, std::os::fd::OwnedFd)>>) -> ExitCode {
             Priority::Error,
             "an engine is started by systemd with its one connection, and was handed another count",
         );
-        return ExitCode::from(2);
+        return ExitCode::FAILURE;
     };
     // Taken, the connection is a copy at the lowest number free then, and
     // the number systemd handed it at is free again: put back there, where
