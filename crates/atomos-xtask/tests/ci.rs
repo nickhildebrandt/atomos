@@ -996,7 +996,7 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
     // The rules over the change against its base, the budgets' among
     // them, which hold stage 1's bound (C-BUDGETS-2).
     assert!(
-        all.contains("rule(s) over the change, commit by commit from the base ")
+        all.contains("rule(s) over the change, commit by commit from its base ")
             && all.contains("C-BUDGETS-2, §5d rule 45 (B): "),
         "{all}"
     );
