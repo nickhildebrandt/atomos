@@ -216,9 +216,12 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
 /// keeps what it prints, and without it the test alone -- the measurements
 /// stage's runs, and the effect stage's; each told the run's broker and
 /// its account at it and the file it tells the case it ran in
-/// (`atomos_testkit::case`), beside its log, how it came out written beside
-/// what it said, and the most that ran at once answered. A command line out
-/// of its form, or a list of tests that does not read, is refused with 3.
+/// (`atomos_testkit::case`), beside its log, and handed what the stage and
+/// the driver placed for every test -- the run's records and directory, the
+/// pinned programs, the tier and the measurement -- but no other variable
+/// of the project's own; how it came out written beside what it said, and
+/// the most that ran at once answered. A command line out of its form, or a
+/// list of tests that does not read, is refused with 3.
 #[test]
 fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
     let fixture = Fixture::new(TOOLS);
@@ -230,8 +233,14 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
             "#!/bin/sh\nprintf '%s\\n' \"$@\" \"${}\" >\"$0.asked\"\n\
              printf '%s %s\\n' \"${{ATOMOS_MEMORY_BROKER:+broker}}\" \"$ATOMOS_MEMORY_ACCOUNT\" \
              >\"$0.told\"\n\
+             printf '%s\\n' \"${}\" \"${}\" \"${}\" \"$ATOMOS_TIER\" \"${}\" \
+             \"${{ATOMOS_BLESS:-withheld}}\" >\"$0.placed\"\n\
              echo 'test result: ok. 1 passed; 0 failed; 0 ignored;'\n",
-            atomos_testkit::case::VARIABLE
+            atomos_testkit::case::VARIABLE,
+            atomos_testkit::oracle::ENVIRONMENT,
+            atomos_testkit::evidence::RECORDS,
+            atomos_testkit::driver_run::VARIABLE,
+            atomos_testkit::measured::VARIABLE,
         ),
         0o755,
     );
@@ -257,6 +266,12 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
             fixture
                 .command(&arguments)
                 .env("XDG_RUNTIME_DIR", directory.path())
+                .env(atomos_testkit::oracle::ENVIRONMENT, "/srv/oracles/cfb48654")
+                .env(atomos_testkit::evidence::RECORDS, "/run/ci/1-2/qemu")
+                .env(atomos_testkit::driver_run::VARIABLE, "/run/ci/1-2")
+                .env("ATOMOS_TIER", "release")
+                .env(atomos_testkit::measured::VARIABLE, "/run/ci/measured")
+                .env("ATOMOS_BLESS", "1")
                 .stdin(b"60\treal_world::asks\n")
                 .output()
                 .expect("ran"),
@@ -280,6 +295,12 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
             std::fs::read_to_string(directory.path().join("qemu-0123.told"))
                 .expect("what it was told"),
             "broker 0\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(directory.path().join("qemu-0123.placed"))
+                .expect("what was placed for it"),
+            "/srv/oracles/cfb48654\n/run/ci/1-2/qemu\n/run/ci/1-2\nrelease\n/run/ci/measured\n\
+             withheld\n"
         );
         std::fs::read_to_string(directory.path().join("qemu-0123.asked")).expect("its arguments")
     };

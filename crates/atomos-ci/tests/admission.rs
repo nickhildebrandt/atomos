@@ -213,8 +213,7 @@ fn run_admitted(
         results: directory.to_owned(),
         ignored: false,
         sockets: None,
-        records: None,
-        oracles: None,
+        placed: Vec::new(),
     };
     let tests: Vec<Test> = tests
         .iter()

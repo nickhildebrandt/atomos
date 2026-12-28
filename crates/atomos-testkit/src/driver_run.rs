@@ -7,6 +7,13 @@
 //! (CONTRIBUTING §5d rule 32), and every image the acceptance tests build is
 //! entered there, each held to one build of what it shares with the others
 //! (decision 0318). Outside a run of the driver there is none.
+//!
+//! A test the driver's runner started is always part of its run: the
+//! runner tells it the file it names its case in ([`crate::case::VARIABLE`])
+//! and the run's directory together. One told the first and not the
+//! second fails ([`directory`]) rather than keep its run's evidence nowhere
+//! and hold its images to none of its run's -- a judge with nothing to
+//! judge that passed.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -17,9 +24,42 @@ pub const VARIABLE: &str = "ATOMOS_CI_RUN";
 
 /// The directory of the run of the CI driver this process is part of; none
 /// outside one.
+///
+/// # Panics
+///
+/// Where the driver's runner started this test and told it no run
+/// ([`Untold`]).
 #[must_use]
 pub fn directory() -> Option<PathBuf> {
-    directory_named(std::env::var_os(VARIABLE))
+    directory_of(
+        std::env::var_os(VARIABLE),
+        std::env::var_os(crate::case::VARIABLE),
+    )
+    .unwrap_or_else(|untold| panic!("{}", atomos_error::said(&untold)))
+}
+
+/// A test the driver's runner started, told the file it names its case in,
+/// and told no run's directory.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "the CI driver's runner started this test (it names {case}) and named it no run in \
+     {VARIABLE}: what the test keeps of its run would be kept nowhere, and its images \
+     held to none of its run's (decision 0318)",
+    case = crate::case::VARIABLE
+)]
+pub struct Untold;
+
+/// [`directory`] as [`VARIABLE`] says it, `named`, in a process the
+/// driver's runner started where `case` names the file it tells its case
+/// in.
+fn directory_of(
+    named: Option<OsString>,
+    case: Option<OsString>,
+) -> Result<Option<PathBuf>, Untold> {
+    match directory_named(named) {
+        None if case.is_some_and(|case| !case.is_empty()) => Err(Untold),
+        directory => Ok(directory),
+    }
 }
 
 /// [`directory`] as [`VARIABLE`] says it, `named`: a directory, where it
@@ -34,7 +74,7 @@ fn directory_named(named: Option<OsString>) -> Option<PathBuf> {
 mod tests {
     use std::path::Path;
 
-    use super::directory_named;
+    use super::{Untold, directory_named, directory_of};
 
     /// Verifies: REQ-BUILD-695. Technique: partition. Oracle: specification.
     #[test]
@@ -45,5 +85,25 @@ mod tests {
         );
         assert_eq!(directory_named(Some("".into())), None);
         assert_eq!(directory_named(None), None);
+    }
+
+    /// Verifies: REQ-BUILD-695. Technique: decision table of the run's
+    /// directory (named, empty, unset) against the runner's case file
+    /// (named, empty, unset). Oracle: specification: a test the driver's
+    /// runner started is part of its run, and one told no run fails rather
+    /// than judge its images against nothing.
+    #[test]
+    fn a_test_the_runner_started_and_told_no_run_fails() {
+        let run = || Some("/srv/target/ci/1-2".into());
+        let case = || Some("/srv/target/ci/1-2/results/a.case".into());
+        let at = Some(Path::new("/srv/target/ci/1-2").to_path_buf());
+        assert_eq!(directory_of(run(), case()), Ok(at.clone()));
+        assert_eq!(directory_of(run(), None), Ok(at.clone()));
+        assert_eq!(directory_of(run(), Some("".into())), Ok(at));
+        assert_eq!(directory_of(None, case()), Err(Untold));
+        assert_eq!(directory_of(Some("".into()), case()), Err(Untold));
+        assert_eq!(directory_of(None, None), Ok(None), "a test run by hand");
+        assert_eq!(directory_of(None, Some("".into())), Ok(None));
+        assert!(Untold.to_string().contains("ATOMOS_CI_RUN"));
     }
 }

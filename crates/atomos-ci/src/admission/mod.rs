@@ -64,7 +64,11 @@
 //! `<results>/<test>.done`: its status, its seconds, the most
 //! it held or reserved in mebibytes (`-` where neither was measured) and
 //! the seconds it waited for room. A test is told the file it names the
-//! case it ran in, `<results>/<test>.case` ([`CASE`]). One that failed keeps
+//! case it ran in, `<results>/<test>.case` ([`CASE`]), and is handed what the
+//! stage and the driver placed for every test ([`PLACED`]): the run's
+//! records, its directory, the pinned programs, the tier and the
+//! measurement, which a program the driver starts is not handed of the
+//! caller's. One that failed keeps
 //! in the run's records, where the driver names them
 //! (`crate::run::RECORDS_VARIABLE`, under `<program>/<test>/`), what it said
 //! as `output.log`, every secret withheld by the one redaction of evidence,
@@ -125,6 +129,33 @@ pub const CASE: &str = "ATOMOS_ACCEPTANCE_CASE";
 /// named them to the runner, which `atomos_testkit::oracle::ENVIRONMENT`
 /// reads: handed on to every test where the stage named one (REQ-CI-570).
 pub const ORACLES: &str = "ATOMOS_ORACLES";
+
+/// The variable a test is told the tier its run behaves as in, which the
+/// stage sets for it and the acceptance tests read: the release tier's
+/// leaves out nothing a test leaves out in a merge (REQ-CI-495).
+pub const TIER: &str = "ATOMOS_TIER";
+
+/// The variable a test is told its run is measured in, and where, which
+/// the machines' coverage sets for it and `atomos_testkit::measured` reads.
+pub const MEASUREMENT: &str = "ATOMOS_MEASUREMENT";
+
+/// The variables the stage and the driver place for every test it runs,
+/// each handed on to the test where it names anything: the pinned
+/// programs' root ([`ORACLES`]), the run's records
+/// (`crate::run::RECORDS_VARIABLE`), which a test keeps its claims and
+/// journals in, the run's own directory (`crate::inputs::RUN`), which the
+/// images' concordance and a failed comparison's pictures are kept in, the
+/// tier ([`TIER`]) and the measurement ([`MEASUREMENT`]). They are of the
+/// project's own and no input of a run's, so a program the driver starts
+/// is not handed them of the caller's (`crate::inputs::withheld`): the
+/// runner hands each on itself, read once, in this one place.
+pub const PLACED: [&str; 5] = [
+    ORACLES,
+    crate::run::RECORDS_VARIABLE,
+    crate::inputs::RUN,
+    TIER,
+    MEASUREMENT,
+];
 
 /// The variables a test's machines are told the broker in, as
 /// `atomos_qemu::reservation` reads them: its socket, and the test's
@@ -195,12 +226,22 @@ pub struct Run {
     /// Where the broker's socket is made: the temporary directory where
     /// none is named.
     pub sockets: Option<PathBuf>,
-    /// Where a failed test's record is kept, the run's records, where the
-    /// driver names them.
-    pub records: Option<PathBuf>,
-    /// The root of Debian's pinned programs each test is told ([`ORACLES`]),
-    /// where the stage laid them out.
-    pub oracles: Option<PathBuf>,
+    /// What the stage and the driver placed for every test ([`PLACED`]),
+    /// each by its name, in that order ([`placed`]): handed on to each
+    /// test, and the run's records among them where a failed test's record
+    /// is kept ([`Run::records`]).
+    pub placed: Vec<(&'static str, OsString)>,
+}
+
+impl Run {
+    /// Where a failed test's record is kept: the run's records, where the
+    /// driver names them (`crate::run::RECORDS_VARIABLE`).
+    fn records(&self) -> Option<&Path> {
+        self.placed
+            .iter()
+            .find(|(name, _)| *name == crate::run::RECORDS_VARIABLE)
+            .map(|(_, path)| Path::new(path))
+    }
 }
 
 /// What went wrong with a run.
@@ -432,10 +473,10 @@ impl Runner<'_> {
         .env(BROKER.0, self.broker.socket())
         .env(BROKER.1, account.to_string())
         .env(CASE, run.results.join(format!("{}.case", test.name)));
-        let program = match &run.oracles {
-            Some(laid) => program.env(ORACLES, laid),
-            None => program,
-        };
+        let program = run
+            .placed
+            .iter()
+            .fold(program, |program, (name, value)| program.env(name, value));
         let started = match program.start(&file, None) {
             Ok(started) => started,
             Err(error) => {
@@ -666,7 +707,7 @@ impl Runner<'_> {
         );
         written(self.run, &running.name, &done)?;
         if status != 0
-            && let Some(records) = &self.run.records
+            && let Some(records) = self.run.records()
         {
             let kept = records
                 .join(self.run.binary.file_name().unwrap_or_default())
@@ -874,8 +915,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
             results: PathBuf::from(results),
             ignored,
             sockets: std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
-            records: named_path(crate::run::RECORDS_VARIABLE, |name| std::env::var_os(name)),
-            oracles: named_path(ORACLES, |name| std::env::var_os(name)),
+            placed: placed(|name| std::env::var_os(name)),
         });
     let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
     match run.and_then(|run| self::run(&run, tests, |test| needs(&fields, tier, test))) {
@@ -890,15 +930,18 @@ pub fn main(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// The path the environment's variable `name` names, as `variable` reads
-/// the environment: the run's records, where the driver names them by
-/// [`crate::run::RECORDS_VARIABLE`], and the pinned programs' root, where
-/// the stage names it by [`ORACLES`]; none where it names none, or names
-/// an empty path.
-fn named_path(name: &str, variable: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    variable(name)
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from)
+/// What the stage and the driver placed for every test ([`PLACED`]), as
+/// `variable` reads the environment: each variable that names anything, in
+/// the order of [`PLACED`]; none that is unset or empty.
+fn placed(variable: impl Fn(&str) -> Option<OsString>) -> Vec<(&'static str, OsString)> {
+    PLACED
+        .into_iter()
+        .filter_map(|name| {
+            variable(name)
+                .filter(|value| !value.is_empty())
+                .map(|value| (name, value))
+        })
+        .collect()
 }
 
 /// A line of standard input: a test's deadline in whole seconds, a tab,
@@ -923,8 +966,8 @@ mod tests {
     use super::broker::{Broker, Event};
     use super::ledger::Ledger;
     use super::{
-        Error, ORACLES, Run, Runner, Test, UNMEASURED, UNSTARTED, named_path, needs, processes,
-        run, test, within,
+        Error, MEASUREMENT, ORACLES, PLACED, Run, Runner, TIER, Test, UNMEASURED, UNSTARTED, needs,
+        placed, processes, run, test, within,
     };
     use crate::history::fields;
 
@@ -965,8 +1008,7 @@ mod tests {
             results: directory.to_owned(),
             ignored: false,
             sockets: Some(directory.to_owned()),
-            records: None,
-            oracles: None,
+            placed: Vec::new(),
         }
     }
 
@@ -1050,48 +1092,51 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-490, REQ-CI-570. Technique: equivalence classes
-    /// of the variable (a path, empty, unset, another variable set).
-    /// Oracle: specification: the records are where the driver names them
-    /// by `crate::run::RECORDS_VARIABLE`, the pinned programs where the
-    /// stage names them by `ATOMOS_ORACLES`, and each nowhere where it
-    /// names none.
+    /// of each variable (a value, empty, unset), every other variable of
+    /// the project's own set beside them. Oracle: specification: what the
+    /// stage and the driver placed for the tests is each variable of
+    /// `PLACED` that names anything, in its order, and nothing else; the
+    /// records are where the driver names them, and nowhere where it names
+    /// none.
     #[test]
-    fn the_records_are_where_the_driver_names_them_and_nowhere_where_it_names_none() {
-        let named = |variable: &'static str, value: &'static str| {
-            move |name: &str| (name == variable).then(|| OsString::from(value))
+    fn what_is_placed_for_the_tests_is_each_variable_that_names_anything() {
+        assert_eq!(PLACED[1], atomos_testkit::evidence::RECORDS);
+        assert_eq!(PLACED[2], atomos_testkit::driver_run::VARIABLE);
+        assert_eq!(MEASUREMENT, atomos_testkit::measured::VARIABLE);
+        let environment = |empty: &'static str, unset: &'static str| {
+            move |name: &str| match name {
+                _ if name == unset => None,
+                _ if name == empty => Some(OsString::new()),
+                _ => Some(OsString::from(format!("/placed/{name}"))),
+            }
         };
-        let records = |variable| named_path(crate::run::RECORDS_VARIABLE, variable);
+        let every: Vec<_> = PLACED
+            .into_iter()
+            .map(|name| (name, OsString::from(format!("/placed/{name}"))))
+            .collect();
+        assert_eq!(placed(environment("", "")), every);
+        for left in PLACED {
+            let without: Vec<_> = every
+                .iter()
+                .filter(|(name, _)| *name != left)
+                .cloned()
+                .collect();
+            assert_eq!(placed(environment(left, "")), without, "{left} empty");
+            assert_eq!(placed(environment("", left)), without, "{left} unset");
+        }
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let here = directory.path();
+        let records = |placed| Run {
+            placed,
+            ..asked(here, &here.join("t"), None, &here.join("d"))
+        };
         assert_eq!(
-            records(named(
-                crate::run::RECORDS_VARIABLE,
-                "/run/ci/records/qemu-0123"
-            )),
-            Some(PathBuf::from("/run/ci/records/qemu-0123"))
+            records(every.clone()).records(),
+            Some(Path::new("/placed/ATOMOS_CI_RECORDS"))
         );
-        assert_eq!(
-            records(named(crate::run::RECORDS_VARIABLE, "")),
-            None,
-            "an empty path names none"
-        );
-        assert_eq!(
-            named_path(crate::run::RECORDS_VARIABLE, |_: &str| None),
-            None,
-            "unset"
-        );
-        assert_eq!(
-            records(named(crate::inputs::RUN, "/run/ci")),
-            None,
-            "the run's own variable is not the records'"
-        );
-        assert_eq!(
-            named_path(ORACLES, named(ORACLES, "/srv/oracles/cfb48654")),
-            Some(PathBuf::from("/srv/oracles/cfb48654"))
-        );
-        assert_eq!(
-            named_path(ORACLES, named(crate::run::RECORDS_VARIABLE, "/run/ci")),
-            None,
-            "the records' variable is not the oracles'"
-        );
+        let unnamed = placed(environment(crate::run::RECORDS_VARIABLE, ""));
+        assert_eq!(records(unnamed).records(), None, "an empty path names none");
+        assert_eq!(placed(|_: &str| None), Vec::new(), "none set");
     }
 
     /// Verifies: REQ-CI-490, REQ-CI-641, REQ-CI-642. Technique: scenario (a
@@ -1268,9 +1313,10 @@ mod tests {
     /// can be made, one under a file). Oracle: specification: a failed
     /// test's record holds what it said, its secret withheld, as
     /// `output.log` and its `.done` as `ended`; a passed test keeps none; a
-    /// record that cannot be made is said and fails nothing; every test is
-    /// told the file it names its case in and the root of the pinned
-    /// programs the stage laid, each by the test kit's variable.
+    /// record that cannot be made is said and fails nothing; every test, a
+    /// program of its own started as the run starts it, is told the file it
+    /// names its case in and everything the stage and the driver placed for
+    /// it (`PLACED`), each by the variable the test kit and the tests read.
     #[test]
     fn a_failed_test_keeps_what_it_said_in_its_record_and_a_passed_one_nothing() {
         assert_eq!(super::CASE, atomos_testkit::case::VARIABLE);
@@ -1281,11 +1327,15 @@ mod tests {
         atomos_testkit::executable::write(
             &binary,
             format!(
-                "#!/bin/sh\nprintf '%s\\n' \"${}\" \"${}\" >\"$2.told\"\n\
+                "#!/bin/sh\nprintf '%s\\n' \"${}\" \"${}\" \"${}\" \"${}\" \"${}\" \"${}\" >\"$2.told\"\n\
                  case \"$2\" in fails) echo '| a table |'; echo 'panicked at {}' >&2; \
                  exit 101 ;; esac\n",
                 super::CASE,
-                super::ORACLES,
+                PLACED[0],
+                PLACED[1],
+                PLACED[2],
+                PLACED[3],
+                PLACED[4],
                 ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].concat()
             ),
             0o755,
@@ -1293,8 +1343,16 @@ mod tests {
         let records = here.join("records");
         let oracles = here.join("oracles");
         let run_of = Run {
-            records: Some(records.clone()),
-            oracles: Some(oracles.clone()),
+            placed: vec![
+                (ORACLES, oracles.clone().into_os_string()),
+                (
+                    crate::run::RECORDS_VARIABLE,
+                    records.clone().into_os_string(),
+                ),
+                (crate::inputs::RUN, OsString::from("/run/ci/1-2")),
+                (TIER, OsString::from("release")),
+                (MEASUREMENT, OsString::from("/run/ci/measured")),
+            ],
             ..asked(here, &binary, None, &binary)
         };
         run(&run_of, vec![named("fails"), named("passes")], |_| 1).expect("ran");
@@ -1313,16 +1371,17 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(here.join("passes.told")).expect("told"),
             format!(
-                "{}\n{}\n",
+                "{}\n{}\n{}\n/run/ci/1-2\nrelease\n/run/ci/measured\n",
                 here.join("passes.case").display(),
-                oracles.display()
+                oracles.display(),
+                records.display()
             )
         );
         // Records under a file: nothing kept, the run's end unchanged.
         let file = here.join("a-file");
         std::fs::write(&file, "").expect("written");
         let unkept = Run {
-            records: Some(file.clone()),
+            placed: vec![(crate::run::RECORDS_VARIABLE, file.clone().into_os_string())],
             ..run_of
         };
         run(&unkept, vec![named("fails")], |_| 1).expect("ran all the same");
