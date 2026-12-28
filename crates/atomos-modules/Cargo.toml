@@ -281,9 +281,11 @@ atomos-unbound-control = { workspace = true }
 # Every unit the modules write, written from its typed form and read back
 # by the one reader and writer of systemd's unit files: a leaf.
 atomos-unit-file = { workspace = true }
-# The updater's settings, written by the type it reads them as, and where
-# (decision 0367); and the program whose readers read the administrators
-# the updates module writes, and whose socket and generator its units name.
+# The updater's settings and the administrators its image lists, written by
+# the writers its program reads them back with, and where it reads them
+# (decision 0367): one format and one place between the module and the
+# program, as the telemetry module's are with its shipper; and the program
+# whose socket and generator the updates module's units name.
 atomos-update = { workspace = true }
 # The project's SSH host certificates and revocation list (decision 0268):
 # the host authority's key and the keys it revoked, written as

@@ -611,6 +611,29 @@ fn the_reboot_follows_a_write_alone_and_the_reporter_reads_alone() {
     );
 }
 
+/// The updater's settings the build cannot write.
+///
+/// Verifies: REQ-UPDATE-186. Technique: partition -- a cluster's name
+/// with a space in it, which the updater would not read. Oracle:
+/// specification -- the build refuses it with the updater's own
+/// refusal, as this module's, and writes nothing.
+#[test]
+fn settings_the_updater_would_refuse_are_not_written() {
+    let mut config = clustered();
+    if let Some(cluster) = config.cluster.as_mut() {
+        cluster.name = "ber lin".to_owned();
+    }
+    let published = config.published.as_ref().expect("signed for");
+    let refused = crate::updates::settings(&config, published)
+        .written()
+        .expect_err("refused");
+    assert_eq!(
+        atomos_error::said(&refused),
+        "the updater would refuse these settings: line 3 of the update's settings names its \
+         cluster with white space in it"
+    );
+}
+
 /// A server of a site's cluster's restart into a version written.
 ///
 /// Requirement: roadmap M5.244 -- a member restarts into a new version
