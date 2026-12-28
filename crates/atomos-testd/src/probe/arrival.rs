@@ -5,7 +5,7 @@
 //! count from a machine that is on the network -- never from the moment the
 //! prober itself came up.
 //!
-//! A machine with a fixed address on a network the prober stands beside it
+//! A machine with a static address on a network the prober stands beside it
 //! on is there once it answers for that address on the wire, as the kernel
 //! of a neighbour finds it: by ARP, which no firewall of the machine's
 //! filters. Before, the prober asked as soon as it stood, and on a machine
@@ -71,7 +71,7 @@ pub(super) fn waited<'a>(
 /// it has taken the address it is handed; beyond a provider, once anything
 /// of its session arrived -- the provider puts nothing on the world's wire
 /// until the session carries something, and a machine asks the world for a
-/// name or the time within seconds of being on it; beside it at its fixed
+/// name or the time within seconds of being on it; beside it at its static
 /// address, once it answers ARP for it ([`arping`]). Anywhere else, as a
 /// client the machine hands an address to, it is there once the prober has
 /// one: where none came, the lease said the network absent already

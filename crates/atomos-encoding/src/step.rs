@@ -143,12 +143,12 @@ pub const VP9_MILLIBITS: [u32; 5] = [31, 92, 282, 758, 1463];
 pub const AV1_MILLIBITS: [u32; 5] = [35, 106, 332, 745, 1817];
 
 /// H.264's, on the card: x264 at `veryfast` with zero latency measured in
-/// its place, since no build machine has a card.
+/// its place, since no build host has a card.
 pub const H264_MILLIBITS: [u32; 5] = [48, 99, 211, 426, 861];
 
 /// HEVC's, on the card: H.264's, since x265 took no fewer bits than x264
 /// at the same XPSNR from Standard up (unmeasured at a target rate: no
-/// build machine has a card, and the Camera records no HEVC).
+/// build host has a card, and the Camera records no HEVC).
 pub const HEVC_MILLIBITS: [u32; 5] = H264_MILLIBITS;
 
 /// The JPEG quality of each step (0 to 100) by `jpegenc`, fed I420 in

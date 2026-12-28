@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Measurement 0428, its table: the build machine's wall time, the same
+//! Measurement 0428, its table: the build host's wall time, the same
 //! version of the bench twice, each figure regenerated from the runs kept
 //! beside the test by the computations of atomos-statistics the bench asks
 //! (CONTRIBUTING §13: a measurement says how to regenerate it).
@@ -11,7 +11,7 @@ fn median(values: &[f64]) -> f64 {
     atomos_statistics::Sample::new(values).map_or(0.0, |sample| sample.median())
 }
 
-/// What measurement 0428 records of the build machine's wall time, the
+/// What measurement 0428 records of the build host's wall time, the
 /// same version twice: a scenario a line -- its rounds a version, its
 /// median wall time, the median of the threads others kept busy, its runs'
 /// spread, its 95 % interval, the rounds a version that would resolve the

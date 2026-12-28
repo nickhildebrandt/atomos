@@ -57,7 +57,7 @@
 //! cell with the source it is written from, the others' line by line. A
 //! run that writes lists every file it changed, as `cargo xtask build
 //! golden` lists a test's, once, in `target/bless/written.tsv`: the list a
-//! build machine's files are brought back by (decision 0252).
+//! build host's files are brought back by (decision 0252).
 //!
 //! Verifies: STD-STRUCT-15, STD-UNI-05.
 
@@ -988,7 +988,7 @@ fn listed_around(
         return Ok(false);
     }
     // The second run, held to the tree the first left: the list stays the
-    // first run's, which a build machine's files are brought back by.
+    // first run's, which a build host's files are brought back by.
     let first = bless::changed(root)?;
     output.note("every generator run again: the second run writes nothing");
     let again = generated(root, asked, output, runners)?;

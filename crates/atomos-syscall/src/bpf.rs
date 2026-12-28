@@ -828,7 +828,7 @@ mod tests {
         let mut log = vec![0_u8; 4096];
         let loaded = Program::load(&definition, &instructions, (&mut log, 1));
         // Refused where the kernel lets no process without CAP_BPF make
-        // either, as the build machines' do; what a made map and a loaded
+        // either, as the build hosts' do; what a made map and a loaded
         // program do, the guests of the acceptance tests reach, as root
         // (ci/coverage-machines.tsv).
         let privileged = privileged();

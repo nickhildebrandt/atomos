@@ -61,6 +61,10 @@ atomos-json = { workspace = true }
 # The name the system goes by, which atomos's entry in the firmware's boot
 # menu is called (decision 0429).
 atomos-namespace = { workspace = true }
+# The one terminology's words (manual/terminology.yaml), which its messages
+# name the installation medium and the firmware settings by: a leaf that
+# depends on nothing.
+atomos-terms = { workspace = true }
 # What a version is written as (`20261209t0130z`): an image admitted says
 # one in its signed os-release (roadmap M8.51).
 atomos-update-interface = { workspace = true }

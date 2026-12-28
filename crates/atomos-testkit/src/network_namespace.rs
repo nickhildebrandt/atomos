@@ -7,7 +7,7 @@
 //! **Why.** `atomos validate` asks each resolver a configuration names
 //! whether it answers -- one query over TCP to port 53, atomos-config's
 //! advisories -- and says a note where one does not. On the machine's own
-//! network that is the internet: where Quad9 did not answer a build machine
+//! network that is the internet: where Quad9 did not answer a build host
 //! within the probe's patience, a note stood in a transcript the
 //! documentation shows, and the test of the transcripts failed by chance
 //! (2026-12-23, in nine lanes' gates). A test reaches nothing beyond the machine

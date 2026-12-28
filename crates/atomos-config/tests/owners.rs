@@ -180,7 +180,7 @@ fn one_machine_s_exposure_neither_raises_nor_changes_the_project_s_finding() {
 
 /// Verifies: REQ-IDENTITY-104. Technique: partition. Oracle: specification.
 ///
-/// A class's devices are its people's, counted as people (Q-617): a school
+/// A class's machines are its people's, counted as people (Q-617): a school
 /// of a gateway and a class of tablets is judged by its headcount, never as
 /// more machines than any number.
 #[test]

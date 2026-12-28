@@ -11,7 +11,7 @@ algorithm, its records, the server and port a server names), its NTS
 requests and their sealed answers (section 5), and its selection by
 operator (decision 0207)? A server whose records atomos's client refused
 would leave every new project on three operators while it names four.
-**Answer:** **Yes, all seven, from two build machines.** Each agreed keys
+**Answer:** **Yes, all seven, from two build hosts.** Each agreed keys
 and handed eight cookies; each answered with a time proven by the keys
 within 0.26 to 0.69 s of the start; and the selection took all seven as
 agreeing, the four operators' intervals meeting, after 248 s on one machine
@@ -58,7 +58,7 @@ knows no archive's state (`atomos_config::debian::image_date(None)`, Debian
 13's release), the machine's NTS client (`NtsClient::machine`), the host's
 `/etc/resolv.conf` asked with checking disabled, Debian's Public Suffix
 List, and no steerer: its record and socket in a directory of the test's
-own, so the clock of the build machine is never touched, and every step it
+own, so the clock of the build host is never touched, and every step it
 would ask for is a request never sent. It runs the synchroniser's rounds
 until every source is `agreeing` in the record it writes, within a
 scenario's bound (15 minutes), and fails where one is not.

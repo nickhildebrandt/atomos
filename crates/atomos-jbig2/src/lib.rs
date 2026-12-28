@@ -34,7 +34,7 @@
 //! pixels decoded with the arithmetic decoder, and a row, a symbol, an
 //! instance, a grid cell and a word copied are each charged their own
 //! measured share of it, so that a decode of `n` units ends within about
-//! `n` times 10 us of a build machine whatever the stream holds; a spend
+//! `n` times 10 us of a build host whatever the stream holds; a spend
 //! also stops the decode once its request is stale (REQ-PDF-18). The
 //! decode is lenient where PDF readers are: a region that fails is left
 //! off its page but for the rows it decoded before its data ended, and
