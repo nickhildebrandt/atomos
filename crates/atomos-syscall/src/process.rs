@@ -33,6 +33,21 @@ impl Uid {
         Self(raw)
     }
 
+    /// The user of the ID `raw` -- one a file or an account names.
+    ///
+    /// # Errors
+    ///
+    /// `EINVAL` for `u32::MAX`, `(uid_t) -1`, which names no user: chown(2)
+    /// reads it as "leave the owner", which [`fs::fchownat`](crate::fs::fchownat)
+    /// is told by `None`, never by an ID.
+    pub const fn new(raw: u32) -> Result<Self, Errno> {
+        if raw == u32::MAX {
+            Err(Errno::INVAL)
+        } else {
+            Ok(Self(raw))
+        }
+    }
+
     /// The ID itself.
     #[must_use]
     pub const fn as_raw(self) -> u32 {
@@ -54,6 +69,20 @@ impl Gid {
     /// The group of an ID the kernel said.
     pub(crate) const fn from_raw(raw: u32) -> Self {
         Self(raw)
+    }
+
+    /// The group of the ID `raw`.
+    ///
+    /// # Errors
+    ///
+    /// `EINVAL` for `u32::MAX`, `(gid_t) -1`, which names no group, as
+    /// [`Uid::new`] says of a user.
+    pub const fn new(raw: u32) -> Result<Self, Errno> {
+        if raw == u32::MAX {
+            Err(Errno::INVAL)
+        } else {
+            Ok(Self(raw))
+        }
     }
 
     /// The ID itself.

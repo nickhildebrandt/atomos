@@ -157,40 +157,102 @@ bitflags! {
         /// the kernel holds of the file, never asking a network or FUSE
         /// file system's server, which could make the call wait.
         const STATX_DONT_SYNC = libc::AT_STATX_DONT_SYNC as u32;
+        /// `AT_NO_AUTOMOUNT`: an automount point as the last name is
+        /// asked about as it is, its file system not mounted by the
+        /// asking -- what a walk over a tree asks, never mounting what it
+        /// passes.
+        const NO_AUTOMOUNT = libc::AT_NO_AUTOMOUNT as u32;
     }
 }
 
 bitflags! {
     /// `STATX_*`: the fields [`statx`](super::statx) is asked for, and
-    /// those it answered.
+    /// those it answered, `stx_mask`, which keeps a bit no name here has:
+    /// a field of a later kernel's.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct StatxFlags: u32 {
         /// `STATX_TYPE`: the file's type, in `stx_mode`.
         const TYPE = libc::STATX_TYPE;
+        /// `STATX_MODE`: its permission bits, in `stx_mode`.
+        const MODE = libc::STATX_MODE;
+        /// `STATX_NLINK`: how many names it has, `stx_nlink`.
+        const NLINK = libc::STATX_NLINK;
+        /// `STATX_UID`: its owner, `stx_uid`.
+        const UID = libc::STATX_UID;
+        /// `STATX_GID`: its group, `stx_gid`.
+        const GID = libc::STATX_GID;
+        /// `STATX_ATIME`: its last access, `stx_atime`.
+        const ATIME = libc::STATX_ATIME;
+        /// `STATX_MTIME`: its last modification, `stx_mtime`.
+        const MTIME = libc::STATX_MTIME;
+        /// `STATX_CTIME`: its last status change, `stx_ctime`.
+        const CTIME = libc::STATX_CTIME;
         /// `STATX_INO`: the file's inode number, `stx_ino`.
         const INO = libc::STATX_INO;
+        /// `STATX_SIZE`: its size in bytes, `stx_size`.
+        const SIZE = libc::STATX_SIZE;
+        /// `STATX_BLOCKS`: the 512-byte blocks it takes, `stx_blocks`.
+        const BLOCKS = libc::STATX_BLOCKS;
+        /// `STATX_BASIC_STATS`: every field stat(2) answers, the eleven
+        /// above.
+        const BASIC_STATS = libc::STATX_BASIC_STATS;
         /// `STATX_BTIME`: when the file was made, `stx_btime`, where its
         /// file system keeps it.
         const BTIME = libc::STATX_BTIME;
-        /// `STATX_DIOALIGN`: how I/O past the page cache is aligned,
-        /// `stx_dio_mem_align` and `stx_dio_offset_align`; from Linux 6.1.
-        const DIOALIGN = libc::STATX_DIOALIGN;
         /// `STATX_MNT_ID`: the identifier of the mount the file was
         /// reached through, `stx_mnt_id`, as the mount table's first field
         /// says it; from Linux 5.8.
         const MNT_ID = libc::STATX_MNT_ID;
+        /// `STATX_DIOALIGN`: how I/O past the page cache is aligned,
+        /// `stx_dio_mem_align` and `stx_dio_offset_align`; from Linux 6.1.
+        const DIOALIGN = libc::STATX_DIOALIGN;
+        /// `STATX_MNT_ID_UNIQUE`: the mount's identifier that no later
+        /// mount takes again, in `stx_mnt_id`; from Linux 6.8.
+        const MNT_ID_UNIQUE = libc::STATX_MNT_ID_UNIQUE;
+        /// `STATX_SUBVOL`: the subvolume the file is in, `stx_subvol`;
+        /// from Linux 6.10.
+        const SUBVOL = libc::STATX_SUBVOL;
+        /// `STATX_WRITE_ATOMIC`: the sizes an untorn write takes,
+        /// `stx_atomic_write_unit_min`, `stx_atomic_write_unit_max`,
+        /// `stx_atomic_write_unit_max_opt` and
+        /// `stx_atomic_write_segments_max`; from Linux 6.11.
+        const WRITE_ATOMIC = libc::STATX_WRITE_ATOMIC;
+        /// `STATX_DIO_READ_ALIGN`: what the place and the length of a read
+        /// past the page cache are aligned to, `stx_dio_read_offset_align`;
+        /// from Linux 6.14.
+        const DIO_READ_ALIGN = libc::STATX_DIO_READ_ALIGN;
     }
 }
 
 bitflags! {
     /// `STATX_ATTR_*`: what [`statx`](super::statx) says a file is, in
     /// `stx_attributes`, each bit told only where `stx_attributes_mask`
-    /// holds it.
+    /// holds it; both keep a bit no name here has, a later kernel's.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct StatxAttributes: u64 {
+        /// `STATX_ATTR_COMPRESSED`: the file system compresses it.
+        const COMPRESSED = libc::STATX_ATTR_COMPRESSED as u64;
+        /// `STATX_ATTR_IMMUTABLE`: it cannot be changed, chattr(1)'s `i`.
+        const IMMUTABLE = libc::STATX_ATTR_IMMUTABLE as u64;
+        /// `STATX_ATTR_APPEND`: it can only be written at its end,
+        /// chattr(1)'s `a`.
+        const APPEND = libc::STATX_ATTR_APPEND as u64;
+        /// `STATX_ATTR_NODUMP`: a backup leaves it out, chattr(1)'s `d`.
+        const NODUMP = libc::STATX_ATTR_NODUMP as u64;
+        /// `STATX_ATTR_ENCRYPTED`: the file system encrypts it.
+        const ENCRYPTED = libc::STATX_ATTR_ENCRYPTED as u64;
+        /// `STATX_ATTR_AUTOMOUNT`: it is an automount point.
+        const AUTOMOUNT = libc::STATX_ATTR_AUTOMOUNT as u64;
         /// `STATX_ATTR_MOUNT_ROOT`: the file is the root of the mount it
         /// was reached through; from Linux 5.8.
         const MOUNT_ROOT = libc::STATX_ATTR_MOUNT_ROOT as u64;
+        /// `STATX_ATTR_VERITY`: fs-verity protects it.
+        const VERITY = libc::STATX_ATTR_VERITY as u64;
+        /// `STATX_ATTR_DAX`: it is read and written past the page cache,
+        /// in place.
+        const DAX = libc::STATX_ATTR_DAX as u64;
+        /// `STATX_ATTR_WRITE_ATOMIC`: it takes untorn writes.
+        const WRITE_ATOMIC = libc::STATX_ATTR_WRITE_ATOMIC as u64;
     }
 }
 
@@ -330,11 +392,32 @@ mod tests {
             (AtFlags::EACCESS.bits(), kernel::AT_EACCESS),
             (AtFlags::EMPTY_PATH.bits(), kernel::AT_EMPTY_PATH),
             (StatxFlags::TYPE.bits(), kernel::STATX_TYPE),
+            (StatxFlags::MODE.bits(), kernel::STATX_MODE),
+            (StatxFlags::NLINK.bits(), kernel::STATX_NLINK),
+            (StatxFlags::UID.bits(), kernel::STATX_UID),
+            (StatxFlags::GID.bits(), kernel::STATX_GID),
+            (StatxFlags::ATIME.bits(), kernel::STATX_ATIME),
+            (StatxFlags::MTIME.bits(), kernel::STATX_MTIME),
+            (StatxFlags::CTIME.bits(), kernel::STATX_CTIME),
+            (StatxFlags::INO.bits(), kernel::STATX_INO),
+            (StatxFlags::SIZE.bits(), kernel::STATX_SIZE),
+            (StatxFlags::BLOCKS.bits(), kernel::STATX_BLOCKS),
+            (StatxFlags::BASIC_STATS.bits(), kernel::STATX_BASIC_STATS),
+            (StatxFlags::BTIME.bits(), kernel::STATX_BTIME),
             (StatxFlags::DIOALIGN.bits(), kernel::STATX_DIOALIGN),
             (StatxFlags::MNT_ID.bits(), kernel::STATX_MNT_ID),
-            (StatxFlags::INO.bits(), kernel::STATX_INO),
-            (StatxFlags::BTIME.bits(), kernel::STATX_BTIME),
             (Access::READ_OK.bits(), kernel::R_OK),
+            (
+                StatxFlags::MNT_ID_UNIQUE.bits(),
+                kernel::STATX_MNT_ID_UNIQUE,
+            ),
+            (StatxFlags::SUBVOL.bits(), kernel::STATX_SUBVOL),
+            (StatxFlags::WRITE_ATOMIC.bits(), kernel::STATX_WRITE_ATOMIC),
+            (
+                StatxFlags::DIO_READ_ALIGN.bits(),
+                kernel::STATX_DIO_READ_ALIGN,
+            ),
+            (AtFlags::NO_AUTOMOUNT.bits(), kernel::AT_NO_AUTOMOUNT),
             (Access::WRITE_OK.bits(), kernel::W_OK),
             (Access::EXEC_OK.bits(), kernel::X_OK),
             (libc::MFD_CLOEXEC, kernel::MFD_CLOEXEC),
@@ -365,10 +448,23 @@ mod tests {
         ] {
             assert_eq!(ours.bits(), u64::from(theirs));
         }
-        assert_eq!(
-            StatxAttributes::MOUNT_ROOT.bits(),
-            u64::from(linux_raw_sys::general::STATX_ATTR_MOUNT_ROOT)
-        );
+        for (ours, theirs) in [
+            (StatxAttributes::COMPRESSED, kernel::STATX_ATTR_COMPRESSED),
+            (StatxAttributes::IMMUTABLE, kernel::STATX_ATTR_IMMUTABLE),
+            (StatxAttributes::APPEND, kernel::STATX_ATTR_APPEND),
+            (StatxAttributes::NODUMP, kernel::STATX_ATTR_NODUMP),
+            (StatxAttributes::ENCRYPTED, kernel::STATX_ATTR_ENCRYPTED),
+            (StatxAttributes::AUTOMOUNT, kernel::STATX_ATTR_AUTOMOUNT),
+            (StatxAttributes::MOUNT_ROOT, kernel::STATX_ATTR_MOUNT_ROOT),
+            (StatxAttributes::VERITY, kernel::STATX_ATTR_VERITY),
+            (StatxAttributes::DAX, kernel::STATX_ATTR_DAX),
+            (
+                StatxAttributes::WRITE_ATOMIC,
+                kernel::STATX_ATTR_WRITE_ATOMIC,
+            ),
+        ] {
+            assert_eq!(ours.bits(), u64::from(theirs));
+        }
     }
 
     #[test]

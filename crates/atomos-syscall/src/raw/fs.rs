@@ -85,6 +85,32 @@ pub(crate) fn utimensat(
     .map(drop)
 }
 
+/// `fchmodat2(2)`, through `syscall(2)`: glibc has no function of its own
+/// for it, and its `fchmodat` answers a flag the kernel's older call lacks
+/// by an emulation of its own, where this answers `ENOSYS`.
+pub(crate) fn fchmodat2(directory: RawFd, path: &CStr, mode: u32, flags: u32) -> Result<(), Errno> {
+    // SAFETY: SC-1 for the path, SC-2 for the directory as the module says;
+    // SC-16 for the mode and the flags, integers the kernel checks.
+    checked_long(unsafe {
+        libc::syscall(libc::SYS_fchmodat2, directory, path.as_ptr(), mode, flags)
+    })
+    .map(drop)
+}
+
+/// `fchownat(2)`: `u32::MAX`, `(uid_t) -1`, for an ID left as it is.
+pub(crate) fn fchownat(
+    directory: RawFd,
+    path: &CStr,
+    owner: u32,
+    group: u32,
+    flags: u32,
+) -> Result<(), Errno> {
+    // SAFETY: SC-1 for the path, SC-2 for the directory as the module says;
+    // SC-16 for the IDs and the flags, integers the kernel checks.
+    checked(unsafe { libc::fchownat(directory, path.as_ptr(), owner, group, flags.cast_signed()) })
+        .map(drop)
+}
+
 /// `fstatat(2)`.
 pub(crate) fn fstatat(directory: RawFd, path: &CStr, flags: u32) -> Result<libc::stat, Errno> {
     let mut status: libc::stat = zeroed();
@@ -489,6 +515,67 @@ pub(crate) fn removexattr(path: &CStr, name: &CStr, link: bool) -> Result<(), Er
     };
     // SAFETY: SC-1 for both strings.
     checked(unsafe { call(path.as_ptr(), name.as_ptr()) }).map(drop)
+}
+
+/// `fgetxattr(2)` of the file `file` is open on, into `value`.
+pub(crate) fn fgetxattr(
+    file: BorrowedFd<'_>,
+    name: &CStr,
+    value: &mut [u8],
+) -> Result<usize, Errno> {
+    // SAFETY: SC-2; SC-1 for the name; SC-3 -- the buffer and its length.
+    // An empty one is the question how long the value is, which the call
+    // answers without writing.
+    let length = counted(unsafe {
+        libc::fgetxattr(
+            file.as_raw_fd(),
+            name.as_ptr(),
+            value.as_mut_ptr().cast(),
+            value.len(),
+        )
+    })?;
+    Ok(if value.is_empty() {
+        length
+    } else {
+        length.min(value.len())
+    })
+}
+
+/// `flistxattr(2)` of the file `file` is open on, into `names`.
+pub(crate) fn flistxattr(file: BorrowedFd<'_>, names: &mut [u8]) -> Result<usize, Errno> {
+    // SAFETY: SC-2; SC-3 -- the buffer and its length; an empty one is the
+    // question how long the list is, which the call answers without
+    // writing.
+    let length = counted(unsafe {
+        libc::flistxattr(file.as_raw_fd(), names.as_mut_ptr().cast(), names.len())
+    })?;
+    Ok(if names.is_empty() {
+        length
+    } else {
+        length.min(names.len())
+    })
+}
+
+/// `fsetxattr(2)` of the file `file` is open on.
+pub(crate) fn fsetxattr(file: BorrowedFd<'_>, name: &CStr, value: &[u8]) -> Result<(), Errno> {
+    // SAFETY: SC-2; SC-1 for the name; SC-18 -- the value, read and told
+    // its length.
+    checked(unsafe {
+        libc::fsetxattr(
+            file.as_raw_fd(),
+            name.as_ptr(),
+            value.as_ptr().cast(),
+            value.len(),
+            0,
+        )
+    })
+    .map(drop)
+}
+
+/// `fremovexattr(2)` of the file `file` is open on.
+pub(crate) fn fremovexattr(file: BorrowedFd<'_>, name: &CStr) -> Result<(), Errno> {
+    // SAFETY: SC-2; SC-1 for the name.
+    checked(unsafe { libc::fremovexattr(file.as_raw_fd(), name.as_ptr()) }).map(drop)
 }
 
 /// `inotify_init1(2)`.

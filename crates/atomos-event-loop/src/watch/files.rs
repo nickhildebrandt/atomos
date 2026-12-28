@@ -452,7 +452,7 @@ impl Identity {
         let found =
             atomos_syscall::fs::statx(directory, path, flags, StatxFlags::INO | StatxFlags::BTIME)?;
         Ok(Self {
-            device: found.stx_dev,
+            device: found.device(),
             inode: found.stx_ino,
             birth: found.stx_btime,
         })

@@ -122,7 +122,7 @@ impl Alignment {
             "asking the kernel how I/O past its page cache is aligned (statx, STATX_DIOALIGN)",
         ))?;
         if let Some(said) = Self::reported(
-            found.stx_mask,
+            found.stx_mask.bits(),
             found.stx_dio_offset_align,
             found.stx_dio_mem_align,
         ) {

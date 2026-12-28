@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/fs/types.rs`, `src/fs/abs.rs`,
-//! `src/fs/at.rs`, `src/fs/fd.rs`, `src/fs/statx.rs`; each structure holds only
-//! the fields atomos reads.
+//! `src/fs/at.rs`, `src/fs/fd.rs`, `src/fs/statx.rs`; `Stat`, `StatFs` and
+//! `StatVfs` hold only the fields atomos reads, `Statx` every field.
 //!
 //! What a file and the file system it is on say of themselves: stat(2),
-//! statfs(2), statvfs(3).
+//! statx(2) -- every field of its answer typed, which is atomos's own
+//! (decision 0125) --, statfs(2), statvfs(3).
 
 use std::os::fd::AsFd;
 
 use atomos_syscall_process::Errno;
 
-use super::{AtFlags, Directory, StatxFlags};
+use super::{AtFlags, Directory, StatxAttributes, StatxFlags};
 use crate::path::Argument;
+use crate::process::{Gid, Uid};
 use crate::raw;
 use crate::time::Timespec;
 
@@ -76,38 +78,134 @@ impl From<libc::stat> for Stat {
     }
 }
 
-/// What `statx(2)` answered of a file, its fields named as statx(2) names
-/// them; a field is the kernel's answer only where `stx_mask` says so.
+/// What `statx(2)` answered of a file, every field of the kernel's
+/// `struct statx`, each named as statx(2) names it. A field is the
+/// kernel's answer only where `stx_mask` holds its bit, and is read only
+/// then: one the file system does not keep, or that was not asked for,
+/// holds what the kernel left in it, nought or a value it does not vouch
+/// for. `stx_blksize`, the attributes and the devices are answered always.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Statx {
-    /// The fields the kernel answered, `STATX_*` bits; one it does not
-    /// know may be among them.
-    pub stx_mask: u32,
-    /// Its type and permission bits (`STATX_TYPE`, `STATX_MODE`).
+    /// The fields the kernel answered; one it does not know may be among
+    /// them.
+    pub stx_mask: StatxFlags,
+    /// The block size for its input and output.
+    pub stx_blksize: u32,
+    /// What the file is, each bit told only where `stx_attributes_mask`
+    /// holds it.
+    pub stx_attributes: StatxAttributes,
+    /// How many names it has (`STATX_NLINK`).
+    pub stx_nlink: u32,
+    /// Its owner (`STATX_UID`).
+    pub stx_uid: Uid,
+    /// Its group (`STATX_GID`).
+    pub stx_gid: Gid,
+    /// Its type (`STATX_TYPE`) and permission bits (`STATX_MODE`).
     pub stx_mode: u16,
+    /// Its inode number (`STATX_INO`).
+    pub stx_ino: u64,
+    /// Its size in bytes (`STATX_SIZE`).
+    pub stx_size: u64,
+    /// The 512-byte blocks it takes (`STATX_BLOCKS`).
+    pub stx_blocks: u64,
+    /// The bits of `stx_attributes` the file system tells.
+    pub stx_attributes_mask: StatxAttributes,
+    /// Its last access (`STATX_ATIME`).
+    pub stx_atime: Timespec,
+    /// When it was made (`STATX_BTIME`), nought where the file system
+    /// keeps no such time: with its inode number, the file -- which a
+    /// number freed and given again does not tell apart.
+    pub stx_btime: Timespec,
+    /// Its last status change (`STATX_CTIME`).
+    pub stx_ctime: Timespec,
+    /// Its last modification (`STATX_MTIME`).
+    pub stx_mtime: Timespec,
+    /// The major number of the device it is, where it is one.
+    pub stx_rdev_major: u32,
+    /// The minor number of the device it is, where it is one.
+    pub stx_rdev_minor: u32,
+    /// The major number of the device it is on.
+    pub stx_dev_major: u32,
+    /// The minor number of the device it is on.
+    pub stx_dev_minor: u32,
+    /// The identifier of the mount the file was reached through: the
+    /// mount table's first field (`STATX_MNT_ID`), or the identifier no
+    /// later mount takes again (`STATX_MNT_ID_UNIQUE`), as the mask says.
+    pub stx_mnt_id: u64,
     /// What the memory of I/O past the page cache is aligned to
-    /// (`STATX_DIOALIGN`); zero where the file takes none.
+    /// (`STATX_DIOALIGN`); nought where the file takes none.
     pub stx_dio_mem_align: u32,
     /// What the place and the length of I/O past the page cache are
-    /// aligned to (`STATX_DIOALIGN`); zero where the file takes none.
+    /// aligned to (`STATX_DIOALIGN`); nought where the file takes none.
     pub stx_dio_offset_align: u32,
-    /// What the file is, `STATX_ATTR_*` bits, each told only where
-    /// `stx_attributes_mask` holds it.
-    pub stx_attributes: u64,
-    /// The `STATX_ATTR_*` bits the file system tells.
-    pub stx_attributes_mask: u64,
-    /// The identifier of the mount the file was reached through
-    /// (`STATX_MNT_ID`).
-    pub stx_mnt_id: u64,
-    /// The device of the file system that holds it, as `st_dev` says it:
-    /// `stx_dev_major` and `stx_dev_minor` made one, answered always.
-    pub stx_dev: u64,
-    /// Its inode number in that file system (`STATX_INO`).
-    pub stx_ino: u64,
-    /// When it was made (`STATX_BTIME`), zero where the file system keeps
-    /// no such time: with its inode number, the file -- which a number
-    /// freed and given again does not tell apart.
-    pub stx_btime: Timespec,
+    /// The subvolume it is in (`STATX_SUBVOL`).
+    pub stx_subvol: u64,
+    /// The smallest untorn write (`STATX_WRITE_ATOMIC`).
+    pub stx_atomic_write_unit_min: u32,
+    /// The largest untorn write (`STATX_WRITE_ATOMIC`).
+    pub stx_atomic_write_unit_max: u32,
+    /// The most segments of an untorn write (`STATX_WRITE_ATOMIC`).
+    pub stx_atomic_write_segments_max: u32,
+    /// What the place and the length of a read past the page cache are
+    /// aligned to (`STATX_DIO_READ_ALIGN`).
+    pub stx_dio_read_offset_align: u32,
+    /// The largest untorn write that is as fast as any
+    /// (`STATX_WRITE_ATOMIC`).
+    pub stx_atomic_write_unit_max_opt: u32,
+}
+
+impl Statx {
+    /// The device the file is on, as stat(2)'s `st_dev` says it.
+    #[must_use]
+    pub const fn device(&self) -> u64 {
+        libc::makedev(self.stx_dev_major, self.stx_dev_minor)
+    }
+
+    /// The device the file is, where it is one, as stat(2)'s `st_rdev`
+    /// says it.
+    #[must_use]
+    pub const fn represented_device(&self) -> u64 {
+        libc::makedev(self.stx_rdev_major, self.stx_rdev_minor)
+    }
+}
+
+impl From<libc::statx> for Statx {
+    fn from(status: libc::statx) -> Self {
+        let time = |time: libc::statx_timestamp| Timespec {
+            tv_sec: time.tv_sec,
+            tv_nsec: i64::from(time.tv_nsec),
+        };
+        Self {
+            stx_mask: StatxFlags::from_bits_retain(status.stx_mask),
+            stx_blksize: status.stx_blksize,
+            stx_attributes: StatxAttributes::from_bits_retain(status.stx_attributes),
+            stx_nlink: status.stx_nlink,
+            stx_uid: Uid::from_raw(status.stx_uid),
+            stx_gid: Gid::from_raw(status.stx_gid),
+            stx_mode: status.stx_mode,
+            stx_ino: status.stx_ino,
+            stx_size: status.stx_size,
+            stx_blocks: status.stx_blocks,
+            stx_attributes_mask: StatxAttributes::from_bits_retain(status.stx_attributes_mask),
+            stx_atime: time(status.stx_atime),
+            stx_btime: time(status.stx_btime),
+            stx_ctime: time(status.stx_ctime),
+            stx_mtime: time(status.stx_mtime),
+            stx_rdev_major: status.stx_rdev_major,
+            stx_rdev_minor: status.stx_rdev_minor,
+            stx_dev_major: status.stx_dev_major,
+            stx_dev_minor: status.stx_dev_minor,
+            stx_mnt_id: status.stx_mnt_id,
+            stx_dio_mem_align: status.stx_dio_mem_align,
+            stx_dio_offset_align: status.stx_dio_offset_align,
+            stx_subvol: status.stx_subvol,
+            stx_atomic_write_unit_min: status.stx_atomic_write_unit_min,
+            stx_atomic_write_unit_max: status.stx_atomic_write_unit_max,
+            stx_atomic_write_segments_max: status.stx_atomic_write_segments_max,
+            stx_dio_read_offset_align: status.stx_dio_read_offset_align,
+            stx_atomic_write_unit_max_opt: status.stx_atomic_write_unit_max_opt,
+        }
+    }
 }
 
 /// A file system's status as statfs(2) says it: its type, by its magic
@@ -207,21 +305,7 @@ pub fn statx(
     path.with_c_str(|path| {
         raw::fs::statx(directory.raw_directory(), path, flags.bits(), mask.bits())
     })
-    .map(|status| Statx {
-        stx_mask: status.stx_mask,
-        stx_mode: status.stx_mode,
-        stx_dio_mem_align: status.stx_dio_mem_align,
-        stx_dio_offset_align: status.stx_dio_offset_align,
-        stx_attributes: status.stx_attributes,
-        stx_attributes_mask: status.stx_attributes_mask,
-        stx_mnt_id: status.stx_mnt_id,
-        stx_dev: libc::makedev(status.stx_dev_major, status.stx_dev_minor),
-        stx_ino: status.stx_ino,
-        stx_btime: Timespec {
-            tv_sec: status.stx_btime.tv_sec,
-            tv_nsec: i64::from(status.stx_btime.tv_nsec),
-        },
-    })
+    .map(Statx::from)
 }
 
 /// `statfs(2)`: the file system a name is on.
@@ -283,10 +367,13 @@ mod tests {
         let root = super::super::open("/", OFlags::PATH, Mode::empty()).expect("opened");
         let asked =
             super::statx(&root, "", AtFlags::EMPTY_PATH, StatxFlags::MNT_ID).expect("asked");
-        assert_ne!(asked.stx_mask & StatxFlags::MNT_ID.bits(), 0);
-        let mount_root = StatxAttributes::MOUNT_ROOT.bits();
-        assert_ne!(asked.stx_attributes_mask & mount_root, 0);
-        assert_ne!(asked.stx_attributes & mount_root, 0, "/ is a mount's root");
+        assert!(asked.stx_mask.contains(StatxFlags::MNT_ID));
+        let mount_root = StatxAttributes::MOUNT_ROOT;
+        assert!(asked.stx_attributes_mask.contains(mount_root));
+        assert!(
+            asked.stx_attributes.contains(mount_root),
+            "/ is a mount's root"
+        );
         // The identifier is the kernel's for the mount: what it says of
         // the descriptor in fdinfo(5).
         let said = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", root.as_raw_fd()))
@@ -299,9 +386,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let inner = super::statx(CWD, directory.path(), AtFlags::empty(), StatxFlags::MNT_ID)
             .expect("asked");
-        assert_eq!(
-            inner.stx_attributes & mount_root,
-            0,
+        assert!(
+            !inner.stx_attributes.contains(mount_root),
             "a directory inside one is not"
         );
     }
@@ -322,7 +408,7 @@ mod tests {
             asked.stx_ino,
             std::fs::metadata(&path).expect("its status").ino()
         );
-        if asked.stx_mask & StatxFlags::BTIME.bits() == 0 {
+        if !asked.stx_mask.contains(StatxFlags::BTIME) {
             assert_eq!(
                 asked.stx_btime,
                 Timespec {
@@ -364,7 +450,7 @@ mod tests {
         let status = super::stat(&path).expect("asked");
         assert_eq!(u32::from(unsynced.stx_mode), status.st_mode);
         assert_eq!(
-            (unsynced.stx_dev, unsynced.stx_ino),
+            (unsynced.device(), unsynced.stx_ino),
             (status.st_dev, status.st_ino)
         );
         // An anonymous inode -- an eventfd here, a DMA-BUF in a compositor --
@@ -388,7 +474,7 @@ mod tests {
         let path = directory.path().join("file");
         std::fs::write(&path, b"twelve bytes").expect("written");
         let by_name = super::statx(CWD, &path, AtFlags::empty(), StatxFlags::TYPE).expect("asked");
-        assert_ne!(by_name.stx_mask & StatxFlags::TYPE.bits(), 0);
+        assert!(by_name.stx_mask.contains(StatxFlags::TYPE));
         let mode = super::stat(&path).expect("asked").st_mode;
         assert_eq!(u32::from(by_name.stx_mode), mode);
         let file = super::super::open(&path, OFlags::RDONLY, Mode::empty()).expect("opened");
@@ -402,7 +488,7 @@ mod tests {
         assert_eq!(by_descriptor.stx_mode, by_name.stx_mode);
         // Where the kernel says an alignment, each is a power of two, or
         // zero for a file that takes no I/O past the cache.
-        if by_descriptor.stx_mask & StatxFlags::DIOALIGN.bits() != 0 {
+        if by_descriptor.stx_mask.contains(StatxFlags::DIOALIGN) {
             for align in [
                 by_descriptor.stx_dio_mem_align,
                 by_descriptor.stx_dio_offset_align,
@@ -425,32 +511,320 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SYSCALL-110. Technique: partition (a named pipe, a
+    /// regular file, a character device; asked with and without
+    /// `AT_NO_AUTOMOUNT`). Oracle: differential -- stat(2) of the same
+    /// file, which answers the basic fields as statx(2) does.
+    #[test]
+    fn statx_answers_every_basic_field_as_stat_answers_it() {
+        // A named pipe's times stay as set: no reader of written files
+        // moves its access time (measurement 0096).
+        let directory = tempfile::tempdir().expect("a directory");
+        let pipe = directory.path().join("pipe");
+        super::super::mknodat(CWD, &pipe, FileType::Fifo, Mode::from_raw_mode(0o640), 0)
+            .expect("made");
+        let times = Timestamps {
+            last_access: Timespec {
+                tv_sec: 1_000_000_000,
+                tv_nsec: 5,
+            },
+            last_modification: Timespec {
+                tv_sec: 1_234_567_890,
+                tv_nsec: 123_456_789,
+            },
+        };
+        super::super::utimensat(CWD, &pipe, &times, AtFlags::empty()).expect("set");
+        let stat = super::stat(&pipe).expect("asked");
+        for flags in [AtFlags::empty(), AtFlags::NO_AUTOMOUNT] {
+            let statx = super::statx(CWD, &pipe, flags, StatxFlags::BASIC_STATS).expect("asked");
+            assert!(
+                statx.stx_mask.contains(StatxFlags::BASIC_STATS),
+                "{statx:?}"
+            );
+            assert_eq!(statx.stx_ino, stat.st_ino);
+            assert_eq!(u64::from(statx.stx_nlink), stat.st_nlink);
+            assert_eq!(statx.stx_uid.as_raw(), stat.st_uid);
+            assert_eq!(statx.stx_gid.as_raw(), stat.st_gid);
+            assert_eq!(u32::from(statx.stx_mode), stat.st_mode);
+            assert_eq!(statx.device(), stat.st_dev);
+            assert_eq!(statx.represented_device(), stat.st_rdev);
+            assert_eq!(i64::from(statx.stx_blksize), stat.st_blksize);
+            assert_eq!(statx.stx_atime, times.last_access);
+            assert_eq!(statx.stx_mtime, times.last_modification);
+            assert_eq!(
+                (statx.stx_ctime.tv_sec, statx.stx_ctime.tv_nsec),
+                (stat.st_ctime, stat.st_ctime_nsec)
+            );
+        }
+        // A regular file's size and blocks, on the disk, so that no
+        // allocation the file system delays changes them between the
+        // asks.
+        let path = directory.path().join("file");
+        let mut file = std::fs::File::create(&path).expect("made");
+        std::io::Write::write_all(&mut file, &[1_u8; 10_000]).expect("written");
+        file.sync_all().expect("synced");
+        let (stat, statx) = (
+            super::stat(&path).expect("asked"),
+            super::statx(CWD, &path, AtFlags::empty(), StatxFlags::BASIC_STATS).expect("asked"),
+        );
+        assert_eq!(statx.stx_size, 10_000);
+        assert_eq!(
+            (
+                i64::try_from(statx.stx_size),
+                i64::try_from(statx.stx_blocks)
+            ),
+            (Ok(stat.st_size), Ok(stat.st_blocks))
+        );
+        // A character device's own numbers: `/dev/null` is 1, 3 (the
+        // kernel's devices.txt).
+        let null = super::statx(CWD, "/dev/null", AtFlags::empty(), StatxFlags::BASIC_STATS)
+            .expect("asked");
+        assert_eq!((null.stx_rdev_major, null.stx_rdev_minor), (1, 3));
+        assert_eq!(
+            null.represented_device(),
+            super::stat("/dev/null").expect("asked").st_rdev
+        );
+    }
+
+    /// Verifies: REQ-SYSCALL-110. Technique: state-transition (made, then
+    /// written again). Oracle: specification -- statx(2), `stx_btime`: the
+    /// time the file was made, which no later write moves, and which
+    /// comes no later than its last status change; the clock read just
+    /// before it was made bounds it from below, to the second the kernel's
+    /// coarse clock may lag.
+    #[test]
+    fn a_file_s_birth_is_when_it_was_made_and_a_later_write_leaves_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("born");
+        let before = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs();
+        std::fs::write(&path, b"first").expect("written");
+        let asked = || {
+            super::statx(
+                CWD,
+                &path,
+                AtFlags::empty(),
+                StatxFlags::BTIME | StatxFlags::CTIME,
+            )
+            .expect("asked")
+        };
+        let born = asked();
+        assert!(born.stx_mask.contains(StatxFlags::BTIME), "{born:?}");
+        assert!(born.stx_btime <= born.stx_ctime, "{born:?}");
+        assert!(
+            born.stx_btime.tv_sec >= i64::try_from(before).expect("a second") - 1,
+            "{born:?}"
+        );
+        std::fs::write(&path, b"second, longer").expect("written again");
+        let written = asked();
+        assert_eq!(written.stx_btime, born.stx_btime);
+        assert!(written.stx_ctime >= born.stx_ctime);
+    }
+
+    /// Verifies: REQ-SYSCALL-110. Technique: partition (one mount asked
+    /// twice, another mount). Oracle: specification -- statx(2),
+    /// `STATX_MNT_ID_UNIQUE` (Linux 6.8): the mount's identifier that no
+    /// later mount takes again, answered in `stx_mnt_id` where the mask
+    /// says so: the same for one mount, another for another.
+    #[test]
+    fn the_unique_mount_identifier_is_one_mount_s() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let asked = |path: &std::path::Path| {
+            super::statx(CWD, path, AtFlags::empty(), StatxFlags::MNT_ID_UNIQUE).expect("asked")
+        };
+        let (first, again) = (asked(directory.path()), asked(directory.path()));
+        assert!(
+            first.stx_mask.contains(StatxFlags::MNT_ID_UNIQUE),
+            "{first:?}"
+        );
+        assert_eq!(first.stx_mnt_id, again.stx_mnt_id);
+        let proc = asked(std::path::Path::new("/proc"));
+        assert!(
+            proc.stx_mask.contains(StatxFlags::MNT_ID_UNIQUE),
+            "{proc:?}"
+        );
+        assert_ne!(proc.stx_mnt_id, first.stx_mnt_id);
+    }
+
     #[test]
     fn statx_s_structure_is_the_kernel_s() {
         use std::mem::{offset_of, size_of};
 
-        use linux_raw_sys::general::statx as kernel;
+        use linux_raw_sys::general::{statx as kernel, statx_timestamp};
         assert_eq!(size_of::<libc::statx>(), size_of::<kernel>());
         assert_eq!(size_of::<kernel>(), 256);
-        for (ours, theirs) in [
+        assert_eq!(
+            size_of::<libc::statx_timestamp>(),
+            size_of::<statx_timestamp>()
+        );
+        assert_eq!(
+            (
+                offset_of!(libc::statx_timestamp, tv_sec),
+                offset_of!(libc::statx_timestamp, tv_nsec)
+            ),
+            (
+                offset_of!(statx_timestamp, tv_sec),
+                offset_of!(statx_timestamp, tv_nsec)
+            )
+        );
+        // The fields stat(2) answers too, where the C library's
+        // declaration puts them and the kernel's header does.
+        for (ours, theirs, field) in [
             (
                 offset_of!(libc::statx, stx_mask),
                 offset_of!(kernel, stx_mask),
+                "stx_mask",
+            ),
+            (
+                offset_of!(libc::statx, stx_blksize),
+                offset_of!(kernel, stx_blksize),
+                "stx_blksize",
+            ),
+            (
+                offset_of!(libc::statx, stx_attributes),
+                offset_of!(kernel, stx_attributes),
+                "stx_attributes",
+            ),
+            (
+                offset_of!(libc::statx, stx_nlink),
+                offset_of!(kernel, stx_nlink),
+                "stx_nlink",
+            ),
+            (
+                offset_of!(libc::statx, stx_uid),
+                offset_of!(kernel, stx_uid),
+                "stx_uid",
+            ),
+            (
+                offset_of!(libc::statx, stx_gid),
+                offset_of!(kernel, stx_gid),
+                "stx_gid",
             ),
             (
                 offset_of!(libc::statx, stx_mode),
                 offset_of!(kernel, stx_mode),
+                "stx_mode",
+            ),
+            (
+                offset_of!(libc::statx, stx_ino),
+                offset_of!(kernel, stx_ino),
+                "stx_ino",
+            ),
+            (
+                offset_of!(libc::statx, stx_size),
+                offset_of!(kernel, stx_size),
+                "stx_size",
+            ),
+            (
+                offset_of!(libc::statx, stx_blocks),
+                offset_of!(kernel, stx_blocks),
+                "stx_blocks",
+            ),
+            (
+                offset_of!(libc::statx, stx_attributes_mask),
+                offset_of!(kernel, stx_attributes_mask),
+                "stx_attributes_mask",
+            ),
+            (
+                offset_of!(libc::statx, stx_atime),
+                offset_of!(kernel, stx_atime),
+                "stx_atime",
+            ),
+            (
+                offset_of!(libc::statx, stx_btime),
+                offset_of!(kernel, stx_btime),
+                "stx_btime",
+            ),
+            (
+                offset_of!(libc::statx, stx_ctime),
+                offset_of!(kernel, stx_ctime),
+                "stx_ctime",
+            ),
+        ] {
+            assert_eq!(ours, theirs, "{field}");
+        }
+    }
+
+    #[test]
+    fn the_fields_statx_alone_answers_are_where_the_kernel_writes_them() {
+        use std::mem::offset_of;
+
+        use linux_raw_sys::general::statx as kernel;
+        for (ours, theirs, field) in [
+            (
+                offset_of!(libc::statx, stx_mtime),
+                offset_of!(kernel, stx_mtime),
+                "stx_mtime",
+            ),
+            (
+                offset_of!(libc::statx, stx_rdev_major),
+                offset_of!(kernel, stx_rdev_major),
+                "stx_rdev_major",
+            ),
+            (
+                offset_of!(libc::statx, stx_rdev_minor),
+                offset_of!(kernel, stx_rdev_minor),
+                "stx_rdev_minor",
+            ),
+            (
+                offset_of!(libc::statx, stx_dev_major),
+                offset_of!(kernel, stx_dev_major),
+                "stx_dev_major",
+            ),
+            (
+                offset_of!(libc::statx, stx_dev_minor),
+                offset_of!(kernel, stx_dev_minor),
+                "stx_dev_minor",
+            ),
+            (
+                offset_of!(libc::statx, stx_mnt_id),
+                offset_of!(kernel, stx_mnt_id),
+                "stx_mnt_id",
             ),
             (
                 offset_of!(libc::statx, stx_dio_mem_align),
                 offset_of!(kernel, stx_dio_mem_align),
+                "stx_dio_mem_align",
             ),
             (
                 offset_of!(libc::statx, stx_dio_offset_align),
                 offset_of!(kernel, stx_dio_offset_align),
+                "stx_dio_offset_align",
+            ),
+            (
+                offset_of!(libc::statx, stx_subvol),
+                offset_of!(kernel, stx_subvol),
+                "stx_subvol",
+            ),
+            (
+                offset_of!(libc::statx, stx_atomic_write_unit_min),
+                offset_of!(kernel, stx_atomic_write_unit_min),
+                "stx_atomic_write_unit_min",
+            ),
+            (
+                offset_of!(libc::statx, stx_atomic_write_unit_max),
+                offset_of!(kernel, stx_atomic_write_unit_max),
+                "stx_atomic_write_unit_max",
+            ),
+            (
+                offset_of!(libc::statx, stx_atomic_write_segments_max),
+                offset_of!(kernel, stx_atomic_write_segments_max),
+                "stx_atomic_write_segments_max",
+            ),
+            (
+                offset_of!(libc::statx, stx_dio_read_offset_align),
+                offset_of!(kernel, stx_dio_read_offset_align),
+                "stx_dio_read_offset_align",
+            ),
+            (
+                offset_of!(libc::statx, stx_atomic_write_unit_max_opt),
+                offset_of!(kernel, stx_atomic_write_unit_max_opt),
+                "stx_atomic_write_unit_max_opt",
             ),
         ] {
-            assert_eq!(ours, theirs);
+            assert_eq!(ours, theirs, "{field}");
         }
     }
 

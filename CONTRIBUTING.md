@@ -7336,23 +7336,27 @@ it ran left behind -- is taken by its descriptor while it lives
     A move of what exists already -- a file renamed by a person, a
     directory into the trash, a laid tree into its name, a folder an
     operation made under a hidden name -- is the same module's `moved`,
-    `Existing::Refused` where nothing may be overwritten; a laid tree that
-    takes the place of one before, which no rename may replace while it
-    holds anything, is `exchanged` with it in one step (`RENAME_EXCHANGE`),
-    the one before then removed under the laid tree's name; a file system
-    that refuses the exchange is an error said, with no fallback, for no
-    other step puts a filled tree in a filled one's place whole. A file
-    moved into another directory of one file system by a mover of many,
-    where others move theirs on it too -- the build sandbox's kept tree --
-    is the same module's `moved_across`: linked into its target's directory
-    under the module's `.moving-` prefix and renamed within it, since a
-    rename across directories takes the file system's one lock for such
-    renames and movers side by side wait their turns at it (measurement
-    0476). A file system that refuses `RENAME_NOREPLACE` (NFS, 9p, FUSE) is
-    answered by its one fallback, and no program writes another: a file or
-    a link takes the name by `linkat(2)`, which a name taken in between
-    refuses, and then loses its old one; a directory by `mkdirat(2)`, which
-    a name taken in
+    `Existing::Refused` where nothing may be overwritten. Two names that
+    trade what they hold in one step, a file, a link or a directory at
+    either and neither name empty at any moment, are its `exchanged`
+    (`RENAME_EXCHANGE`): two names a person exchanges (`mv --exchange`),
+    and a laid tree that takes the place of one before, which no rename
+    may replace while it holds anything, the one before then removed under
+    the laid tree's name. A file system that cannot exchange answers
+    `EINVAL`, said as `InvalidInput` with both names as they were, and no
+    fallback emulates it, for no other step puts a filled tree in a filled
+    one's place whole (REQ-FILE-8). A file moved into another directory of
+    one file system by a mover of many, where others move theirs on it
+    too -- the build sandbox's kept tree -- is the same module's
+    `moved_across`: linked into its target's directory under the module's
+    `.moving-` prefix and renamed within it, since a rename across
+    directories takes the file system's one lock for such renames and
+    movers side by side wait their turns at it (measurement 0476). A file
+    system that refuses `RENAME_NOREPLACE` (NFS, 9p, FUSE) is answered by
+    its one fallback, and no program writes another: a file or a link
+    takes the name by `linkat(2)`, which a name taken in between refuses,
+    and then loses its old one; a directory by `mkdirat(2)`, which a name
+    taken in
     between refuses, and `rename(2)` over the empty directory made, which
     fails rather than replace one filled meanwhile (REQ-FILE-6). A cache
     entry is such a move: its name, the digest of what it holds, is known

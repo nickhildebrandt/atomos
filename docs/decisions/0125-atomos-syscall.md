@@ -30,7 +30,8 @@ of the seven kinds, by three triggers, and publishes its items; and
 D-20261225-0414-8, whose record this is -- adopted code tested in full, a
 foreign project's own suite never run; and 2026-12-28 (roadmap M3.341): the
 work item says where a change lands, and a crates.io upstream is read on
-its branch too · **Supersedes:**
+its branch too; and 2026-12-27 (block syscallcommands, roadmap M24.31): the
+file-system calls atomos's own commands make · **Supersedes:**
 [0090](0090-socket2-for-a-socket-bound-to-its-device.md) (`socket2` leaves
 the workspace, atomos-syscall binding a socket to its device, roadmap
 M21.7)
@@ -371,6 +372,34 @@ that makes a system call depends on it, PID 1 among them.
   amendment brought, leave, and the compositor's udev socket is given its
   filter through `net::filter`, locked; the raw call of `SO_ATTACH_FILTER`
   stays the one it had (the standing review, R33-20).
+- *Amended by roadmap M24.31 (2026-12-27, block syscallcommands)*: the
+  file-system calls atomos's own commands make, so that no command crate
+  says `unsafe` (the study corecommands, safety §1.4 and §7). `fs` gains
+  `fchmodat2` -- made through `syscall(2)`, since glibc's `fchmodat`
+  emulates a link not followed through `/proc` where the kernel lacks the
+  call; here a kernel older than 6.6 answers `ENOSYS`, handed on, and the
+  image's commands, its callers, run on the image's kernel: nothing else
+  calls it, as `ci/owners.tsv` holds it (no crate is granted it yet, and
+  the commands' crate is when it is made) -- and `fchownat`, an ID left
+  as it is said by `None`, never by `(uid_t) -1`, which `Uid::new` and
+  `Gid::new` refuse with `EINVAL`; `statx` answers every field of
+  the kernel's `struct statx`, its mask and attributes as typed sets, its
+  times as `Timespec`, its IDs as `Uid` and `Gid`; the extended
+  attributes gain their descriptor forms (`fgetxattr`, `flistxattr`,
+  `fsetxattr`, `fremovexattr`), read whole as the others; `io` gains
+  `splice`, `tee` and `sendfile`, their offsets taken and moved on as
+  `copy_file_range`'s; and `Dir` reads every batch into the one buffer it
+  is made with, reads through a descriptor it is handed
+  (`Dir::from_owned`), and lends it (`AsFd`): a walk read through the
+  descriptor it opened each directory by is 10 to 17 % faster than one
+  that opens each again, and the buffer kept uncleared buys nothing
+  measurable ([measurement 0470](../measurements/0470-a-directory-read-into-one-buffer-or-through-its-descriptor.md)). Nine raw calls, nine `unsafe`
+  blocks, under SC-1, SC-2, SC-3, SC-4, SC-16 and SC-18. `fchmod(2)` is
+  the standard library's (`File::set_permissions`) and is not repeated
+  here.
+  The exchange of two names, `RENAME_EXCHANGE`, is
+  `atomos_syscall_process::replacement::exchanged`, beside the one move
+  (CONTRIBUTING §5d rule 52).
 
 ## Amended 2026-12-23: what a process inherits, recorded at its start, and the crate read again
 

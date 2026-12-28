@@ -5,11 +5,12 @@
 //! are atomos's own.
 //!
 //! Files by their names and by their descriptors: opened, made, linked,
-//! removed, asked about, their extended attributes, a directory's entries,
-//! their handles ([`FileHandle`]), inotify(7) and fanotify(7); and a place
-//! a unit was handed, judged by the object mounted there ([`handed`]). A file's
-//! content replaced whole, a name moved and a program's temporary
-//! directory are atomos-syscall-process's
+//! removed, asked about, their permission bits and owner changed, their
+//! extended attributes, a directory's entries, their handles
+//! ([`FileHandle`]), inotify(7) and fanotify(7); and a place a unit was
+//! handed, judged by the object mounted there ([`handed`]). A file's
+//! content replaced whole, a name moved, two names exchanged and a
+//! program's temporary directory are atomos-syscall-process's
 //! ([`atomos_syscall_process::replacement`],
 //! [`atomos_syscall_process::temporary`]), and so are the locks held on
 //! them ([`atomos_syscall_process::locked`]); the calls this module shares
@@ -28,6 +29,7 @@ mod flags;
 mod handed;
 mod handle;
 pub mod inotify;
+mod permissions;
 mod status;
 mod xattr;
 
@@ -55,11 +57,13 @@ pub use flags::{
 };
 pub use handed::{Unfit, handed};
 pub use handle::FileHandle;
+pub use permissions::{fchmodat2, fchownat};
 pub use status::{
     Stat, StatFs, StatVfs, Statx, fstat, fstatfs, fstatvfs, stat, statat, statfs, statvfs, statx,
 };
 pub use xattr::{
-    getxattr, lgetxattr, listxattr, llistxattr, lremovexattr, lsetxattr, removexattr, setxattr,
+    fgetxattr, flistxattr, fremovexattr, fsetxattr, getxattr, lgetxattr, listxattr, llistxattr,
+    lremovexattr, lsetxattr, removexattr, setxattr,
 };
 
 /// The working directory, as the directory of a `*at` call (`AT_FDCWD`).

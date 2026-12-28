@@ -16,7 +16,7 @@
 
 use std::ffi::{CStr, CString};
 use std::iter::FusedIterator;
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
@@ -34,10 +34,15 @@ const NAME_AT: usize = 19;
 /// The shortest record: the fixed part and a name of its NUL alone.
 const SHORTEST: usize = NAME_AT + 1;
 
-/// The buffer the kernel writes a batch of records into.
+/// The length of the buffer the kernel writes a batch of records into.
 const BATCH: usize = 32 * 1024;
 
 /// A directory being read, entry by entry.
+///
+/// Every batch the kernel writes is read into one buffer, allocated with
+/// the reading and never again: a walk over many entries costs one
+/// allocation a directory, not one a batch, and no batch is cleared before
+/// the kernel writes it.
 ///
 /// The reading ends for good -- [`None`] from then on -- at the first of
 /// three: the kernel says there are no more entries; it refuses a read,
@@ -51,15 +56,33 @@ const BATCH: usize = 32 * 1024;
 /// takes that answer for the end and says nothing; this one says it, as
 /// CONTRIBUTING §6a asks of an input nobody expected: a listing that ends
 /// because its directory went is not a listing of an empty directory.
-#[derive(Debug)]
+///
+/// The descriptor it reads through is lent ([`AsFd`]) for calls relative
+/// to the directory -- an entry opened, asked about or removed -- before,
+/// between and after the entries it reads.
 pub struct Dir {
-    /// The descriptor the entries are read through, until the reading
-    /// ended.
-    directory: Option<OwnedFd>,
-    /// The bytes the kernel wrote at its last read.
-    batch: Vec<u8>,
-    /// Where the next record in `batch` starts.
+    /// The descriptor the entries are read through.
+    directory: OwnedFd,
+    /// Whether the reading has ended.
+    ended: bool,
+    /// What every batch is read into.
+    buffer: Box<[u8]>,
+    /// How many bytes of `buffer` the kernel wrote at its last read.
+    filled: usize,
+    /// Where the next record in the batch starts.
     at: usize,
+}
+
+impl std::fmt::Debug for Dir {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Dir")
+            .field("directory", &self.directory)
+            .field("ended", &self.ended)
+            .field("filled", &self.filled)
+            .field("at", &self.at)
+            .finish_non_exhaustive()
+    }
 }
 
 /// One entry of a directory: its name, and its type where the file
@@ -152,24 +175,44 @@ fn record(batch: &[u8], at: usize) -> Result<(DirEntry, usize), Malformed> {
 impl Dir {
     /// The entries of the directory `directory` is open on, from its start,
     /// read through a descriptor of its own: the caller's offset is not
-    /// moved.
+    /// moved, and the caller keeps its descriptor.
     ///
     /// # Errors
     ///
     /// What the kernel answered: [`Errno::NOTDIR`] for a file that is no
     /// directory.
     pub fn read_from(directory: impl AsFd) -> Result<Self, Errno> {
-        let directory = super::openat(
+        super::openat(
             &directory,
             c".",
             OFlags::RDONLY | OFlags::DIRECTORY,
             Mode::empty(),
-        )?;
-        Ok(Self {
-            directory: Some(directory),
-            batch: Vec::new(),
+        )
+        .map(Self::from_owned)
+    }
+
+    /// The entries of the directory `directory` is open on, read through
+    /// that descriptor itself, from its offset -- the start, for one just
+    /// opened --, which the reading moves: no second descriptor is opened,
+    /// as a walk that opened a directory to go into it needs none. A
+    /// descriptor that is no directory's is refused at the first entry
+    /// ([`Errno::NOTDIR`]), one opened for no reading ([`OFlags::PATH`]) too
+    /// ([`Errno::BADF`]).
+    #[must_use]
+    pub fn from_owned(directory: OwnedFd) -> Self {
+        Self {
+            directory,
+            ended: false,
+            buffer: vec![0; BATCH].into_boxed_slice(),
+            filled: 0,
             at: 0,
-        })
+        }
+    }
+}
+
+impl AsFd for Dir {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.directory.as_fd()
     }
 }
 
@@ -177,31 +220,32 @@ impl Iterator for Dir {
     type Item = Result<DirEntry, Unreadable>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.at == self.batch.len() {
-            let directory = self.directory.as_ref()?;
-            self.batch.resize(BATCH, 0);
+        if self.at == self.filled {
+            if self.ended {
+                return None;
+            }
             self.at = 0;
-            match raw::fs::getdents64(directory.as_fd(), &mut self.batch) {
-                Ok(written) => self.batch.truncate(written),
+            match raw::fs::getdents64(self.directory.as_fd(), &mut self.buffer) {
+                Ok(written) => self.filled = written,
                 Err(error) => {
-                    self.batch.clear();
-                    self.directory = None;
+                    self.filled = 0;
+                    self.ended = true;
                     return Some(Err(Unreadable::Kernel(error)));
                 }
             }
-            if self.batch.is_empty() {
-                self.directory = None;
+            if self.filled == 0 {
+                self.ended = true;
                 return None;
             }
         }
-        match record(&self.batch, self.at) {
+        match record(&self.buffer[..self.filled], self.at) {
             Ok((entry, next)) => {
                 self.at = next;
                 Some(Ok(entry))
             }
             Err(malformed) => {
-                self.at = self.batch.len();
-                self.directory = None;
+                self.at = self.filled;
+                self.ended = true;
                 Some(Err(Unreadable::Malformed(malformed)))
             }
         }
@@ -215,6 +259,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::ffi::CString;
     use std::mem::offset_of;
+    use std::os::fd::AsFd as _;
 
     use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop, proptest};
@@ -241,12 +286,14 @@ mod tests {
         record
     }
 
-    /// The reading of `batch` as the kernel's last: a directory read whose
-    /// descriptor is already given up, the batch left to take apart.
+    /// The reading of `batch` as the kernel's last: a directory read to its
+    /// end, the batch left to take apart.
     fn last(batch: Vec<u8>) -> Dir {
         Dir {
-            directory: None,
-            batch,
+            directory: crate::fs::open("/", OFlags::PATH, Mode::empty()).expect("opened"),
+            ended: true,
+            filled: batch.len(),
+            buffer: batch.into_boxed_slice(),
             at: 0,
         }
     }
@@ -327,6 +374,123 @@ mod tests {
                 (c"second".to_owned(), Some(FileType::Directory)),
             ]
         );
+    }
+
+    /// Technique: boundary (more names than one batch holds). Oracle:
+    /// invariant -- every batch the kernel writes lands in the one buffer
+    /// the reading was made with: the buffer is at one address through
+    /// every batch, of which there are several, and the reading lists
+    /// every name.
+    #[test]
+    fn every_batch_is_read_into_the_one_buffer_the_reading_was_made_with() {
+        let directory = tempfile::tempdir().expect("a directory");
+        for number in 0..3000 {
+            std::fs::write(directory.path().join(format!("entry-{number:05}")), b"").expect("made");
+        }
+        let mut reading = Dir::read_from(opened(directory.path())).expect("read");
+        let buffer = reading.buffer.as_ptr();
+        let (mut batches, mut entries, mut previous) = (0, 0, usize::MAX);
+        let mut buffers = BTreeSet::new();
+        while let Some(entry) = reading.next() {
+            entry.expect("an entry");
+            entries += 1;
+            // A batch starts where the reading went back to its buffer's
+            // start.
+            if reading.at <= previous {
+                batches += 1;
+            }
+            previous = reading.at;
+            buffers.insert(reading.buffer.as_ptr());
+        }
+        assert_eq!(entries, 3002);
+        assert!(batches > 1, "{batches} batches");
+        assert_eq!(buffers, BTreeSet::from([buffer]));
+        assert_eq!(reading.buffer.len(), BATCH);
+    }
+
+    /// Technique: partition (a reading made, and read to its end). Oracle:
+    /// specification -- [`Dir`]'s debug form names its descriptor and where
+    /// its reading stands, never the bytes of its buffer.
+    #[test]
+    fn a_reading_s_debug_form_says_where_it_stands_not_its_buffer() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut reading = Dir::read_from(opened(directory.path())).expect("read");
+        let made = format!("{reading:?}");
+        assert!(made.starts_with("Dir { directory: "), "{made}");
+        assert!(
+            made.ends_with("ended: false, filled: 0, at: 0, .. }"),
+            "{made}"
+        );
+        assert_eq!(reading.by_ref().count(), 2);
+        let read = format!("{reading:?}");
+        assert!(read.contains("ended: true, filled: 0, at: 0"), "{read}");
+        assert!(read.len() < 200, "{read}");
+    }
+
+    /// Verifies: REQ-SYSCALL-113. Technique: scenario (a directory read
+    /// from the descriptor it was opened with, each entry asked about
+    /// through the reading's own descriptor). Oracle: specification -- the
+    /// reading holds the descriptor it was given, the same number, and
+    /// lends it: an entry's status asked relative to it is that entry's,
+    /// as the standard library reads it by its path.
+    #[test]
+    fn a_reading_from_an_owned_descriptor_reads_through_it_and_lends_it() {
+        use std::os::fd::AsRawFd as _;
+        use std::os::unix::fs::MetadataExt as _;
+
+        let directory = tempfile::tempdir().expect("a directory");
+        std::fs::write(directory.path().join("file"), b"seven b").expect("made");
+        std::fs::create_dir(directory.path().join("inner")).expect("made");
+        let owned = opened(directory.path());
+        let number = owned.as_raw_fd();
+        let mut reading = Dir::from_owned(owned);
+        assert_eq!(reading.as_fd().as_raw_fd(), number);
+        let mut asked = Vec::new();
+        while let Some(entry) = reading.next() {
+            let entry = entry.expect("an entry");
+            let name = entry.file_name().to_owned();
+            if name.as_bytes().starts_with(b".") {
+                continue;
+            }
+            let status = crate::fs::statat(&reading, name.as_c_str(), crate::fs::AtFlags::empty())
+                .expect("asked through the reading");
+            asked.push((name, status.st_ino));
+        }
+        asked.sort();
+        let by_path = |name: &str| {
+            std::fs::metadata(directory.path().join(name))
+                .expect("there")
+                .ino()
+        };
+        assert_eq!(
+            asked,
+            [
+                (c"file".to_owned(), by_path("file")),
+                (c"inner".to_owned(), by_path("inner")),
+            ]
+        );
+        assert_eq!(reading.as_fd().as_raw_fd(), number);
+    }
+
+    /// Verifies: REQ-SYSCALL-113. Technique: partition (a regular file's
+    /// descriptor; an `O_PATH` one of a directory). Oracle: specification
+    /// -- getdents64(2): `ENOTDIR` for a descriptor of no directory,
+    /// `EBADF` for one not open for reading; the reading hands it on once,
+    /// then ends.
+    #[test]
+    fn a_reading_of_a_descriptor_that_cannot_be_listed_says_why_once_then_ends() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("file");
+        std::fs::write(&path, b"").expect("made");
+        let file = crate::fs::open(&path, OFlags::RDONLY, Mode::empty()).expect("opened");
+        let handle =
+            crate::fs::open(directory.path(), OFlags::PATH, Mode::empty()).expect("opened");
+        for (descriptor, said) in [(file, Errno::NOTDIR), (handle, Errno::BADF)] {
+            let mut reading = Dir::from_owned(descriptor);
+            assert_eq!(reading.next(), Some(Err(Unreadable::Kernel(said))));
+            assert_eq!(reading.next(), None);
+            assert_eq!(reading.next(), None);
+        }
     }
 
     /// Technique: partition (a file that is no directory). Oracle:
