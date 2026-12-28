@@ -1272,7 +1272,7 @@ fn answered(arguments: &[&OsStr], input: &str) -> Said {
 const MEASURING: (&str, &str, &str) = (
     "1",
     "3.13",
-    "a54e5b6d9eacdeee569741a5ca325b7d14d1f1c3b69fa060842fa90293918c2d",
+    "976d77cdc1248174dabb35adb6d5c81b61aef5a41dd90c5a688c8d9ae69e6840",
 );
 
 /// The generator's measurement, its Python and the digest of its code, as
