@@ -136,8 +136,13 @@ enum Waits<'a> {
     /// These units, apart by spaces, each required and waited for; then the
     /// mount, [`DATASET_PATIENCE`] at most -- and, where it waits for a key,
     /// none of a mount's default dependencies, which would order it before
-    /// the local filesystems are said to be mounted.
-    For(&'a str, bool),
+    /// the local filesystems are said to be mounted. Held where the file
+    /// named last is there -- the fact the pool's act lays of a dataset it
+    /// lost, or did not make below one lost ([`Dataset::held`]): the mount
+    /// asserts that it is not there, and a failed assertion fails its start
+    /// job alone -- what requires it is not started -- and never the unit,
+    /// which the check of a boot's assessment would count (systemd.unit(5)).
+    For(&'a str, bool, &'a str),
     /// The unit that makes what is mounted, bound to and waited for, the
     /// mount [`DATASET_PATIENCE`] at most; never among the local
     /// filesystems, enabled by nothing, and taken away once nothing needs
@@ -147,7 +152,8 @@ enum Waits<'a> {
 
 /// A ZFS dataset mounted at boot (decision 0054): `mountpoint=legacy`, so
 /// that the unit, not ZFS, says where -- once what it needs has started: the
-/// pool imported, its key loaded.
+/// pool imported, its key loaded -- and never where its pool lost it
+/// ([`Dataset::held`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dataset {
     /// The dataset, as ZFS names it: `data/srv`.
@@ -165,6 +171,9 @@ pub struct Dataset {
     /// keyring that waits for them. A service that keeps its state there
     /// waits for it all the same.
     pub keyed: bool,
+    /// The file whose presence holds it, not mounted: the fact its pool's
+    /// act lays where the pool lost it (`atomos_pools_model::datasets::held`).
+    pub held: String,
     /// Why, in one line, for the unit's description and the build log.
     pub because: String,
 }
@@ -181,9 +190,10 @@ const DATASET_PATIENCE: &str = "10s";
 /// # Errors
 ///
 /// [`Error::Unsupported`] for a path that is not absolute, a name that is no
-/// dataset of a pool, a unit it needs that is no unit's name, a line that is
-/// not one, or an option a mount unit cannot list as given; [`Error::Tree`],
-/// naming the unit or the place.
+/// dataset of a pool, a unit it needs that is no unit's name, a file that
+/// holds it that is no absolute path of one, a line that is not one, or an
+/// option a mount unit cannot list as given; [`Error::Tree`], naming the
+/// unit or the place.
 pub fn dataset(rootfs: &mut Rootfs, module: ModuleId, dataset: &Dataset) -> Result<(), Error> {
     let refused = |problem: String| Error::Unsupported {
         module: ID,
@@ -211,6 +221,18 @@ pub fn dataset(rootfs: &mut Rootfs, module: ModuleId, dataset: &Dataset) -> Resu
     if let Some(unit) = dataset.needs.iter().find(|unit| !is_unit(unit)) {
         return Err(refused(format!("{unit:?} is not a unit's name")));
     }
+    // One path, as an assertion takes it: no space between two, and no
+    // specifier systemd would expand.
+    if !dataset.held.starts_with('/')
+        || dataset
+            .held
+            .contains(|character: char| character.is_whitespace() || character == '%')
+    {
+        return Err(refused(format!(
+            "{:?} is no absolute path of one file that holds it",
+            dataset.held
+        )));
+    }
     if let Some(option) = dataset
         .options
         .iter()
@@ -229,7 +251,7 @@ pub fn dataset(rootfs: &mut Rootfs, module: ModuleId, dataset: &Dataset) -> Resu
         &dataset.because,
         (&dataset.name, "zfs"),
         &options.join(","),
-        Waits::For(&needs, dataset.keyed),
+        Waits::For(&needs, dataset.keyed, &dataset.held),
     )
     .map(drop)
 }
@@ -478,18 +500,21 @@ fn mount_unit(
                     ),
                     // Not from when it is asked for: the import before it
                     // waits for the pool's disks, and a key for whoever
-                    // types the vault's passphrase.
-                    Waits::For(units, false) => {
-                        format!("{}Requires={units}\nAfter={units}\n", outside_setup())
-                    }
+                    // types the vault's passphrase. Held where the pool lost
+                    // it: its act's fact of that there.
+                    Waits::For(units, false, held) => format!(
+                        "{}Requires={units}\nAfter={units}\nAssertPathExists=!{held}\n",
+                        outside_setup()
+                    ),
                     // Stopped before the machine's own filesystems are, as
                     // every mount is; not ordered before them.
-                    Waits::For(units, true) => format!(
+                    Waits::For(units, true, held) => format!(
                         "{}DefaultDependencies=no\n\
                          Requires={units}\n\
                          After=local-fs-pre.target {units}\n\
                          Conflicts=umount.target\n\
-                         Before=umount.target\n",
+                         Before=umount.target\n\
+                         AssertPathExists=!{held}\n",
                         outside_setup()
                     ),
                 },

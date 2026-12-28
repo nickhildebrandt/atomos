@@ -662,6 +662,39 @@ fn laid_afresh(
     );
 }
 
+/// The test image of the virtual machine built in `at` ([`built`]) of the
+/// configuration at `configuration` made again with `laid` laid over its
+/// root at boot ([`fitted_for_a_test`]), and put in the place of the one on
+/// the ESP of the disk it starts from ([`started_from`]), the disk
+/// otherwise as its starts left it, its pools on it: a second image of the
+/// machine, started from the same disk at its next start.
+pub(crate) fn refitted(at: &Path, configuration: &Path, laid: &[atomos_test_image::fitting::Laid]) {
+    let built = output(at, "efi");
+    let bytes = std::fs::read(&built).expect("the UKI the build wrote");
+    let record =
+        std::fs::read_to_string(built.with_extension("manifest.json")).expect("the build's record");
+    let version = atomos_engine::manifest::version(&record)
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let file = at.join("refitted.efi");
+    std::fs::write(
+        &file,
+        fitted_for_a_test(at, configuration, &bytes, laid),
+    )
+    .expect("the image made again");
+    super::slots::on_the_esp(
+        &started_from(at),
+        &[(
+            "/usr/bin/mcopy",
+            vec![
+                "-o".to_owned(),
+                file.display().to_string(),
+                format!("::/{}", atomos_image::disk::boot_image(&version)),
+            ],
+        )],
+    );
+    std::fs::remove_file(&file).expect("the image made again removed");
+}
+
 /// The disk the installer wrote of the virtual machine built in `at`, as
 /// [`built`] has it written: the one raw image every hypervisor imports
 /// (Q-427), read as one.

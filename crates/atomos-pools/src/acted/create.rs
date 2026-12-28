@@ -11,7 +11,9 @@
 //! each member is looked at once more, opened alone, right before libzfs is
 //! handed it ([`atomos_pools_model::readied`]), for `zpool_create()` looks at
 //! nothing a device holds -- that look is `zpool create`'s own.
-//! Nothing of the pool is mounted; its root dataset's properties are the
+//! Nothing of the pool is mounted; its root dataset carries the record of
+//! the datasets it was given from its creation on, its root alone
+//! ([`atomos_pools_model::datasets`]); its other properties are the
 //! import's to set, at every start, before any dataset of it is made.
 //!
 //! A start cut short at any change is finished by the next: labels a
@@ -51,6 +53,7 @@ use atomos_journal::message::pools::{
     POOL_GUID_KEPT_LATE,
 };
 use atomos_pools_model::acts::Told;
+use atomos_pools_model::datasets::{PROPERTY, Record};
 use atomos_pools_model::{Creation, Machine, Noticed, PATIENCE, Pool};
 use atomos_syscall_process::process::Signal;
 use atomos_zfs::Zfs;
@@ -138,12 +141,16 @@ pub(super) fn created(
         .map(|(property, value)| (property.as_str(), value.as_str()))
         .chain([(vdev::ASHIFT, ashift.as_str())])
         .collect();
-    zfs.create(name, &tree, &properties, &[]).map_err(|why| {
-        format!(
-            "the pool {name} is not created: nothing kept on it is mounted ({})",
-            said(&why)
-        )
-    })?;
+    // Created with its record of the datasets it was given, its root alone:
+    // a pool atomos made never lacks one (atomos_pools_model::datasets).
+    let record = Record::begun(name).written();
+    zfs.create(name, &tree, &properties, &[(PROPERTY, record.as_str())])
+        .map_err(|why| {
+            format!(
+                "the pool {name} is not created: nothing kept on it is mounted ({})",
+                said(&why)
+            )
+        })?;
     // Committed -- `zpool_create()` returns once the pool's first sync is
     // on its disks -- so the members' markers go before the GUID is kept,
     // which the look at the pool made reads: a look that fails is a GUID

@@ -760,6 +760,13 @@ pub(crate) fn refusing(unit: &str, calls: &str, errno: &str) -> (String, String)
     )
 }
 
+/// What takes `data/srv` out of the pool's record of its datasets, as a
+/// script of root's: the dataset an image names for the first time, which
+/// the import makes, where one the record holds is never made again.
+const UNRECORDED_SRV: &str = "zfs set atomos:made=\"$(\
+     zfs get -H -o value atomos:made data | sed 's| data/srv=made||'\
+     )\" data";
+
 /// Roadmap M0.358 on the machine of [`acts_without_their_pool`], reached
 /// through `port` as root by `root`'s key, its pool still another host's:
 /// what holds each act up, provoked as it asks, said at the journal's
@@ -770,7 +777,9 @@ pub(crate) fn refusing(unit: &str, calls: &str, errno: &str) -> (String, String)
 /// root's inotify instances lowered to one, which systemd holds; the pool
 /// taken over by a person, exported and its disk made read-only, refused
 /// by ZFS's reason; imported, the dataset it makes refused for want of
-/// room, a reservation holding every byte the pool has left.
+/// room, a reservation holding every byte the pool has left -- a dataset
+/// its record no longer holds, as one an image names for the first time:
+/// one it holds is never made again (M19.68).
 fn refused_by_what_holds_it(port: u16, root: &Path) {
     let create = "atomos-pool-create-data.service";
     let (lay, take) = refusing(create, "signalfd signalfd4", "EMFILE");
@@ -833,7 +842,7 @@ fn refused_by_what_holds_it(port: u16, root: &Path) {
         (
             &format!(
                 "systemctl start --job-mode=ignore-requirements {import} && \
-                 systemctl stop {import} && zfs destroy data/srv && \
+                 systemctl stop {import} && zfs destroy data/srv && {UNRECORDED_SRV} && \
                  zfs create -o mountpoint=none data/held && \
                  zfs set refreservation=$(zfs get -H -p -o value available data/held) data/held"
             ),
@@ -857,10 +866,12 @@ fn refused_by_what_holds_it(port: u16, root: &Path) {
 /// dataset's key was let go loads it again; asked once a person
 /// changed the dataset's key and unloaded it -- the key the unit holds no
 /// longer the dataset's -- fails, said at the journal's error level by the
-/// kernel's reason; and asked once the dataset was destroyed while a
-/// reservation holds every byte the pool has left, the dataset it makes
-/// with its key refused for want of room. The key unit stopped first,
-/// which stops what stands on it.
+/// kernel's reason; and asked once the dataset was destroyed and taken out
+/// of the pool's record -- as one an image names for the first time: one
+/// the record holds is never made again (M19.68) -- while a reservation
+/// holds every byte the pool has left, the dataset it makes with its key
+/// refused for want of room. The key unit stopped first, which stops what
+/// stands on it.
 pub(crate) fn refuses_a_key_that_is_not_the_dataset_s(port: u16, root: &Path) {
     let key = "atomos-pool-key-data.service";
     let (failed, said) = started_between(
@@ -906,7 +917,9 @@ pub(crate) fn refuses_a_key_that_is_not_the_dataset_s(port: u16, root: &Path) {
         port,
         root,
         (
-            "zfs destroy data/home && zfs create -o mountpoint=none data/held && \
+            "zfs destroy data/home && zfs set atomos:made=\"$(zfs get -H -o value \
+             atomos:made data | sed 's| data/home=made||')\" data && \
+             zfs create -o mountpoint=none data/held && \
              zfs set refreservation=$(zfs get -H -p -o value available data/held) data/held",
             "zfs destroy data/held",
         ),

@@ -1369,6 +1369,8 @@ unsafe extern "C" {
         arg7: usize,
         arg8: boolean_t,
     ) -> ::std::os::raw::c_int;
+    /// OpenZFS's `zfs_get_user_props`, declared in `<libzfs.h>`.
+    pub fn zfs_get_user_props(arg1: *mut zfs_handle_t) -> *mut nvlist_t;
     /// OpenZFS's `zfs_version_userland`, declared in `<libzfs.h>`.
     pub fn zfs_version_userland() -> *const ::std::os::raw::c_char;
     /// OpenZFS's `zpool_load_compat`, declared in `<libzfs.h>`.

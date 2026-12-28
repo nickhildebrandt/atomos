@@ -167,6 +167,8 @@ KillSignal=SIGKILL
 User=root
 Group=root
 PrivatePIDs=yes
+RuntimeDirectory=atomos-pools/held
+RuntimeDirectoryPreserve=yes
 TimeoutStartSec=3min
 
 # Decided by atomos, not by the service (§12).
@@ -208,6 +210,56 @@ DevicePolicy=closed
 [Install]
 WantedBy=local-fs.target
 X-AtomosStartedBecause=the pool is imported before its datasets are mounted
+== /etc/systemd/system/atomos-pool-lost-system.service  file, 0644, 0:0
+# Written by atomos: the atomos-pool-lost-system service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Say which datasets the pool system lost
+Requires=atomos-pool-import-system.service
+After=atomos-pool-import-system.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+ExecStart=/usr/lib/atomos/atomos-pools lost system
+Restart=no
+DynamicUser=yes
+X-AtomosLeavesNothing=it reads the facts its pool's acts laid
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=what the pool lost is said at every start
 == /etc/systemd/system/atomos-pool-reserve-system.service  file, 0644, 0:0
 # Written by atomos: the atomos-pool-reserve-system service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -511,6 +563,7 @@ X-AtomosStartedBecause=the ARC is held to its share before any pool is read
 == /etc/systemd/system/local-fs.target.wants/var-lib-systemd-timers.mount  link to ../var-lib-systemd-timers.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-systemd-timesync.mount  link to ../var-lib-systemd-timesync.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-log-journal.mount  link to ../var-log-journal.mount, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-pool-lost-system.service  link to ../atomos-pool-lost-system.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/zfs.target  link to /usr/lib/systemd/system/zfs.target, 0777, 0:0
 == /etc/systemd/system/srv.mount  file, 0644, 0:0
 # Written by atomos: the mount at /srv.
@@ -520,6 +573,7 @@ Description=The dataset srv of the pool system
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
+AssertPathExists=!/run/atomos-pools/held/system+srv
 
 [Mount]
 What=system/srv
@@ -542,6 +596,7 @@ Description=the threat feeds' zones and lists and what the fetcher knows of each
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
+AssertPathExists=!/run/atomos-pools/held/system+atomos-feeds
 
 [Mount]
 What=system/atomos-feeds
@@ -560,6 +615,7 @@ Description=The device vault, on this machine's first pool (Q-128)
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
+AssertPathExists=!/run/atomos-pools/held/system+atomos-keyring
 
 [Mount]
 What=system/atomos-keyring
@@ -578,6 +634,7 @@ Description=Kea's leases, in a dataset of its own on the pool system (decision 0
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
+AssertPathExists=!/run/atomos-pools/held/system+atomos-kea
 
 [Mount]
 What=system/atomos-kea
@@ -596,6 +653,7 @@ Description=the timers' records, in a dataset of its own on the pool system (dec
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
+AssertPathExists=!/run/atomos-pools/held/system+atomos-timers
 
 [Mount]
 What=system/atomos-timers
@@ -614,6 +672,7 @@ Description=the last time the clock was known synchronised, in a dataset of its 
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
+AssertPathExists=!/run/atomos-pools/held/system+atomos-timesync
 
 [Mount]
 What=system/atomos-timesync
@@ -632,6 +691,7 @@ Description=The journal, in a dataset of its own on the pool system
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
+AssertPathExists=!/run/atomos-pools/held/system+atomos-journal
 
 [Mount]
 What=system/atomos-journal
@@ -778,6 +838,7 @@ enable sshd-keygen.service
 enable atomos-device-errors-system.timer
 enable atomos-pool-create-system.service
 enable atomos-pool-import-system.service
+enable atomos-pool-lost-system.service
 enable atomos-pool-reserve-system.service
 enable atomos-pool-room-system.timer
 enable atomos-scrub-system.timer

@@ -7,6 +7,8 @@
 //!
 //! - [`nvlist`]: the name-value list, ZFS's one structured value, and its
 //!   packed form, read and written as libnvpair reads and writes it;
+//! - [`answer`]: what the readers of ZFS's answers share, and a dataset's
+//!   user properties;
 //! - [`vdev`]: a pool's layout, the vdev tree `zpool_create()` takes;
 //! - [`encryption`]: the encryption a dataset is made with;
 //! - [`state`]: a pool's state, read from the configuration libzfs
@@ -41,6 +43,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod answer;
 pub mod encryption;
 pub mod history;
 pub mod nvlist;

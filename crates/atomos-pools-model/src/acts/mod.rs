@@ -15,8 +15,9 @@
 //! - `import <pool> <internal|external> [<property>=<value>...]
 //!   [<dataset>...]`: the pool imported by the GUID the machine created it
 //!   with, from its members alone, its root dataset given the properties,
-//!   and each dataset that has no key of its own made where it is not
-//!   there ([`import`]);
+//!   and each dataset that has no key of its own given to it as its record
+//!   says ([`crate::datasets`]): made where the record never had it, held
+//!   where the pool lost it ([`import`]);
 //! - `reserve <pool> <most> <share> <least> <room-most> <rotation>
 //!   (<dataset> <bytes|journal>)...`: the room each dataset keeps
 //!   ([`upkeep::Room`]), the journal's of its bounds ([`upkeep::Journal`]);
@@ -24,7 +25,10 @@
 //!   credential loaded into each dataset, or the dataset made with it of
 //!   the encryption -- one atomos makes ([`Encryption`]), any other no act;
 //! - `scrub <pool>`, `trim <pool>`, `health <pool>` and `room <pool>
-//!   <full>`: a pool looked after ([`upkeep`]).
+//!   <full>`: a pool looked after ([`upkeep`]);
+//! - `lost <pool>`: each dataset the pool's acts found lost said as the
+//!   journal's catalogue's `dataset-missing`, with its fields, by a unit
+//!   without root ([`crate::datasets::held::said`]).
 //!
 //! Each act's first word is its verb, and the claim's question,
 //! `recorded <pool> <internal|external>` ([`crate::Asked`]), has a verb no
@@ -34,12 +38,20 @@
 pub mod import;
 pub mod upkeep;
 
+use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::Message;
 use atomos_journal::message::pools::{
-    POOL_ACT_FAILED, POOL_MEMBER_EXTERNAL, POOL_MEMBER_PASSED_OVER, POOL_NOT_ANSWERED,
+    DATASET_MISSING, POOL_ACT_FAILED, POOL_MEMBER_EXTERNAL, POOL_MEMBER_PASSED_OVER,
+    POOL_NOT_ANSWERED,
 };
 use atomos_journal::{Priority, Said};
 use atomos_zfs_model::encryption::Encryption;
+
+/// The field of an entry that names the pool it is of.
+const POOL: FieldName = FieldName::new("ATOMOS_POOL");
+
+/// The field of an entry that names the dataset it is of, as ZFS names it.
+const DATASET: FieldName = FieldName::new("ATOMOS_DATASET");
 
 /// An act a unit asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,6 +108,8 @@ pub enum Act {
         /// How full it may get, in per cent, before it is said.
         full: u64,
     },
+    /// Each dataset the pool's acts found lost, said with its fields.
+    Lost(String),
 }
 
 /// `words` owned.
@@ -187,6 +201,7 @@ impl Act {
             ["scrub", pool] => Self::Scrub((*pool).to_owned()),
             ["trim", pool] => Self::Trim((*pool).to_owned()),
             ["health", pool] => Self::Health((*pool).to_owned()),
+            ["lost", pool] => Self::Lost((*pool).to_owned()),
             ["room", pool, full] => Self::Room {
                 pool: (*pool).to_owned(),
                 full: full.parse().ok().filter(|full| *full <= 100)?,
@@ -250,6 +265,24 @@ impl Told {
             heard.say(priority, message, &line);
         }
         self.lines.push((priority, message, line));
+    }
+
+    /// The dataset `name` of the pool `pool`, recorded as made or found, said not
+    /// there at the error level ([`crate::datasets::missing`]): an instance
+    /// of the journal's catalogue's `dataset-missing`, the pool and the
+    /// dataset in fields of its own -- `ATOMOS_POOL`, `ATOMOS_DATASET` --
+    /// by which a reader finds it. Said by the pool's unit that says what it
+    /// lost ([`crate::datasets::held::said`]), which reaches the journal's
+    /// socket, as an act of root's does not (§12b); that unit does not fail
+    /// for it.
+    #[track_caller]
+    pub fn missing(&mut self, pool: &str, name: &str) {
+        let line = crate::datasets::missing(pool, name);
+        if let Some(heard) = &mut self.heard {
+            let fields = [(POOL, pool), (DATASET, name)];
+            heard.record(&Entry::new(Priority::Error, &DATASET_MISSING, &line).with(&fields));
+        }
+        self.lines.push((Priority::Error, &DATASET_MISSING, line));
     }
 
     /// What `other` said, each line said here in its order, and its
@@ -441,6 +474,10 @@ mod tests {
         assert_eq!(
             Act::of(&arguments(&["health", "data"])),
             Some(Act::Health("data".to_owned()))
+        );
+        assert_eq!(
+            Act::of(&arguments(&["lost", "data"])),
+            Some(Act::Lost("data".to_owned()))
         );
         assert_eq!(
             Act::of(&arguments(&["room", "data", "90"])),
