@@ -989,11 +989,13 @@ register! {
     ClusterUser = "cluster-user" => KeyRow {
         what: "the key a program of atomos's is a user of a cluster's by",
         class: Class::Authentication,
-        holder: Holder::Cluster,
-        home: Home::Vault,
+        holder: Holder::Machine,
+        home: Home::Tpm,
         kept: &[Place::MachineVault],
         copies: &[],
-        moving: None,
+        moving: Some(
+            "Q-489: every machine and service identity a TPM-born key (roadmap M4.209)",
+        ),
         purpose: Purpose::InternalCertificates,
         origin: Origin::Made,
         lifetime: Lifetime::Days(super::INTERNAL_CERTIFICATES.intermediate_days),
