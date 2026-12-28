@@ -210,6 +210,7 @@ fn measured() {
     use std::os::unix::fs::MetadataExt as _;
 
     use atomos_init::measurement::{FIRST_START, IN_THE_INITRAMFS, KEPT, UNKEPT};
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
     let share = Path::new(IN_THE_INITRAMFS);
     let first = Path::new(FIRST_START);
     let device = |path: &Path| std::fs::metadata(path).map(|found| found.dev());
@@ -227,7 +228,7 @@ fn measured() {
     }
     // The first start's record, mapped from where the share is mounted next:
     // moved, still mapped, to where the start again finds it.
-    if let Err(why) = std::fs::rename(share, first) {
+    if let Err(why) = moved(Name::path(share), Name::path(first), Existing::Replaced) {
         say(
             Priority::Warning,
             &format!(
