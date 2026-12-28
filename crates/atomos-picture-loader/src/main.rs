@@ -9,15 +9,22 @@
 //! byte of the picture it takes its descriptors, while a descriptor may
 //! still be copied, and confines itself; then it reads the picture and
 //! answers each request on its channel until the program ends it.
+//!
+//! It takes no word of its own ([`atomos_picture_loader::command_line`])
+//! and answers `--help` and `--version`.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
+
+use atomos_picture_loader::command_line::COMMAND_LINE;
 use atomos_picture_loader::{confine, given, work};
 
 fn main() {
-    // Which atomos made it, its one argument `--version` (decision 0068).
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+    // Its words first: help and version on its standard output, its
+    // channel, only where they are asked for -- never by its client.
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked(&COMMAND_LINE, &identity) {
         std::process::exit(i32::from(status));
     }
     let mut given = given();
