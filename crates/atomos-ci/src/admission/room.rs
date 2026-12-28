@@ -22,22 +22,30 @@
 //!   a guest's memory in a memfd too), found among the processes of the
 //!   test's groups where it has any, else among its process's descendants.
 //!
+//! - **What the host keeps beside its guests** ([`Kept`]), read as the run
+//!   starts: the ceiling for data waiting to be written back to its disks,
+//!   what its kernel holds and keeps free, and the build's working set
+//!   ([`WORKING_SET`], measured). Its room for guests is its memory less
+//!   these (measurement 0501): guests that took them would leave the
+//!   kernel reclaiming the build's pages under every allocation and every
+//!   writer waiting (study hoststand §5).
+//!
 //! The run's room ([`Host::room`]), read as it starts, is the most its
 //! machines may ever be given together: the least of what its own groups
-//! have left, the bounds of the shared groups, and the host's memory. What
-//! other runs hold in a shared group, or on the host, does not lessen it:
-//! they end. At every decision what the host has free and what every bounded
-//! group has left are read again ([`Reading`]): a machine they cannot hold
-//! now waits rather than starts. No share of the host is kept beside them
-//! here; what the host keeps for itself beside its runs is their bounds' to
-//! say.
+//! have left, the bounds of the shared groups, and the host's room for
+//! guests. What other runs hold in a shared group, or on the host, does not
+//! lessen it: they end. At every decision what the host has free and what
+//! every bounded group has left are read again ([`Reading`]): a machine they
+//! cannot hold now waits rather than starts.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::control_group::{self, Group};
 
-use crate::machine::{Kernel, available_memory, total_memory};
+use crate::machine::{
+    Kernel, Writeback, available_memory, kernel_memory, reserved_pages, total_memory,
+};
 
 /// A mebibyte, in bytes.
 const MEBIBYTE: u64 = 1 << 20;
@@ -65,6 +73,10 @@ pub enum Error {
     /// What a bounded group holds could not be read.
     #[error(transparent)]
     Group(#[from] control_group::Error),
+    /// The size of a page, which `/proc/zoneinfo` counts in, could not be
+    /// asked of the C library.
+    #[error("the size of a page of memory could not be asked")]
+    PageSize(#[source] atomos_syscall_process::Errno),
 }
 
 /// Where the kernel says what a run's machines have room for.
@@ -72,6 +84,12 @@ pub enum Error {
 pub struct Host {
     /// `/proc/meminfo`.
     meminfo: PathBuf,
+    /// `/proc/zoneinfo`.
+    zoneinfo: PathBuf,
+    /// `/proc/sys/vm`.
+    settings: PathBuf,
+    /// The machine's name, `/proc/sys/kernel/hostname`.
+    hostname: PathBuf,
     /// `/proc`.
     processes: PathBuf,
     /// The bounded groups of the run's own -- its slice and those below it
@@ -87,8 +105,6 @@ pub struct Host {
 pub struct Reading {
     /// What the host has free.
     pub available: u64,
-    /// The host's memory.
-    pub total: u64,
     /// The least that any bounded group above the run has left, its own or
     /// shared; none where none is bounded.
     pub left: Option<u64>,
@@ -107,6 +123,147 @@ impl Reading {
     }
 }
 
+/// What the build's files and programs need of the host's memory while the
+/// guests run, beside the guests, the kernel and the data waiting to be
+/// written, in mebibytes: the page cache the tier reads again and again --
+/// the test programs, the images, QEMU, the firmware -- and the programs a
+/// test runs beside its machines. Measured on effect part 4/5 alone
+/// (measurement 0501).
+pub const WORKING_SET: u64 = 20 * 1024;
+
+/// The biggest single guest a tier boots, in mebibytes, as the run's broker
+/// reserves it: the Management Plane's machine, held to 16 GiB (Q-513,
+/// `atomos_config::requirements::PLANE_MEMORY`), and what its QEMU and its
+/// TPM's emulator hold of their own beside it, with nothing on its screen
+/// (`atomos_qemu::reservation::OWN`, measurement 0436). A host whose room
+/// for guests is less refuses it ([`Kept::least`]).
+pub const BIGGEST_GUEST: u64 = 16 * 1024 + 64;
+
+/// What of the kernel's files does not say what it always says, as
+/// [`Kept::read`] reads them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unsaid {
+    /// `/proc/meminfo`'s `MemTotal`.
+    Total,
+    /// `/proc/meminfo`'s fields the kernel's share is the rest of
+    /// ([`kernel_memory`]).
+    Kernel,
+    /// `/proc/zoneinfo`'s zones ([`reserved_pages`]).
+    Zones,
+    /// The settings `dirty_bytes` and `dirty_ratio` ([`Writeback::of`]).
+    Writeback,
+}
+
+impl Unsaid {
+    /// What is not said, as a sentence names it.
+    #[must_use]
+    pub fn what(self) -> &'static str {
+        match self {
+            Self::Total => "MemTotal in kilobytes",
+            Self::Kernel => "MemFree, Buffers, Cached, SwapCached and AnonPages in kilobytes",
+            Self::Zones => "each zone's high watermark, protection and managed pages",
+            Self::Writeback => "dirty_bytes and dirty_ratio as numbers",
+        }
+    }
+}
+
+/// What the host keeps beside its guests, in mebibytes: what its room for
+/// them leaves of its memory ([`Kept::room`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Kept {
+    /// The host's memory (`MemTotal`).
+    pub total: u64,
+    /// The most data that may wait to be written ([`Writeback::ceiling`]):
+    /// page cache that cannot be taken back until it is written.
+    pub dirty: u64,
+    /// What the kernel holds ([`kernel_memory`]) as the run starts, and the
+    /// pages it keeps free ([`reserved_pages`]).
+    pub kernel: u64,
+    /// The build's working set ([`WORKING_SET`]).
+    pub working: u64,
+}
+
+impl Kept {
+    /// What a host of `total` mebibytes keeps beside its guests: the
+    /// `kernel` mebibytes the kernel holds and keeps free, the build's
+    /// `working` set, and the most data `writeback` lets wait beside the
+    /// working set.
+    #[must_use]
+    pub fn reckoned(total: u64, kernel: u64, working: u64, writeback: Writeback) -> Self {
+        Self {
+            total,
+            dirty: writeback
+                .ceiling(working.saturating_mul(MEBIBYTE))
+                .div_ceil(MEBIBYTE),
+            kernel,
+            working,
+        }
+    }
+
+    /// What a host keeps beside its guests, by its kernel's texts: its
+    /// `meminfo` and `zoneinfo`, and its settings `dirty_bytes` and
+    /// `dirty_ratio` (`writeback`), with pages of `page` bytes, and the
+    /// build's working set, [`WORKING_SET`] ([`Kept::reckoned`]).
+    ///
+    /// # Errors
+    ///
+    /// What a text does not say of what it always says.
+    pub fn read(
+        meminfo: &str,
+        zoneinfo: &str,
+        writeback: (&str, &str),
+        page: u64,
+    ) -> Result<Self, Unsaid> {
+        let total = total_memory(meminfo).ok_or(Unsaid::Total)?;
+        let kernel = kernel_memory(meminfo).ok_or(Unsaid::Kernel)?;
+        let reserved = reserved_pages(zoneinfo).ok_or(Unsaid::Zones)?;
+        let writeback = Writeback::of(writeback.0, writeback.1).ok_or(Unsaid::Writeback)?;
+        Ok(Self::reckoned(
+            total / MEBIBYTE,
+            kernel
+                .saturating_add(reserved.saturating_mul(page))
+                .div_ceil(MEBIBYTE),
+            WORKING_SET,
+            writeback,
+        ))
+    }
+
+    /// The room the host has for guests: its memory less what it keeps --
+    /// the ceiling for data waiting to be written, the kernel's share and
+    /// the build's working set; nought where they are more.
+    #[must_use]
+    pub fn room(&self) -> u64 {
+        self.total
+            .saturating_sub(self.dirty)
+            .saturating_sub(self.kernel)
+            .saturating_sub(self.working)
+    }
+
+    /// The least memory a host that keeps as much needs to run the biggest
+    /// single guest ([`BIGGEST_GUEST`]): what it keeps, and the guest.
+    #[must_use]
+    pub fn least(&self) -> u64 {
+        [self.dirty, self.kernel, self.working, BIGGEST_GUEST]
+            .into_iter()
+            .fold(0, u64::saturating_add)
+    }
+}
+
+/// `mebibytes` in gibibytes, to a tenth, as the run and the preflight say
+/// them.
+#[must_use]
+pub fn gibibytes(mebibytes: u64) -> String {
+    format!("{}.{} GiB", mebibytes / 1024, mebibytes % 1024 * 10 / 1024)
+}
+
+/// `mebibytes` in gibibytes, to the tenth above: what a figure needs, said
+/// so that a need above what is had never reads as the same.
+#[must_use]
+pub fn gibibytes_above(mebibytes: u64) -> String {
+    let tenths = mebibytes.saturating_mul(10).div_ceil(1024);
+    format!("{}.{} GiB", tenths / 10, tenths % 10)
+}
+
 /// What a run's room is said by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Said<'a> {
@@ -114,8 +271,9 @@ pub enum Said<'a> {
     Own(&'a Path),
     /// The bound of a group above the run, in bytes.
     Shared(&'a Path, u64),
-    /// The host's memory: no group bounds it tighter.
-    Host,
+    /// The host's room for guests ([`Kept::room`]): no group bounds the run
+    /// tighter.
+    Host(Kept),
 }
 
 impl Host {
@@ -137,6 +295,9 @@ impl Host {
             .partition(|(group, _)| slice.as_ref().is_some_and(|slice| group.starts_with(slice)));
         Ok(Self {
             meminfo: kernel.meminfo.clone(),
+            zoneinfo: kernel.zoneinfo.clone(),
+            settings: kernel.settings.clone(),
+            hostname: kernel.hostname.clone(),
             processes: kernel.processes.clone(),
             own,
             shared,
@@ -162,15 +323,16 @@ impl Host {
 
     /// The run's room in mebibytes, by `reading` as the run starts, and
     /// what says it: the least of what the run's own groups have left, the
-    /// bounds of the shared groups above it, and the host's memory.
+    /// bounds of the shared groups above it, and the host's room for guests
+    /// as `kept` reckons it.
     #[must_use]
-    pub fn room(&self, reading: &Reading) -> (u64, Said<'_>) {
-        let mut room = (reading.total, Said::Host);
+    pub fn room(&self, reading: &Reading, kept: Kept) -> (u64, Said<'_>) {
+        let mut room = (kept.room(), Said::Host(kept));
         if let Some(own) = reading.own
             && own < room.0
         {
             let nearest = self.own.first().map(|(group, _)| group.as_path());
-            room = (own, nearest.map_or(Said::Host, Said::Own));
+            room = (own, nearest.map_or(Said::Host(kept), Said::Own));
         }
         for (group, bound) in &self.shared {
             if bound / MEBIBYTE < room.0 {
@@ -197,7 +359,6 @@ impl Host {
                 })
         };
         let available = said(available_memory(&meminfo), "MemAvailable in kilobytes")?;
-        let total = said(total_memory(&meminfo), "MemTotal in kilobytes")?;
         let least = |groups: &[(PathBuf, u64)]| -> Result<Option<u64>, Error> {
             let mut least: Option<u64> = None;
             for (group, bound) in groups {
@@ -214,10 +375,44 @@ impl Host {
         };
         Ok(Reading {
             available,
-            total,
             left,
             own,
         })
+    }
+
+    /// What the host keeps beside its guests as the run starts
+    /// ([`Kept::reckoned`]): its memory, what its kernel holds
+    /// ([`kernel_memory`]) and keeps free ([`reserved_pages`]), its
+    /// setting for data waiting to be written ([`Writeback`]), and the
+    /// build's working set, [`WORKING_SET`].
+    ///
+    /// # Errors
+    ///
+    /// Where `/proc/meminfo`, `/proc/zoneinfo` or the settings
+    /// `dirty_bytes` and `dirty_ratio` cannot be read, or do not say what
+    /// they always say, or the size of a page cannot be asked.
+    pub fn kept(&self) -> Result<Kept, Error> {
+        let meminfo = read(&self.meminfo)?;
+        let zoneinfo = read(&self.zoneinfo)?;
+        let bytes = read(&self.settings.join("dirty_bytes"))?;
+        let ratio = read(&self.settings.join("dirty_ratio"))?;
+        let page = atomos_syscall_process::memory::page_size().map_err(Error::PageSize)?;
+        // A page's size is far below what a u64 holds.
+        let page = u64::try_from(page).unwrap_or(u64::MAX);
+        Kept::read(&meminfo, &zoneinfo, (&bytes, &ratio), page).map_err(|unsaid| Error::Unsaid {
+            path: match unsaid {
+                Unsaid::Total | Unsaid::Kernel => self.meminfo.clone(),
+                Unsaid::Zones => self.zoneinfo.clone(),
+                Unsaid::Writeback => self.settings.clone(),
+            },
+            what: unsaid.what(),
+        })
+    }
+
+    /// The machine's name, as its kernel says it; none where it says none.
+    #[must_use]
+    pub fn name(&self) -> Option<String> {
+        crate::machine::key(&std::fs::read_to_string(&self.hostname).ok()?)
     }
 
     /// What the machines among `processes` hold, in mebibytes: the resident
@@ -318,8 +513,8 @@ fn read(path: &Path) -> Result<String, Error> {
 mod tests {
     use std::path::Path;
 
-    use super::{Host, Reading, Said};
-    use crate::machine::Kernel;
+    use super::{BIGGEST_GUEST, Host, Kept, Reading, Said, Unsaid, WORKING_SET};
+    use crate::machine::{Kernel, Writeback};
 
     /// A gibibyte, in bytes.
     const GIB: u64 = 1 << 30;
@@ -343,24 +538,58 @@ mod tests {
     }
 
     /// The files of a kernel under `at`: `available` bytes free on the
-    /// host of 251.7 GiB, the process in `cgroup`.
+    /// host of 251.7 GiB, the process in `cgroup`; the kernel holding 1 GiB
+    /// and keeping 1024 pages free, and at most 1 GiB of data waiting to be
+    /// written.
     fn kernel(at: &Path, available: u64, cgroup: &str) -> Kernel {
         std::fs::create_dir_all(at.join("groups")).expect("made");
         std::fs::write(
             at.join("meminfo"),
             format!(
-                "MemTotal: 263914184 kB\nMemAvailable: {} kB\n",
+                "MemTotal: 263914184 kB\nMemFree: {} kB\nMemAvailable: {} kB\nBuffers: 0 kB\n\
+                 Cached: 0 kB\nSwapCached: 0 kB\nAnonPages: 0 kB\n",
+                263_914_184 - (1 << 20),
                 available / 1024
             ),
         )
         .expect("written");
         std::fs::write(at.join("cgroup"), format!("0::{cgroup}\n")).expect("written");
+        std::fs::write(
+            at.join("zoneinfo"),
+            "Node 0, zone   Normal\n        high     1024\n        managed  65000000\n        \
+             protection: (0, 0, 0, 0, 0)\n",
+        )
+        .expect("written");
+        std::fs::create_dir_all(at.join("settings")).expect("made");
+        std::fs::write(at.join("settings/dirty_bytes"), format!("{GIB}\n")).expect("written");
+        std::fs::write(at.join("settings/dirty_ratio"), "20\n").expect("written");
         Kernel {
             meminfo: at.join("meminfo"),
             cgroup: at.join("cgroup"),
             groups: at.join("groups"),
             hostname: at.join("hostname"),
             processes: at.join("processes"),
+            zoneinfo: at.join("zoneinfo"),
+            settings: at.join("settings"),
+        }
+    }
+
+    /// The room of `host` by `reading`, beside what its files say it keeps.
+    fn room_of<'a>(host: &'a Host, reading: &Reading) -> (u64, Said<'a>) {
+        host.room(reading, host.kept().expect("kept"))
+    }
+
+    /// What the host of [`kernel`] keeps beside its guests, by its files:
+    /// its 251.7 GiB, 1 GiB of data waiting, the 1 GiB its kernel holds
+    /// and its 1024 pages kept free, and the build's working set.
+    fn kept() -> Kept {
+        let page = u64::try_from(atomos_syscall_process::memory::page_size().expect("a page"))
+            .expect("a size");
+        Kept {
+            total: 257_728,
+            dirty: 1024,
+            kernel: ((1 << 30) + 1024 * page).div_ceil(1 << 20),
+            working: WORKING_SET,
         }
     }
 
@@ -373,7 +602,7 @@ mod tests {
     /// bounded or not; a shared group above it bounded or not, with less
     /// left than its bound; the host the least). Oracle: specification: the
     /// room is the least of what the run's own groups have left, the shared
-    /// groups' bounds and the host's memory -- never what others hold in a
+    /// groups' bounds and the host's room for guests -- never what others hold in a
     /// shared group -- and what may be given now the least of every group's
     /// left and the host's free memory.
     #[test]
@@ -383,6 +612,7 @@ mod tests {
         let slice =
             groups.join("user.slice/user-1036.slice/user@1036.service/atomos.slice/gate.slice");
         let user = groups.join("user.slice");
+        let host_room = (kept().room(), Said::Host(kept()));
         // The run's slice: 239 GiB of bound, 40 GiB held, 30 of it page
         // cache, 2 of that shared memory: 12 held, 227 left.
         bounded(&slice, (239 * GIB, 40 * GIB, 30 * GIB, 2 * GIB));
@@ -395,13 +625,12 @@ mod tests {
             reading,
             Reading {
                 available: 100 * 1024,
-                total: 257_728,
                 left: Some(16 * 1024 + 512),
                 own: Some(227 * 1024),
             }
         );
         assert_eq!(
-            host.room(&reading),
+            room_of(&host, &reading),
             (453 * 512, Said::Shared(user.as_path(), 453 * GIB / 2)),
             "the shared bound, not what others left of it"
         );
@@ -417,7 +646,7 @@ mod tests {
         let host = Host::of(&kernel(at.path(), 100 * GIB, GATE)).expect("of");
         let reading = host.read().expect("read");
         assert_eq!(
-            host.room(&reading),
+            room_of(&host, &reading),
             (227 * 1024, Said::Own(slice.as_path()))
         );
         // user.slice unbounded: the run's own left.
@@ -425,23 +654,24 @@ mod tests {
         let host = Host::of(&kernel(at.path(), 100 * GIB, GATE)).expect("of");
         let reading = host.read().expect("read");
         assert_eq!(
-            host.room(&reading),
+            room_of(&host, &reading),
             (227 * 1024, Said::Own(slice.as_path()))
         );
         assert_eq!(reading.least(), 100 * 1024, "the host the lesser now");
-        // The run's own slice bounded above the host's memory: the host's
-        // memory.
+        // The run's own slice bounded above the host's room for guests:
+        // that room.
         bounded(&slice, (300 * GIB, 40 * GIB, 30 * GIB, 2 * GIB));
         let host = Host::of(&kernel(at.path(), 100 * GIB, GATE)).expect("of");
         let reading = host.read().expect("read");
         assert_eq!(reading.own, Some(288 * 1024));
-        assert_eq!(host.room(&reading), (257_728, Said::Host));
-        // Nothing bounded: the host's memory, not what it has free.
+        assert_eq!(room_of(&host, &reading), host_room);
+        // Nothing bounded: the host's room for guests, not what it has
+        // free.
         std::fs::remove_file(slice.join("memory.max")).expect("removed");
         let host = Host::of(&kernel(at.path(), 20 * GIB, GATE)).expect("of");
         let reading = host.read().expect("read");
         assert_eq!((reading.left, reading.own), (None, None));
-        assert_eq!(host.room(&reading), (257_728, Said::Host));
+        assert_eq!(room_of(&host, &reading), host_room);
         assert_eq!(reading.least(), 20 * 1024);
         // A group below the slice is the run's own; a group that holds more
         // than its bound has nothing left.
@@ -450,7 +680,7 @@ mod tests {
         let host = Host::of(&kernel(at.path(), 250 * GIB, GATE)).expect("of");
         let reading = host.read().expect("read");
         assert_eq!(reading.own, Some(0));
-        assert_eq!(host.room(&reading), (0, Said::Own(service.as_path())));
+        assert_eq!(room_of(&host, &reading), (0, Said::Own(service.as_path())));
         // Its bound the tightest, though a shared one lies above it.
         bounded(&user, (453 * GIB / 2, 210 * GIB, 0, 0));
         let host = Host::of(&kernel(at.path(), 250 * GIB, GATE)).expect("of");
@@ -462,7 +692,7 @@ mod tests {
         let reading = lone.read().expect("read");
         assert_eq!((reading.own, reading.left), (None, Some(60 * 1024)));
         assert_eq!(
-            lone.room(&reading),
+            room_of(&lone, &reading),
             (
                 64 * 1024,
                 Said::Shared(groups.join("lone").as_path(), 64 * GIB)
@@ -476,6 +706,8 @@ mod tests {
             groups,
             hostname: at.path().join("hostname"),
             processes: at.path().join("processes"),
+            zoneinfo: at.path().join("zoneinfo"),
+            settings: at.path().join("settings"),
         })
         .expect_err("unread");
         assert!(
@@ -486,6 +718,290 @@ mod tests {
             "{}",
             atomos_error::said(&error)
         );
+    }
+
+    /// Verifies: REQ-CI-641. Technique: decision table (hosts as their
+    /// kernels said them: build24 idle and build11 busy on 2026-12-28, each
+    /// with the ceiling host-setup sets and with the kernel's default ratio;
+    /// a workstation; a laptop smaller than what its host keeps; every page
+    /// allowed to wait; none). Oracle: specification and measurement 0501:
+    /// the room is the host's memory less the ceiling for data waiting to be
+    /// written, the kernel's share and the build's working set -- about 208
+    /// GiB of build24's 251.7, not the 239 GiB the former room, the run
+    /// slice's bound, gave its guests, or the host's whole memory, which
+    /// left the kernel, the page cache and the data waiting 12 GiB between
+    /// them (hoststand §5). The breaker: the former formula, the host's
+    /// memory with nothing kept, fails every row.
+    #[test]
+    fn the_host_s_room_for_guests_is_its_memory_less_what_it_keeps() {
+        /// A row: the host's memory, what its kernel holds and keeps free,
+        /// its writeback setting; the ceiling for data waiting and the room.
+        struct Row {
+            host: &'static str,
+            total: u64,
+            kernel: u64,
+            writeback: Writeback,
+            dirty: u64,
+            room: u64,
+        }
+        const BYTES: Writeback = Writeback::Bytes(4 << 30);
+        const RATIO: Writeback = Writeback::Ratio(20);
+        // build24 idle: MemTotal 263914180 kB less MemFree 186798120,
+        // Buffers 11696, Cached 55997180 and AnonPages 824844 -- 19807 MiB
+        // -- and 148866 pages of 4 KiB kept free, 582 MiB. build11 beside
+        // other lanes' gates: 16384 MiB and the same 582.
+        let rows = [
+            Row {
+                host: "build24, 4 GiB of data waiting",
+                total: 257_728,
+                kernel: 20_389,
+                writeback: BYTES,
+                dirty: 4096,
+                room: 212_763,
+            },
+            Row {
+                host: "build24, a fifth of what may hold it",
+                total: 257_728,
+                kernel: 20_389,
+                writeback: RATIO,
+                dirty: 5120,
+                room: 211_739,
+            },
+            Row {
+                host: "build11, 4 GiB of data waiting",
+                total: 257_728,
+                kernel: 16_966,
+                writeback: BYTES,
+                dirty: 4096,
+                room: 216_186,
+            },
+            Row {
+                host: "a workstation of 64 GiB",
+                total: 65_536,
+                kernel: 2048,
+                writeback: RATIO,
+                dirty: 5120,
+                room: 37_888,
+            },
+            Row {
+                host: "a laptop of 16 GiB",
+                total: 16_384,
+                kernel: 1024,
+                writeback: RATIO,
+                dirty: 5120,
+                room: 0,
+            },
+            Row {
+                host: "every page may wait",
+                total: 257_728,
+                kernel: 20_389,
+                writeback: Writeback::Ratio(100),
+                dirty: u64::MAX.div_ceil(1 << 20),
+                room: 0,
+            },
+            Row {
+                host: "no page may wait",
+                total: 257_728,
+                kernel: 20_389,
+                writeback: Writeback::Ratio(0),
+                dirty: 0,
+                room: 216_859,
+            },
+        ];
+        assert_eq!(WORKING_SET, 20 * 1024, "measurement 0501's working set");
+        for row in &rows {
+            let kept = Kept::reckoned(row.total, row.kernel, WORKING_SET, row.writeback);
+            assert_eq!(
+                (kept.dirty, kept.room()),
+                (row.dirty, row.room),
+                "{}",
+                row.host
+            );
+            assert!(kept.room() <= row.total, "{}", row.host);
+            // The breaker: the former room, the host's memory with nothing
+            // kept beside the guests.
+            let former = Kept {
+                dirty: 0,
+                kernel: 0,
+                working: 0,
+                ..kept
+            };
+            assert_ne!(former.room(), row.room, "{}", row.host);
+        }
+        // On build24 the former room gave fifteen plane machines of 16 GiB
+        // and their QEMUs' own; the host keeps room for twelve.
+        let machine = atomos_qemu::reservation::needed(
+            std::num::NonZeroU64::new(16 * 1024).expect("not nought"),
+            atomos_qemu::machine::Display::None,
+        );
+        assert_eq!((257_728 / machine, 212_763 / machine), (15, 12));
+    }
+
+    /// Verifies: REQ-CI-641. Technique: boundary-value (a host of exactly
+    /// the least memory, and of a mebibyte less, for each host of the
+    /// table) and scenario (a workstation of 64 GiB, a laptop of 16).
+    /// Oracle: specification: the coordinator's ruling 2 on guestroom -- the
+    /// least memory of the effect stage is the room for the biggest single
+    /// guest, the plane's machine as the broker reserves it, beside what the
+    /// host keeps.
+    #[test]
+    fn the_least_memory_is_what_the_host_keeps_and_the_biggest_guest() {
+        assert_eq!(
+            BIGGEST_GUEST,
+            atomos_qemu::reservation::needed(
+                std::num::NonZeroU64::new(16 * 1024).expect("not nought"),
+                atomos_qemu::machine::Display::None,
+            )
+        );
+        // The table's hosts: memory, kernel, writeback, and the ceiling for
+        // data waiting it reckons.
+        for (total, kernel, writeback, dirty) in [
+            (257_728, 20_389, Writeback::Bytes(4 << 30), 4096),
+            (257_728, 20_389, Writeback::Ratio(20), 5120),
+            (257_728, 16_966, Writeback::Bytes(4 << 30), 4096),
+            (65_536, 2048, Writeback::Ratio(20), 5120),
+            (16_384, 1024, Writeback::Ratio(20), 5120),
+        ] {
+            let kept = Kept::reckoned(total, kernel, WORKING_SET, writeback);
+            let least = kernel + WORKING_SET + dirty + BIGGEST_GUEST;
+            assert_eq!(kept.least(), least, "{total} {kernel}");
+            let host = |total| Kept { total, ..kept };
+            assert_eq!(host(least).room(), BIGGEST_GUEST, "{total} {kernel}");
+            assert!(host(least - 1).room() < BIGGEST_GUEST, "{total} {kernel}");
+        }
+        assert_eq!(
+            Kept::reckoned(65_536, 2048, WORKING_SET, Writeback::Bytes(4 << 30)).least(),
+            43_072,
+            "a workstation needs 42.1 GiB, the 64 GiB it has"
+        );
+        assert_eq!(
+            Kept::reckoned(16_384, 1024, WORKING_SET, Writeback::Ratio(20)).least(),
+            43_072,
+            "a laptop of 16 GiB lacks 26 GiB"
+        );
+        assert!(
+            Kept::reckoned(257_728, 20_389, WORKING_SET, Writeback::Ratio(100)).least()
+                > u64::MAX >> 21,
+            "where every page may wait, no memory is enough"
+        );
+    }
+
+    /// Verifies: REQ-CI-641. Technique: scenario (atomos-build24's
+    /// `/proc/meminfo` of 2026-12-28, idle, beside one zone) and error
+    /// guessing (each text missing what the reckoning needs). Oracle:
+    /// specification: what the host keeps is read from its kernel's texts
+    /// alone, and what a text does not say is named by the text.
+    #[test]
+    fn what_the_host_keeps_is_its_kernel_s_texts_reckoned() {
+        let meminfo = "MemTotal:       263914180 kB\nMemFree:        186798120 kB\n\
+                       Buffers:           11696 kB\nCached:         55997180 kB\n\
+                       SwapCached:            0 kB\nAnonPages:        824844 kB\n";
+        let zoneinfo = "Node 0, zone   Normal\n        high     1024\n        managed  65000000\n        \
+                        protection: (0, 0, 0, 0, 0)\n";
+        // 20282340 kB the kernel's and 1024 pages of 4 KiB kept free.
+        assert_eq!(
+            Kept::read(meminfo, zoneinfo, ("4294967296\n", "20\n"), 4096),
+            Ok(Kept {
+                total: 257_728,
+                dirty: 4096,
+                kernel: 19_811,
+                working: WORKING_SET,
+            })
+        );
+        assert_eq!(
+            Kept::read(meminfo, zoneinfo, ("0\n", "20\n"), 4096).map(|kept| kept.dirty),
+            Ok(WORKING_SET / 4)
+        );
+        for (meminfo, zoneinfo, writeback, unsaid) in [
+            ("MemFree: 1 kB\n", zoneinfo, ("0", "20"), Unsaid::Total),
+            ("MemTotal: 1 kB\n", zoneinfo, ("0", "20"), Unsaid::Kernel),
+            (meminfo, "", ("0", "20"), Unsaid::Zones),
+            (meminfo, zoneinfo, ("0", "a fifth"), Unsaid::Writeback),
+        ] {
+            assert_eq!(
+                Kept::read(meminfo, zoneinfo, writeback, 4096),
+                Err(unsaid),
+                "{}",
+                unsaid.what()
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-641. Technique: error guessing (each file `kept`
+    /// reads missing or saying what it never says) and scenario (a host of
+    /// files whose kernel holds 1 GiB). Oracle: specification: what the
+    /// host keeps is read from its kernel -- its memory, what the kernel
+    /// holds and keeps free, the writeback setting -- and what cannot be
+    /// read is said, naming the file, never taken for room.
+    #[test]
+    fn what_the_host_keeps_is_read_from_its_kernel_and_an_unread_file_is_named() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let host = Host::of(&kernel(at.path(), 100 * GIB, "/run.scope")).expect("of");
+        assert_eq!(host.kept().expect("kept"), kept());
+        let said = || host.kept().map_err(|error| atomos_error::said(&error));
+        let settings = at.path().join("settings");
+        // Under the kernel's ratio: a fifth of what may hold the data, the
+        // working set and the data itself.
+        std::fs::write(settings.join("dirty_bytes"), "0\n").expect("written");
+        assert_eq!(said().map(|kept| kept.dirty), Ok(WORKING_SET / 4));
+        std::fs::write(settings.join("dirty_ratio"), "a fifth\n").expect("written");
+        assert_eq!(
+            said(),
+            Err(format!(
+                "{} does not say dirty_bytes and dirty_ratio as numbers",
+                settings.display()
+            ))
+        );
+        std::fs::remove_file(settings.join("dirty_ratio")).expect("removed");
+        assert!(said().is_err_and(|said| said.starts_with(&format!(
+            "{} could not be read: ",
+            settings.join("dirty_ratio").display()
+        ))));
+        std::fs::write(settings.join("dirty_ratio"), "20\n").expect("written");
+        let zoneinfo = at.path().join("zoneinfo");
+        let zones = std::fs::read_to_string(&zoneinfo).expect("the zones laid");
+        std::fs::write(&zoneinfo, "Node 0, zone   Normal\n        high     1024\n")
+            .expect("written");
+        assert_eq!(
+            said(),
+            Err(format!(
+                "{} does not say each zone's high watermark, protection and managed pages",
+                zoneinfo.display()
+            ))
+        );
+        std::fs::remove_file(&zoneinfo).expect("removed");
+        assert!(said().is_err_and(|said| {
+            said.starts_with(&format!("{} could not be read: ", zoneinfo.display()))
+        }));
+        std::fs::write(&zoneinfo, zones).expect("written");
+        let meminfo = at.path().join("meminfo");
+        std::fs::write(&meminfo, "MemTotal: 1 kB\nMemFree: 1 kB\n").expect("written");
+        assert_eq!(
+            said(),
+            Err(format!(
+                "{} does not say MemFree, Buffers, Cached, SwapCached and AnonPages in kilobytes",
+                meminfo.display()
+            ))
+        );
+        std::fs::write(&meminfo, "MemFree: 1 kB\n").expect("written");
+        assert_eq!(
+            said(),
+            Err(format!(
+                "{} does not say MemTotal in kilobytes",
+                meminfo.display()
+            ))
+        );
+        std::fs::remove_file(&meminfo).expect("removed");
+        assert!(said().is_err_and(|said| {
+            said.starts_with(&format!("{} could not be read: ", meminfo.display()))
+        }));
+        // The machine's name, as its kernel says it; none where it says
+        // none or one no host may have.
+        assert_eq!(host.name(), None);
+        std::fs::write(at.path().join("hostname"), "atomos-build24\n").expect("written");
+        assert_eq!(host.name().as_deref(), Some("atomos-build24"));
+        std::fs::write(at.path().join("hostname"), "no/host\n").expect("written");
+        assert_eq!(host.name(), None);
     }
 
     /// Verifies: REQ-CI-641. Technique: error guessing (each file missing
@@ -505,14 +1021,6 @@ mod tests {
                 "{} says no memory the kernel takes back: it says no `active_file` as one count \
                  of bytes",
                 slice.join("memory.stat").display()
-            ))
-        );
-        std::fs::write(at.path().join("meminfo"), "MemAvailable: 1 kB\n").expect("written");
-        assert_eq!(
-            said(),
-            Err(format!(
-                "{} does not say MemTotal in kilobytes",
-                at.path().join("meminfo").display()
             ))
         );
         std::fs::write(at.path().join("meminfo"), "MemTotal: 1 kB\n").expect("written");
@@ -565,7 +1073,7 @@ mod tests {
         let available = 2428 * GIB / 10 + 4 * GIB;
         let host = Host::of(&kernel(at.path(), available, GATE)).expect("of");
         let reading = host.read().expect("read");
-        let room = host.room(&reading);
+        let room = room_of(&host, &reading);
         assert_eq!(
             room,
             (
@@ -705,13 +1213,18 @@ mod tests {
 
     /// Verifies: REQ-CI-641. Technique: scenario (this process's own
     /// kernel). Oracle: specification: the room of the machine the test
-    /// runs on is read, and is no more than the host's memory.
+    /// runs on is read, and is no more than the host's memory; what it
+    /// keeps beside its guests is read from its own kernel.
     #[test]
     fn this_host_s_room_is_read() {
         let host = Host::of(&Kernel::this()).expect("of");
         let reading = host.read().expect("read");
-        assert!(reading.least() <= reading.total, "{reading:?}");
-        assert!(host.room(&reading).0 <= reading.total, "{reading:?}");
+        // What this host keeps: a kernel that holds something, and its own
+        // setting for the data waiting.
+        let kept = host.kept().expect("kept");
+        assert!(reading.least() <= kept.total, "{reading:?}");
+        assert!(host.room(&reading, kept).0 <= kept.room(), "{reading:?}");
+        assert!(kept.kernel > 0 && kept.working == WORKING_SET, "{kept:?}");
         assert_eq!(
             host.machines(&[std::process::id()]),
             0,

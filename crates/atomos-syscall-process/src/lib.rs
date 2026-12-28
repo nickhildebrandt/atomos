@@ -9,7 +9,8 @@
 //! call fails with, the signals a process notes and sends, the process
 //! groups and children it ends and waits for, the orphans it reaps, the
 //! parent whose end it hears, its mask of permissions, its terminal, the
-//! locks it holds on files ([`locked`]), what the kernel says under `/proc`
+//! locks it holds on files ([`locked`]), the size of a page of memory
+//! ([`memory`]), what the kernel says under `/proc`
 //! of a process group's processes and their threads ([`proc_pid`]), the
 //! namespaces its thread leaves ([`thread`]), a network card's index and
 //! flags, read and set by its name ([`netdevice`]) -- the loopback of a
@@ -41,6 +42,7 @@ pub mod control_group;
 mod errno;
 pub mod file;
 pub mod locked;
+pub mod memory;
 pub mod netdevice;
 pub mod proc_pid;
 pub mod process;

@@ -9777,8 +9777,17 @@ control groups of its own whose processes are killed when it ends, as many
 at a time as the machine has room for — three threads each, at least one,
 and in **the run's room**: the least of what its own slice has left of
 its bound, the bounds of the groups above it that it shares with other
-runs, and the host's memory, read by the driver as the tests start --
-never what other runs hold, which ends -- and at every grant what the host
+runs, and **the host's room for guests** -- its memory less what it keeps
+beside them: the ceiling for data waiting to be written (`vm.dirty_bytes`,
+4 GiB by `ci/host-setup.sh`'s setting `dirty-ceiling`), what its kernel
+holds and keeps free, and the build's working set, each read from the
+host or measured ([measurement 0501](docs/measurements/0501-what-the-host-keeps-beside-its-guests.md)),
+never a bare number -- read by the driver as the tests start and said with the host's
+name and each term, a machine larger than it refused naming the host, and
+a host too small for a test's estimate named once as the run starts; a
+machine whose memory is less than the biggest single guest needs beside
+what it keeps is refused by the preflight, both figures said (the list's
+row `memory guests`); never what other runs hold, which ends -- and at every grant what the host
 has free and what every bounded group has left, beside what granted
 machines' QEMUs do not yet hold (`atomos_ci::admission::room`), the
 tests' scope laid in the run's own slice so that its bound holds them;

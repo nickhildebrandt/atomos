@@ -2,8 +2,10 @@
 
 //! What the CI's driver reads of the machine before a run (decision 0200):
 //! dpkg's status file, the packages installed; `/proc/meminfo`, the total
-//! memory; and `/proc/self/cgroup`, the control group whose limits bound
-//! it; and a program that must be linked statically, read for its ELF
+//! memory and what the kernel holds of it; `/proc/zoneinfo`, the pages it
+//! keeps free; `/proc/sys/vm`'s bound of the data waiting to be written;
+//! and `/proc/self/cgroup`, the control group whose limits bound it;
+//! and a program that must be linked statically, read for its ELF
 //! headers; and what the bench reads beside each run (roadmap M15.49): a
 //! run's `/proc/<pid>/stat`, its own and its children's processor time,
 //! `/proc/stat`'s busy time and `/proc/loadavg`'s one-minute average; and
@@ -16,8 +18,11 @@
 //! program put in another's place -- can be anything. Whatever the bytes, a
 //! package is named installed only where a paragraph of it says so -- its
 //! `Package` field, the name in any case Debian Policy 5.1 allows --, the
-//! memory is whole kibibytes, a group's limit is read under the root alone
-//! -- one that does not exist here, so that none is found --, a program is
+//! memory is whole kibibytes and the kernel's share of it no more than the
+//! whole, the pages kept free no more than the zones manage, the ceiling of
+//! data waiting no more than what may hold it under a ratio below a whole,
+//! a group's limit is read under the root alone -- one that does not
+//! exist here, so that none is found --, a program is
 //! linked dynamically only where its header is an ELF header, a time or a
 //! load is a finite number not below nought, and every need the tracing
 //! names is named with why and the groups that need it, however its links
@@ -28,7 +33,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_ci::bench::host::{busy_of, load_of, own_of};
-use atomos_ci::machine::{group_limit, total_memory};
+use atomos_ci::machine::{Writeback, group_limit, kernel_memory, reserved_pages, total_memory};
 use atomos_ci::model::Stage;
 use atomos_ci::oracle_tools::{Look, undeclared};
 use atomos_ci::tools::{Linked, installed, linking};
@@ -58,7 +63,7 @@ impl Look for Everywhere<'_> {
 /// A root of control groups no machine has: every limit under it unread.
 const NO_ROOT: &str = "/nonexistent/atomos-fuzz/cgroup";
 
-/// One run: the input read as each of the seven files.
+/// One run: the input read as each of the files.
 fn exercise(data: &[u8]) {
     if linking(data) == Linked::Dynamically {
         assert!(
@@ -79,6 +84,33 @@ fn exercise(data: &[u8]) {
     }
     if let Some(memory) = total_memory(&text) {
         assert_eq!(memory % 1024, 0, "whole kibibytes");
+        if let Some(kernel) = kernel_memory(&text) {
+            assert!(kernel <= memory, "the kernel's share of the whole");
+        }
+    }
+    if let Some(kept) = reserved_pages(&text) {
+        let managed: u64 = text
+            .lines()
+            .filter_map(
+                |line| match line.split_whitespace().collect::<Vec<_>>()[..] {
+                    ["managed", pages] => pages.parse::<u64>().ok(),
+                    _ => None,
+                },
+            )
+            .fold(0, u64::saturating_add);
+        assert!(kept <= managed, "no more kept free than the zones manage");
+    }
+    let (first, second) = text.split_once('\n').unwrap_or((&text, ""));
+    match Writeback::of(first, second) {
+        Some(Writeback::Ratio(ratio)) if ratio < 100 => {
+            let files = u64::from(data.first().copied().unwrap_or(0)) << 30;
+            assert!(
+                Writeback::Ratio(ratio).ceiling(files) <= files.saturating_mul(99),
+                "a share below the whole waits for less than ninety-nine times what holds it"
+            );
+        }
+        Some(Writeback::Bytes(bytes)) => assert!(bytes > 0, "bytes set are some"),
+        _ => {}
     }
     assert_eq!(group_limit(Path::new(NO_ROOT), &text), None);
     for read in [own_of(&text), busy_of(&text)].into_iter().flatten() {

@@ -105,7 +105,7 @@ fn a_machine_larger_than_the_room() {
         Reservation::taken(8192, Some(Path::new(&broker)), Some(account)).expect_err("refused");
     assert!(
         matches!(&refused, Error::Refused { mebibytes: 8192, why }
-            if why == "8192 MiB is more than the run's room of 4096 MiB: it never fits, and is not waited for"),
+            if why == "8192 MiB is more than the run's room of 4096 MiB on this host, which the run said as it started: the machine never fits there, and is not waited for"),
         "{refused:?}"
     );
 }
@@ -192,16 +192,30 @@ fn run_admitted(
         groups: directory.join("groups"),
         hostname: directory.join("hostname"),
         processes: directory.join("processes"),
+        zoneinfo: directory.join("zoneinfo"),
+        settings: directory.join("settings"),
     };
+    // Beside the guests the build's working set alone: the kernel holds
+    // nothing, keeps nothing free and lets no data wait.
+    let total = (room + atomos_ci::admission::room::WORKING_SET) * 1024;
     std::fs::write(
         &kernel.meminfo,
         format!(
-            "MemTotal: {} kB\nMemAvailable: {} kB\n",
-            room * 1024,
+            "MemTotal: {total} kB\nMemFree: {total} kB\nMemAvailable: {} kB\nBuffers: 0 kB\n\
+             Cached: 0 kB\nSwapCached: 0 kB\nAnonPages: 0 kB\n",
             free * 1024
         ),
     )
     .expect("written");
+    std::fs::write(
+        &kernel.zoneinfo,
+        "Node 0, zone   Normal\n        high     0\n        managed  1\n        \
+         protection: (0)\n",
+    )
+    .expect("written");
+    std::fs::create_dir_all(&kernel.settings).expect("made");
+    std::fs::write(kernel.settings.join("dirty_bytes"), "0\n").expect("written");
+    std::fs::write(kernel.settings.join("dirty_ratio"), "0\n").expect("written");
     std::fs::write(&kernel.cgroup, "0::/run.scope\n").expect("written");
     let asked = Run {
         jobs: 3,
