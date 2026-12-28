@@ -20,6 +20,7 @@ pub mod program;
 
 mod admin;
 mod approve;
+mod assignment;
 mod brake;
 mod build;
 mod cache;
