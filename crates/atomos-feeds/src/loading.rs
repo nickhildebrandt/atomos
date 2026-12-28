@@ -698,6 +698,11 @@ pub fn metrics(loaded: &[Loaded], now: u64) -> Vec<Family> {
 /// ([`atomos_metrics::collecting::BYTES`]).
 const RECORD: u64 = atomos_metrics::collecting::BYTES as u64;
 
+/// Where a record of the sets that does not read is, and why, in the debug
+/// line that says it.
+const CAUSE: atomos_journal::entry::FieldName =
+    atomos_journal::entry::FieldName::new("ATOMOS_CAUSE");
+
 /// `atomos-feeds metrics`: what the sets hold, as the settling put it
 /// ([`crate::settling`]), answered over the connection systemd accepted at
 /// the sets' socket and handed as `input` and `output`, by
@@ -732,7 +737,7 @@ pub fn provided(
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
             Err(error) => {
                 said.push(format!(
-                    "what the sets hold, {}, does not read: {}",
+                    "{}: {}",
                     place.display(),
                     atomos_error::said(&error)
                 ));
@@ -743,8 +748,17 @@ pub fn provided(
     let served = atomos_metrics::serving::serve(input, output, "atomos-feeds", &mut families);
     // At debug: the reader asks every minute, and says once, at error, that
     // the replies are no reading; this line, beside it, says why.
-    for line in said {
-        say(journal, Priority::Debug, line);
+    for cause in said {
+        atomos_journal::debug_to(
+            journal,
+            "atomos-feeds: what the sets hold does not read",
+            || {
+                vec![atomos_journal::field::Field::new(
+                    CAUSE,
+                    &atomos_journal::field::Technical(&cause),
+                )]
+            },
+        );
     }
     match served {
         Ok(()) => 0,
@@ -1775,7 +1789,11 @@ mod tests {
         let loading = Loading::new("");
         let calls = reading();
         let asked = |input: &[u8]| {
-            let (mut answers, mut journal) = (Vec::new(), Vec::new());
+            let mut answers = Vec::new();
+            let mut journal = atomos_journal::Detailed {
+                journal: Vec::new(),
+                detail: atomos_journal::detail::Detail::Debug,
+            };
             let status = super::provided(
                 &loading.context(1),
                 (&mut &input[..], &mut answers),
@@ -1784,7 +1802,7 @@ mod tests {
             (
                 status,
                 String::from_utf8(answers).expect("text"),
-                String::from_utf8(journal).expect("text"),
+                String::from_utf8(journal.journal).expect("text"),
             )
         };
         let (status, answers, journal) = asked(&calls);
@@ -1794,15 +1812,10 @@ mod tests {
             "{answers}"
         );
         let record = loading.directory.path().join("run/metrics");
-        for (kept, why) in [
-            (
-                vec![b' '; usize::try_from(super::RECORD).expect("a size") + 1],
-                format!("it is larger than {} bytes", super::RECORD),
-            ),
-            (
-                b"no record".to_vec(),
-                "it ends before its last reply, or holds more past it".to_owned(),
-            ),
+        // Too large, and cut short: each said at debug, the cause a field.
+        for kept in [
+            vec![b' '; usize::try_from(super::RECORD).expect("a size") + 1],
+            b"no record".to_vec(),
         ] {
             std::fs::write(&record, kept).expect("written");
             let (status, answers, journal) = asked(&calls);
@@ -1811,12 +1824,11 @@ mod tests {
                 answers.contains(atomos_metrics::serving::SYSTEM),
                 "{answers}"
             );
-            assert!(
-                journal.starts_with(&format!(
-                    "<7>atomos-feeds: what the sets hold, {}, does not read: {why}",
-                    record.display()
-                )),
-                "{journal}"
+            assert_eq!(
+                journal,
+                "<7>atomos-feeds: what the sets hold does not read\n",
+                "{}",
+                record.display()
             );
             assert_eq!(journal.lines().count(), 1, "{journal}");
         }

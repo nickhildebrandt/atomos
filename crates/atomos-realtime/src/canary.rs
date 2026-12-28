@@ -78,6 +78,7 @@ use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::field::Field;
 use atomos_journal::message::realtime::{REALTIME_NOT_DEMOTED, REALTIME_STARVATION};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
@@ -437,13 +438,13 @@ fn report(journal: &Shared<'_>, unheard: Duration, demoted: &[Demoted], refuse: 
             .collect();
         format!("demoted to SCHED_OTHER {}", named.join(", "))
     };
-    let threads: Vec<String> = lowered
-        .iter()
-        .map(|demoted| demoted.thread.to_string())
-        .collect();
-    let unheard_ms = unheard.as_millis().to_string();
-    let mut fields = vec![(UNHEARD, unheard_ms.as_str())];
-    fields.extend(threads.iter().map(|thread| (THREAD, thread.as_str())));
+    let unheard_ms = unheard.as_millis();
+    let mut fields = vec![Field::new(UNHEARD, &unheard_ms)];
+    fields.extend(
+        lowered
+            .iter()
+            .map(|demoted| Field::new(THREAD, &demoted.thread)),
+    );
     let text = format!(
         "the canary went unheard for {unheard_ms} ms: {what}; realtime scheduling is refused for \
          {} s",
@@ -456,7 +457,7 @@ fn report(journal: &Shared<'_>, unheard: Duration, demoted: &[Demoted], refuse: 
         .iter()
         .filter_map(|demoted| demoted.outcome.as_ref().err().map(|why| (demoted, why)))
     {
-        let (thread, user) = (demoted.thread.to_string(), demoted.uid.to_string());
+        let (thread, user) = (demoted.thread, demoted.uid);
         journal.locked().record(
             &Entry::new(
                 Priority::Error,
@@ -466,7 +467,7 @@ fn report(journal: &Shared<'_>, unheard: Duration, demoted: &[Demoted], refuse: 
                     atomos_error::said(why)
                 ),
             )
-            .with(&[(THREAD, thread.as_str()), (USER, user.as_str())]),
+            .with(&[Field::new(THREAD, &thread), Field::new(USER, &user)]),
         );
     }
 }

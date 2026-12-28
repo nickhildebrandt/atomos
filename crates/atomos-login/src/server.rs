@@ -24,14 +24,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::entry::Entry;
+use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::Message;
 use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
-    LOGIN_AUTHENTICATED, LOGIN_CONNECTION_ANSWERED, LOGIN_CONNECTION_NOT_ANSWERED,
-    LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT,
-    LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED,
-    LOGIN_TRANSACTIONS_FULL, PASSED_OVER, STATUS, WAIT,
+    LOGIN_AUTHENTICATED, LOGIN_CONNECTION_NOT_ANSWERED, LOGIN_CONNECTIONS_FULL,
+    LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT, LOGIN_PASSWORD_COMPROMISED,
+    LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_TRANSACTIONS_FULL,
+    PASSED_OVER, STATUS, WAIT,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_password_policy::blocklist::Blocklist;
@@ -193,10 +194,9 @@ pub fn identified(
                     atomos_error::said(&refusal),
                     passed_over(passed)
                 );
-                let passed = passed.to_string();
                 journal.record(
                     &Entry::new(Priority::Info, &LOGIN_CONNECTION_NOT_ANSWERED, &text)
-                        .with(&[(PASSED_OVER, passed.as_str())]),
+                        .with(&[Field::new(PASSED_OVER, &passed)]),
                 );
             }
             Caller::Other
@@ -250,16 +250,20 @@ pub fn serve(listener: &UnixListener, daemon: &Arc<Daemon>) {
             );
             daemon.record(
                 &Entry::new(Priority::Warning, &LOGIN_CONNECTIONS_FULL, &text)
-                    .with(&[(CALLER, caller.word())]),
+                    .with(&[Field::new(CALLER, &Technical(caller.word()))]),
             );
             continue;
         }
-        // Who is answered, as who is not is: once a connection, at the
-        // level of a trace, as root's every `verify` is one.
-        let text = format!("a connection of {} is answered", caller.who());
-        daemon.record(
-            &Entry::new(Priority::Debug, &LOGIN_CONNECTION_ANSWERED, &text)
-                .with(&[(CALLER, caller.word())]),
+        // Who is answered, as who is not is: once a connection, at debug,
+        // as root's every `verify` is one; the kind of caller a field
+        // (decision 0352).
+        atomos_journal::debug_to(
+            &mut **daemon
+                .journal
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            "atomos-login: a connection is answered",
+            || vec![Field::new(CALLER, &Technical(caller.word()))],
         );
         let serving = Arc::clone(daemon);
         let spawned = std::thread::Builder::new()
@@ -465,13 +469,12 @@ impl Connection<'_> {
         (priority, message): (Priority, &'static Message),
         text: &str,
         account: &str,
-        more: &[(FieldName, &str)],
+        more: &[Field],
     ) {
-        let failures = self.throttle().failures(account).to_string();
         let mut fields = vec![
-            (ACCOUNT, account),
-            (CALLER, self.caller.word()),
-            (FAILURES, failures.as_str()),
+            Field::new(ACCOUNT, &Personal(account)),
+            Field::new(CALLER, &Technical(self.caller.word())),
+            Field::new(FAILURES, &self.throttle().failures(account)),
         ];
         fields.extend(more.iter().cloned());
         self.daemon
@@ -565,7 +568,7 @@ impl Connection<'_> {
             (Priority::Notice, &LOGIN_LOCKED_OUT),
             &text,
             account,
-            &[(WAIT, seconds.to_string().as_str())],
+            &[Field::new(WAIT, &seconds)],
         );
         Reply::Error(Error::LockedOut { seconds })
     }
@@ -690,9 +693,9 @@ impl Connection<'_> {
             Outcome::Refused(status) => (&LOGIN_REFUSED, Some(status.name())),
             Outcome::Unavailable(status) => (&LOGIN_FAILED_CLOSED, Some(status.name())),
         };
-        let status: Vec<(FieldName, &str)> = status
+        let status: Vec<Field> = status
             .iter()
-            .map(|status| (STATUS, status.as_str()))
+            .map(|status| Field::new(STATUS, &Technical(status)))
             .collect();
         self.record((Priority::Notice, message), &text, &account, &status);
         match outcome {
