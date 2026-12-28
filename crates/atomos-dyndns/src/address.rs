@@ -21,12 +21,10 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::{Socket, Uninterrupted};
 use atomos_ip_address::Scope;
-use atomos_netlink::{Answer, Heard, Requests};
+use atomos_netlink::route::{AddressMessage, RouteNetlinkMessage};
+use atomos_netlink::{Answer, Heard, Requests, family, flags};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
-use netlink_packet_core::NLM_F_DUMP;
-use netlink_packet_route::address::AddressMessage;
-use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
 /// `RTMGRP_IPV4_IFADDR`: the announcements of IPv4 addresses.
 const IPV4_ADDRESSES: u32 = 0x10;
@@ -167,9 +165,11 @@ pub fn of_interface(name: &str) -> Result<Vec<Ipv4Addr>, std::io::Error> {
     let mut requests = Requests::default();
     let mut buffer = vec![0u8; DATAGRAM];
     atomos_netlink::redumped(|| {
-        let mut asked = AddressMessage::default();
-        asked.header.family = AddressFamily::Inet;
-        let request = requests.framed(RouteNetlinkMessage::GetAddress(asked), NLM_F_DUMP);
+        let asked = AddressMessage {
+            family: family::INET,
+            ..AddressMessage::default()
+        };
+        let request = requests.framed(&RouteNetlinkMessage::GetAddress(asked), flags::DUMP);
         atomos_syscall::net::sendto(
             &socket.get_ref().0,
             request.bytes(),
@@ -235,15 +235,13 @@ mod tests {
     use std::net::{IpAddr, Ipv6Addr};
 
     use atomos_cryptography::tls::Socket as _;
-    use atomos_netlink::{Answer, Requests};
+    use atomos_netlink::attributes::Writer;
+    use atomos_netlink::family;
+    use atomos_netlink::route::{AddressMessage, RouteNetlinkMessage, address_attribute};
+    use atomos_netlink::{Answer, CONTROL_DONE, Payload as _, Requests, flags, frame};
     use atomos_syscall::net::Waiting;
     use atomos_syscall::net::sockopt::{self, Timeout as Direction};
     use atomos_testkit::timeout::Timeout;
-    use netlink_packet_core::{
-        DoneMessage, NLM_F_DUMP, NetlinkHeader, NetlinkMessage, NetlinkPayload,
-    };
-    use netlink_packet_route::address::{AddressAttribute, AddressMessage};
-    use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
     use super::{Ipv4Addr, Netlink, private, read, waited_out};
 
@@ -297,51 +295,65 @@ mod tests {
     fn dumped() -> (Answer, Vec<u8>) {
         let mut requests = Requests::default();
         let request = requests.framed(
-            RouteNetlinkMessage::GetAddress(AddressMessage::default()),
-            NLM_F_DUMP,
+            &RouteNetlinkMessage::GetAddress(AddressMessage::default()),
+            flags::DUMP,
         );
         let mut datagram = Vec::new();
-        let mut add = |payload: NetlinkPayload<RouteNetlinkMessage>| {
-            let mut header = NetlinkHeader::default();
-            header.sequence_number = request.sequence();
-            let mut message = NetlinkMessage::new(header, payload);
-            message.finalize();
-            let mut bytes = vec![0; message.buffer_len()];
-            message.serialize(&mut bytes);
-            datagram.extend(bytes);
-        };
-        for (family, index, attributes) in [
+        for (address_family, index, attributes) in [
             (
-                AddressFamily::Inet,
+                family::INET,
                 3,
                 vec![
-                    AddressAttribute::Address(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1))),
-                    AddressAttribute::Local(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 7))),
+                    (
+                        address_attribute::ADDRESS,
+                        IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)),
+                    ),
+                    (
+                        address_attribute::LOCAL,
+                        IpAddr::V4(Ipv4Addr::new(203, 0, 113, 7)),
+                    ),
                 ],
             ),
             (
-                AddressFamily::Inet,
+                family::INET,
                 2,
-                vec![AddressAttribute::Local(IpAddr::V4(Ipv4Addr::new(
-                    192, 168, 1, 5,
-                )))],
+                vec![(
+                    address_attribute::LOCAL,
+                    IpAddr::V4(Ipv4Addr::new(192, 168, 1, 5)),
+                )],
             ),
             (
-                AddressFamily::Inet6,
+                family::INET6,
                 3,
-                vec![AddressAttribute::Address(IpAddr::V6(Ipv6Addr::LOCALHOST))],
+                vec![(address_attribute::ADDRESS, IpAddr::V6(Ipv6Addr::LOCALHOST))],
             ),
         ] {
-            let mut message = AddressMessage::default();
-            message.header.family = family;
-            message.header.index = index;
-            message.header.prefix_len = 32;
-            message.attributes = attributes;
-            add(NetlinkPayload::InnerMessage(
-                RouteNetlinkMessage::NewAddress(message),
+            let mut writer = Writer::new();
+            for (kind, address) in attributes {
+                writer.address(kind, address);
+            }
+            let message = RouteNetlinkMessage::NewAddress(AddressMessage {
+                family: address_family,
+                index,
+                prefix_length: 32,
+                attributes: writer.bytes().expect("written").into_vec(),
+                ..AddressMessage::default()
+            });
+            let mut payload = atomos_netlink::Buffer::new();
+            message.write(&mut payload);
+            datagram.extend(frame(
+                message.message_type(),
+                0,
+                request.sequence(),
+                &payload,
             ));
         }
-        add(NetlinkPayload::Done(DoneMessage::default()));
+        datagram.extend(frame(
+            CONTROL_DONE,
+            0,
+            request.sequence(),
+            &0_i32.to_ne_bytes(),
+        ));
         (request.answer(), datagram)
     }
 
@@ -389,8 +401,8 @@ mod tests {
             // addresses of interface 3.
             let mut answer = Requests::default()
                 .framed(
-                    RouteNetlinkMessage::GetAddress(AddressMessage::default()),
-                    NLM_F_DUMP,
+                    &RouteNetlinkMessage::GetAddress(AddressMessage::default()),
+                    flags::DUMP,
                 )
                 .answer();
             let mut found = Vec::new();
@@ -417,16 +429,7 @@ mod tests {
         // no list of the interface's.
         let (mut answer, datagram) = dumped();
         let mut ended = datagram[..datagram.len() - 20].to_vec();
-        let mut header = NetlinkHeader::default();
-        header.sequence_number = 1;
-        let mut done = DoneMessage::default();
-        done.code = -12;
-        let mut message =
-            NetlinkMessage::<RouteNetlinkMessage>::new(header, NetlinkPayload::Done(done));
-        message.finalize();
-        let mut bytes = vec![0; message.buffer_len()];
-        message.serialize(&mut bytes);
-        ended.extend(bytes);
+        ended.extend(frame(CONTROL_DONE, 0, 1, &(-12_i32).to_ne_bytes()));
         let refused = read(&mut answer, &ended, 3, &mut Vec::new()).expect_err("refused");
         assert_eq!(refused.errno(), Some(12));
     }
