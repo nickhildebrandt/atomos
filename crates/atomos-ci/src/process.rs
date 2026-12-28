@@ -19,7 +19,11 @@
 //!   ([`fixed_mask`]); its soft limit of open descriptors 1024, the one
 //!   systemd starts every service with, so that a test is judged under the
 //!   limit the product meets whatever the run was started under
-//!   ([`fixed_descriptors`]); and of the caller's variables of the
+//!   ([`fixed_descriptors`]); its temporary directory the caller's, said
+//!   with the file system it lies on and handed to every program as
+//!   `TMPDIR`, so that a test that makes its files there is judged on a
+//!   file system the run names ([`temporary`]); and of the caller's
+//!   variables of the
 //!   project's own only the inputs [`crate::inputs`] names, so that no
 //!   switch of the caller's makes a job write what it judges -- every
 //!   program but the two of the driver's own that read them whole
@@ -196,6 +200,61 @@ fn fixed(limit: Rlimit) -> Rlimit {
 /// EINVAL is a soft limit above the hard one, EPERM a hard one raised.
 pub fn fixed_descriptors() {
     let _ = getrlimit(Resource::Nofile).and_then(|limit| setrlimit(Resource::Nofile, fixed(limit)));
+}
+
+/// The temporary directory where the caller names none (`TMPDIR` unset or
+/// empty), as the standard library's and every C library's.
+const TEMPORARY: &str = "/tmp";
+
+/// The file systems a run's temporary directory is named as, by the magic
+/// number `statfs(2)` answers for it: linux/magic.h's, and OpenZFS's
+/// `ZFS_SUPER_MAGIC`, which lies outside the kernel's tree.
+const FILE_SYSTEMS: [(i64, &str); 6] = [
+    (0x0102_1994, "tmpfs"),
+    (0xEF53, "ext2/3/4"),
+    (0x5846_5342, "xfs"),
+    (0x2FC1_2FC1, "zfs"),
+    (0x9123_683E, "btrfs"),
+    (0x794C_7630, "overlayfs"),
+];
+
+/// The name of the file system `statfs(2)` answers `magic` for, or its
+/// number where it is none of [`FILE_SYSTEMS`].
+fn file_system_named(magic: i64) -> String {
+    FILE_SYSTEMS
+        .iter()
+        .find(|(known, _)| *known == magic)
+        .map_or_else(
+            || format!("the file system of magic number {magic:#x}"),
+            |(_, name)| (*name).to_owned(),
+        )
+}
+
+/// The run's temporary directory -- the caller's `TMPDIR`, or `/tmp`
+/// -- and the run's note of it: where it lies and on which file system.
+/// Every program the run starts is handed it as `TMPDIR`, so that each
+/// makes its files on the one file system the run says: the same tests may
+/// be judged on tmpfs at a gate and on XFS in the release lane, and a red
+/// of one of them is placed by it. Where the directory cannot be opened,
+/// the note says why; the run goes on, as a program would that is handed
+/// it.
+#[must_use]
+pub fn temporary() -> (PathBuf, String) {
+    let directory = std::env::var_os("TMPDIR")
+        .filter(|named| !named.is_empty())
+        .map_or_else(|| PathBuf::from(TEMPORARY), PathBuf::from);
+    let on = File::open(&directory)
+        .map_err(|error| atomos_error::said(&error))
+        .and_then(|opened| {
+            atomos_syscall_process::file::fstatfs(std::os::fd::AsFd::as_fd(&opened))
+                .map_err(|errno| atomos_error::said(&errno))
+        })
+        .map_or_else(
+            |why| format!("which could not be opened: {why}"),
+            |status| format!("on {}", file_system_named(status.f_type)),
+        );
+    let said = format!("the run's temporary files: {}, {on}", directory.display());
+    (directory, said)
 }
 
 /// A program to start, and how.
@@ -1232,8 +1291,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Error, Exit, GRACE, Program, Started, Waited, fixed, fixed_descriptors, fixed_mask, grown,
-        of_the_runner,
+        Error, Exit, GRACE, Program, Started, Waited, file_system_named, fixed, fixed_descriptors,
+        fixed_mask, grown, of_the_runner, temporary,
     };
 
     #[test]
@@ -2113,5 +2172,22 @@ mod tests {
     fn a_signal_is_said_as_a_shell_says_it() {
         assert_eq!(Exit::Signal(15).status(), 143);
         assert!(Exit::Code(0).success());
+    }
+
+    /// Oracle: linux/magic.h -- `TMPFS_MAGIC` 0x01021994, `XFS_SUPER_MAGIC`
+    /// 0x58465342 -- and OpenZFS's `ZFS_SUPER_MAGIC` 0x2fc12fc1.
+    #[test]
+    fn the_run_names_the_file_system_its_temporary_files_lie_on() {
+        assert_eq!(file_system_named(0x0102_1994), "tmpfs");
+        assert_eq!(file_system_named(0x5846_5342), "xfs");
+        assert_eq!(file_system_named(0x2FC1_2FC1), "zfs");
+        assert_eq!(
+            file_system_named(0x1234),
+            "the file system of magic number 0x1234"
+        );
+        // The test's own temporary directory is there, and opened.
+        let (directory, said) = temporary();
+        let head = format!("the run's temporary files: {}, on ", directory.display());
+        assert!(said.starts_with(&head), "{said}");
     }
 }
