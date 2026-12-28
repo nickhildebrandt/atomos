@@ -532,7 +532,7 @@ fn a_head_that_takes_no_frame_keeps_the_handover_frame_from_staying_and_says_so(
     world.session.give_up_screen();
     assert_eq!(
         given_up(&world.session.take_said()),
-        [kept(&format!(
+        [not_left(&format!(
             "{HEADLESS} takes no frame now: a flip is pending, or the screen is away or off"
         ))]
     );
@@ -741,7 +741,7 @@ fn a_session_back_in_front_shows_its_content_at_once_and_away_it_stops_at_once()
     world.session.give_up_screen();
     assert_eq!(
         given_up(&world.session.take_said()),
-        [kept("the session is not in front of its seat")]
+        [not_left("the session is not in front of its seat")]
     );
 }
 
@@ -1006,7 +1006,7 @@ fn a_screen_that_cannot_show_the_concealing_is_given_up_at_the_stop_bound() {
     world.session.give_up_screen();
     assert_eq!(
         given_up(&world.session.take_said()),
-        [kept(&format!(
+        [not_left(&format!(
             "the frame last shown on {HEADLESS} is not the handover frame alone"
         ))]
     );
@@ -1059,7 +1059,7 @@ fn given_up(said: &[Said]) -> Vec<(Priority, String)> {
 
 /// The give-up's word that the handover frame was not asked to stay on the
 /// screen, `why`: an ordinary end, said at info.
-fn kept(why: &str) -> (Priority, String) {
+fn not_left(why: &str) -> (Priority, String) {
     (
         Priority::Info,
         format!("the handover frame is not left on the screen: {why}"),

@@ -469,7 +469,7 @@ fn a_caller_that_hung_up_ends_well_and_a_descriptor_that_is_no_socket_fails() {
     let said = said.lines();
     assert_eq!(status, 0, "{said}");
     assert!(
-        said.starts_with("<7>atomos-exchange-rates: the connection was ended: ")
+        said.starts_with("<7>[exchange-rates-connection-ended] the connection was ended: ")
             && said.lines().count() == 1,
         "{said}"
     );
@@ -490,7 +490,8 @@ fn a_caller_that_hung_up_ends_well_and_a_descriptor_that_is_no_socket_fails() {
     assert_eq!(status, 1, "{said}");
     assert!(
         said.starts_with(
-            "<3>atomos-exchange-rates: the connection was ended: the connection's socket failed: "
+            "<3>[exchange-rates-connection-ended] the connection was ended: the connection's \
+             socket failed: "
         ),
         "{said}"
     );

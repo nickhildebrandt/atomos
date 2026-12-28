@@ -58,6 +58,7 @@ mod attributed;
 mod captures;
 mod first_frames;
 mod first_presentation;
+mod heads;
 mod questions;
 mod screen;
 mod serving;
@@ -85,18 +86,17 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_KIOSK_CLIENT_REFUSED, COMPOSITOR_KIOSK_FIRST_FRAME,
     COMPOSITOR_KIOSK_PROGRAM_CONNECTED, COMPOSITOR_KIOSK_PROGRAM_LEFT,
     COMPOSITOR_LOGIND_ANSWERED_AGAIN, COMPOSITOR_LOGIND_UNANSWERED, COMPOSITOR_MONITORS_LAID_OUT,
-    COMPOSITOR_OUTPUT_NOT_TOLD, COMPOSITOR_SANDBOX_SOCKET_LOST, COMPOSITOR_SCREEN_FAILURE,
-    COMPOSITOR_SCREEN_NOT_OFF, COMPOSITOR_SCREEN_OFF, COMPOSITOR_SCREEN_ON,
-    COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_STOPPING,
-    COMPOSITOR_SWITCH_LEFT_UNSAID, COMPOSITOR_SWITCH_NOT_DONE, COMPOSITOR_SWITCH_NOT_MADE,
-    COMPOSITOR_WINDOW_FIRST_PRESENTED,
+    COMPOSITOR_SANDBOX_SOCKET_LOST, COMPOSITOR_SCREEN_FAILURE, COMPOSITOR_SCREEN_NOT_OFF,
+    COMPOSITOR_SCREEN_OFF, COMPOSITOR_SCREEN_ON, COMPOSITOR_SESSION_AWAY,
+    COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_STOPPING, COMPOSITOR_SWITCH_LEFT_UNSAID,
+    COMPOSITOR_SWITCH_NOT_DONE, COMPOSITOR_SWITCH_NOT_MADE, COMPOSITOR_WINDOW_FIRST_PRESENTED,
 };
 use atomos_journal::{Journal, Priority, Said};
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{self, Clients, Unserved};
-use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
-use atomos_wayland::output::{Identity, Mode, Output, State};
+use atomos_wayland::geometry::{Logical, Rectangle};
+use atomos_wayland::output::Output;
 use atomos_wayland::presentation::{self, Presented, Refresh};
 use atomos_wayland::seat::KeymapFile;
 use atomos_wayland::security_context::ContextListenerSource;
@@ -105,7 +105,6 @@ use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedbac
     Kind, WpPresentationFeedback,
 };
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
-use atomos_wayland_protocols::{InteriorNul, WireString};
 use wayland_server::backend::ClientId;
 use wayland_server::{Display, Resource as _};
 
@@ -136,6 +135,7 @@ use crate::shell::{self, HandedRole};
 use crate::statistics::{Statistics, is_late};
 use crate::time::callback_time;
 use first_frames::FirstShown;
+use heads::{laid_out, screen_space};
 use switches::Switched;
 
 pub use captures::watch_read_backs;
@@ -2886,95 +2886,6 @@ fn timing_said(name: &str, drawing: Drawing) -> Said {
             format!("the frames of {name} are timed by the fences of their buffers"),
         )
     }
-}
-
-/// The screen's logical space as a capture and an absolute pointer take
-/// it: the rectangle of every head's area, in logical pixels.
-fn screen_space(heads: &[Driven]) -> Rectangle<Logical> {
-    heads
-        .iter()
-        .map(|head| head.view.area())
-        .reduce(Rectangle::union)
-        .unwrap_or_default()
-}
-
-/// The heads `heads` of a screen as the session drives them, each with a
-/// new clock, laid side by side from the left at the tops, the outputs
-/// clients are told of, and a line for each head that is drawn but told of
-/// to no client: one whose name, description, make or model holds a NUL,
-/// which no Wayland string carries. The screens' texts are a connector's
-/// name and an EDID's printable ASCII, so none holds one; the line says it
-/// where a screen ever gives one.
-fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>, Vec<Said>) {
-    let mut left = 0_i32;
-    let mut driven = Vec::new();
-    let mut outputs = Vec::new();
-    let mut untold = Vec::new();
-    for head in heads {
-        let size = Size::new(
-            i32::try_from(head.size.width).unwrap_or(i32::MAX),
-            i32::try_from(head.size.height).unwrap_or(i32::MAX),
-        );
-
-        let millimetres = |value: u32| i32::try_from(value).unwrap_or_default();
-        let state = State {
-            mode: Mode {
-                size,
-                refresh: i32::try_from(head.refresh_millihertz).unwrap_or(i32::MAX),
-            },
-            transform: Transform::Normal,
-            scale: head.scale,
-            location: Point::new(left, 0),
-        };
-        // The next to its right, by its logical width.
-        left = left.saturating_add(state.logical_size().width);
-        driven.push(Driven {
-            name: head.name.clone(),
-            serial: head.serial,
-            clock: FrameClock::new(head.refresh_millihertz, head.vblank_duration_us),
-            waiting: VecDeque::new(),
-            view: View::of(&state),
-            dirty: true,
-            lock_shown: false,
-            drawing: DrawingSaid::Nothing,
-            drawn_alone: false,
-            shown_alone: false,
-            before: Before::Unchanged,
-        });
-        let told = (|| {
-            Ok::<_, InteriorNul>((
-                WireString::new(&head.name)?,
-                WireString::new(&head.description)?,
-                WireString::new(&head.make)?,
-                WireString::new(&head.model)?,
-            ))
-        })();
-        match told {
-            Ok((name, description, make, model)) => outputs.push(Output::new(
-                Identity {
-                    name,
-                    description,
-                    make,
-                    model,
-                    size_millimetres: Size::new(
-                        millimetres(head.size_millimetres.0),
-                        millimetres(head.size_millimetres.1),
-                    ),
-                },
-                state,
-            )),
-            Err(refused) => untold.push((
-                Priority::Warning,
-                &COMPOSITOR_OUTPUT_NOT_TOLD,
-                format!(
-                    "the head {:?} is drawn and told of to no client: {}",
-                    head.name,
-                    atomos_error::said(&refused)
-                ),
-            )),
-        }
-    }
-    (driven, outputs, untold)
 }
 
 /// How long a session that asked logind for a switch waits, its screen
