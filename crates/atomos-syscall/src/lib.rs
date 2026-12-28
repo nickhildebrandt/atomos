@@ -61,6 +61,7 @@ pub mod landlock;
 pub mod malformed;
 pub mod mount;
 pub mod net;
+pub mod passthrough;
 pub mod path;
 pub mod ppp;
 pub mod process;
