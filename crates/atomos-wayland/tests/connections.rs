@@ -18,7 +18,7 @@ use atomos_wayland::clients::connections::{Bound, Holder, Refused, Unsaid};
 use atomos_wayland::clients::{Clients, Unserved};
 use atomos_wayland::quota;
 use atomos_wayland_protocols::role::ShellRole;
-use wayland_server::Display;
+use atomos_wayland_server::Display;
 
 /// Set in the second process: the socket it connects to.
 const CONNECT_TO: &str = "ATOMOS_WAYLAND_TEST_CONNECT_TO";
@@ -248,48 +248,60 @@ fn a_connection_that_cannot_be_served_is_said_and_takes_no_place() {
     assert!(clients.is_empty());
 }
 
-/// Verifies: R22.33. Technique: boundary. Oracle: specification.
+/// Verifies: R22.33. Technique: boundary -- a client that reads nothing
+/// told more than its connection queues. Oracle: specification -- it is
+/// ended once what waits for it is past `quota::OUTGOING_BYTES`, never
+/// later, and the ending said once, as a backlog.
 #[test]
-fn a_client_s_outgoing_buffer_is_bounded_whatever_the_display_s_default() {
+fn a_client_that_reads_nothing_is_ended_past_its_outgoing_bound_and_said_so() {
     let mut display = Display::<()>::new().expect("a display");
     let mut handle = display.handle();
-    // Another part of the compositor raises the display's default: the
-    // client is bounded all the same.
-    handle
-        .backend_handle()
-        .set_default_max_buffer_size(16 * quota::OUTGOING_BYTES);
     let mut clients = Clients::new().expect("the deadline's thread");
-    let (near, mut far) = UnixStream::pair().expect("a socket pair");
+    let (near, far) = UnixStream::pair().expect("a socket pair");
     let client = clients
         .insert(&mut handle, near, Arc::new(ClientAccess::public()))
         .expect("served");
-    // An error longer than the bound: the backend cannot hold it, and
-    // disconnects the client rather than grow its buffer.
-    let longer = "x".repeat(quota::OUTGOING_BYTES + 1);
     let backend = handle.backend_handle();
     let shown = backend
         .object_for_protocol_id(
-            client.id(),
+            &client.id(),
             &atomos_wayland_protocols::wayland::interfaces::WL_DISPLAY_INTERFACE,
             1,
         )
         .expect("the client's display");
-    backend.post_error(
-        shown,
-        0,
-        std::ffi::CString::new(longer).expect("no NUL in it"),
-    );
-    display.flush_clients().expect("flushed");
-    far.set_nonblocking(true).expect("not waiting");
-    let mut sent = Vec::new();
-    match far.read_to_end(&mut sent) {
-        Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {}
-        Err(error) => panic!("{}", atomos_error::said(&error)),
+    // `wl_display.delete_id`, 12 bytes each, until the client is ended.
+    let mut told = 0_usize;
+    while clients.dispatch(&mut display, &mut ()).is_ok() && clients.len() == 1 {
+        let sent = backend.send_event(atomos_wayland_server::protocol::Message {
+            sender_id: shown.clone(),
+            opcode: 1,
+            args: [atomos_wayland_server::protocol::Argument::Uint(7)]
+                .into_iter()
+                .collect(),
+        });
+        if sent.is_ok() {
+            told += 12;
+        }
+        assert!(
+            told <= quota::OUTGOING_BYTES + 64 * 1024 * 1024,
+            "never ended"
+        );
     }
+    assert!(told > quota::OUTGOING_BYTES, "{told} bytes told");
+    let dropped: Vec<String> = clients
+        .take_dropped()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(dropped.len(), 1, "{dropped:?}");
     assert!(
-        sent.len() < quota::OUTGOING_BYTES,
-        "{} bytes sent",
-        sent.len()
+        dropped[0].ends_with(&format!(
+            "was disconnected: it read too little of what it was told, and more than the {} \
+             bytes or {} descriptors the compositor queues for one waited",
+            quota::OUTGOING_BYTES,
+            quota::OUTGOING_DESCRIPTORS
+        )),
+        "{dropped:?}"
     );
+    drop(far);
 }
