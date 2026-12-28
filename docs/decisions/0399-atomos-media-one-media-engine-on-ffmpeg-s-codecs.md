@@ -1,6 +1,6 @@
 # 0399 -- atomos Media: one media engine of atomos's own, in Rust on FFmpeg's codecs, in place of GStreamer
 
-**Date:** 2026-12-26 · **Status:** accepted: atomos's own media engine in
+**Date:** 2026-12-26 · **Status:** amended; accepted: atomos's own media engine in
 GStreamer's place, its codecs from FFmpeg where the study confirms it the
 best basis, and its name, the owner's (voice, 2026-12-26 22:40,
 D-20261226-2240; in writing 22:50, D-20261226-2250); FFmpeg confirmed by the
@@ -15,6 +15,9 @@ study's, recorded by the block mediarecord · **Paragraphs:** §3, §4, §11,
 §12 · **Evidence:** the study ownmedia (its report of 2026-12-26; the
 prototype, the corpus and every run's raw line kept outside the
 repository) · roadmap M22.214 · [Q-650](../QUESTIONS.md), Q-653 ·
+**Amended by:** [0421](0421-one-picture-library-of-atomos-s-own.md)
+(point 4: FFmpeg's native decoders read GIF, AVIF, HEIC and the rare
+still formats in the worker) ·
 **Supersedes in part:**
 [0111](0111-the-sound-recorder-records-through-gstreamer.md) (its means:
 GStreamer by `gstreamer-rs`) · **Amends:**
@@ -462,3 +465,33 @@ queued briefs 06-mediatools, 47-udfmedia, 05-appconfine3, 05-disksview,
   and never leaves its confinement.
 - Reversing it costs the engine's blocks and brings GStreamer and GLib
   back into the image.
+
+## Amendments
+
+### 2026-12-27: still pictures in the worker (decision 0421)
+
+- Point 4, "FFmpeg decodes and encodes no still picture: a camera's MJPEG,
+  stills, thumbnails and covers are atomos-picture's and
+  atomos-picture-write's": the sentence was set as a boundary, not
+  measured; the owner reopened it on 2026-12-27 20:12 ("Wenn FFmpeg hier
+  das alles schon mitbringt ... dann nimm doch das einfach",
+  D-20261227-2012), and decision 0421 point 3 answers it format by format.
+  FFmpeg's native decoders read GIF, AVIF (through libdav1d and the `mov`
+  demuxer), HEIC (the `_pool` build's HEVC alone), QOI, the PNM family,
+  TGA, XBM, XPM, DDS, Radiance HDR and OpenEXR, as stills and animations,
+  in the worker under a still purpose of its own, one worker per file
+  (05-mediastills, roadmap M22.693); its `gif` encoder with the filters
+  `palettegen` and `paletteuse` writes GIF. The component list gains those
+  decoders, demuxers, the encoder and the two filters, each with its
+  purpose (01-ffmpegrecipe); no still decoder that needs a foreign library
+  beyond libdav1d is turned on.
+- What stays as point 4 says: a camera's MJPEG (decoded by `atomos-jpeg`
+  in the Camera's confined capture process), PNG, JPEG, WebP, TIFF,
+  BMP, ICO, JPEG XL, JPEG 2000, SVG, camera RAW and every colour profile
+  are atomos's own (decision 0421 point 2), read in the decode helper and
+  written through `atomos-picture-write`; thumbnails and covers are
+  decoded there too.
+- A profile in a file the worker decodes is turned into `atomos-raster`'s
+  closed form by `atomos-colour` inside the worker; metadata is read by
+  the metadata engine in the app, never from FFmpeg (decision 0233), the
+  pair of "Consequences" above holding for stills as for video.

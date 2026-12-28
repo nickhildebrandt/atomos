@@ -1,8 +1,10 @@
 # 0246 -- The Document Scanner decodes its pages with Rust's decoders in its own process, encodes JPEG through GdkPixbuf, and writes PDF itself
 
-**Date:** 2026-12-21 · **Status:** accepted (the docscanner lane, building
+**Date:** 2026-12-21 · **Status:** amended; accepted (the docscanner lane, building
 M22.25's first slice; the confinement of the decoding is a question to the
-owner, row M22.140) · **Paragraphs:** §3, §4, §7 · **Builds on:**
+owner, row M22.140) · **Amended by:**
+[0421](0421-one-picture-library-of-atomos-s-own.md) (point 2: the JPEG by
+`atomos-jpeg`'s encoder) · **Paragraphs:** §3, §4, §7 · **Builds on:**
 [0224](0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) (the scan service),
 [0235](0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md)
 (Rust's decoders for untrusted images)
@@ -89,3 +91,16 @@ ended the Document Scanner. The decode helper's fuzzing found it (decision
 0247); its seed is in `decode_scanned_page`'s corpus. Point 1's "a page
 breaking its standard refused" now holds for this case too; the decoding's
 move into the decode helper (row M22.140) is unchanged by this.
+
+### 2026-12-27: the JPEG by atomos's own encoder (decision 0421)
+
+- Point 2, "a JPEG is encoded by GdkPixbuf's saver": a page's JPEG is
+  written by `atomos-jpeg`'s own encoder, ported from jpegli's methods
+  (BSD-3-Clause; roadmap M22.695), through `atomos-picture-write`, when
+  09-jpegwriteusers (M22.697) lands; GdkPixbuf's saver and the model's
+  `JpegEncoder` trait go with it. Until then point 2 stands as written.
+- Point 2's refusal of `jpeg-encoder` stands: its licence carries IJG's,
+  and no lane adds that licence.
+- Point 1's `png` and `zune-jpeg` become atomos's own code, adopted into
+  `atomos-png` and `atomos-jpeg`; the page's decoding moves into the
+  decode helper as before (24-picturehelper2).

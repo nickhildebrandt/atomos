@@ -4,13 +4,14 @@
 //! configuration, `atomos-cargo`'s `configuration`, reads it -- for the
 //! CI's deps stage, which holds every such file of the tree to it, and for
 //! the build of the image programs, which passes what of it reaches the
-//! compile (§7: every parser boundary): the target's rustflags and the C
-//! compiler's flags for it, the repository's `[alias] xtask`, as it is
-//! written, and nothing else.
+//! compile (§7: every parser boundary): the target's rustflags and
+//! rustdocflags and the C compiler's flags for it, the repository's
+//! `[alias] xtask`, as it is written, and nothing else.
 //!
 //! The reader answers or refuses, never panics, and stops. Held to the
 //! baseline, as the build reads, what it answers chooses the processor and
-//! nothing more -- rustc's flags in pairs of `-C` and `target-cpu=`, C's
+//! nothing more -- rustc's and rustdoc's flags in pairs of `-C` and
+//! `target-cpu=`, C's
 //! each `-march=` or `-mtune=` -- the processor named, for both compilers,
 //! and named the baseline, no target feature beside it (decision 0301), and
 //! what it writes for cargo's home reads back as the same. Held to the keys
@@ -36,15 +37,19 @@ fn exercise(data: &[u8]) {
         Ok(&settings),
         "the deps stage reads otherwise what the build reads"
     );
-    for pair in settings.rustflags.chunks(2) {
+    for pair in settings
+        .rustflags
+        .chunks(2)
+        .chain(settings.rustdocflags.chunks(2))
+    {
         assert!(
             pair.len() == 2 && pair[0] == "-C",
-            "a rustc flag that chooses more than the processor"
+            "a rustc or rustdoc flag that chooses more than the processor"
         );
         assert_eq!(
             pair[1].strip_prefix("target-cpu="),
             Some(baseline),
-            "a rustc setting other than the baseline's processor"
+            "a rustc or rustdoc setting other than the baseline's processor"
         );
     }
     assert!(!settings.rustflags.is_empty(), "no processor for rustc");

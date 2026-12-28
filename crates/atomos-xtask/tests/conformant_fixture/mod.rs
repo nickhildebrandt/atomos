@@ -4,10 +4,36 @@
 //! its own: each crate's sources and manifests, the lists of `ci/` and the
 //! pages the rules read, each at the least text its rule holds it to.
 
-/// The processor's level for Rust and for C, as §5's rule asks it of
+/// The processor's level for rustc, rustdoc and C, as §5's rule asks it of
 /// `.cargo/config.toml`.
-const PROCESSOR: &str = "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\n\
+const PROCESSOR: &str = "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\
+                         rustdocflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\n\
                          [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v3\"\n";
+
+/// The deps fixture's `atomos-hardware`'s module of the level: both guards
+/// whole, as C-PROCESSOR-2 asks them, in rustfmt's form, which the format
+/// job holds the fixture to.
+pub(crate) const LEVEL: &str = "// SPDX-License-Identifier: Apache-2.0\n\n//! The level.\n\n\
+                                #[cfg(not(all(\n    target_feature = \"avx\",\n    \
+                                target_feature = \"avx2\",\n    target_feature = \"bmi1\",\n    \
+                                target_feature = \"bmi2\",\n    target_feature = \"cmpxchg16b\",\n    \
+                                target_feature = \"f16c\",\n    target_feature = \"fma\",\n    \
+                                target_feature = \"lzcnt\",\n    target_feature = \"movbe\",\n    \
+                                target_feature = \"popcnt\",\n    target_feature = \"sse3\",\n    \
+                                target_feature = \"sse4.1\",\n    target_feature = \"sse4.2\",\n    \
+                                target_feature = \"ssse3\",\n    target_feature = \"xsave\"\n)))]\n\
+                                compile_error!(\"not built for x86-64-v3\");\n\n\
+                                #[cfg(any(\n    target_feature = \"aes\",\n    \
+                                target_feature = \"pclmulqdq\",\n    \
+                                target_feature = \"avx512f\"\n))]\n\
+                                compile_error!(\"built beyond x86-64-v3\");\n";
+
+/// The fuzz targets' project, of no target yet, linking the crate of the
+/// level's guards (C-PROCESSOR-2); the deps fixture writes it the same, so
+/// that its lock stays the one cargo wrote.
+pub(crate) const FUZZ: &str = "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \
+                               \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n\n\
+                               [dependencies]\natomos-hardware = { path = \"../crates/atomos-hardware\" }\n";
 
 /// What makes a fixture's repository one stage 1 passes, beside its own
 /// files: each file and its text.
@@ -80,10 +106,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
     // The fuzz targets' project, of no target yet, and the debts of the
     // checksummed formats' rule and of the libraries' examples (\u{a7}7,
     // \u{a7}5d rule 5).
-    (
-        "fuzz/Cargo.toml",
-        "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n",
-    ),
+    ("fuzz/Cargo.toml", FUZZ),
     (
         "ci/fuzz-checksums.tsv",
         "# The targets not past their checksums.\n# kind: exceptions\n# columns:\ttarget\twhy\n",
@@ -244,6 +267,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          | crates/atomos-alpha/ | minor | CONTRIBUTING §5 | the library |\n\
          | crates/atomos-cli/ | minor | CONTRIBUTING §5 | the program |\n\
          | crates/atomos-epoch/ | minor | CONTRIBUTING §5 | the epochs |\n\
+         | crates/atomos-hardware/ | minor | CONTRIBUTING §5 | the processor's level |\n\
          | crates/atomos-secret/ | minor | CONTRIBUTING §5 | the secrets |\n\
          | crates/atomos-wayland/ | minor | CONTRIBUTING §5 | the protocol |\n\
          | crates/atomos-xtask/ | minor | CONTRIBUTING §5 | the tasks |\n",
@@ -286,6 +310,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
             "| atomos-dyndns | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-engine | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-epoch | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-hardware | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-keyring | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-login | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
