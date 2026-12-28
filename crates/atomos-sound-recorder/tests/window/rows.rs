@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::operations::Operations;
+use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{self, Services};
 use atomos_desktop_testkit::{accessibility, picture};
@@ -587,14 +588,9 @@ fn exported() {
     act(&row, "recording.export", None);
     // The file dialog, GTK's own without a portal: dismissed, it exports
     // nothing.
-    let dialog = gtk::Window::list_toplevels()
-        .into_iter()
-        .filter_map(|toplevel| toplevel.downcast::<gtk::Window>().ok())
-        .find(|toplevel| toplevel.transient_for().as_ref() == Some(window.upcast_ref()))
-        .unwrap_or_else(|| panic!("no file dialog"));
-    assert_eq!(dialog.title().as_deref(), Some("Export Recording"));
-    dialog.close();
-    drained();
+    let dialog = Chooser::over(&window);
+    assert_eq!(dialog.window().title().as_deref(), Some("Export Recording"));
+    dialog.answered(gtk::ResponseType::DeleteEvent);
     let destination = scratch("exported-");
     let chosen = destination.path().join("Lecture.ogg");
     std::fs::write(&chosen, b"replaced").unwrap_or_else(|error| panic!("{}", said(&error)));
