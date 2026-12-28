@@ -1739,7 +1739,7 @@ can test.
 | `atomos-oci` | Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14). No image starts from a base image (Q-375, Q-400) |
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
-| `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
+| `atomos-init` | PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
 | `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP; and the ARC's most, a share of the machine's memory, written to OpenZFS at every start (decision 0054) |
 | `atomos-connection-table` | The connection table of a machine that carries other machines' connections, sized for its memory at every start, and the SYN proxy's thresholds of that table (measurement 0097): the one arithmetic the sizing unit's program and the ruleset's loader share, and the program, which writes both for systemd-sysctl and the ruleset before either reads them |
 | `atomos-trial-generator` | The systemd generator that, on a boot systemd-boot counts, lays the image's drop-in over each unit of atomos's that stops the machine when it fails, and over emergency and rescue mode, so that a version on trial starts the machine again where it would stop (decision 0067) |
@@ -1846,6 +1846,7 @@ can test.
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
+| `atomos-fat` | FAT12, FAT16 and FAT32, atomos's one implementation of them (D-20261223-0355): a volume written whole -- the ESP firmware reads, or what mkfs makes -- read, edited in place in an order a cut power leaves harmless, and checked, read-only and bounded, each finding typed with its class of damage |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files a shipped program reads, each without a reading of TOML -- the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner and the image programs' build read and write with |
@@ -2104,13 +2105,18 @@ inherited from the workspace, each by the crate it is:
   one reader of a boot's state on trial, and whose reading of which unit
   stops the machine, PID 1 reads the same boot by. systemd runs it before
   any unit.
-- `atomos-image` depends on `atomos-init`, whose code reads and writes an
-  ESP in place -- FAT32, its long names, the disk it goes through: PID 1
-  repairs the ESP it booted from with it before it mounts the volume, and
-  `atomos install --beside` writes another system's ESP with it. The lower
-  crate holds what both need, as `atomos-pools` reads a partition table by
-  PID 1's reader; `atomos-init` never depends on the image crate but in its
-  tests. `atomos-modules` reads the commands the updater's units keep the
+- `atomos-fat` depends on nothing of the workspace: FAT12, FAT16 and
+  FAT32 written whole, read, edited in place and checked, the one FAT
+  implementation (D-20261223-0355). A leaf, so that PID 1, which repairs
+  the ESP it booted from with its editor before it mounts the volume, the
+  image crate, which writes the ESP and the installer's medium, the
+  installer, and `atomos install --beside`, which writes another system's
+  ESP, link one FAT below any edge, and none holds a FAT code of its own.
+- `atomos-image` depends on `atomos-init`, whose reading of a boot
+  counter's name and whose hash dm-verity is set up with PID 1 reads by.
+  The lower crate holds what both need, as `atomos-pools` reads a
+  partition table by PID 1's reader; `atomos-init` never depends on the
+  image crate but in its tests. `atomos-modules` reads the commands the updater's units keep the
   minimum version and the ledger's anchor in the TPM with, and the partition
   types its udev rules link the slots by (decisions 0078, 0097) -- pure
   functions and data -- so that the units the `updates` module writes and
@@ -2124,9 +2130,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-installer` is the installer's core (roadmap M8.18, M8.29): what
   `atomos install`, `atomos installer write` and atomos Setup's install
   program each call, in one order, rather than three copies. It depends on
-  `atomos-image` -- the one layout and the tables, the FAT and the UKI it
-  writes -- on `atomos-init`, whose FAT and reader of systemd-boot's
-  variables PID 1 reads with, on `atomos-settings`, whose file names the
+  `atomos-image` -- the one layout and the tables and the UKI it writes --
+  on `atomos-fat`, the one FAT, on `atomos-init`, whose reader of
+  systemd-boot's variables PID 1 reads with, on `atomos-settings`, whose file names the
   disks, on `atomos-hardware`, whose one definition of what carries a disk
   it holds a member to, on `atomos-pools`, whose name a member is found by,
   on `atomos-mounts`, `atomos-cryptography` and `atomos-output`, on

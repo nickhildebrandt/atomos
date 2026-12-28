@@ -2705,7 +2705,7 @@ mod tests {
                 guid: Guid::from_bytes([0x33; 16]),
                 esp: Guid::from_bytes([0x44; 16]),
                 uki,
-                beside: &[atomos_image::fat::File {
+                beside: &[atomos_fat::write::File {
                     path: disk::MEMBERS_FILE,
                     contents: list.as_bytes(),
                 }],
@@ -2813,7 +2813,7 @@ mod tests {
                     guid: Guid::from_bytes([0x33; 16]),
                     esp: Guid::from_bytes([0x44; 16]),
                     uki,
-                    beside: &[atomos_image::fat::File {
+                    beside: &[atomos_fat::write::File {
                         path: atomos_image::disk::MEMBERS_FILE,
                         contents: listed,
                     }],

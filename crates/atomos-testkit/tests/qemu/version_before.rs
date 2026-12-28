@@ -112,7 +112,7 @@ fn two_versions(parts: &Parts, at: &Path) -> (std::path::PathBuf, String) {
         at,
         &before,
         (&system, &written),
-        &[atomos_image::fat::File {
+        &[atomos_fat::write::File {
             path: &newer_path,
             contents: &newer,
         }],

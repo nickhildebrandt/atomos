@@ -638,14 +638,18 @@ fn an_esp_keeping(files: &[(&str, &[u8])]) -> (tempfile::TempDir, std::path::Pat
     let path = directory.path().join("esp.raw");
     let file = std::fs::File::create_new(&path).expect("made");
     file.set_len(BYTES).expect("sized");
-    let files: Vec<atomos_image::fat::File<'_>> = files
+    let files: Vec<atomos_fat::write::File<'_>> = files
         .iter()
-        .map(|(path, contents)| atomos_image::fat::File { path, contents })
+        .map(|(path, contents)| atomos_fat::write::File { path, contents })
         .collect();
-    let volume = atomos_image::fat::write(
+    let volume = atomos_fat::write::write(
         &files,
-        (0, u32::try_from(BYTES / 512).expect("sectors")),
-        atomos_image::sector::Size::Bytes512,
+        atomos_fat::write::Layout {
+            hidden: 0,
+            sectors: u32::try_from(BYTES / 512).expect("sectors"),
+            sector: atomos_fat::boot::Sector::Bytes512,
+        },
+        &atomos_fat::write::Format::ESP,
     )
     .expect("a volume");
     for piece in &volume.pieces {
@@ -658,7 +662,7 @@ fn an_esp_keeping(files: &[(&str, &[u8])]) -> (tempfile::TempDir, std::path::Pat
 fn kept_at(path: &Path, name: &str) -> Option<Vec<u8>> {
     let file = std::fs::File::open(path).expect("opened");
     let bytes = file.metadata().expect("sized").len();
-    atomos_init::esp::shared::Shared::open(&file, 0, bytes)
+    atomos_fat::edit::Editor::open(&file, 0, bytes)
         .expect("FAT32")
         .file(name, WHOLE)
         .expect("read")
@@ -716,13 +720,13 @@ fn an_esp_that_cannot_be_opened_or_is_no_fat32_is_said_and_left() {
     let missing = directory.path().join("missing");
     assert!(matches!(
         spread_onto(&missing, &VAULT, (OURS, SEALED_SO)),
-        Err(atomos_init::esp::shared::Error::Io(_))
+        Err(atomos_fat::edit::Error::Io(_))
     ));
     let zeros = directory.path().join("zeros");
     std::fs::write(&zeros, vec![0u8; 1 << 16]).expect("written");
     assert!(matches!(
         spread_onto(&zeros, &VAULT, (OURS, SEALED_SO)),
-        Err(atomos_init::esp::shared::Error::NotFat32)
+        Err(atomos_fat::edit::Error::NotFat32)
     ));
 }
 

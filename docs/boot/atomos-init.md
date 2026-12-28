@@ -269,7 +269,7 @@ marked deleted -- so a power cut between them leaves two names on one chain
 of clusters; taking either away through the kernel's FAT driver gives back
 clusters the other still names. Before the ESP is first mounted, the init
 opens it as the partition it is, with the FAT editor `atomos install
---beside` writes with (`atomos_init::esp::shared`), and of each set of names in
+--beside` writes with (`atomos_fat::edit`), and of each set of names in
 `EFI/Linux/` whose entries point at one chain forgets all of atomos's but
 one: its entry and its long name's pieces taken away, the clusters kept.
 Kept is the file systemd-boot counts this boot in (`LoaderBootCountPath`);

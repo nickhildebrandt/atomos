@@ -510,7 +510,7 @@ pub enum Spread {
 /// atomos Setup stages the seal on every ESP of the boot set, and the
 /// machine seals it again in full on the one it started from alone
 /// (decision 0258). Put in place in one write of its directory entry, as
-/// [`crate::esp::shared::Shared::put`] puts a file: what was there before
+/// [`atomos_fat::edit::Editor::put`] puts a file: what was there before
 /// is read whole until then.
 ///
 /// PID 1 reads here a volume that may be no one's it knows -- a removable
@@ -523,11 +523,11 @@ pub enum Spread {
 ///
 /// What the volume said: a damaged chain, no room, or the disk.
 pub fn spread(
-    volume: &mut crate::esp::shared::Shared<'_>,
+    volume: &mut atomos_fat::edit::Editor<'_>,
     kept: &Kept,
     (id, full): (&str, &[u8]),
-) -> Result<Spread, crate::esp::shared::Error> {
-    use crate::esp::shared::Error;
+) -> Result<Spread, atomos_fat::edit::Error> {
+    use atomos_fat::edit::Error;
     let ours = match volume.file(crate::esp::ID_FILE, crate::esp::ID_LONGEST) {
         Ok(content) => content
             .and_then(|content| crate::esp::machine_id(&content))
@@ -560,10 +560,10 @@ pub fn spread_onto(
     partition: &Path,
     kept: &Kept,
     sealed: (&str, &[u8]),
-) -> Result<Spread, crate::esp::shared::Error> {
+) -> Result<Spread, atomos_fat::edit::Error> {
     use std::io::Seek as _;
 
-    use crate::esp::shared::{Error, Shared};
+    use atomos_fat::edit::{Editor, Error};
 
     let mut file = std::fs::OpenOptions::new()
         .read(true)
@@ -571,7 +571,7 @@ pub fn spread_onto(
         .open(partition)
         .map_err(Error::Io)?;
     let bytes = file.seek(std::io::SeekFrom::End(0)).map_err(Error::Io)?;
-    let spread = spread(&mut Shared::open(&file, 0, bytes)?, kept, sealed)?;
+    let spread = spread(&mut Editor::open(&file, 0, bytes)?, kept, sealed)?;
     if spread == Spread::Replaced {
         file.sync_all().map_err(Error::Io)?;
     }

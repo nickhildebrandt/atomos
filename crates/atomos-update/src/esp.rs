@@ -6,7 +6,7 @@
 //! away (decision 0067).
 //!
 //! Through the mount, and not beneath it as `atomos install --beside` writes
-//! a shared ESP (`atomos_init::esp::shared`): here the kernel's FAT driver has
+//! a shared ESP (`atomos_fat::edit`): here the kernel's FAT driver has
 //! the filesystem mounted and keeps its table and directories in its own
 //! cache, which would write what it holds over anything written to the
 //! partition behind it -- what `--beside` refuses a mounted ESP for. So the

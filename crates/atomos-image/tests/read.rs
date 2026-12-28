@@ -59,7 +59,7 @@ fn disk_beside(
     at: &Path,
     format: Format,
     uki: &[u8],
-    beside: &[atomos_image::fat::File<'_>],
+    beside: &[atomos_fat::write::File<'_>],
 ) -> PathBuf {
     disk_in(at, (format, Size::Bytes512), uki, beside)
 }
@@ -69,7 +69,7 @@ fn disk_in(
     at: &Path,
     (format, sector): (Format, Size),
     uki: &[u8],
-    beside: &[atomos_image::fat::File<'_>],
+    beside: &[atomos_fat::write::File<'_>],
 ) -> PathBuf {
     let layout = Layout {
         sector,
@@ -218,11 +218,11 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
     let held = atomos_image::verity::write(&image, [1; 32]).expect("held");
     let (first, newer) = (uki(), b"MZ, the newer version".to_vec());
     let beside = [
-        atomos_image::fat::File {
+        atomos_fat::write::File {
             path: "EFI/Linux/atomos_20261210T0800Z+3-0.efi",
             contents: &newer,
         },
-        atomos_image::fat::File {
+        atomos_fat::write::File {
             path: "EFI/Linux/another.efi",
             contents: b"MZ, not atomos's",
         },
@@ -277,7 +277,7 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
     );
     // An update with no tries left, which never completed a boot: ranked
     // last, so the version before is the one the machine starts.
-    let spent = [atomos_image::fat::File {
+    let spent = [atomos_fat::write::File {
         path: "EFI/Linux/atomos_20261210T0800Z+0-3.EFI",
         contents: &newer,
     }];
@@ -293,7 +293,7 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
     );
     // A newer version marked good, counting no boots: the newest of those
     // that count none, the one the machine starts.
-    let blessed = [atomos_image::fat::File {
+    let blessed = [atomos_fat::write::File {
         path: "EFI/Linux/atomos_20261210T0800Z.efi",
         contents: &newer,
     }];
@@ -323,7 +323,7 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
         .open(&path)
         .expect("the disk");
     let mut shared =
-        atomos_init::esp::shared::Shared::open(&file, esp * 512, sectors * 512).expect("their ESP");
+        atomos_fat::edit::Editor::open(&file, esp * 512, sectors * 512).expect("their ESP");
     let ours = uki();
     shared
         .put(&disk::boot_image("20261209T0130Z"), &ours)
@@ -664,20 +664,33 @@ fn a_partition_table_that_is_none_is_said_to_be_none() {
 }
 
 #[test]
-fn a_volume_that_is_no_fat32_or_leads_past_itself_is_said_to_be() {
+fn a_volume_that_is_no_fat_or_leads_past_itself_is_said_to_be() {
     let temporary = place("fat");
     let at = temporary.path();
     let uki = uki();
     // A boot sector without its signature, or with the size of a root
-    // directory or of a table in the fields FAT16 has them in; of sectors and
-    // clusters of sizes no volume has; a chain that leads past the volume; a
-    // file longer than its clusters.
+    // directory or of a table in the fields FAT16 has them in -- a root
+    // region beside FAT32's root chain, a 16-bit table of FAT32's count of
+    // clusters; of sectors and clusters of sizes no volume has; a chain that
+    // leads past the volume; a file longer than its clusters.
     let (esp, _) = disk::place(&[], Size::Bytes512).esp;
     let boot_at = esp * 512;
     for (offset, bytes, why) in [
-        (510, &[0u8, 0][..], "not FAT32"),
-        (17, &512u16.to_le_bytes()[..], "not FAT32"),
-        (22, &1u16.to_le_bytes()[..], "not FAT32"),
+        (
+            510,
+            &[0u8, 0][..],
+            "no FAT volume: its boot sector has no signature",
+        ),
+        (
+            17,
+            &512u16.to_le_bytes()[..],
+            "laid out as FAT32's and says a root region of 512 entries",
+        ),
+        (
+            22,
+            &1u16.to_le_bytes()[..],
+            "laid out as FAT12's or FAT16's and counts",
+        ),
         (11, &1000u16.to_le_bytes()[..], "sectors of 1000 bytes"),
         (13, &[3u8][..], "clusters of 3 sectors"),
     ] {
@@ -810,7 +823,7 @@ fn refused_bytes(bytes: &[u8]) -> read::Error {
 /// failure shows the whole of it, every cause under it.
 fn says(error: &read::Error, text: &str) {
     assert!(
-        error.to_string().contains(text),
+        atomos_error::said(error).contains(text),
         "{} does not say {text:?}",
         atomos_error::said(error)
     );
@@ -956,7 +969,7 @@ fn the_list_of_members_is_read_off_the_esp_where_it_is_and_refused_where_it_is_b
     let at = temporary.path();
     let uki = uki();
     let listed = b"data:1 00112233-4455-4677-8899-aabbccddeeff\n";
-    let beside = [atomos_image::fat::File {
+    let beside = [atomos_fat::write::File {
         path: disk::MEMBERS_FILE,
         contents: listed,
     }];
@@ -1263,8 +1276,8 @@ fn on_a_shared_esp_of_4096_byte_sectors_the_entry_counts_in_them() {
         .write(true)
         .open(&path)
         .expect("the disk");
-    let mut shared = atomos_init::esp::shared::Shared::open(&file, esp * 4096, sectors * 4096)
-        .expect("their ESP");
+    let mut shared =
+        atomos_fat::edit::Editor::open(&file, esp * 4096, sectors * 4096).expect("their ESP");
     let ours = uki();
     shared
         .put(&disk::boot_image("20261209T0130Z"), &ours)
@@ -1355,9 +1368,9 @@ fn on_an_installer_medium_the_uki_its_menu_starts_where_nobody_chooses_is_read()
     let entry =
         b"title atomos Setup: gw\nefi /EFI/atomos/gw/atomos_20261226T0900Z.efi\noptions @1\n";
     let read_with = |files: &[(&str, &[u8])]| {
-        let beside: Vec<atomos_image::fat::File<'_>> = files
+        let beside: Vec<atomos_fat::write::File<'_>> = files
             .iter()
-            .map(|&(path, contents)| atomos_image::fat::File { path, contents })
+            .map(|&(path, contents)| atomos_fat::write::File { path, contents })
             .collect();
         let path = disk_beside(directory.path(), Format::Raw, &fallback, &beside);
         (
