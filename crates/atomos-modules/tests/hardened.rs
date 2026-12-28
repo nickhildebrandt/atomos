@@ -1010,7 +1010,7 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
 /// Requirement: the resolver's unit is one systemd reads whole -- every
 /// directive known, every value read, its programs there (§7). Technique:
 /// one representative per shape, the resolver over TLS, whose unit says the
-/// most. Oracle: `systemd-analyze verify`, the programs the build machine's
+/// most. Oracle: `systemd-analyze verify`, the programs the build host's
 /// `env`, as Unbound is not on it and verify asks that they are there.
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]

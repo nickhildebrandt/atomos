@@ -679,11 +679,11 @@ impl Described for Step {
                     registry::Kind::Fact,
                     Absence::Nothing(
                         "none: the request carries no content; beside `http` with a method whose \
-                            request carries one, a file on the build machine relative to the file \
+                            request carries one, a file on the build host relative to the file \
                             that names it, read by `atomos test` and never put into the image",
                     ),
                     "The file a page's request carries as its content: a path on the build \
-                        machine, relative to the file that names it, or absolute. Read by `atomos \
+                        host, relative to the file that names it, or absolute. Read by `atomos \
                         test` when it tests the machine and handed to the prober alone, never put \
                         into the image.",
                 ),

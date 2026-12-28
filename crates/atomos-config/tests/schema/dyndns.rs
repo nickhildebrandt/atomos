@@ -280,7 +280,7 @@ fn a_machine_is_reached_at_its_domain_else_at_its_fixed_public_address() {
         ),
         None
     );
-    // A domain set aside for use inside a network is no way in: the fixed
+    // A domain set aside for use inside a network is no way in: the static
     // address, where there is one, and nowhere where there is none.
     let inside = format!("domain: home.arpa\n{exposed}");
     assert_eq!(reached(&inside, dynamic), None);

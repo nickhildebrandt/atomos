@@ -1,7 +1,7 @@
 # Three sites, each a router running its site's network, Berlin's the hub of
 # a WireGuard link to each other: Berlin's router takes its address on the
 # internet from its provider and dials Hamburg's and Munich's, which have
-# fixed ones -- each link answers on the port its name leads to, and
+# static ones -- each link answers on the port its name leads to, and
 # carries each site to the hub and back, Berlin's router booted in its test
 # with the other two beside it, the prober the internet between their
 # providers (docs/planning/projects.md#links-between-sites).

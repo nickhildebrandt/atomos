@@ -276,7 +276,7 @@ fn staging(way: crate::schema::vault::Unlock) -> Unbuilt {
             "vault: unlock: tpm",
             "atomos Setup alone makes the device's own key and seals it to the machine's TPM as \
              it installs it (decision 0258), and does not yet (06-setupseals, roadmap M8.30) -- \
-             until then `atomos install`, an installer medium, `atomos installer write` and \
+             until then `atomos install`, an installation medium, `atomos installer write` and \
              Setup itself refuse the machine, which installed any other way would find no seal \
              and stop at every start, so the build holds until it is acknowledged; `atomos \
              test` stands in for Setup",
@@ -286,9 +286,9 @@ fn staging(way: crate::schema::vault::Unlock) -> Unbuilt {
             "atomos Setup alone makes the device's own key and wraps it under the key the \
              passphrase gives as it installs the machine (decision 0258, D-20261224-0120), and \
              does not yet (05-setupbundle, 06-setupseals) -- until then `atomos install`, an \
-             installer medium and Setup itself refuse the machine, and `atomos test` stands in \
-             for Setup. Said, and not held as on the TPM's way: no installer takes the machine, \
-             so nothing stops at a start, and 06-setupseals ends this and the TPM's at once",
+             installation medium and Setup itself refuse the machine, and `atomos test` stands \
+             in for Setup. Said, and not held as on the TPM's way: no installer takes the \
+             machine, so nothing stops at a start, and 06-setupseals ends this and the TPM's at once",
         ),
         Unlock::Hypervisor => (
             "vault: unlock: hypervisor",
@@ -422,7 +422,7 @@ const KEPT_ALONE: &str = "journald seals nothing, and atomos's own sealer is not
 /// The receiver of pushed versions, where it does not run for want of a key
 /// of the machine's own (decision 0098): it answers with the key its project
 /// made for the machine, the vault's, which the keyring gives it at boot.
-/// With no vault, nothing does, and a class's devices would answer with one key
+/// With no vault, nothing does, and a class's machines would answer with one key
 /// between them: a pin taken from one would be every device's, and one
 /// device stolen would give every other away. What ends both is the device
 /// key, which each machine's TPM makes for itself and no vault holds
@@ -446,11 +446,11 @@ fn receiver(config: &Config) -> Option<Unbuilt> {
         part: &RECEIVER,
         said_alone: false,
         about: "administrators: pushed versions, on a class",
-        instead: "a class's devices would answer an administrator's `atomos publish` with \
-                      the one key the project made for the class, which a stolen device would \
-                      give away for every other: a key each device's TPM makes for itself is \
+        instead: "a class's machines would answer an administrator's `atomos publish` with \
+                      the one key the project made for the class, which a stolen machine would \
+                      give away for every other: a key each machine's TPM makes for itself is \
                       not built (M18.32) -- until then no receiver runs on a class, and its \
-                      devices take their versions by their installer stick, or from a \
+                      machines take their versions by their installation medium, or from a \
                       Management Server once there is one (M9.2)",
     })
 }
@@ -458,7 +458,7 @@ fn receiver(config: &Config) -> Option<Unbuilt> {
 /// The journal not shipped to the project's receiver (roadmap M7.5,
 /// decision 0122): a machine proves who it is with its certificate from
 /// the vault, which the keyring gives the shipper from the vault it opens
-/// at boot -- and a class's devices would share one between them. What
+/// at boot -- and a class's machines would share one between them. What
 /// ends it is the key a machine's TPM makes for itself (M18.10, the
 /// register's row).
 fn telemetry(config: &Config) -> Option<Unbuilt> {
@@ -468,9 +468,9 @@ fn telemetry(config: &Config) -> Option<Unbuilt> {
         said_alone: false,
         about: "telemetry",
         instead: if config.device_of().is_some() {
-            "a class's devices would prove who they are to the receiver with one certificate \
+            "a class's machines would prove who they are to the receiver with one certificate \
              between them, which a stolen device would give away for every other: a key each \
-             device's TPM makes for itself is not built (M18.10) -- until then a class's devices \
+             device's TPM makes for itself is not built (M18.10) -- until then a class's machines \
              keep their journal and ship none of it"
         } else {
             "the machine proves who it is to the receiver with its certificate from the vault, \

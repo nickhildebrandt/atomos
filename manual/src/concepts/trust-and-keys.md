@@ -40,7 +40,7 @@ file key once more, and removing one seals the vault under a new file key.
 The recovery key is one more such recipient. atomos shows it once, as 27
 words, when it makes the project, and you write them on paper by hand. It
 opens the vault and admits a new administrator when no administrator is
-left. Keep the paper offline, apart from every administrator's machine.
+left. Keep the paper offline, apart from every administrator's computer.
 
 There is one vault for the whole project, because that is what a reference
 means: the configuration never holds a secret, only `vault:<entry>`, and
@@ -305,7 +305,7 @@ project file. You vouch for the key by its fingerprint as the machine's own
 console shows it. Recording a key replaces the one recorded before and revokes it. atomos
 refuses a fingerprint that is not the key's, a key that is not Ed25519, a
 key the project revoked and a machine that is not a single machine or a
-router pair's member: the devices of a class share one image, and a
+router pair's member: the machines of a class share one image, and a
 certificate of one device's key does not belong in it.
 
 ### Certified at every build

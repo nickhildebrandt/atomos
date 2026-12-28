@@ -124,7 +124,7 @@ What it needs:
 - **Indexes of the archive the build verified.** A build with none -- one
   whose package steps were never asked of the archive -- stops, saying so,
   and so does one whose indexes name no essential package to lay a root of.
-- **The mirror, reachable from the build machine.** The build fetches from it;
+- **The mirror, reachable from the build host.** The build fetches from it;
   dpkg never does. A file it cannot fetch, or that is not the file the
   verified index names, stops the step, naming the file — before dpkg is
   started.
@@ -147,7 +147,7 @@ What every install carries, and no caller can leave out
 | Nothing interactive | `DEBIAN_FRONTEND=noninteractive`, `DEBCONF_NONINTERACTIVE_SEEN=true` |
 | No service starts in the sandbox | atomos's `/usr/sbin/policy-rc.d`, `exit 101`, which `invoke-rc.d` and `deb-systemd-invoke` ask first, for every run of dpkg, and taken away after it: no step's result, and so no image, holds it (M15.30). The expectation `system:services/no_start_policy` asks every image that none is there |
 | Our configuration wins over a package's default | `Dpkg::Options::=--force-confold`: a configuration file written before the package arrived stays |
-| One locale | `LC_ALL` and `LANG` are `C.UTF-8`, so a script's output does not depend on the build machine |
+| One locale | `LC_ALL` and `LANG` are `C.UTF-8`, so a script's output does not depend on the build host |
 | No distribution initramfs | `INITRD=No`, which the kernel's hook reads and stops on |
 | Signed archive | The release files are checked against Debian's archive keyring, `debian-archive-keyring.pgp` as the release's package ships it, which this module carries: the root is not there yet to take it from |
 | Our decisions, said | `/etc/dpkg/dpkg.cfg.d/99-atomos` and `/etc/apt/apt.conf.d/99-atomos.conf` say, with the reasons in them, how this project installs: no `fsync`, no lintian overrides, no blocked kernel module, translations, documentation and manual pages kept ([below](#what-dpkg-leaves-out)) |
@@ -338,7 +338,7 @@ own.
 | `systemd` | The key credentials are encrypted with | `/var/lib/systemd/credential.secret` | Nothing; systemd makes the machine's own the first time a credential is encrypted |
 
 The list was found by reading every maintainer script of the 3,204 packages a
-build machine had installed (2026-12-12) for what makes a key, a certificate
+build host had installed (2026-12-12) for what makes a key, a certificate
 or an identity: ssl-cert's, openssh-server's, systemd's and dbus-daemon's do.
 systemd's own two secrets are made by no script today; they are listed
 because the build's audit reads for a private key's text and would see

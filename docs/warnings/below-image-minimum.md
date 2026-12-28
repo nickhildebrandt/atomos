@@ -35,7 +35,7 @@ a machine back from the update that fixes the reader.
 ## What to do
 
 Give the machine what the image needs -- more memory, a processor of the
-level named, the capability switched on in the firmware's setup where it
+level named, the capability switched on in the firmware settings where it
 is there and off -- or build the image for hardware the machine is, with
 a smaller minimum. What falls short of the *recommended* level alone is no
 error: it is a held finding of its own, `below-recommended-memory` and its

@@ -134,7 +134,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     ) {
         brake::alerts_first(output);
     }
-    named_only_where_a_device_is_written(cli)?;
+    named_only_where_a_disk_is_erased(cli)?;
     let yes = cli.unattended();
     let ran = match &cli.command {
         Command::Validate {
@@ -215,10 +215,10 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     ran.map(|()| ExitCode::SUCCESS)
 }
 
-/// Refused where `--yes` is given a name and the command writes over no
-/// device -- nor locks an infrastructure machine -- it would confirm by
-/// one: a name nothing reads is a confirmation nobody checked.
-fn named_only_where_a_device_is_written(cli: &Cli) -> Result<(), Error> {
+/// Refused where `--yes` is given a name and the command erases no disk --
+/// nor locks an infrastructure machine -- it would confirm by one: a name
+/// nothing reads is a confirmation nobody checked.
+fn named_only_where_a_disk_is_erased(cli: &Cli) -> Result<(), Error> {
     match (cli.yes_to(), &cli.command) {
         (
             Some(_),
@@ -229,8 +229,11 @@ fn named_only_where_a_device_is_written(cli: &Cli) -> Result<(), Error> {
         )
         | (None, _) => Ok(()),
         (Some(name), _) => anyhow::bail!(
-            "--yes={name} names a device to write over, and this command writes over none: \
-             --yes alone says nobody is there"
+            "--yes={name} names a {} to {} or a {} to lock, and this command does neither: --yes \
+             alone says nobody is there",
+            atomos_terms::DISK,
+            atomos_terms::ERASE,
+            atomos_terms::MACHINE
         ),
     }
 }

@@ -441,7 +441,7 @@ fn installed(reference: &str, package: &manifest::Package, release: &str) -> Com
         None => (Some(Entity::named("Debian")), "debian"),
     };
     // Where Debian publishes it: its path on Debian's own network, the same
-    // whichever mirror the build machine fetched it from.
+    // whichever mirror the build host fetched it from.
     let distribution = package.path.iter().map(|path| ExternalReference {
         kind: "distribution".to_owned(),
         url: crate::mirror::address(path),

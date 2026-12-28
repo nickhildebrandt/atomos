@@ -143,11 +143,11 @@ pub enum Error {
         said: String,
     },
 
-    /// The build machine's kernel is older than the floor (Q-308): a
+    /// The build host's kernel is older than the floor (Q-308): a
     /// recipe's build is told it runs on the floor and given its calls, and
     /// some of them this kernel lacks.
     #[error(
-        "the build machine runs Linux {release}, and a recipe's build is given the calls of \
+        "the build host runs Linux {release}, and a recipe's build is given the calls of \
          Linux {floor}: it builds on Linux {floor} or later (Q-308)"
     )]
     BelowTheFloor {

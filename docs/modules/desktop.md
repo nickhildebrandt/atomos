@@ -1092,7 +1092,7 @@ failure after it: emergency and rescue mode, by a drop-in that starts
 start -- its compositor's restarts past systemd's start limit -- by the
 session's `OnFailure=`. atomos Setup, which is no failure, puts them there
 too, by the same drop-in over its install program's
-`atomos-setup.service`: every disk it writes over, why it stops and the
+`atomos-setup.service`: every disk it erases, why it stops and the
 way out are read on the screen (decision 0269 point 3 as amended
 2026-12-28). The unit runs `atomos-init
 consoles-onto-the-screen`, which the build lays in every image's root.

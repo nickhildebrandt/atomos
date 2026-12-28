@@ -182,7 +182,7 @@ addresses, as claims that the machine's tests ask:
   on the failover's port since boot. A refused handshake means a
   certificate that is not the pair's reached the port.
 
-Both are the pair's alarm. How loudly it is raised follows the risk
+Both are the pair's alert. How loudly it is raised follows the risk
 analysis; wiring it into monitoring is planned.
 
 ## Nothing else to depend on

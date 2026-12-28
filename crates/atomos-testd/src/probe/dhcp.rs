@@ -831,7 +831,7 @@ impl Prober {
     /// Whether a client on `network` is handed an address there within
     /// `within` -- `any`, a range or a network -- asked as a client asks,
     /// and whether it should be.
-    /// Whether the machine under test and another device of its class on
+    /// Whether the machine under test and another machine of its class on
     /// `network` are answered there as two: the router's name for each
     /// address asked of it, and neither none nor the same.
     pub(super) fn apart(&self, network: &str) -> Answer {

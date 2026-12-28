@@ -572,6 +572,7 @@ dependencies = [
  "atomos-ruleset",
  "atomos-security-documents",
  "atomos-settings",
+ "atomos-terms",
  "atomos-test-world",
  "atomos-text-location",
  "atomos-time-interface",
@@ -1529,6 +1530,7 @@ dependencies = [
  "atomos-error",
  "atomos-fat",
  "atomos-init",
+ "atomos-terms",
  "atomos-update-interface",
  "hex",
  "thiserror",
@@ -1586,6 +1588,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
+ "atomos-terms",
  "atomos-version",
  "hex",
  "thiserror",
@@ -3222,6 +3225,10 @@ name = "atomos-terminal-text"
 version = "0.1.0"
 
 [[package]]
+name = "atomos-terms"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-test-harness"
 version = "0.1.0"
 dependencies = [
@@ -3508,6 +3515,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-terms",
  "atomos-time-record",
  "atomos-tpm",
  "atomos-tpm-model",

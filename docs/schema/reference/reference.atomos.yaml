@@ -15,14 +15,14 @@ variables:
     # The value itself: any YAML value, but null. One of value, file or command.
     value: 2.4.1
   - name: revision
-    # A program by its absolute path and its arguments, run on the build machine.
+    # A program by its absolute path and its arguments, run on the build host.
     command: [/usr/bin/printf, "%s", "85b6c9c"]
     # Where the program runs. Default: this file's own directory.
     working_directory: .
     # How long the program has, a duration, or `unlimited`. Default: 60s.
     timeout: 10s
   - name: welcome
-    # A file on the build machine, relative to this file, read as text.
+    # A file on the build host, relative to this file, read as text.
     file: motd
   - name: speaks
     command: [/usr/bin/printf, '["http/8080"]']
@@ -163,7 +163,7 @@ networks:
     priority: 1
   - network: lte
     address: 100.64.20.10/29
-    # The router, beside a fixed address on a network the internet is behind.
+    # The router, beside a static address on a network the internet is behind.
     # Default: none.
     gateway: 100.64.20.9
     socket: "a4:bb:6d:00:1f:01"
@@ -566,7 +566,7 @@ tests:
     http: http://gateway.lan.reference.example.com:8080/notes/today.json
     # The request's method, in capitals. Default: GET.
     method: PUT
-    # A file on the build machine, relative to this file, sent as the
+    # A file on the build host, relative to this file, sent as the
     # request's content, its media type by its ending; read when the
     # machine is tested, a mebibyte at most, and never put into the image.
     # Default: none.

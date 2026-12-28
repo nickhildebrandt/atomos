@@ -212,7 +212,7 @@ mod tests {
 
     #[test]
     fn where_no_entry_can_be_written_here_the_firmware_the_disk_starts_on_is_told_which() {
-        // A disk that is a file -- an image made on a build machine -- or
+        // A disk that is a file -- an image made on a build host -- or
         // one for another machine is never this machine's firmware's; a
         // device of a machine UEFI did not start, whose variables are not
         // mounted, or which does not start from it, is refused where an

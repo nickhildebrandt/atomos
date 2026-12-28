@@ -684,7 +684,7 @@ fn a_run_that_failed_before_anything_was_recorded_is_a_fault_of_each_machine() {
 #[test]
 fn a_machine_is_named_by_the_host_name_its_image_claims_to_write() {
     // Technique: equivalence partitioning over the image's claims: the
-    // file's claim among others, a class's device's, whose name is made
+    // file's claim among others, a class's machine's, whose name is made
     // at boot and is a command's, and none. Oracle: the claims' wire
     // form (atomos_config::expectations::wire), `file-equals` with the
     // path and its content.

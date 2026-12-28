@@ -349,7 +349,7 @@ fn a_batch_is_made_a_request_and_coded_within_its_budget() {
     use atomos_testkit::budget::{Absolute, Statistic};
     /// 18 milliseconds: the least of nine runs alone read 16.7 and 16.9
     /// in a test build where the requests were first coded (2026-12-30,
-    /// on a shared build machine), rounded up to the next whole
+    /// on a shared build host), rounded up to the next whole
     /// millisecond but one, so that a machine of another processor does
     /// not fail it and the next rise is seen.
     const SEND_PATH: Absolute = Absolute {

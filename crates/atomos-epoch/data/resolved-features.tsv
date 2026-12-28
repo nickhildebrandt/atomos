@@ -8,11 +8,10 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	d310fa91dfe84034
+inputs	9004fcc46c695b8a
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
-workspace	alloc-stdlib 0.3.0	-
 workspace	anstyle 1.0.14	default,std
 workspace	anyhow 1.0.104	default,std
 workspace	ar_archive_writer 0.5.5	-
@@ -201,6 +200,7 @@ workspace	atomos-objects 0.1.0	-
 workspace	atomos-oci 0.1.0	-
 workspace	atomos-openraster 0.1.0	-
 workspace	atomos-openssl 0.1.0	-
+workspace	atomos-operations 0.1.0	-
 workspace	atomos-oscal 0.1.0	-
 workspace	atomos-output 0.1.0	-
 workspace	atomos-packet 0.1.0	-
@@ -298,7 +298,9 @@ workspace	atomos-system-settings 0.1.0	-
 workspace	atomos-system-settings-model 0.1.0	-
 workspace	atomos-systemd-client 0.1.0	-
 workspace	atomos-template 0.1.0	-
+workspace	atomos-terminal-input 0.1.0	-
 workspace	atomos-terminal-text 0.1.0	-
+workspace	atomos-terms 0.1.0	-
 workspace	atomos-test-harness 0.1.0	-
 workspace	atomos-test-image 0.1.0	-
 workspace	atomos-test-setup 0.1.0	-
@@ -351,8 +353,8 @@ workspace	bitfield 0.19.5	-
 workspace	bitfield-macros 0.19.5	-
 workspace	bitflags 2.13.2	std
 workspace	block-buffer 0.12.1	-
-workspace	brotli 9.1.6	alloc-stdlib,std
-workspace	brotli-decompressor 6.4.2	alloc-stdlib,std
+workspace	brotli 9.1.6	-
+workspace	brotli-decompressor 6.4.2	-
 workspace	bytemuck 1.25.2	bytemuck_derive,derive,extern_crate_alloc,min_const_generics
 workspace	bytemuck_derive 1.12.1	-
 workspace	byteorder 1.5.1	default,std
@@ -669,7 +671,6 @@ workspace	zune-jpeg 0.5.17	default,neon,std,x86
 workspace-tests	adler2 2.0.1	-
 workspace-tests	aho-corasick 1.1.5	perf-literal,std
 workspace-tests	alloc-no-stdlib 3.0.0	-
-workspace-tests	alloc-stdlib 0.3.0	-
 workspace-tests	anstyle 1.0.14	default,std
 workspace-tests	anyhow 1.0.104	default,std
 workspace-tests	ar_archive_writer 0.5.5	-
@@ -858,6 +859,7 @@ workspace-tests	atomos-objects 0.1.0	-
 workspace-tests	atomos-oci 0.1.0	-
 workspace-tests	atomos-openraster 0.1.0	-
 workspace-tests	atomos-openssl 0.1.0	-
+workspace-tests	atomos-operations 0.1.0	-
 workspace-tests	atomos-oscal 0.1.0	-
 workspace-tests	atomos-output 0.1.0	-
 workspace-tests	atomos-packet 0.1.0	-
@@ -955,7 +957,9 @@ workspace-tests	atomos-system-settings 0.1.0	-
 workspace-tests	atomos-system-settings-model 0.1.0	-
 workspace-tests	atomos-systemd-client 0.1.0	-
 workspace-tests	atomos-template 0.1.0	-
+workspace-tests	atomos-terminal-input 0.1.0	-
 workspace-tests	atomos-terminal-text 0.1.0	-
+workspace-tests	atomos-terms 0.1.0	-
 workspace-tests	atomos-test-harness 0.1.0	-
 workspace-tests	atomos-test-image 0.1.0	-
 workspace-tests	atomos-test-setup 0.1.0	-
@@ -1008,8 +1012,8 @@ workspace-tests	bitfield 0.19.5	-
 workspace-tests	bitfield-macros 0.19.5	-
 workspace-tests	bitflags 2.13.2	std
 workspace-tests	block-buffer 0.12.1	-
-workspace-tests	brotli 9.1.6	alloc-stdlib,std
-workspace-tests	brotli-decompressor 6.4.2	alloc-stdlib,std
+workspace-tests	brotli 9.1.6	-
+workspace-tests	brotli-decompressor 6.4.2	-
 workspace-tests	bytemuck 1.25.2	bytemuck_derive,derive,extern_crate_alloc,min_const_generics
 workspace-tests	bytemuck_derive 1.12.1	-
 workspace-tests	byteorder 1.5.1	default,std
@@ -1334,7 +1338,6 @@ workspace-tests	zune-jpeg 0.5.17	default,neon,std,x86
 release	adler2 2.0.1	-
 release	aho-corasick 1.1.5	perf-literal,std
 release	alloc-no-stdlib 3.0.0	-
-release	alloc-stdlib 0.3.0	-
 release	anstyle 1.0.14	default,std
 release	anyhow 1.0.104	default,std
 release	ar_archive_writer 0.5.5	-
@@ -1342,6 +1345,7 @@ release	arrayvec 0.7.9	-
 release	atomic_refcell 0.1.14	default
 release	atomos-accounts 0.1.0	-
 release	atomos-activation 0.1.0	-
+release	atomos-append 0.1.0	-
 release	atomos-archive 0.1.0	-
 release	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
 release	atomos-archive-encoder 0.1.0	brotli,bzip2,deflate,xz,zstd
@@ -1470,6 +1474,7 @@ release	atomos-ntp 0.1.0	-
 release	atomos-objects 0.1.0	-
 release	atomos-oci 0.1.0	-
 release	atomos-openssl 0.1.0	-
+release	atomos-operations 0.1.0	-
 release	atomos-oscal 0.1.0	-
 release	atomos-output 0.1.0	-
 release	atomos-packet 0.1.0	-
@@ -1540,6 +1545,7 @@ release	atomos-system-settings-model 0.1.0	-
 release	atomos-systemd-client 0.1.0	-
 release	atomos-template 0.1.0	-
 release	atomos-terminal-text 0.1.0	-
+release	atomos-terms 0.1.0	-
 release	atomos-test-image 0.1.0	-
 release	atomos-test-setup 0.1.0	-
 release	atomos-test-world 0.1.0	-
@@ -1584,8 +1590,8 @@ release	bitfield 0.19.5	-
 release	bitfield-macros 0.19.5	-
 release	bitflags 2.13.2	std
 release	block-buffer 0.12.1	-
-release	brotli 9.1.6	alloc-stdlib,std
-release	brotli-decompressor 6.4.2	alloc-stdlib,std
+release	brotli 9.1.6	-
+release	brotli-decompressor 6.4.2	-
 release	bytemuck 1.25.2	bytemuck_derive,derive,min_const_generics
 release	bytemuck_derive 1.12.1	-
 release	byteorder-lite 0.1.0	default,std
@@ -1967,6 +1973,7 @@ atomos-cli	atomos-syscall-process 0.1.0	-
 atomos-cli	atomos-systemd-client 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
 atomos-cli	atomos-terminal-text 0.1.0	-
+atomos-cli	atomos-terms 0.1.0	-
 atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-text-location 0.1.0	-
@@ -2089,7 +2096,6 @@ atomos-cli	zstd-sys 2.2.0+zstd.1.6.0	pkg-config,std
 atomos-manual-build	adler2 2.0.1	-
 atomos-manual-build	aho-corasick 1.1.5	perf-literal,std
 atomos-manual-build	alloc-no-stdlib 3.0.0	-
-atomos-manual-build	alloc-stdlib 0.3.0	-
 atomos-manual-build	anstyle 1.0.14	default,std
 atomos-manual-build	anyhow 1.0.104	default,std
 atomos-manual-build	ar_archive_writer 0.5.5	-
@@ -2230,6 +2236,7 @@ atomos-manual-build	atomos-sysroot 0.1.0	-
 atomos-manual-build	atomos-systemd-client 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-terminal-text 0.1.0	-
+atomos-manual-build	atomos-terms 0.1.0	-
 atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-text-location 0.1.0	-
@@ -2266,8 +2273,8 @@ atomos-manual-build	bitfield 0.19.5	-
 atomos-manual-build	bitfield-macros 0.19.5	-
 atomos-manual-build	bitflags 2.13.2	std
 atomos-manual-build	block-buffer 0.12.1	-
-atomos-manual-build	brotli 9.1.6	alloc-stdlib,std
-atomos-manual-build	brotli-decompressor 6.4.2	alloc-stdlib,std
+atomos-manual-build	brotli 9.1.6	-
+atomos-manual-build	brotli-decompressor 6.4.2	-
 atomos-manual-build	byteorder-lite 0.1.0	default,std
 atomos-manual-build	bzip2 0.6.1	bzip2-sys
 atomos-manual-build	bzip2-sys 0.1.13+1.0.8	-

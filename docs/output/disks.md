@@ -137,7 +137,7 @@ descriptor, byte for byte, for a machine without pools; with pools, the
 disks differ in their members' GUIDs alone, sixteen bytes a member and the
 checksums of the tables that hold them.
 
-## The installer medium
+## The installation medium
 
 `atomos installer write` lays out the project's medium (Q-324,
 [decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md),
@@ -174,7 +174,7 @@ harness's through its tables -- then the partition table, in
 the logical sectors the disk is laid out in, found where its header is, byte
 512 or byte 4096 (decision 0133), for the partition of the ESP's type, then FAT32 for the UKI the disk starts: the
 version's under `EFI/Linux/` that systemd-boot at the fallback path starts, or,
-on an installer medium, the UKI of the entry its `loader/loader.conf` names
+on an installation medium, the UKI of the entry its `loader/loader.conf` names
 as the default -- its first machine's, where the menu begins -- or, on a disk with neither,
 `EFI/BOOT/BOOTX64.EFI` itself, which is what the firmware starts. Beside another system, systemd-boot is
 `EFI/atomos/atomos.efi` and `EFI/Linux` is the eight-and-three `LINUX` the

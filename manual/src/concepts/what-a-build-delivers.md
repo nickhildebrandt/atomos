@@ -122,7 +122,7 @@ unified kernel image, as [The keys of a
 build](the-keys-of-a-build.md#the-version-inside-the-signed-image)
 explains. The record still says when the build was made.
 
-Debian's archive is reached at the mirror the build machine names in
+Debian's archive is reached at the mirror the build host names in
 `ATOMOS_MIRROR`, or else at the fastest mirror that serves verified bytes;
 the summary's `Mirror` row says which, and how it was chosen ([from the
 nearest mirror](how-a-build-fetches.md#from-the-nearest-mirror)).
@@ -157,7 +157,7 @@ has.
 Some steps build software from source in the build's sandbox, such as
 OpenZFS for the image's kernel and the XDP ingress program. These are the
 configuration's recipes. `atomos build --recipes-only` builds them into the
-build cache and nothing else. It is for a build machine whose cache is to
+build cache and nothing else. It is for a build host whose cache is to
 hold them before its builds start, as a CI pipeline builds them once before
 its tests build their images in parallel.
 
@@ -183,7 +183,7 @@ a step or a recipe fails, and says which.
 
 An image carries programs of atomos's own: `atomos-init`, which becomes the
 first process of the image's system, the time service `atomos-time`,
-atomos Setup, `atomos-setup`, which installs the machine from an installer
+atomos Setup, `atomos-setup`, which installs the machine from an installation
 medium, and others that a configuration needs, such as `atomos-keyring`, which opens
 the machine's vault, `atomos-trial-generator`, which lays a version on
 trial's settings over the units that stop the machine, or

@@ -132,4 +132,91 @@ mod tests {
             "{set:?}"
         );
     }
+
+    #[test]
+    fn the_help_of_writing_and_installing_names_the_terminologys_terms() {
+        // Technique: the real grammar's help, read as clap renders it, against
+        // the terms of atomos-terms -- the help takes them through their
+        // macros (CONTRIBUTING §8a). Oracle: each sentence as the terminology
+        // spells its term.
+        let grammar = command();
+        let installer = grammar.find_subcommand("installer").expect("installer");
+        let write = installer.find_subcommand("write").expect("installer write");
+        let install = grammar.find_subcommand("install").expect("install");
+        let about = |command: &clap::Command| {
+            command
+                .get_about()
+                .map_or_else(String::new, ToString::to_string)
+        };
+        assert!(
+            about(installer).starts_with(&format!(
+                "Make the project's {}: ",
+                atomos_terms::INSTALLATION_MEDIUM
+            )),
+            "{}",
+            about(installer)
+        );
+        let written = about(write);
+        assert!(
+            written.starts_with(&format!(
+                "Write the project's {} onto",
+                atomos_terms::INSTALLATION_MEDIUM
+            )),
+            "{written}"
+        );
+        assert!(
+            written.contains(&format!(
+                "The entry chosen starts {}, ",
+                atomos_terms::ATOMOS_SETUP
+            )),
+            "{written}"
+        );
+        assert!(
+            written.ends_with(&format!(
+                "whether it is a whole {}, large enough and in use by nothing. Then the {} is \
+                 named -- its name, maker, model, size and serial -- and erasing it has to be \
+                 confirmed by typing its name, or with `--yes=<name>`",
+                atomos_terms::DISK,
+                atomos_terms::DISK
+            )),
+            "{written}"
+        );
+        assert!(!written.contains("device"), "{written}");
+        let long = install
+            .get_long_about()
+            .map_or_else(String::new, ToString::to_string);
+        assert!(long.starts_with(&about(install)), "{long}");
+        assert!(
+            long.contains(&format!(
+                "and read back.\n\nErasing a {} is confirmed by typing the machine's name",
+                atomos_terms::DISK
+            )),
+            "{long}"
+        );
+        // The computer atomos runs on is no machine, which is a computer it
+        // builds an image for (the terminology's administrator's computer).
+        let doctor = about(grammar.find_subcommand("doctor").expect("doctor"));
+        assert!(
+            doctor.starts_with(
+                "Hold this computer to what it needs as a build host, as the computer `atomos \
+                 test` runs on and as a target (Q-318)"
+            ),
+            "{doctor}"
+        );
+        let yes = grammar
+            .get_arguments()
+            .find(|argument| argument.get_id() == "yes")
+            .and_then(clap::Arg::get_help)
+            .map_or_else(String::new, ToString::to_string);
+        assert!(
+            yes.contains(&format!(
+                "Erasing a {}, which a person would confirm by typing its name",
+                atomos_terms::DISK
+            )) && yes.ends_with(&format!(
+                "Locking an infrastructure {} is confirmed by its name the same way, `--yes=gw`",
+                atomos_terms::MACHINE
+            )),
+            "{yes}"
+        );
+    }
 }

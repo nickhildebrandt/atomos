@@ -1118,7 +1118,7 @@ fn add_the_init(fs: &mut Initramfs) {
 }
 
 /// A program at `path` in the archive, with what it needs to start: its
-/// loader and every library the loader loads for it, the build machine's --
+/// loader and every library the loader loads for it, the build host's --
 /// the base's, as an image's are -- found where the loader finds them
 /// (`atomos_elf::closure`, the one search the build lays an
 /// initramfs by), as an image's initramfs carries them.

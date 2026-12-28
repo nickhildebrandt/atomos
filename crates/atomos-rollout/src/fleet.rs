@@ -79,7 +79,7 @@ impl FromStr for Presence {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Member {
     /// Its name in the project: a single machine's host name, a class's
-    /// device's.
+    /// machine's.
     pub machine: String,
     /// The version it runs, proven and marked good.
     pub runs: String,

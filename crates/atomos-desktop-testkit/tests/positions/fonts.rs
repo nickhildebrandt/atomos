@@ -33,7 +33,7 @@ const FONTS: &str = "/usr/share/fonts";
 
 /// The one file of the image's configuration left out: it includes the
 /// machine's own `/etc/fonts/local.conf`, which the image does not have,
-/// and a build machine's must never reach the layout.
+/// and a build host's must never reach the layout.
 const LOCAL: &str = "51-local.conf";
 
 /// The file of fontconfig's configuration the image adds to the packages'

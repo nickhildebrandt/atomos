@@ -120,7 +120,7 @@ receiver's copy first.
 atomos's own sealer is a condition of release 1.0. It reads journald's
 files with atomos's own reader and changes nothing in journald, which goes
 on writing if the sealer stops, and a sealer that stops is itself an
-alarm. It writes each seal as a checkpoint of atomos's one log engine,
+alert. It writes each seal as a checkpoint of atomos's one log engine,
 signed by the machine's device key, so that the seals are checked with the
 device's public key and no secret is kept for anybody. One command then
 answers whether anything was tampered with, for the journal and for every

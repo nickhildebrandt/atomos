@@ -410,7 +410,7 @@ pub fn constant_quality_mode(listed: &[String]) -> Option<&'static str> {
 /// HEVC's quantiser on x264's scale, AV1's quantiser index on its own scale
 /// of 0 to 255, four times SVT-AV1's rate factor; none for VP9, which no
 /// conversion writes. Starting values the laptop's measurement (roadmap
-/// M22.224) replaces: no build machine has a card.
+/// M22.224) replaces: no build host has a card.
 #[must_use]
 pub const fn card_quality(codec: VideoCodec, step: Step) -> Option<u32> {
     let place = step.place();

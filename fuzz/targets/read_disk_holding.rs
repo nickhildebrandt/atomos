@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a disk holds before atomos Setup or `atomos install` writes over it
+//! What a disk holds before atomos Setup or `atomos install` erases it
 //! (`atomos_installer::contents`, roadmap M8.50): its partition table, DOS
 //! or GUID, and an ESP's FAT volume, the machine's ID and the settings on
 //! it -- a disk anybody may have written anything onto (§7: every parser

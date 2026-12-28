@@ -11144,7 +11144,7 @@ atomos-update-hardware.service read the firmware's Secure Boot state as off or i
 
 ### What to do
 
-Turn Secure Boot on in the firmware's setup, with the platform key enrolled.
+Turn Secure Boot on in the firmware settings, with the platform key enrolled.
 
 ## hardware-below-floor
 

@@ -14,7 +14,7 @@
 //! there is no second way, and nothing emulates the call -- glibc's
 //! `fchmodat`, asked not to follow a link on such a kernel, would, through
 //! `/proc`. Its callers are the image's own commands, which run on the
-//! image's kernel; the command line on a build machine calls neither. A
+//! image's kernel; the command line on a build host calls neither. A
 //! descriptor open for its content has its permission bits changed by the
 //! standard library's `File::set_permissions`, `fchmod(2)`, which needs no
 //! function here.

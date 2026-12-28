@@ -57,6 +57,10 @@ atomos-systemd-client = { workspace = true }
 # (archreview R26-9): the descriptions of the failed units emergency and
 # rescue mode say on a console.
 atomos-terminal-text = { workspace = true }
+# The one terminology's words (manual/terminology.yaml), which its messages
+# name the installation medium and atomos Setup by: a leaf that depends on
+# nothing.
+atomos-terms = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

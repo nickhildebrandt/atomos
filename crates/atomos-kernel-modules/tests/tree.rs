@@ -340,7 +340,7 @@ fn every_module_of_the_running_kernel_loads_in_the_order_modprobe_shows() {
     // `modprobe` would. Technique: differential; oracle: kmod's `modprobe
     // --show-depends` -- the image's, Debian's pinned (decision 0077) --
     // with no configuration but the tree's own files, over every module of
-    // the build machine's kernel: the same files in the same order, each
+    // the build host's kernel: the same files in the same order, each
     // where it first comes.
     let release = String::from_utf8(
         atomos_testkit::run::command("uname")

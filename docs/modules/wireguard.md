@@ -71,7 +71,7 @@ of 51820, `WireGuard`'s own, which an access takes where it writes none and
 the cluster's pods' tunnel takes: a router with any number of links, a
 member of its site's cluster as well, answers each on a port of its own. A
 router somebody else runs in front of the end that is dialled -- the one
-with a fixed address, or the domain it keeps pointing at itself -- forwards
+with a static address, or the domain it keeps pointing at itself -- forwards
 each of its links' ports to it, the number `atomos validate` says; in front
 of the end that dials, nothing is opened, as its keepalive holds the way
 back open. This module adds `ping` from `iputils-ping`, which the claim
@@ -158,13 +158,13 @@ Address = <its address>/32
 
 [Peer]
 PublicKey = <this machine's, from wireguard-<network>.pub>
-Endpoint = <the domain, else the exposed network's fixed address>:<port>
+Endpoint = <the domain, else the exposed network's static address>:<port>
 AllowedIPs = <the network>
 PersistentKeepalive = 25
 ```
 
 - **Where it reaches the machine**: the instance's `domain`, which
-  [`dyndns`](dyndns.md) keeps pointing here, else the exposed network's fixed
+  [`dyndns`](dyndns.md) keeps pointing here, else the exposed network's static
   address. A domain under a name set aside for use inside a network --
   `home.arpa` (RFC 8375), `local` (RFC 6762), `internal`, `localhost`,
   `test`, `invalid`, `example` (RFC 6761, RFC 2606) -- is no way in, as
@@ -385,7 +385,7 @@ also shows that the machine takes its key.
 and it is a network with a wire, which the peers join beside it.
 
 **A peer beside a wire needs an address outside the pool**, as any host with a
-fixed address does; the check refuses one inside it.
+static address does; the check refuses one inside it.
 
 **The server's key is made once.** Every peer trusts its public half; making a
 second one is refused, saying how to start again — and starting again means

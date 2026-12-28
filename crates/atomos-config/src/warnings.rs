@@ -372,7 +372,7 @@ entries! {
     /// none named and none derived: no version reaches the machine but by
     /// somebody at it, a fix of a flaw among them (decision 0098).
     UPDATES_BY_STICK_ALONE = "updates-by-stick-alone", Security, Held(High), Configuration, None,
-        "Versions reach the machine by an installer stick alone";
+        "Versions reach the machine by an installation medium alone";
     /// A machine pushed to whose clock nothing it reaches can set (decision
     /// 0207): no authenticated time ever says an entry of the velocity
     /// brake's ledger is past the security evidence's period, so the ESP
@@ -453,12 +453,12 @@ entries! {
     /// image.
     LOCK_BEHIND_ARCHIVE = "lock-behind-archive", Security, Operational, Operation, None,
         "The lock list is behind the archive: updates published since are not in the image";
-    /// A mirror of Debian's archive the build machine names, whose newest
+    /// A mirror of Debian's archive the build host names, whose newest
     /// release file is older than a week: one that stopped following holds
     /// back what is not a security update past the owner's bound of a week
     /// (D-20261221-0750, decision 0357).
     MIRROR_BEHIND = "mirror-behind", Security, Operational, Operation, None,
-        "The mirror of Debian's archive the build machine names is more than a week behind";
+        "The mirror of Debian's archive the build host names is more than a week behind";
     /// The raced mirror of Debian's archive gave a release file the build
     /// did not take -- another suite's, one older than this machine or the
     /// lock list hold it to -- or none, and Debian's network was asked in
@@ -648,7 +648,7 @@ entries! {
         "A backup opens with the key of the installation that made it alone";
     /// A machine of a project that names a telemetry receiver, which does
     /// not ship its journal to it: no vault opened at boot to give the
-    /// shipper its certificate, or a class's device (roadmap M7.5), until
+    /// shipper its certificate, or a class's machine (roadmap M7.5), until
     /// the key a machine's TPM makes for itself (M18.10).
     UNBUILT_TELEMETRY = "unbuilt-telemetry", Unbuilt, Held(Low), Configuration, None,
         "The machine does not ship its journal to the project's receiver";
@@ -770,14 +770,14 @@ entries! {
     /// 0101).
     WRITE_FINISHED = "write-finished", Build, Information, Configuration, None,
         "A write of several files that a crash cut short was finished";
-    /// The machine a build or `atomos doctor` runs on short of a
+    /// The build host a build or `atomos doctor` runs on short of a
     /// requirement of a build that warns -- room in the cache below a first
     /// build's, memory below a cold build's peak, the clock not
     /// synchronised, the archive not answering -- each by its id in the one
     /// requirements table (Q-318, M15.54): what one operation met on the
     /// machine, not the configuration (decision 0154).
-    BUILD_MACHINE_SHORT = "build-machine-short", Build, Operational, Operation, None,
-        "The machine falls short of what a build needs";
+    BUILD_HOST_SHORT = "build-host-short", Build, Operational, Operation, None,
+        "The build host falls short of what a build needs";
     /// A machine below its image's minimum in one dimension -- memory,
     /// processors, a capability, disks, ports (decision 0099): the
     /// installer and every update refuse it, and `atomos doctor` says each

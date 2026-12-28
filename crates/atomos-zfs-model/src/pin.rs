@@ -5,7 +5,7 @@
 //! recipe (`atomos-modules`' `zfs`), which fetches and builds it; the
 //! binding (`atomos-zfs`), generated from its headers and refusing at its
 //! start a library or a module of another release; and the project's
-//! sysroot, which build machines link against.
+//! sysroot, which build hosts link against.
 
 /// The release: the newest of the current stable series, 2.4, released on
 /// 2026-12-03.

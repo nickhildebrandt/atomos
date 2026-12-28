@@ -95,11 +95,11 @@ pub enum Place {
     GateMachines,
     /// The router's VM, which runs it as a service of its own.
     RouterVm,
-    /// The build machines' idle class: work that yields to every gate, on
+    /// The build hosts' idle class: work that yields to every gate, on
     /// the machines that run them, each at the least priority the machine
     /// has and each a share of the work of its own (decision 0059, amended
     /// 2026-12-28: the router's disk holds fuzzing alone).
-    IdleBuildMachines,
+    IdleBuildHosts,
     /// The release VM, which runs the release lane's steps as units of
     /// their own (decision 0115).
     ReleaseVm,
@@ -116,8 +116,8 @@ impl Place {
         match self {
             Self::GateMachines => "every machine that runs stages 1 and 2",
             Self::RouterVm => "the router's VM",
-            Self::IdleBuildMachines => {
-                "the build machines' idle class: every gate machine at the least priority it \
+            Self::IdleBuildHosts => {
+                "the build hosts' idle class: every gate machine at the least priority it \
                  has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always \
                  first; each machine its own share `<i>/<n>`"
             }
@@ -226,7 +226,7 @@ pub const MUTATION: Job = Job {
     work: Work::Step("cargo xtask continuous mutate <results> [<i>/<n>]"),
     schedule: Schedule::Continuous,
     needs: "`cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`)",
-    place: Place::IdleBuildMachines,
+    place: Place::IdleBuildHosts,
 };
 
 /// The whole tree's coverage on `develop`, at least once a day (decision

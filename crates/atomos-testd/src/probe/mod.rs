@@ -220,10 +220,10 @@ pub(crate) struct Side {
     pub(crate) namespace: String,
     pub(crate) stand: Stand,
     /// The name the machine under test is found by, where another machine
-    /// runs the network ([`Stand::Leased`]) -- or, for a class's device,
+    /// runs the network ([`Stand::Leased`]) -- or, for a class's machine,
     /// whose name only it knows, its card's hardware address there.
     pub(crate) named: Option<String>,
-    /// Another device of the class booted beside a class's device, by its
+    /// Another machine of the class booted beside a class's machine, by its
     /// card there: what it is to be told apart from.
     pub(crate) another: Option<String>,
 }
@@ -234,9 +234,9 @@ pub(crate) struct Side {
 pub(crate) struct Provided {
     pub(crate) network: String,
     /// How the machine under test is found there: the name it is answered
-    /// by, or a class's device's card.
+    /// by, or a class's machine's card.
     pub(crate) found_by: String,
-    /// Another device of its class beside it, by its card there.
+    /// Another machine of its class beside it, by its card there.
     pub(crate) another: Option<String>,
 }
 
@@ -475,7 +475,7 @@ struct Prober {
     sides: Vec<Side>,
     /// The machine's address on each network it was handed one on, by name.
     targets: BTreeMap<String, Ipv4Addr>,
-    /// Another device of a class's, beside the one under test, by the
+    /// Another machine of a class's, beside the one under test, by the
     /// network it was found on.
     others: BTreeMap<String, Ipv4Addr>,
     /// The prober's own address on each network, by name.
@@ -1720,7 +1720,7 @@ mod tests {
 
     #[test]
     fn a_machine_that_never_arrived_on_a_network_is_asked_nothing_there() {
-        // The machine at its fixed address on the lab, beside the prober,
+        // The machine at its static address on the lab, beside the prober,
         // never answered for it there (H1): what is asked of it there says
         // so -- that nothing answers, of a machine that is not there, is no
         // answer -- and what is asked of it elsewhere is asked.
