@@ -352,6 +352,7 @@ nameserver 127.0.0.1
 # run as the package wrote it, placed as every unit of atomos's is.
 [Service]
 Slice=base-network.slice
+OOMScoreAdjust=-999
 == /etc/systemd/system/NetworkManager.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
 # Written by atomos: NetworkManager.service, a check boot-complete.target is ordered after.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -371,6 +372,7 @@ Before=boot-complete.target
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
 Slice=base-network.slice
+OOMScoreAdjust=-999
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -422,6 +424,7 @@ After=atomos-ingress@lan.service
 [Service]
 Type=simple
 Slice=base-network.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/sbin/kea-dhcp4 -c /etc/kea/kea-dhcp4-lan.conf
 Restart=on-failure
 RestartSec=1s
@@ -482,6 +485,7 @@ After=unbound.service
 [Service]
 Type=simple
 Slice=base-network.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/lease-names
@@ -546,6 +550,7 @@ Before=nss-lookup.target
 [Service]
 Type=notify
 Slice=base-network.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/sbin/unbound -d -p

@@ -35,20 +35,31 @@ not the keyring's unit, and a change of the machine's measured Secure Boot
 state fails nothing · **Amended 2026-12-27** (block foldtraind,
 QA's effect of a474931de2, the coordinator's ruling of 08:15): the attack
 round -- one way freezes and thaws a unit for every claim, and every freeze
-is thawed whichever step failed · **Amended 2026-12-28** (block
-stormqueues, measurement 0491): §3 -- the service manager's scope,
-`init.scope`, at the base's share of a busy processor; §6 -- neither
-`system.slice` at it nor `PrivatePIDs=`; §8 -- `layers:manager_share` ·
-**Amended 2026-12-29** (block forkbombbase, measurement 0520, the
-coordinator's ruling (B) on its review): the attack round -- on a virtual
-machine, the base's start and the attacker's stillness are given their
-twenty seconds in the time the machine ran, a standstill its host made
-taken off and said; on a machine's own hardware the clock counts ·
-**Amended 2026-12-29** (block hosttaken, roadmap M0.649, and the
-coordinator's rulings of 2026-12-30 on its review): the attack round --
-what the host took is said by the test daemon, first in every answer that
-did not pass; whether a machine is a virtual one is the daemon's one
-judgement, handed to the claims, which note a standstill in its words ·
+is thawed whichever step failed · **Amended 2026-12-27** (block
+swapaccounted, [measurement
+0458](../measurements/0458-what-a-machine-holds-of-its-own-beside-its-workload.md),
+the coordinator's rulings of that day): §4, §5 -- the workload's bound
+leaves the greater of the floor, the room and the other slices' share
+and what the machine holds of its own as measured, beside its swap
+whole; every image held to a least memory where that leaves a bound and
+a throttle a unit starts under; the claim `layers:workload_unpressed`,
+judging the workload's kills for its memory alone; the kernel's order of
+the killed, the workload's first and the base's last
+(`OOMScoreAdjust=`), and the claim `layers:killed_in_order` · **Amended
+2026-12-28** (block stormqueues, measurement 0491): §3 -- the service
+manager's scope, `init.scope`, at the base's share of a busy processor;
+§6 -- neither `system.slice` at it nor `PrivatePIDs=`; §8 --
+`layers:manager_share` · **Amended 2026-12-29** (block forkbombbase,
+measurement 0520, the coordinator's ruling (B) on its review): the
+attack round -- on a virtual machine, the base's start and the
+attacker's stillness are given their twenty seconds in the time the
+machine ran, a standstill its host made taken off and said; on a
+machine's own hardware the clock counts · **Amended 2026-12-29** (block
+hosttaken, roadmap M0.649, and the coordinator's rulings of 2026-12-30
+on its review): the attack round -- what the host took is said by the
+test daemon, first in every answer that did not pass; whether a machine
+is a virtual one is the daemon's one judgement, handed to the claims,
+which note a standstill in its words ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -141,10 +152,12 @@ third of its pace beside a busy workload at equal shares and all of it at
 4. **The workload is bounded, throttled, its swap bounded and its tasks
    counted**: `MemoryMax=` the memory less the floor and the room kept (a
    twentieth, at least a gibibyte or a quarter of the memory, whichever is
-   less, and the workload's swap whole -- a workload choosing what does not
-   compress makes the compressed swap hold all of it in the memory, so the
-   room counts it at its size, not at the third the measurement's data
-   compressed to); `MemoryHigh=` a twentieth of the memory below it, the
+   less) and what the image's other slices keep (§5 as amended 2026-12-26),
+   or what the machine holds of its own where that is more (§5 as amended
+   2026-12-27), and less the workload's swap whole -- a workload
+   choosing what does not compress makes the compressed swap hold all of
+   it in the memory, so the bound leaves it at its size, not at the third
+   the measurement's data compressed to; `MemoryHigh=` a twentieth of the memory below it, the
    protection that decided every measured cell; `MemorySwapMax=` an eighth of
    the memory, a quarter of the compressed swap an image keeps in half of it
    -- the kernel charges no slice for what that holds, and unbounded the
@@ -264,6 +277,117 @@ third of its pace beside a busy workload at equal shares and all of it at
    rather than a share of the memory is proposed in measurement 0412, not
    decided.
 
+   *(Amended 2026-12-27, block swapaccounted, [measurement
+   0458](../measurements/0458-what-a-machine-holds-of-its-own-beside-its-workload.md).)*
+   **The workload's bound leaves the machine what it holds of its own.** On
+   the flagship router, 1.25 GiB, the bound of 618 MB and the swap of
+   154 MB it holds in memory at its worst left 463 MB for the floor and the
+   room, and the machine's own -- its services, systemd, the kernel's slab
+   it will not give back (156 MB, flat from the start to the end of the
+   breaking boot) and its watermark -- held more: a workload that filled
+   its bound with files in `/tmp` and `/dev/shm`, which no process owns,
+   ran the machine out of memory, and the kernel's killer, which weighs a
+   process and not its slice, took Unbound, Kea and the test daemon after
+   sixteen of the workload's (train C's and `develop`'s breaking boots
+   alike). The sum is the first wall: what no process owns, no order of
+   the killed frees, so the sum must hold. The order of the killed is the
+   second: where the sum was counted short -- it is a model, with about
+   170 MB to spare, measured on one image -- the kernel, weighing a
+   process by its size alone, would take a base service larger than the
+   workload's processes, Unbound's cache, before them. So the bound is the memory less the greater of
+   the floor, the room and what the image's other slices keep together, and
+   what the machine holds of its own -- and less the workload's swap whole:
+   the floor, the room and the slices' share protect what the machine's own
+   hold, so the greater counts, not both. What the machine holds of its own
+   is the requirements' measured model of it (measurement 0240):
+   the rest of the machine, every part that peaks while it runs, the shares
+   of the memory they keep, what the rest holds above 2 GiB, less what the
+   kernel keeps before `MemTotal` -- at the numbers measured, without the
+   quarter the hardware minimum spares (the coordinator's ruling of
+   2026-12-27: the quarter is the minimum's alone, against the spread
+   between runs; the watermarks above their minimum and the slab of the
+   2 GiB machine it was measured on stay counted, about 170 MB to spare
+   against what the flagship held). The build writes it into the image
+   (`/usr/lib/atomos/layers/own-memory`), and `atomos-init`, the claim
+   `layers:workload_bounded`, the kubelet's reservation and the
+   requirements reckon it within a machine's `MemTotal` by one rule,
+   which a test holds to the byte. Every image is held to a least memory
+   on which this leaves its workload a bound, at it and at every size
+   above it, the step past 2 GiB too; a workload that declares what it
+   needs (k3s) to one where the bound holds it -- both read at `MemTotal`,
+   as `atomos-init` reads it, which first moved a seat member's least from
+   5 to 5.25 GiB -- and to one where the workload's throttle starts a
+   unit, not a bound alone: a bound under a twentieth of the memory is
+   `MemoryHigh=0`, under which not even the claims' stand-in starts, and
+   under a throttle of 1 MiB systemd 257 started no unit within 40 s, under
+   2 MiB each in 0.055 s at most (build3, 2026-12-27), so the throttle is
+   held to twice that, 4 MiB. And
+   the claim `layers:workload_unpressed` holds the workload to being killed
+   for its memory nowhere outside an attack, so that a bound too small for
+   a machine's real workload is a red, not a pass; its throttle and its
+   bound met there are said with their figures and not judged -- reclaim
+   is the throttle doing its work, and a file server's page cache crosses
+   it alone (the coordinator's ruling of 2026-12-27).
+
+   **The kernel kills the workload's first and the base's last**
+   *(the coordinator's ruling of 2026-12-27)*. Every unit of a layer of the
+   base carries `OOMScoreAdjust=-999` and every declared unit of the
+   workload `OOMScoreAdjust=500`, said beside its `Slice=` wherever a
+   unit's layer is said, unless its program says a weight of its own on
+   its layer's side of -999: a console's holder, a desktop's, a kiosk's or
+   the login screen's, immune by decision 0293; a desktop session's
+   compositor and the login screen's at 0, below a
+   person's apps (the coordinator's ruling of 2026-12-24); k3s's agent at
+   -998, below. systemd's own units, a person's apps (200, measurement
+   0193) and PID 1 stay as systemd and the kernel have them. -999 is the
+   least weight that still lets the kernel kill a process -- -1000 is
+   immune -- so a base service that grows without end is still taken once
+   nothing else is left. The kernel scores a process by its size and adds
+   a thousandth of the memory and swap for each step of weight: the
+   workload's 500 puts it 1.5 times the memory ahead of the base, which no
+   size overturns; Kubernetes' own weights stand one and two steps above
+   the base -- its agent's -998, a pod of the Guaranteed class's -997, the
+   Burstable's 3 to 999 and the best-effort's 1000 above them -- so that
+   there size decides, by that much in the base's favour, and of the same
+   size a pod goes before its agent and the agent before the base. k3s's
+   agent, whose kubelet and kube-proxy, in one process, set its weight
+   themselves -- -999 by default, which tied it with the base in a guest
+   -- is given -998 by their `oom-score-adj`, from one constant beside the
+   base's; its unit says -998 too, as containerd, which k3s starts before
+   they weigh it, kept the unit's 500 in a guest, before every pod. That a
+   cluster's pods weigh above its agent is claimed once a cluster runs pods
+   in a test (roadmap M4.253, carried by M5.9's image pull).
+   The claim `layers:killed_in_order` reads every running process of a
+   service of the base at -999 or below and every one in the workload's
+   slice above it -- which carries the order of the real layers -- and
+   makes the kernel pick what to kill for the whole machine's memory
+   (`sysrq`'s `f`, the global killer's own pick with no allocation behind
+   it, so that the test kills nothing beyond its first pick): the kernel's
+   line since the pick names the stand-in as the process it killed, the
+   workload's `oom_kill` grows, the base's does not. It proves the pick
+   among the processes there, not that a real shortage's memory comes
+   free in time nor that a second pick follows the same order. Its
+   stand-in in the workload carries the most weight, 1000, not the
+   workload's 500: at 500 a larger process of the workload's -- containerd
+   was at 500 before its unit said -998 -- or a browser's renderer under
+   `user.slice` at 300 would be taken before a stand-in that holds
+   nothing, and the claim would kill what the machine runs; a larger
+   process at 1000 -- a best-effort pod -- would still be, which M4.253
+   meets.
+
+   | Machine (example) | Memory | Its own within `MemTotal` | The bound before | Now |
+   | --- | --- | --- | --- | --- |
+   | the office's router `gw01`, the flagship | 1.25 GiB | 679 MB | 618 MB | 402 MB |
+   | the studio's router | 1.25 GiB | 690 MB | 618 MB | 391 MB |
+   | the CI runner | 1.25 GiB | 602 MB | 618 MB | 479 MB |
+   | the office's router `gw01` | 1 GiB | 668 MB | 473 MB | 182 MB |
+   | a kiosk or a desktop with a seat session | 1 and 1.25 GiB | 565, 567 MB | 104, 148 MB | 104, 148 MB |
+   | any of them | 16 GiB | 1.3--1.5 GB | 12.50 GB | 12.50 GB |
+
+   No reference project declares a workload of its own on a small machine
+   but k3s, so none is refused or raised by it; the flagship's workload
+   holds the claims' stand-in alone, 0.2 MB.
+
    The floor and the workload's bounds: how much memory a machine has only
    the machine knows, so `atomos-init` works the floor, the
    bound, the throttle and the swap out of `MemTotal`, as it does the ARC's share
@@ -322,8 +446,10 @@ third of its pace beside a busy workload at equal shares and all of it at
    version's causes from the machine's. The order above stands whole, and
    the early key's halt with it, but for the measured state's 69.)*
 8. **Claims on every image**: `layers:floor`, `layers:workload_bounded`,
-   `layers:manager_share` (amended 2026-12-28, measurement 0491) and
-   `layers:tasks_from_the_start` (L2), and `layers:lower_layers_serve` (L3) -- the workload frozen, killed
+   `layers:manager_share` (amended 2026-12-28, measurement 0491),
+   `layers:tasks_from_the_start` and `layers:workload_unpressed`
+   *(amended 2026-12-27)* (L2), `layers:killed_in_order` *(amended
+   2026-12-27)* and `layers:lower_layers_serve` (L3) -- the workload frozen, killed
    and stopped, with a stand-in of the claim's own so that an empty workload
    is asked too, and the base serving throughout: the same runs of its
    services, a process started in it each time, its stall for memory and the

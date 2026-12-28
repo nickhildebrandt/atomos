@@ -57,6 +57,21 @@ impl Layer {
         Self::Workload,
     ];
 
+    /// How the kernel weighs its units' processes when it picks what to
+    /// kill for the machine's memory (`OOMScoreAdjust=`; decision 0152 §5
+    /// as amended 2026-12-27): the workload's first
+    /// ([`WORKLOAD_OOM_SCORE_ADJUST`]), the base's last
+    /// ([`BASE_OOM_SCORE_ADJUST`]).
+    #[must_use]
+    pub fn oom_score_adjust(self) -> i16 {
+        match self {
+            Self::Workload => WORKLOAD_OOM_SCORE_ADJUST,
+            Self::Clock | Self::Storage | Self::Network | Self::Trust | Self::Agent => {
+                BASE_OOM_SCORE_ADJUST
+            }
+        }
+    }
+
     /// The slice its units run in: a child of [`BASE`] for each base layer
     /// above the clock -- systemd reads a dash in a slice's name as a step
     /// down its tree -- and [`WORKLOAD`].
@@ -142,6 +157,52 @@ pub const BASE_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/base-memory.conf";
 /// left for `atomos-init` (`atomos_init::layers::WORKLOAD_MEMORY_TEXT`).
 pub const WORKLOAD_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/workload-memory.conf";
 
+/// The least throttle under which a unit of the workload starts, in bytes:
+/// twice the least seen to start one. Under `MemoryHigh=1M` systemd 257
+/// started no unit running `true` within 40 s, three times in three; under
+/// 2 MiB each started in 0.055 s or less, three times in three (build3,
+/// 2026-12-27), and under 4 MiB the first in 3.47 s (build19, the same
+/// day): what the executor that sets a unit up charges to it before its
+/// program runs, more than a process of a fork bomb holds
+/// ([`atomos_layer_memory::PROCESS_COST`]).
+pub const THROTTLE_STARTING: u64 = 4 << 20;
+
+/// How the kernel weighs a process of the base's when it picks what to
+/// kill for the machine's memory: the least weight that still lets it be
+/// killed, -1000 making a process immune -- so that one that grows without
+/// end is still taken once nothing else is left. The kernel scores a
+/// process by its size, adding a thousandth of the machine's memory and
+/// swap for each step of weight: against the workload's 500 the base is
+/// 1.5 times the memory behind, which no size overturns; against
+/// Kubernetes' own weights, -997 for a pod of the Guaranteed class
+/// (`pkg/kubelet/qos/policy.go`) and its agent's -998
+/// ([`AGENT_OOM_SCORE_ADJUST`]), two and one thousandths, so that there
+/// size decides, by that much in the base's favour. Not a bound: a
+/// workload filling its own bound is killed within it (`MemoryMax=`), and
+/// this weight is the second wall, the sum the first (decision 0152 §5 as
+/// amended 2026-12-27).
+pub const BASE_OOM_SCORE_ADJUST: i16 = -999;
+
+/// How the kernel weighs a cluster's agent, k3s's own process and the
+/// containerd it starts, whose kubelet and kube-proxy set the process's
+/// weight themselves (`--oom-score-adj`, -999 by default, which tied it
+/// with the base in a guest, 2026-12-27): one step above the base's, and
+/// below every pod's -- the -997 of the Guaranteed class, the 3 to 999 of
+/// the Burstable, the 1000 of the best-effort -- tied only with the pods'
+/// infrastructure containers' -998 (`pkg/kubelet/qos/policy.go`). Of the
+/// same size, a pod is taken before its agent and the agent before the
+/// base; a step is a thousandth of the memory beside each process's size
+/// ([`BASE_OOM_SCORE_ADJUST`]; the coordinator's ruling of 2026-12-27).
+pub const AGENT_OOM_SCORE_ADJUST: i16 = BASE_OOM_SCORE_ADJUST + 1;
+
+/// How the kernel weighs a process of a declared workload unit's when it
+/// picks what to kill for the machine's memory: above the 200 a person's
+/// service manager gives each of the person's apps (measurement 0193), so
+/// that in a shortage of the whole machine a workload's process is taken
+/// before a person's app and before every service of the system's, each
+/// at systemd's 0 (decision 0152 §5 as amended 2026-12-27).
+pub const WORKLOAD_OOM_SCORE_ADJUST: i16 = 500;
+
 /// The most process IDs the kernel gives out, which every image's kernel
 /// command line sets before the first program starts
 /// (`atomos_engine::deliver`'s `sysctl.kernel.pid_max=`): the limit of a
@@ -173,6 +234,38 @@ pub const UNITS: &str = "/etc/systemd/system";
 pub fn kept_beside(unit: &str) -> bool {
     unit.strip_suffix(".slice")
         .is_some_and(|name| !name.contains('-') && unit != BASE && unit != WORKLOAD)
+}
+
+/// Where the image carries what its own services, its system and its kernel
+/// hold of a machine's memory while it runs
+/// ([`atomos_layer_memory::Own::text`]), which `atomos-init` reads at every
+/// start (`atomos_init::layers::OWN_MEMORY_TEXT`).
+pub const OWN_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/own-memory";
+
+/// The workload's bound on a machine of `total` bytes of `MemTotal` whose
+/// image's slices beside the base and the workload keep `kept` percent of
+/// it and whose own services, system and kernel hold `own`
+/// ([`atomos_layer_memory::Own`]): decision 0152's rule
+/// ([`atomos_layer_memory::bound`]), as `atomos-init` lays it at every
+/// start, for what a build reckons before any machine is known
+/// (`crate::requirements`) -- `None` where they leave nothing, and the
+/// workload's bound would be less than nothing.
+#[must_use]
+pub fn workload_room(total: u64, kept: u8, own: &atomos_layer_memory::Own) -> Option<u64> {
+    atomos_layer_memory::bound(total, kept, own.within(total))
+}
+
+/// Whether the workload's throttle on a machine of `total` bytes of
+/// `MemTotal` -- its bound ([`workload_room`]) less a twentieth of the
+/// memory, as [`atomos_layer_memory::of`] works it out -- starts a unit at
+/// all, at [`THROTTLE_STARTING`]: a workload bound with no throttle left of
+/// it, `MemoryHigh=0`, or one too small for a unit's setting up, holds even
+/// its stand-in back from its start. False where there is no bound.
+#[must_use]
+pub fn throttle_holds_a_process(total: u64, kept: u8, own: &atomos_layer_memory::Own) -> bool {
+    workload_room(total, kept, own).is_some_and(|most| {
+        most.saturating_sub(total / atomos_layer_memory::THROTTLE_PARTS) >= THROTTLE_STARTING
+    })
 }
 
 /// The settings of a unit for which systemd 257's executor, while it sets

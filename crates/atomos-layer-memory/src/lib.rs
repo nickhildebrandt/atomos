@@ -3,7 +3,8 @@
 //! The memory of the layers on a machine of a given size (decision 0152):
 //! the base's floor, the room kept beside it, and the workload's swap,
 //! bound, throttle and tasks, worked out by one rule from what the machine
-//! has and what the image's other slices keep of it.
+//! has, what the image's other slices keep of it, and what the machine
+//! holds of its own while it runs ([`Own`]).
 //!
 //! atomos-init lays these numbers over the two slices at every start, the
 //! build reckons with them before any machine is known -- the least memory
@@ -21,7 +22,7 @@
 //! // A machine of 4 GiB whose other slices keep nothing: an eighth for the
 //! // base, a gibibyte and the workload's swap kept as room, half of it the
 //! // workload's, throttled a twentieth below.
-//! let memory = of(4 << 30, 0);
+//! let memory = of(4 << 30, 0, 0);
 //! assert_eq!(memory.floor, 512 << 20);
 //! assert_eq!(memory.swap, 512 << 20);
 //! assert_eq!(memory.most, 2 << 30);
@@ -81,6 +82,113 @@ pub const PROCESS_COST: u64 = 280 << 10;
 /// review). No floor: the bound is the memory's.
 pub const TASKS_OF_THE_THROTTLE: u64 = 2;
 
+/// What a machine's own services, its system and its kernel hold of its
+/// memory while it runs, beside its workload (decision 0152 §5, amended
+/// 2026-12-27): the requirements' measured model of it
+/// (`atomos_config::requirements::own`), which the image carries
+/// ([`Own::text`]) for `atomos-init` to reckon on the machine it starts on
+/// ([`Own::within`]) -- the reserve the workload's bound leaves, where it is
+/// more than the base's floor and the room.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Own {
+    /// What they hold whatever the memory, in bytes: the rest of the
+    /// machine's and every part's that peaks while it runs.
+    pub held: u64,
+    /// The shares of the installed memory they keep besides, each a part
+    /// of it in so many and at least so many bytes: the rest's growth with
+    /// the memory, and the ARC's floor on a machine with a pool.
+    pub kept: Vec<(u64, u64)>,
+    /// What they hold besides where the installed memory is more than the
+    /// first number, in bytes: the second.
+    pub above: (u64, u64),
+    /// What the kernel keeps of the installed memory before `MemTotal`:
+    /// so many bytes, so many 2048ths of it, and so many bytes more above
+    /// [`Own::above`]'s first number.
+    pub before: (u64, u64, u64),
+}
+
+impl Own {
+    /// The installed memory of a machine whose `MemTotal` is `total` bytes:
+    /// what the kernel keeps before `MemTotal` added back -- of each whole
+    /// 2048 bytes installed it keeps [`Own::before`]'s second number, so the
+    /// `MemTotal` counts `2048 - parts` of them, and of the rest, which is
+    /// less than 2048, all. Where several sizes give the `MemTotal`, the one
+    /// whose own hold the most within it: above [`Own::above`]'s size
+    /// rather than below it, as they hold more there than the kernel's
+    /// bounce buffers take, and the least size otherwise, as of each byte
+    /// more installed they hold a share alone, and all of it lies before
+    /// `MemTotal`.
+    #[must_use]
+    pub fn installed(&self, total: u64) -> u64 {
+        let (bytes, parts, bounced) = self.before;
+        let parts = parts.min(2047);
+        let counted = 2048 - parts;
+        // Each size whose `MemTotal` it is, the least first: `blocks` whole
+        // 2048 bytes and the rest, or, where the rest is less than what the
+        // kernel keeps of a whole one, a whole one fewer and the rest more.
+        let back = |plus: u64| {
+            let whole = total.saturating_add(bytes).saturating_add(plus);
+            let (blocks, rest) = (whole / counted, whole % counted);
+            let installed = blocks.saturating_mul(2048).saturating_add(rest);
+            let fewer = (rest < parts && blocks > 0).then(|| installed - parts);
+            fewer.into_iter().chain([installed])
+        };
+        // Read as a machine above the size first: where a `MemTotal` could
+        // be either's, its own hold more there than on the smaller one.
+        back(bounced)
+            .find(|installed| *installed > self.above.0)
+            .or_else(|| back(0).next())
+            .unwrap_or(total)
+    }
+
+    /// What they hold of a machine of `installed` bytes, as the
+    /// requirements count it: what they hold whatever the memory, each
+    /// share of it, and what they hold above [`Own::above`]'s size.
+    #[must_use]
+    pub fn of_installed(&self, installed: u64) -> u64 {
+        let shares = self.kept.iter().fold(0_u64, |sum, &(parts, least)| {
+            sum.saturating_add(least.max(installed.div_ceil(parts.max(1))))
+        });
+        let above = if installed > self.above.0 {
+            self.above.1
+        } else {
+            0
+        };
+        self.held.saturating_add(shares).saturating_add(above)
+    }
+
+    /// What they hold within a `MemTotal` of `total` bytes: what they hold
+    /// of the memory installed ([`Own::installed`], [`Own::of_installed`])
+    /// less what the kernel keeps of it before `MemTotal`, which is never
+    /// counted there.
+    #[must_use]
+    pub fn within(&self, total: u64) -> u64 {
+        let installed = self.installed(total);
+        self.of_installed(installed)
+            .saturating_sub(installed.saturating_sub(total))
+    }
+
+    /// The text the image carries of it, below its header, which
+    /// `atomos-init` reads back (`atomos_init::layers::read_own`): a line
+    /// for each number, its word first -- `held`, `kept` for each share,
+    /// `above` and `before` -- in decimal.
+    #[must_use]
+    pub fn text(&self) -> String {
+        use std::fmt::Write as _;
+        let mut text = format!("held {}\n", self.held);
+        for (parts, least) in &self.kept {
+            let _ = writeln!(text, "kept {parts} {least}");
+        }
+        let _ = writeln!(text, "above {} {}", self.above.0, self.above.1);
+        let _ = writeln!(
+            text,
+            "before {} {} {}",
+            self.before.0, self.before.1, self.before.2
+        );
+        text
+    }
+}
+
 /// The memory of the layers on one machine, in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Memory {
@@ -90,6 +198,9 @@ pub struct Memory {
     pub floor: u64,
     /// What the image's slices beside the base and the workload keep.
     pub kept: u64,
+    /// What the machine holds of its own within its memory
+    /// ([`Own::within`]).
+    pub own: u64,
     /// Where the workload is throttled (`MemoryHigh=`).
     pub high: u64,
     /// Where the workload is stopped (`MemoryMax=`).
@@ -104,7 +215,8 @@ pub struct Memory {
 }
 
 /// The memory of the layers on a machine of `total` bytes, whose image's
-/// slices beside the base and the workload keep `kept` percent of it:
+/// slices beside the base and the workload keep `kept` percent of it and
+/// which holds `own` bytes of its own within it ([`Own::within`]):
 ///
 /// - **the floor**: an eighth of the memory, never less than
 ///   [`FLOOR_LEAST`] nor more than [`FLOOR_MOST`], and never more than a
@@ -115,39 +227,43 @@ pub struct Memory {
 /// - **the room kept** for the kernel and whatever is in neither slice: a
 ///   twentieth of the memory, or [`HEADROOM_LEAST`] or a quarter of it,
 ///   whichever of those is less, if that is more -- and the workload's swap
-///   whole: what the compressed swap holds of it takes as much of the
-///   memory as it held, where the workload chose what does not compress;
+///   whole beside it: what the compressed swap holds of it takes as much of
+///   the memory as it held, where the workload chose what does not
+///   compress;
 /// - **what the other slices keep**: `kept` hundredths of the memory, a
 ///   protection the workload's bound does not leave room for being none
 ///   (measurement 0412) -- a hundred at the most, the whole of it;
-/// - **the workload's bound**: the memory less the floor, the room and what
-///   the other slices keep, none where they leave nothing;
+/// - **what the machine holds of its own**, `own`: where it is more than
+///   the floor, the room and what the other slices keep together, which
+///   protect it, it is what the workload's bound leaves instead of them --
+///   on the flagship router of 1.25 GiB the floor and the room left 463 MB
+///   for all of it, which the machine's own measured 679 MB did not fit
+///   in, and the kernel's killer took the base's resolver and DHCP server
+///   (decision 0152 §5, amended 2026-12-27);
+/// - **the workload's bound**: the memory less the greater of what the
+///   floor, the room and the other slices keep together and what the
+///   machine holds of its own, and less the workload's swap whole
+///   ([`bound`]), none where they leave nothing;
 /// - **its throttle**: a twentieth of the memory below its bound, so that a
 ///   workload filling the memory is reclaimed and slowed before anything is
 ///   killed (measurement 0140);
 /// - **its tasks**: as many processes as half of its throttle holds, and
 ///   one at the least.
 #[must_use]
-pub fn of(total: u64, kept: u8) -> Memory {
-    let quarter = total / 4;
-    let floor = (total / FLOOR_PARTS)
-        .clamp(FLOOR_LEAST, FLOOR_MOST)
-        .min(quarter);
-    let swap = total / SWAP_PARTS;
-    let room = (total / HEADROOM_PARTS).max(HEADROOM_LEAST.min(quarter)) + swap;
-    // A hundredth of the memory at a time, and never more than a hundred of
-    // them, so that no product overflows.
-    let kept = u64::from(kept.min(100));
-    let kept = total / 100 * kept + total % 100 * kept / 100;
-    let most = total
-        .saturating_sub(floor)
-        .saturating_sub(room)
-        .saturating_sub(kept);
+pub fn of(total: u64, kept: u8, own: u64) -> Memory {
+    let Reckoned {
+        floor,
+        kept,
+        swap,
+        most,
+    } = reckoned(total, kept, own);
+    let most = most.unwrap_or(0);
     let high = most.saturating_sub(total / THROTTLE_PARTS);
     Memory {
         total,
         floor,
         kept,
+        own,
         high,
         most,
         swap,
@@ -156,11 +272,60 @@ pub fn of(total: u64, kept: u8) -> Memory {
     }
 }
 
+/// The workload's bound on a machine of `total` bytes, as [`of`] works it
+/// out: `None` where the greater of what the floor, the room and the other
+/// slices keep and what the machine holds of its own, with the workload's
+/// swap, are more than its memory, and the bound would be less than
+/// nothing -- which [`of`] lays as nothing, and the build refuses for every
+/// size an image starts on (`atomos_config::requirements`).
+#[must_use]
+pub fn bound(total: u64, kept: u8, own: u64) -> Option<u64> {
+    reckoned(total, kept, own).most
+}
+
+/// The parts of [`of`]'s rule a machine's bound is worked out of.
+struct Reckoned {
+    /// The base's floor.
+    floor: u64,
+    /// What the other slices keep.
+    kept: u64,
+    /// The workload's swap.
+    swap: u64,
+    /// The workload's bound, where there is one ([`bound`]).
+    most: Option<u64>,
+}
+
+/// [`of`]'s parts on a machine of `total` bytes.
+fn reckoned(total: u64, kept: u8, own: u64) -> Reckoned {
+    let quarter = total / 4;
+    let floor = (total / FLOOR_PARTS)
+        .clamp(FLOOR_LEAST, FLOOR_MOST)
+        .min(quarter);
+    let swap = total / SWAP_PARTS;
+    let headroom = (total / HEADROOM_PARTS).max(HEADROOM_LEAST.min(quarter));
+    // A hundredth of the memory at a time, and never more than a hundred of
+    // them, so that no product overflows.
+    let kept = u64::from(kept.min(100));
+    let kept = total / 100 * kept + total % 100 * kept / 100;
+    // What the floor, the room and the other slices keep are protections of
+    // what the machine holds of its own: the greater of the two is left.
+    let reserve = floor.saturating_add(headroom).saturating_add(kept).max(own);
+    let most = total
+        .checked_sub(reserve)
+        .and_then(|left| left.checked_sub(swap));
+    Reckoned {
+        floor,
+        kept,
+        swap,
+        most,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
-    use super::{FLOOR_LEAST, FLOOR_MOST, HEADROOM_LEAST, Memory, PROCESS_COST, of};
+    use super::{FLOOR_LEAST, FLOOR_MOST, HEADROOM_LEAST, Memory, Own, PROCESS_COST, bound, of};
 
     const GIB: u64 = 1 << 30;
     const MIB: u64 = 1 << 20;
@@ -190,10 +355,10 @@ mod tests {
         // The kiosk's least, 1 GiB, which the kernel counts as 972 MB, and
         // 1.25 GiB as measured.
         for (total, before, now) in [(972_488_704, 474, 104), (1_235_152_896, 618, 148)] {
-            assert_eq!(megabytes(of(total, 0).most), before, "{total}");
-            assert_eq!(megabytes(of(total, SEAT).most), now, "{total}");
+            assert_eq!(megabytes(of(total, 0, 0).most), before, "{total}");
+            assert_eq!(megabytes(of(total, SEAT, 0).most), now, "{total}");
         }
-        assert_eq!(megabytes(of(972_488_704, SEAT).high), 55);
+        assert_eq!(megabytes(of(972_488_704, SEAT, 0).high), 55);
         for (gibibytes, before, now) in [
             (4, 200, 48),
             (8, 500, 196),
@@ -202,12 +367,12 @@ mod tests {
         ] {
             let total = gibibytes * GIB;
             assert_eq!(
-                hundredths_of_a_gibibyte(of(total, 0).most),
+                hundredths_of_a_gibibyte(of(total, 0, 0).most),
                 before,
                 "{gibibytes}"
             );
             assert_eq!(
-                hundredths_of_a_gibibyte(of(total, SEAT).most),
+                hundredths_of_a_gibibyte(of(total, SEAT, 0).most),
                 now,
                 "{gibibytes}"
             );
@@ -221,20 +386,20 @@ mod tests {
     /// 9,586 with a seat, and one whose throttle is nothing one.
     #[test]
     fn the_workload_holds_the_processes_half_of_its_throttle_holds() {
-        assert_eq!(of(5 * GIB / 4, SEAT).tasks, 163);
-        assert_eq!(of(16 * GIB, SEAT).tasks, 9_586);
-        assert_eq!(of(16 * GIB, 0).tasks, 20_971);
+        assert_eq!(of(5 * GIB / 4, SEAT, 0).tasks, 163);
+        assert_eq!(of(16 * GIB, SEAT, 0).tasks, 9_586);
+        assert_eq!(of(16 * GIB, 0, 0).tasks, 20_971);
         // No floor but the one systemd needs to read a bound at all: a
         // machine whose throttle is nothing holds one task there.
-        assert_eq!(of(0, 0).tasks, 1);
-        assert_eq!(of(16 * GIB, 100).tasks, 1);
+        assert_eq!(of(0, 0, 0).tasks, 1);
+        assert_eq!(of(16 * GIB, 100, 0).tasks, 1);
     }
 
     /// Verifies: REQ-BOOT-210. Technique: boundary. Oracle: specification,
     /// decision 0152 §3 and §4: the floor's least and a quarter as room.
     #[test]
     fn a_machine_of_one_gibibyte_keeps_its_least_floor_and_a_quarter_as_room() {
-        let one = of(GIB, 0);
+        let one = of(GIB, 0, 0);
         assert_eq!(one.floor, 128 * MIB);
         assert_eq!(one.swap, GIB / 8);
         assert_eq!(one.most, GIB - 128 * MIB - GIB / 4 - GIB / 8);
@@ -245,13 +410,16 @@ mod tests {
     /// decision 0152 §3: an eighth, between 128 MiB and 1 GiB.
     #[test]
     fn the_floor_is_an_eighth_between_its_least_and_its_most() {
-        assert_eq!(of(4 * GIB, 0).floor, 512 * MIB);
-        assert_eq!(of(4 * GIB, 0).most, 4 * GIB - 512 * MIB - GIB - 512 * MIB);
-        assert_eq!(of(16 * GIB, 0).floor, GIB);
-        assert_eq!(of(256 * GIB, 0).floor, GIB);
+        assert_eq!(of(4 * GIB, 0, 0).floor, 512 * MIB);
+        assert_eq!(
+            of(4 * GIB, 0, 0).most,
+            4 * GIB - 512 * MIB - GIB - 512 * MIB
+        );
+        assert_eq!(of(16 * GIB, 0, 0).floor, GIB);
+        assert_eq!(of(256 * GIB, 0, 0).floor, GIB);
         // The room is a twentieth where that is more than a gibibyte.
         assert_eq!(
-            of(256 * GIB, 0).most,
+            of(256 * GIB, 0, 0).most,
             256 * GIB - GIB - 256 * GIB / 20 - 32 * GIB
         );
     }
@@ -262,9 +430,9 @@ mod tests {
     #[test]
     fn more_than_a_hundred_hundredths_kept_is_the_whole_even_on_the_most_memory() {
         for total in [u64::MAX, 64 * GIB] {
-            let all = of(total, 100);
-            assert_eq!(of(total, 101), all);
-            assert_eq!(of(total, u8::MAX), all);
+            let all = of(total, 100, 0);
+            assert_eq!(of(total, 101, 0), all);
+            assert_eq!(of(total, u8::MAX, 0), all);
             assert_eq!(all.kept, total);
             assert_eq!((all.most, all.high, all.tasks), (0, 0, 1));
         }
@@ -274,20 +442,78 @@ mod tests {
     /// decision 0152 §3: never more than a quarter.
     #[test]
     fn a_machine_too_small_for_the_least_floor_gives_the_base_a_quarter() {
-        let small = of(256 * MIB, 0);
+        let small = of(256 * MIB, 0, 0);
         assert_eq!(small.floor, 64 * MIB);
         assert_eq!(small.most, 256 * MIB - 64 * MIB - 64 * MIB - 32 * MIB);
         assert_eq!(
-            of(0, 0),
+            of(0, 0, 0),
             Memory {
                 total: 0,
                 floor: 0,
                 kept: 0,
+                own: 0,
                 high: 0,
                 most: 0,
                 swap: 0,
                 tasks: 1
             }
+        );
+    }
+
+    /// Verifies: REQ-BOOT-220. Technique: boundary value, at the flagship's
+    /// `MemTotal`. Oracle: the rule worked out apart, by hand in Python, for
+    /// 700 MB held and a 39th of the memory: 1,342,064,763 bytes installed,
+    /// 627,590,162 of its own within 1,235,243,008, a bound of 453,247,470
+    /// and 682 tasks -- where the floor with the room alone left
+    /// 617,621,504.
+    #[test]
+    fn the_workload_s_bound_leaves_what_the_machine_holds_of_its_own() {
+        let own = Own {
+            held: 700_000_000,
+            kept: vec![(39, 0)],
+            above: (2 * GIB, 148_897_792),
+            before: (80 * MIB, 35, 64 * MIB),
+        };
+        let flagship = 1_235_243_008;
+        assert_eq!(own.installed(flagship), 1_342_064_763);
+        assert_eq!(own.within(flagship), 627_590_162);
+        let memory = of(flagship, 0, own.within(flagship));
+        assert_eq!(memory.own, 627_590_162);
+        assert_eq!(memory.most, 453_247_470);
+        assert_eq!(memory.tasks, 682);
+        assert_eq!(bound(flagship, 0, memory.own), Some(memory.most));
+        assert_eq!(of(flagship, 0, 0).most, 617_621_504);
+        // Where it holds less than the floor and the room, the rule is as
+        // it was.
+        assert_eq!(
+            of(16 * GIB, 0, own.within(16 * GIB)).most,
+            of(16 * GIB, 0, 0).most
+        );
+        // Where its own, the swap and the slices' share are more than the
+        // memory, there is no bound, and nothing is laid.
+        assert_eq!(bound(flagship, 100, memory.own), None);
+        assert_eq!(of(flagship, 100, memory.own).most, 0);
+        // Nothing held reads as nothing.
+        let nothing = Own {
+            held: 0,
+            kept: Vec::new(),
+            above: (u64::MAX, 0),
+            before: (0, 0, 0),
+        };
+        assert_eq!(nothing.within(flagship), 0);
+        // Shares summed, a part rounded up and its least kept.
+        let shared = Own {
+            held: 0,
+            kept: vec![(3, 0), (1 << 40, 5)],
+            above: (u64::MAX, 7),
+            before: (0, 0, 0),
+        };
+        assert_eq!(shared.of_installed(10), 4 + 5);
+        assert_eq!(shared.installed(10), 10);
+        // And the image carries it a word for each number.
+        assert_eq!(
+            own.text(),
+            "held 700000000\nkept 39 0\nabove 2147483648 148897792\nbefore 83886080 35 67108864\n"
         );
     }
 
@@ -304,8 +530,9 @@ mod tests {
         fn whatever_the_memory_the_floor_and_the_workload_s_bound_fit_in_it(
             total in prop_oneof![0..=64 * GIB, any::<u64>()],
             kept in 0_u8..=100,
+            own in prop_oneof![Just(0), 0..=64 * GIB],
         ) {
-            let memory = of(total, kept);
+            let memory = of(total, kept, own);
             prop_assert_eq!(memory.total, total);
             prop_assert!(memory.floor <= total / 4);
             prop_assert!(memory.floor <= FLOOR_MOST);
@@ -321,6 +548,10 @@ mod tests {
                         .saturating_sub(memory.kept)
             );
             prop_assert!(HEADROOM_LEAST.min(total / 4) <= total - memory.floor - memory.most);
+            // What the machine holds of its own is left beside the bound
+            // and the swap, where there is a bound at all.
+            prop_assert!(memory.most == 0 || memory.most + memory.swap + own <= total);
+            prop_assert_eq!(bound(total, kept, own).unwrap_or(0), memory.most);
             prop_assert!(memory.tasks >= 1);
             prop_assert!(memory.tasks == 1 || memory.tasks * PROCESS_COST <= memory.high / 2);
         }
@@ -334,8 +565,8 @@ mod tests {
             total in 0..=1024 * GIB,
             kept in 0_u8..100,
         ) {
-            let less = of(total, kept);
-            let more = of(total, kept + 1);
+            let less = of(total, kept, 0);
+            let more = of(total, kept + 1, 0);
             prop_assert!(more.most <= less.most);
             prop_assert!(more.kept >= less.kept);
             prop_assert_eq!(more.floor, less.floor);
