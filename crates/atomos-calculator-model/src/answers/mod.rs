@@ -28,7 +28,7 @@ pub mod answer;
 pub mod answerer;
 pub mod question;
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::budget::{Budget, Limits};
 use crate::equation::{self, ENGLISH_KEYWORDS, Environment, Settings};
@@ -40,27 +40,41 @@ use crate::variables::Variables;
 use answer::Answer;
 use question::Question;
 
-/// The time one question is answered in at most: research central-search
-/// §4.2's tier of answers, 30 ms (GNOME's, 50 ms). A question past it is
-/// answered [`Answer::None`] with the kind `TimedOut`.
+/// The work one question is answered in at most: research central-search
+/// §4.2's tier of answers, 30 ms (GNOME's, 50 ms), of the answering
+/// thread's own processor time. A question past it is answered
+/// [`Answer::None`] with the kind `TimedOut`. Counted on the clock, it
+/// left "2 + 3" unanswered wherever the machine's load kept the helper from
+/// a processor for 30 ms -- in 3 of 400 runs of the provider's test, at
+/// five busy loops a processor (chancereds4, 2026-12-28). The clock is the
+/// Calculator's front's to bound, by its wait; the work is the question's.
 pub const BUDGET: Duration = Duration::from_millis(30);
 
 /// The digits of a fraction an answer is written with at most: the
 /// Calculator's own default.
 pub const TRAILING_DIGITS: usize = 9;
 
-/// The engine's answer to `question` by `deadline`: its value written in
-/// the automatic format with the person's radix; or none, with the kind of
-/// why -- an expression that does not evaluate, one that ran out of its
-/// budget or its time, and one whose value is the expression itself, a
-/// number written out, which answers nothing the person did not type.
+/// The engine's answer to `question` within `work` of the calling thread's
+/// own processor time: its value written in the automatic format with the
+/// person's radix; or none, with the kind of why -- an expression that
+/// does not evaluate, one that ran out of its budget or its time, and one
+/// whose value is the expression itself, a number written out, which
+/// answers nothing the person did not type.
 #[must_use]
-pub fn answered(question: &Question, deadline: Instant) -> Answer {
-    evaluated(question, deadline).unwrap_or_else(|error| Answer::None(error.kind))
+pub fn answered(question: &Question, work: Duration) -> Answer {
+    evaluated(question, work).unwrap_or_else(|error| Answer::None(error.kind))
 }
 
-/// The answer to `question` by `deadline`, or the engine's error.
-fn evaluated(question: &Question, deadline: Instant) -> Result<Answer, Error> {
+/// The budget a question of the search is evaluated under: the search's
+/// limits ([`Limits::search`]) and `work` of the answering thread's own
+/// processor time ([`Budget::within_own_time`]), made on that thread.
+#[must_use]
+pub fn budget(work: Duration) -> Budget {
+    Budget::new(Limits::search()).within_own_time(work)
+}
+
+/// The answer to `question` within `work`, or the engine's error.
+fn evaluated(question: &Question, work: Duration) -> Result<Answer, Error> {
     let units = Units::english();
     let (variables, functions) = (Variables::new(), Functions::new());
     let environment = Environment {
@@ -71,7 +85,7 @@ fn evaluated(question: &Question, deadline: Instant) -> Result<Answer, Error> {
         answer: None,
         keywords: ENGLISH_KEYWORDS,
     };
-    let mut budget = Budget::new(Limits::search()).until(deadline);
+    let mut budget = budget(work);
     let evaluation = equation::evaluate(question.expression(), &environment, None, &mut budget)?;
     let serialiser = Serialiser {
         radix: question.radix(),
@@ -93,7 +107,7 @@ fn bare(expression: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
+    use std::time::Duration;
 
     use atomos_testkit::timeout::Timeout;
 
@@ -105,7 +119,7 @@ mod tests {
     fn answer(expression: &str, radix: char) -> Answer {
         let question = Question::new(expression, radix)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        answered(&question, Instant::now() + Timeout::Answer.duration())
+        answered(&question, Timeout::Answer.duration())
     }
 
     /// Verifies: R21.6. Technique: partition (a calculation, a conversion,
@@ -141,13 +155,13 @@ mod tests {
         let question = Question::new("2^1000000", '.')
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(matches!(
-            answered(&question, Instant::now() + Timeout::Answer.duration()),
+            answered(&question, Timeout::Answer.duration()),
             Answer::None(Kind::ResourceLimit)
         ));
         let question = Question::new("2+2", '.')
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
-            answered(&question, Instant::now()),
+            answered(&question, Duration::ZERO),
             Answer::None(Kind::TimedOut)
         );
     }

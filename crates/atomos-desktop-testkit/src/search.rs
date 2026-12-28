@@ -33,10 +33,16 @@ use crate::wait::{ran_for, until, until_within};
 /// The search's interface, GNOME Shell's.
 pub const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
 
-/// How long a call is waited for, in milliseconds: the shell's deadline
-/// is a second (decision 0262 point 6); a test that holds a provider to it
-/// measures the answer's time itself.
-const CALL_MILLISECONDS: i32 = 5000;
+/// GIO's timeout of a call that has none, `G_MAXINT`: a call is waited for
+/// by its category instead ([`CALL`]).
+const NO_TIMEOUT: i32 = i32::MAX;
+
+/// The category a call is waited for by (§5d rule 35): a provider's
+/// answer may hold the start of a program of its own -- the Calculator's
+/// answers helper, started at its first question -- and a test that holds
+/// a provider to the shell's second (decision 0262 point 6) measures the
+/// answer's time itself.
+const CALL: Timeout = Timeout::Start;
 
 /// The shell's side: a connection of its own to the session bus.
 #[derive(Debug, Clone)]
@@ -73,7 +79,7 @@ impl Shell {
 
     /// The answer, or the error, of the provider `destination` serves at
     /// `path` to `method` with `parameters`, the main context run until it
-    /// comes.
+    /// comes, the bound of a program's start ([`Timeout::Start`]) at most.
     ///
     /// # Errors
     ///
@@ -95,13 +101,13 @@ impl Shell {
             Some(parameters),
             None,
             gio::DBusCallFlags::NONE,
-            CALL_MILLISECONDS,
+            NO_TIMEOUT,
             gio::Cancellable::NONE,
             move |result| {
                 kept.replace(Some(result));
             },
         );
-        until(&format!("the answer to {method}"), || {
+        until_within(&format!("the answer to {method}"), CALL, || {
             answer.borrow().is_some()
         });
         // The wait ended with the answer there, or failed the test.
