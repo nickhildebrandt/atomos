@@ -54,9 +54,11 @@ const POOL: &str = indoc! {"
 /// beside `/var` and one below it, which `/var` already covers, and a
 /// person, whose home their session writes. Oracle:
 /// the state model's `BESIDE_VAR`, written down -- `atomos-init`'s own
-/// files (decision 0054, Q-273), the account databases' lock PID 1 takes
-/// for a dynamic user (`lckpwdf(3)`) and the four files three programs
-/// write in place, as measured -- and the configuration's paths.
+/// files (decision 0054, Q-273) and the account databases' lock PID 1 takes
+/// for a dynamic user (`lckpwdf(3)`), and k3s's link to a member's
+/// kubeconfig, and nothing a start's programs make, which they write under
+/// `/run` (the SSH host key, the connection table's files, a member's
+/// kubeconfig; roadmap M15.125) -- and the configuration's paths.
 #[test]
 fn every_machine_claims_its_start_wrote_only_where_the_model_declares() {
     let identity = [
@@ -65,12 +67,20 @@ fn every_machine_claims_its_start_wrote_only_where_the_model_declares() {
         "/etc/hostname",
         "/etc/hosts",
         "/etc/.pwd.lock",
-        "/etc/ssh/ssh_host_ed25519_key",
-        "/etc/ssh/ssh_host_ed25519_key.pub",
-        "/etc/sysctl.d/81-atomos-connection-table.conf",
-        "/etc/atomos/handshakes.nft",
         "/etc/rancher/k3s/k3s.yaml",
     ];
+    // k3s's link is declared for what it is, and says what would end it.
+    let link = atomos_config::state::BESIDE_VAR
+        .iter()
+        .find(|row| row.path == "/etc/rancher/k3s/k3s.yaml")
+        .expect("k3s's link declared");
+    assert!(link.because.starts_with("a link to "), "{}", link.because);
+    assert!(
+        link.because
+            .contains("a setting of k3s's that leaves the link out would end this row"),
+        "{}",
+        link.because
+    );
     let mounts = "mounts:\n  - path: /srv/work\n    label: work\n  - path: /var/lib/scratch\n    \
                   label: scratch\n";
     for (host, beside) in [

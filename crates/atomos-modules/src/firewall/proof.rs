@@ -28,9 +28,9 @@
 //! reading that leaves it nothing to prove: a network `ssh.reachable_from`
 //! names where no way in arrives is refused.
 
-use atomos_config::filtering::BOGONS;
+use atomos_config::filtering::{self, BOGONS};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::Protocol;
+use atomos_config::schema::firewall::{CONNECTION_TABLE, Protocol};
 use atomos_config::schema::networks::{Isolation, Network, Role, parse_cidr, parse_octets};
 use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Step;
@@ -77,7 +77,13 @@ pub(super) fn held(config: &Config, step: &Step, text: &str) -> Result<Vec<Reach
     let includes = Includes::of(config, step);
     let asked = reach::asked(config);
     let questions: Vec<Question> = asked.iter().map(|asked| asked.question.clone()).collect();
-    let proven = proof::prove(&ruleset, &includes.said(), &intent(config), &questions)
+    // The SYN proxy's thresholds: the image's for the least table, and the
+    // start's, which redefine each to a limit of its kind where it wrote
+    // them -- a file the evaluation refuses where it holds anything else,
+    // and which changes no fate: one proof holds where the start wrote
+    // none and where it wrote them.
+    let started = includes.sized(config, u64::from(CONNECTION_TABLE));
+    let proven = proof::prove(&ruleset, &started.said(), &intent(config), &questions)
         .map_err(|error| refused("the ruleset this configuration makes is refused", &error))?;
     reach::held(asked, proven.answers)
 }
@@ -100,14 +106,19 @@ pub(super) fn read(text: &str) -> Result<rules::Ruleset, Error> {
 }
 
 /// What the files the ruleset includes hold, as their writers say: the
-/// limits of the handshakes the step writes, the sets of countries the
-/// feeds fill, and on a member of a cluster its pods' own addresses, which
+/// limits of the handshakes the step writes for the least table, the
+/// start's for the table it sized where it wrote them, the sets of
+/// countries the feeds fill, and on a member of a cluster its pods' own
+/// addresses, which
 /// k3s's unit writes as the one element of their set after the table
 /// (decision 0148). What the proof and every question of who reaches what
 /// read the ruleset with, one list.
 pub(super) struct Includes {
     /// The handshakes' limits, the step's own text.
     handshakes: String,
+    /// The handshakes' limits the start writes for the table it sized, none
+    /// where it wrote none.
+    start: String,
     /// The sets of countries the feeds fill.
     countries: Vec<String>,
     /// Where the pods' addresses are written, on a member of a cluster.
@@ -119,6 +130,7 @@ impl Includes {
     pub(super) fn of(config: &Config, step: &Step) -> Self {
         Self {
             handshakes: step.inputs.get("handshakes").cloned().unwrap_or_default(),
+            start: String::new(),
             countries: atomos_config::threats::narrowings(config)
                 .iter()
                 .map(|countries| atomos_config::threats::country_set(countries))
@@ -130,12 +142,32 @@ impl Includes {
         }
     }
 
+    /// These, where the start wrote the thresholds of a table of `entries`
+    /// it sized for `config`'s proxied openings, which redefine the
+    /// image's.
+    pub(super) fn sized(&self, config: &Config, entries: u64) -> Self {
+        let limits: Vec<String> = filtering::proxied(config)
+            .into_iter()
+            .map(|opening| opening.limit)
+            .collect();
+        Self {
+            handshakes: self.handshakes.clone(),
+            start: filtering::sized_handshake_limits(entries, &limits),
+            countries: self.countries.clone(),
+            pods: self.pods.clone(),
+        }
+    }
+
     /// Each file by its path, with what it holds.
     pub(super) fn said(&self) -> Vec<(&str, Included<'_>)> {
         let mut included = vec![
             (
-                atomos_connection_table::HANDSHAKES,
+                atomos_connection_table::LEAST_HANDSHAKES,
                 Included::Declarations(self.handshakes.as_str()),
+            ),
+            (
+                atomos_connection_table::SIZED_HANDSHAKES,
+                Included::Redefinitions(self.start.as_str()),
             ),
             (
                 atomos_feeds::floor::SETS,
@@ -470,11 +502,13 @@ mod tests {
     use atomos_modulekit::material::Generated;
     use atomos_modulekit::module::Legacy;
     use atomos_modulekit::step::Step;
+    use atomos_ruleset::evaluation::Evaluation;
     use atomos_ruleset::proof::Carried;
     use atomos_ruleset::rules::Interval;
+    use atomos_ruleset::space::Boundaries;
 
     use super::super::{Firewall, exempted, rendered};
-    use super::{held, intent};
+    use super::{Includes, held, intent};
 
     /// A router's project: the internet reaching in, a network of its own
     /// whose clients reach each other (`isolation: none`) and a guests'
@@ -1022,5 +1056,39 @@ mod tests {
                 ("ber-ham", "lan-ber", hamburg, None),
             ]
         );
+    }
+
+    /// Verifies: REQ-FIREWALL-2. Technique: boundary values, the start's
+    /// thresholds for the least table and for the largest it sizes, beside
+    /// none written. Oracle: specification (decision 0309: the evaluation
+    /// reads a limit by its kind alone, and the start redefines each
+    /// threshold to a limit of its kind, so one proof holds whether it
+    /// wrote them or not).
+    #[test]
+    fn the_start_s_thresholds_at_the_least_and_the_largest_table_leave_the_evaluation_equal() {
+        let config = configured(
+            "networks:\n  - name: home\n    internet: exposed\n",
+            "networks:\n  - network: home\nservices:\n  - name: echo\n    command: \
+             [/usr/bin/socat, \"TCP-LISTEN:7000,fork\", \"EXEC:/usr/bin/cat\"]\n    speaks: \
+             [tcp/7000]\n    reachable_from: [home]\n",
+        );
+        let (step, text) = written(&config);
+        let ruleset = super::read(&text).expect("it reads");
+        let evaluation = |includes: &Includes| {
+            Evaluation::new(&ruleset, &includes.said(), &Boundaries::default())
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        };
+        let unwritten = Includes::of(&config, &step);
+        let least = unwritten.sized(&config, atomos_connection_table::LEAST);
+        let largest = unwritten.sized(&config, atomos_connection_table::MOST);
+        assert!(
+            least.start.contains("redefine handshakes.home.tcp7000 = "),
+            "{}",
+            least.start
+        );
+        assert_ne!(least.start, largest.start);
+        let none = evaluation(&unwritten);
+        assert_eq!(evaluation(&least), none);
+        assert_eq!(evaluation(&largest), none);
     }
 }

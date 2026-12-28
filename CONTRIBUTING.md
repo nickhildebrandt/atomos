@@ -2365,7 +2365,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-connection-table` depends on `atomos-hardware`, whose share of
   the memory the table is sized by, as the ARC's most is, and on
   `atomos-syscall` for the memory the kernel counts, with
-  `atomos-syscall-process` for the kernel's answer where it does not; the
+  `atomos-syscall-process` for the kernel's answer where it does not and
+  for the one replacement its two files under `/run` are written by; the
   ruleset's loader
   (roadmap M21.19) will reach the same arithmetic. It runs on the target,
   as its unit asks it before `systemd-sysctl` and the ruleset.
