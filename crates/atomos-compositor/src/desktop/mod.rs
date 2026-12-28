@@ -99,7 +99,6 @@ use atomos_wayland::compositor::{
 };
 use atomos_wayland::data_control::DataControlState;
 use atomos_wayland::data_device::DataDeviceState;
-use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::fractional_scale::{self, FractionalScaleState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::input_method::InputMethodState;
@@ -136,8 +135,8 @@ use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
-use wayland_server::backend::{ClientId, GlobalId, ObjectId};
-use wayland_server::{Client, DisplayHandle, Resource};
+use atomos_wayland_server::{Client, DisplayHandle, Resource};
+use atomos_wayland_server::{ClientId, GlobalId, ObjectId};
 
 use crate::attribution::Attribution;
 use crate::cursor;
@@ -527,10 +526,6 @@ pub struct Desktop {
     /// The numbers of the windows destroyed since they were last taken
     /// ([`Desktop::take_destroyed`]).
     destroyed: Vec<WindowNumber>,
-    /// The descriptors the clients have the compositor keep -- their
-    /// pools' files and their DMA-BUF planes --, counted in one against
-    /// each client's bound (`atomos_wayland::descriptors`).
-    descriptors: Descriptors,
     /// The bytes of what the clients say that the compositor keeps --
     /// regions, damage, titles, mime types --, counted in one against each
     /// client's bound (`atomos_wayland::retained`).
@@ -747,7 +742,6 @@ impl Desktop {
             dispatched_us: 0,
             commits: Vec::new(),
             destroyed: Vec::new(),
-            descriptors: Descriptors::new(),
             retained: Retained::new(),
             attribution: None,
             dmabuf: None,
@@ -2729,12 +2723,6 @@ impl DmabufHandler for Desktop {
     }
 }
 
-impl DescriptorHandler for Desktop {
-    fn descriptors(&self) -> &Descriptors {
-        &self.descriptors
-    }
-}
-
 impl RetainedHandler for Desktop {
     fn retained(&self) -> &Retained {
         &self.retained
@@ -2771,7 +2759,7 @@ mod tests {
     use atomos_wayland::output::{Identity, Mode, Output, State};
     use atomos_wayland::seat::KeymapFile;
     use atomos_wayland::viewporter::Viewport;
-    use wayland_server::Display;
+    use atomos_wayland_server::Display;
 
     use super::{Desktop, WireString, buffer_damage, grown, sampled_on};
 

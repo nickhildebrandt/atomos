@@ -1,0 +1,62 @@
+[package]
+name = "atomos-wayland-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The server's side of the Wayland protocol: each client's connection, its requests read off the wire and dispatched, its objects and the globals, every queue bounded; wayland-backend's server half and wayland-server adopted"
+
+[package.metadata.atomos]
+# What several of the desktop's components use: the compositor, which
+# serves its clients on it, and the protocols' generated server side, which
+# names it -- a library of the desktop's, beneath both.
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "38a91b4eaddff87b1cd1074985e3713da4af2c49742d1b356b2c01670a67a078"
+follows = "0.3.17"
+licence = "MIT"
+name = "wayland-backend"
+source = "crates.io"
+version = "0.3.17"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "0dde9c29be0f723a573977de51ee455bf3dfa03652730a74f9dd3b337e374d75"
+follows = "0.31.14"
+licence = "MIT"
+name = "wayland-server"
+source = "crates.io"
+version = "0.31.14"
+
+[dependencies]
+# The sockets' messages and the descriptors beside them (recvmsg(2),
+# sendmsg(2)), and the epoll instance the clients are watched by: every
+# call through atomos's one interface to the kernel (decision 0125).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+thiserror = { workspace = true }
+# The protocol's vocabulary -- an interface's table, a message and its
+# arguments -- which the protocol's client side is written in too: one
+# vocabulary for both sides while the client side is wayland-backend's
+# (roadmap M22.132).
+wayland-backend = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it, as a test's failure says it
+# (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# A test's directory for its sockets, removed when the test ends (§5d rule
+# 31, decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

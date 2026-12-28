@@ -57,7 +57,6 @@ pub mod coverage;
 pub mod cryptography;
 mod data_places;
 mod day;
-mod delegation;
 pub mod dependencies;
 mod desktop;
 mod digests;
@@ -126,6 +125,7 @@ mod test_code;
 mod testing;
 mod transient;
 mod unsafety;
+mod upstreams;
 mod version_option;
 mod window_waits;
 mod workspace;
@@ -551,7 +551,6 @@ pub const RULES: &[Rule] = &[
     yaml_corpus::RULE,
     secrets::PRINTED,
     motion::RULE,
-    delegation::RULE,
     specification::pages::RULE,
     specification::sources::RULE,
     specification::levels::RULE,
@@ -659,6 +658,7 @@ pub const RULES: &[Rule] = &[
     cryptography::fences::AUDIT,
     cryptography::fuzzing::FUZZING,
     technologies::versions::RULE,
+    upstreams::WAYLAND_BACKEND,
     rule_ids::RULE,
     blessing::RULE,
 ];
@@ -909,7 +909,6 @@ mod tests {
         "C-YAML-1",
         "C-SECRET-1",
         "C-MOTION-1",
-        "C-DISPATCH-1",
         "C-SPEC-1",
         "C-SPEC-2",
         "C-SPEC-3",
@@ -1043,6 +1042,7 @@ mod tests {
                 "C-CRYPTO-1",
                 "C-CRYPTO-2",
                 "C-CRYPTO-3",
+                "C-ADOPTED-1",
             ]
         );
     }
