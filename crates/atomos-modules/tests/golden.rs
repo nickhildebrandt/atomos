@@ -440,6 +440,34 @@ fn every_image_of_a_project_with_a_recovery_key_carries_it_whoever_administers_i
     }
 }
 
+/// Verifies: decision 0432 point 2 and REQ-UPDATE-185. Technique:
+/// partition -- an administrator named with a space. Oracle: specification
+/// -- the updater's writer of its list, held to its reader: the build is
+/// refused with the writer's refusal, said whole, where the updater would
+/// refuse the list on the machine.
+#[test]
+fn updates_refuses_a_list_of_administrators_the_updater_would_refuse() {
+    use atomos_modulekit::module::Legacy as _;
+
+    let mut config = pushed_to();
+    let published = config.published.as_mut().expect("published");
+    published.administrators[0].name = "Nick H".to_owned();
+    let updater = atomos_update::administrators::written(&published.administrators)
+        .expect_err("a name with a space");
+    let refused = atomos_modules::updates::Updates
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .expect_err("refused");
+    assert_eq!(
+        atomos_error::said(&refused),
+        format!("updates: {}", atomos_error::said(&updater))
+    );
+    assert!(
+        atomos_error::said(&refused).starts_with("updates: line 1 is refused at its `name`: "),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
 /// A second administrator's key, beside [`NICK`].
 const ANNA: &str =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMz";

@@ -511,9 +511,15 @@ fn ids_are_a_line_each_and_a_prober_doubts_itself_by_a_failure() {
     assert_eq!(lines_of(ids.iter()), "mounts:mounted/srv\nssh:runs\n");
     assert_eq!(lines_of(std::iter::empty()), "");
     assert!(prober_doubts_itself(
-        "TESTD answered 3\nTESTD failed testd:prober/clock\n"
+        "TESTD answered 3\nTESTD failed testd:prober/clock [testd:-]\tno clock\n"
     ));
-    assert!(!prober_doubts_itself("TESTD answered 3\nTESTD passed\n"));
+    assert!(prober_doubts_itself(
+        "TESTD failed <line 7>\ta field too many\n"
+    ));
+    assert!(!prober_doubts_itself(
+        "TESTD answered 3\nTESTD passed\nTESTD ok testd:prober/clock [testd:-]\n\
+         TESTD probed failed tests:a [tests.a:1]\tno\n"
+    ));
 }
 
 #[test]
@@ -949,9 +955,11 @@ fn carried_of(
     super::carried(&path)
 }
 
-/// A network's line of the networks file, bound to `socket`.
+/// A network's line of the networks file, a consumer's joined by DHCP,
+/// bound to `socket` untagged -- or to none, where it is `-`.
 fn bound(network: &str, socket: &str) -> String {
-    format!("{network}\t-\t-\t-\t-\t-\t{socket}\t-\t-\t-\n")
+    let tagging = if socket == "-" { "-" } else { "untagged" };
+    format!("{network}\tconsumer\tdhcp\t-\t-\t-\t{socket}\t{tagging}\t-\t-\n")
 }
 
 #[test]
@@ -1530,7 +1538,8 @@ fn its_record_says_what_it_needs(path: &std::path::Path) {
     let needing = super::carried(path).expect("carried");
     assert_eq!(needing.processors.get(), 2);
     assert_eq!(needing.memory.get(), 2048);
-    // One that does not say: refused, never taken for none.
+    // One that does not say, a record of another form: refused naming
+    // what it lacks, never taken for none.
     let mut silent: atomos_json::Value = atomos_json::from_str(&recorded.json()).expect("a record");
     silent
         .as_object_mut()
@@ -1540,7 +1549,7 @@ fn its_record_says_what_it_needs(path: &std::path::Path) {
     std::fs::write(&record, silent.to_string()).expect("written");
     let refused = super::carried(path).map(drop).expect_err("says nothing");
     assert!(
-        atomos_error::said(refused.as_ref()).contains("says nothing of what the image needs"),
+        atomos_error::said(refused.as_ref()).contains("missing field `requirements`"),
         "{}",
         atomos_error::said(refused.as_ref())
     );
@@ -1583,7 +1592,8 @@ fn a_record_beside_raises_its_memory_and_one_without_a_minimum_is_refused(
     .expect("written");
     let said = format!("{:#}", super::carried(path).err().expect("refused"));
     assert!(
-        said.contains("says nothing of what the image needs of a machine's hardware: build the"),
+        said.contains("build the machine again with this atomos")
+            && said.contains("it is not the record of a build: missing field"),
         "{said}"
     );
 }

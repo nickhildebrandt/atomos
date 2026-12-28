@@ -171,8 +171,9 @@ pub const LINKS: [(&str, &str); 5] = [
 
 /// Each library of [`LINKS`], with its package, that an image keeping the
 /// packages `kept` -- as its build's record says them
-/// (`atomos_engine::manifest::kept`) -- does not keep: what refuses a test
-/// image made of it before it is booted, where `testd` would not start.
+/// (`atomos_engine::recorded::Head::kept`) -- does not keep: what refuses
+/// a test image made of it before it is booted, where `testd` would not
+/// start.
 #[must_use]
 pub fn lacking(kept: &std::collections::BTreeSet<String>) -> Vec<(&'static str, &'static str)> {
     LINKS

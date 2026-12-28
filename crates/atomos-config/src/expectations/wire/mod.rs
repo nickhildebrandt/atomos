@@ -13,12 +13,16 @@
 //! against each other. A round trip between them would prove only that this
 //! agrees with itself.
 
+use std::num::NonZeroU8;
+
+use atomos_test_world::breakers;
+use atomos_test_world::networks as declared;
 use atomos_tsv::escape;
 
-use super::{Breaker, Check, Expectation, Guarded, Level, Stop, Stopped, Takes};
+use super::{Breaker, Check, Expectation, Guarded, Level, Stop, Stopped};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
-use crate::schema::networks::{Internet, Role};
+use crate::schema::networks::{Addressing, Internet, Role, parse_cidr, parse_range};
 
 pub use world::{
     Fed, Fixture, Floor, Keeper, METERED, Members, Page, Partition, Provider, Pulling, Radio,
@@ -72,15 +76,16 @@ pub fn write(claims: &[Expectation]) -> String {
 /// wire, and so not among them: a peer reaches it over the network the
 /// internet reaches into.
 ///
-/// Each line a row of [`NETWORKS`], which writes every column in the one
-/// escape and every reader reads it by.
+/// Written from each network's values by the file's one form,
+/// [`atomos_test_world::networks`], which every reader reads it by.
 ///
 /// # Errors
 ///
-/// [`atomos_tsv::Unwritable`]: a field that is empty, which no row of the
-/// file holds.
-pub fn networks(config: &Config) -> Result<String, atomos_tsv::Unwritable> {
-    let mut out = String::new();
+/// [`Unwritten`]: a value of a network's that no row of the file holds --
+/// which the configuration's own rules refuse before -- or a name no row
+/// can be written with.
+pub fn networks(config: &Config) -> Result<String, Unwritten> {
+    let mut rows = Vec::new();
     for network in config
         .networks
         .iter()
@@ -99,163 +104,104 @@ pub fn networks(config: &Config) -> Result<String, atomos_tsv::Unwritable> {
             || network.tagged.as_ref().is_some_and(|tagged| tagged.value),
             |machine| machine.tagged.iter().any(|tagged| tagged == name),
         );
-        let fields = [
-            network.name.value.clone(),
-            match network.role.value {
-                Role::Provider => "provider",
-                Role::Consumer => "consumer",
-            }
-            .to_owned(),
-            network.address.value.to_string(),
-            network
+        rows.push(declared::Network {
+            name: name.to_owned(),
+            role: match network.role.value {
+                Role::Provider => declared::Role::Provider,
+                Role::Consumer => declared::Role::Consumer,
+            },
+            address: match network.address.value {
+                Addressing::Dhcp => declared::Address::Dhcp,
+                Addressing::Pppoe => declared::Address::Pppoe,
+                Addressing::Fixed(fixed) => declared::Address::Fixed(held(
+                    declared::Prefixed::new(fixed.host(), fixed.prefix()),
+                    (name, "address"),
+                    &fixed,
+                )?),
+            },
+            vlan: network
                 .vlan
                 .as_ref()
-                .map_or_else(|| "-".to_owned(), |vlan| vlan.value.to_string()),
-            match network.internet() {
-                Internet::None => "-",
-                said => said.word(),
-            }
-            .to_owned(),
-            network
+                .map(|vlan| held(declared::Vlan::new(vlan.value), (name, "vlan"), &vlan.value))
+                .transpose()?,
+            internet: match network.internet() {
+                Internet::None => declared::Internet::None,
+                Internet::Outbound => declared::Internet::Outbound,
+                Internet::Exposed => declared::Internet::Exposed,
+            },
+            range: network
                 .dhcp
                 .as_ref()
-                .map_or_else(|| "-".to_owned(), |dhcp| dhcp.range.value.clone()),
-            socket.clone().unwrap_or_else(|| "-".to_owned()),
-            match (&socket, tagged) {
-                (None, _) => "-",
-                (Some(_), true) => "tagged",
-                (Some(_), false) => "untagged",
-            }
-            .to_owned(),
-            network
+                .map(|dhcp| {
+                    let range = parse_range(&dhcp.range.value)
+                        .and_then(|(first, last)| declared::Pool::new(first.into(), last.into()));
+                    held(range, (name, "dhcp.range"), &dhcp.range.value)
+                })
+                .transpose()?,
+            socket: socket
+                .map(|socket| {
+                    let bound = declared::Socket::new(socket.clone(), tagged);
+                    held(bound, (name, "socket"), &socket)
+                })
+                .transpose()?,
+            own_range: network
                 .range
                 .as_ref()
-                .map_or_else(|| "-".to_owned(), |range| range.value.clone()),
-            network
+                .map(|range| {
+                    let subnet = parse_cidr(&range.value)
+                        .and_then(|range| declared::Subnet::new(range.host(), range.prefix()));
+                    held(subnet, (name, "range"), &range.value)
+                })
+                .transpose()?,
+            priority: network
                 .priority
                 .as_ref()
                 .filter(|_| network.is_way_out())
-                .map_or_else(|| "-".to_owned(), |priority| priority.value.to_string()),
-        ];
-        out.push_str(&NETWORKS.write(fields.each_ref().map(String::as_str))?);
-        out.push('\n');
-    }
-    Ok(out)
-}
-
-/// The networks file's columns, in their order (docs/boot/testd.md, "The
-/// networks beside it"): the one form [`networks`] writes it by and every
-/// reader -- [`bindings`], [`Network::all`], `atomos test` -- reads it by.
-/// Every column is written, `-` where a network has none of it, and in the
-/// one escape, as the claims' fields are: the form escapes and unescapes
-/// them, and refuses an unknown escape at its line and column.
-pub const NETWORKS: atomos_tsv::Escaped<10> =
-    atomos_tsv::Form::new(NETWORK_COLUMNS).with_escaped(&NETWORK_COLUMNS);
-
-/// The networks file's columns' names, in their order: every one escaped.
-const NETWORK_COLUMNS: [&str; 10] = [
-    "name",
-    "role",
-    "address",
-    "vlan",
-    "internet",
-    "range",
-    "socket",
-    "tagging",
-    "own range",
-    "priority",
-];
-
-/// A network, a row of the networks file ([`NETWORKS`]): its line and its
-/// columns, each as written -- escaped, as the claims' fields are, and so
-/// borrowed from the file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Network<'t> {
-    /// Its line, counting from one.
-    pub line: usize,
-    /// Its name.
-    pub name: &'t str,
-    /// `provider` or `consumer`.
-    pub role: &'t str,
-    /// `dhcp`, `pppoe`, or an address with its prefix.
-    pub address: &'t str,
-    /// Its VLAN id, or `-`.
-    pub vlan: &'t str,
-    /// What the internet is to it: `exposed`, `outbound` or `-` (Q-330).
-    pub internet: &'t str,
-    /// The range it hands out, or `-`.
-    pub range: &'t str,
-    /// The socket it is bound to, or `-`.
-    pub socket: &'t str,
-    /// `tagged`, `untagged` or `-`.
-    pub tagging: &'t str,
-    /// Its own range, where somebody else hands it an address out of one,
-    /// or `-`.
-    pub own_range: &'t str,
-    /// Its place among several ways out (Q-272), or `-`.
-    pub priority: &'t str,
-}
-
-impl<'t> Network<'t> {
-    /// Its columns, in [`NETWORKS`]' order, each as written: what
-    /// [`NETWORKS`]' columns, written as they are, write its line from
-    /// again.
-    #[must_use]
-    pub fn columns(&self) -> [&'t str; 10] {
-        [
-            self.name,
-            self.role,
-            self.address,
-            self.vlan,
-            self.internet,
-            self.range,
-            self.socket,
-            self.tagging,
-            self.own_range,
-            self.priority,
-        ]
-    }
-
-    /// Every network of the networks file `text`, in its order.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Network`], for the first line that is no row of
-    /// [`NETWORKS`], by its number.
-    pub fn all(text: &'t str) -> Result<Vec<Self>, Error> {
-        NETWORKS
-            .form()
-            .rows(text)
-            .map(|row| -> Result<Self, Error> {
-                let row = row?;
-                let [
-                    name,
-                    role,
-                    address,
-                    vlan,
-                    internet,
-                    range,
-                    socket,
-                    tagging,
-                    own_range,
-                    priority,
-                ] = row.values;
-                Ok(Self {
-                    line: row.line,
-                    name,
-                    role,
-                    address,
-                    vlan,
-                    internet,
-                    range,
-                    socket,
-                    tagging,
-                    own_range,
-                    priority,
+                .map(|priority| {
+                    let place = NonZeroU8::new(priority.value);
+                    held(place, (name, "priority"), &priority.value)
                 })
-            })
-            .collect()
+                .transpose()?,
+        });
     }
+    declared::written(&rows).map_err(Unwritten::Row)
+}
+
+/// `value`, the network's field `at` -- the network's name and the field's
+/// -- as the networks file holds it; or, where it holds none, the refusal
+/// of what the configuration says there, `said`.
+fn held<T>(
+    value: Option<T>,
+    (network, field): (&str, &'static str),
+    said: &dyn std::fmt::Display,
+) -> Result<T, Unwritten> {
+    value.ok_or_else(|| Unwritten::Value {
+        network: network.to_owned(),
+        field,
+        said: said.to_string(),
+    })
+}
+
+/// Why a configuration's networks are no networks file.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unwritten {
+    /// A value of a network's that no row of the file holds.
+    #[error(
+        "the network {network:?} says {said:?} in `networks.{field}`, which no networks file \
+         holds"
+    )]
+    Value {
+        /// The network's name.
+        network: String,
+        /// The field, below `networks`.
+        field: &'static str,
+        /// What it says.
+        said: String,
+    },
+    /// A network whose row cannot be written: a name empty, or beginning
+    /// with `#`.
+    #[error(transparent)]
+    Row(#[from] atomos_tsv::Unwritable),
 }
 
 /// A network as an image's networks file says it is bound: what `atomos
@@ -276,19 +222,11 @@ pub struct Binding {
 /// one, and what is wrong with it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// A networks line that is no row of [`NETWORKS`]: a column missing,
-    /// empty, one too many, or holding an escape none of the one escape's
-    /// four, at its line and column.
+    /// A networks line that is no network ([`declared::Network::read`]):
+    /// a column missing, empty or one too many, or one that says no value
+    /// of its kind.
     #[error(transparent)]
-    Network(#[from] atomos_tsv::Refused),
-    /// A networks line whose eighth field says neither way.
-    #[error("line {line}: {said:?} is neither tagged, untagged nor -")]
-    Tagging {
-        /// The line.
-        line: usize,
-        /// What the field says.
-        said: String,
-    },
+    Network(#[from] declared::Error),
     /// A field that is no number of the kind it is.
     #[error("line {line}: {field:?} is no {what}")]
     Unnumbered {
@@ -357,31 +295,19 @@ pub enum Error {
 ///
 /// # Errors
 ///
-/// [`Error`] for a line that is no row of [`NETWORKS`], or whose tagging
-/// says neither `tagged`, `untagged` nor `-`.
+/// [`Error`] for a line that is no network ([`declared::Network::read`]).
 pub fn bindings(text: &str) -> Result<Vec<Binding>, Error> {
-    NETWORKS
-        .rows(text)
-        .map(|row| {
-            let row = row?;
-            let [name, _, _, _, _, _, socket, tagging, _, _] = row.values;
-            let tagged = match tagging.as_ref() {
-                "tagged" => true,
-                "untagged" | "-" => false,
-                other => {
-                    return Err(Error::Tagging {
-                        line: row.line,
-                        said: other.to_owned(),
-                    });
-                }
-            };
-            Ok(Binding {
-                network: name.into_owned(),
-                socket: (socket != "-").then(|| socket.into_owned()),
-                tagged,
-            })
+    Ok(declared::Network::read(text)?
+        .into_iter()
+        .map(|network| Binding {
+            socket: network
+                .socket
+                .as_ref()
+                .map(|socket| socket.name().to_owned()),
+            tagged: network.socket.is_some_and(|socket| socket.tagged()),
+            network: network.name,
         })
-        .collect()
+        .collect())
 }
 
 /// The breakers of these claims, as a test image carries them for the
@@ -397,76 +323,76 @@ pub fn bindings(text: &str) -> Result<Vec<Binding>, Error> {
 /// module's scripts and the refusal of `AppArmor`'s the break provokes, its
 /// profile, operation and name or `-` (roadmap M4.97) -- or that has none --
 /// its id, `unbreakable`, and why. A claim broken as its kind is broken is
-/// on no line: the daemon knows how.
+/// on no line: the daemon knows how. Written by the file's one form,
+/// [`atomos_test_world::breakers`], which the daemon reads it by.
 #[must_use]
 pub fn breakers(expectations: &[Expectation]) -> String {
-    let mut out = String::new();
-    for expectation in expectations {
-        let id = expectation.id.as_str();
-        let fields = match &expectation.breaker {
-            Breaker::OfItsKind => continue,
-            Breaker::Commands { breaks, mends } => commands(id, breaks, mends),
-            Breaker::Stopped(stopped) => units_stopped(id, stopped),
-            Breaker::WireguardPeerRemoved { device, key } => {
-                [id, "wireguard-peer-removed", device.as_str(), key.as_str()]
-                    .map(str::to_owned)
-                    .to_vec()
-            }
-            Breaker::TakesAVoter(guarded) => {
-                let mut fields = match guarded {
-                    Guarded::Commands { breaks, mends } => commands(id, breaks, mends),
-                    Guarded::Stopped(stopped) => units_stopped(id, stopped),
-                };
-                fields.push(Takes::Voter.word().to_owned());
-                fields
-            }
-            Breaker::Refusing {
-                breaks,
-                mends,
-                provoked,
-            } => {
-                let [profile, operation, name] = provoked.fields();
-                [id, "refusing", breaks, mends, profile, operation, name]
-                    .map(str::to_owned)
-                    .to_vec()
-            }
-            Breaker::Unbreakable(_, why) => {
-                vec![id.to_owned(), "unbreakable".to_owned(), (*why).to_owned()]
-            }
-        };
-        out.push_str(
-            &fields
-                .iter()
-                .map(|field| escape(field))
-                .collect::<Vec<_>>()
-                .join("\t"),
-        );
-        out.push('\n');
+    let lines: Vec<breakers::Line> = expectations
+        .iter()
+        .filter_map(|expectation| {
+            let breaker = match &expectation.breaker {
+                Breaker::OfItsKind => return None,
+                Breaker::Commands { breaks, mends } => module(commands(breaks, mends), false),
+                Breaker::Stopped(stopped) => module(units_stopped(stopped), false),
+                Breaker::WireguardPeerRemoved { device, key } => module(
+                    breakers::Module::WireguardPeer {
+                        device: device.clone(),
+                        key: key.clone(),
+                    },
+                    false,
+                ),
+                Breaker::TakesAVoter(Guarded::Commands { breaks, mends }) => {
+                    module(commands(breaks, mends), true)
+                }
+                Breaker::TakesAVoter(Guarded::Stopped(stopped)) => {
+                    module(units_stopped(stopped), true)
+                }
+                Breaker::Refusing {
+                    breaks,
+                    mends,
+                    provoked,
+                } => breakers::Breaker::Refusing {
+                    breaks: breaks.clone(),
+                    mends: mends.clone(),
+                    provoked: provoked.clone(),
+                },
+                Breaker::Unbreakable(_, why) => breakers::Breaker::Unbreakable((*why).to_owned()),
+            };
+            Some(breakers::Line {
+                id: expectation.id.clone(),
+                breaker,
+            })
+        })
+        .collect();
+    breakers::written(&lines)
+}
+
+/// A breaker of a module's, taking this server's voter where `voter`.
+fn module(module: breakers::Module, voter: bool) -> breakers::Breaker {
+    breakers::Breaker::Module { module, voter }
+}
+
+/// The breaker of a claim its module's scripts break and mend.
+fn commands(breaks: &str, mends: &str) -> breakers::Module {
+    breakers::Module::Commands {
+        breaks: breaks.to_owned(),
+        mends: mends.to_owned(),
     }
-    out
 }
 
-/// A breakers line's fields of a claim `id` its module's scripts break and
-/// mend.
-fn commands(id: &str, breaks: &str, mends: &str) -> Vec<String> {
-    [id, "commands", breaks, mends].map(str::to_owned).to_vec()
-}
-
-/// A breakers line's fields of a claim `id` untrue while the units of
-/// `stopped` are held stopped.
-fn units_stopped(id: &str, stopped: &Stopped) -> Vec<String> {
-    vec![
-        id.to_owned(),
-        match stopped.stop {
-            Stop::WithWhatRequiresThem => "stopped",
-            Stop::Alone => "stopped-alone",
-            Stop::ByTheScript => "stopped-by-script",
-        }
-        .to_owned(),
-        stopped.units.join(" "),
-        stopped.breaks.clone().unwrap_or_default(),
-        stopped.mends.clone().unwrap_or_default(),
-    ]
+/// The breaker of a claim untrue while the units of `stopped` are held
+/// stopped.
+fn units_stopped(stopped: &Stopped) -> breakers::Module {
+    breakers::Module::Stopped {
+        stop: match stopped.stop {
+            Stop::WithWhatRequiresThem => breakers::Stop::WithWhatRequiresThem,
+            Stop::Alone => breakers::Stop::Alone,
+            Stop::ByTheScript => breakers::Stop::ByTheScript,
+        },
+        units: stopped.units.clone(),
+        breaks: stopped.breaks.clone(),
+        mends: stopped.mends.clone(),
+    }
 }
 
 /// One line of a file the daemon reads: its fields, each escaped, apart by

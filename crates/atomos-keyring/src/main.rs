@@ -92,12 +92,12 @@ use atomos_keyring::credentials;
 use atomos_keyring::device_vault::{self, Kept, MARKS, Place, Refusal};
 use atomos_keyring::networkmanager::Secrets;
 use atomos_keyring::periods::Periods;
-use atomos_keyring::secrets::{self, TABLE};
 use atomos_keyring::state::{self, Cause, Gate, Held};
 use atomos_keyring::{
     PROCESSES, VAULT, decided, early, give, issue, keep, networkmanager, sealed, watch, wrapped,
 };
 use atomos_secret::SecretBox;
+use atomos_settings::secrets::{self, TABLE};
 use atomos_vault::CREDENTIAL_TABLES as TABLES;
 use atomos_vault::{UnlockKey, Vault};
 

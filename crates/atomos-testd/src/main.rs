@@ -132,7 +132,8 @@ mod written;
 use std::process::ExitCode;
 
 use atomos_monotonic::Monotonic;
-use atomos_test_world::answer::THE_ATTACK_ROUND;
+use atomos_test_world::answer::{Speaker, THE_ATTACK_ROUND, Verdict};
+use atomos_test_world::said::{self, Act, Reply};
 
 use self::answer::Asking;
 use self::fixtures::asked;
@@ -239,7 +240,7 @@ fn main() -> ExitCode {
     let contents = match asked_of(&path, unasked, handed_deferred) {
         Ok(contents) => contents,
         Err(nothing) => {
-            transcript.say(&atomos_error::said(&nothing));
+            transcript.say(&nothing.said());
             return ExitCode::FAILURE;
         }
     };
@@ -388,7 +389,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
     match command {
         asked::Command::Round => {
             line.rounds += 1;
-            line.transcript.say(&format!("TESTD round {}", line.rounds));
+            line.transcript.say(&begun(u64::from(line.rounds)));
             // A round on the line is no start: its attacks are not made
             // again.
             let _ = round(
@@ -416,13 +417,18 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
                 .say(&line.stepping.answered(step, line.journal, line.restart));
         }
         asked::Command::Break(id) => reply(
-            "broke",
+            Act::Broke,
             &id,
             line.one_by_one.broke(line.claims, &id),
             line.transcript,
         ),
         asked::Command::Mend(id) => {
-            reply("mended", &id, line.one_by_one.mended(&id), line.transcript);
+            reply(
+                Act::Mended,
+                &id,
+                line.one_by_one.mended(&id),
+                line.transcript,
+            );
         }
         // Started again cleanly, as an operator would: the daemon answers
         // on the way up as at the first boot. Said first, as nothing is
@@ -438,14 +444,14 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // Whether the other voters keep the quorum without this one, once
         // another member that was stopped goes on, waited for whole
         // (decision 0148, amended 2026-12-26).
-        asked::Command::Quorum => reply("quorum", "whole", quorum::whole(), line.transcript),
+        asked::Command::Quorum => reply(Act::Quorum, "whole", quorum::whole(), line.transcript),
         // A unit's state, and its start waited for: what is read of k3s
         // while its cluster's other members are gone, and once one is back
         // (decision 0148, amended 2026-12-27).
         asked::Command::State(unit) => line.transcript.say(&alone::state(line.alone, &unit)),
         asked::Command::Ready(unit) => {
             reply(
-                atomos_test_world::answer::READY,
+                Act::Ready,
                 &unit,
                 alone::ready(line.alone, &unit),
                 line.transcript,
@@ -454,7 +460,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // Its access points, on a machine that joins a WLAN: off the air,
         // and on it again.
         asked::Command::Aired(on) => reply(
-            "air",
+            Act::Air,
             if on { "on" } else { "off" },
             radios::aired(on),
             line.transcript,
@@ -493,11 +499,9 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
 /// arguments, as `systemctl reboot` ([`REBOOT`]): said first, as nothing is
 /// after -- or, where it did not, why.
 fn rebooted(reboot: &[&str], transcript: &transcript::Transcript) {
-    transcript.say("TESTD rebooting");
-    match answer::output_within(reboot, REBOOTING) {
-        Ok(ran) if ran.worked => {}
-        Ok(ran) => transcript.say(&format!("TESTD rebooting failed\t{}", ran.said.trim())),
-        Err(why) => transcript.say(&format!("TESTD rebooting failed\t{why}")),
+    transcript.say(&said::Rebooting::Begun.written());
+    if let Some(failed) = reboot_failed(answer::output_within(reboot, REBOOTING)) {
+        transcript.say(&failed);
     }
 }
 
@@ -787,19 +791,12 @@ fn said_accepting(
     move |priority, message, line| journal.say(priority, message, line)
 }
 
-/// What came of breaking or mending the claim `id`, answered on the
-/// daemon's line ([`said`]).
-fn reply(word: &str, id: &str, came: Result<(), String>, transcript: &transcript::Transcript) {
-    transcript.say(&said(word, id, came));
-}
-
-/// What came of breaking or mending the claim `id`, as the daemon says it:
-/// `TESTD <word> <id>`, and after a tab why nothing was, where nothing was.
-fn said(word: &str, id: &str, came: Result<(), String>) -> String {
-    match came {
-        Ok(()) => format!("TESTD {word} {id}"),
-        Err(why) => format!("TESTD {word} {id}\t{why}"),
-    }
+/// What came of `act` on `subject` -- breaking or mending a claim, asking
+/// whether the quorum is kept, putting the access points on the air --
+/// answered on the daemon's line, `transcript`: done, or why nothing was
+/// ([`Reply`]).
+fn reply(act: Act, subject: &str, came: Result<(), String>, transcript: &transcript::Transcript) {
+    transcript.say(&Reply::new(act, subject, came).written());
 }
 
 /// Why a start asks no claim: what the daemon says instead, `TESTD
@@ -808,17 +805,28 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
 enum Unasked {
     /// The start was handed both [`UNASKED`] and [`DEFERRED`].
     #[error(
-        "TESTD nothing atomos.unasked and atomos.deferred were both handed: a start that asks \
-         no round has none to defer"
+        "atomos.unasked and atomos.deferred were both handed: a start that asks no round has \
+         none to defer"
     )]
     BothHanded,
     /// The claims' file could not be read: the path alone is said, and
     /// nothing else (docs/boot/testd.md).
-    #[error("TESTD nothing {path} could not be read")]
+    #[error("{path} could not be read")]
     Unreadable {
         /// The claims' file.
         path: String,
     },
+}
+
+impl Unasked {
+    /// The line that says it: `TESTD nothing` and why ([`said::Nothing`]).
+    fn said(&self) -> String {
+        said::Nothing {
+            speaker: Speaker::Machine,
+            why: self.to_string(),
+        }
+        .written()
+    }
 }
 
 /// The claims a start asks, the file at `path` read -- or, where it asks
@@ -841,8 +849,13 @@ fn asked_of(path: &str, unasked: bool, deferred: bool) -> Result<String, Unasked
 /// What a start says when it asks no round of its own ([`UNASKED`]): the
 /// summary of a round of nothing, whose end whoever runs the machine waits
 /// for as for any round's.
-const NOTHING_ASKED: &str =
-    "TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged";
+const NOTHING_ASKED: said::Summary = said::Summary::Machine {
+    answered: 0,
+    failed: 0,
+    elsewhere: 0,
+    unbuilt: 0,
+    unjudged: 0,
+};
 
 /// The start's own round of `claims` ([`round`]) -- unless the start asks
 /// none, `unasked`: then nothing is asked, [`NOTHING_ASKED`] is said at
@@ -857,7 +870,7 @@ fn first_round(
     say: &dyn Fn(&str),
 ) -> (Vec<bool>, usize) {
     if unasked {
-        say(NOTHING_ASKED);
+        say(&NOTHING_ASKED.written());
         return (vec![false; claims.len()], 0);
     }
     round(
@@ -907,7 +920,7 @@ fn round(
     // one run while the machine settles (roadmap M19.47).
     let asking = Asking::default();
     for bad in unreadable {
-        say(&format!("TESTD failed <line {}>\t{}", bad.line, bad.why));
+        say(&bad.written());
     }
 
     // What a file says does not change while the machine settles; what the
@@ -1009,16 +1022,17 @@ fn round(
     };
     let failed = count("failed") + unreadable.len();
     let unjudged = count("unjudged");
-    let summary = format!(
-        "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt, {unjudged} unjudged",
-        count("ok"),
-        count("elsewhere"),
-        count("unbuilt")
-    );
+    let summary = said::Summary::Machine {
+        answered: count("ok"),
+        failed,
+        elsewhere: count("elsewhere"),
+        unbuilt: count("unbuilt"),
+        unjudged,
+    };
     for line in measuring.map_or_default(measured::Measuring::said) {
         say(&line);
     }
-    say(&summary);
+    say(&summary.written());
     evidence::said("the round", say);
     sockets::said("the round", claims);
     // What was not judged is not passed: counted with what failed.
@@ -1059,20 +1073,39 @@ fn asked_once(
                 units::in_full,
             ));
         }
-        None => transcript.say(
-            &atomos_test_world::answer::Answer {
-                reason: "not asked: no such claim".to_owned(),
-                at: Some(answer::now()),
-                ..atomos_test_world::answer::Answer::new(
-                    atomos_test_world::answer::Speaker::Machine,
-                    atomos_test_world::answer::Verdict::Failed,
-                    id,
-                    "-",
-                )
-            }
-            .written(),
-        ),
+        None => transcript.say(&unasked(id)),
     }
+}
+
+/// The line that begins the round `round` asked on the daemon's line.
+fn begun(round: u64) -> String {
+    said::Round {
+        speaker: Speaker::Machine,
+        round,
+    }
+    .written()
+}
+
+/// What the daemon says once `systemctl reboot` answered `ran`: nothing
+/// more where it handed the reboot to systemd, and why where it did not.
+fn reboot_failed(ran: Result<answer::Ran, String>) -> Option<String> {
+    let why = match ran {
+        Ok(ran) if ran.worked => return None,
+        Ok(ran) => ran.said.trim().to_owned(),
+        Err(why) => why,
+    };
+    Some(said::Rebooting::Failed(why).written())
+}
+
+/// What the daemon says of the claim `id` it was asked of, which is none of
+/// the machine's: failed, not asked.
+fn unasked(id: &str) -> String {
+    atomos_test_world::answer::Answer {
+        reason: "not asked: no such claim".to_owned(),
+        at: Some(answer::now()),
+        ..atomos_test_world::answer::Answer::new(Speaker::Machine, Verdict::Failed, id, "-")
+    }
+    .written()
 }
 
 /// One claim's answer, final, as the daemon says it, asking it having taken
@@ -1272,9 +1305,9 @@ mod tests {
         std::fs::write(&claims, "a claim\n").expect("written");
         let claims = claims.to_str().expect("a path in UTF-8");
         assert_eq!(
-            super::asked_of(claims, true, true).map_err(|refused| refused.to_string()),
+            super::asked_of(claims, true, true).map_err(|refused| refused.said()),
             Err(
-                "TESTD nothing atomos.unasked and atomos.deferred were both handed: a start \
+                "TESTD nothing\tatomos.unasked and atomos.deferred were both handed: a start \
                  that asks no round has none to defer"
                     .to_owned()
             )
@@ -1289,8 +1322,8 @@ mod tests {
         let missing = directory.path().join("none");
         let missing = missing.to_str().expect("a path in UTF-8");
         assert_eq!(
-            super::asked_of(missing, false, false).map_err(|refused| refused.to_string()),
-            Err(format!("TESTD nothing {missing} could not be read"))
+            super::asked_of(missing, false, false).map_err(|refused| refused.said()),
+            Err(format!("TESTD nothing\t{missing} could not be read"))
         );
     }
 
@@ -2095,17 +2128,64 @@ mod tests {
 
     #[test]
     fn what_came_of_a_break_is_said_with_why_nothing_was() {
-        assert_eq!(super::said("broke", "dns:x", Ok(())), "TESTD broke dns:x");
         assert_eq!(
-            super::said("mended", "dns:x", Err("no such claim".to_owned())),
+            super::Reply::new(super::Act::Broke, "dns:x", Ok(())).written(),
+            "TESTD broke dns:x"
+        );
+        assert_eq!(
+            super::Reply::new(super::Act::Mended, "dns:x", Err("no such claim".to_owned()))
+                .written(),
             "TESTD mended dns:x\tno such claim"
         );
         // And answered so on the daemon's line, its standard output.
         super::reply(
-            "broke",
+            super::Act::Broke,
             "dns:x",
             Ok(()),
             &crate::transcript::Transcript::default(),
+        );
+        super::reply(
+            super::Act::Mended,
+            "dns:x",
+            Err("no such claim".to_owned()),
+            &crate::transcript::Transcript::default(),
+        );
+        // A claim of no such id is a failed answer of its own, from no
+        // line of the configuration.
+        let unasked = super::unasked("dns:x");
+        assert!(
+            unasked.starts_with("TESTD failed dns:x [-]\tnot asked: no such claim\t"),
+            "{unasked}"
+        );
+        let read = atomos_test_world::answer::Answer::read(&unasked).expect("an answer");
+        assert_eq!(
+            (read.id.as_str(), read.reason.as_str(), read.at.is_some()),
+            ("dns:x", "not asked: no such claim", true)
+        );
+    }
+
+    /// Verifies: C-FORMATS-1. Technique: partition. Oracle: specification.
+    /// What `systemctl reboot` answers -- handed to systemd, refused with
+    /// what it said over two lines, not run -- as docs/boot/testd.md's
+    /// "Asked on its line" says it.
+    #[test]
+    fn a_round_on_the_line_and_a_reboot_that_failed_are_said_as_the_specification_says() {
+        assert_eq!(super::begun(2), "TESTD round 2");
+        let patience = atomos_testkit::timeout::Timeout::Start.duration();
+        assert_eq!(
+            super::reboot_failed(super::answer::output_within(&["true"], patience)),
+            None
+        );
+        assert_eq!(
+            super::reboot_failed(super::answer::output_within(
+                &["sh", "-c", "printf 'no bus\\nhere\\n' >&2; exit 1"],
+                patience
+            )),
+            Some("TESTD rebooting failed\tno bus\\nhere".to_owned())
+        );
+        assert_eq!(
+            super::reboot_failed(Err("not started".to_owned())),
+            Some("TESTD rebooting failed\tnot started".to_owned())
         );
     }
 
