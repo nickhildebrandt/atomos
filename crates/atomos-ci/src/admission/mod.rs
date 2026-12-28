@@ -1411,7 +1411,7 @@ mod tests {
         };
         assert_eq!(PLACED[1], atomos_testkit::evidence::RECORDS);
         assert_eq!(PLACED[2], atomos_testkit::driver_run::VARIABLE);
-        assert_eq!(MEASUREMENT, atomos_testkit::measured::VARIABLE);
+        assert_eq!(MEASUREMENT, atomos_qemu::share::VARIABLE);
         let environment = |empty: &'static str, unset: &'static str| {
             move |name: &str| match name {
                 _ if name == unset => None,
