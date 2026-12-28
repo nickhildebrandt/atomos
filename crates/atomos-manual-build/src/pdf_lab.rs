@@ -12,7 +12,7 @@
 //! are not told otherwise.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use atomos_oci::fetch::Scheduler;
@@ -22,6 +22,7 @@ use atomos_pdf_lab::store::{self, Store};
 use atomos_pdf_lab::survey::{self, Hosts};
 
 use crate::PdfLabTask;
+use crate::lab::{self, Surveyed, filled, filled_all, surveyed};
 
 /// The corpus table, beneath the workspace.
 pub(crate) const CORPUS: &str = "crates/atomos-pdf-lab/data/corpus.tsv";
@@ -31,88 +32,79 @@ pub(crate) const CORPUS: &str = "crates/atomos-pdf-lab/data/corpus.tsv";
 /// parse gate reads where `lay` says it is.
 pub(crate) const STORE: &str = "pdf-corpus";
 
-/// What the tasks read and where they reach: the three tables, the
-/// scheduler every file is fetched through and the hosts the survey asks
-/// -- the lab's own in a run, a test's own in a test.
-pub(crate) struct Lab {
+/// The PDF lab's three tables.
+pub(crate) struct Tables {
     /// The terms table.
     pub(crate) terms: String,
     /// The sources table.
     pub(crate) sources: String,
     /// The corpus table.
     pub(crate) corpus: String,
-    /// The workspace's one fetch scheduler.
-    pub(crate) scheduler: Scheduler,
-    /// The hosts the survey asks.
-    pub(crate) hosts: Hosts,
 }
+
+/// The PDF lab: its tables, and where they reach.
+pub(crate) type Lab = lab::Lab<Tables>;
+
+/// Why a task on the PDF corpus failed.
+pub(crate) type Error = lab::Error<manifest::Error, survey::Error>;
 
 impl Lab {
     /// The tables the lab carries, fetched from where they are published.
     pub(crate) fn pinned() -> Self {
         Self {
-            terms: manifest::TERMS.to_owned(),
-            sources: manifest::SOURCES.to_owned(),
-            corpus: manifest::CORPUS.to_owned(),
+            tables: Tables {
+                terms: manifest::TERMS.to_owned(),
+                sources: manifest::SOURCES.to_owned(),
+                corpus: manifest::CORPUS.to_owned(),
+            },
             scheduler: Scheduler::default(),
             hosts: Hosts::published(),
         }
     }
+}
 
-    /// The terms and sources tables, read.
-    fn sources(&self) -> Result<Manifest, Error> {
-        Ok(Manifest::read_sources(&self.terms, &self.sources)?)
-    }
-
+impl Tables {
     /// The three tables, read.
-    fn manifest(&self) -> Result<Manifest, Error> {
-        Ok(Manifest::read(&self.terms, &self.sources, &self.corpus)?)
+    fn manifest(&self) -> Result<Manifest, manifest::Error> {
+        Manifest::read(&self.terms, &self.sources, &self.corpus)
     }
 }
 
-/// Why a task on the corpus failed.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// The tables do not read.
-    #[error("the corpus's tables")]
-    Manifest(#[from] manifest::Error),
-    /// A source could not be listed.
-    #[error("the survey")]
-    Survey(#[from] survey::Error),
-    /// The table the survey made does not read with the sources: it is
-    /// not written.
-    #[error("the corpus table the survey made, which is not written")]
-    Unread(#[source] manifest::Error),
-    /// The seeds a former table made could not be listed or removed: the
-    /// set is not written.
-    #[error("the seeds in {} could not be replaced", path.display())]
-    Replace {
-        /// The directory, or the file that could not be removed.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file could not be written.
-    #[error("{} could not be written", path.display())]
-    Write {
-        /// Its path.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The lay did not end within its bound.
-    #[error("the parse gate's files were not laid")]
-    Lay(#[source] store::Error),
-    /// Files could not be had.
-    #[error("{count} of the corpus's files could not be had, the first {first}")]
-    Unfilled {
-        /// How many.
-        count: usize,
-        /// The first, said with why.
-        first: String,
-    },
+impl lab::Tables for Tables {
+    type Entry = manifest::Entry;
+    type Unread = manifest::Error;
+    type Unlisted = survey::Error;
+
+    fn survey(&self, scheduler: &Scheduler, hosts: &Hosts) -> Result<Surveyed, Error> {
+        let sources =
+            Manifest::read_sources(&self.terms, &self.sources).map_err(lab::Error::Manifest)?;
+        let surveyed = survey::survey(&sources, scheduler, hosts).map_err(lab::Error::Survey)?;
+        let mut said = Vec::new();
+        for (url, why) in &surveyed.unfetched {
+            said.push(format!("left out, as it could not be had: {url}: {why}"));
+        }
+        for (path, why) in &surveyed.refused {
+            said.push(format!(
+                "left out, as the table cannot hold it: {path}: {why}"
+            ));
+        }
+        for (source, count) in &surveyed.repeated {
+            said.push(format!("{source}: {count} files given already, held once"));
+        }
+        Ok(Surveyed {
+            table: survey::written(&surveyed.entries),
+            files: surveyed.entries.len(),
+            said,
+        })
+    }
+
+    fn reads(&self, table: &str) -> Result<(), manifest::Error> {
+        Manifest::read(&self.terms, &self.sources, table).map(drop)
+    }
+
+    fn entries(&self) -> Result<Vec<manifest::Entry>, manifest::Error> {
+        Ok(self.manifest()?.entries().to_vec())
+    }
 }
 
 /// `what` done with the corpus of `lab`: a table written into the
@@ -153,37 +145,6 @@ pub(crate) fn task(
     }
 }
 
-/// The corpus table made again from `lab`'s sources and written to `into`
-/// once it reads with them: each file that could not be had or that the
-/// table cannot hold, and each source's files given already, said.
-fn surveyed(lab: &Lab, into: &Path, output: &Output) -> Result<(), Error> {
-    let sources = lab.sources()?;
-    let surveyed = survey::survey(&sources, &lab.scheduler, &lab.hosts)?;
-    for (url, why) in &surveyed.unfetched {
-        output.note(&format!("left out, as it could not be had: {url}: {why}"));
-    }
-    for (path, why) in &surveyed.refused {
-        output.note(&format!(
-            "left out, as the table cannot hold it: {path}: {why}"
-        ));
-    }
-    for (source, count) in &surveyed.repeated {
-        output.note(&format!("{source}: {count} files given already, held once"));
-    }
-    let table = survey::written(&surveyed.entries);
-    Manifest::read(&lab.terms, &lab.sources, &table).map_err(Error::Unread)?;
-    std::fs::write(into, &table).map_err(|source| Error::Write {
-        path: into.to_owned(),
-        source,
-    })?;
-    output.note(&format!(
-        "{} pins {} files",
-        into.display(),
-        surveyed.entries.len()
-    ));
-    Ok(())
-}
-
 /// The files the parse-level gate reads at `reach` laid into the store at
 /// `into` ([`Store::lay`]) within the bound of the bytes it fetches or
 /// `most`, whichever is the shorter: what it lacks and that bound said
@@ -201,7 +162,7 @@ fn laid(
     (most, every): (Duration, Duration),
     output: &Output,
 ) -> Result<(), Error> {
-    let manifest = lab.manifest()?;
+    let manifest = lab.tables.manifest().map_err(Error::Manifest)?;
     let files = manifest.parse_gate(reach);
     let store = Store::at(into);
     let lacking = store.lacking(&files);
@@ -243,35 +204,6 @@ fn laid(
     Ok(())
 }
 
-/// `files` fetched into `store` through `lab`'s scheduler, what was there
-/// and what was fetched said.
-fn filled(
-    lab: &Lab,
-    store: &Store,
-    files: &[&manifest::Entry],
-    output: &Output,
-) -> Result<(), Error> {
-    let filled = store.fill(files, &lab.scheduler, &|_| ());
-    output.note(&format!(
-        "{} files there already, {} fetched",
-        filled.present, filled.fetched
-    ));
-    match filled.failed.first() {
-        None => Ok(()),
-        Some((path, error)) => Err(Error::Unfilled {
-            count: filled.failed.len(),
-            first: format!("{path}: {}", atomos_error::said(error)),
-        }),
-    }
-}
-
-/// Every file `lab`'s corpus table pins fetched into the store at `into`.
-fn filled_all(lab: &Lab, into: &Path, output: &Output) -> Result<(), Error> {
-    let manifest = lab.manifest()?;
-    let files: Vec<&manifest::Entry> = manifest.entries().iter().collect();
-    filled(lab, &Store::at(into), &files, output)
-}
-
 /// Every seed `lab`'s corpus table names fetched into the store at
 /// `store` and written into the fuzz target's corpus in the `workspace`
 /// ([`manifest::SEED_CORPUS`]) as the whole set: a file there whose name
@@ -279,7 +211,7 @@ fn filled_all(lab: &Lab, into: &Path, output: &Output) -> Result<(), Error> {
 /// makes a seed is removed, so that every seed committed is a row's file.
 /// Every seed is read before anything there is touched.
 fn seeds(lab: &Lab, workspace: &Path, store: &Path, output: &Output) -> Result<(), Error> {
-    let manifest = lab.manifest()?;
+    let manifest = lab.tables.manifest().map_err(Error::Manifest)?;
     let files: Vec<&manifest::Entry> = manifest.used_by(Gate::Seed).collect();
     let store = Store::at(store);
     filled(lab, &store, &files, output)?;
@@ -330,27 +262,35 @@ mod tests {
     use atomos_pdf_lab::survey::Hosts;
     use atomos_testkit::hosted::{Fault, Hosted};
 
-    use super::{Error, Lab, laid, task};
+    use super::{Error, Lab, Tables, laid, task};
     use crate::PdfLabTask;
 
     /// The terms of the tests' tables.
     const TERMS: &str = "open\tyes\t-\tfree to share\n";
 
+    /// A scheduler that asks for each file once: what a test's host does
+    /// to it is its answer, never asked again.
+    fn once() -> Scheduler {
+        Scheduler::new(Settings {
+            attempts: 1,
+            ..Settings::default()
+        })
+    }
+
     /// A lab of two sources on `host` -- the archive `archive`, and hayro's
     /// custom manifest ([`hayro`]) -- with `corpus` as its corpus table.
     fn lab(host: &Hosted, archive: &str, corpus: &str) -> Lab {
         Lab {
-            terms: TERMS.to_owned(),
-            sources: format!(
-                "one\topen\tv1\thttps://e.org/one\tarchive {}\tparse\tx\n\
-                 two\topen\tv2\thttps://github.com/o/hayro\thayro custom\tparse\tx\n",
-                host.url(archive)
-            ),
-            corpus: corpus.to_owned(),
-            scheduler: Scheduler::new(Settings {
-                attempts: 1,
-                ..Settings::default()
-            }),
+            tables: Tables {
+                terms: TERMS.to_owned(),
+                sources: format!(
+                    "one\topen\tv1\thttps://e.org/one\tarchive {}\tparse\tx\n\
+                     two\topen\tv2\thttps://github.com/o/hayro\thayro custom\tparse\tx\n",
+                    host.url(archive)
+                ),
+                corpus: corpus.to_owned(),
+            },
+            scheduler: once(),
             hosts: Hosts {
                 codeload: host.url("/codeload"),
                 raw: host.url("/raw"),
@@ -416,17 +356,16 @@ mod tests {
         let (output, kept) = Output::kept(false);
         let store = directory.path().join("store");
         let lab = |corpus: String| Lab {
-            terms: TERMS.to_owned(),
-            sources: format!(
-                "gone\topen\tv1\thttps://e.org/gone\tlinks .\tparse\tx\n\
-                 one\topen\tv1\thttps://e.org/one\tarchive {}\tparse\tx\n",
-                host.url("/one.zip")
-            ),
-            corpus,
-            scheduler: Scheduler::new(Settings {
-                attempts: 1,
-                ..Settings::default()
-            }),
+            tables: Tables {
+                terms: TERMS.to_owned(),
+                sources: format!(
+                    "gone\topen\tv1\thttps://e.org/gone\tlinks .\tparse\tx\n\
+                     one\topen\tv1\thttps://e.org/one\tarchive {}\tparse\tx\n",
+                    host.url("/one.zip")
+                ),
+                corpus,
+            },
+            scheduler: once(),
             hosts: Hosts::published(),
         };
         let row = |path: &str, bytes: &[u8], origin: &str, member: &str| {
@@ -537,17 +476,16 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let (output, kept) = Output::kept(false);
         let lab = Lab {
-            terms: TERMS.to_owned(),
-            sources: "slow\topen\tv1\thttps://e.org/slow\tlinks .\tparse\tx\n".to_owned(),
-            corpus: format!(
-                "slow/s.pdf\t{}\t64\t{}\t-\tparse\n",
-                Digest::of(&bytes),
-                host.url("/slow.pdf")
-            ),
-            scheduler: Scheduler::new(Settings {
-                attempts: 1,
-                ..Settings::default()
-            }),
+            tables: Tables {
+                terms: TERMS.to_owned(),
+                sources: "slow\topen\tv1\thttps://e.org/slow\tlinks .\tparse\tx\n".to_owned(),
+                corpus: format!(
+                    "slow/s.pdf\t{}\t64\t{}\t-\tparse\n",
+                    Digest::of(&bytes),
+                    host.url("/slow.pdf")
+                ),
+            },
+            scheduler: once(),
             hosts: Hosts::published(),
         };
         let store = directory.path().join("store");
@@ -755,7 +693,7 @@ mod tests {
     #[test]
     fn a_run_uses_the_pinned_tables() {
         let pinned = Lab::pinned();
-        assert_eq!(pinned.sources, atomos_pdf_lab::manifest::SOURCES);
+        assert_eq!(pinned.tables.sources, atomos_pdf_lab::manifest::SOURCES);
         assert_eq!(pinned.hosts, Hosts::published());
     }
 }
