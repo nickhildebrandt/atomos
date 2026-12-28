@@ -352,7 +352,7 @@ fn nvidia_s_cards_alone_are_refused_a_screen_before_anything_is_written() {
     ] {
         level.capabilities.insert(Capability::Graphics);
     }
-    let needs = Needs::declared(&declared, &Level::default(), &built);
+    let needs = Needs::declared(&declared, &Level::default(), &built, Running::TheImage);
     let held_here = || {
         hardware_held(
             &Image {

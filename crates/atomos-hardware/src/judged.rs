@@ -518,12 +518,12 @@ fn judged_against(
         Bound::Recommended,
         (unknown, cards),
     )
-        .into_iter()
-        .filter(|shortfall| {
-            !minimum
-                .iter()
-                .any(|refused| refused.dimension == shortfall.dimension)
-        });
+    .into_iter()
+    .filter(|shortfall| {
+        !minimum
+            .iter()
+            .any(|refused| refused.dimension == shortfall.dimension)
+    });
     let shortfalls = minimum.iter().cloned().chain(recommended).collect();
     Judgement {
         shortfalls,

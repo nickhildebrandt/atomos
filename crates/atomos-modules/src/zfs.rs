@@ -2340,7 +2340,8 @@ mod tests {
     #[test]
     fn the_recipe_unpacks_configures_builds_and_strips_into_the_output_directory() {
         let (tarball, unpacked) = (tarball_name(), unpacked());
-        let half = |headers| recipes::Recipe::OpenZfs(recipe((&tarball, &unpacked), headers, released()));
+        let half =
+            |headers| recipes::Recipe::OpenZfs(recipe((&tarball, &unpacked), headers, released()));
         let (user, kernel) = (
             half(None).commands().expect("OpenZFS's commands"),
             half(Some(("/common", "/object")))

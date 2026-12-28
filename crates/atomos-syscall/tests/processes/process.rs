@@ -12,8 +12,8 @@ use atomos_syscall::fs::Mode;
 use atomos_syscall::process::{
     ChildStatus, Resource, Rlimit, SignalSet, block_signals, chdir, dumpable, execv, geteuid,
     getpid, getrlimit, prlimit, set_dumpable, set_mapped_allocation_threshold,
-    set_transparent_huge_pages_disabled, setrlimit, setsid, sigwait, transparent_huge_pages_disabled,
-    umask,
+    set_transparent_huge_pages_disabled, setrlimit, setsid, sigwait,
+    transparent_huge_pages_disabled, umask,
 };
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
@@ -488,7 +488,9 @@ fn huge_pages_kept_off() -> Result<(), String> {
     let off = transparent_huge_pages_disabled();
     check(off == Ok(true), || format!("kept off: {off:?}"))?;
     let shown = huge_pages_shown()?;
-    check(shown == "0", || format!("kept off, the kernel says {shown}"))?;
+    check(shown == "0", || {
+        format!("kept off, the kernel says {shown}")
+    })?;
     set_transparent_huge_pages_disabled(false)
         .map_err(|error| format!("let on: {}", said(&error)))?;
     let on = transparent_huge_pages_disabled();
@@ -508,10 +510,7 @@ fn a_large_allocation_freed_goes_back_to_the_kernel_with_the_threshold_fixed() -
 {
     ran("threshold_fixed", Start::bare())?.passed()?;
     ran("threshold_raised", Start::bare())?.passed()?;
-    assert_eq!(
-        set_mapped_allocation_threshold(u32::MAX),
-        Err(Errno::INVAL)
-    );
+    assert_eq!(set_mapped_allocation_threshold(u32::MAX), Err(Errno::INVAL));
     Ok(())
 }
 

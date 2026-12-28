@@ -609,7 +609,7 @@ fn a_bond_s_card_plugged_in_again_is_claimed_once_on_a_bond_of_two_cards() {
         }
     );
     assert_eq!(bond.level, Level::Four);
-    assert_eq!(bond.origin.field, "networks.dhcp");
+    assert_eq!(bond.origin.field(), "networks.dhcp");
     // Broken as a card plugged in is: the image's rule held aside, so that
     // nothing reloads the network's unit as the card comes back.
     assert_eq!(
@@ -961,7 +961,7 @@ fn a_kea_stopped_and_started_again_is_claimed_on_a_vlan_made_again_beside_anothe
         }
     );
     assert_eq!(restarted.level, Level::Three);
-    assert_eq!(restarted.origin.field, "networks.dhcp");
+    assert_eq!(restarted.origin.field(), "networks.dhcp");
     assert_eq!(
         restarted.breaker,
         Breaker::Commands {

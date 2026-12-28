@@ -249,7 +249,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if let Some(published) = published {
         claims.extend(waiting::unprivileged(
             config,
-            Origin::declared("administrators", published.at.line),
+            Origin::at("administrators", published.at),
         ));
     }
     claims
@@ -263,7 +263,7 @@ fn published_claims(
     published: &crate::schema::update::Published,
 ) -> Vec<Expectation> {
     let mut claims = Vec::new();
-    let origin = Origin::declared("administrators", published.at.line);
+    let origin = Origin::at("administrators", published.at);
     // What takes a pushed version, where versions are pushed and not taken
     // by stick alone, and the vault gives the receiver its key at boot
     // (decision 0098).

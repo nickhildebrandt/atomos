@@ -19,7 +19,6 @@ use super::{Breaker, Check, Expectation, Guarded, Level, Stop, Stopped, Takes};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 use crate::schema::networks::{Internet, Role};
-use crate::schema::secret_floor::SecretField;
 
 pub use world::{
     Fed, Fixture, Floor, Keeper, METERED, Members, Page, Partition, Provider, Pulling, Radio,
