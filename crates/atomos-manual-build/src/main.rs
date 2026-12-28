@@ -2,11 +2,12 @@
 
 //! The workspace's tasks that link the product (decisions 0070, 0200):
 //! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland`,
-//! `pdf-lab`, `compliance`, `generate` and `rust`, which `cargo xtask`
-//! hands to this program, built in the product's own debug profile beside
-//! the crates it links, so that the CI's driver links none of them.
+//! `pdf-lab`, `compliance`, `intrusion-rules`, `generate` and `rust`, which
+//! `cargo xtask` hands to this program, built in the product's own debug
+//! profile beside the crates it links, so that the CI's driver links none
+//! of them.
 //!
-//! Nine tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Ten tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
@@ -17,7 +18,10 @@
 //! from its pinned sources and fetched by its digests (decision 0254
 //! section 8, roadmap M22.193); the Grundschutz++ catalogue, pinned to a
 //! release of the BSI's and the compliance data set's rows checked against
-//! it (roadmap M14.30); every file of the repository generated from the
+//! it (roadmap M14.30); the pinned ET Open rule set the intrusion
+//! detection's tests read, refreshed from Emerging Threats' archive by its
+//! published MD5 (decision 0402 §7); every file of the repository
+//! generated from the
 //! tree, written again or compared with what its generator writes
 //! (`ci/generated.tsv`, STD-STRUCT-15); and a release of Rust's verified by
 //! its signed manifest, for the CI's toolchain snapshot, whose scheduled job
@@ -37,6 +41,7 @@
 mod compliance;
 mod desktop;
 mod generated;
+mod intrusion_rules;
 mod manual;
 mod oracles;
 mod pdf_lab;
@@ -132,6 +137,13 @@ enum WorkspaceTask {
         /// What to do with it.
         #[command(subcommand)]
         what: ComplianceTask,
+    },
+    /// The pinned ET Open rule set the intrusion detection's tests read,
+    /// `crates/atomos-intrusion-rules/tests/fixtures/et-open`.
+    IntrusionRules {
+        /// What to do with it.
+        #[command(subcommand)]
+        what: IntrusionRulesTask,
     },
     /// Every file of the repository generated from the tree, as
     /// `ci/generated.tsv` names it, written again where it differs from
@@ -256,6 +268,15 @@ enum ComplianceTask {
     Check,
 }
 
+/// What can be done with the pinned ET Open rule set.
+#[derive(Debug, Subcommand)]
+enum IntrusionRulesTask {
+    /// Fetch the set Emerging Threats publishes now, its version and its
+    /// MD5, refuse an archive the MD5 does not hold, and write the
+    /// archive, its licence texts and its pin.
+    Refresh,
+}
+
 /// What can be done with the oracles' packages.
 #[derive(Debug, Subcommand)]
 enum OraclesTask {
@@ -376,6 +397,9 @@ enum Error {
     /// A release of Rust's.
     #[error(transparent)]
     Rust(#[from] rust::Error),
+    /// The pinned ET Open rule set's.
+    #[error(transparent)]
+    IntrusionRules(#[from] intrusion_rules::Error),
 }
 
 /// The sysroot's, boxed: it carries a whole facility's refusal.
@@ -627,6 +651,22 @@ fn run(
             let workspace = plain(&source.join(".."));
             compliance_task(what, &workspace, grundschutz::ROWS, output, download)
         }
+        WorkspaceTask::IntrusionRules {
+            what: IntrusionRulesTask::Refresh,
+        } => {
+            let pinned = intrusion_rules::refresh(
+                &plain(&source.join("..")),
+                download,
+                std::time::SystemTime::now(),
+            )?;
+            output.note(&format!(
+                "ET Open {} pinned, SHA-256 {}, its MD5 Emerging Threats' {}: run the census \
+                 (`ATOMOS_BLESS=1 cargo test -p atomos-intrusion-rules --test census`) and \
+                 read what it carries now",
+                pinned.version, pinned.sha256, pinned.md5
+            ));
+            Ok(())
+        }
         WorkspaceTask::Generate {
             check,
             names,
@@ -837,10 +877,10 @@ mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
-        ComplianceTask, Error, LOCK, ManualTask, OraclesTask, Registry, SiteTask, WaylandTask,
-        WorkspaceTask, compliance_task, plain, run, target_of,
+        ComplianceTask, Error, IntrusionRulesTask, LOCK, ManualTask, OraclesTask, Registry,
+        SiteTask, WaylandTask, WorkspaceTask, compliance_task, plain, run, target_of,
     };
-    use crate::{desktop, manual, oracles, site, sysroot, wayland};
+    use crate::{desktop, intrusion_rules, manual, oracles, site, sysroot, wayland};
 
     /// What a task fetches where it is to fetch nothing.
     fn nothing(url: &str, _: u64) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
@@ -902,6 +942,39 @@ mod tests {
             Err(Error::Desktop(desktop::Error::Destination { .. }))
         ));
         assert!(elsewhere.path().join("kept").is_file());
+    }
+
+    /// Verifies: REQ-IDS-11. Technique: scenario. Oracle: specification.
+    /// `cargo xtask intrusion-rules refresh` writes the pinned set into the
+    /// workspace the manual's source lies in.
+    #[test]
+    fn the_intrusion_rules_task_refreshes_the_pinned_set() {
+        let workspace = intrusion_rules::tests::workspace();
+        let archive = intrusion_rules::tests::archive();
+        let digest = hex::encode(
+            atomos_cryptography::digest::Checksum::Md5
+                .of(&archive)
+                .expect("an MD5"),
+        );
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        run(
+            &WorkspaceTask::IntrusionRules {
+                what: IntrusionRulesTask::Refresh,
+            },
+            (&workspace.path().join("manual"), target.path()),
+            &Output::new(false),
+            (
+                &oracles::tests::registry(false),
+                &intrusion_rules::tests::serving(archive, digest),
+                &crate::pdf_lab::Lab::pinned(),
+            ),
+        )
+        .expect("refreshed");
+        let pin = workspace
+            .path()
+            .join(intrusion_rules::FIXTURES)
+            .join("pin.tsv");
+        assert!(pin.is_file(), "{}", pin.display());
     }
 
     #[test]

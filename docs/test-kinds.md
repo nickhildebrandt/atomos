@@ -226,6 +226,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-instance-channel | no -- every frame and the issuer's interface held through the public interface, by the tests of `tests/`, as the listener, the issuer and the fuzz target use them | yes | yes | yes |
 | atomos-instance-listener | no -- every module held through its public interface, by the tests of `tests/`, the program among them as systemd starts it | yes | no -- what a guest sends is the channel's to read, held by the channel's property tests and fuzz target; the program only relays frames read whole | no -- no target under fuzz/targets/ names its library; they fuzz atomos-instance-channel |
 | atomos-ip-address | yes | yes | yes | yes |
+| atomos-intrusion-rules | yes | yes | yes | yes |
 | atomos-network-plan | yes | yes | yes | yes |
 | atomos-network-manager | yes | yes | yes | yes |
 | atomos-netlink | yes | yes | yes | yes |
