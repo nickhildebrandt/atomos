@@ -374,6 +374,7 @@ After=atomos-profile@atomos-device-vault-kept.service
 [Service]
 Type=oneshot
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -445,6 +446,7 @@ After=atomos-profile@atomos-device-vault-record.service
 [Service]
 Type=oneshot
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -658,6 +660,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -715,6 +718,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-trust.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
