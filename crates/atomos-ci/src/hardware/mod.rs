@@ -1290,6 +1290,31 @@ pub(super) enum Moment {
     Ended,
 }
 
+/// The words the harness's program is started with to ask `asked` -- a
+/// claim, `capture` and its topic, or `script` -- with `numbers`: what its
+/// tree reads after the program's name.
+pub(super) fn started_with(asked: &[&str], numbers: &Numbers) -> Vec<String> {
+    asked
+        .iter()
+        .map(|word| (*word).to_owned())
+        .chain(numbers.options())
+        .collect()
+}
+
+/// `starts`, the words of each the harness's program is started with,
+/// held to this crate's golden of `place` for the harness's own tests to
+/// read by its tree (REQ-ARG-17, `atomos_testkit::command_line::held_starts`):
+/// this crate links no program's library (C-DEPS-3).
+#[cfg(test)]
+fn held_by_the_harness(place: &str, starts: &[Vec<String>]) {
+    atomos_testkit::command_line::held_starts(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        atomos_programs::HARDWARE_HARNESS.name,
+        place,
+        starts,
+    );
+}
+
 /// The harness's program asked `asked` -- a claim, or `capture` and its
 /// topic -- of `remote` with `numbers`, its unit and files named for
 /// `label`: the trend's row.
@@ -1342,7 +1367,7 @@ fn asked_of(
     let named = format!("--unit={unit}");
     let output = format!("--property=StandardOutput=file:{standard_output}");
     let errors = format!("--property=StandardError=file:{standard_error}");
-    let options = numbers.options();
+    let harnessed = started_with(asked, numbers);
     let mut words = vec![
         "systemd-run",
         "--quiet",
@@ -1352,8 +1377,7 @@ fn asked_of(
         errors.as_str(),
         PROGRAM,
     ];
-    words.extend(asked);
-    words.extend(options.iter().map(String::as_str));
+    words.extend(harnessed.iter().map(String::as_str));
     let started = Instant::now();
     step(remote, CONNECT, &words, None, STEP)?;
     told(Moment::Started)?;
@@ -2052,8 +2076,8 @@ mod tests {
     fn a_run_names_its_machine_and_one_claim_with_its_numbers() {
         assert_eq!(
             read(&words(
-                "run suspend --machine root@192.0.2.7 --cycles 5 --seconds 20 --samples 7 \
-                 --known-hosts /k --program /p --trend /t --within 90"
+                "run suspend --machine root@192.0.2.7 --cycles 5 --seconds 20 --known-hosts /k \
+                 --program /p --trend /t --within 90"
             )),
             Ok(Task::Run(Run {
                 remote: Remote {
@@ -2066,7 +2090,7 @@ mod tests {
                 numbers: Numbers {
                     cycles: Some(5),
                     seconds: Some(20),
-                    samples: Some(7),
+                    samples: None,
                     app: None,
                 },
                 within: Some(Duration::from_secs(90)),
@@ -2228,9 +2252,16 @@ mod tests {
                     value: over.to_string()
                 }
             );
+        }
+        for (claim, option, most) in [
+            ("suspend", "--cycles", 10_000),
+            ("power", "--seconds", 86_400),
+            ("gpu", "--samples", 100_000),
+            ("camera", "--within", 604_800),
+        ] {
             assert!(
                 read(&words(&format!(
-                    "run --machine laptop --program /p camera {option} {most}"
+                    "run --machine laptop --program /p {claim} {option} {most}"
                 )))
                 .is_ok()
             );
@@ -2250,6 +2281,40 @@ mod tests {
             .is_ok()
         );
         assert!(read(&words("run --machine laptop --program /p lid --seconds 2")).is_ok());
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- every claim the
+    /// controller asks, the rollback's trial among them, plain and, for the
+    /// claims that open an app, with each app, and the gestures' script.
+    /// Oracle: specification (the words the controller writes; the
+    /// harness's own tests read the golden by its tree).
+    #[test]
+    fn every_start_line_of_the_harness_is_held_for_its_tree() {
+        let mut starts = Vec::new();
+        let apps = |claim: &str| {
+            let mut each = vec![None];
+            if super::AT_ONCE.contains(&claim) {
+                each.extend(super::APPS.map(Some));
+            }
+            each
+        };
+        for claim in CLAIMS.into_iter().chain([super::TRIAL]) {
+            for app in apps(claim) {
+                let numbers = Numbers {
+                    app,
+                    ..Numbers::default()
+                };
+                starts.push(super::started_with(&[claim], &numbers));
+            }
+        }
+        starts.push(super::started_with(
+            &["script"],
+            &Numbers {
+                seconds: Some(60),
+                ..Numbers::default()
+            },
+        ));
+        super::held_by_the_harness("claims", &starts);
     }
 
     #[test]
