@@ -16,8 +16,8 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_positioner::{
     Anchor, ConstraintAdjustment, Gravity, XdgPositioner,
 };
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
+use atomos_wayland_server::Resource;
 use wayland_client::backend::protocol::Argument;
-use wayland_server::Resource;
 
 use common::World;
 use common::client::Event;

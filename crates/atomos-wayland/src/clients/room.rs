@@ -4,24 +4,23 @@
 //! without waiting, and a descriptor that is readable while a connection
 //! awaited has room.
 //!
-//! `wayland-backend` 0.3.17 writes what is sent a client into a buffer of
-//! 4 KiB (`DEFAULT_MAX_BUFFER_SIZE`), which it writes into the socket as
-//! the socket takes it; a message that finds both full ends the client
-//! (`E2BIG`). What is told in pieces, as the shell's state is
-//! (`crate::shell`), is sent only where the connection has room: the
-//! backend wrote everything it held -- a flush of the client ended whole --
-//! and the socket polls writable, which for a Unix stream socket means at
-//! most a quarter of its send buffer is unread by the peer (Linux's
-//! `unix_writable`). Three quarters are free then, counted as the kernel
-//! counts what it holds, its bookkeeping in; the room told is a quarter of
-//! the send buffer the socket has, so that a piece of it goes into the
-//! socket whole however the kernel's bookkeeping of the backend's 4 KiB
-//! writes comes out, and whatever buffer the machine gives a socket
-//! (`net.core.wmem_default`). A flush that fails other than for want of
-//! room is a connection that takes nothing any more, whose peer shut its
-//! reading or reset it: the client is ended, as the backend ends one whose
-//! write fails, so that it is forgotten by the next dispatch instead of
-//! awaited for room it never has.
+//! The server's side of the wire (`atomos_wayland_server`) queues what is
+//! sent a client and writes it into the socket as the socket takes it, up
+//! to its bound (`quota::OUTGOING_BYTES`), past which the client is ended.
+//! What is told in pieces, as the shell's state is (`crate::shell`), is
+//! sent only where the connection has room: the backend wrote everything it
+//! held -- a flush of the client ended whole -- and the socket polls
+//! writable, which for a Unix stream socket means at most a quarter of its
+//! send buffer is unread by the peer (Linux's `unix_writable`). Three
+//! quarters are free then, counted as the kernel counts what it holds, its
+//! bookkeeping in; the room told is a quarter of the send buffer the socket
+//! has, so that a piece of it goes into the socket whole however the
+//! kernel's bookkeeping comes out, and whatever buffer the machine gives a
+//! socket (`net.core.wmem_default`). A flush that fails other than for want
+//! of room is a connection that takes nothing any more -- its peer shut its
+//! reading or reset it, or the client was ended -- : the client is ended,
+//! so that it is forgotten by the next dispatch instead of awaited for room
+//! it never has.
 //!
 //! A connection becomes writable when its peer reads, which only the kernel
 //! sees: each connection is watched by an epoll instance of its own from
@@ -33,8 +32,8 @@
 //! watches its clients so (`wl_event_source_fd_update`). A connection hung
 //! up, or ended here and still writable, wakes the loop until a dispatch
 //! forgets it ([`super::Clients::dispatch`]); the loop dispatches the
-//! clients at this wake as at their sockets', since `wayland-backend`
-//! drops a client it ended only in a dispatch that read something.
+//! clients at this wake as at their sockets', and a dispatch forgets the
+//! clients ended before it reads any.
 
 use std::io::ErrorKind;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
@@ -45,8 +44,8 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::sockopt::socket_send_buffer_size;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use wayland_server::DisplayHandle;
-use wayland_server::backend::{ClientId, DisconnectReason};
+use atomos_wayland_server::DisplayHandle;
+use atomos_wayland_server::{ClientId, DisconnectReason};
 
 /// The epoll instance the connections awaited are watched by.
 #[derive(Debug)]
@@ -108,13 +107,13 @@ impl Waker {
 /// refuses -- of `poll` or of the buffer's size, neither of which fails
 /// for a socket open -- is no room this turn, asked again the next.
 pub(super) fn room(display: &DisplayHandle, id: &ClientId, socket: &UnixStream) -> usize {
-    match display.backend_handle().flush(Some(id.clone())) {
+    match display.backend_handle().flush(Some(id)) {
         Ok(()) => {}
         Err(error) if error.kind() == ErrorKind::WouldBlock => return 0,
         Err(_) => {
             display
                 .backend_handle()
-                .kill_client(id.clone(), DisconnectReason::ConnectionClosed);
+                .kill_client(id, DisconnectReason::ConnectionClosed);
             return 0;
         }
     }

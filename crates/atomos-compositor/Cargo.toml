@@ -129,6 +129,9 @@ atomos-wayland-protocols = { features = ["server"], workspace = true }
 # (`desktop::restore`, decision 0361): the one place bytes are written as
 # hexadecimal (decision 0053).
 hex = { workspace = true }
+# The server's side of the wire, its connections, objects and dispatch
+# (roadmap M22.5).
+atomos-wayland-server = { workspace = true }
 # libinput, through its udev backend: keyboards, mice and touchpads, each
 # device opened through logind.
 input = { workspace = true }
@@ -137,7 +140,6 @@ input = { workspace = true }
 # whole, beside the old record, renamed over it.
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
-wayland-server = { workspace = true }
 # The pointer's own image where no client sets one: an X cursor of the
 # Adwaita theme.
 xcursor = { workspace = true }
