@@ -397,8 +397,8 @@ fn the_windows_were_kept(port: u16, key: &Path) {
     let mut lines = said.lines();
     assert_eq!(lines.next(), Some("ada 700 ."), "{said}");
     assert_eq!(lines.next(), Some("ada 600 windows.json"), "{said}");
-    let record: serde_json::Value =
-        serde_json::from_str(lines.next().unwrap_or_default()).expect("the record, JSON");
+    let record: atomos_json::Value =
+        atomos_json::from_str(lines.next().unwrap_or_default()).expect("the record, JSON");
     let kept: Vec<&str> = record["entries"]
         .as_array()
         .expect("the record's entries")
@@ -417,7 +417,7 @@ const RECORD: &str = "~/.local/state/atomos-compositor/windows.json";
 /// The application ids whose first window the record `said` keeps tiled
 /// to the left; none where it is no record.
 fn tiled_left(said: &str) -> Vec<String> {
-    let Ok(record) = serde_json::from_str::<serde_json::Value>(said.trim()) else {
+    let Ok(record) = atomos_json::from_str::<atomos_json::Value>(said.trim()) else {
         return Vec::new();
     };
     record["entries"]
@@ -433,7 +433,7 @@ fn tiled_left(said: &str) -> Vec<String> {
 /// The application id of the window the record `said` names focused; none
 /// where it names none or is no record.
 fn focused(said: &str) -> Option<String> {
-    let record = serde_json::from_str::<serde_json::Value>(said.trim()).ok()?;
+    let record = atomos_json::from_str::<atomos_json::Value>(said.trim()).ok()?;
     record["scene"]["focused"]["identity"]["application"]["app_id"]
         .as_str()
         .map(str::to_owned)
