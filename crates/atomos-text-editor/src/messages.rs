@@ -48,9 +48,6 @@ pub const STANDARD_INPUT_TWICE: Message =
 pub const NEW_DOCUMENT: Label = Label::new("New Document");
 /// The subtitle of a document without a file.
 pub const DRAFT: Message = Message::new("Draft");
-/// The subtitle of a document opened as the administrator, `%s` its
-/// folder.
-pub const ADMINISTRATOR: Message = Message::new("%s (Administrator)");
 /// The window's title, `%s` the document's title and then its folder.
 pub const WINDOW_TITLE: Message = Message::new("%s (%s) - Text Editor");
 /// The reason the session is held from ending.
@@ -194,6 +191,87 @@ pub const MORE_ACTIONS: Message = Message::new("_More Actions");
 /// An action an app offers on the file shown that did not run (new in the
 /// port, decision 0329), `%s` what the menu said.
 pub const COULD_NOT_RUN: Message = Message::new("Could not run \u{201c}%s\u{201d}");
+
+/// A folder refused before it is read (new in the port: upstream read on
+/// and failed with GIO's words).
+pub const NOT_A_FILE_FOLDER: Message = Message::new("A folder cannot be opened as a document");
+/// A named pipe refused before it is read (new in the port: upstream
+/// waited on it for good).
+pub const NOT_A_FILE_PIPE: Message = Message::new("A named pipe cannot be opened as a document");
+/// A socket refused before it is read (new in the port).
+pub const NOT_A_FILE_SOCKET: Message = Message::new("A socket cannot be opened as a document");
+/// A device refused before it is read (new in the port).
+pub const NOT_A_FILE_DEVICE: Message = Message::new("A device cannot be opened as a document");
+/// Bytes that are not text refused before they are read (new in the
+/// port: upstream showed each as its code, #578), `%s` their type as the
+/// person's language names it.
+pub const NOT_TEXT: Message = Message::new("This file is not text (%s)");
+/// The type of a file its file system names none for (new in the port).
+pub const UNKNOWN_TYPE: Message = Message::new("unknown type");
+/// An address of the administrator's refused (the coordinator's ruling of
+/// 2026-12-28: upstream read and wrote the file as the administrator).
+pub const NOT_AS_ADMINISTRATOR: Message = Message::new(
+    "The Text Editor does not open files as the administrator: the system\u{2019}s own come from its configuration",
+);
+/// A file that could not be read, said as GIO says it (new in the port:
+/// the file is looked at before GtkSourceView's loader reads it), `%s`
+/// its path, then why.
+pub const NOT_READ: Message = Message::new("\u{201c}%s\u{201d} could not be read: %s");
+/// A save refused for characters its encoding cannot hold (new in the
+/// port: upstream failed with iconv's words), `%u` how many, `%s` the
+/// encoding's registered name.
+pub const UNENCODABLE: Message = Message::counted(
+    "%u character cannot be written in %s",
+    "%u characters cannot be written in %s",
+);
+/// The heading of the question before such a save (new in the port).
+pub const SAVE_AS_UTF8_HEADING: Message = Message::new("Save as UTF-8?");
+/// Its body, `%u` how many characters, `%s` the encoding's registered
+/// name.
+pub const UNENCODABLE_ASKED: Message = Message::counted(
+    "%u character cannot be written in %s. UTF-8 holds every character.",
+    "%u characters cannot be written in %s. UTF-8 holds every character.",
+);
+/// Its answer that saves in UTF-8.
+pub const SAVE_AS_UTF8: Label = Label::new("Save as _UTF-8");
+/// The heading of the question before a document with changes is read
+/// again in another encoding (GNOME Text Editor's newer "Reload with a
+/// Different Encoding?", 9383f5c, in this port's words).
+pub const REOPEN_HEADING: Message = Message::new("Reopen With a Different Encoding?");
+/// Its answer that reads it again (upstream's "_Discard Changes and
+/// Reload", in this port's words).
+pub const DISCARD_AND_REOPEN: Label = Label::new("_Discard Changes and Reopen");
+/// The bar over a text whose bytes were not all read (upstream's newer
+/// heading, 9383f5c's series, is the bar's): `%s` the encoding it was read
+/// in, by its name.
+pub const BYTES_SHOWN: Message = Message::new(
+    "The file was read as %s. Bytes that could not be shown as characters are shown as their codes, such as \\89, and saving writes the codes in their place.",
+);
+/// The bar over a file no encoding but the last resort read (new in the
+/// port: upstream read it in ISO 8859-15 without a word), `%s` that
+/// encoding by its name.
+pub const LAST_RESORT: Message = Message::new(
+    "No encoding of this file was found, so it was read as %s, which writes every byte back as it was. If letters look wrong, reopen it in its own encoding.",
+);
+/// The question before a save writes codes shown in the place of the
+/// bytes they stand for (new in the port).
+pub const SAVE_CODES_HEADING: Message = Message::new("Save the Codes as Text?");
+/// What saving the codes does, said in the question.
+pub const SAVE_CODES_ASKED: Message = Message::new(
+    "Bytes no encoding read are shown as codes, such as \\89. Saving writes the codes in their place, and those bytes are lost.",
+);
+/// The act of the question that saves the codes as text.
+pub const SAVE_CODES: Label = Label::new("_Save With Codes");
+/// The encoding a document's file was read in, as the properties say it
+/// (new in the port), `%s` its name.
+pub const READ_AS: Message = Message::new("Read as %s");
+/// The encoding a document's file was last saved in, `%s` its name.
+pub const SAVED_AS: Message = Message::new("Saved as %s");
+/// The banner over a file the person may not write (new in the port:
+/// upstream marked it with a lock alone and let them type).
+pub const READ_ONLY: Message = Message::new("You can read this file but not change it");
+/// Its button, which saves the text as another file.
+pub const SAVE_A_COPY: Label = Label::new("Save a _Copy");
 
 /// The headings and titles of the shortcuts dialog, in upstream's context
 /// `shortcut window`, and those the port adds there.
@@ -417,7 +495,7 @@ pub mod shortcuts {
 /// translations, whose catalogues end it in no ellipsis in any language
 /// (the desktop's rulebook, R23.6); the shortcuts' names are
 /// [`crate::application::PROGRAM`]'s.
-pub const LABELS: [Label; 9] = [
+pub const LABELS: [Label; 13] = [
     ABOUT,
     CLOSE,
     CANCEL,
@@ -427,6 +505,10 @@ pub const LABELS: [Label; 9] = [
     SAVE,
     HIGHLIGHT_ANYWAY,
     TRIM_TRAILING_WHITESPACE,
+    SAVE_AS_UTF8,
+    DISCARD_AND_REOPEN,
+    SAVE_A_COPY,
+    SAVE_CODES,
 ];
 
 /// Every message of this module, for the translation template.
@@ -443,7 +525,6 @@ pub fn all() -> Vec<Message> {
         STANDARD_INPUT_TWICE,
         NEW_DOCUMENT.message(),
         DRAFT,
-        ADMINISTRATOR,
         WINDOW_TITLE,
         UNSAVED_DOCUMENTS,
         DRAFT_TITLED,
@@ -496,7 +577,31 @@ pub fn all() -> Vec<Message> {
         FILE_TOO_LARGE,
         MORE_ACTIONS,
         COULD_NOT_RUN,
+        NOT_A_FILE_FOLDER,
+        NOT_A_FILE_PIPE,
+        NOT_A_FILE_SOCKET,
+        NOT_A_FILE_DEVICE,
+        NOT_TEXT,
+        UNKNOWN_TYPE,
+        NOT_READ,
+        NOT_AS_ADMINISTRATOR,
+        UNENCODABLE,
+        SAVE_AS_UTF8_HEADING,
+        UNENCODABLE_ASKED,
+        SAVE_AS_UTF8.message(),
+        REOPEN_HEADING,
+        DISCARD_AND_REOPEN.message(),
+        BYTES_SHOWN,
+        LAST_RESORT,
+        SAVE_CODES_HEADING,
+        SAVE_CODES_ASKED,
+        SAVE_CODES.message(),
+        READ_AS,
+        SAVED_AS,
+        READ_ONLY,
+        SAVE_A_COPY.message(),
     ];
+    all.extend(crate::encoding_dialog::messages());
     all.extend(shortcuts::all());
     all.extend(crate::language_dialog::messages());
     all.extend(crate::open_popover::messages());
@@ -545,7 +650,6 @@ fn owned(arguments: &[&str]) -> Vec<String> {
 #[must_use]
 pub fn note(message: Message) -> Option<&'static str> {
     match message {
-        ADMINISTRATOR => Some("translators: %s is replaced with the path on the filesystem"),
         WINDOW_TITLE => Some(
             "translators: the first %s is replaced with the title, the second %s is replaced with the subtitle",
         ),
@@ -560,6 +664,18 @@ pub fn note(message: Message) -> Option<&'static str> {
             Some("translators: %s is what an app offers to do with a file, such as Open in Console")
         }
         YEARS_AGO => Some("translators: %u is the number of years"),
+        NOT_READ => Some(
+            "translators: the first %s is replaced with the path of the file, the second with why it could not be read",
+        ),
+        NOT_TEXT => Some(
+            "translators: %s is replaced with the type of the file as the language names it, such as \u{201c}PNG image\u{201d}",
+        ),
+        UNENCODABLE | UNENCODABLE_ASKED => Some(
+            "translators: %u is replaced with how many characters, %s with the registered name of an encoding, such as \u{201c}ISO-8859-1\u{201d}",
+        ),
+        BYTES_SHOWN | LAST_RESORT | READ_AS | SAVED_AS => Some(
+            "translators: %s is replaced with the name of an encoding, such as \u{201c}Western European (Windows-1252)\u{201d}",
+        ),
         DRAFT_UNKEPT => Some(
             "translators: the first %s is replaced with the document title, the second %s with why its changes could not be written",
         ),
@@ -575,7 +691,9 @@ pub fn note(message: Message) -> Option<&'static str> {
         FILE_TOO_LARGE => Some(
             "translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as \u{201c}1.1 GB\u{201d}",
         ),
-        _ => crate::print::note(message).or_else(|| crate::search_bar::note(message)),
+        _ => crate::print::note(message)
+            .or_else(|| crate::search_bar::note(message))
+            .or_else(|| crate::encoding_dialog::note(message)),
     }
 }
 

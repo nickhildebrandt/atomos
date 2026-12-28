@@ -19,6 +19,7 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
 use super::Page;
+use crate::consent;
 use crate::keys;
 
 /// The prefix the page's actions are inserted under: `page.save`.
@@ -26,13 +27,7 @@ pub const GROUP: &str = "page";
 
 /// The page's actions that read the document, which a busy document
 /// refuses: they are enabled only while it is idle (`Page::update_actions`).
-pub const READS: [&str; 5] = [
-    "change-encoding",
-    "discard-changes",
-    "reload",
-    "retry",
-    "open-as-administrator",
-];
+pub const READS: [&str; 4] = ["reopen-with-encoding", "discard-changes", "reload", "retry"];
 
 /// The page's other actions that a busy document refuses: they write it, or
 /// print it while it changes.
@@ -42,7 +37,7 @@ const WRITES: [&str; 3] = ["save", "save-as", "print"];
 type Action = (&'static str, fn(&Page));
 
 /// Every action of the page's group.
-const ACTIONS: [Action; 18] = [
+const ACTIONS: [Action; 17] = [
     ("save", |page| {
         spawn(page, |page| async move {
             page.save().await;
@@ -64,7 +59,7 @@ const ACTIONS: [Action; 18] = [
     ("show-goto-line", Page::show_go_to_line),
     ("goto-line", Page::go_to_line),
     ("change-language", change_language),
-    ("change-encoding", |page| {
+    ("reopen-with-encoding", |page| {
         crate::encoding_dialog::choose(page, &page.document());
     }),
     ("discard-changes", |page| {
@@ -79,12 +74,12 @@ const ACTIONS: [Action; 18] = [
     }),
     ("retry", |page| {
         spawn(page, |page| async move {
-            let _ = page.document().load(None).await;
-        });
-    }),
-    ("open-as-administrator", |page| {
-        spawn(page, |page| async move {
-            page.open_as_administrator().await;
+            let document = page.document();
+            // A read again sets aside what was typed since the read failed:
+            // asked first where something was (R23.8).
+            if let Some(consent) = consent::ask(&page, &document, consent::DISCARD).await {
+                let _ = document.load(consent, None).await;
+            }
         });
     }),
     ("dismiss-info", Page::dismiss_info),
@@ -105,6 +100,10 @@ pub(super) struct Actions {
 /// What the page's actions are enabled by (upstream's
 /// `_editor_window_actions_update`).
 #[derive(Debug, Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "six conditions independent of each other, each enabling actions of its own"
+)]
 pub(super) struct Conditions {
     /// No read or save of the document runs.
     pub(super) idle: bool,
@@ -113,14 +112,29 @@ pub(super) struct Conditions {
     pub(super) discardable: bool,
     /// The view is zoomed: its font scale is not its default.
     pub(super) zoomed: bool,
+    /// The document has a file, which it can be read again from.
+    pub(super) has_file: bool,
+    /// The last read failed (`Document::read_failed`): the bar with Retry
+    /// shows.
+    pub(super) failed: bool,
+    /// The file changed elsewhere: the bar with Discard Changes and Reload
+    /// shows.
+    pub(super) changed: bool,
 }
 
 /// Whether the action named `name` is enabled under `conditions`: those
 /// that read or write the document only while it is idle, Discard Changes
-/// only while there are changes to discard, Reset Zoom only while zoomed.
+/// only while there are changes to discard, Reopen With Encoding only for
+/// a document with a file, Retry and Reload only while their bar shows,
+/// Reset Zoom only while zoomed.
 pub(super) fn enabled(name: &str, conditions: Conditions) -> bool {
     match name {
         "discard-changes" => conditions.idle && conditions.discardable,
+        "reopen-with-encoding" => conditions.idle && conditions.has_file,
+        // Each reads the file again, setting the text aside: only from the
+        // bar that offers it (the review's finding 4).
+        "retry" => conditions.idle && conditions.failed,
+        "reload" => conditions.idle && conditions.changed,
         "zoom-one" => conditions.zoomed,
         _ => conditions.idle || !(WRITES.contains(&name) || READS.contains(&name)),
     }
