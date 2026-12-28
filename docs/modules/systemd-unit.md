@@ -599,7 +599,10 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   cgroup for logind's scope, and the device policy with it, so what they may
   open is held in the mount namespace they keep — `PrivateDevices=yes` and
   the console bound in; a compositor's screen and input are logind's to hand
-  over, and none of them is in it (Q-154).
+  over: no input device is in it, and the GPUs' nodes it holds -- every
+  card's primary node, which Mesa names the handed card's driver by and no
+  person may open (decision 0293, rule 1), and every render node -- give
+  it nothing logind did not (Q-154).
 - **A way to run as `root` by asking.** `root` is not a name a caller may
   give; it is a closed list of cases (`Root`), each argued in the module, as
   the exceptions are, and said in the unit -- §12b's "never as root unless
@@ -1100,7 +1103,7 @@ stopped by `SIGTERM` breaks it.
 | `systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it` | oracle | `systemd-analyze verify` loads the held mount and the standing unit it is bound to |
 | `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `net pid user`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
 | `a_plain_unit_carries_the_one_baseline_and_a_browser_s_departs_from_it_by_its_table` | L1 | Every directive of `BASELINE` is written into a plain unit with its value, and a browser's unit lifts and narrows exactly what `A_BROWSER` says: the tables the claims read |
-| `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, starts after logins are allowed, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
+| `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, starts after logins are allowed, opens only its console of all devices — a compositor's `/dev/dri` exactly every card's primary node and every render node, and no console; the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
 | `a_mount_is_named_as_systemd_names_its_path_and_where_matches_it` | L1 | Dashes, a leading dot, characters beyond ASCII, doubled slashes and `.` are named as systemd names them, and `Where=` is the path the name says |
 | `a_mount_that_cannot_be_said_is_refused_and_nothing_is_written` | L1 | A relative path, `..`, something that is not a device, `%`, a line break, a trailing space or backslash, and an option with a comma, a space or nothing in it |
 | `a_mount_that_cannot_be_written_says_which` | L1 | Where the unit or the device's drop-in would go is taken, and the refusal names the file |

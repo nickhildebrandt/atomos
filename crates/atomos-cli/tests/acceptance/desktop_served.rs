@@ -15,14 +15,15 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_journal::message::compositor::{
-    COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED, COMPOSITOR_FRAMES_TIMED_BY_FENCES,
-    COMPOSITOR_SERVING, OUTPUT, OUTPUT_SIZE, SOCKET,
+    COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED, COMPOSITOR_DRAWING_DIFFERS,
+    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_FRAMES_TIMED_BY_FENCES,
+    COMPOSITOR_SERVING, NODE, OUTPUT, OUTPUT_SIZE, RENDERER, SOCKET,
 };
 use atomos_testkit::qemu::{Machine, Watched, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::compositor::{self, CompositorEntry};
+use super::compositor::{self, CompositorEntry, Listing};
 use super::desktop::SCREEN;
 
 /// Whether the compositor's `entry` is its entry that it serves
@@ -59,6 +60,59 @@ pub(crate) fn dmabuf_line(port: u16, root: &Path) -> (&'static str, String) {
         .unwrap_or_else(|| panic!("the compositor said nothing of DMA-BUF buffers"));
     println!("the compositor said: [{}] {}", said.0, said.1);
     said
+}
+
+/// The card the compositor draws on, on a QEMU machine: the one logind
+/// hands it, the one path for every GPU -- whichever renderer Mesa has for
+/// it, which the machine's kind decides (decision 0293's amendment of
+/// 2026-12-28).
+const CARD: &str = "/dev/dri/card0";
+
+/// Holds that the compositor drew on the card logind handed it, read by
+/// root through `port` with `root`'s key: each of its entries of what
+/// draws its frames ([`COMPOSITOR_DRAWS_ON_THE_GPU`] or
+/// [`COMPOSITOR_DRAWS_IN_SOFTWARE`]) names [`CARD`] in its field [`NODE`]
+/// and a renderer in [`RENDERER`]; and that it drew as the drawing unit
+/// found the machine drawing -- the units the session started for it agree
+/// with the renderer on the card, so no entry of
+/// [`COMPOSITOR_DRAWING_DIFFERS`] names both.
+pub(crate) fn drawn_on_the_card(port: u16, root: &Path) {
+    let drawing = [&COMPOSITOR_DRAWS_ON_THE_GPU, &COMPOSITOR_DRAWS_IN_SOFTWARE];
+    let entries = compositor::read_by_root(
+        port,
+        root,
+        &[drawing[0], drawing[1], &COMPOSITOR_DRAWING_DIFFERS],
+    )
+    .unwrap_or_else(|| panic!("the compositor's journal could not be read"));
+    let drawn: Vec<&CompositorEntry> = entries
+        .iter()
+        .filter(|entry| drawing.iter().any(|message| entry.is(message)))
+        .collect();
+    assert!(
+        !drawn.is_empty(),
+        "the compositor did not say what draws its frames: {}",
+        Listing(&entries)
+    );
+    for entry in drawn {
+        println!("the compositor said: [{}] {}", entry.name(), entry.text);
+        assert_eq!(
+            entry.field(&NODE),
+            [CARD],
+            "not drawn on the card: {}",
+            Listing(&entries)
+        );
+        assert!(
+            entry.field(&RENDERER).iter().any(|named| !named.is_empty()),
+            "no renderer named: {}",
+            Listing(&entries)
+        );
+    }
+    let otherwise = compositor::of(&entries, &COMPOSITOR_DRAWING_DIFFERS);
+    assert!(
+        otherwise.is_empty(),
+        "the compositor drew otherwise than its units were started for: {}",
+        Listing(&entries)
+    );
 }
 
 /// The monitor of the machine's screen, which the compositor names in its

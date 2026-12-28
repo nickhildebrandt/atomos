@@ -874,6 +874,7 @@ pub(crate) fn it_came_up(kiosk: &OneProgram) {
         "kiosk:administrator-key",
         "kiosk:blank-after",
         "kiosk:devices",
+        "kiosk:cards",
     ] {
         assert!(
             said.transcript()

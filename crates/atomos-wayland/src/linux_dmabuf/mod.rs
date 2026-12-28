@@ -121,8 +121,10 @@ pub struct DmabufState {
 
 impl DmabufState {
     /// The global, made on `display`, of every format and modifier of
-    /// `table`, whose buffers are sampled on the DRM device numbered
-    /// `device` (its `st_rdev`): [`DMABUF_VERSION`] where it is known,
+    /// `table`, which tells clients to draw their buffers on the DRM device
+    /// numbered `device` (its `st_rdev`, the protocol's main device; the
+    /// GPU's render node, which need not be the node the server samples
+    /// on): [`DMABUF_VERSION`] where it is known,
     /// [`DMABUF_VERSION_WITHOUT_DEVICE`] where not.
     #[must_use]
     pub fn new<D>(display: &DisplayHandle, table: FormatTable, device: Option<u64>) -> Self

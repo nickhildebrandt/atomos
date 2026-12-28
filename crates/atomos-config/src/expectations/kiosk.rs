@@ -138,6 +138,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .into_iter()
         .any(crate::schema::hardware::Hardware::is_graphics);
     out.push(what_it_may_open(graphical, card));
+    out.extend(graphical.then(cards_refused));
     out
 }
 
@@ -183,15 +184,67 @@ fn handed_to_the_compositor(kiosk: &Kiosk) -> Vec<Expectation> {
         .collect()
 }
 
+/// What, run with the compositor's credentials in its mount namespace,
+/// holds where every graphics card's primary node there -- one at least --
+/// is refused to it for want of permission.
+const CARDS_REFUSED: &str = "set -- /dev/dri/card*; [ -c \"$1\" ] && for card; do \
+     case \"$( (: 3<>\"$card\") 2>&1 )\" in *\"Permission denied\"*) ;; *) exit 1 ;; esac; \
+     done";
+
+/// The running compositor's credentials, as the kernel holds them for the
+/// kiosk unit's main process `$pid` (`/proc/$pid/status`): its user, its
+/// group and every supplementary group it was started with, set as
+/// `setpriv`'s arguments (`$@`) -- what a drop-in's `SupplementaryGroups=`
+/// adds among them, which the account's own groups in `/etc/group` do not
+/// say.
+const ITS_CREDENTIALS: &str = "uid=$(awk '/^Uid:/ { print $2 }' /proc/$pid/status) && \
+     gid=$(awk '/^Gid:/ { print $2 }' /proc/$pid/status) && \
+     groups=$(awk '/^Groups:/ { $1 = \"\"; print }' /proc/$pid/status | xargs | tr ' ' ',') && \
+     if [ -n \"$groups\" ]; then set -- --groups=\"$groups\"; else set -- --clear-groups; fi";
+
+/// That a drawing kiosk's compositor, as it runs -- its user, group and
+/// supplementary groups read from the kernel -- is refused every graphics
+/// card's primary node in its own mount namespace, where they are bound so
+/// that Mesa names the handed card's driver by them: it holds only the card
+/// logind hands it (decision 0293, rule 1). Broken by a drop-in that adds
+/// the `video` group, which owns the cards, to the compositor's unit, and a
+/// restart; each restart forgets the ones before it.
+fn cards_refused() -> Expectation {
+    let unit = format!("{UNIT}.service");
+    let restarted = format!("systemctl restart {unit}");
+    Expectation {
+        breaker: dropped_in_sections(
+            &unit,
+            &[(Section::Service, "SupplementaryGroups=video\n")],
+            Some((&restarted, &restarted)),
+        ),
+        id: "kiosk:cards".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("kiosk"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "pid=$(systemctl show --property=MainPID --value {unit}) && \
+                     [ \"$pid\" -gt 0 ] && {ITS_CREDENTIALS} && nsenter --target \"$pid\" \
+                     --mount setpriv --reuid=\"$uid\" --regid=\"$gid\" \"$@\" sh -c {}",
+                    quoted(CARDS_REFUSED)
+                ),
+            ],
+        },
+    }
+}
+
 /// What the kiosk's processes can open, as they see it from their own mount
 /// namespace, which they keep where they leave the unit's cgroup for
 /// logind's scope (Q-154): no block device -- not the machine's disks --
 /// and no memory of the machine's. A text session has the console it is on;
 /// on a graphical display there is no console either, which its holder holds
-/// (decision 0293, rule 2), and no keyboard, mouse or graphics card, which
-/// logind hands the compositor and takes back. The program's unit beside it
-/// keeps its control group, whose closed policy grants it the render node of
-/// a card the hardware names and nothing else. Broken, for a moment, by
+/// (decision 0293, rule 2), and no keyboard or mouse, which logind hands the
+/// compositor and takes back (its cards: [`cards_refused`]). The program's
+/// unit beside it keeps its control group, whose closed policy grants it
+/// the render node of a card the hardware names and nothing else. Broken, for a moment, by
 /// binding the console into a graphical session's `/dev`, and by giving a
 /// text session's unit the machine's `/dev` back; each restart forgets the
 /// ones before it, which systemd would otherwise count against the unit's
@@ -205,8 +258,8 @@ fn what_it_may_open(graphical: bool, card: bool) -> Expectation {
              [ ! -e /dev/mem ] && [ ! -e /dev/kmsg ] && {also}'"
         )
     };
-    // A compositor's seat is logind's to hand over: no input device and no
-    // graphics card of its own in its `/dev`.
+    // A compositor's seat is logind's to hand over: no input device in its
+    // `/dev`.
     // The program's grants as systemd reads them, each a path and its
     // rights, sorted: exactly what the baseline implies -- the clock's,
     // read-only, for `ProtectClock=` -- and the render node where a card is
@@ -222,10 +275,10 @@ fn what_it_may_open(graphical: bool, card: bool) -> Expectation {
         let pairs = "awk '{ for (i = 1; i < NF; i += 2) print $i \" \" $(i + 1) }' \
                      | LC_ALL=C sort | paste -sd ';'";
         format!(
-            "{} && [ \"$(systemctl show --property=DevicePolicy --value {program})\" = closed ] \
-             && [ \"$(systemctl show --property=DeviceAllow --value {program} | {pairs})\" = \
-             '{granted}' ]",
-            seen("[ ! -e /dev/tty1 ] && [ ! -e /dev/input ] && [ ! -e /dev/dri/card0 ]")
+            "{} && [ \"$(systemctl show --property=DevicePolicy --value {program})\" = \
+             closed ] && [ \"$(systemctl show --property=DeviceAllow --value {program} | \
+             {pairs})\" = '{granted}' ]",
+            seen("[ ! -e /dev/tty1 ] && [ ! -e /dev/input ]"),
         )
     } else {
         seen("[ -c /dev/tty1 ]")

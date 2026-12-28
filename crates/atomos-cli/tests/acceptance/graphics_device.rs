@@ -171,26 +171,22 @@ fn nearly(shown: &Picture, picture: &Picture) -> bool {
         .is_some_and(|differing| differing * 100 < picture.pixels.len())
 }
 
-/// Rule 1, as ada's login finds it: every card refused to her, the render
-/// nodes hers. The desktop machine's bochs-drm has no render node, so the
-/// second half is tried where a GPU has one: stage 3's (decision 0293,
-/// "What waits").
-fn cards_refused_to_ada(port: u16, key: &Path, when: &str) {
-    let tried = as_ada(
-        port,
-        key,
-        "for node in /dev/dri/card* /dev/dri/renderD*; do \
-         [ -e \"$node\" ] || continue; \
-         if ( : 3<>\"$node\" ) 2>/dev/null; then echo \"$node opened\"; \
-         else echo \"$node: $( ( : 3<>\"$node\" ) 2>&1 )\"; fi; done",
-        "ada's login could not try the graphics device",
-    );
-    println!("ada's login opening the graphics device {when}:\n{tried}");
+/// What a shell runs to try opening every graphics device node it finds,
+/// for reading and writing: a line `<node> opened` for each it opened,
+/// `<node>: <why>` for each it could not.
+const TRY_NODES: &str = "for node in /dev/dri/card* /dev/dri/renderD*; do \
+     [ -e \"$node\" ] || continue; \
+     if ( : 3<>\"$node\" ) 2>/dev/null; then echo \"$node opened\"; \
+     else echo \"$node: $( ( : 3<>\"$node\" ) 2>&1 )\"; fi; done";
+
+/// [`TRY_NODES`]'s lines judged by rule 1: one card at least, every card
+/// refused for want of permission, every render node opened.
+fn every_card_refused(tried: &str, when: &str) {
     let cards: Vec<&str> = tried
         .lines()
         .filter(|line| line.starts_with("/dev/dri/card"))
         .collect();
-    assert!(!cards.is_empty(), "the machine has a card: {tried}");
+    assert!(!cards.is_empty(), "{when}: the machine has a card: {tried}");
     for card in &cards {
         assert!(card.ends_with("Permission denied"), "{when}: {card}");
     }
@@ -200,6 +196,53 @@ fn cards_refused_to_ada(port: u16, key: &Path, when: &str) {
     {
         assert!(render.ends_with(" opened"), "{when}: {render}");
     }
+}
+
+/// Rule 1, as ada's login finds it: every card refused to her, the render
+/// nodes hers. The desktop machine's bochs-drm has no render node, so the
+/// second half is tried where a GPU has one: stage 3's (decision 0293,
+/// "What waits").
+fn cards_refused_to_ada(port: u16, key: &Path, when: &str) {
+    let tried = as_ada(
+        port,
+        key,
+        TRY_NODES,
+        "ada's login could not try the graphics device",
+    );
+    println!("ada's login opening the graphics device {when}:\n{tried}");
+    every_card_refused(&tried, when);
+}
+
+/// Rule 1 from inside the compositor's own mount namespace, where its unit
+/// binds every card's primary node beside the render nodes, so that Mesa
+/// names the driver of the card logind handed over by its node: tried with
+/// the compositor's own user, group and groups, read from its process, each
+/// card is there and refused -- the compositor holds only the card logind
+/// hands it -- and each render node opened.
+fn cards_refused_in_the_compositor_s_namespace(port: u16, root: &Path) {
+    let (tried, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "pid=$(systemctl show --value -p MainPID atomos-desktop.service) && \
+             uid=$(awk '/^Uid:/ {{ print $2 }}' /proc/$pid/status) && \
+             gid=$(awk '/^Gid:/ {{ print $2 }}' /proc/$pid/status) && \
+             groups=$(awk '/^Groups:/ {{ $1 = \"\"; print }}' /proc/$pid/status | xargs | \
+             tr ' ' ',') && \
+             if [ -n \"$groups\" ]; then set -- --groups=\"$groups\"; \
+             else set -- --clear-groups; fi && \
+             echo \"as $uid:$gid ($groups)\" && \
+             nsenter --target \"$pid\" --mount setpriv --reuid=\"$uid\" --regid=\"$gid\" \
+             \"$@\" sh -c 'ls -l /dev/dri; {TRY_NODES}'"
+        ),
+    );
+    assert!(
+        tried,
+        "the compositor's namespace could not be tried: {said}"
+    );
+    println!("the compositor's namespace opening the graphics device:\n{said}");
+    every_card_refused(&said, "in the compositor's namespace");
 }
 
 /// The person's own Control+Alt+F2, pressed on the machine's keyboard:
@@ -376,6 +419,7 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     (key, root): (&Path, &Path),
 ) {
     cards_refused_to_ada(port, key, "in front");
+    cards_refused_in_the_compositor_s_namespace(port, root);
 
     let comm = the_console_is_its_holder_s(port, root);
     // Her login's shell -- the leader of a session of its own, with no

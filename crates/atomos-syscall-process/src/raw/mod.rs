@@ -558,11 +558,6 @@ mod tests {
             // the two calls of the driver's supervision.
             "set_child_subreaper",
             "set_parent_death_signal",
-            // Since the move, each by name too: DRM's sharing of a buffer
-            // drawn on a render node with the card's open, and the handle
-            // given back (the inputlag block, 2026-12-22).
-            "prime_fd_to_handle",
-            "gem_close",
             // And the pointer on its own plane: the size a cursor plane
             // takes, and a CRTC's last vertical blank, which its commits
             // are timed by (the inputlatency block, 2026-12-22).
