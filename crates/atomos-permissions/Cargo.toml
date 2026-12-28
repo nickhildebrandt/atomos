@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one permission model of atomos (decision 0274): which app, service or program of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image --, in one vocabulary, one table format, one decision and one access history"
+description = "The one permission model of atomos (decision 0274): which app, service, unit or command of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image, never of a person's privacy --, in one vocabulary, one table format, one decision on the verdict every asker shares and one access history"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,6 +15,13 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The presence, the ordered verdict and the access record every asker of
+# atomos shares (decision 0297): the decision's outcome is made a verdict
+# by them, never by a second set.
+atomos-access = { workspace = true }
+# An error said with every cause under it (§5d rule 39): a refusal's and
+# an absence's reason in a verdict, as every asker says them.
+atomos-error = { workspace = true }
 # The one reader of an app's and a terminal's unit (decision 0227): a unit
 # of the person's own is never one it reads as theirs.
 atomos-peer = { workspace = true }
@@ -22,15 +29,12 @@ atomos-peer = { workspace = true }
 # whether it is as the image installed it (R22.35), by which an app's
 # grant is remembered for its unit alone.
 atomos-systemd-client = { workspace = true }
-# A byte of a program's path written as two hexadecimal digits, in
-# systemd's escaped form (§5d rule 28).
+# An account's identifier written as 32 hexadecimal digits, the name of
+# the person's table (§5d rule 28).
 hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error said with every cause under it (§5d rule 39), as the tests
-# hold a table's errors to.
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
