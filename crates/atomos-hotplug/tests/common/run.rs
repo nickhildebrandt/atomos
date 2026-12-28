@@ -13,7 +13,6 @@ use std::thread::JoinHandle;
 
 use atomos_hardware_admission_interface::relay::SOCKET;
 use atomos_hotplug::kernel;
-use atomos_hotplug::presence::interface;
 use atomos_hotplug::program::{self, Announcements, Ended, Listener, Places, Relayed, Stop};
 use atomos_hotplug::relay;
 use atomos_testkit::timeout::Timeout;

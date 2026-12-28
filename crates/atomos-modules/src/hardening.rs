@@ -620,7 +620,10 @@ pub fn relay() -> Service {
     );
     program.limits.memory = Some(RELAY_MEMORY.to_owned());
     program.limits.tasks = Some(RELAY_TASKS);
-    let mut service = Service::declared(program).wanted_by("multi-user.target");
+    let mut service = Service::declared(program).at_boot(
+        Stage::MultiUser,
+        "logind's word of a seat's sessions reaches the admission service from before anyone logs in",
+    );
     service.conditions = vec![(
         "ConditionKernelCommandLine".to_owned(),
         USB_HOLDING.to_owned(),
