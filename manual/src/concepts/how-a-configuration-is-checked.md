@@ -232,15 +232,21 @@ checked, and the answer says so in one line. `--expectations` and
 
 Named with a machine's file, as in `atomos validate gw01.atomos.yaml
 --settings gw01.settings.yaml`, the machine is bound to its sockets as
-`atomos build --settings` binds it, by the same function: what the
-machine's file names itself, and what the settings name. Whatever that
-build refuses of the two files is refused here, at the line and in the same
-words: a settings file that names another machine, a network the machine's
-file does not declare, or a network of a stateless image that neither file
-binds to a socket, such as `the network staff is bound to no socket, and
-this image is stateless`. A stateless image has no pool and is installed by
-nobody, so nothing else binds its networks later. The expectations and the
-plan listed are then those of the machine as bound.
+`atomos build --settings` binds it, by the same functions: what the
+machine's file names itself, and the settings file given for it, the one
+whose `hostname` names it, as `atomos build` matches them
+([each machine its own settings](projects-machines-and-settings.md#each-machine-its-own-settings)).
+Whatever that build refuses of the files is refused here, at the line and
+in the same words: a settings file that names a machine the command does
+not read, a network the machine's file does not declare, or a network of a
+stateless image that neither file binds to a socket, such as `the network
+staff is bound to no socket, and this image is stateless`, with the
+settings file named by its `hostname` and the field that would bind it. A
+stateless image has no pool and is installed by nobody, so nothing else
+binds its networks later. The expectations and the plan listed are then
+those of the machine as bound. `--settings` is given again for each
+machine: alone, each file is checked by itself; with a project, each
+machine is bound by the file that names it.
 
 A class binds its networks in its file by the PCI slot its network cards
 are in, as udev names the slot, such as `pci-0000:00:10.0`, which every
