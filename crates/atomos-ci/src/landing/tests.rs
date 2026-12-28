@@ -400,7 +400,7 @@ fn two_runs_of_one_job_agree_where_both_land_it_or_neither() {
         ran(
             place,
             &stages(&["affected"]),
-            &|_| Some(ending.to_owned()),
+            &|job| (job == "affected/legacy").then(|| ending.to_owned()),
             &Closing::Tree(TREE.to_owned()),
             exit,
         )
@@ -458,7 +458,7 @@ fn two_runs_of_one_job_agree_where_both_land_it_or_neither() {
     cut.events = cut
         .events
         .lines()
-        .filter(|line| !line.contains(r#""event":"ended""#))
+        .filter(|line| !line.contains(r#""event":"ended","job":"affected/legacy""#))
         .fold(String::new(), |mut events, line| {
             events.push_str(line);
             events.push('\n');

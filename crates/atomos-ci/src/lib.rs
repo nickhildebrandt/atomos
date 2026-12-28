@@ -48,8 +48,10 @@
 //! the `contract` stage's audit of the one crate that chooses cryptography
 //! ([`cryptography`]), its job of the toolchain's currency ([`toolchain`])
 //! and its judge of the tests of what is on its way out, which every run
-//! leaves out by it ([`obsolete`]), and in stage 3 the lists of compromised
-//! passwords built again from their pinned sources ([`password_lists`]),
+//! leaves out by it ([`obsolete`]), the `affected` stage's word of each
+//! app whose look the change touched while its picture stayed as it was
+//! ([`looks`]), and in stage 3 the lists of compromised passwords built
+//! again from their pinned sources ([`password_lists`]),
 //! each the driver's own program started again for it, `cargo xtask job
 //! <stage>/<name>` ([`task`]), so that every job is a program. Before the
 //! tests that need them the stages ask the driver for the acceptance
@@ -158,6 +160,7 @@ pub mod judging;
 pub mod kept_cases;
 pub mod landing;
 pub mod listing;
+pub mod looks;
 pub mod machine;
 pub mod model;
 pub mod obsolete;
