@@ -43,6 +43,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_output::Output;
+use atomos_statistics::{Level, Sample};
 
 pub use self::verdict::{ENDS, judged, parts_judged};
 
@@ -738,9 +739,12 @@ fn times(history: &Path, tier: &str, targets: &[String], output: &Output) -> Res
 
 /// The times of each target's tests in its history's `rows`: the median
 /// of each test's last [`LAST_RUNS`] runs that passed in `tier` -- the
-/// higher of the two middle ones of an even count, as the effect stage
-/// orders its tests -- rounded to a tenth of a second. A test with no such
-/// run has no time.
+/// higher of the two middle ones of an even count, the upper median
+/// ([`Sample::upper_quantile`]), as the effect stage orders its tests
+/// (`ci/legacy.sh`'s `acceptance_tests`, which `atomos-xtask`'s test holds
+/// equal; both go when the stage moves to the driver) -- rounded to a
+/// tenth of a second. A test with no such run has no time, nor one whose
+/// history holds a time that is not a finite number.
 #[must_use]
 pub fn measured(histories: &[(String, Vec<crate::history::Row>)], tier: &str) -> Times {
     let mut times = Times::default();
@@ -752,9 +756,10 @@ pub fn measured(histories: &[(String, Vec<crate::history::Row>)], tier: &str) ->
             }
         }
         for (test, seconds) in runs {
-            let mut last: Vec<f64> = seconds[seconds.len().saturating_sub(LAST_RUNS)..].to_vec();
-            last.sort_by(f64::total_cmp);
-            let median = last[last.len() / 2];
+            let Ok(last) = Sample::new(&seconds[seconds.len().saturating_sub(LAST_RUNS)..]) else {
+                continue;
+            };
+            let median = last.upper_quantile(Level::MEDIAN);
             #[expect(
                 clippy::cast_possible_truncation,
                 clippy::cast_sign_loss,
@@ -1137,6 +1142,22 @@ mod tests {
             "release",
         );
         assert_eq!(rounded.weight("t/q", "b"), 123);
+        // A history whose time is no finite number times that test not.
+        let unreadable = measured(
+            &[(
+                "t/q".to_owned(),
+                vec![
+                    run("release", f64::NAN, "ok", "d"),
+                    run("release", 3.0, "ok", "e"),
+                ],
+            )],
+            "release",
+        );
+        assert!(
+            !unreadable.measured["t/q"].contains_key("d"),
+            "{unreadable:?}"
+        );
+        assert_eq!(unreadable.weight("t/q", "e"), 30);
     }
 
     fn any_listing() -> impl Strategy<Value = (Vec<String>, Times, usize)> {

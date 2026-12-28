@@ -19,7 +19,12 @@ onesequentialrule, 2026-12-28, roadmap M0.540: runs held to a bound,
 CONTRIBUTING §5d rule 45, judged by point 5's sequence at their median,
 the sign test beside it gone) and the coordinator's ruling of 2026-12-28
 (review onesequentialrule-1: a fixed set of runs says whether the
-sequence decided its point) -- the amendment at the end
+sequence decided its point) and the coordinator's brief statisticsusers
+(coretech-r4, 2026-12-27; block statisticsusers, 2026-12-28, roadmap
+M0.137: the lower and upper quantile for a reading that must lean one
+way or equal another's, the compositor's histogram kept, the read costs,
+the frames' work and a photo's tones by the eighth) -- the two
+amendments at the end
 
 ## Context
 
@@ -235,3 +240,42 @@ worked exactly, 1.5 % a side at the bound itself (measurement 0482).
    until they decide -- some 140 at the 95th percentile, every one within
    -- was not chosen, more than twice the runs such a budget takes.
 
+## Amended 2026-12-28: the readings that lean one way, and what stays outside
+
+*By the coordinator's brief statisticsusers (coretech-r4, 2026-12-27;
+block statisticsusers, roadmap M0.137's "Left").* The eighth definition
+stays the one quantile a measurement is judged by (REQ-CI-628). Beside it
+the crate holds the two quantiles that are values of the sample, for a
+reading no gate judges that must lean one way or equal another's: the
+compositor's pace and its frame times, and the effect stage's order of
+its tests, which must equal `ci/legacy.sh`'s. They are the lower
+quantile, the inverse of the empirical distribution function (Hyndman
+and Fan's first, the nearest rank), and the upper, the least value more
+than the level's share lie at or below (Foellmer and Schied's lower and
+upper quantile, *Stochastic Finance*, appendix A.3). Their ranks are
+counted by the quotient of rank and count (`Level::lower_rank`,
+`Level::upper_rank`), so that a level written as a percentage reads its
+exact rank -- `100 * 0.07` is a hair above 7 in doubles, and its ceiling
+the 8th (REQ-CI-6149).
+
+- The compositor reads its screen's pace by the **upper median** of its
+  last frames: the slower of two middle ones, as a cut costs less than a
+  fade the screen cannot show.
+- The compositor's frame times are counted in a **histogram** that keeps
+  no time, and say a percentile as the upper edge of the bucket of the
+  time at the lower quantile's rank: never below what was seen. The
+  histogram stays the compositor's: it allocates nothing on the frame
+  path, which a sample of every value cannot, and no other user must count
+  without keeping its values; a second such user moves it into the crate.
+- The effect stage's parts are measured by the **upper median** of a
+  test's last five passed runs, as `ci/legacy.sh` orders the stage's tests
+  and `atomos-xtask`'s test holds equal, until the stage moves to the
+  driver.
+- `atomos-testd`'s read costs and its probe's connection time, and the
+  desktop testkit's frames' work are measurements, and say their
+  percentiles and medians by the eighth definition now;
+  the image viewer's automatic correction reads a photo's tones by the
+  eighth too, found by selection in linear time
+  (`Sample::quantile_of_unordered`), as does its noise estimate's median
+  of a photo's finest details -- a quarter of a million tones, up to a
+  million details, not sorted for a quantile or three.
