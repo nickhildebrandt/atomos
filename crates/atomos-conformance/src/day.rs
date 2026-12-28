@@ -60,28 +60,17 @@ impl Day {
     }
 
     /// The day written `YYYY-MM-DD`, a day the calendar has, in the years
-    /// 0000 to 9999; anything else is none.
+    /// 0000 to 9999; anything else is none: read by the reader of a day as
+    /// the repository's tables, roadmap and registers write one
+    /// ([`atomos_roadmap::day::written`]).
     #[must_use]
     pub fn written(text: &str) -> Option<Self> {
-        let bytes = text.as_bytes();
-        if bytes.len() != 10
-            || bytes[4] != b'-'
-            || bytes[7] != b'-'
-            || !text
-                .bytes()
-                .enumerate()
-                .all(|(at, byte)| at == 4 || at == 7 || byte.is_ascii_digit())
-        {
-            return None;
-        }
-        let year = text.get(0..4)?.parse::<i16>().ok()?;
-        let month = text.get(5..7)?.parse::<i8>().ok()?;
-        let day = text.get(8..10)?.parse::<i8>().ok()?;
-        Date::new(year, month, day).ok().map(Self)
+        atomos_roadmap::day::written(text).map(Self)
     }
 
     /// The day as the workspace's library of time holds it: what a reader
-    /// that times its own work by the calendar takes it as.
+    /// that times its own work by the calendar takes it as, and what a debt
+    /// of a list holds as its last day (`atomos_roadmap::Debt`).
     #[must_use]
     pub const fn date(self) -> Date {
         self.0
