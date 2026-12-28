@@ -1137,11 +1137,14 @@ pub(crate) mod tests {
             logical: one.min(other),
             physical: one.max(other),
         });
-        // A serial as udev spells any bytes, or a kernel's name.
+        // A serial as udev spells any bytes by any of its rules, or a
+        // kernel's name.
+        let rule = proptest::sample::select(crate::serial::Rule::ALL.to_vec());
         let identity = prop_oneof![
-            proptest::collection::vec(any::<u8>(), 1..24)
-                .prop_map(|bytes| crate::serial::spelled(&bytes))
-                .prop_filter("a serial", |serial| !serial.is_empty())
+            (proptest::collection::vec(any::<u8>(), 1..24), rule)
+                .prop_filter_map("a serial", |(bytes, rule)| {
+                    crate::serial::spelled(&bytes, rule)
+                })
                 .prop_map(Identity::Serial),
             name.clone().prop_map(Identity::Name),
         ];
@@ -1238,6 +1241,8 @@ pub(crate) mod tests {
             [&[0, 0x80, 0, length][..], serial.as_bytes()].concat(),
         );
         put(root, &format!("{device}/model"), format!("{model}\n"));
+        // libata's vendor of every disk it drives (`ata_id`'s rule).
+        put(root, &format!("{device}/vendor"), "ATA     \n");
         if let Some(wwid) = wwid {
             put(root, &format!("{device}/wwid"), format!("{wwid}\n"));
         }
