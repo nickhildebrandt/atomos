@@ -48,7 +48,9 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use atomos_composition::{Catalogue, Declared, Footprint, Frame, Provenance, Resource};
+use atomos_composition::{
+    Catalogue, Declared, Footprint, Frame, Provenance, Resource, ResourceKind,
+};
 use atomos_config::block::Block;
 use atomos_config::error::Location;
 use atomos_config::expectations::{Expectation, wire};
@@ -74,19 +76,38 @@ use crate::registry::Registry;
 pub struct Framing {
     /// The base module it frames as.
     module: ModuleId,
+    /// The kinds of resource only it declares ([`Framing::owning`]).
+    kinds: &'static [ResourceKind],
 }
 
 impl Framing {
     /// The framing of the base module `module`.
     #[must_use]
     pub const fn new(module: ModuleId) -> Self {
-        Self { module }
+        Self { module, kinds: &[] }
+    }
+
+    /// The framing of the base module `module`, which alone declares the
+    /// resources of `kinds` (decision 0275 point 3: a base module's
+    /// standard applies to every resource of its kind, whoever asked for
+    /// it): another module asks it, through its constructors, and a
+    /// resource of one of them declared outside its frame is refused
+    /// ([`Error::Owned`]), where the registry holds it as a base.
+    #[must_use]
+    pub const fn owning(module: ModuleId, kinds: &'static [ResourceKind]) -> Self {
+        Self { module, kinds }
     }
 
     /// The base module it frames as.
     #[must_use]
     pub fn module(&self) -> ModuleId {
         self.module
+    }
+
+    /// The kinds of resource only it declares.
+    #[must_use]
+    pub fn kinds(&self) -> &'static [ResourceKind] {
+        self.kinds
     }
 }
 
@@ -533,6 +554,9 @@ pub struct Declarations<'r> {
     expectations: Vec<(Expectation, Chain)>,
     /// What each module read through its input.
     read: BTreeMap<ModuleId, BTreeSet<Fact>>,
+    /// The first resource declared outside the frame of the base module
+    /// that owns its kind, refused when the declarations are finished.
+    misplaced: Option<Error>,
 }
 
 impl fmt::Debug for Declarations<'_> {
@@ -544,6 +568,7 @@ impl fmt::Debug for Declarations<'_> {
             .field("resources", &self.resources)
             .field("expectations", &self.expectations)
             .field("read", &self.read)
+            .field("misplaced", &self.misplaced)
             .finish_non_exhaustive()
     }
 }
@@ -561,6 +586,7 @@ impl<'r> Declarations<'r> {
             resources: Vec::new(),
             expectations: Vec::new(),
             read: BTreeMap::new(),
+            misplaced: None,
         }
     }
 
@@ -597,7 +623,25 @@ impl<'r> Declarations<'r> {
     }
 
     /// Declare `resource`, its provenance the frames it is declared in.
+    ///
+    /// A resource of a kind a base module owns ([`Framing::owning`]) is
+    /// declared in that module's frame alone: anywhere else it is refused
+    /// as the declarations are finished ([`Error::Owned`]), so that what
+    /// the base module decides for its kind -- a unit's walls from its
+    /// program's manifest -- no module declares past.
     pub fn declare(&mut self, resource: Resource) {
+        let kind = resource.kind();
+        let declaring = self.chain.innermost();
+        if let Some(owner) = self.registry.owner(kind)
+            && owner != declaring
+            && self.misplaced.is_none()
+        {
+            self.misplaced = Some(Error::Owned {
+                module: declaring,
+                kind: kind.word(),
+                owner,
+            });
+        }
         self.resources.push((resource, self.chain.clone()));
     }
 
@@ -656,6 +700,9 @@ fn finish(gathered: Vec<Declarations<'_>>) -> Result<Finished, Error> {
     let mut expectations: BTreeMap<String, (Expectation, BTreeSet<Provenance>)> = BTreeMap::new();
     let mut read: BTreeMap<ModuleId, BTreeSet<Fact>> = BTreeMap::new();
     for declarations in gathered {
+        if let Some(misplaced) = declarations.misplaced {
+            return Err(misplaced);
+        }
         for (resource, chain) in declarations.resources {
             let (realised_by, declared_by, provenances) = resources
                 .entry(resource)
