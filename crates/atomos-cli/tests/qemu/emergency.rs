@@ -123,6 +123,10 @@ fn lines_drawn(screen: &atomos_testkit::screen::Picture) -> Vec<usize> {
 /// console showing its cursor alone, the firmware's logo, or a text a
 /// character short is not. Each reading of its lines is said as it
 /// changes.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_words_on_the_screen(machine: &Machine, said: &str) -> atomos_testkit::screen::Picture {
     let words = the_mode_s_words(said);
     let read = std::cell::RefCell::new(Vec::new());
