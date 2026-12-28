@@ -32,6 +32,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::control_group::Group;
 use atomos_syscall_process::control_group::pressure::{self, Share, Stalls};
 
 /// What names the group of this test's builds, where its run laid one.
@@ -184,8 +185,7 @@ fn others(group: &Path) -> usize {
 
 /// Whether the group `group` holds a process, as its `cgroup.events` says.
 fn populated(group: &Path) -> bool {
-    std::fs::read_to_string(group.join("cgroup.events"))
-        .is_ok_and(|events| events.lines().any(|line| line == "populated 1"))
+    Group::at(group).events().is_ok_and(|said| said.populated)
 }
 
 #[cfg(test)]

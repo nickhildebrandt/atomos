@@ -735,6 +735,7 @@ impl State {
                     .broker
                     .outbox_of(*peer)
                     .is_some_and(|outbox| !outbox.is_empty()),
+                exceptional: false,
             };
             connection.socket.watch(interest).map_err(Error::Loop)?;
         }

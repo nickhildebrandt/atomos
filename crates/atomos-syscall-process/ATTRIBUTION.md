@@ -312,10 +312,11 @@ None.
 - own -> `src/accounting.rs` -- what the kernel counts of a process's work and waits, read from `/proc` through `src/proc_pid.rs`; the pressure files are `src/control_group/pressure.rs`'s
 - own -> `src/bounded/mod.rs` -- the one bounded read of a file or a stream, held to its bound and one byte; the standard library's reads
 - own -> `src/bounded/tests.rs`
-- own -> `src/control_group/cpu_stat.rs` -- a control group's `cpu.stat`, read by atomos's own reader
+- own -> `src/control_group/cpu_stat.rs` -- a control group's `cpu.stat`, its time and its throttling, read by atomos's own reader
+- own -> `src/control_group/group_events.rs` -- a control group's `cgroup.events`, whether it holds a process and whether it is frozen, read by atomos's own reader
 - own -> `src/control_group/memory_events.rs` -- a control group's `memory.events`, its six counts, read by atomos's own reader
 - own -> `src/control_group/memory_peak.rs` -- a control group's `memory.peak`, read by atomos's own reader
-- own -> `src/control_group/memory_stat.rs` -- a control group's `memory.stat`, what of it the kernel takes back, read by atomos's own reader
+- own -> `src/control_group/memory_stat.rs` -- a control group's `memory.stat`, what of it the kernel takes back and what reclaim scanned and refaulted, read by atomos's own reader
 - own -> `src/control_group/pressure.rs` -- a control group's or the machine's pressure stall information (`cpu.pressure`, `io.pressure`, `memory.pressure`, `irq.pressure`), each line's shares and total, read by atomos's own reader
 - own -> `src/control_group/mod.rs` -- the kernel's control groups, version 2, each file read or written whole through the standard library
 - own -> `src/control_group/tightest.rs` -- the one rule of a group's room, the bounded group along a process's path that leaves it least, read by atomos's own readers
