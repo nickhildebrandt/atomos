@@ -895,4 +895,38 @@ messages! {
         remedy: "Nothing.",
         finding: None,
     };
+
+    /// The clock ran ahead of the time since this boot's last trusted
+    /// moment by more than steering moves it.
+    TIME_CLOCK_JUMPED = Message {
+        id: 0x8960_4eb0_297a_4b2e_a244_abd1_821c_2ccd,
+        name: "time-clock-jumped",
+        subject: "The clock jumped ahead in this boot",
+        explanation: "The clock ran ahead of the time that passed since the time service \
+                      last trusted it in this boot by more than its steering moves the \
+                      clock: something set it ahead. Until the next boot nothing is \
+                      destroyed by the clock -- a backup's thinning keeps every backup -- \
+                      though what is dated may still take the time. The time service says \
+                      it once, as it finds it; `atomos-time trusted` says it to each \
+                      program that asks.",
+        remedy: "Find what set the clock: the journal of this boot says each step the \
+                 time service made, and a program or a person with CAP_SYS_TIME may \
+                 have set it besides. The next boot trusts the time anew.",
+        finding: None,
+    };
+
+    /// `atomos-time trusted` answered that no time is trusted.
+    TIME_NOT_TRUSTED = Message {
+        id: 0x7b56_c15a_5a52_45da_b4e9_396b_4a83_13ba,
+        name: "time-not-trusted",
+        subject: "No time is trusted",
+        explanation: "A program asked the time service for the trusted time -- the backup \
+                      before it thins its backups or dates what it receives -- and none is \
+                      trusted, as the entry says why: the clocks or the status record could \
+                      not be read, the record's clock keeps no time, or the time service \
+                      trusted no time in this boot yet. Nothing is destroyed by the clock.",
+        remedy: "Nothing, where the time service has yet to synchronise: the next run \
+                 thins. Where it never does, read the time service's entries of this boot.",
+        finding: None,
+    };
 }
