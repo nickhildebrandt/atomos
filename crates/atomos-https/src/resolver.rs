@@ -12,6 +12,7 @@ use std::net::{SocketAddr, ToSocketAddrs as _};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_monotonic::{Clock, Monotonic};
 use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::NextTimeout;
 
@@ -224,49 +225,27 @@ fn given_up(error: &std::io::Error) -> bool {
     matches!(error.get_ref(), Some(inner) if inner.is::<Overdue>())
 }
 
-/// What a lookup's deadline is reckoned on: the monotonic clock
-/// ([`Monotonic`]), or a test's that moves only as the test moves it.
-trait Clock {
-    /// The time now.
-    fn now(&self) -> Instant;
-}
-
-/// The monotonic clock (`CLOCK_MONOTONIC`, as the standard library reads
-/// it).
-#[derive(Debug, Clone, Copy)]
-struct Monotonic;
-
-impl Clock for Monotonic {
-    fn now(&self) -> Instant {
-        Instant::now()
-    }
-}
-
 /// What asks a resolver for the addresses a host has on a port.
 type Finding = fn(&str, u16) -> Result<Vec<SocketAddr>, std::io::Error>;
 
 /// How a lookup is made: what asks the resolver -- the C library's
-/// ([`found`]) or a test's -- the clock its deadline is reckoned on, how it
-/// pauses before it asks again, and its first pause.
-struct Lookup<F, C, P> {
+/// ([`found`]) or a test's -- the clock its deadline is reckoned on and its
+/// pauses before it asks again are taken on (the workspace's one,
+/// [`atomos_monotonic::Clock`]), and its first pause.
+struct Lookup<F, C> {
     found: F,
     clock: C,
-    paused: P,
     first_pause: Duration,
 }
 
-/// The machine's lookup: the C library's resolver, the monotonic clock, and
-/// the calling thread paused.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a retry's backoff: the resolver said its failure is temporary, and nothing says \
-              when a question to it is answered again"
-)]
-fn machine() -> Lookup<Finding, Monotonic, fn(Duration)> {
+/// The machine's lookup: the C library's resolver, and the monotonic clock,
+/// which pauses the calling thread -- a retry's backoff: the resolver said
+/// its failure is temporary, and nothing says when a question to it is
+/// answered again.
+fn machine() -> Lookup<Finding, Monotonic> {
     Lookup {
         found: found as Finding,
         clock: Monotonic,
-        paused: std::thread::sleep as fn(Duration),
         first_pause: FIRST_PAUSE,
     }
 }
@@ -277,11 +256,10 @@ fn found(host: &str, port: u16) -> Result<Vec<SocketAddr>, std::io::Error> {
     Ok((host, port).to_socket_addrs()?.collect())
 }
 
-impl<F, C, P> Lookup<F, C, P>
+impl<F, C> Lookup<F, C>
 where
     F: Fn(&str, u16) -> Result<Vec<SocketAddr>, std::io::Error> + Clone + Send + 'static,
     C: Clock,
-    P: Fn(Duration),
 {
     /// [`socket_addresses`], made as this lookup makes it.
     fn socket_addresses(
@@ -308,7 +286,7 @@ where
                     {
                         return Err(error);
                     }
-                    (self.paused)(pause);
+                    self.clock.pause(pause);
                     pause *= 2;
                     asked += 1;
                 }
@@ -363,30 +341,28 @@ mod tests {
     use std::sync::{Arc, mpsc};
     use std::time::Duration;
 
+    use atomos_monotonic::{Clock, Monotonic, Moved};
     use atomos_testkit::timeout::Timeout;
     use ureq::unversioned::transport::{NextTimeout, time};
 
     use crate::tests::{NOT_THERE, failure};
 
-    /// A clock that moves only as the test moves it: a pause is dated on
-    /// it, never waited for.
-    #[derive(Debug, Clone)]
-    struct Moved(Arc<std::sync::Mutex<std::time::Instant>>);
-
-    impl Moved {
-        fn new() -> Self {
-            Self(Arc::new(std::sync::Mutex::new(std::time::Instant::now())))
-        }
-
-        /// The clock moved on by `by`.
-        fn on(&self, by: Duration) {
-            *self.0.lock().expect("the clock") += by;
-        }
+    /// The workspace's clock that only its pauses move ([`Moved`]), each
+    /// pause noted: dated, never waited for.
+    #[derive(Debug)]
+    struct Noted {
+        moved: Moved,
+        pauses: Arc<std::sync::Mutex<Vec<Duration>>>,
     }
 
-    impl super::Clock for Moved {
+    impl Clock for Noted {
         fn now(&self) -> std::time::Instant {
-            *self.0.lock().expect("the clock")
+            self.moved.now()
+        }
+
+        fn pause(&self, pause: Duration) {
+            self.pauses.lock().expect("the pauses").push(pause);
+            self.moved.pause(pause);
         }
     }
 
@@ -402,15 +378,14 @@ mod tests {
     /// What a resolver answers: the addresses it found, or its failure.
     type Found = Result<Vec<SocketAddr>, std::io::Error>;
 
-    /// A resolver of the test's own and the clock it is asked on: each ask
-    /// answered with the next of `answers` and counted, each pause noted
-    /// and passed on `clock` alone -- dated, never waited for.
+    /// A resolver of the test's own: each ask answered with the next of
+    /// `answers` and counted, each pause noted and passed on a clock of the
+    /// lookup's that only its pauses move ([`Noted`]).
     #[derive(Debug, Clone)]
     struct Scripted {
         answers: Arc<std::sync::Mutex<std::collections::VecDeque<Found>>>,
         asked: Arc<std::sync::atomic::AtomicU32>,
         pauses: Arc<std::sync::Mutex<Vec<Duration>>>,
-        clock: Moved,
     }
 
     impl Scripted {
@@ -419,7 +394,6 @@ mod tests {
                 answers: Arc::new(std::sync::Mutex::new(answers.into())),
                 asked: Arc::default(),
                 pauses: Arc::default(),
-                clock: Moved::new(),
             }
         }
 
@@ -436,20 +410,16 @@ mod tests {
                 .expect("an answer scripted for each ask")
         }
 
-        /// `pause` noted, and passed on the clock.
-        fn pause(&self, pause: Duration) {
-            self.pauses.lock().expect("the pauses").push(pause);
-            self.clock.on(pause);
-        }
-
         /// What a lookup of this resolver, its clock and its pauses finds
         /// for `registry.test` on port 443, within `within`.
         fn looked_up(&self, within: Option<Duration>) -> Found {
-            let (answering, pausing) = (self.clone(), self.clone());
+            let answering = self.clone();
             super::Lookup {
                 found: move |_: &str, _: u16| answering.answer(),
-                clock: self.clock.clone(),
-                paused: move |pause: Duration| pausing.pause(pause),
+                clock: Noted {
+                    moved: Moved::new(),
+                    pauses: Arc::clone(&self.pauses),
+                },
                 first_pause: super::FIRST_PAUSE,
             }
             .socket_addresses("registry.test", 443, within)
@@ -606,8 +576,7 @@ mod tests {
                 let _ = held.lock().expect("the hold").recv();
                 Ok(vec![at(443)])
             },
-            clock: super::Monotonic,
-            paused: drop::<Duration>,
+            clock: Monotonic,
             first_pause: super::FIRST_PAUSE,
         };
         let within = Duration::from_millis(30);

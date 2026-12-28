@@ -2002,6 +2002,7 @@ dependencies = [
  "atomos-error",
  "atomos-escl-simulator",
  "atomos-http",
+ "atomos-monotonic",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
