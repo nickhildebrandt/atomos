@@ -109,3 +109,89 @@ the line.
 - **The test daemon's lines as a table of atomos-tsv's kinded form**:
   they are a protocol between two programs of ours, each line one of a
   closed set of kinds, not rows of one declared table.
+
+## Amendment of 2026-12-28: the machine's own state (04-ownformats2, roadmap M0.573)
+
+Item 1's second sentence is carried out. Every format of atomos's own code
+that only the machine's own programs write and read -- its state under
+`/var` and `/run`, a person's state and caches, its local sockets -- is a
+row of `ci/formats.tsv` in the same way: its owner, the crate that reads
+and writes it, and the fuzz targets that read it through that owner. Such
+a reader meets bytes a crash cut short, a full disk truncated or another
+local process left as surely as one of outside data meets a peer's: a file
+is untrusted input (rules R18.2).
+
+1. **Eleven readers lifted beside their writers**, each a pure function of
+   its owner that the old call site calls, each fuzzed by a target of its
+   own that reads, or refuses, and writes back what it read: the keyring's
+   keep request and its answer (`keep::Request`, `keep::Answer`;
+   `read_keep_request`), the cache entry's header -- one reader where four
+   pieces of code read it -- and a lease's lines (`atomos_cache::header`,
+   `lease::read`; `read_cache_entry_header`, `read_cache_lease`), the
+   store's seal (`open_store_entry`), the sandbox's staged record and its
+   manifest of owners on one length-prefixed reader of fields
+   (`read_sandbox_staged`, `read_sandbox_ownership`), the Archive
+   Manager's register mark (`register::mark_folders`, which refuses no
+   mark and so is named for what it answers: `list_register_mark`), the
+   remembered power profile
+   (`profile::read`; `read_power_profile`), hotplug's kept lock and its
+   presence latch (`service::Kept`, `presence::Entry`; `read_hotplug_lock`,
+   `read_presence_latch`) and the CI's recording of cargo's runner with
+   the arguments a step handed (`Recording`, `Handed`;
+   `read_runner_recording`) -- whose second reader, the verdict's of the
+   programs started, reads through the recording's own lines now. Three
+   more found on the base take the same: the updater's publication lock's
+   holder (`receive::Holder`; `read_publication_holder`), systemd's name
+   for a connection that asks the keyring for a credential (`give::Asked`;
+   `read_credential_request`) and the test daemon's record of what a start
+   wrote, moved into its library (`start_written`; `read_start_written`).
+2. **What a reader of the machine's state reads is only what its writer
+   wrote whole.** A line or an entry counts where its end is there -- a
+   lease's line its line feed, a register mark's entry its closing NUL, a
+   recording's line its line feed --, so a file cut short reads as what its
+   whole lines say and never as another value; a format whose writer
+   writes one form reads that form alone, so that what reads is written
+   back as the very bytes (the power profile's word and line feed, the
+   sandbox's manifest with a mode told by 0 or 1 and an untold mode 0, its
+   attributes in order).
+3. **A bound is one past the longest form.** The keyring reads one byte
+   past the longest request -- a name no longer than the vault's one bound
+   on a name (`atomos_vault::LONGEST_NAME`, taken from the vault, never a
+   second bound beside it), a line feed and the most an entry may be --,
+   so that a request past it is refused as one at the socket, before the
+   table is asked; and a count of fields is held
+   to the bytes left before anything is read by it.
+4. **The command timeline is two rows by this decision:** atomos-output
+   writes it where `ATOMOS_TIMINGS` names a file, and atomos-ci reads it
+   for `cargo xtask bench`. The product's program carries no reader of its
+   own timeline; the reader is a tool's, which no program links. The rows
+   are named as the table names every such pair, the reader's bare and the
+   writer's `written`: `the command timeline` and `the command timeline
+   written`.
+5. **Where the safe reading is the refusal, the refusal is taken:** a
+   presence latch's entry that is neither `1` nor `0` makes the latch
+   unreadable, so that the person's session counts as locked until its
+   lock is shown and taken away, where it read as unlocked before; a
+   device kept at the lock with its interfaces out of their order or twice
+   makes the kept lock unreadable, so that what it held is held while the
+   lock lasts. A device kept is still matched by all it is, never by the
+   name of its place (decision 0310).
+6. **Rows for formats already fuzzed**: every own format of the machine's
+   state that had its reader and target but no row is one now, with its
+   owner's decision -- the cache's roots, a step's layer, the brake's
+   clock, the secret store, a kept TPM key, the TPM's floor, the time
+   service's records, the desktop's kept state (the search's index, the
+   Text Editor's session, the forecasts, the network profiles and model,
+   the notifications, the Calculator's windows, the starred files, the
+   Document Scanner's drafts, the waveforms, the location's offset, the
+   scanners' keys), the feeds' resolved addresses, the metrics record, the
+   ingress port, the password attempts, the hardware's parts and
+   inventory, the machine's standing in its cluster, the wake broker's
+   request, and the CI's history and results.
+
+Not here: the formats 04-ownformats1 rows already (the journal shipper's
+cursor, the device signer's requests, the threat feeds' settings and kept
+feeds, the continuous jobs' tables), a network feed as the fetcher keeps it
+(Spamhaus's list, outside data: 04-ownformats1's), the project store's tree
+encoding (train D, not yet on this block's base), and the formats with a
+reader but no file yet (the permission service's tables, M22.174).
