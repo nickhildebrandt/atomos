@@ -31,7 +31,13 @@ tests and analyses are green -- no hardware token, no security module, no
 button press; the test laptop's TPM keeps the test key, for tests, until
 2026-12-31 (D-20261222-2202); where the release key is kept and how it
 signs are decision 0115's, which the blocks releasedeploy and
-releasesigner amend ·
+releasesigner amend · **amended 2026-12-28** by
+[decision 0427](0427-quality-assurance-and-integration-as-one-whole.md)
+(the coordinator's, under D-20261227-1953-6, on the concept the owner
+took, D-20261228-0320-5): each check placed where a change can fail it,
+on a machine that measures it honestly -- performance gated before the
+landing by a count, wall time measured on the one test laptop alone, the
+laptop's daily and weekly sets of hardware claims beside the stages ·
 **Supersedes:** Q-326's tiers and Q-327's "development aid, no stage" ·
 **Paragraphs:** §7, §9, §10 ·
 **Amended by:** Q-516 (2026-12-17: where each stage runs); the owner,
@@ -41,7 +47,9 @@ on the build VMs; noted 2026-12-24);
 [0200](0200-the-ci-in-rust.md);
 [0259](0259-the-test-strategy-requirements-traced-designed-judged.md);
 D-20261223-0803 (2026-12-23: mutation); D-20261223-0229 and
-D-20261223-0652-2 (2026-12-23: the release key)
+D-20261223-0652-2 (2026-12-23: the release key);
+[0427](0427-quality-assurance-and-integration-as-one-whole.md) (2026-12-28:
+where each check runs, and on which machine)
 
 ## Context
 
@@ -71,6 +79,19 @@ release checks everything. Fuzzing and mutation run in no stage, only on
 the server, around the clock. (**Amended 2026-12-23**, D-20261223-0803:
 mutation runs in stage 2 too, on a block's own diff for critical code,
 and across all of atomos toward 100 %; fuzzing stays on the server.)
+(**Amended 2026-12-28**, [decision
+0427](0427-quality-assurance-and-integration-as-one-whole.md), its points
+1, 3, 8, 10, 11 and 14: a check runs where a change can fail it, on a
+machine that measures it honestly -- counts on any build VM, wall time as
+a measurement of performance on the one test laptop alone, physical
+quantities on the laptop; performance is gated before the landing by a
+count; the laptop carries a daily set of about 45 minutes and a weekly set
+of hardware claims, the laptop's tier H, each with a QEMU twin on every
+change; the whole
+tree's documentation build, doctests and corpus replay run after the
+landing, a block keeping them over the crates it reaches; once machines
+are in use, the field's tier F: update waves that halt on a health
+signal, and what the machines report, are finders too.)
 
 ### Stage 1 -- commit
 
