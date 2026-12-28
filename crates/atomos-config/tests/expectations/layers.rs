@@ -22,7 +22,7 @@ const POOLED: &str = indoc! {"
 "};
 
 /// The claims of the layers and the catalogue `source` implies.
-fn layered(source: &str) -> Vec<Expectation> {
+pub(super) fn layered(source: &str) -> Vec<Expectation> {
     derive(&built(source))
         .into_iter()
         .filter(|claim| claim.id.starts_with("layers:") || claim.id.starts_with("exhaustion:"))
@@ -42,6 +42,8 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
         "layers:workload_bounded",
         "layers:manager_share",
         "layers:tasks_from_the_start",
+        "layers:workload_unpressed",
+        "layers:killed_in_order",
         "layers:lower_layers_serve",
         "exhaustion:fork_bomb",
         "exhaustion:thread_bomb",
@@ -94,7 +96,8 @@ fn every_claim_that_freezes_kills_or_starves_the_workload_is_an_attack() {
     // claim of the layers' and every attack of the catalogue, and no other
     // claim of the machine's.
     let claims = derive(&built(POOLED));
-    // A freeze, a kill, or an attack's units started -- the prelude every
+    // A freeze, a kill -- the kernel's own pick for the machine's memory
+    // among them -- or an attack's units started -- the prelude every
     // claim of the layers' shares defines `attack`, ends its units and
     // defines the one way to freeze and thaw, and none of it is an act; a
     // freeze is a call of that way's `freeze_unit`, and no claim freezes
@@ -105,9 +108,14 @@ fn every_claim_that_freezes_kills_or_starves_the_workload_is_an_attack() {
             !script.contains("systemctl freeze") && !script.contains("systemctl thaw"),
             "a freeze or a thaw but the one way: {script}"
         );
-        ["freeze_unit ", "systemctl kill", "; attack "]
-            .iter()
-            .any(|act| script.contains(act))
+        [
+            "freeze_unit ",
+            "systemctl kill",
+            "> /proc/sysrq-trigger",
+            "; attack ",
+        ]
+        .iter()
+        .any(|act| script.contains(act))
     };
     let mut attacks = Vec::new();
     for claim in &claims {
@@ -128,6 +136,7 @@ fn every_claim_that_freezes_kills_or_starves_the_workload_is_an_attack() {
     assert_eq!(
         attacks,
         [
+            "layers:killed_in_order",
             "layers:lower_layers_serve",
             "exhaustion:fork_bomb",
             "exhaustion:thread_bomb",
@@ -742,7 +751,7 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
 
 /// Where the words every claim is asked with end in its script, the
 /// prelude's last.
-const PRELUDE_ENDS: &str = "noted() { echo \"$*\" | systemd-cat -t atomos-layers; }; ";
+pub(super) const PRELUDE_ENDS: &str = "noted() { echo \"$*\" | systemd-cat -t atomos-layers; }; ";
 
 /// Where the one way the claims freeze and thaw a unit begins in a script,
 /// and the end of its last function, `thaw_unit`'s.
@@ -969,7 +978,8 @@ fn every_claim_cleans_up_however_it_ends() {
             .unwrap_or_else(|| panic!("{ending}: the stand-in started: {asked}"));
         assert!(
             asked[started..].contains(
-                "systemctl stop atomos-layers-sentinel atomos-layers-upper atomos-layers-spawn"
+                "systemctl stop atomos-layers-sentinel atomos-layers-upper atomos-layers-spawn \
+                 atomos-layers-weighed"
             ),
             "{ending}: cleaned up after the stand-in started ({:?}): {asked}",
             ran.status
@@ -1628,7 +1638,7 @@ fn kept_by_the_claim(cursor: &str, held: &str) -> String {
 }
 
 /// The script of the claim `id` of `claims`.
-fn script_in<'a>(claims: &'a [Expectation], id: &str) -> &'a str {
+pub(super) fn script_in<'a>(claims: &'a [Expectation], id: &str) -> &'a str {
     let claim = claims
         .iter()
         .find(|claim| claim.id == id)

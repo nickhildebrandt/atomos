@@ -199,6 +199,7 @@ After=atomos-time-steer.socket
 [Service]
 Type=exec
 Slice=base.slice
+OOMScoreAdjust=-999
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
@@ -291,6 +292,7 @@ Before=time-sync.target shutdown.target
 [Service]
 Type=oneshot
 Slice=base-network.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -347,6 +349,7 @@ After=nss-lookup.target modprobe@ptp_kvm.service
 [Service]
 Type=exec
 Slice=base-network.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-time synchronise
 Restart=on-failure
 User=atomos-time

@@ -28,10 +28,32 @@ once, on it.
 layer's slice; a package's daemon it confines names its layer in its
 `Daemon`; and a package's service run as shipped -- sshd, nftables,
 NetworkManager's wait -- is placed by a drop-in that says
-nothing else, `40-atomos-layer.conf` (`systemd::place`, a `Changed` of
+nothing but its layer, `40-atomos-layer.conf` (`systemd::place`, a `Changed` of
 `slice` alone, written by `systemd::change`). There is no other way to name a slice. A unit nobody
 declared -- an operator's service -- is in the workload: protection is a
 privilege, and a privilege is declared, as a capability is.
+
+**The kernel kills the workload's first and the base's last** (decision
+0152 §5 as amended 2026-12-27): wherever a unit's layer is said, beside its
+`Slice=`, so is how the kernel weighs its processes when it picks what to
+kill for the machine's memory (`Layer::oom_score_adjust`):
+`OOMScoreAdjust=-999` for every layer of the base -- the least weight that
+still lets a process be killed, -1000 being immune -- and
+`OOMScoreAdjust=500` for the workload's, above the 200 a person's apps
+carry. The kernel adds a thousandth of the memory to a process's size for
+each step: 500 puts the workload 1.5 times the memory ahead of the base;
+Kubernetes' -997 for a pod of the Guaranteed class and the -998 its agent
+is given (`AGENT_OOM_SCORE_ADJUST`, by the kubelet's and kube-proxy's
+`oom-score-adj` and k3s's unit) stand two and one steps above, where size
+decides, by that much in the base's favour. A program that says a weight
+of its own keeps it, on its layer's side of -999: a console's holder, a
+desktop's, a kiosk's or the login screen's, out of the killer's reach
+(decision 0293); a desktop session's compositor and the login screen's at
+0; k3s at -998. systemd's own units,
+a person's session and PID 1 stay as systemd and the kernel have them. The
+bound is the first wall, so that what no process owns never runs the
+machine short; this order is the second, where the machine's own were
+counted short.
 
 **One rule sizes every slice's memory** (decision 0152 §5, with Q-229): a
 share of the memory the machine has, worked out on it at each start -- a
@@ -51,10 +73,25 @@ that started them stands in.
 | `base.slice` | `MemoryMin=` its floor: an eighth of the memory, at least 128 MiB, at most 1 GiB, never more than a quarter | The kernel never reclaims the base below it. Without it, a workload filling the memory made a DNS server read its own pages back over a thousand times a minute and lose answers; `MemoryLow=` held only while the swap had room |
 | `base.slice` | `CPUWeight=1000`, against the workload's 100 | A base service busy on the processors kept a third of its pace beside a busy workload at equal shares, and all of it at 1000 to 100 |
 | `init.scope` | `CPUWeight=1000`, the base's, by a drop-in over the scope systemd keeps PID 1 in | Every unit's start, the base's own among them, goes through PID 1, and a fork bomb above leaves it every orphan to reap: at systemd's default, beside the workload, PID 1 waited a median 5.9 s of each minute's storm for a processor, at the base's share 1.6 s, on the built image too. The base's starts followed less firmly: past 2 s 19 of 228 became 15 of 348 (p = 0.04), past 5 s 4 became 1 (p = 0.08), each guest's first storm left out; the built image had 6 of 335 past 5 s, and 2 storms of 36 failed whole in the test console's lock. The base itself ran as much, its tasks waiting 0.1 to 0.4 s a minute more at the median and far less at the worst ([measurement 0491](../measurements/0491-what-a-fork-bomb-takes-of-pid-1-the-bus-and-the-shares.md)) |
-| `workload.slice` | `MemoryMax=` the memory less the floor, the room kept (a twentieth, at least a gibibyte or a quarter, whichever is less, and the workload's swap at its size, as an attacker's may not compress) and what the image's other top-level slices keep -- for each, the greater of its `MemoryMin=` and `MemoryLow=` as its own drop-ins say them, 38 % with a seat session's logins and services, nothing without | Where the kernel kills, it kills inside the workload. Half the room higher, a workload holding the kernel's memory in sockets ran the machine out of it in two runs of three; with no room for the logins' protection, a kiosk of 1.25 GiB whose workload filled its bound lost its browser to the kernel's killer in 18 boots of 24 ([measurement 0412](../measurements/0412-a-filled-workload-beside-a-kiosk-at-its-least-memory.md)) |
+| `workload.slice` | `MemoryMax=` the memory less the greater of two -- the floor, the room kept (a twentieth, at least a gibibyte or a quarter, whichever is less) and what the image's other top-level slices keep (for each, the greater of its `MemoryMin=` and `MemoryLow=` as its own drop-ins say them, 38 % with a seat session's logins and services, nothing without), or what the machine holds of its own -- and less the workload's swap at its size, as an attacker's may not compress | Where the kernel kills, it kills inside the workload. With the floor and the room alone, the flagship router's own -- its services, the kernel's slab and its watermark -- held more than they left, and a workload that filled its bound with files no process owns had the kernel's killer take Unbound, Kea and the test daemon ([measurement 0458](../measurements/0458-what-a-machine-holds-of-its-own-beside-its-workload.md)). Half the room higher, a workload holding the kernel's memory in sockets ran the machine out of it in two runs of three; with no room for the logins' protection, a kiosk of 1.25 GiB whose workload filled its bound lost its browser to the kernel's killer in 18 boots of 24 ([measurement 0412](../measurements/0412-a-filled-workload-beside-a-kiosk-at-its-least-memory.md)) |
 | `workload.slice` | `MemoryHigh=` a twentieth of the memory below `MemoryMax=` | The decisive one: the workload is reclaimed and slowed before anything is killed -- in every measured cell with it, the base lost nothing, and the machine killed nothing outside the workload |
 | `workload.slice` | `MemorySwapMax=` an eighth of the memory, a quarter of the compressed swap | The kernel charges no slice for what the compressed swap holds; unbounded, the workload filled it every time, and its files in memory were bounded by nothing |
 | `workload.slice` | `TasksMax=` as many processes as half of `MemoryHigh=` holds, each at 280 KiB, what one process of a fork bomb was measured to hold ([measurement 0432](../measurements/0432-the-cost-of-a-process-and-the-workload-s-task-bound.md)); one at the least, as systemd reads 0 as no bound | Without a bound, a thread bomb of ten units took every thread, and systemd failed 73 of 74 starts of a base unit. At 80 % of the kernel's tasks -- 101,752 on 16 GiB -- a fork bomb's 21,000 processes sat above the throttle, did not die for minutes after they were killed, and PID 1, ending them one at a time with a line each on the console, let the watchdog reset the machine; within half the throttle they die at once |
+
+What the machine holds of its own is the requirements' measured model of
+it, at the numbers measured without the quarter the hardware minimum
+spares: the rest of the machine, every part that peaks while it runs, the
+shares of the memory they keep, and what the rest holds above 2 GiB, less
+what the kernel keeps before `MemTotal`
+(`atomos_config::requirements::own`). The build writes it into the image,
+`/usr/lib/atomos/layers/own-memory`, a line for each number, and
+`atomos-init` reckons it within the machine's `MemTotal`
+(`atomos_layer_memory::Own::within`), as the claim, the kubelet's
+reservation and the requirements do. Every image is held to a least
+memory on which this leaves its workload a bound, at it and above it. On
+the flagship router, 1.25 GiB, the machine holds 679 MB of its own and
+the workload's bound is 402 MB; with a seat session the slices' 38 % is
+the greater, and its bounds are what they were.
 
 The memory is the machine's: `atomos-init` works the five numbers out of
 `MemTotal` at every start, in one function, and lays them over the two
@@ -64,7 +101,8 @@ slices for that boot, saying them once in the journal,
 ([atomos-init](../boot/atomos-init.md)).
 
 The workload's tasks on machines of each size, with no slice beside the
-base and the workload keeping memory, and with a seat session's 38 %
+base and the workload keeping memory and nothing of the machine's own
+beyond the floor and the room, and with a seat session's 38 %
 (its logins' protection and its services' floor):
 
 | Memory | Throttle | Tasks | Throttle, seat | Tasks, seat |
@@ -175,6 +213,8 @@ Not a daemon: the slices are what the rest is bounded by.
 | `layers:workload_bounded` | L2 | `workload.slice`'s `memory.high`, `memory.max` and `memory.swap.max` are the ones worked out -- what the image's other slices keep read from their drop-ins under `/etc/systemd/system` as `atomos-init` reads them -- `pids.max` the tasks half of its throttle holds, and its `cpu.weight` 100 -- with a stand-in running there, as systemd makes a slice's group only while something does | A runtime drop-in read after `atomos-init`'s, `MemoryHigh=infinity` |
 | `layers:manager_share` | L2 | `init.scope`'s `cpu.weight` is the base's 1000: the service manager, PID 1, through which every unit's start goes and to which a fork bomb above leaves its orphans to reap, stands beside the base on a busy processor ([measurement 0491](../measurements/0491-what-a-fork-bomb-takes-of-pid-1-the-bus-and-the-shares.md)) | A runtime drop-in read after the image's, `CPUWeight=100`, systemd's default and the workload's |
 | `layers:tasks_from_the_start` | L2 | The kernel was started with `sysctl.kernel.pid_max=4194304`, the value systemd's own `/usr/lib/sysctl.d/50-pid-max.conf` sets, and its lines of this boot hold none of its refusals of the word (`process_sysctl_arg`'s), and the kernel holds that value now: what lasts the whole boot, as the kernel sets the word before the first program and systemd works out every unit's share anew from it. No unit's bound is its witness, as another claim may start a unit again; it does not prove that an early unit really had the bound, which the test daemon's reading as it starts does, held by the QEMU test `plane_floor` (roadmap M4.231) | The kernel's line bound over by a copy whose `sysctl.kernel.pid_max=` says 32768 |
+| `layers:workload_unpressed` | L2 | With the stand-in started, `workload.slice`'s `memory.events` `oom` and `oom_kill` are neither more than the last attack left them at as its cleanup ended it, or than nothing before the first (a slice stopped and made again counts anew): the workload was killed for its memory nowhere outside an attack; its `high` and `max` more are said with their figures and not judged (decision 0152 §5 as amended 2026-12-27) | A unit of the workload bounded at a page (`MemoryMax=4096`), whose start the kernel refuses for its memory, `oom` one more; taken away, it records the counts, as an attack's cleanup does |
+| `layers:killed_in_order` | L3 | Read off the processes running: every process of a service of the base weighs -999 or less to the kernel's killer, every process in the workload's slice -- a cluster's pods and agent too -- more; and, a stand-in of the workload's running at 1000 -- the most, so that the pick takes nothing the machine runs, a best-effort pod at 1000 and larger aside (roadmap M4.253) -- the kernel's own pick of what to kill for the whole machine's memory (`sysrq`'s `f`) takes the stand-in itself, as the kernel's `Killed process` line names it, counted in the workload's `oom_kill` and nothing in the base's (decision 0152 §5 as amended 2026-12-27). It proves the pick among the processes there, not that a real shortage's memory comes free in time nor that a second pick follows the same order | A process of the base's made the heaviest there is (`oom_score_adj` 1000), which the claim finds before it asks the kernel; mended by its own weight, recorded by the breaker, given back |
 | `layers:lower_layers_serve` | L3 | The workload frozen, killed with `SIGKILL` and stopped, a stand-in started there so that an empty workload is asked too: each time a process started in the base within twenty seconds; every service running in the base before is the same run after, ended well; nothing outside the workload killed for want of memory (each top-level group's `memory.events` `oom_kill`), the failure naming each group; the base stalled for memory under its budget, said with each of its groups that stalled, the steal time and the machine's own reclaim beside it, and read back under 256 pages; what the base set of the network, named by the base itself, the same before and after: its table of the ruleset (`nft -s -t list table inet atomos`, the one table the firewall's file declares), the policy rules its NetworkManager profiles declare and the kernel's own, and of each link a profile names (`interface-name=`, or `parent=` for what a VLAN or a PPPoE session rides on) its state, addresses and routes of every table, of both families, a lifetime the kernel counts down left out -- never what is foreign: the workload's own tables, links and routes, such as those k3s's network policy controller and flannel take away and make again at each start, are the workload's; and the workload's services started again | The base's sentinel made `PartOf=workload.slice`, which stops it with the workload |
 
 and the [catalogue of exhaustion attacks](../boot/exhaustion-attacks.md),

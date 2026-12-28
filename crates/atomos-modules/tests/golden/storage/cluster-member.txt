@@ -657,6 +657,7 @@ After=atomos-pool-import-data.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools health data
@@ -728,6 +729,7 @@ ConditionPathExists=/run/atomos-early/give
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 StandardError=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
@@ -790,6 +792,7 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -859,6 +862,7 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -925,6 +929,7 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools lost data
@@ -981,6 +986,7 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools reserve data 3 data/atomos-journal journal data/atomos-keyring 67108864 data/atomos-timesync 67108864 data/atomos-timers 67108864 data/atomos-k3s 1073741824
@@ -1035,6 +1041,7 @@ After=atomos-pool-import-data.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools room data 90
@@ -1101,6 +1108,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -1156,6 +1164,7 @@ After=atomos-pool-import-data.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools scrub data
@@ -1219,6 +1228,7 @@ After=atomos-pool-import-data.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools trim data
@@ -1287,6 +1297,7 @@ After=atomos-profile@atomos-zfs-arc.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -1465,6 +1476,7 @@ After=systemd-modules-load.service
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

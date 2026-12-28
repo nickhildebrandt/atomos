@@ -684,11 +684,15 @@ fn the_effect_s_router_meets_the_tasks_and_the_files_own_bounds_before_its_memor
     // short of what it is given for what the firmware and the kernel keep.
     // Oracle: the kernel's `threads-max`, decision 0152's rule
     // (`atomos_layer_memory::of`, the workload's throttle and tasks), the
-    // costs measured.
+    // costs measured -- on machines whose own hold less than their floor,
+    // their room and what their slices keep (at 1 GiB with a seat, 565 MB
+    // against 746 MB), as a machine that holds nothing of its own beyond
+    // those.
     use atomos_config::memory::Shares;
     let router = atomos_layer_memory::of(
         (16_u64 << 30) - (1 << 30),
         Shares::WITHOUT_SEAT_SESSION.kept(),
+        0,
     );
     assert!(
         router.tasks * THREAD_COST < router.high,
@@ -701,7 +705,7 @@ fn the_effect_s_router_meets_the_tasks_and_the_files_own_bounds_before_its_memor
         "{SERVICE_FILES} files past the router's throttle of {}",
         router.high
     );
-    let kiosk = atomos_layer_memory::of(972_488_704, Shares::WITH_SEAT_SESSION.kept());
+    let kiosk = atomos_layer_memory::of(972_488_704, Shares::WITH_SEAT_SESSION.kept(), 0);
     assert!(kiosk.tasks * THREAD_COST < kiosk.high);
     assert!(SERVICE_FILES * OPEN_FILE_COST > kiosk.high);
 }
