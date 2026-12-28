@@ -77,6 +77,9 @@ pub(crate) fn whole() -> Rectangle<Logical> {
 /// thread, answers.
 const PATIENCE: Duration = Timeout::Answer.duration();
 
+/// How many of the session's last lines a wait that missed says.
+const SAID_AT_A_MISS: usize = 12;
+
 /// How many steps in a row [`World::step`] lets the session name a time
 /// its clock already reached: work due at one instant takes a few turns at
 /// the most, a frame and its presentation.
@@ -566,6 +569,10 @@ impl<S: Screen> World<S> {
         self.pumped_until(|world| done(&world.session), what);
     }
 
+    /// Pumps until `done` holds; past [`PATIENCE`] it panics, saying
+    /// whether the compositor ended the client and the last lines the
+    /// session said -- why a client was refused or ended, which a broken
+    /// pipe alone does not tell (measurement 0476).
     fn pumped_until(&mut self, done: impl Fn(&Self) -> bool, what: &str) {
         let start = Instant::now();
         loop {
@@ -573,7 +580,16 @@ impl<S: Screen> World<S> {
             if done(self) {
                 return;
             }
-            assert!(start.elapsed() < PATIENCE, "waited in vain for {what}");
+            if start.elapsed() >= PATIENCE {
+                let said = self.session.take_said();
+                let last = &said[said.len().saturating_sub(SAID_AT_A_MISS)..];
+                panic!(
+                    "waited in vain for {what}; the client ended: {}; the session said {} \
+                     line(s), the last: {last:?}",
+                    self.told.ended,
+                    said.len()
+                );
+            }
             self.rest();
         }
     }
