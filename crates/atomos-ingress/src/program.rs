@@ -897,6 +897,7 @@ fn card_detached<K: Kernel>(
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
+    use std::fmt::Write as _;
     use std::path::Path;
 
     use atomos_journal::message::Message;
@@ -1058,14 +1059,11 @@ mod tests {
     /// What `journal` was told, each entry a line as a stream carries it:
     /// its message's name, then its text.
     fn written(journal: &Recording) -> String {
-        journal
-            .entries
-            .iter()
-            .map(|entry| {
-                let name = entry.message.map_or("", |message| message.name);
-                format!("[{name}] {}\n", entry.text)
-            })
-            .collect()
+        journal.entries.iter().fold(String::new(), |mut lines, entry| {
+            let name = entry.message.map_or("", |message| message.name);
+            writeln!(lines, "[{name}] {}", entry.text).expect("a string takes every line");
+            lines
+        })
     }
 
     /// The text of the one entry `journal` holds, asserted an instance of
