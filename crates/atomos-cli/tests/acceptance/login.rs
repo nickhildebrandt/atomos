@@ -25,6 +25,12 @@ use crate::common::fixtures::edited;
 /// place of [`EXAMPLE_KEY`] a key the test makes for the occasion.
 pub(crate) const BOUNDED_CONFIGURATION: &str = "data/machines/bounded/bounded.atomos.yaml";
 
+/// [`BOUNDED_CONFIGURATION`]'s machine built for the hardware it is
+/// installed on (`target: installation`), a file of its own that the
+/// configuration check reads as it reads every machine a booting test
+/// builds.
+pub(crate) const HELD_CONFIGURATION: &str = "data/machines/held/bounded.atomos.yaml";
+
 /// The `sleep` line of a machine of [`BOUNDED_CONFIGURATION`] given a
 /// desktop session for `ada`: SSH that lets others in keeps a machine
 /// awake, and the desktop session's own person's does not, so the choice
