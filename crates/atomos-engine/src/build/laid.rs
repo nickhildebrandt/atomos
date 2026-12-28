@@ -700,14 +700,17 @@ mod tests {
             .find(|release| release.name.as_str() == "linux-firmware")
             .expect("linux-firmware");
         for (line, said) in [
-            ("/usr/lib/firmware/a.bin", "line 2 has no column `licence`"),
+            (
+                "/usr/lib/firmware/a.bin",
+                "line 2, column 24 has no column `licence`",
+            ),
             (
                 "/usr/lib/firmware/a.bin\t",
-                "line 2 has the column `licence` empty",
+                "line 2, column 25 has the column `licence` empty",
             ),
             (
                 "/usr/lib/firmware/a.bin\tMIT\tmore",
-                "line 2 has more columns than its 2",
+                "line 2, column 29 has more columns than are declared, from `more` on",
             ),
         ] {
             let mut rootfs = Rootfs::new();
