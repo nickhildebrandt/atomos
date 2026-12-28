@@ -71,6 +71,6 @@ pub use gbm::{GbmTarget, ScanoutBuffer};
 pub use geometry::{Colour, Rect, Size};
 pub use layout::{LINEAR_MODIFIER, Misplaced, PlacedPlane, check_dmabuf_layout};
 pub use readback::{FINISHED_WITHIN, Finished, Readbacks, Ticket};
-pub use renderer::{DmabufFormat, Frame, IMPLICIT_MODIFIER, Offscreen, Renderer, Texture};
+pub use renderer::{Canvas, DmabufFormat, Frame, IMPLICIT_MODIFIER, Offscreen, Renderer, Texture};
 pub use revision::{Changed, KEPT_REVISIONS};
 pub use upload::{Misfit, check_upload};
