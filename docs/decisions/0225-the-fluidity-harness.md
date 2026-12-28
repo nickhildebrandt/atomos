@@ -221,6 +221,14 @@ decides for a frame's statistics:
   took, and `cpu_khz` and `gpu_mhz`, the processor's and GPU's clocks as it
   was committed (amended 2026-12-25, roadmap M22.401: what tells a frame
   drawn slow at a low clock from one that waited).
+- `pointer_alone_us`, the pointer's moves committed alone on the
+  output's cursor plane since its record before, after they were left to
+  a frame that did not take them -- one that drew nothing, or came too
+  late --, each by its lead to the latch it was committed for; `null`
+  where there were none (amended 2026-12-28, block cursorcarry, roadmap
+  M22.721: decision 0289's amendment of that day counts them, for until
+  the commit thread such a move goes at whatever lead the frame left,
+  which may be under the plane's own 2 ms).
 
 All times are microseconds of `CLOCK_MONOTONIC`. Unknown and missing
 fields are refused; a field without a value is written `null`, never

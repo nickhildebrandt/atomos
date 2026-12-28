@@ -261,7 +261,7 @@ pub static MACHINE: Command = Command {
 };
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 47] = [
+pub const CLAIMS: [&str; 48] = [
     "suspend",
     "power",
     "thermal",
@@ -273,6 +273,7 @@ pub const CLAIMS: [&str; 47] = [
     "gestures",
     "clicks",
     "overview",
+    "overview-pointer",
     "window-switcher",
     "workspace-switch",
     "workspace-swipe",
