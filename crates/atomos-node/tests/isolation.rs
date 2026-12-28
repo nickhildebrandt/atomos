@@ -20,13 +20,11 @@
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
 
-use atomos_netlink::route::KernelNeighbour;
-use atomos_netlink::{
-    AddressFamily, Heard, InfoData, InfoKind, InfoVeth, LinkAttribute, LinkFlags, LinkInfo,
-    LinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NeighbourAddress,
-    NeighbourAttribute, NeighbourFlags, NeighbourMessage, NeighbourState, Requests,
-    RouteNetlinkMessage,
+use atomos_netlink::attributes::Writer;
+use atomos_netlink::route::{
+    KernelNeighbour, NeighbourMessage, NeighbourState, RouteNetlinkMessage, neighbour_attribute,
 };
+use atomos_netlink::{Heard, Requests, family, flags};
 use atomos_node::isolation::evidence::{self, Change, Findings};
 use atomos_node::isolation::kernel::{self, Announcements};
 use atomos_node::isolation::program::{Machine, Observer};
@@ -45,6 +43,26 @@ const PROVIDER_HARDWARE: [u8; 6] = [0x02, 0, 0, 0, 0x10, 0x01];
 
 /// A peer's.
 const PEER_HARDWARE: [u8; 6] = [0x02, 0, 0, 0, 0x10, 0x17];
+
+/// `NTF_EXT_LEARNED` (`linux/neighbour.h`): a neighbour learned outside
+/// the kernel's own discovery.
+const LEARNED_OUTSIDE: u8 = 0x10;
+
+/// The number the kernel writes `state` as (`NUD_*`, `linux/neighbour.h`).
+fn number(state: NeighbourState) -> u16 {
+    match state {
+        NeighbourState::None => 0,
+        NeighbourState::Incomplete => 0x01,
+        NeighbourState::Reachable => 0x02,
+        NeighbourState::Stale => 0x04,
+        NeighbourState::Delay => 0x08,
+        NeighbourState::Probe => 0x10,
+        NeighbourState::Failed => 0x20,
+        NeighbourState::NoArp => 0x40,
+        NeighbourState::Permanent => 0x80,
+        NeighbourState::Other(number) => number,
+    }
+}
 
 /// The kernel of the namespace, asked over route netlink, each request's
 /// acknowledgement read by the one reading of netlink (decision 0312).
@@ -68,13 +86,17 @@ impl Rtnetlink {
 
     /// `message` asked with `flags`, and its acknowledgement read: the
     /// kernel's refusal said as `what`'s.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests set and take away neighbours in their namespace over route netlink, a netlink request (ci/raw-datagram-senders.tsv)"
+    )]
     fn requested(
         &mut self,
-        message: RouteNetlinkMessage,
-        flags: u16,
+        message: &RouteNetlinkMessage,
+        asked: u16,
         what: &str,
     ) -> Result<(), String> {
-        let request = self.requests.framed(message, NLM_F_ACK | flags);
+        let request = self.requests.framed(message, flags::ACKNOWLEDGE | asked);
         atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
             .map_err(|errno| format!("{what}: {}", atomos_error::said(&errno)))?;
         let mut answer = request.answer();
@@ -135,33 +157,28 @@ fn entered() -> Result<(), String> {
 /// `neigh_carrier_down`) -- seen on a build VM as 33 of the 200 neighbours
 /// written dumped, in 4 of 1,000 runs, while the card's other end was down.
 fn wire(name: &str) -> Result<u32, String> {
-    let mut kernel = Rtnetlink::new()?;
     let other = format!("{name}-p");
-    let mut peer = LinkMessage::default();
-    peer.attributes.push(LinkAttribute::IfName(other.clone()));
-    let mut card = LinkMessage::default();
-    card.attributes.push(LinkAttribute::IfName(name.to_owned()));
-    card.attributes.push(LinkAttribute::LinkInfo(vec![
-        LinkInfo::Kind(InfoKind::Veth),
-        LinkInfo::Data(InfoData::Veth(InfoVeth::Peer(peer))),
-    ]));
-    kernel.requested(
-        RouteNetlinkMessage::NewLink(card),
-        NLM_F_CREATE | NLM_F_EXCL,
-        &format!("the wire {name}"),
-    )?;
-    let mut index = 0;
+    atomos_testkit::card::wire(name, &other).map_err(|error| atomos_error::said(&error))?;
     for end in [other.as_str(), name] {
-        index = kernel::link(end)
-            .map_err(|error| atomos_error::said(&error))?
-            .ok_or_else(|| format!("{end} is not there"))?;
-        let mut up = LinkMessage::default();
-        up.header.index = index;
-        up.header.flags = LinkFlags::Up;
-        up.header.change_mask = LinkFlags::Up;
-        kernel.requested(RouteNetlinkMessage::SetLink(up), 0, &format!("{end} up"))?;
+        atomos_testkit::card::up(end).map_err(|error| atomos_error::said(&error))?;
     }
-    Ok(index)
+    kernel::link(name)
+        .map_err(|error| atomos_error::said(&error))?
+        .ok_or_else(|| format!("{name} is not there"))
+}
+
+/// The attributes of a neighbour at `address`, under `hardware` where it
+/// has one.
+fn attributes(address: Ipv4Addr, hardware: Option<[u8; 6]>) -> Result<Vec<u8>, String> {
+    let mut writer = Writer::new();
+    writer.address(neighbour_attribute::DESTINATION, IpAddr::V4(address));
+    if let Some(hardware) = hardware {
+        writer.put(neighbour_attribute::LINK_LAYER_ADDRESS, &hardware);
+    }
+    writer
+        .bytes()
+        .map(atomos_netlink::Buffer::into_vec)
+        .map_err(|error| format!("{address}: {}", atomos_error::said(&error)))
 }
 
 /// `address` written on the card `link` in `state`, under `hardware`
@@ -181,40 +198,31 @@ fn neighbour_written(
     hardware: Option<[u8; 6]>,
     state: NeighbourState,
 ) -> Result<(), String> {
-    let mut message = NeighbourMessage::default();
-    message.header.family = AddressFamily::Inet;
-    message.header.ifindex = link;
-    message.header.state = state;
-    message.header.flags = NeighbourFlags::ExtLearned;
-    message
-        .attributes
-        .push(NeighbourAttribute::Destination(NeighbourAddress::Inet(
-            address,
-        )));
-    if let Some(hardware) = hardware {
-        message
-            .attributes
-            .push(NeighbourAttribute::LinkLayerAddress(hardware.to_vec()));
-    }
+    let message = NeighbourMessage {
+        family: family::INET,
+        index: link,
+        state: number(state),
+        flags: LEARNED_OUTSIDE,
+        attributes: attributes(address, hardware)?,
+        ..NeighbourMessage::default()
+    };
     Rtnetlink::new()?.requested(
-        RouteNetlinkMessage::NewNeighbour(message),
-        NLM_F_CREATE | NLM_F_REPLACE,
-        &format!("{address} written {state}"),
+        &RouteNetlinkMessage::NewNeighbour(message),
+        flags::CREATE | flags::REPLACE,
+        &format!("{address} written {state:?}"),
     )
 }
 
 /// `address` taken off the card `link`.
 fn removed(link: u32, address: Ipv4Addr) -> Result<(), String> {
-    let mut message = NeighbourMessage::default();
-    message.header.family = AddressFamily::Inet;
-    message.header.ifindex = link;
-    message
-        .attributes
-        .push(NeighbourAttribute::Destination(NeighbourAddress::Inet(
-            address,
-        )));
+    let message = NeighbourMessage {
+        family: family::INET,
+        index: link,
+        attributes: attributes(address, None)?,
+        ..NeighbourMessage::default()
+    };
     Rtnetlink::new()?.requested(
-        RouteNetlinkMessage::DelNeighbour(message),
+        &RouteNetlinkMessage::DeleteNeighbour(message),
         0,
         &format!("{address} removed"),
     )
@@ -257,7 +265,7 @@ fn every_state_the_kernel_holds_is_judged_as_the_rule_says() -> Result<(), Faile
     let network = kept("states");
     for (state, leaks) in [
         (NeighbourState::Permanent, false),
-        (NeighbourState::Noarp, false),
+        (NeighbourState::NoArp, false),
         (NeighbourState::Failed, false),
         (NeighbourState::Incomplete, false),
         (NeighbourState::Stale, true),
@@ -274,12 +282,12 @@ fn every_state_the_kernel_holds_is_judged_as_the_rule_says() -> Result<(), Faile
         let held = entry.map(|neighbour| neighbour.state);
         let unresolved = matches!(state, NeighbourState::Incomplete | NeighbourState::Failed);
         if unresolved && entry.is_some_and(|neighbour| neighbour.link_layer.is_some()) {
-            return Err(format!("written {state}, held {held:?} with a hardware address").into());
+            return Err(format!("written {state:?}, held {held:?} with a hardware address").into());
         }
         let found = evidence::leak(&network, link, &now);
         if found.leak().is_some() != leaks {
             return Err(format!(
-                "written {state}, held {held:?}: a leak {}expected, found {found:?}",
+                "written {state:?}, held {held:?}: a leak {}expected, found {found:?}",
                 if leaks { "" } else { "not " }
             )
             .into());

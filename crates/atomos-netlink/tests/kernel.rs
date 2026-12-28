@@ -17,26 +17,30 @@
 //! socket never blocks, and an answer the reader never ends fails at once
 //! as nothing come -- no timeout to set (CONTRIBUTING §5d rules 35, 38).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::{TcpListener, UdpSocket};
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::net::UnixListener;
 
-use atomos_netlink::diagnostics::{self, Asked, Diagnostics, KernelSocket, Transport, UnixName};
+use atomos_netlink::attributes::Writer;
+use atomos_netlink::diagnostics::{self, Asked, Diagnosis, KernelSocket, Transport, UnixName};
 use atomos_netlink::ethtool::{self, Device, Ethtool};
+use atomos_netlink::flags::{ACKNOWLEDGE, CREATE, DUMP, EXCLUSIVE};
 use atomos_netlink::generic::controller::{self, Controller, Families};
 use atomos_netlink::generic::{Command, Family, Generic};
 use atomos_netlink::nftables::{NfTables, Tables};
-use atomos_netlink::{
-    Error, Explanation, Heard, NetlinkDeserializable, NetlinkSerializable, Requests,
+use atomos_netlink::route::{
+    self, AddressMessage, KernelKind, KernelLink, LinkMessage, NeighbourMessage, NeighbourState,
+    ObservedRule, OperationalState, RouteMessage, RouteNetlinkMessage, RuleMessage, bond,
+    link_attribute, link_information, veth, vlan,
 };
+use atomos_netlink::{Error, Explanation, Heard, Payload, Readable, Requests};
+use atomos_network_plan::{BondMode, MacvlanMode};
 use atomos_syscall::net::netlink::{SocketAddrNetlink, Switch};
 use atomos_syscall::net::{Protocol, RecvFlags, Waiting};
 use atomos_syscall_process::Errno;
-use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP};
-use netlink_packet_route::RouteNetlinkMessage;
-use netlink_packet_route::link::LinkMessage;
 
 /// A netlink socket of `protocol`, bound, whose calls never wait.
 fn socket(protocol: Protocol) -> OwnedFd {
@@ -68,10 +72,10 @@ fn explaining(protocol: Protocol) -> OwnedFd {
     clippy::disallowed_methods,
     reason = "its test asks the kernel over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
 )]
-fn asked<Q: NetlinkSerializable, T: NetlinkDeserializable>(
+fn asked<Q: Payload, T: Readable>(
     socket: &OwnedFd,
     requests: &mut Requests,
-    message: Q,
+    message: &Q,
     flags: u16,
     mut each: impl FnMut(T),
 ) -> Result<Heard, Error> {
@@ -102,8 +106,8 @@ fn the_kernel_dumps_its_links_to_a_request_framed_here_and_the_loopback_is_among
     let heard = asked(
         &socket,
         &mut requests,
-        RouteNetlinkMessage::GetLink(LinkMessage::default()),
-        NLM_F_DUMP,
+        &RouteNetlinkMessage::GetLink(LinkMessage::default()),
+        DUMP,
         |message| {
             if let RouteNetlinkMessage::NewLink(link) = message {
                 links.extend(atomos_netlink::route::link(&link));
@@ -122,8 +126,8 @@ fn the_kernel_dumps_its_links_to_a_request_framed_here_and_the_loopback_is_among
     let heard = asked(
         &socket,
         &mut requests,
-        RouteNetlinkMessage::GetLink(LinkMessage::default()),
-        NLM_F_DUMP,
+        &RouteNetlinkMessage::GetLink(LinkMessage::default()),
+        DUMP,
         |_: RouteNetlinkMessage| {},
     )
     .expect("the links again");
@@ -137,12 +141,14 @@ fn the_kernel_dumps_its_links_to_a_request_framed_here_and_the_loopback_is_among
 fn the_kernel_s_refusal_is_read_with_its_errno() {
     let socket = route();
     let mut requests = Requests::default();
-    let mut absent = LinkMessage::default();
-    absent.header.index = u32::MAX >> 1;
+    let absent = LinkMessage {
+        index: u32::MAX >> 1,
+        ..LinkMessage::default()
+    };
     let refused = asked(
         &socket,
         &mut requests,
-        RouteNetlinkMessage::GetLink(absent),
+        &RouteNetlinkMessage::GetLink(absent),
         0,
         |_: RouteNetlinkMessage| {},
     )
@@ -166,13 +172,15 @@ fn explanation(refused: &Error) -> &Explanation {
 /// the filter passed over.
 #[test]
 fn a_strict_dump_s_filter_the_kernel_does_not_know_is_refused_and_said() {
-    let mut filtered = LinkMessage::default();
-    filtered.header.index = 1;
+    let filtered = RouteNetlinkMessage::GetLink(LinkMessage {
+        index: 1,
+        ..LinkMessage::default()
+    });
     let refused = asked(
         &explaining(atomos_syscall::net::netlink::ROUTE),
         &mut Requests::default(),
-        RouteNetlinkMessage::GetLink(filtered.clone()),
-        NLM_F_DUMP,
+        &filtered,
+        DUMP,
         |_: RouteNetlinkMessage| {},
     )
     .expect_err("refused");
@@ -184,8 +192,8 @@ fn a_strict_dump_s_filter_the_kernel_does_not_know_is_refused_and_said() {
     let heard = asked(
         &route(),
         &mut Requests::default(),
-        RouteNetlinkMessage::GetLink(filtered),
-        NLM_F_DUMP,
+        &filtered,
+        DUMP,
         |_: RouteNetlinkMessage| {},
     );
     assert_eq!(heard.expect("answered"), Heard::Dumped);
@@ -197,8 +205,8 @@ fn family(socket: &OwnedFd, name: &str) -> Result<Controller, Error> {
     asked(
         socket,
         &mut Requests::default(),
-        controller::family(name).expect("written"),
-        NLM_F_ACK,
+        &controller::family(name).expect("written"),
+        ACKNOWLEDGE,
         |answer: Generic<Controller>| found.push(answer.message),
     )?;
     Ok(found.pop().expect("the family"))
@@ -238,10 +246,10 @@ fn ethtool(socket: &OwnedFd, command: Command) -> Result<Vec<Ethtool>, Error> {
     asked(
         socket,
         &mut Requests::default(),
-        command.to(family.number),
+        &command.to(family.number),
         // An answer ends at its acknowledgement: a request's reply is no
         // dump, and has no end of its own.
-        NLM_F_ACK,
+        ACKNOWLEDGE,
         |answer: Generic<Ethtool>| answered.push(answer.message),
     )?;
     Ok(answered)
@@ -323,12 +331,788 @@ fn nf_tables_refuses_its_tables_to_a_process_without_privilege() {
     let refused = asked(
         &explaining(atomos_syscall::net::netlink::NETFILTER),
         &mut Requests::default(),
-        Tables,
-        NLM_F_DUMP,
+        &Tables,
+        DUMP,
         |_: NfTables| {},
     )
     .expect_err("no privilege");
     assert_eq!(refused.errno(), Some(Errno::PERM.raw_os_error()));
+}
+
+/// Set where a test runs inside its namespace.
+const INSIDE: &str = "ATOMOS_NETLINK_KERNEL_INSIDE";
+
+/// Runs `inside` as root of a user and network namespace of its own, where
+/// it may make links: the test `name` runs itself again there.
+fn namespaced(name: &str, inside: fn()) {
+    if std::env::var_os(INSIDE).is_some() {
+        inside();
+        return;
+    }
+    let out = atomos_testkit::run::command("timeout")
+        .args(["90", "unshare", "--map-root-user", "--net"])
+        .arg(std::env::current_exe().expect("the test's own binary"))
+        // An oracle test is ignored: run inside as it was outside.
+        .args([
+            "--exact",
+            name,
+            "--include-ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(INSIDE, "1")
+        .output()
+        .expect("timeout and unshare are installed");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "{said}");
+    assert!(said.contains("1 passed"), "{said}");
+}
+
+/// `program` of iproute2 with `arguments`, which has to succeed; what it
+/// wrote.
+fn ran(program: &str, arguments: &[&str]) -> String {
+    let out = atomos_testkit::run::command(program)
+        .args(arguments)
+        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+        .output()
+        .unwrap_or_else(|error| {
+            let said = atomos_error::said(&error);
+            panic!("{program} is installed: {said}")
+        });
+    assert!(
+        out.status.success(),
+        "{program} {arguments:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// Each line of `script`, run as `ip`'s arguments (`bridge`'s where it
+/// begins with `bridge`).
+fn made(script: &str) {
+    for line in script
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        match words.split_first() {
+            Some((&"bridge", rest)) => ran("bridge", rest),
+            _ => ran("ip", &words),
+        };
+    }
+}
+
+/// What `program -json` says to `arguments`.
+fn json(program: &str, arguments: &[&str]) -> Vec<atomos_json::Value> {
+    let mut asked = vec!["-json", "-details"];
+    asked.extend(arguments);
+    atomos_json::from_str(&ran(program, &asked)).expect("iproute2's JSON")
+}
+
+/// Every message of the route family's dump `message` answers.
+fn dumped(message: &RouteNetlinkMessage) -> Vec<RouteNetlinkMessage> {
+    let mut messages = Vec::new();
+    let heard = asked(&route(), &mut Requests::default(), message, DUMP, |said| {
+        messages.push(said);
+    })
+    .expect("the dump");
+    assert_eq!(heard, Heard::Dumped);
+    messages
+}
+
+/// The links, addresses, routes, rules and neighbours a namespace of the
+/// test's own is given: a bridge filtering by VLAN with a port whose flags
+/// and VLANs are set, a bond of every mode, one with a member, a VLAN
+/// device, a macvlan link of every mode -- `passthru` alone on its lower
+/// link, as the kernel asks --, a wire pair, addresses of both
+/// families, a route of a table of its own, a rule by a mark and one by a
+/// source, and a neighbour set by hand.
+const MADE: &str = "
+    link set lo up
+    link add d0 type dummy
+    link add br0 type bridge vlan_filtering 1
+    link set d0 master br0
+    link set d0 type bridge_slave learning off isolated on
+    link add bond0 type bond mode active-backup miimon 100
+    link add d1 type dummy
+    link set d1 master bond0
+    link add bond1 type bond mode balance-rr
+    link add bond2 type bond mode balance-xor
+    link add bond3 type bond mode broadcast
+    link add bond4 type bond mode 802.3ad
+    link add bond5 type bond mode balance-tlb
+    link add bond6 type bond mode balance-alb
+    link add d2 type dummy
+    link add link d2 name d2.5 type vlan id 5
+    link add link d2 name mv0 type macvlan mode bridge
+    link add link d2 name mv1 type macvlan mode private
+    link add link d2 name mv2 type macvlan mode vepa
+    link add d3 type dummy
+    link add link d3 name mv3 type macvlan mode passthru
+    link add v0 type veth peer name v0p
+    link set d0 up
+    link set br0 up
+    link set d2 up
+    link set v0 up
+    address add 192.0.2.1/24 dev d2 proto 167
+    address add 2001:db8::1/64 dev d2 nodad
+    route add 198.51.100.0/24 via 192.0.2.254 dev d2 metric 50 proto static table 100
+    route add 2001:db8:1::/48 via 2001:db8::fe dev d2 metric 70 table 100
+    rule add fwmark 0x10 table 100 priority 1001 protocol 167
+    rule add from 10.0.0.0/8 table 100 priority 1002
+    -6 rule add fwmark 0x20 table 100 priority 1003
+    neighbour add 192.0.2.7 lladdr 02:00:00:00:00:07 dev d2 nud permanent
+    bridge vlan add vid 10-12 dev d0
+    bridge vlan add vid 7 dev d0 pvid untagged
+";
+
+/// A route's prefix as `ip` writes it: `default`, or an address with its
+/// length, or without one where it is the family's whole.
+fn prefix_of(said: &str, six: bool) -> atomos_ip_address::Prefix {
+    match said {
+        "default" if six => "::/0".parse().expect("a prefix"),
+        "default" => "0.0.0.0/0".parse().expect("a prefix"),
+        said if said.contains('/') => said.parse().expect("a prefix"),
+        said => format!("{said}/{}", if six { 128 } else { 32 })
+            .parse()
+            .expect("a prefix"),
+    }
+}
+
+/// A table as `ip` writes it: by its name, or its number.
+fn table_of(said: Option<&str>) -> u32 {
+    match said {
+        None | Some("main") => 254,
+        Some("local") => 255,
+        Some("default") => 253,
+        Some(number) => number.parse().expect("a table's number"),
+    }
+}
+
+/// Every link of the namespace, as `atomos-netlink` reads it.
+fn links() -> Vec<KernelLink> {
+    dumped(&RouteNetlinkMessage::GetLink(LinkMessage::default()))
+        .iter()
+        .filter_map(route::link_in)
+        .collect()
+}
+
+/// The index of the link named `name`.
+fn index_of(links: &[KernelLink], name: &str) -> Option<u32> {
+    links
+        .iter()
+        .find(|link| link.name == name)
+        .map(|link| link.index)
+}
+
+/// A bond's mode as `ip` names it; the broadcast mode is none the plan has.
+fn bond_mode_of(said: Option<&str>) -> Option<BondMode> {
+    match said.expect("a bond's mode") {
+        "802.3ad" => Some(BondMode::Lacp),
+        "active-backup" => Some(BondMode::ActiveBackup),
+        "balance-rr" => Some(BondMode::BalanceRr),
+        "balance-xor" => Some(BondMode::BalanceXor),
+        "balance-tlb" => Some(BondMode::BalanceTlb),
+        "balance-alb" => Some(BondMode::BalanceAlb),
+        "broadcast" => None,
+        other => panic!("a bond mode: {other}"),
+    }
+}
+
+/// A macvlan link's mode as `ip` names it; `passthru` is none the plan has.
+fn macvlan_mode_of(said: Option<&str>) -> Option<MacvlanMode> {
+    match said.expect("a macvlan link's mode") {
+        "private" => Some(MacvlanMode::Private),
+        "vepa" => Some(MacvlanMode::Vepa),
+        "bridge" => Some(MacvlanMode::Bridge),
+        "passthru" => None,
+        other => panic!("a macvlan mode: {other}"),
+    }
+}
+
+/// Each link of `links` against what `ip -json -details link show` says of
+/// it: its index, flags, operational state, master, kind and its kind's
+/// data, lower link and a bridge port's flags.
+fn links_compared(links: &[KernelLink]) {
+    let shown = json("ip", &["link", "show"]);
+    assert_eq!(links.len(), shown.len());
+    for said in &shown {
+        let name = said["ifname"].as_str().expect("a name");
+        let link = links.iter().find(|link| link.name == name).expect(name);
+        assert_eq!(
+            Some(u64::from(link.index)),
+            said["ifindex"].as_u64(),
+            "{name}"
+        );
+        let flags: Vec<&str> = said["flags"]
+            .as_array()
+            .expect("flags")
+            .iter()
+            .filter_map(|flag| flag.as_str())
+            .collect();
+        assert_eq!(link.up, flags.contains(&"UP"), "{name}");
+        assert_eq!(link.carrier, flags.contains(&"LOWER_UP"), "{name}");
+        let state = match link.state {
+            OperationalState::Unknown => "UNKNOWN",
+            OperationalState::Down => "DOWN",
+            OperationalState::Up => "UP",
+            OperationalState::LowerLayerDown => "LOWERLAYERDOWN",
+            other => panic!("{name}: {other:?}"),
+        };
+        assert_eq!(said["operstate"].as_str(), Some(state), "{name}");
+        let named = |key: &str| said[key].as_str().and_then(|name| index_of(links, name));
+        assert_eq!(link.master, named("master"), "{name}");
+        let information = &said["linkinfo"];
+        let data = &information["info_data"];
+        let kind = match information["info_kind"].as_str() {
+            None if flags.contains(&"LOOPBACK") => KernelKind::Loopback,
+            None => KernelKind::Device,
+            Some("bond") => KernelKind::Bond {
+                mode: bond_mode_of(data["mode"].as_str()),
+            },
+            Some("bridge") => KernelKind::Bridge {
+                vlan_filtering: data["vlan_filtering"].as_u64().map(|on| on != 0),
+            },
+            Some("vlan") => KernelKind::Vlan {
+                id: u16::try_from(data["id"].as_u64().expect("an id")).expect("a VLAN"),
+            },
+            Some("macvlan") => KernelKind::Macvlan {
+                mode: macvlan_mode_of(data["mode"].as_str()),
+            },
+            Some("dummy") => KernelKind::Dummy,
+            Some("veth") => KernelKind::Veth,
+            Some(other) => KernelKind::Other(other.to_owned()),
+        };
+        assert_eq!(link.kind, kind, "{name}");
+        if matches!(kind, KernelKind::Vlan { .. } | KernelKind::Macvlan { .. }) {
+            assert_eq!(link.parent, named("link"), "{name}");
+        }
+        let port = &information["info_slave_data"];
+        if information["info_slave_kind"].as_str() == Some("bridge") {
+            let port_read = link.port.expect("a bridge's port");
+            assert_eq!(port_read.learning, port["learning"].as_bool(), "{name}");
+            assert_eq!(port_read.isolated, port["isolated"].as_bool(), "{name}");
+            assert_eq!(port_read.unicast_flood, port["flood"].as_bool(), "{name}");
+        } else {
+            assert_eq!(link.port, None, "{name}");
+        }
+    }
+}
+
+/// Each link's addresses of both families, by its own end, against `ip
+/// -json address show`.
+fn addresses_compared(links: &[KernelLink]) {
+    let read: BTreeSet<(u32, String)> =
+        dumped(&RouteNetlinkMessage::GetAddress(AddressMessage::default()))
+            .iter()
+            .filter_map(|message| match message {
+                RouteNetlinkMessage::NewAddress(message) => route::address(message),
+                _ => None,
+            })
+            .map(|address| (address.link, address.local.to_string()))
+            .collect();
+    let said: BTreeSet<(u32, String)> = json("ip", &["address", "show"])
+        .iter()
+        .flat_map(|link| {
+            let index =
+                u32::try_from(link["ifindex"].as_u64().expect("an index")).expect("an index");
+            link["addr_info"]
+                .as_array()
+                .expect("addresses")
+                .iter()
+                .map(move |address| {
+                    (
+                        index,
+                        format!(
+                            "{}/{}",
+                            address["local"].as_str().expect("an address"),
+                            address["prefixlen"].as_u64().expect("a length")
+                        ),
+                    )
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(read, said);
+    let d2 = index_of(links, "d2").expect("d2");
+    assert!(read.contains(&(d2, "192.0.2.1/24".to_owned())));
+}
+
+/// A route's protocol (`rtm_protocol`) as `ip` names it, by iproute2's
+/// `rt_protos`, or by its number.
+fn protocol_of(said: Option<&str>) -> u8 {
+    match said.expect("a protocol") {
+        "redirect" => 1,
+        "kernel" => 2,
+        "boot" => 3,
+        "static" => 4,
+        number => number.parse().expect("a protocol's number"),
+    }
+}
+
+/// A route's type (`rtm_type`) as `ip` names it.
+fn route_type_of(said: Option<&str>) -> u8 {
+    match said.expect("a type") {
+        "unicast" => 1,
+        "local" => 2,
+        "broadcast" => 3,
+        "anycast" => 4,
+        "multicast" => 5,
+        "blackhole" => 6,
+        "unreachable" => 7,
+        "prohibit" => 8,
+        "throw" => 9,
+        other => panic!("a route type: {other}"),
+    }
+}
+
+/// The routes of every table and type, of both families, against `ip
+/// -json route show table all`: each by its table, destination, gateway,
+/// link, metric, protocol and type.
+fn routes_compared(links: &[KernelLink]) {
+    let read: BTreeSet<_> = dumped(&RouteNetlinkMessage::GetRoute(RouteMessage::default()))
+        .iter()
+        .filter_map(|message| match message {
+            RouteNetlinkMessage::NewRoute(message) => route::route(message),
+            _ => None,
+        })
+        .map(|route| {
+            (
+                route.table,
+                route.destination,
+                route.gateway,
+                route.link,
+                route.metric,
+                route.protocol,
+                route.kind,
+            )
+        })
+        .collect();
+    let mut said = BTreeSet::new();
+    for (six, family) in [(false, "-4"), (true, "-6")] {
+        for shown in json("ip", &[family, "route", "show", "table", "all"]) {
+            said.insert((
+                table_of(shown["table"].as_str()),
+                prefix_of(shown["dst"].as_str().expect("a destination"), six),
+                shown["gateway"]
+                    .as_str()
+                    .map(|gateway| gateway.parse().expect("an address")),
+                shown["dev"].as_str().and_then(|name| index_of(links, name)),
+                u32::try_from(shown["metric"].as_u64().unwrap_or_default()).expect("a metric"),
+                protocol_of(shown["protocol"].as_str()),
+                route_type_of(shown["type"].as_str()),
+            ));
+        }
+    }
+    assert_eq!(read, said);
+}
+
+/// The rules of both IP families, each by its priority, those of a table
+/// by a mark with it, against `ip -json rule show`.
+fn rules_compared() {
+    let mut read = Vec::new();
+    for message in dumped(&RouteNetlinkMessage::GetRule(RuleMessage::default())) {
+        // The multicast routing families' rules (`RTNL_FAMILY_IPMR`,
+        // `RTNL_FAMILY_IP6MR`) are none of `ip rule`'s, nor the reader's.
+        if let RouteNetlinkMessage::NewRule(message) = message {
+            read.extend(route::rule(&message));
+        }
+    }
+    let mut said = Vec::new();
+    for family in ["-4", "-6"] {
+        said.extend(json("ip", &[family, "rule", "show"]));
+    }
+    assert_eq!(read.len(), said.len());
+    for shown in &said {
+        let priority =
+            u32::try_from(shown["priority"].as_u64().expect("a priority")).expect("a priority");
+        let selects_more = shown["src"].as_str() != Some("all");
+        let found = read
+            .iter()
+            .find(|rule| match rule {
+                ObservedRule::Marked(rule) => rule.priority == priority && !selects_more,
+                ObservedRule::Wider(rule) => rule.priority == priority && selects_more,
+            })
+            .unwrap_or_else(|| panic!("{shown:?} in {read:?}"));
+        if let ObservedRule::Marked(rule) = found {
+            assert_eq!(rule.table, table_of(shown["table"].as_str()));
+            assert_eq!(
+                rule.mark,
+                shown["fwmark"].as_str().map(|mark| {
+                    u32::from_str_radix(mark.trim_start_matches("0x"), 16).expect("a mark")
+                })
+            );
+        }
+    }
+}
+
+/// The name `ip` gives a neighbour's state (`NUD_*`).
+fn state_name(state: NeighbourState) -> String {
+    match state {
+        NeighbourState::None => "NONE".to_owned(),
+        NeighbourState::Incomplete => "INCOMPLETE".to_owned(),
+        NeighbourState::Reachable => "REACHABLE".to_owned(),
+        NeighbourState::Stale => "STALE".to_owned(),
+        NeighbourState::Delay => "DELAY".to_owned(),
+        NeighbourState::Probe => "PROBE".to_owned(),
+        NeighbourState::Failed => "FAILED".to_owned(),
+        NeighbourState::NoArp => "NOARP".to_owned(),
+        NeighbourState::Permanent => "PERMANENT".to_owned(),
+        NeighbourState::Other(number) => format!("{number:#x}"),
+    }
+}
+
+/// The neighbours with their link-layer addresses and states, of every
+/// state -- the multicast groups' entries that need no resolution among
+/// them, which `ip` lists only where asked for every state -- against `ip
+/// -json neighbour show nud all`.
+fn neighbours_compared(links: &[KernelLink]) {
+    let read: BTreeSet<_> = dumped(&RouteNetlinkMessage::GetNeighbour(
+        NeighbourMessage::default(),
+    ))
+    .iter()
+    .filter_map(|message| match message {
+        RouteNetlinkMessage::NewNeighbour(message) => route::neighbour(message),
+        _ => None,
+    })
+    .map(|neighbour| {
+        (
+            neighbour.address,
+            neighbour.link,
+            neighbour.link_layer,
+            state_name(neighbour.state),
+        )
+    })
+    .collect();
+    let said: BTreeSet<_> = json("ip", &["neighbour", "show", "nud", "all"])
+        .iter()
+        .map(|shown| {
+            (
+                shown["dst"]
+                    .as_str()
+                    .expect("an address")
+                    .parse::<std::net::IpAddr>()
+                    .expect("an address"),
+                shown["dev"]
+                    .as_str()
+                    .and_then(|name| index_of(links, name))
+                    .expect("a link"),
+                shown["lladdr"].as_str().map(|address| {
+                    address
+                        .split(':')
+                        .map(|byte| u8::from_str_radix(byte, 16).expect("a byte"))
+                        .collect::<Vec<u8>>()
+                }),
+                shown["state"][0].as_str().expect("a state").to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(read, said);
+    assert!(!read.is_empty());
+}
+
+/// Each bridge port's VLANs, and each bridge's own, as `atomos-netlink`
+/// reads them and as `bridge -json vlan show` says them, by link index.
+fn vlans_compared(links: &[KernelLink]) -> BTreeMap<u32, BTreeMap<u16, route::VlanMembership>> {
+    let mut read = BTreeMap::new();
+    for message in dumped(&route::bridge_vlans().expect("written")) {
+        if let RouteNetlinkMessage::NewLink(message) = message
+            && let Some(port) = route::port_vlans(&message).expect("well formed")
+            && !port.vlans.is_empty()
+        {
+            read.insert(port.index, port.vlans);
+        }
+    }
+    let mut said = BTreeMap::new();
+    for port in
+        atomos_json::from_str::<Vec<atomos_json::Value>>(&ran("bridge", &["-json", "vlan", "show"]))
+            .expect("bridge's JSON")
+    {
+        let index = index_of(links, port["ifname"].as_str().expect("a name")).expect("a link");
+        let mut vlans = BTreeMap::new();
+        for vlan in port["vlans"].as_array().expect("VLANs") {
+            let first = vlan["vlan"].as_u64().expect("a VLAN");
+            let last = vlan["vlanEnd"].as_u64().unwrap_or(first);
+            let flags: Vec<&str> = vlan["flags"].as_array().map_or_else(Vec::new, |flags| {
+                flags.iter().filter_map(|flag| flag.as_str()).collect()
+            });
+            for vid in first..=last {
+                vlans.insert(
+                    u16::try_from(vid).expect("a VLAN"),
+                    route::VlanMembership {
+                        pvid: flags.contains(&"PVID"),
+                        untagged: flags.contains(&"Egress Untagged"),
+                    },
+                );
+            }
+        }
+        said.insert(index, vlans);
+    }
+    assert_eq!(read, said);
+    read
+}
+
+/// Verifies: REQ-NETLINK-31, REQ-NETLINK-6, REQ-NETLINK-26. Technique: differential. Oracle: reference.
+/// The kernel's links, addresses, routes, rules, neighbours and bridge
+/// VLANs, as `atomos-netlink` reads them, are what iproute2 -- `ip -json`
+/// and `bridge -json`, which the kernel's own maintainers keep beside it --
+/// shows of the same namespace: each link's index, name, kind and its
+/// kind's data -- a bond's and a macvlan link's every mode --, master,
+/// lower link, flags and operational state, a bridge port's flags; each
+/// address, route, rule and neighbour; each port's VLANs.
+#[test]
+#[ignore = "an oracle: needs ip, /usr/sbin/bridge and unshare, and the mechanism stage runs it"]
+fn the_kernel_s_network_reads_as_iproute2_shows() {
+    namespaced("the_kernel_s_network_reads_as_iproute2_shows", || {
+        made(MADE);
+        let links = links();
+        links_compared(&links);
+        assert!(links.len() >= 20, "{links:?}");
+        addresses_compared(&links);
+        routes_compared(&links);
+        rules_compared();
+        neighbours_compared(&links);
+        let vlans = vlans_compared(&links);
+        let port = index_of(&links, "d0").expect("d0");
+        assert_eq!(vlans[&port].len(), 5, "1, 7 and 10 to 12");
+    });
+}
+
+/// Asks the kernel for `message`, which it acknowledges.
+fn acknowledged(message: &RouteNetlinkMessage, flags: u16) {
+    let heard = asked(
+        &route(),
+        &mut Requests::default(),
+        message,
+        flags | ACKNOWLEDGE,
+        |_: RouteNetlinkMessage| {},
+    )
+    .expect("done");
+    assert_eq!(heard, Heard::Acknowledged);
+}
+
+/// Makes the link `name` of `kind` on the link `parent`, if any, its
+/// kind's data what `data` writes.
+fn make(name: &str, kind: &str, parent: Option<u32>, data: impl FnOnce(&mut Writer)) {
+    let mut writer = Writer::new();
+    writer.string(link_attribute::NAME, name);
+    if let Some(parent) = parent {
+        writer.u32(link_attribute::LINK, parent);
+    }
+    writer.nest(link_attribute::INFORMATION, |information| {
+        information.string(link_information::KIND, kind);
+        information.nest(link_information::DATA, data);
+    });
+    let message = LinkMessage {
+        attributes: writer.bytes().expect("written").into_vec(),
+        ..LinkMessage::default()
+    };
+    acknowledged(&RouteNetlinkMessage::NewLink(message), CREATE | EXCLUSIVE);
+}
+
+/// What `ip -json -details link show` says of the link `name`.
+fn shown(name: &str) -> atomos_json::Value {
+    json("ip", &["link", "show", "dev", name])
+        .pop()
+        .expect("the link")
+}
+
+/// Verifies: REQ-NETLINK-31. Technique: differential. Oracle: reference.
+/// The numbers in no crate atomos links (linux-raw-sys, libc) -- the fast
+/// LACP rate, which no userspace header of the kernel's names either; a
+/// VLAN device's reordered headers (`VLAN_FLAG_REORDER_HDR`,
+/// `linux/if_vlan.h`), a wire pair's peer (`VETH_INFO_PEER`,
+/// `linux/veth.h`) and a bridge's own VLANs (`BRIDGE_FLAGS_SELF`,
+/// `linux/if_bridge.h`) -- written in `atomos-netlink`'s own
+/// messages make what iproute2 shows the kernel made: a bond of LACP sending
+/// every second, a VLAN device with headers reordered and one without, a
+/// wire pair of the peer named, and the VLAN of the bridge itself and the
+/// one of its port.
+#[test]
+#[ignore = "an oracle: needs ip, /usr/sbin/bridge and unshare, and the mechanism stage runs it"]
+fn the_kernel_s_network_is_made_as_the_messages_ask_as_iproute2_shows() {
+    namespaced(
+        "the_kernel_s_network_is_made_as_the_messages_ask_as_iproute2_shows",
+        || {
+            make("lacp0", "bond", None, |data| {
+                data.u8(bond::MODE, bond::LACP)
+                    .u8(bond::LACP_RATE, bond::LACP_FAST);
+            });
+            let bond = &shown("lacp0")["linkinfo"]["info_data"];
+            assert_eq!(bond["mode"].as_str(), Some("802.3ad"));
+            assert_eq!(bond["ad_lacp_rate"].as_str(), Some("fast"));
+
+            made("link add d0 type dummy");
+            let d0 = index_of(&links(), "d0");
+            for (name, id, reordered) in [("d0.8", 8, true), ("d0.9", 9, false)] {
+                make(name, "vlan", d0, |data| {
+                    let set = if reordered { vlan::REORDER_HEADER } else { 0 };
+                    let mut flags = set.to_ne_bytes().to_vec();
+                    flags.extend_from_slice(&vlan::REORDER_HEADER.to_ne_bytes());
+                    data.u16(vlan::ID, id).put(vlan::FLAGS, &flags);
+                });
+                let device = &shown(name)["linkinfo"]["info_data"];
+                let flags: Vec<&str> = device["flags"].as_array().map_or_else(Vec::new, |flags| {
+                    flags.iter().filter_map(|flag| flag.as_str()).collect()
+                });
+                assert_eq!(flags.contains(&"REORDER_HDR"), reordered, "{name}");
+                assert_eq!(device["id"].as_u64(), Some(u64::from(id)), "{name}");
+            }
+
+            make("w0", "veth", None, |data| {
+                let mut peer = Writer::new();
+                peer.string(link_attribute::NAME, "w0p");
+                let mut bytes = atomos_netlink::Buffer::new();
+                LinkMessage {
+                    attributes: peer.bytes().expect("written").into_vec(),
+                    ..LinkMessage::default()
+                }
+                .write(&mut bytes);
+                data.put(veth::PEER, &bytes);
+            });
+            let peer = shown("w0p");
+            assert_eq!(peer["linkinfo"]["info_kind"].as_str(), Some("veth"));
+            assert_eq!(peer["link"].as_str(), Some("w0"));
+
+            made(
+                "
+                link add br0 type bridge vlan_filtering 1
+                link set d0 master br0
+                ",
+            );
+            let links = links();
+            let bridge = index_of(&links, "br0").expect("br0");
+            let port = index_of(&links, "d0").expect("d0");
+            let membership = route::VlanMembership {
+                pvid: false,
+                untagged: false,
+            };
+            acknowledged(
+                &route::add_vlan(bridge, 30, membership, true).expect("written"),
+                0,
+            );
+            acknowledged(
+                &route::add_vlan(port, 31, membership, false).expect("written"),
+                0,
+            );
+            let vlans = vlans_compared(&links);
+            assert!(vlans[&bridge].contains_key(&30), "{vlans:?}");
+            assert!(!vlans[&port].contains_key(&30), "{vlans:?}");
+            assert!(vlans[&port].contains_key(&31), "{vlans:?}");
+            assert!(!vlans[&bridge].contains_key(&31), "{vlans:?}");
+            acknowledged(&route::remove_vlan(bridge, 30, true).expect("written"), 0);
+            assert!(!vlans_compared(&links)[&bridge].contains_key(&30));
+        },
+    );
+}
+
+/// The sockets of `protocol` and `family` in `states` the kernel's
+/// diagnostics list: each one's address, port and inode.
+fn inet_diagnosed(family: u8, protocol: u8, states: u32) -> BTreeSet<(std::net::SocketAddr, u32)> {
+    let unspecified = if family == atomos_netlink::family::INET {
+        std::net::IpAddr::from([0, 0, 0, 0])
+    } else {
+        std::net::IpAddr::from([0_u8; 16])
+    };
+    let request = diagnostics::InetRequest {
+        family,
+        protocol,
+        extensions: 0,
+        states,
+        id: diagnostics::SocketId::any(unspecified),
+    };
+    let mut found = BTreeSet::new();
+    let heard = asked(
+        &socket(atomos_syscall::net::netlink::SOCK_DIAG),
+        &mut Requests::default(),
+        &request,
+        DUMP,
+        |said: Diagnosis| {
+            if let Diagnosis::Inet { socket, .. } = said {
+                found.insert((socket.local, socket.inode));
+            }
+        },
+    )
+    .expect("the sockets");
+    assert_eq!(heard, Heard::Dumped);
+    found
+}
+
+/// What `ss` lists for `arguments` (`-H`, `-n` and `-e` beside): each
+/// socket's local address and port, and its inode.
+fn listed(arguments: &[&str]) -> BTreeSet<(std::net::SocketAddr, u32)> {
+    let mut asked = vec!["-H", "-n", "-e"];
+    asked.extend(arguments);
+    ran("ss", &asked)
+        .lines()
+        .map(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let local = words[3].replace(['[', ']'], "");
+            let (address, port) = local.rsplit_once(':').expect("an address and a port");
+            let inode = words
+                .iter()
+                .find_map(|word| word.strip_prefix("ino:"))
+                .expect("an inode");
+            (
+                std::net::SocketAddr::new(
+                    address.parse().expect("an address"),
+                    port.parse().expect("a port"),
+                ),
+                inode.parse().expect("an inode"),
+            )
+        })
+        .collect()
+}
+
+/// Verifies: REQ-NETLINK-31, REQ-NETLINK-8. Technique: differential. Oracle: reference.
+/// The listening TCP sockets and the bound UDP sockets of a namespace of
+/// the test's own, of both families, as the sockets' diagnostics read
+/// them, are what iproute2's `ss` lists: each by its address, port and
+/// inode.
+#[test]
+#[ignore = "an oracle: needs ip, ss and unshare, and the mechanism stage runs it"]
+fn the_kernel_s_sockets_read_as_iproute2_shows() {
+    namespaced("the_kernel_s_sockets_read_as_iproute2_shows", || {
+        made("link set lo up");
+        let held: Vec<std::net::TcpListener> = ["127.0.0.1:0", "[::1]:0", "127.0.0.1:0"]
+            .into_iter()
+            .map(|address| std::net::TcpListener::bind(address).expect("bound"))
+            .collect();
+        let datagrams: Vec<std::net::UdpSocket> = ["127.0.0.1:0", "[::1]:0"]
+            .into_iter()
+            .map(|address| std::net::UdpSocket::bind(address).expect("bound"))
+            .collect();
+        let listening = 1 << diagnostics::LISTEN;
+        let unconnected = 1 << diagnostics::CLOSE;
+        for (family, said) in [
+            (atomos_netlink::family::INET, "-4"),
+            (atomos_netlink::family::INET6, "-6"),
+        ] {
+            assert_eq!(
+                inet_diagnosed(family, diagnostics::protocol::TCP, listening),
+                listed(&["-t", "-l", said])
+            );
+            assert_eq!(
+                inet_diagnosed(family, diagnostics::protocol::UDP, unconnected),
+                listed(&["-u", "-a", said])
+            );
+        }
+        assert_eq!(
+            inet_diagnosed(
+                atomos_netlink::family::INET,
+                diagnostics::protocol::TCP,
+                listening
+            )
+            .len(),
+            2
+        );
+        drop((held, datagrams));
+    });
 }
 
 /// The sockets one dump of the sockets' diagnostics lists, asked on a
@@ -344,7 +1128,7 @@ fn diagnosed(asked: atomos_netlink::diagnostics::Asked) -> Vec<KernelSocket> {
     )
     .expect("a socket of the sockets' diagnostics");
     atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0)).expect("bound");
-    let request = Requests::default().framed(asked.request(), NLM_F_DUMP);
+    let request = Requests::default().framed(&asked, DUMP);
     atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
         .expect("sent");
     let mut answer = request.answer();
@@ -354,7 +1138,7 @@ fn diagnosed(asked: atomos_netlink::diagnostics::Asked) -> Vec<KernelSocket> {
         let (size, _) = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
             .expect("the kernel's answer, queued before this receive");
         let heard = answer
-            .read(&buffer[..size], |message: Diagnostics| {
+            .read(&buffer[..size], |message: Diagnosis| {
                 found.extend(asked.socket(&message));
             })
             .unwrap_or_else(|refused| panic!("{asked:?}: {}", atomos_error::said(&refused)));
