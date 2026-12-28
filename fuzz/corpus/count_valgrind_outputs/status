@@ -1,0 +1,4 @@
+Name:	cargo
+State:	R (running)
+Cpus_allowed:	ffff
+Cpus_allowed_list:	0-3,8,10-11
