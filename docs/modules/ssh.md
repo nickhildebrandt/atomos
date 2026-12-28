@@ -176,15 +176,23 @@ leave behind:
   [`systemd-unit`](systemd-unit.md)'s `condition`,
   `/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf`, resets the
   unit's conditions — an empty one resets all of them, not the one named — and
-  asks the packaged unit's other two again (`ConditionPathIsReadWrite=/etc/ssh`,
-  `ConditionPathIsSymbolicLink=!/etc/ssh`), with
-  `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key` in place of the first
-  boot. It was found by booting an image whose `sshd` said
+  asks `ConditionPathExists=!/run/atomos-ssh-host-key/ssh_host_ed25519_key`
+  in place of the first boot. The packaged unit's other two ask whether
+  `/etc/ssh` may be written, which a start never writes: the key is made
+  under `/run` (below). It was found by booting an image whose `sshd` said
   `no hostkeys available -- exiting`, five times.
+- **Made under `/run`, never in `/etc/ssh`.** A start writes nothing of the
+  image's beside what the state model declares
+  ([decision 0094](../decisions/0094-one-state-model.md), STD-STRUCT-27,
+  `state:written_where_declared`): every unit that makes, opens or seals
+  the key writes it in `/run/atomos-ssh-host-key`, root's alone (`0700`),
+  which systemd makes as it starts each (`RuntimeDirectory=`) and keeps
+  until the machine stops (`RuntimeDirectoryPreserve=yes`).
 - **One key, Ed25519.** Debian's unit runs `ssh-keygen -A`, which makes RSA and
   ECDSA keys beside it; whatever a machine makes is as strong as it can be
   (Q-128). A second drop-in, `20-atomos-ed25519.conf`, replaces the command
-  with `ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key`, and
+  with `ssh-keygen -q -t ed25519 -N "" -f
+  /run/atomos-ssh-host-key/ssh_host_ed25519_key`, and
   the configuration names the one key with `HostKey`, so that `sshd` looks for no
   other. The same drop-in renames the unit to say what keeps the key —
   `Make this machine's SSH host key, which its vault keeps`, or `…, which its
@@ -198,7 +206,7 @@ leave behind:
   hands the keyring something to keep: never on a start whose vault did not
   open, which would make a key it cannot keep), and the
   same unit then runs `atomos-keyring keep ssh_host_ed25519_key
-  /etc/ssh/ssh_host_ed25519_key` (`ExecStartPost=`): the keyring keeps it,
+  /run/atomos-ssh-host-key/ssh_host_ed25519_key` (`ExecStartPost=`): the keyring keeps it,
   written to the pool before it answers, and the file and its public half are
   taken away. The key is never pointed at on a disk: the
   [host key agent](#the-host-key-agent) is given it
@@ -215,7 +223,7 @@ leave behind:
   nothing taken away; a third drop-in, `90-atomos-hardening.conf`, lays the
   baseline every unit of atomos's carries over it, as over the daemons
   ([Q-091](../QUESTIONS.md#settled)): no capability, nothing written but
-  `/etc/ssh`, no socket but a local one. `systemd-analyze security` scores
+  the key's directory under `/run`, no socket but a local one. `systemd-analyze security` scores
   Debian's unit 9.4 and the confined one 1.6.
 - **No account by accident.** `AllowUsers` names each granted account; an
   account with keys and no grant cannot be written in the first place.
@@ -239,10 +247,10 @@ has one host key for its life, and no machine has one that is anybody else's:
 
 | | Where the vault keeps it (a pool, a vault opened at boot) | Where it does not |
 | --- | --- | --- |
-| Made | On the first boot, by Debian's unit, Ed25519 alone, in `/etc/ssh` -- never at build time, which would give every machine of one configuration the same key | The same |
-| Kept | In the device vault, on the pool: handed to the keyring, which takes it from `/etc/ssh` ([decision 0033](../decisions/0033-the-runtime-vault.md)) | Sealed to the TPM, on the ESP the machine booted from, as `EFI/atomos/ssh/host.tpm`, in a directory of its own below the one that holds its machine ID: `atomos-ssh-host-key-seal.service` runs `systemd-creds encrypt --with-key=tpm2-with-public-key --tpm2-public-key-pcrs=11 --tpm2-pcrs=7+12` ([decision 0065](../decisions/0065-the-signed-pcr-policy.md)) |
-| Opened at every boot | By the keyring, which marks it held, so that none is made | By `atomos-ssh-host-key-open.service`, before `sysinit.target` -- the one moment the image's signed PCR policy opens what is sealed to it -- into `/etc/ssh`, so that Debian's unit finds a key and makes none: the copy `atomos-init` handed on, only where the key is sealed exactly as atomos seals it |
-| Given to the agent | By systemd, which asks the keyring at every start of the agent | By systemd, from `/etc/ssh`, at every start of the agent |
+| Made | On the first boot, by Debian's unit, Ed25519 alone, in `/run/atomos-ssh-host-key` -- never in the image's `/etc/ssh`, and never at build time, which would give every machine of one configuration the same key | The same |
+| Kept | In the device vault, on the pool: handed to the keyring, which takes it from where it was made ([decision 0033](../decisions/0033-the-runtime-vault.md)) | Sealed to the TPM, on the ESP the machine booted from, as `EFI/atomos/ssh/host.tpm`, in a directory of its own below the one that holds its machine ID: `atomos-ssh-host-key-seal.service` runs `systemd-creds encrypt --with-key=tpm2-with-public-key --tpm2-public-key-pcrs=11 --tpm2-pcrs=7+12` ([decision 0065](../decisions/0065-the-signed-pcr-policy.md)) |
+| Opened at every boot | By the keyring, which marks it held, so that none is made | By `atomos-ssh-host-key-open.service`, before `sysinit.target` -- the one moment the image's signed PCR policy opens what is sealed to it -- into `/run/atomos-ssh-host-key`, so that Debian's unit finds a key and makes none: the copy `atomos-init` handed on, only where the key is sealed exactly as atomos seals it |
+| Given to the agent | By systemd, which asks the keyring at every start of the agent | By systemd, from `/run/atomos-ssh-host-key`, at every start of the agent |
 
 **Why the ESP and the TPM.** Every atomos machine boots from a disk with an
 ESP and has a TPM ([decision 0063](../decisions/0063-one-machine-type.md)), so
@@ -262,7 +270,8 @@ that ESP for the machine, is root's alone.
 - The opening unit runs where `atomos-init` handed the sealed key on
   (`ConditionPathExists=/run/atomos-init/ssh-host-key.tpm`, below), as root,
   with the TPM alone of the devices, no
-  socket, no capability and `/etc/ssh` alone to write. It starts after
+  socket, no capability and the key's directory under `/run` alone to
+  write. It starts after
   systemd's units that reach the TPM early -- the storage root key's, the
   machine ID's and the root file system's measurement into PCR 15
   (`systemd-tpm2-setup-early`, `systemd-tpm2-setup`, `systemd-pcrmachine`,
@@ -278,7 +287,7 @@ that ESP for the machine, is root's alone.
   reason.
 - The sealing unit runs where Debian's unit made a key at this boot, which
   leaves the public half beside it -- an opened key has none
-  (`ConditionPathExists=/etc/ssh/ssh_host_ed25519_key.pub`). It reads PCR 12
+  (`ConditionPathExists=/run/atomos-ssh-host-key/ssh_host_ed25519_key.pub`). It reads PCR 12
   from the kernel first and refuses where it is not noughts, as decision 0065
   says; takes away what a sealing cut short left, seals under a name of its
   own on the ESP and syncs it before it takes the sealed key's name -- FAT
@@ -290,7 +299,7 @@ that ESP for the machine, is root's alone.
   so a stop's `SIGKILL` or a power cut after any step leaves the old key or
   the new one, never none: switching a machine off never changes its
   identity. Root as well, the TPM its one
-  device, `/etc/ssh` and the sealed key's own directory,
+  device, the key's directory under `/run` and the sealed key's own directory,
   `/efi/EFI/atomos/ssh`, its two places to write -- never the machine ID or
   the pools' records beside that directory.
 - That directory is made, where the ESP has none, by a unit that runs
@@ -412,8 +421,8 @@ fails at every boot saying `this machine has no TPM to seal its SSH host key
 to`, and the claim `ssh:host_key_sealed` fails. The sealed key it had is left
 as it was: the TPM back, the machine answers with it again.
 
-**What the plaintext costs.** Where the TPM keeps the key, `/etc/ssh` holds
-it, in memory, for the whole boot, as [the host key
+**What the plaintext costs.** Where the TPM keeps the key,
+`/run/atomos-ssh-host-key` holds it, in memory, for the whole boot, as [the host key
 agent](#the-host-key-agent) needs it at every start; that is the copy the
 paragraph "What it does not buy" names.
 
@@ -583,7 +592,7 @@ holds the key all the same (below: what it does not buy).
                                             holds the key: its credential
                                               ├─ with a pool: from the keyring,
                                               │  out of the device vault
-                                              └─ without: /etc/ssh, opened from the
+                                              └─ without: /run, opened from the
                                                  TPM's seal, or made this boot
 ```
 
@@ -658,12 +667,12 @@ not close:
   `/run/credentials/atomos-ssh-host-key-agent.service/`, on every machine:
   systemd keeps the credential there, in memory, for as long as the agent
   runs, and root reads it.
-- **`/etc/ssh/ssh_host_ed25519_key` on a machine whose vault keeps no key**,
+- **`/run/atomos-ssh-host-key/ssh_host_ed25519_key` on a machine whose vault keeps no key**,
   for the whole boot -- opened there from its seal on the ESP, or made there.
   The agent reads its credential afresh at every start, so the
   key has to lie where systemd finds it for as long as the agent may be
   restarted. Where the vault keeps the key, that place is the keyring and
-  `/etc/ssh` holds none (`ssh:host_key_kept`); without one there is no
+  `/run/atomos-ssh-host-key` holds none (`ssh:host_key_kept`); without one there is no
   device vault to keep it in (Q-114), the TPM's seal opens only before
   `sysinit.target` (decision 0065), and every other place that outlasts a
   restart of the agent -- systemd's credential store under `/run`, the
@@ -841,16 +850,16 @@ about either.
 | `AllowUsers nick`, and `archivist` — an account that exists and was not granted — nowhere | A key is not a permission |
 | An owner and an administrator holding `diagnostics` at the machine's site: the module's steps are the server's and the login's (and the trust's, with an authority), each writing its declared places and no program; the configuration its golden copy, `AllowUsers nick` alone and the persons' SFTP the one `Match` block; for any rights held anywhere and any site, `AllowUsers` exactly `ssh.users` and the accounts those of the machine without administrators (a property) | A right is no login at the machine (decision 0096, amended 2026-12-23) |
 | No `etc/ssh/ssh_host_*` left in the image | The one thing a host key may never be is shared |
-| `ssh.service.wants/sshd-keygen.service` exists, and the drop-in resets the conditions, asks the packaged unit's other two again, and `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key` | The machine makes its own keys, on any boot that has none |
-| Where no vault keeps it -- no pool: the agent's credential read from `/etc/ssh/ssh_host_ed25519_key`, after the keygen; no keeper, no table, nothing asked of the keyring, and the unit says the TPM keeps the key. `atomos-ssh-host-key-open.service` early, before `sysinit.target` and the keygen, after `tpm2.target` and systemd's early TPM units, where `atomos-init` handed the sealed key on, opening that copy with `systemd-creds decrypt` and the image's signature into a name of its own and moving it in place, the half-written one taken away however it ended, wanted by `sysinit.target`; `atomos-ssh-host-key-seal.service` after the keygen where the key's public half says it was made this boot, PCR 12 read first, what a sealing cut short left taken away, `systemd-creds encrypt` to the policy key for PCR 11 and to PCR 7 and 12, synced, the key it replaces copied aside as `ssh/host.old` where none is, the sealed key left in place, the new one renamed over it -- a cut after any step leaves the old key or the new one, the ESP synced again, the public half taken away, wanted by `ssh.service`, writing `/etc/ssh` and `/efi/EFI/atomos/ssh` alone, requiring `atomos-ssh-host-key-directory.service`, which makes that directory with `mkdir` alone; the two that reach the TPM as root in the group `tss` with the TPM alone, no socket, no capability, said on the console; the TPM Software Stack's libraries installed with the server; decision 0065's barrier on `systemd-pcrphase-sysinit.service` (`FailureAction=halt`, `Before=network-pre.target`), refused a step that does not install the stack | A machine whose vault keeps nothing keeps its key in its TPM, opens it where the policy opens it, and seals only a key made at this boot (decision 0065) |
+| `ssh.service.wants/sshd-keygen.service` exists, and the drop-in resets the conditions, and asks `ConditionPathExists=!/run/atomos-ssh-host-key/ssh_host_ed25519_key` alone | The machine makes its own keys, on any boot that has none |
+| Where no vault keeps it -- no pool: the agent's credential read from `/run/atomos-ssh-host-key/ssh_host_ed25519_key`, after the keygen; no keeper, no table, nothing asked of the keyring, and the unit says the TPM keeps the key. `atomos-ssh-host-key-open.service` early, before `sysinit.target` and the keygen, after `tpm2.target` and systemd's early TPM units, where `atomos-init` handed the sealed key on, opening that copy with `systemd-creds decrypt` and the image's signature into a name of its own and moving it in place, the half-written one taken away however it ended, wanted by `sysinit.target`; `atomos-ssh-host-key-seal.service` after the keygen where the key's public half says it was made this boot, PCR 12 read first, what a sealing cut short left taken away, `systemd-creds encrypt` to the policy key for PCR 11 and to PCR 7 and 12, synced, the key it replaces copied aside as `ssh/host.old` where none is, the sealed key left in place, the new one renamed over it -- a cut after any step leaves the old key or the new one, the ESP synced again, the public half taken away, wanted by `ssh.service`, writing `/run/atomos-ssh-host-key` and `/efi/EFI/atomos/ssh` alone, each unit that writes the key given that directory by `RuntimeDirectory=` (`0700`, kept once it ends), requiring `atomos-ssh-host-key-directory.service`, which makes that directory with `mkdir` alone; the two that reach the TPM as root in the group `tss` with the TPM alone, no socket, no capability, said on the console; the TPM Software Stack's libraries installed with the server; decision 0065's barrier on `systemd-pcrphase-sysinit.service` (`FailureAction=halt`, `Before=network-pre.target`), refused a step that does not install the stack | A machine whose vault keeps nothing keeps its key in its TPM, opens it where the policy opens it, and seals only a key made at this boot (decision 0065) |
 | With a pool or without, the command is replaced — an empty `ExecStart=`, then `ssh-keygen -q -t ed25519` — and the configuration has one `HostKey` | One key, Ed25519 |
 | `atomos_init::sealed_key`, held to credentials systemd 257.13 sealed itself: the one sealed as the sealing unit seals accepted and handed on as it was read, `0400`; `null`, `host`, `tpm2` and `host+tpm2-with-public-key` refused by name, another ID by its bytes; PCR 7 alone, the SHA-1 bank, a policy for other PCRs than 11, another public key, every cut through the headers, sizes past the end, no base64, more than 64 KiB, an unreadable file or key, and an image without a policy refused, each reason left `0444` for the claim; an ESP that keeps none said in a file of its own, for the claim's first boot; nothing half written left where a copy cannot be written; a byte changed in any field read refused, and any input answered (property tests, and the fuzz target `check_sealed_key`); its three places the config's and the opening unit's | A credential planted on the unsigned ESP is never opened, and the boot says why |
 | With a pool and a vault: the unit also asks `!/run/atomos-keyring/kept/ssh_host_ed25519_key`, requires and runs after the vault opened (`atomos-vault-opened.service`) and hands what it made over (`ExecStartPost=`); the table, `0600`, gives the host key agent its credential and lets `sshd-keygen.service` keep it; the agent asks the keyring, after it and the keygen; nothing sealed to the TPM | Made once, kept, and by nothing else |
-| With a pool or without, the keygen's hardening drop-in: `ProtectSystem=strict`, `ReadWritePaths=/etc/ssh`, `AF_UNIX` alone, no capability, no device | Root, but nothing of root's beyond the files it makes |
+| With a pool or without, the keygen's hardening drop-in: `ProtectSystem=strict`, nothing in `ReadWritePaths=`, `RuntimeDirectory=atomos-ssh-host-key` (`0700`, kept once it ends), `AF_UNIX` alone, no capability, no device | Root, but nothing of root's beyond the files it makes |
 | With a pool or without: `HostKey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key` and `HostKeyAgent` its socket; `ssh.service`'s drop-in `Requires=` and `After=` the agent and gives no credential; no `/etc/systemd/system/ssh.service` | `sshd` signs through the agent and holds no key; Debian's unit untouched |
 | The agent's unit: a user of the moment, `Type=forking`, `ssh-agent -P "" -a` the socket, `ssh-add` and then `ssh-keygen -y` once it is up, `SSH_AUTH_SOCK`, its runtime directory, `Restart=always`, `SuccessExitStatus=2`, `PrivateNetwork=yes`, `AF_UNIX` alone, no capability, `PrivateDevices=yes`, no `[Install]`, nothing writable beside its directory | It holds the key and reaches nothing else |
 | The build's audit of the finished image, Debian's `ssh.service` in it: fit to ship, with a pool and without; with the old drop-in that gave `sshd` the key laid over it, refused as root that may ask the keyring | §12b's rule 8 holds with no exception, and the test is shown able to fail |
-| A configuration that gains a pool changes the server step's key, and every step's built on it | A machine that starts keeping its key is not served the server whose agent read it from `/etc/ssh` (§13) |
+| A configuration that gains a pool changes the server step's key, and every step's built on it | A machine that starts keeping its key is not served the server whose agent read it from `/run/atomos-ssh-host-key` (§13) |
 | A certificate and the authority bound: `HostCertificate /etc/atomos/ssh-host-certificate.pub` after `HostKeyAgent`, the certificate there as bound, `0644`, root's; `/etc/ssh/ssh_known_hosts` `@cert-authority` for the project's names; the revocation list both revoked keys, byte for byte as `atomos_vault::ssh` writes it, and `RevokedHostKeys` naming it. A key not certified yet: no `HostCertificate`, the trust and an empty list all the same. No authority, or no SSH: none of it. A certificate issued again, or a key revoked: another plan | A machine shows what the project certified, trusts the others, and refuses what it revoked (decision 0268) |
 | `sshd_config` written whole: atomos's header, OpenSSH's own directory included first, `Subsystem sftp internal-sftp -p none` in the main part, and last `Match User nick` with `Subsystem sftp internal-sftp`; `/usr/lib/openssh/sftp-server` still there; `sshd -T` itself: the person `subsystem sftp internal-sftp`, any other account `subsystem sftp internal-sftp -p none` | SFTP never through the account's shell, for the accounts named alone (Q-057 as amended); a file a package installed is not this project's to delete |
 | `/etc/nftables.conf` has `iifname "private" tcp dport 22 accept` with its reason, and no `dport 22` without the block | The port is the block's statement, though the firewall writes it |
@@ -912,10 +921,10 @@ level is the one the code assigns:
 | `ssh:host_certified` | L3 | Where the image carries the machine's [host certificate](#the-host-certificate): the machine's own client -- `ssh -v`, trusting nothing but `/etc/ssh/ssh_known_hosts`, held to the revocation list, `StrictHostKeyChecking yes`, for the machine's last name -- says it took the host by its certificate; the login after is refused and does not matter (one refusal is below `sshd`'s `PerSourcePenalties`, which refuse only from 15 seconds of them, measured). Broken by setting the certificate aside and restarting `sshd`, which then shows the bare key, refused |
 | `ssh:host_uncertified_refused` | L3 | Where the image trusts the project's authority and the project recorded no key of the machine's, so that it carries no certificate: the same client, asked the same, refuses it -- `Host key verification failed`, never taken by a certificate or as a bare key. Broken by trusting the machine's bare key by its name in `ssh_known_hosts` (`ssh-keyscan`), as a client asked would, and mended by taking that line out |
 | `ssh:hosts_revoked` | L2 | For every key the project revoked: OpenSSH's `ssh-keygen -Q` says the revocation list the machine's client reads, `/etc/atomos/ssh-revoked-hosts.krl`, holds it -- `REVOKED`, which refuses its certificates too. Broken by setting the list aside |
-| `ssh:host_key_kept` | L3 | Where the vault keeps it: the agent's credential is there and not empty, and no host key is left in `/etc/ssh` |
+| `ssh:host_key_kept` | L3 | Where the vault keeps it: the agent's credential is there and not empty, and no host key is left in `/run/atomos-ssh-host-key`, where it was made |
 | `ssh:host_key_sealed` | L3 | Where no vault keeps it: an ESP is mounted at `/efi`, the sealed key is there and not empty, and this boot's key was opened from it (`atomos-ssh-host-key-open.service` active) -- or, on the first boot, where nothing was sealed and the opening unit's condition was unmet, made and sealed at this boot (`atomos-ssh-host-key-seal.service` active). A sealed key that did not open fails it, and so does one `atomos-init` refused as not sealed as atomos seals it (`/run/atomos-init/ssh-host-key-refused`, whose reason it says): the machine answers with another key than it had. A key made at this boot is taken for the first only where `atomos-init` said the ESP kept none (`/run/atomos-init/ssh-host-key-none`); a boot it said nothing of the key at fails it too. Where not, it says each reason, and how each unit ended. Broken by setting the sealed key aside, mended by putting it back |
 | `ssh:sealed_moment_closed` | L3 | Where no vault keeps it, decision 0065's barrier: systemd's manager took it as written -- `systemctl show` says `FailureAction=halt` of `systemd-pcrphase-sysinit.service` and `network-pre.target` among the units after it, drop-ins and all -- systemd's record of its measurements (`/run/log/systemd/tpm2-measure.log`) holds `sysinit`, measured into PCR 11 past the value the policy signed, and PCR 12 (`/sys/class/tpm/tpm0/pcr-sha256/12`) is noughts. Where not, it says each reason. Broken by a drop-in under `/run` that takes the halt back (`FailureAction=none`), mended by taking it away |
-| `hardening:no_private_keys` | L2 | No private key material anywhere in the image. Asked of every image, not only of one with a generated key; on the running machine it excuses `/etc/ssh/ssh_host_*`, which the machine made for itself |
+| `hardening:no_private_keys` | L2 | No private key material anywhere in the image. Asked of every image, not only of one with a generated key; the key the machine made for itself lies under `/run`, which is no part of the image, so nothing is excused |
 
 **Where they stand today.** The QEMU acceptance test
 (`crates/atomos-cli/tests/qemu.rs`) boots

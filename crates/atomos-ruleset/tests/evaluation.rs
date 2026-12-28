@@ -377,6 +377,15 @@ fn holds(
                 .expect("declared")
                 .over,
         )?,
+        // A limit a variable names: the one the table's variables say.
+        Match::LimitOf(variable) => over(
+            ruleset.tables[0]
+                .limits
+                .iter()
+                .find(|limit| ruleset.tables[0].variables.get(variable) == Some(&limit.name))
+                .expect("declared")
+                .over,
+        )?,
         // The packets of the domain carry no content: what they carry is
         // the world's to say, under either load.
         Match::Carried { .. } => asked(world, load, Question::Carried(line))?,

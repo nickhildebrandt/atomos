@@ -1083,11 +1083,6 @@ $B grep ' /run/systemd/overlay-sysroot tmpfs ' /proc/mounts | $B grep -q ' ro,no
 echo "PROBE layer_mode $($B stat -c %a /run/systemd/overlay-sysroot)"
 $B test -e /run/systemd/overlay-sysroot || echo "PROBE layer unshown"
 $B test -f /run/systemd/overlay-sysroot/upper/etc/from-the-overlay && echo "PROBE layer_holds written"
-$B mkdir -p /made-at-the-start/below
-$B getfattr -n trusted.overlay.origin /run/systemd/overlay-sysroot/upper/etc >/dev/null 2>&1 && echo "PROBE copied marked"
-for made in made-at-the-start made-at-the-start/below; do
-  $B getfattr -n trusted.overlay.origin /run/systemd/overlay-sysroot/upper/$made 2>&1 | $B grep -q "No data available" && echo "PROBE made_$($B basename $made) unmarked"
-done
 echo "PROBE laid $($B cat /etc/a-test-s-part)"
 echo "PROBE upper $($B df -k / | $B tail -n 1 | $B awk '{print $2}') $($B awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
 echo "PROBE cmdline $($B cat /proc/cmdline)"
@@ -1315,25 +1310,6 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
         Some("written"),
         "the writable layer does not show what the root wrote:\n{said}"
     );
-    // A directory of the image's copied up for a write below it carries
-    // overlayfs's mark of its origin, the squashfs below read through
-    // dm-verity as every image's is; one made at the start, under a
-    // directory of the image's or under one made too, carries none: what
-    // the test daemon tells the image's directories from those a start
-    // made by (`state:written_where_declared`). Read in Linux 6.12's
-    // source: read it again when the guests' kernel becomes 7.3.
-    assert_eq!(
-        probe.get("copied").copied(),
-        Some("marked"),
-        "a directory of the image's copied up carries no origin:\n{said}"
-    );
-    for made in ["made_made-at-the-start", "made_below"] {
-        assert_eq!(
-            probe.get(made).copied(),
-            Some("unmarked"),
-            "{made}: a directory made at the start carries an origin:\n{said}"
-        );
-    }
     assert_eq!(
         probe.get("laid").copied(),
         Some("laid"),

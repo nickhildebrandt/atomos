@@ -627,6 +627,20 @@ fn directories(part: &mut Part, service: &Service) {
     }
 }
 
+/// The directory of `file`, a file under `/run`, as `RuntimeDirectory=`
+/// names it: below `/run` -- the one way a module names the directory
+/// systemd makes for a unit from the path of what the unit writes there,
+/// so that a path moved moves the directory with it.
+pub(crate) fn beneath_run(file: &str) -> String {
+    let directory = file
+        .rsplit_once('/')
+        .map_or(file, |(directory, _)| directory);
+    directory
+        .strip_prefix("/run/")
+        .unwrap_or(directory)
+        .to_owned()
+}
+
 /// The condition that keeps a unit from starting in atomos Setup
 /// (`ConditionKernelCommandLine=`): a kernel's line that ends in Setup's
 /// parameter, `systemd.unit=` and its target, skips it, which is no
@@ -2037,5 +2051,19 @@ pub(crate) mod tests {
             "{}",
             atomos_error::said(&refused)
         );
+    }
+
+    /// Requirement: a unit's `RuntimeDirectory=` is named from the path of
+    /// what it writes there, so that the two never part. Technique:
+    /// equivalence partitioning -- a file in a directory under `/run`, and
+    /// one deeper. Oracle: systemd.exec(5),
+    /// `RuntimeDirectory=` names directories below `/run`.
+    #[test]
+    fn a_file_under_run_names_its_directory_as_runtime_directory_says_it() {
+        assert_eq!(
+            super::beneath_run("/run/atomos-ssh-host-key/ssh_host_ed25519_key"),
+            "atomos-ssh-host-key"
+        );
+        assert_eq!(super::beneath_run("/run/a/b/c.conf"), "a/b");
     }
 }
