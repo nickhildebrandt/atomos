@@ -84,6 +84,10 @@ atomos-http = { workspace = true }
 # entry (`uki`, roadmap M9.84). §5 permits this edge: atomos-testkit holds
 # the harness, so it may depend on the crates it boots.
 atomos-image = { workspace = true }
+# Where Google's release dashboard lists a channel's releases, which the
+# scan's publisher answers at the address the scan asks: the listing's one
+# reader's own (`Published::feeds`).
+atomos-intake = { workspace = true }
 # The names a stand-in owns on a test's bus, each built from atomos's
 # namespace or a standard's, as every owner's is (decision 0319).
 atomos-namespace = { workspace = true }

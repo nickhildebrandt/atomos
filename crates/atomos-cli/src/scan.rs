@@ -37,6 +37,7 @@ use atomos_cache::roots::{Anchor, Registration};
 use atomos_cache::usage::Usage;
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_output::{Output, Summary};
+use atomos_scan::browser::Lag;
 use atomos_scan::feeds::{Addresses, Kept};
 use atomos_scan::fetch::{Keeper, Taken, Taking};
 use atomos_scan::finding::{Affected, Maintenance, Rating, Status, Vulnerability};
@@ -483,8 +484,29 @@ fn scanned(
         ),
         || keeper.assessments(&wanted, &years, taking),
     )?;
-    let report = scanning::reported(&scanned, found, (&assessments, &assessing), &feeds);
-    let taken = feeds.taken.into_iter().chain(assessing).collect();
+    // What an image's browser is held to, where an image holds one.
+    let releases = if scanning::holds_a_browser(&scanned) {
+        Some(
+            route.step(format!("{verb} Google's releases of Chromium"), || {
+                keeper.releases(taking)
+            })?,
+        )
+    } else {
+        None
+    };
+    let report = scanning::reported(
+        &scanned,
+        found,
+        (&assessments, &assessing),
+        &feeds,
+        releases.as_ref(),
+    );
+    let taken = feeds
+        .taken
+        .into_iter()
+        .chain(assessing)
+        .chain(releases.map(|releases| releases.taken))
+        .collect();
     Ok((scanned, report, taken))
 }
 
@@ -597,6 +619,12 @@ fn table(image: &Image, weighing: Weighing) -> Summary {
             summary.row(maintained(advised));
         }
     }
+    if !image.browsers.is_empty() {
+        summary.section("Browsers: behind their makers' newest release");
+        for lag in &image.browsers {
+            summary.row(browsed(lag));
+        }
+    }
     supplied_sections(&mut summary, image);
     if !image.unassessed.is_empty() {
         summary.section("Not assessed");
@@ -683,6 +711,29 @@ fn row(vulnerability: &Vulnerability, weighing: Weighing) -> [String; 8] {
             (None, _) => "not yet".to_owned(),
         },
     ]
+}
+
+/// How far a browser is behind its maker, as a row of the table: the
+/// browser at its version, and what it lacks -- or that it lacks nothing --
+/// against its maker's newest release of the channel, on the day the
+/// listing was fetched.
+fn browsed(lag: &Lag) -> [String; 2] {
+    let newest = format!(
+        "{} {} of {}",
+        lag.channel, lag.newest.version, lag.newest.day
+    );
+    let said = match &lag.behind {
+        None => format!("current on {}: {newest}", lag.of),
+        Some(behind) => format!(
+            "{} on {}: {} behind {newest}, since {} of {}",
+            behind.level.word(),
+            lag.of,
+            behind.distance(),
+            behind.since.version,
+            behind.since.day
+        ),
+    };
+    [format!("{} {}", lag.browser, lag.version), said]
 }
 
 /// A finding a KEV listing or a CVSS score would make urgent and the
@@ -836,7 +887,7 @@ mod tests {
     use atomos_scan::verdict::Verdict;
 
     use super::{
-        Machine, anchored, documents, excepted, held_by, maintained, plural, reproduced,
+        Machine, anchored, browsed, documents, excepted, held_by, maintained, plural, reproduced,
         reproduction, row, stated_row, supplied_row, taking, verb, whole,
     };
 
@@ -1281,5 +1332,65 @@ mod tests {
                 Found::Unread(why) if why.starts_with("no machine is named"))),
             "without a machine"
         );
+    }
+
+    /// Verifies: REQ-SCAN-148. The table says a browser behind in the
+    /// finding's own words: no milestones where it lacks none, one, or
+    /// several, "at least" where the listing begins after it; and a browser
+    /// current as current. Technique: partition by milestones lacked, none,
+    /// one and several, and by behind or not. Oracle: specification, the
+    /// rows written by hand.
+    #[test]
+    fn a_browser_s_row_says_its_distance_as_its_finding_does() {
+        use atomos_scan::browser::{Behind, Dated, Lag};
+        use atomos_scan::level::Level;
+
+        let dated = |version: &str, milestone: u64, day: &str| Dated {
+            version: version.to_owned(),
+            milestone,
+            day: day.to_owned(),
+        };
+        let lag = |milestones: u64, at_least: bool, days: i64| Lag {
+            browser: "Chromium".to_owned(),
+            package: "chromium 159.0.8154.107-1~deb13u1".to_owned(),
+            version: "159.0.8154.107".to_owned(),
+            channel: "Google's Stable for Linux".to_owned(),
+            newest: dated("159.0.8154.112", 159, "2026-12-17"),
+            of: "2026-12-28".to_owned(),
+            behind: Some(Behind {
+                since: dated("159.0.8154.112", 159, "2026-12-17"),
+                days,
+                at_least,
+                releases: 1,
+                milestones,
+                due: "2026-12-24".to_owned(),
+                urgent: Vec::new(),
+                level: Level::Warning,
+            }),
+        };
+        let behind = |row: &str| {
+            format!(
+                "warning on 2026-12-28: {row} behind Google's Stable for Linux 159.0.8154.112 of \
+                 2026-12-17, since 159.0.8154.112 of 2026-12-17"
+            )
+        };
+        for (lag, said) in [
+            (lag(0, false, 11), behind("11 days")),
+            (lag(1, false, 1), behind("1 milestone and 1 day")),
+            (
+                lag(3, true, 49),
+                behind("3 milestones and at least 49 days"),
+            ),
+            (
+                Lag {
+                    behind: None,
+                    ..lag(0, false, 0)
+                },
+                "current on 2026-12-28: Google's Stable for Linux 159.0.8154.112 of 2026-12-17"
+                    .to_owned(),
+            ),
+        ] {
+            assert_eq!(browsed(&lag), ["Chromium 159.0.8154.107".to_owned(), said]);
+        }
     }
 }

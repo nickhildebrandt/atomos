@@ -156,6 +156,7 @@ built from, or one of no upstream the scan knows, is not assessed.
 | NVD | Each CVE's CVSS assessments: of the newest CVSS version any is made in, NVD's own, else the numbering authority's. Only the years the findings name are fetched; NVD's first feed, of 2002, holds the CVEs of 1999 to 2001 too |
 | CISA's KEV | Whether, and since when, a CVE is known to be exploited in the wild |
 | FIRST's EPSS | The probability that a CVE is exploited within thirty days, and its percentile |
+| Google's listing of Chromium's releases | Each release of Stable for Linux -- its version, its milestone and when it was published -- the newest 120, asked only where an image holds a browser ([below](#how-far-the-browser-is-behind)) |
 
 **A finding's rating** is what its sources say -- Debian's `unimportant`
 negligible, whatever else is said, and malicious code critical, whatever
@@ -311,6 +312,53 @@ report's feeds (`--feeds`), cannot know that nothing raises it, and keeps
 it, saying how many it kept.
 An error is acknowledged by no file: an acknowledgement of one is refused
 at its line, as of any finding that is not held.
+
+### How far the browser is behind
+
+An image that holds a browser says how far it is behind the newest
+security release of its maker (roadmap M4.257, decision 0162): one fact of
+the image in the report, never a finding of a vulnerability. The browser is
+Chromium -- Debian's package `chromium`, or a package atomos built from a
+release of the project Chromium -- and its maker's releases are Google's
+listing of Stable for Linux, read by the one reader of it every part of
+atomos shares (`atomos_intake::chromiumdash`): Google publishes Extended
+Stable for Windows and macOS alone, so Debian's Chromium of Extended
+Stable is held to Stable, and every release of Stable is a release of
+security fixes. The fact names the browser's version, Google's newest
+release and its day, and where the browser lacks one, the first it lacks,
+how many releases and milestones it lacks and the days since -- counted
+to the day the listing was fetched, so that a reproduction says the same.
+
+Its level is the one intake rule's (`atomos_intake::rule::due`), never a
+threshold of its own: every release is taken a week after it is
+published, and at once where a vulnerability of the browser's package is
+urgent -- the one predicate of urgency, `urgent()`. The listing does not
+say which release mends which vulnerability, so an urgent one makes every
+release the browser lacks due at once; it is its own
+[`known-vulnerability`](../warnings/known-vulnerability.md) as well, and
+this finding the browser's distance. A browser whose first missing release
+the intake still holds is a hint,
+[`browser-release-pending`](../warnings/browser-release-pending.md); one
+whose first missing release is past its day, or due at once, is a warning,
+[`browser-behind`](../warnings/browser-behind.md), high on the machine by
+the matrix, and critical where it is due at once, as every urgent finding
+weighs -- a warning, as every urgent finding is, never an error: the
+step's errors stay malicious code (the coordinator's ruling of
+2026-12-28, point 3). The milestones the browser lacks are a fact beside
+the level, no threshold of their own: a newer milestone's first release is
+held a week by the intake as every release is, so an image the intake
+keeps current is never held back for it (the same ruling, point 1).
+A browser at Google's newest release says nothing but the fact. A version
+Google's releases are not ordered by is not assessed
+([`not-assessed`](../warnings/not-assessed.md)); a listing that lists no
+release does not read, and the scan stops with the feed's fault, as for
+any feed that does not read (exit 1).
+
+The acknowledgement of a browser behind answers its package and version,
+the milestone of Google's newest release and the urgent findings, and
+lapses when one of them changes: as the browser falls a milestone further
+behind, not at each of Google's weekly releases (the same ruling, point
+2).
 
 ### The hand lists
 
@@ -489,6 +537,7 @@ its freshness lifetime:
 | OSV's archive of `crates.io` | the newest `modified` of its records, wanted or not | 10 days |
 | CISA's KEV | its `dateReleased` | 21 days |
 | FIRST's EPSS | the `score_date` its first line names | 2 days |
+| Google's listing of Chromium's releases | the newest release it lists | 28 days |
 | NVD | NVD's newest publication: the `lastModifiedDate` of its feed of recent changes, rewritten every two hours, asked once by a scan that fetches -- a year's own feed changes only with its year's CVEs | 2 days |
 
 The lifetimes are the longest each publisher was seen to leave its
@@ -502,7 +551,11 @@ its three weeks are a trade, not room. OSV's records of `crates.io` change
 only as advisories of crates are published or mended -- several a week,
 yet at most 8.8 days without in the two years to 2026-12-22, 5.5 in the
 last of them -- so ten days ([measurement
-0197](../measurements/0197-how-current-osv-s-crates-are.md)). A feed past its lifetime, or one
+0197](../measurements/0197-how-current-osv-s-crates-are.md)). Google
+releases Chromium for Linux at least every 22 days since 2023-09, 19 in
+the two years to 2026-12-28 -- around the turn of the year -- so four
+weeks ([measurement
+0479](../measurements/0479-how-often-google-releases-chromium.md)). A feed past its lifetime, or one
 whose content says no credible moment -- an archive with no record of the
 release, an export without a `Last-Modified`, a moment more than an hour
 past this machine's clock -- holds the scan to no verdict, each said by
@@ -549,7 +602,7 @@ that are urgent (`urgent`), the `vulnerabilities`, the `maintenance`
 `unmaintained`, `notice`), `status`, `fixed`, the `rating` a mirror of
 GitHub's gives it, `description` and `sources` -- and what is
 `unassessed` -- each `component` with its `reason` (`no_source`,
-`no_version`, `no_feed`, `unknown_upstream`, `unknown_crates`) and `why`. A vulnerability is:
+`no_version`, `no_feed`, `unknown_upstream`, `unknown_crates`) and `why` -- and its `browsers`: each its `browser`, `package`, `version`, Google's `channel`, its `newest` release (`version`, `day`), the day the listing is `of`, and where it is `behind`, the first release it lacks (`since`), the `days`, whether they are `at_least` that, how many `releases` and `milestones`, the day it was `due`, the `urgent` findings that make it due at once, and its `level`. A vulnerability is:
 
 | Member | |
 | --- | --- |
