@@ -560,6 +560,7 @@ dependencies = [
 name = "atomos-catalogue"
 version = "0.1.0"
 dependencies = [
+ "atomos-gettext",
  "atomos-testkit",
  "proptest",
 ]
@@ -1943,6 +1944,7 @@ dependencies = [
 name = "atomos-grafana"
 version = "0.1.0"
 dependencies = [
+ "atomos-catalogue",
  "atomos-cryptography",
  "atomos-error",
  "atomos-json",
