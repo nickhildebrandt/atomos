@@ -24,12 +24,16 @@
 //! the shell's parts, stay; cold is the app's own files alone -- and a warm
 //! one follows the app's own start before it.
 //!
-//! **The noise model** (R22.7) is CONTRIBUTING §5d rule 45's sign test of
-//! the median ([`atomos_frametrace::statistics::decided`]): from fifteen
-//! starts on, after each, where that look's 99 % interval of the median
-//! lies wholly at the budget or below it, within, wholly above it, beyond;
-//! where it holds the budget, by more starts, up to the most (forty-five,
-//! or `--samples`), whose median decides. A start during which the
+//! **The noise model** (R22.7) is CONTRIBUTING §5d rule 45's judgement of
+//! the median ([`atomos_statistics::BudgetSequence::median_of_runs`]):
+//! after each start, the 99 % confidence sequence of the starts' median,
+//! decided within the first time it lies wholly at the budget or below it
+//! and beyond the first time it lies wholly above it -- each wrongly in at
+//! most half a per cent of series however many starts are looked at
+//! (measurement 0482); where it holds the budget at the most starts
+//! (forty-five, or `--samples`), the median judges it, said undecided --
+//! never as proven. Ten starts all on one side are the fewest that
+//! decide. A start during which the
 //! machine's tasks stalled on memory (`/proc/pressure/memory`) -- reclaim
 //! or refaults, which take pages from the processes it reads -- is taken
 //! again and never judged; one series stalled as often as it may run ends
@@ -67,8 +71,8 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use atomos_frametrace::statistics::{Decided, Decision, FIRST_LOOK, MOST_RUNS, decided};
 use atomos_programs::Role;
+use atomos_statistics::{BudgetSequence, FEWEST_RUNS, MOST_RUNS, Standing};
 
 use super::gpu;
 use super::renderer;
@@ -285,15 +289,45 @@ pub enum Start {
     Occupied(String),
 }
 
+/// A series' starts judged against its budget by their median (§5d rule
+/// 45), in KiB.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Judgement {
+    /// The starts' median, to the nearest KiB.
+    pub median: i64,
+    /// The bounds of its 99 % confidence sequence: none where the starts
+    /// are too few for one.
+    pub lower: Option<i64>,
+    /// Likewise, the upper.
+    pub upper: Option<i64>,
+    /// How it stands against the budget: decided, or, at the most starts,
+    /// by the median.
+    pub standing: Standing,
+}
+
+impl Judgement {
+    /// The judgement `judged` came to.
+    fn of(judged: &BudgetSequence) -> Option<Self> {
+        let sequence = judged.sequence();
+        Some(Self {
+            median: sequence.point_rounded()?,
+            lower: sequence.lower_rounded(),
+            upper: sequence.upper_rounded(),
+            standing: judged.standing()?,
+        })
+    }
+}
+
 /// How a series of an app's starts ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ended {
-    /// Decided against its budget.
-    Decided(Decision),
+    /// Judged against its budget: decided, or by the median of the most
+    /// starts.
+    Judged(Judgement),
     /// The app draws in software.
     Software(String),
-    /// It could not be measured, or no decision came within the most
-    /// starts: no pass.
+    /// It could not be measured, or starts stalled on memory left too few
+    /// judged by the most: no pass.
     Undecided(String),
 }
 
@@ -330,17 +364,18 @@ impl Series {
     }
 
     /// The series with `start` taken in, of at most `most` starts, judged
-    /// and taken again together -- `most` held to rule 45's fifteen to
-    /// forty-five, so that no run decides before its first look and none
-    /// takes longer than its controller allows: ended where it is decided,
-    /// where the app drew in software or was not measured, or undecided
-    /// where its starts reach the most and their median has not decided. A
-    /// series ended takes no start more: what decided it stands.
+    /// and taken again together -- `most` held to rule 45's ten to
+    /// forty-five, so that a series can decide and none takes longer than
+    /// its controller allows: ended where it is decided or its judged
+    /// starts reach the most, judged by their median, where the app drew in
+    /// software or was not measured, or undecided where stalls leave too
+    /// few starts judged. A series ended takes no start more: what decided
+    /// it stands.
     pub fn take(&mut self, start: &Start, most: usize) {
         if self.ended.is_some() {
             return;
         }
-        let most = most.clamp(FIRST_LOOK, MOST_RUNS);
+        let most = most.clamp(FEWEST_RUNS, MOST_RUNS);
         match start {
             Start::Measured {
                 kibibytes,
@@ -350,8 +385,12 @@ impl Series {
                 self.judged
                     .push(i64::try_from(*kibibytes).unwrap_or(i64::MAX));
                 let budget = i64::try_from(self.budget).unwrap_or(i64::MAX);
-                if let Some(decision) = decided(&self.judged, budget, (FIRST_LOOK, most)) {
-                    self.ended = Some(Ended::Decided(decision));
+                let mut judged = BudgetSequence::median_of_integer_runs(budget);
+                for value in &self.judged {
+                    judged.observe_integer(*value);
+                }
+                if !judged.wants_more(most) {
+                    self.ended = Judgement::of(&judged).map(Ended::Judged);
                 }
             }
             Start::Measured { stalled: true, .. } => self.stalled += 1,
@@ -378,9 +417,11 @@ fn mib(kibibytes: i64) -> String {
 
 /// The claim's verdict, measures and evidence from its `series`, each
 /// ended, and `host`, what the machine was: held where every series is
-/// decided within its budget; failed where one is decided beyond it or its
-/// app drew in software on the GPU's machine (R20.1); else invalid -- a
-/// series undecided, which is no pass.
+/// judged within its budget, decided or, at the most starts, by its
+/// median; failed where one is judged beyond it or its app drew in
+/// software on the GPU's machine (R20.1); else invalid -- a series that
+/// could not be measured or that stalls left with too few starts judged,
+/// which is no pass.
 #[must_use]
 pub fn judged(series: &[Series], host: Vec<Measure>, said: Vec<String>) -> Record {
     let mut measures = Vec::new();
@@ -404,8 +445,8 @@ pub fn judged(series: &[Series], host: Vec<Measure>, said: Vec<String>) -> Recor
             one.stalled
         );
         match &one.ended {
-            Some(Ended::Decided(decision)) => {
-                let median = decision.estimate.point;
+            Some(Ended::Judged(judgement)) => {
+                let median = judgement.median;
                 largest = largest.max(Some(median));
                 measures.push(Measure::new(
                     &format!("pss-{name}"),
@@ -413,20 +454,23 @@ pub fn judged(series: &[Series], host: Vec<Measure>, said: Vec<String>) -> Recor
                     Unit::Bytes,
                 ));
                 let bound = |value: Option<i64>| value.map_or_else(|| "-".to_owned(), mib);
+                let holds = judgement.standing.holds();
                 let _ = write!(
                     line,
-                    "median {} MiB (99 % between {} and {}), {} its budget of {} MiB, decided by {}",
+                    "median {} MiB (its 99 % confidence sequence from {} to {}), {} its budget of \
+                     {} MiB, {}",
                     mib(median),
-                    bound(decision.estimate.lower),
-                    bound(decision.estimate.upper),
-                    if decision.holds { "within" } else { "beyond" },
+                    bound(judgement.lower),
+                    bound(judgement.upper),
+                    if holds { "within" } else { "beyond" },
                     mib(i64::try_from(one.budget).unwrap_or(i64::MAX)),
-                    match decision.by {
-                        Decided::Interval => "its interval",
-                        Decided::Median => "the median of the most starts, not decisively",
+                    if judgement.standing.decided() {
+                        "decided"
+                    } else {
+                        "undecided at the most starts, judged by its median"
                     }
                 );
-                failed |= !decision.holds;
+                failed |= !holds;
             }
             Some(Ended::Software(why)) => {
                 let _ = write!(
@@ -626,9 +670,8 @@ fn asked(machine: &Machine, renderer: &Record, settings: &Settings) -> Record {
             (uid, &kit(), &budgets),
             &mut manager,
             &mut Wall,
-            // Rule 45's most, which a run may lower to its first look and
-            // never raise: its looks' error is stated for forty-five, and
-            // no fewer than fifteen starts decide (`Series::take`).
+            // Rule 45's most, which a run may lower to the fewest starts
+            // that decide, ten, and never raise (`Series::take`).
             settings
                 .samples
                 .map_or(MOST_RUNS, |most| usize::try_from(most).unwrap_or(MOST_RUNS)),
@@ -947,12 +990,13 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
-    use atomos_frametrace::statistics::Decided;
+    use atomos_statistics::{FEWEST_RUNS, Sample, Standing};
     use proptest::prelude::*;
 
     use super::{
-        App, BUDGETS, Budget, COLUMNS, Cache, DRAWN_WITHIN, Ended, Gpu, Malformed, R22_9, Series,
-        Start, apps_slice, asked, budgets, gpu_of, judged, kit, measured, person, refused, run,
+        App, BUDGETS, Budget, COLUMNS, Cache, DRAWN_WITHIN, Ended, Gpu, Judgement, Malformed,
+        R22_9, Series, Start, apps_slice, asked, budgets, gpu_of, judged, kit, measured, person,
+        refused, run,
     };
     use crate::command::Settings;
     use crate::machine::Machine;
@@ -1071,30 +1115,33 @@ mod tests {
 
     /// Verifies: R22.9 under R22.7's noise model, the budgets' breaker --
     /// an app past its budget fails, one within holds, and one within the
-    /// noise of the bound is decided only by the most starts. Technique:
-    /// boundary (within, beyond, at the bound within its noise). Oracle:
-    /// specification -- R22.9's bound and rule 45's sign test.
+    /// noise of the bound is judged by the median of the most starts, said
+    /// undecided. Technique: boundary (within, beyond, at the bound within
+    /// its noise; a most below the fewest starts that decide). Oracle:
+    /// specification -- R22.9's bound and rule 45's judgement of the
+    /// median, ten starts on one side the fewest that decide (its count
+    /// worked by hand in atomos-statistics).
     #[test]
     fn an_app_past_its_budget_fails_and_one_within_holds() {
-        let within = series(&[120; 15], 150, 45);
-        let beyond = series(&[160; 15], 150, 45);
+        let within = series(&[120; 10], 150, 45);
+        let beyond = series(&[160; 10], 150, 45);
         let record = judged(std::slice::from_ref(&within), Vec::new(), Vec::new());
         assert_eq!(record.verdict, Verdict::Held, "{record:?}");
         assert_eq!(
             record.measures,
             [
                 Measure::new("pss-largest", 120 * 1024 * 1024, Unit::Bytes),
-                Measure::new("starts-atomos-calculator-warm", 15, Unit::Count),
+                Measure::new("starts-atomos-calculator-warm", 10, Unit::Count),
                 Measure::new("pss-atomos-calculator-warm", 120 * 1024 * 1024, Unit::Bytes),
             ]
         );
         assert_eq!(
             record.evidence,
             [format!(
-                "atomos-calculator started warm: 15 start(s) judged, 0 taken again for memory \
-                 stalls; median 120.0 MiB (99 % between 120.0 and 120.0), within its budget of \
-                 150.0 MiB, decided by its interval; MiB a start: {}",
-                ["120.0"; 15].join(" ")
+                "atomos-calculator started warm: 10 start(s) judged, 0 taken again for memory \
+                 stalls; median 120.0 MiB (its 99 % confidence sequence from 120.0 to 120.0), \
+                 within its budget of 150.0 MiB, decided; MiB a start: {}",
+                ["120.0"; 10].join(" ")
             )]
         );
         let record = judged(&[within, beyond], Vec::new(), Vec::new());
@@ -1103,30 +1150,44 @@ mod tests {
             record.measures[0],
             Measure::new("pss-largest", 160 * 1024 * 1024, Unit::Bytes)
         );
-        assert!(record.evidence[1].contains("beyond its budget of 150.0 MiB"));
-        // Fourteen starts decide nothing; at the bound, every look's
-        // interval holds it until the most starts, whose median decides.
-        assert_eq!(series(&[160; 14], 150, 45).ended, None);
+        assert!(record.evidence[1].contains("beyond its budget of 150.0 MiB, decided"));
+        // Nine starts decide nothing; at the bound, the sequence holds it
+        // until the most starts, whose median judges it, undecided.
+        assert_eq!(series(&[160; 9], 150, 45).ended, None);
         let noisy: Vec<u64> = (0..45)
             .map(|start| if start % 2 == 0 { 148 } else { 152 })
             .collect();
         assert_eq!(series(&noisy[..44], 150, 45).ended, None);
         let at_the_bound = series(&noisy, 150, 45);
+        assert_eq!(
+            at_the_bound.ended,
+            Some(Ended::Judged(Judgement {
+                median: 148 * 1024,
+                lower: Some(148 * 1024),
+                upper: Some(152 * 1024),
+                standing: Standing::WithinNarrowly,
+            }))
+        );
         let record = judged(&[at_the_bound], Vec::new(), Vec::new());
         assert_eq!(record.verdict, Verdict::Held, "{record:?}");
         assert!(
-            record.evidence[0].contains("decided by the median of the most starts, not decisively"),
+            record.evidence[0].contains(
+                "within its budget of 150.0 MiB, undecided at the most starts, judged by its median"
+            ),
             "{record:?}"
         );
-        // A most below rule 45's first look is raised to it: three starts
-        // never decide, and fifteen decide as at forty-five.
+        // A most below the fewest starts that decide is raised to them:
+        // three starts never decide, and ten decide as at forty-five.
         assert_eq!(series(&[160, 100, 170], 150, 3).ended, None);
         assert!(matches!(
-            series(&[160; 15], 150, 3).ended,
-            Some(Ended::Decided(decision)) if !decision.holds && decision.by == Decided::Interval
+            series(&[160; 10], 150, 3).ended,
+            Some(Ended::Judged(Judgement {
+                standing: Standing::Above,
+                ..
+            }))
         ));
         // A series ended takes no start more: what decided it stands.
-        let mut decided = series(&[120; 15], 150, 45);
+        let mut decided = series(&[120; 10], 150, 45);
         let before = decided.clone();
         decided.take(
             &Start::Measured {
@@ -1173,9 +1234,11 @@ mod tests {
             ),
             "{record:?}"
         );
-        // Fourteen judged and one stall reach a most of fifteen before the
-        // first look has its fifteen judged: undecided.
-        let mut late = series(&[100; 14], 150, 15);
+        // Fourteen judged about the budget, undecided, and one stall reach
+        // a most of fifteen: undecided, no median judges fourteen.
+        let about: Vec<u64> = (0..14).map(|start| 149 + start % 2 * 2).collect();
+        let mut late = series(&about, 150, 15);
+        assert_eq!(late.ended, None);
         late.take(&start, 15);
         assert!(matches!(late.ended, Some(Ended::Undecided(_))), "{late:?}");
         let open = series(&[100; 2], 150, 45);
@@ -1620,9 +1683,9 @@ mod tests {
                 "stop app-org.example.One.service",
             ]
         );
-        // Fifteen starts of each kind of each app decide, each looked at
-        // first, started and stopped.
-        assert_eq!(played.calls.len(), 2 + 2 * 2 * 15 * 3);
+        // Ten starts of each kind of each app decide, each looked at first,
+        // started and stopped.
+        assert_eq!(played.calls.len(), 2 + 2 * 2 * 10 * 3);
         assert_eq!(
             std::fs::read_to_string(machine.path(super::DROP_CACHES)).expect("dropped"),
             "3\n"
@@ -1644,7 +1707,7 @@ mod tests {
         assert!(record.evidence.contains(&"kernel: unread".to_owned()));
         assert!(
             record.evidence.iter().any(|line| line.starts_with(
-                "org-example-Two started warm: 15 start(s) judged, 0 taken again for memory \
+                "org-example-Two started warm: 10 start(s) judged, 0 taken again for memory \
                  stalls; median 160.0 MiB"
             ) && line.contains("beyond its budget of 150.0 MiB")),
             "{record:?}"
@@ -1828,8 +1891,9 @@ mod tests {
             3,
         );
         assert_eq!(record.verdict, Verdict::Invalid);
-        // Rule 45's first look is the fewest a run takes: fifteen each.
-        assert_eq!(played.calls.len(), 1 + 2 * 15 * 3);
+        // The fewest starts that decide are the fewest a run takes: ten
+        // each.
+        assert_eq!(played.calls.len(), 1 + 2 * 10 * 3);
         // No pressure file, no page cache's file: nothing is judged.
         std::fs::remove_file(machine.path(pressure::FILE)).expect("removed");
         let mut played = Played::new(&machine, &apps, &[HOLDS, HOLDS]);
@@ -2109,64 +2173,60 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: R22.7's verdict follows the median of the starts judged
         /// -- its point is their median, it holds an app exactly where that
-        /// median is within the budget, and a series of forty-five starts
-        /// is always decided. Technique: property. Oracle: invariant -- rule
-        /// 45's sign test of the median.
+        /// median is within the budget, decided or not, and a series of
+        /// forty-five starts is always judged. Technique: property. Oracle:
+        /// invariant -- the confidence sequence decides within only where
+        /// more than half the starts are at or below the budget, and its
+        /// median is Hyndman and Fan's (atomos-statistics).
         #[test]
         fn the_verdict_follows_the_median(
-            values in proptest::collection::vec(100_u64..200, 15..60),
+            values in proptest::collection::vec(100_u64..200, 10..60),
             budget in 100_u64..200,
         ) {
             let one = series(&values, budget, 45);
             prop_assert!(one.judged.len() <= 45);
             if one.ended.is_none() {
-                // Undecided only while fewer than the most were taken.
+                // Open only while fewer than the most were taken.
                 prop_assert_eq!(one.judged.len(), values.len());
                 prop_assert!(values.len() < 45);
             }
-            if let Some(Ended::Decided(decision)) = &one.ended {
-                let mut sorted = one.judged.clone();
-                sorted.sort_unstable();
-                let median = sorted[(sorted.len() - 1) / 2];
-                prop_assert_eq!(decision.estimate.point, median);
+            if let Some(Ended::Judged(judgement)) = &one.ended {
+                let median = Sample::of_integers(&one.judged).expect("starts").median_rounded();
+                prop_assert_eq!(judgement.median, median);
                 let budget = i64::try_from(budget * 1024).expect("a size");
-                prop_assert_eq!(decision.holds, median <= budget);
+                prop_assert_eq!(judgement.standing.holds(), median <= budget);
+                prop_assert!(judgement.standing.decided() || one.judged.len() == 45);
                 let verdict = judged(std::slice::from_ref(&one), Vec::new(), Vec::new()).verdict;
                 prop_assert_eq!(verdict == Verdict::Held, median <= budget);
             }
         }
 
         /// Verifies: starts all within the budget are decided within at the
-        /// first look, by their interval, and starts all past it beyond.
-        /// Technique: property. Oracle: invariant -- fifteen starts on one
-        /// side of the bound put the 99 % interval of their median there.
+        /// tenth, and starts all past it beyond. Technique: property.
+        /// Oracle: invariant -- ten starts on one side of the bound put the
+        /// 99 % confidence sequence of their median there, nine do not.
         #[test]
-        fn starts_on_one_side_of_the_budget_are_decided_at_the_first_look(
-            values in proptest::collection::vec(100_u64..200, 15..45),
+        fn starts_on_one_side_of_the_budget_are_decided_at_the_tenth(
+            values in proptest::collection::vec(100_u64..200, 10..45),
             budget in 0_u64..300,
         ) {
-            let below: Vec<u64> = values.iter().map(|value| (*value).min(budget)).collect();
-            let one = series(&below, budget, 45);
-            prop_assert_eq!(one.judged.len(), 15);
-            let Some(Ended::Decided(decision)) = &one.ended else {
-                return Err(TestCaseError::fail("undecided"));
-            };
-            prop_assert!(decision.holds);
-            prop_assert_eq!(decision.by, Decided::Interval);
+            let within: Vec<u64> = values.iter().map(|value| (*value).min(budget)).collect();
             let above: Vec<u64> = values.iter().map(|value| (*value).max(budget + 1)).collect();
-            let one = series(&above, budget, 45);
-            prop_assert_eq!(one.judged.len(), 15);
-            let Some(Ended::Decided(decision)) = &one.ended else {
-                return Err(TestCaseError::fail("undecided"));
-            };
-            prop_assert!(!decision.holds);
-            prop_assert_eq!(decision.by, Decided::Interval);
+            for (side, standing) in [(within, Standing::Within), (above, Standing::Above)] {
+                let one = series(&side, budget, 45);
+                prop_assert_eq!(one.judged.len(), FEWEST_RUNS);
+                let Some(Ended::Judged(judgement)) = &one.ended else {
+                    return Err(TestCaseError::fail("undecided"));
+                };
+                prop_assert_eq!(judgement.standing, standing);
+            }
         }
 
         /// Verifies: an app that holds more at every start is never judged
         /// better -- shifting every start up never turns one beyond its
         /// budget within it. Technique: metamorphic property. Oracle:
-        /// invariant -- the interval and the median move with the values.
+        /// invariant -- the starts at or below the budget, which decide, and
+        /// the median move with the values.
         #[test]
         fn more_memory_at_every_start_is_never_judged_better(
             values in proptest::collection::vec(100_u64..200, 45),
@@ -2174,7 +2234,7 @@ mod tests {
             more in 0_u64..50,
         ) {
             let holds = |values: &[u64]| match series(values, budget, 45).ended {
-                Some(Ended::Decided(decision)) => decision.holds,
+                Some(Ended::Judged(judgement)) => judgement.standing.holds(),
                 other => panic!("undecided: {other:?}"),
             };
             let shifted: Vec<u64> = values.iter().map(|value| value + more).collect();

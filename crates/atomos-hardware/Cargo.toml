@@ -37,6 +37,9 @@ atomos-cryptography = { workspace = true }
 atomos-cyclonedx = { workspace = true }
 # The requirements as a build's record carries them, read back.
 atomos-json = { workspace = true }
+# The one definition of a quantile a reading's measured times are said in
+# (decision 0343).
+atomos-statistics = { workspace = true }
 # A block device renamed in a test's tree, by the one move (§5d rule 52).
 atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept

@@ -58,6 +58,9 @@ thiserror = { workspace = true }
 # The mount table, whose mounts beneath /dev the walk test finds held
 # closed.
 atomos-mounts = { workspace = true }
+# The one definition of a quantile the measured latencies' median and
+# 99th percentile are said in (decision 0343).
+atomos-statistics = { workspace = true }
 # A session bus of the test's own -- atomos's own broker, as the images run
 # it -- the program run as its unit runs it, a test's timeouts, and the
 # configuration every property test runs by, its failing cases kept beside

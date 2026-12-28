@@ -37,6 +37,7 @@ mod end_to_end {
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::Network;
     use atomos_secret::SecretBox;
+    use atomos_statistics::Sample;
     use atomos_testkit::timeout::Timeout;
 
     use super::common::driver::{Driver, Wire};
@@ -300,10 +301,17 @@ mod end_to_end {
             } else {
                 "the concentrator's Terminate"
             };
+            let nanoseconds: Vec<i64> = taken
+                .iter()
+                .map(|time| i64::try_from(time.as_nanos()).expect("nanoseconds within i64"))
+                .collect();
+            let median = Sample::of_integers(&nanoseconds)
+                .expect("renewals")
+                .median_rounded();
             println!(
                 "{by} to IPv4: least {:?}, median {:?}, most {:?}",
                 taken[0],
-                taken[taken.len() / 2],
+                Duration::from_nanos(u64::try_from(median).expect("a time no less than nought")),
                 taken[taken.len() - 1]
             );
             assert!(
