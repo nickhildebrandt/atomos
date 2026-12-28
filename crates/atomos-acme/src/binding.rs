@@ -102,11 +102,10 @@ pub fn verify<'a>(
             said(&refused)
         ))
     })?;
+    // Said without the algorithm read, as every refusal of what a client
+    // sent (C-SECRET-1).
     if header.alg != ALGORITHM {
-        return Err(malformed(&format!(
-            "is MACed with `{}`, not HS256",
-            header.alg
-        )));
+        return Err(malformed("is MACed with another algorithm than HS256"));
     }
     if header.url != url.as_str() {
         return Err(malformed("names another URL than the request's"));
@@ -235,7 +234,7 @@ mod tests {
                 header(&format!(
                     r#"{{"alg":"HS512","kid":"k","url":"{url_text}"}}"#
                 )),
-                "the external account binding is MACed with `HS512`, not HS256",
+                "the external account binding is MACed with another algorithm than HS256",
             ),
             (
                 Jws {

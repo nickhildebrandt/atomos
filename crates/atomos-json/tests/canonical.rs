@@ -267,12 +267,12 @@ fn an_integer_at_the_exact_bound_is_kept_and_one_beyond_refused() {
     );
     assert_eq!(written(&Integer::MIN), "-9007199254740991");
     // Read by the crate's own reader, which holds no bound, the integer
-    // holds its own.
+    // holds its own, and says the integer read by its kind alone.
     let beyond = atomos_json::from_str::<Integer>("9007199254740992").expect_err("beyond");
-    let why = atomos_error::said(&beyond);
-    assert!(
-        why.starts_with("9007199254740992 is beyond the integers JSON carries exactly"),
-        "{why}"
+    assert_eq!(
+        atomos_error::said(&beyond),
+        "invalid value: an integer, expected an integer JSON carries exactly, +/-(2^53 - 1) \
+         (RFC 7493 2.2)"
     );
 }
 
@@ -333,24 +333,33 @@ fn json_that_is_not_canonical_is_refused_at_its_first_difference() {
 /// Verifies: REQ-DOCUMENT-1. Technique: partition. Oracle: specification.
 /// A member named twice is refused where the second name begins, its
 /// quotation mark: after a reverse solidus escaped or a quotation mark
-/// escaped in it, after white space before its colon, deep in the text.
+/// escaped in it, after white space before its colon, deep in the text --
+/// by its place alone, never by the name read (C-SECRET-1).
 #[test]
 fn a_member_named_twice_is_refused_where_its_second_name_begins() {
-    for (input, offset, name) in [
-        (&b"{\"a\":1,\"a\":1}"[..], 7, "a"),
-        (b"{\"a\":1,\"a\" :2}", 7, "a"),
-        (b"{\"a\\\"\":1,\"a\\\"\":2}", 9, "a\""),
-        (b"{\"\\\\\":1,\"\\\\\":2}", 8, "\\"),
-        (b"[{\"x\":{\"b\":1,\"b\":2}}]", 13, "b"),
-        (b"{\"a\":1,\n\"a\":2}", 8, "a"),
+    for (input, offset) in [
+        (&b"{\"a\":1,\"a\":1}"[..], 7),
+        (b"{\"a\":1,\"a\" :2}", 7),
+        (b"{\"a\\\"\":1,\"a\\\"\":2}", 9),
+        (b"{\"\\\\\":1,\"\\\\\":2}", 8),
+        (b"[{\"x\":{\"b\":1,\"b\":2}}]", 13),
+        (b"{\"a\":1,\n\"a\":2}", 8),
     ] {
         let refused = read(input);
         assert!(
-            matches!(&refused, Err(Error::Twice { at, name: said }) if at.offset() == offset && said == name),
+            matches!(&refused, Err(Error::Twice { at }) if at.offset() == offset),
             "{}: {refused:?}",
             String::from_utf8_lossy(input)
         );
     }
+    let refused = read(b"{\"hunter2secret\":1,\"hunter2secret\":2}")
+        .map(drop)
+        .expect_err("a member named twice");
+    assert_eq!(
+        refused.to_string(),
+        "at line 1, column 20: a member's name is written twice in its object"
+    );
+    assert!(!format!("{refused:?}").contains("hunter2"), "{refused:?}");
 }
 
 /// Verifies: REQ-DOCUMENT-1. Technique: boundary. Oracle: specification.
@@ -371,14 +380,13 @@ fn a_long_name_named_twice_is_refused_in_one_pass() {
     let refused = receiver
         .recv_timeout(Timeout::Answer.duration())
         .expect("refused within the bound of an answer");
-    let Err(Error::Twice { at, name: said }) = refused else {
+    let Err(Error::Twice { at }) = refused else {
         panic!("not refused as a member named twice");
     };
     // `{`, the first name's quotation marks, its escaped solidi, `:1,`.
     assert_eq!(at.offset(), 2 * SOLIDI + 6);
     let column = u64::try_from(2 * SOLIDI + 7).expect("a column");
     assert_eq!((at.line(), at.column()), (1, column));
-    assert_eq!(said.len(), SOLIDI);
 }
 
 /// Verifies: REQ-DOCUMENT-1. Technique: partition. Oracle: specification.
@@ -571,10 +579,12 @@ fn canonical_json_is_read_as_the_type_asked_for_and_as_its_text_alone() {
         canonical::from_slice::<Point>(b"[1]"),
         Err(Error::OtherForm { at }) if at.offset() == 0
     ));
-    assert!(matches!(
-        canonical::from_slice::<Ratio>(b"{\"part\":1}"),
-        Err(Error::Number { .. })
-    ));
+    // A type that reads an integer as a float has no canonical text of
+    // it, said without the number read (C-SECRET-1).
+    let unwritable = canonical::from_slice::<Ratio>(b"{\"part\":12345678}").expect_err("a float");
+    assert!(matches!(unwritable, Error::Unwritable), "{unwritable:?}");
+    assert!(!unwritable.to_string().contains("12345678"));
+    assert!(!format!("{unwritable:?}").contains("12345678"));
 }
 
 /// Verifies: REQ-DOCUMENT-1. Technique: partition. Oracle: specification.
@@ -654,11 +664,8 @@ fn each_refusal_says_its_cause_and_its_place() {
             "at line 2, column 4: an integer beyond those JSON carries exactly",
         ),
         (
-            Error::Twice {
-                at: at(5),
-                name: "a".to_owned(),
-            },
-            "at line 2, column 5: the member \"a\" is named twice",
+            Error::Twice { at: at(5) },
+            "at line 2, column 5: a member's name is written twice",
         ),
         (
             Error::Deep { at: at(6) },
@@ -675,6 +682,11 @@ fn each_refusal_says_its_cause_and_its_place() {
         (
             Error::OtherForm { at: at(9) },
             "not the text the value read is written as: it differs from it at line 2, column 9",
+        ),
+        (
+            Error::Unwritable,
+            "the value read has no canonical text: the type asked for holds a number as one with \
+             a fraction",
         ),
         (
             Error::Number {
@@ -1030,7 +1042,7 @@ fn a_text_of_any_form_is_read_as_its_value_held_to_the_form_s_values() {
     );
     assert!(matches!(
         canonical::value_of(b"{\"a\": 1,\n \"a\": 2}"),
-        Err(Error::Twice { at, name }) if name == "a" && (at.line(), at.column()) == (2, 2)
+        Err(Error::Twice { at }) if (at.line(), at.column()) == (2, 2)
     ));
     assert!(matches!(
         canonical::value_of(b"[1, 2.5]"),

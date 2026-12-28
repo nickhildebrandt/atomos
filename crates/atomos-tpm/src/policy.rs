@@ -668,23 +668,20 @@ mod tests {
 
     /// Verifies: REQ-TPM-3. Technique: partition. Oracle: specification.
     /// A member the form does not have -- in an entry, or beside the bank --
-    /// is refused by its name, whatever its value: no UTF-8, a number past
-    /// any type's range, a string the form's own members would hold.
+    /// is refused as an unknown field, whatever its value: no UTF-8, a
+    /// number past any type's range, a string the form's own members would
+    /// hold; its name is not said back (C-SECRET-1).
     #[test]
-    fn a_member_beyond_the_form_s_is_refused_by_its_name_whatever_its_value() {
+    fn a_member_beyond_the_form_s_is_refused_as_unknown_whatever_its_value() {
         let key = key();
         // The second entry, for another key, as the form has it: passed over.
         let read = SignedPolicy::read(&two_entries(&key, b"AAEC", b"", b""), &key, None);
         assert_eq!(read.expect("read").approved, [0xab; 32]);
         for (beside, after, named) in [
-            (
-                b",\"sij\":\"\x83\"".as_slice(),
-                b"".as_slice(),
-                "unknown field `sij`",
-            ),
-            (b",\"sij\":\"AAEC\"", b"", "unknown field `sij`"),
-            (b",\"sij\":1e400", b"", "unknown field `sij`"),
-            (b"", b",\"sha384\":[]", "unknown field `sha384`"),
+            (b",\"sij\":\"\x83\"".as_slice(), b"".as_slice(), "sij"),
+            (b",\"sij\":\"AAEC\"", b"", "sij"),
+            (b",\"sij\":1e400", b"", "sij"),
+            (b"", b",\"sha384\":[]", "sha384"),
         ] {
             let said = refused(&two_entries(&key, b"AAEC", beside, after), &key);
             assert!(
@@ -694,7 +691,8 @@ mod tests {
                 ),
                 "{said}"
             );
-            assert!(said.contains(named), "{said}");
+            assert!(said.contains("unknown field, expected"), "{said}");
+            assert!(!said.contains(named), "{said}");
         }
     }
 

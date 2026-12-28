@@ -26,17 +26,29 @@ pub enum Malformed {
          letter, at most 64 characters"
     )]
     Name(String),
-    /// No [`Https`] address.
+    /// No [`Https`] address, though atomos-uri reads it as a URI reference:
+    /// said as [`Reference::said`] says it, without user information, a
+    /// query or a fragment, any of which can hold a token or a password.
     #[error(
         "{text:?} is no HTTPS address: https://, a host's name or an IPv4 address without a \
          port or a user, and a path of printable ASCII"
     )]
     Https {
-        /// The text.
+        /// The address as [`Reference::said`] says it.
         text: String,
-        /// Why it is no URI, where it is none.
+    },
+    /// No URI reference at all, so no [`Https`] address: the text is never
+    /// repeated, as any part of it can be a token or a password (the
+    /// coordinator's ruling of 2026-12-30) -- only where atomos-uri stopped
+    /// and why; the reader that holds the text says its place.
+    #[error(
+        "this is no HTTPS address: https://, a host's name or an IPv4 address without a port or \
+         a user, and a path of printable ASCII"
+    )]
+    Unread {
+        /// Why it is no URI reference, and at which byte.
         #[source]
-        why: Option<atomos_uri::Error>,
+        why: atomos_uri::Error,
     },
     /// No [`Sha256`].
     #[error("{0:?} is no SHA-256: sixty-four lower-case hexadecimal digits")]
@@ -129,6 +141,13 @@ impl fmt::Display for Name {
 pub struct Https(String);
 
 impl Https {
+    /// The address as a message says it: as [`Reference::said`] says it,
+    /// without its query and fragment, which can hold a token.
+    #[must_use]
+    pub fn said(&self) -> String {
+        Reference::read(&self.0).map_or_else(|_| String::new(), |reference| reference.said())
+    }
+
     /// The last part of its path: the file it names, if it names one.
     #[must_use]
     pub fn file(&self) -> Option<&str> {
@@ -147,10 +166,7 @@ impl TryFrom<String> for Https {
         let reference = match Reference::read(&text) {
             Ok(reference) => reference,
             Err(why) => {
-                return Err(Malformed::Https {
-                    text,
-                    why: Some(why),
-                });
+                return Err(Malformed::Unread { why });
             }
         };
         let well_formed = reference.scheme() == Some("https")
@@ -164,7 +180,9 @@ impl TryFrom<String> for Https {
         if well_formed {
             Ok(Self(text))
         } else {
-            Err(Malformed::Https { text, why: None })
+            Err(Malformed::Https {
+                text: reference.said(),
+            })
         }
     }
 }
@@ -723,6 +741,55 @@ mod tests {
         }
     }
 
+    /// Requirement: a refused address puts neither its user information nor
+    /// its query into the refusal, or any of its cause; one atomos-uri
+    /// cannot read puts no part of its text there at all, only where the
+    /// reading stopped and why. Technique: partition -- an address
+    /// atomos-uri reads and one it refuses, each with a user, a password and
+    /// a token in its query. Oracle: the coordinator's ruling of 2026-12-30
+    /// (a refused address is said by `Reference::said`, or not at all).
+    #[test]
+    fn a_refused_address_is_said_without_what_may_be_a_secret() {
+        let said = |text: &str| {
+            atomos_error::said(&Https::try_from(text.to_owned()).expect_err("refused"))
+        };
+        let secrets = ["ada", "hunter2", "tok3n", "fr4g"];
+        for (read, shown) in [
+            (
+                "https://ada:hunter2@q7x.org/x?key=tok3n#fr4g",
+                "\"https://q7x.org/x\"",
+            ),
+            (
+                "http://ada:hunter2@q7x.org/x?key=tok3n#fr4g",
+                "\"http://q7x.org/x\"",
+            ),
+            (
+                "https://ada@q7x.org:443/x?tok3n",
+                "\"https://q7x.org:443/x\"",
+            ),
+        ] {
+            let said = said(read);
+            assert!(said.starts_with(shown), "{said}");
+            for secret in secrets {
+                assert!(!said.contains(secret), "{secret} in {said}");
+            }
+        }
+        for unread in [
+            "https://ada:hunter2@q7x b.org/x?key=tok3n#fr4g",
+            "https://ada:hunter2@[q7x/x?key=tok3n",
+            "q7x b.org/x?hunter2",
+        ] {
+            let said = said(unread);
+            assert!(said.starts_with("this is no HTTPS address"), "{said}");
+            for part in unread.split(|c: char| !c.is_ascii_alphanumeric()) {
+                assert!(
+                    part.len() < 3 || part == "https" || !said.contains(part),
+                    "{part} of {unread:?} in {said}"
+                );
+            }
+        }
+    }
+
     /// Requirement: a recipe's values are read or refused by their grammar
     /// (decision 0282, S1 and E1); a release's address names its file. Technique: equivalence partitioning with
     /// boundary values. Oracle: each type's grammar as its documentation
@@ -749,21 +816,20 @@ mod tests {
         let directory = https("https://example.org/").expect("a directory");
         assert_eq!(HttpsFile::try_from(directory.clone()), Err(directory));
         assert!(https("https://192.0.2.1/a.tar.xz").is_ok());
-        for refused in [
-            "http://a.org/x",
-            "https:/a.org/x",
-            "https://",
-            "https://a_b.org/x",
-            "https://u@a.org/x",
-            "https://a.org:443/x",
+        for (refused, said) in [
+            ("http://a.org/x", "http://a.org/x"),
+            ("https:/a.org/x", "https:/a.org/x"),
+            ("https://", "https://"),
+            ("https://a_b.org/x", "https://a_b.org/x"),
+            ("https://u@a.org/x", "https://a.org/x"),
+            ("https://a.org:443/x", "https://a.org:443/x"),
             // An IPv6 literal, read as one: no host's name.
-            "https://[2001:db8::1]/x",
+            ("https://[2001:db8::1]/x", "https://[2001:db8::1]/x"),
         ] {
             assert_eq!(
                 https(refused),
                 Err(Malformed::Https {
-                    text: refused.to_owned(),
-                    why: None
+                    text: said.to_owned(),
                 }),
                 "{refused:?}"
             );
@@ -774,7 +840,7 @@ mod tests {
             ("https://[2001:db8::1/x", 20),
         ] {
             assert!(
-                matches!(https(refused), Err(Malformed::Https { why: Some(why), .. }) if why.offset == at),
+                matches!(https(refused), Err(Malformed::Unread { why }) if why.offset == at),
                 "{refused:?}"
             );
         }

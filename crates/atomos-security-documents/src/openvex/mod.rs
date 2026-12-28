@@ -1107,7 +1107,8 @@ mod tests {
             json!([{"@id": "a", "hashes": {"sha-224": "abc"}}]),
         ));
         assert!(
-            matches!(&unknown, Err(Error::Unread { why }) if why.contains("sha-224")),
+            matches!(&unknown, Err(Error::Unread { why })
+                if why.contains("unknown field") && !why.contains("sha-224")),
             "{unknown:?}"
         );
         // The refusal names every hash label the appendix takes (the

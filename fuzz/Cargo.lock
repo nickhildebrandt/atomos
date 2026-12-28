@@ -1444,7 +1444,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-catalogue",
  "atomos-cryptography",
- "atomos-error",
  "atomos-json",
  "atomos-jsonpath",
  "atomos-uri",
