@@ -1090,7 +1090,11 @@ pub(crate) fn checked(
         inputs::check(&config, path, place.project())
     })?;
     let (secrets, unused) = route.run(reading.secrets, || {
-        let secrets = secrets(&display, &config, place)?;
+        let project = match &read {
+            Gathered::Machine(resolution, _) => Some(resolution.project()),
+            Gathered::Alone(..) => None,
+        };
+        let secrets = secrets(&display, &config, place.home(), project)?;
         let unused = match &referred {
             Some(referred) => unused(&crate::vault::beside(place.home()), referred)?,
             None => Vec::new(),
@@ -1143,8 +1147,10 @@ fn sound(
     Ok(config)
 }
 
-/// Resolve every `vault:` reference against the vault beside the
-/// configuration.
+/// Resolve every `vault:` reference against the vault beside `path`, what
+/// the configuration keeps beside it ([`Place::home`]); `project` is its
+/// project as the reading read it, where it is a machine of one, which says
+/// what makes a vault not there ([`crate::vault::made_by`]).
 ///
 /// The names in a vault are stored in the clear precisely so that this can be
 /// done without anybody typing a passphrase (master prompt section 20).
@@ -1159,9 +1165,9 @@ fn sound(
 fn secrets(
     display: &str,
     config: &atomos_config::schema::Config,
-    place: &Place,
+    path: &Path,
+    project: Option<&atomos_config::project::Project>,
 ) -> Result<Secrets, Error> {
-    let path = place.home();
     let references = config.references();
     if references.is_empty() {
         return Ok(Secrets::None);
@@ -1179,7 +1185,7 @@ fn secrets(
         return Ok(Secrets::NoVault {
             names,
             vault,
-            made_by: crate::vault::made_by(place)?,
+            made_by: crate::vault::made_by(path, project),
         });
     }
 
@@ -1234,6 +1240,13 @@ fn secrets(
 }
 
 impl Read {
+    /// Its project's file as the reading read it, where it is a machine of
+    /// one: what is asked of the project after the reading is asked of this,
+    /// never of the file read again.
+    pub(crate) fn project(&self) -> Option<&atomos_config::project::Project> {
+        self.resolution.as_deref().map(Resolution::project)
+    }
+
     /// What a summary says of every configuration it is about: its secrets,
     /// its variables, what the build decided, its protection matrix as
     /// `claimed` reads it, and what nothing builds yet.
@@ -2298,6 +2311,68 @@ domian: x
                     (atomos_json::json!(ran[0]), None)
                 ),
             ]
+        );
+    }
+
+    /// Verifies: REQ-BUILD-734. Technique: partition -- a machine of a
+    /// project whose secrets no vault beside the project holds, the project
+    /// listing no administrator yet (one that lists an owner is the vault
+    /// acceptance test's). Oracle: §14b -- the project's `command:` variable
+    /// runs once for the reading, whose check against the vault asks the
+    /// project as the reading read it; what it says makes the vault is the
+    /// project's as read, `atomos admin init` where it lists no
+    /// administrator (decision 0096).
+    #[test]
+    fn what_makes_a_vault_not_there_is_the_project_s_as_the_reading_read_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let runs = at.join("runs");
+        std::fs::create_dir(&runs).expect("made");
+        let project = at.join("atomos.project.yaml");
+        std::fs::write(
+            &project,
+            format!(
+                "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
+                 - name: wan\n    internet: exposed\nmachines:\n  - name: gw\n    instances: \
+                 one\nvariables:\n  - name: stamp\n    command: [/usr/bin/mktemp, -p, {}]\n",
+                runs.display()
+            ),
+        )
+        .expect("a project");
+        let file = at.join("gw.atomos.yaml");
+        std::fs::write(
+            &file,
+            "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      password: \
+             vault:pppoe-isp\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("a machine");
+        // Its choices first: what writes them reads the files without their
+        // variables' values, which a `${name}` in them needs.
+        atomos_config::recommended::write(&project).expect("its choices written");
+        let mut yaml = std::fs::read_to_string(&file).expect("the machine");
+        yaml.push_str("description: \"gw ${stamp}\"\n");
+        std::fs::write(&file, yaml).expect("its description");
+        let place = Place::Machine {
+            project: project.clone(),
+            name: "gw".to_owned(),
+            file,
+        };
+        let route = atomos_output::Output::new(false).route("Read a machine of a project");
+        let reading = Reading::on(&route);
+        let (_, read) = checked(&place, &route, &reading).expect("it reads");
+        let ran = std::fs::read_dir(&runs).expect("its runs").count();
+        assert_eq!(ran, 1, "the project's command ran once, for the reading");
+        let expected = format!(
+            "{0} lists no administrator yet: `atomos admin init {0} <your name> --mail <address>` \
+             admits you as its first and makes the vault",
+            project.display()
+        );
+        assert!(
+            matches!(
+                &read.secrets,
+                super::Secrets::NoVault { names: 1, made_by, .. } if *made_by == expected
+            ),
+            "one secret named, no vault, and what makes it: {expected}"
         );
     }
 

@@ -58,12 +58,18 @@
 //!   Debian's archive through the bench's own copy of it ([`archive`]),
 //!   which keeps the first answer of each address, so that the archive
 //!   does not move while the bench runs.
+//! - **The candidate's own work, counted**: where every scenario is asked,
+//!   the instructions its `atomos validate` executes over the schema's
+//!   reference project, counted by Valgrind's callgrind and judged by their
+//!   row of the table of budgets, a count gate ([`instructions`]); more than
+//!   the row allows fails the bench as a scenario slower does.
 //! - **A project that needs an operator**: the bench operates each
 //!   version's copy of it ([`operator`]), with a key of the run's own, its
 //!   writes held to what `atomos` refuses for.
 //!
 //! The exit status is the CI's: 0 every scenario compared and none slower,
-//! 1 a scenario slower or a candidate's run failed, 2 none slower and one
+//! 1 a scenario slower, the candidate's instructions more than their row
+//! allows, or a candidate's run failed, 2 none slower and one
 //! not compared, 3 a usage error. What could not be compared -- one the
 //! version before could not run, one measured and not judged -- fails no
 //! candidate, and is no pass either: each is written to `left-out.tsv`
@@ -77,6 +83,7 @@
 pub mod archive;
 pub mod bounds;
 pub mod host;
+pub mod instructions;
 pub mod operator;
 pub mod readings;
 pub mod scenario;
@@ -103,6 +110,7 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
        cargo xtask bench --list
        cargo xtask bench --synthetic <scale> --into <directory>
        cargo xtask bench --measure-synthetic <atomos> --into <directory> [--rounds <n>]
+       cargo xtask bench --count-validate <checkout> --into <directory>
 
   --before <checkout>     the version compared with: a checkout whose target/release holds
                           the programs a release ships, built as a release builds them
@@ -127,9 +135,15 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
                           directory and planned by <atomos> validate --plan --rounds times a
                           scale, the scales in turn: each scale's steps and processor time, and
                           the exponents of their growth (ci/budgets.tsv, synthetic-*)
+  --count-validate <checkout>
+                          the instructions the checkout's target/release/atomos validate
+                          executes over a copy of its docs/schema/reference made in --into's
+                          directory, counted by Valgrind's callgrind and judged by the
+                          checkout's ci/budgets.tsv, validate-instructions-reference
 
-exit: 0 none slower, 1 slower twice in the time its row judges or a candidate's run failed,
-2 none slower and a scenario not compared (left-out.tsv says why), 3 usage
+exit: 0 none slower, 1 slower twice in the time its row judges, a candidate's run failed or
+more instructions than the row of the count allows, 2 none slower and a scenario not
+compared (left-out.tsv says why), 3 usage
 ";
 
 /// The confidence of every interval.
@@ -180,6 +194,14 @@ pub enum Command {
         into: PathBuf,
         /// The runs a scale.
         rounds: usize,
+    },
+    /// The instructions a checkout's `atomos validate` executes over its
+    /// reference project counted, and judged ([`instructions`]).
+    Count {
+        /// The checkout.
+        checkout: PathBuf,
+        /// The directory the count is made in.
+        into: PathBuf,
     },
     /// The synthetic heavy user project written ([`synthetic`]).
     Synthetic {
@@ -244,6 +266,9 @@ pub enum Misused {
     /// its directory.
     #[error("--synthetic and --measure-synthetic take --into alone, and --rounds")]
     Synthetic,
+    /// The count asked with other options than its directory.
+    #[error("--count-validate takes --into alone")]
+    Counted,
     /// A room that is no whole number of gibibytes up to a tebibyte.
     #[error("--seed-room takes a whole number of gibibytes from 0 to 1024, not {0}")]
     Room(String),
@@ -262,6 +287,7 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
     let mut seed_room = SEED_ROOM;
     let mut synthetic = None;
     let mut measure = None;
+    let mut count_of = None;
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
         let mut value = || {
@@ -285,6 +311,7 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
             "--warm-rounds" => warm_rounds = count(word, &value()?)?,
             "--base" => base = Some(value()?),
             "--measure-synthetic" => measure = Some(PathBuf::from(value()?)),
+            "--count-validate" => count_of = Some(place()?),
             "--synthetic" => {
                 let given = value()?;
                 synthetic = Some(
@@ -313,6 +340,12 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
             }
             other => return Err(Misused::Option(other.to_owned())),
         }
+    }
+    if let Some(checkout) = count_of {
+        return match (&before, &candidate, synthetic, &measure, into) {
+            (None, None, None, None, Some(into)) => Ok(Command::Count { checkout, into }),
+            _ => Err(Misused::Counted),
+        };
     }
     if let Some(atomos) = measure {
         return match (&before, &candidate, synthetic, into) {
@@ -360,6 +393,12 @@ fn count(option: &str, value: &str) -> Result<usize, Misused> {
 
 /// `cargo xtask bench`: its status.
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
+    main_with(arguments, output, Path::new(instructions::VALGRIND))
+}
+
+/// `cargo xtask bench`, a count's instructions counted by `valgrind`: its
+/// status.
+fn main_with(arguments: &[String], output: &Output, valgrind: &Path) -> ExitCode {
     process::fixed_mask();
     process::fixed_descriptors();
     match read(arguments) {
@@ -403,13 +442,25 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Ok(Command::Count { checkout, into }) => {
+            match instructions::counted(valgrind, &checkout, &into) {
+                Ok(counted) => {
+                    output.answer(&counted.said());
+                    count_status(counted)
+                }
+                Err(error) => {
+                    output.error(&atomos_error::said(&error));
+                    ExitCode::FAILURE
+                }
+            }
+        }
         Ok(Command::Run(asked)) => {
             // Noted, as the driver notes them, so that a run asked to end
             // ends its runs' groups first; where the kernel would not take
             // the handlers, a signal ends the bench as it ends any program
             // (task.rs, `noted`).
             let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
-            match compare(&asked, output) {
+            match compare(&asked, output, valgrind) {
                 Ok(code) => code,
                 Err(error) => {
                     output.error(&atomos_error::said(&error));
@@ -715,8 +766,10 @@ impl Judging<'_> {
     }
 }
 
-/// The comparison `asked` for: its status.
-fn compare(asked: &Asked, output: &Output) -> Result<ExitCode, Error> {
+/// The comparison `asked` for, and where every scenario is asked, the
+/// candidate's instructions counted by `valgrind` ([`instructions`]): its
+/// status.
+fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, Error> {
     let chosen: Vec<&'static Scenario> = if asked.scenarios.is_empty() {
         scenario::ALL.iter().collect()
     } else {
@@ -819,7 +872,37 @@ fn compare(asked: &Asked, output: &Output) -> Result<ExitCode, Error> {
             std::fs::remove_dir_all(&place).map_err(file(&place, "removed"))?;
         }
     }
+    // The candidate's own work, which needs no version before: counted
+    // whenever every scenario is compared.
+    if asked.scenarios.is_empty() {
+        came.push(counted_candidate(asked, output, valgrind)?);
+    }
     Ok(status(&came))
+}
+
+/// The instructions the candidate's `atomos validate` executes over its
+/// reference project, counted by `valgrind` ([`instructions`]): held within
+/// its row's bound, and beyond it slower, failing the bench as a scenario
+/// slower does.
+fn counted_candidate(asked: &Asked, output: &Output, valgrind: &Path) -> Result<Came, Error> {
+    let counted =
+        instructions::counted(valgrind, &asked.candidate, &asked.into.join("instructions"))?;
+    output.note(counted.said().trim_end());
+    Ok(if counted.held() {
+        Came::Held
+    } else {
+        Came::Slower
+    })
+}
+
+/// The status of a count `counted` alone: the CI's, 0 within its bound and
+/// 1 beyond it.
+fn count_status(counted: instructions::Counted) -> ExitCode {
+    if counted.held() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
 }
 
 /// The images' quantities no scenario can measure yet, each said and
