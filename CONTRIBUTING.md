@@ -2164,6 +2164,7 @@ can test.
 | `atomos-xml` | The one XML reader of atomos, its tokeniser adopted from quick-xml: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, held to every well-formedness rule of XML 1.0 and Namespaces in XML 1.0, with no document type and no entity of its own, every element and every refusal at its line and column; the document as written, and its Exclusive XML Canonicalization 1.0 (decision 0321); and the escaping it is written with |
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
 | `atomos-desktop-entry` | The one reader of the Desktop Entry Specification's files and the one tokenizer of their command lines: a key file read as GLib reads it and written back, a desktop entry held to the specification, and Exec read, expanded and prefixed without a shell |
+| `atomos-drawing-tablets` | The drawing tablets' facts: libwacom's descriptions of tablets and styli, read by the one key-file reader out of the release's archive the crate carries, compiled in as a generated database, a device matched as libwacom matches one, and what libinput gave of them through libwacom -- a pad's groups, modes and buttons, a stylus's buttons, axes and eraser -- given without libwacom and GLib, with the hardware database and libinput's quirks an image installs beside libinput written of it, and the group udev gives a tablet's pen and touch by the crate's program in place of libinput's helper |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names, their orientation and the states of capture ported |
 | `atomos-encoding` | The one catalogue of encodings (decision 0296, roadmap M22.213): formats, what each container accepts, the encoders of each codec in order with the graphics card first, the five quality steps measured at equal perceived quality, the machine's ability read at run time, and the sentence that explains each choice's effect on quality, size and load -- without GTK or GStreamer, which the Camera records by and Files converts by |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
@@ -3371,6 +3372,17 @@ inherited from the workspace, each by the crate it is:
   the build's MIME cache, the desktop module's entry, the portal's and
   Files' trash records are written by one. It links no GLib: the desktop's
   harness, which does, holds it to GLib as an oracle test.
+- `atomos-drawing-tablets` depends on `atomos-desktop-entry`, whose
+  key-file reader reads libwacom's tablet and stylus files as GLib reads
+  them for libwacom: a second reader of the format would be a second idea
+  of it (§5d rule 28). The release's files are read once, by the crate's
+  generator, out of the release's archive the crate carries, into one
+  generated table of constants it compiles in; nothing is read at run time,
+  so that the compositor, which holds the facts libinput gave through
+  libwacom, links neither libwacom nor GLib (the GLib exit), and a file
+  that does not read fails the build at its line rather than a session.
+  Its program, `atomos-tablet-group`, depends on `atomos-version` for the
+  one line every program says to `--version` (decision 0068).
 - `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
   the descriptors beside them, on `atomos-syscall-process`, the error
   number they fail with (decision 0136), on `atomos-secret`, whose
