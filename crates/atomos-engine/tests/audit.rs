@@ -458,67 +458,6 @@ fn bus_service(name: &str, text: &str) -> Result<(), audit::Carries> {
     audit::fit_to_ship(&Rootfs::seeded(entries).expect("a tree the image can hold"))
 }
 
-/// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
-#[test]
-fn a_system_bus_service_systemd_does_not_start_is_refused() {
-    // As NetworkManager's: the bus asks systemd for the unit.
-    assert!(
-        bus_service(
-            "org.freedesktop.NetworkManager",
-            "[D-BUS Service]\nName=org.freedesktop.NetworkManager\nExec=/bin/false\nUser=root\n\
-             SystemdService=dbus-org.freedesktop.NetworkManager.service\n",
-        )
-        .is_ok()
-    );
-    // systemd's own, which the bus waits for and never starts.
-    assert!(
-        bus_service(
-            "org.freedesktop.systemd1",
-            "[D-BUS Service]\nName=org.freedesktop.systemd1\nExec=/bin/false\nUser=root\n",
-        )
-        .is_ok()
-    );
-    // As cups-pk-helper's: started by the set-user-ID helper alone.
-    for text in [
-        "[D-BUS Service]\nName=org.opensuse.CupsPkHelper.Mechanism\n\
-         Exec=/usr/libexec/cups-pk-helper-mechanism\nUser=root\n",
-        "[D-BUS Service]\nName=org.opensuse.CupsPkHelper.Mechanism\nSystemdService=\n",
-    ] {
-        let Err(audit::Carries::Unactivatable { path, why }) =
-            bus_service("org.opensuse.CupsPkHelper.Mechanism", text)
-        else {
-            panic!("a service only the activation helper starts: {text}");
-        };
-        assert_eq!(
-            path,
-            "/usr/share/dbus-1/system-services/org.opensuse.CupsPkHelper.Mechanism.service"
-        );
-        assert!(
-            why.starts_with(
-                "it names no unit (SystemdService=), so org.opensuse.CupsPkHelper.Mechanism"
-            ),
-            "{why}"
-        );
-    }
-    // A file not named for its name, and one that is no service file.
-    for (text, said) in [
-        (
-            "[D-BUS Service]\nName=org.example.Other\nSystemdService=other.service\n",
-            "it gives the name org.example.Other, and is not named org.example.Other.service",
-        ),
-        (
-            "Name=org.example.Named\n",
-            "its line 1 is no comment, no group and no key's value within a group",
-        ),
-    ] {
-        let Err(audit::Carries::Unactivatable { why, .. }) = bus_service("org.example.Named", text)
-        else {
-            panic!("no service file a bus reads: {text}");
-        };
-        assert_eq!(why, said);
-    }
-}
-
 /// A tree of one service file of a person's bus, `name`, saying `text`,
 /// held to the image's checks.
 #[expect(
@@ -2995,3 +2934,7 @@ mod drop_ins;
 
 #[path = "audit/services.rs"]
 mod services;
+
+/// The system bus's service files, each as the bus reads it.
+#[path = "audit/bus_services.rs"]
+mod bus_services;
