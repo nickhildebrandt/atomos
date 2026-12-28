@@ -1383,6 +1383,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("nm-priv-helper.service"),
     unprofiled(SUPPLICANT_UNIT),
     unprofiled(RESOLVER_UNIT),
+    unprofiled(crate::schema::dns::SERVED_UNIT),
     unprofiled("zfs-zed.service"),
     unprofiled(crate::schema::firewall::TABLE_UNIT),
     unprofiled(crate::schema::SSH_UNIT),
@@ -2148,6 +2149,11 @@ fn confined_daemons(config: &Config) -> Vec<String> {
         crate::schema::dns::Resolution::Local(_)
     ) {
         daemons.push(RESOLVER_UNIT.to_owned());
+    }
+    // And its service of DNS over TLS, where it serves the DNS of networks
+    // it runs (Q-634).
+    if crate::schema::dns::served_names(config).is_some() {
+        daemons.push(crate::schema::dns::SERVED_UNIT.to_owned());
     }
     // And the DHCP server of each network it serves with a pool, one Kea
     // each (decision 0086).
