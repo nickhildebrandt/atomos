@@ -307,7 +307,7 @@ fn main() -> ExitCode {
 }
 
 /// `--drawing PATH`, `atomos-drawing.service`'s: what the machine draws
-/// with, decided as the compositor decides it ([`drawing::decided`]), said,
+/// with, decided by [`drawing::decided`], said,
 /// and written to `PATH` as the environment the session's drawing units
 /// start with -- none for the GPU, [`drawing::SOFTWARE`] otherwise. Then
 /// it tells systemd it is ready, and the session starts; the render node it
@@ -455,33 +455,35 @@ fn run() -> Result<(), Error> {
             serve(screen, serving, None)
         }
         Screen::Device(path) => {
-            // What it draws with, waited for where the card is not there
-            // yet; told where it is not what the session's units were
-            // started for (`atomos-drawing.service`) -- a desktop's, whose
-            // units read that unit's file. A kiosk's units read none until
-            // the kiosk is given the drawing unit too (roadmap M22.389):
-            // there is nothing to compare with.
+            // The card waited for where it is not there yet, or is still
+            // the firmware's framebuffer, as the drawing unit waits for it
+            // -- a kiosk's, which none precedes, among them --; what it
+            // found is the renderer's to say, made on the card itself. The
+            // compositor opens no node of the GPU before the card: the
+            // first it holds is the one logind hands over.
             let uevents = kms::udev::open().ok();
-            // The render node opened to decide is held until the card is
-            // the compositor's: no close of it is the device's last before
-            // then, which would put the console's picture on the screen.
-            let drawing::Found { drawing, held } =
-                drawing::decided(&path, drawing::AWAITED, uevents.as_ref());
-            let told = std::env::var(drawing::MESA_VARIABLE).ok();
-            if matches!(serving.profile, Profile::Desktop)
-                && let Some((priority, message, line)) = drawing.differs_from(told.as_deref())
+            if let Some((priority, message, line)) =
+                drawing::awaited(&path, drawing::AWAITED, uevents.as_ref())
             {
                 say(priority, message, line);
             }
+            // Told where it is not what the session's units were started
+            // for (`atomos-drawing.service`) -- a desktop's, whose units
+            // read that unit's file. A kiosk's units read none until the
+            // kiosk is given the drawing unit too (roadmap M22.389): there
+            // is nothing to compare with.
+            let told = drawing::Told::of(
+                matches!(serving.profile, Profile::Desktop),
+                std::env::var(drawing::MESA_VARIABLE).ok().as_deref(),
+            );
             let seat = Seat::new(Logind::connect(None)?)?;
             let (card, number) = seat.take_device(&path)?;
-            drop(held);
             // The screen was the firmware's, or another session's.
             let serving = Serving {
                 firmware: Some(PathBuf::from(firmware_logo::DIRECTORY)),
                 ..serving
             };
-            serve(Kms::new(card, &path, number, drawing)?, serving, Some(seat))
+            serve(Kms::new(card, &path, number, told)?, serving, Some(seat))
         }
     }
 }

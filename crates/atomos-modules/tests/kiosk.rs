@@ -199,9 +199,10 @@ fn the_compositor_has_the_screen_in_the_kiosk_s_session_and_starts_nothing() {
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
-    // The seat is logind's to hand over: neither a card's primary node nor
-    // the input bound in, not even with a card to draw on -- the GPUs'
-    // render nodes alone, which it draws on and which set no mode; no
+    // The seat is logind's to hand over: the input is not bound in; the
+    // GPUs' nodes are, with or without a card named -- every card's primary
+    // node, which Mesa names the handed card's driver by and which no
+    // account of the kiosk's opens, and every render node; no
     // network, no browser's exceptions, nothing of the program's; no
     // administrator's key and no blanking unless written.
     let drawn = text(
@@ -213,12 +214,13 @@ fn the_compositor_has_the_screen_in_the_kiosk_s_session_and_starts_nothing() {
     );
     for compositor in [&unit, &drawn] {
         assert!(
-            compositor.contains("\nBindPaths=-/dev/dri/renderD128 -/dev/dri/renderD129 "),
+            compositor.contains("\nBindPaths=-/dev/dri/card0 -/dev/dri/card1 ")
+                && compositor
+                    .contains(" -/dev/dri/card63 -/dev/dri/renderD128 -/dev/dri/renderD129 "),
             "{compositor}"
         );
     }
     for absent in [
-        "/dev/dri/card",
         "-/dev/dri ",
         "-/dev/dri\n",
         "DeviceAllow=/dev/dri",

@@ -28,12 +28,14 @@
 //!   person's own service manager beside the session, with the session bus
 //!   in it. The compositor runs under the baseline every unit of atomos's
 //!   carries, as the person, never as root; it takes the graphics card and
-//!   every input device from logind by their numbers, read from `/sys`, and
-//!   its `/dev` holds none of them ([`atomos_program_manifest::Screen::NodesFromLogind`]):
-//!   the one descriptor it has of a card or a keyboard is the one logind
-//!   hands over and takes back while another session is in front. What its
-//!   `/dev` holds are the GPUs' render nodes, which it draws on, sharing
-//!   each frame with logind's open of the card to scan it out.
+//!   every input device from logind by their numbers, read from `/sys`
+//!   ([`atomos_program_manifest::Screen::NodesFromLogind`]): the one
+//!   descriptor it has of a card or a keyboard is the one logind hands over
+//!   and takes back while another session is in front, and it draws and
+//!   scans out on that card's descriptor. Its `/dev` holds no input device;
+//!   it holds the GPUs' nodes, the cards' -- which Mesa names the card's
+//!   driver by, and which no person opens (decision 0293, rule 1) -- and
+//!   the render nodes.
 //!   Of the person's runtime directory, which the baseline hides, it has
 //!   the session bus's socket alone, bound in read-only at
 //!   `/run/atomos-desktop/bus`: the bus its privileged interfaces are
@@ -2199,9 +2201,10 @@ fn login_screen(uid: Option<u32>) -> Service {
 
 /// The unit that finds what the machine draws with before the session's
 /// drawing units start, and writes it to [`DRAWING_FILE`]: the
-/// compositor's own program, `--drawing`, deciding as the compositor
-/// decides as it opens its screen -- the card's render node, opened as an
-/// account of its own in the render group, and a renderer made on it --
+/// compositor's own program, `--drawing`, deciding alone -- the
+/// compositor draws on the card logind hands it and decides nothing -- by
+/// the card's render node, opened as an account of its own in the render
+/// group, and a renderer made on it --
 /// and waiting, at most ten seconds and only while the machine boots, for
 /// a GPU's card where none is there yet or the firmware's framebuffer
 /// stands alone. Once its file is written it tells systemd it is ready,

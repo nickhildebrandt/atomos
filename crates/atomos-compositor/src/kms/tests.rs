@@ -6,23 +6,25 @@
 use std::path::Path;
 
 use atomos_journal::Priority;
+use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU,
+    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_MONITOR_ON_ANOTHER_GPU,
+    COMPOSITOR_OTHER_GPUS_NOT_READ,
 };
 use atomos_syscall_process::Errno;
 
-use super::{all_or_none, drawn_with, refusal, still_there};
+use super::{all_or_none, drawn_with, refusal, still_there, unshown_monitors};
 use crate::session;
 
 #[test]
 fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
     // The two messages the hardware harness's driver reads: a GPU's
     // driver as information, a software rasteriser as a warning, each
-    // naming the renderer and the node the frames are drawn on.
+    // naming the renderer and the card the frames are drawn on.
     let (priority, message, line) = drawn_with(
         "Mesa Intel(R) Graphics (ADL GT2)",
         false,
-        Path::new("/dev/dri/renderD128"),
+        Path::new("/dev/dri/card0"),
     );
     assert_eq!(
         (priority, message.name),
@@ -30,7 +32,7 @@ fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
     );
     assert_eq!(
         line,
-        "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
+        "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU"
     );
     let (priority, message, line) = drawn_with("softpipe", true, Path::new("/dev/dri/card1"));
     assert_eq!(
@@ -40,6 +42,81 @@ fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
     assert_eq!(
         line,
         "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor"
+    );
+}
+
+/// Technique: equivalence partitioning of `drm`'s entries in sysfs --
+/// the card's own connectors, another card's connected and disconnected
+/// ones, a card itself, a render node, an entry not named as a card's, no
+/// sysfs at all. Oracle: the kernel's names, `card<N>-<connector>` with
+/// its `status`; a warning for each monitor connected to another card, in
+/// order, and one saying sysfs could not be read.
+#[test]
+fn a_monitor_on_another_gpu_is_said_not_shown() {
+    let drm = tempfile::tempdir().expect("a directory");
+    let entry = |name: &str, status: Option<&str>| {
+        let made = drm.path().join(name);
+        std::fs::create_dir_all(&made).expect("the entry");
+        if let Some(status) = status {
+            std::fs::write(made.join("status"), status).expect("its status");
+        }
+    };
+    entry("card0", None);
+    entry("card0-eDP-1", Some("connected\n"));
+    entry("card1", None);
+    entry("card1-HDMI-A-1", Some("connected\n"));
+    entry("card1-DP-2", Some("disconnected\n"));
+    entry("card1-DP-1", Some("connected\n"));
+    entry("card2-DP-3", Some("unknown\n"));
+    entry("cardx-DP-4", Some("connected\n"));
+    entry("renderD128", None);
+    entry("version", None);
+    let card = Path::new("/dev/dri/card0");
+    // Each a warning, the lines of those of `message` alone: a monitor on
+    // another card, or another card's monitors not known.
+    let said = |drm: &Path, card: &Path, message: &Message| -> Vec<String> {
+        unshown_monitors(drm, card)
+            .into_iter()
+            .map(|(priority, of, line)| {
+                assert_eq!(priority, Priority::Warning, "{line}");
+                assert_eq!(of.name, message.name, "{line}");
+                line
+            })
+            .collect()
+    };
+    let (shown, unread) = (
+        &COMPOSITOR_MONITOR_ON_ANOTHER_GPU,
+        &COMPOSITOR_OTHER_GPUS_NOT_READ,
+    );
+    assert_eq!(
+        said(drm.path(), card, shown),
+        [
+            "the monitor on DP-1 of /dev/dri/card1 is not shown: the screen is drawn and shown \
+             on one GPU, /dev/dri/card0, and a second GPU's monitors wait for roadmap M22.9",
+            "the monitor on HDMI-A-1 of /dev/dri/card1 is not shown: the screen is drawn and \
+             shown on one GPU, /dev/dri/card0, and a second GPU's monitors wait for roadmap \
+             M22.9",
+        ]
+    );
+    assert_eq!(
+        said(drm.path(), Path::new("/dev/dri/card1"), shown),
+        [
+            "the monitor on eDP-1 of /dev/dri/card0 is not shown: the screen is drawn and shown \
+             on one GPU, /dev/dri/card1, and a second GPU's monitors wait for roadmap M22.9"
+        ]
+    );
+    let nowhere = drm.path().join("absent");
+    assert_eq!(
+        said(&nowhere, card, unread),
+        [format!(
+            "whether a monitor is connected to a GPU other than /dev/dri/card0 is not known: {} \
+             could not be read: No such file or directory (os error 2)",
+            nowhere.display()
+        )]
+    );
+    assert_eq!(
+        said(drm.path(), Path::new("/"), shown),
+        Vec::<String>::new()
     );
 }
 
@@ -130,7 +207,6 @@ pub(crate) mod card {
     use std::collections::VecDeque;
     use std::fs::File;
     use std::io;
-    use std::os::fd::OwnedFd;
     use std::rc::Rc;
 
     use atomos_display_scale::Scale;
@@ -174,12 +250,6 @@ pub(crate) mod card {
         pub(crate) framebuffers: Vec<Buffer>,
         /// The framebuffers removed.
         pub(crate) removed: Vec<FramebufferId>,
-        /// A DMA-BUF's import refused, by errno.
-        pub(crate) no_import: Option<Errno>,
-        /// The DMA-BUFs imported, by the handle each was given: 501 on.
-        pub(crate) imported: Vec<u32>,
-        /// The handles given back.
-        pub(crate) closed: Vec<u32>,
         /// Every CRTC's last blank; none refuses the asking.
         pub(crate) blank: Option<Blank>,
         /// How often a CRTC's last blank was asked.
@@ -193,8 +263,6 @@ pub(crate) mod card {
         pub(crate) no_buffer: Option<Errno>,
         /// GBM's refusal of a mapping, by errno.
         pub(crate) no_mapping: Option<Errno>,
-        /// Whether the pointer's buffers are on a render node.
-        pub(crate) render_node: bool,
         /// The buffers made on it: the first is handle 1.
         pub(crate) buffers: u32,
         /// The pixels last written into each buffer, by its handle.
@@ -276,21 +344,6 @@ pub(crate) mod card {
             Ok(())
         }
 
-        fn import_buffer(&self, _buffer: &OwnedFd) -> Result<u32, Errno> {
-            let mut script = self.0.borrow_mut();
-            if let Some(errno) = script.no_import {
-                return Err(errno);
-            }
-            let handle = 501 + u32::try_from(script.imported.len()).map_err(|_| Errno::NOSPC)?;
-            script.imported.push(handle);
-            Ok(handle)
-        }
-
-        fn close_buffer(&self, handle: u32) -> Result<(), Errno> {
-            self.0.borrow_mut().closed.push(handle);
-            Ok(())
-        }
-
         fn crtc_sequence(&self, _crtc: CrtcId) -> Result<Blank, Errno> {
             let script = self.0.borrow();
             script.blanks_asked.set(script.blanks_asked.get() + 1);
@@ -326,10 +379,6 @@ pub(crate) mod card {
             }))
         }
 
-        fn is_on_render_node(&self) -> bool {
-            self.0.borrow().render_node
-        }
-
         fn write_mapped(
             object: &mut Kept,
             write: impl FnOnce(&mut [u8], usize),
@@ -356,12 +405,6 @@ pub(crate) mod card {
 
         fn handle(object: &Kept) -> u32 {
             object.handle
-        }
-
-        fn share(_object: &Kept) -> Result<OwnedFd, Error> {
-            File::open("/dev/null")
-                .map(OwnedFd::from)
-                .map_err(|_| Error::Share)
         }
     }
 

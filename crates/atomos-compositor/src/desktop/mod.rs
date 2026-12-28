@@ -825,8 +825,9 @@ impl Desktop {
     }
 
     /// Serves `zwp_linux_dmabuf_v1` on `display`: each format and modifier
-    /// `importer` imports, on the DRM device its renderer draws on -- the
-    /// one Mesa's clients then draw on too. Returns the line that says
+    /// `importer` imports, on the GPU its renderer draws on, named to the
+    /// clients by its render node where it has one (the importer's device)
+    /// -- the one Mesa's clients then draw on too. Returns the line that says
     /// what is served, or, where there is no importer or nothing it
     /// imports, that clients draw into shared memory, in software.
     pub fn serve_dmabuf(
@@ -841,7 +842,7 @@ impl Desktop {
                 &COMPOSITOR_DMABUF_SERVED,
                 format!(
                     "DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version {version}): {rows} formats and modifiers, {}",
-                    sampled_on(device)
+                    clients_told(device)
                 ),
             ),
             Err(why) => (
@@ -2211,15 +2212,17 @@ fn uploaded_bytes(texture: &Texture) -> u64 {
     })
 }
 
-/// Where DMA-BUF buffers are sampled, as the line that says they are
-/// served says it: on the DRM device numbered `device`, by its major and
-/// minor numbers, or on none.
-fn sampled_on(device: Option<u64>) -> String {
+/// The DRM device clients are told to draw their DMA-BUF buffers on, as the
+/// line that says they are served says it: the device numbered `device`
+/// ([`Importer::device`], the
+/// GPU's render node where it has one, which the compositor itself never
+/// opens), by its major and minor numbers, or none.
+fn clients_told(device: Option<u64>) -> String {
     device.map_or_else(
         || String::from("on no DRM device, so clients draw in software"),
         |device| {
             format!(
-                "sampled on the DRM device {}:{}",
+                "clients told the DRM device {}:{}",
                 atomos_syscall::fs::major(device),
                 atomos_syscall::fs::minor(device)
             )
@@ -2850,17 +2853,17 @@ mod tests {
     use atomos_wayland::viewporter::Viewport;
     use atomos_wayland_server::Display;
 
-    use super::{Desktop, WireString, buffer_damage, grown, sampled_on};
+    use super::{Desktop, WireString, buffer_damage, clients_told, grown};
 
     #[test]
     fn a_device_is_named_by_its_major_and_minor_numbers_and_none_is_said_too() {
         // glibc's makedev(226, 128): the first render node.
         assert_eq!(
-            sampled_on(Some((226 << 8) | 128)),
-            "sampled on the DRM device 226:128"
+            clients_told(Some((226 << 8) | 128)),
+            "clients told the DRM device 226:128"
         );
         assert_eq!(
-            sampled_on(None),
+            clients_told(None),
             "on no DRM device, so clients draw in software"
         );
     }

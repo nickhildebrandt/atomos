@@ -10,7 +10,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Service};
 use atomos_program_manifest::{
     Device, Kind, MESA_ENVIRONMENT, Network, PersonBus, PersonsOwn, Pids, ProgramManifest,
-    RENDER_NODES, Recovery, Restart, Root, Screen, Session, Slice, User,
+    Recovery, Restart, Root, Screen, Session, Slice, User,
 };
 use atomos_programs::{HomeBase, HomePlace};
 
@@ -123,9 +123,11 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
         "AF_UNIX AF_INET AF_INET6 AF_NETLINK"
     );
     // A compositor takes the seat's devices from logind by their numbers:
-    // no card and no input device is in its /dev, but the GPUs' render
-    // nodes, which it draws on; a program that draws in text has none of
-    // them.
+    // its /dev holds, of /dev/dri, exactly every GPU's nodes -- the cards'
+    // primary nodes, card0 to card63, which Mesa names the handed card's
+    // driver by, and the render nodes, renderD128 to renderD191 --, each
+    // bound where it is, and no console, which its holder holds; a program
+    // that draws in text holds its console alone.
     let session = |screen| {
         unit_of(&Service::declared(ProgramManifest {
             session: Some(Session {
@@ -136,31 +138,29 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
             ..on_the_screen()
         }))
     };
-    assert!(
-        session(Screen::Text).contains("PrivateDevices=yes\nBindPaths=/dev/tty1\n"),
-        "{}",
-        session(Screen::Text)
-    );
-    for screen in [Screen::NodesFromLogind, Screen::Text] {
-        let unit = session(screen);
-        assert!(unit.contains("PrivateDevices=yes\n"), "{unit}");
-        assert!(!unit.contains("/dev/dri/card"), "{screen:?}: {unit}");
-        assert!(!unit.contains("/dev/dri "), "{screen:?}: {unit}");
-        assert!(!unit.contains("-/dev/dri\n"), "{screen:?}: {unit}");
-        assert!(!unit.contains("/dev/input"), "{screen:?}: {unit}");
-    }
-    assert!(!session(Screen::Text).contains("/dev/dri"));
+    let bound = |unit: &str| -> Vec<String> {
+        unit.lines()
+            .filter_map(|line| line.strip_prefix("BindPaths="))
+            .flat_map(str::split_whitespace)
+            .map(str::to_owned)
+            .collect()
+    };
     let drawing = session(Screen::NodesFromLogind);
-    let render: Vec<&str> = drawing
-        .lines()
-        .filter_map(|line| line.strip_prefix("BindPaths="))
-        .flat_map(str::split_whitespace)
-        .filter(|path| path.contains("/dev/dri"))
+    let nodes: Vec<String> = (0..=63)
+        .map(|number| format!("-/dev/dri/card{number}"))
+        .chain((128..=191).map(|number| format!("-/dev/dri/renderD{number}")))
         .collect();
-    assert_eq!(render.len(), RENDER_NODES.count(), "{drawing}");
-    for (path, number) in render.iter().zip(RENDER_NODES) {
-        assert_eq!(*path, format!("-/dev/dri/renderD{number}"), "{drawing}");
-    }
+    assert_eq!(bound(&drawing), nodes, "{drawing}");
+    assert!(
+        drawing.contains("PrivateDevices=yes\nBindPaths=-/dev/dri/card0 "),
+        "{drawing}"
+    );
+    let text = session(Screen::Text);
+    assert_eq!(bound(&text), ["/dev/tty1"], "{text}");
+    assert!(
+        text.contains("PrivateDevices=yes\nBindPaths=/dev/tty1\n"),
+        "{text}"
+    );
     let granted = unit_of(&Service::declared(ProgramManifest {
         devices: vec![Device::GraphicsCompute],
         ..on_the_screen()
