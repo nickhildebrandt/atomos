@@ -13,6 +13,7 @@ domain = "machine"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [package.metadata.atomos.origin]
@@ -38,8 +39,7 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against (tests/linked.rs, decision 0039), and
-# a program run as a test runs it.
+# A program run as a test runs it.
 atomos-testkit = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

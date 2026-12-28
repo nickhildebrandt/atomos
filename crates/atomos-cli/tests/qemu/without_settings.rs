@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //! The gateway built without its settings: what it shows alone, the
 //! claims it cannot hold and why, which its daemon never asks, and those it
 //! holds untrue, as `starts_holding_every_claim_it_can_unbound` judges them.
@@ -105,26 +107,29 @@ pub(crate) const UNBOUND: &[(&str, &str)] = &[
     ("ingress:privilege_unheld", NO_CLOCK),
 ];
 
-/// That the gateway built without its settings answered, in what it `said`
-/// after the staging, as such a machine does, `asked` claims asked of it:
+/// That the gateway built without its settings answered, in what its daemon
+/// `answered` at the start after the sealing, as such a machine does, `asked` claims asked of it:
 /// each of [`BUILT_WITHOUT_ITS_SETTINGS`] `ok`, none of [`UNBOUND`] asked,
 /// and each of [`UNSET_WITHOUT_ITS_NETWORKS`] failed.
-pub(crate) fn answered_as_built_without_its_settings(said: &str, asked: usize) {
+pub(crate) fn answered_as_built_without_its_settings(
+    answered: &atomos_testkit::qemu::Answered,
+    asked: usize,
+) {
     for claim in BUILT_WITHOUT_ITS_SETTINGS {
         assert!(
-            reported(said)
+            reported(answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(said)
+            tail(answered)
         );
     }
     // Every claim asked holds but the three told failing -- more than half
     // of them answered `ok`, the rest those only the prober or the
     // installer answers -- and none left out was asked: the credential
     // reached the daemon, which otherwise waits 195 s for what cannot hold.
-    every_claim_it_makes_about_itself(said, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
-    let unasked: Vec<String> = said
+    every_claim_it_makes_about_itself(answered, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
+    let unasked: Vec<String> = answered
         .lines()
         .filter_map(atomos_test_world::answer::Answer::read)
         .filter(|answer| {
@@ -141,14 +146,14 @@ pub(crate) fn answered_as_built_without_its_settings(said: &str, asked: usize) {
     // Nothing failed to start at either start: the one the stand-in sealed
     // in, whose reboot may come while the pool is created, and the one
     // after -- but the instances its untrue claims were asked in, which
-    // fail as their report.
+    // fail as their report, at whichever start its daemon answered them.
     for (claim, why) in UNSET_WITHOUT_ITS_NETWORKS {
         assert!(
-            reported(said)
+            reported(answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD failed {claim} "))),
             "{claim} is not untrue, where {why}:\n{}",
-            tail(said)
+            tail(answered)
         );
     }
 }
@@ -156,8 +161,9 @@ pub(crate) fn answered_as_built_without_its_settings(said: &str, asked: usize) {
 /// What the gateway built without its settings claims untrue: no network
 /// of it bound, it reaches no time server, so its clock is never set --
 /// the service says so, the updater's units wait for it in vain, and its
-/// writer hears so of the kernel; and no mark of the clock synchronised
-/// reaches the target that would start the raise of the minimum.
+/// writer hears so of the kernel; and the waiter of the target that would
+/// start the raise of the minimum never ends well, so the target is never
+/// reached.
 pub(crate) const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 4] = [
     (
         "time:synchronised",
@@ -165,7 +171,7 @@ pub(crate) const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 4] = [
     ),
     (
         "time:synchronised_target",
-        "no server sets the clock, so no mark of it reaches the target",
+        "no server sets the clock, so the waiter that reaches the target never ends well",
     ),
     (
         "updates:units",
