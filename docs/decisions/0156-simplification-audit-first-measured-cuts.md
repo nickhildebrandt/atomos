@@ -10,7 +10,10 @@ simplification audit of 2026-12-20
 (`atomos-coordination/research/simplification-audit.md`, findings E1, E8
 D3/D8, X10/I5 and C9) · **Amended by:** archreview-r1 (2026-12-22, the
 coordinator's call: the box moved to the leaf crate `atomos-secret`, with
-the one credential reader)
+the one credential reader); the secretopen block (2026-12-28, the
+coordinator's split of coretech-r21 D2-32: a credential opened through no
+link and judged by its descriptor, one reader of a key of a fixed length,
+`atomos-secret` on `atomos-syscall-process`)
 
 ## Context
 
@@ -230,3 +233,63 @@ feature, and the `deps` stage's shipped job runs `cargo deny
 --exclude-dev` with it over each program the Debian package ships, read
 from `atomos-cli`'s assets, so that a test edge's unification is not
 counted.
+
+## Amendment of 2026-12-28: a credential opened, then judged
+
+*The coordinator's split of coretech-r21's finding D2-32 out of
+03-releasesigner (coretech-r41, batch 1, 2026-12-28 04:42), built by the
+secretopen block.* Item 2 of the amendment of 2026-12-22 had a credential
+that is no regular file "refused before it is opened": the reader looked
+at the name (`stat(2)`, following a link) and then opened it, so that
+between the two the name could become a link or another file, and a link
+at the name was followed. The release signer read its key by hand for that
+reason, with the same look before its open.
+
+1. **Opened as it is, judged by its descriptor.** Every credential is
+   opened by `openat(2)` with `O_NOFOLLOW | O_NONBLOCK | O_NOCTTY |
+   O_CLOEXEC` (`atomos_syscall_process::file::READ_UNFOLLOWED`): a link
+   at the name is refused by the open itself, whenever it was put there
+   (`ELOOP`, `credential::Error::Linked`); a named pipe opens without
+   waiting for a writer; a terminal never becomes the service's. What the
+   file is -- regular, how long, whose, open to whom -- is asked of the
+   open descriptor (`fstat(2)`), the one file that is then read; a socket
+   or a device without its driver, which the kernel does not open
+   (`ENXIO`), is no regular file either. Nothing looks at the name before
+   the open.
+2. **One reader of a key of a fixed length.** `credential::key::<N>` reads
+   a credential, or a file a program keeps its key in, of exactly `N`
+   bytes straight into its box -- no copy outside it -- and refuses a file
+   that is not regular, has any bit for others (`Exposed`), a bit of its
+   group's its caller's `Access` does not allow (`Shared`: systemd's copy
+   for a unit of another user is read through an access control list
+   whose mask the group's read bit shows), is another account's than the
+   `Access` names (`Owned`), or holds another number of bytes (`Length`;
+   one that holds more than its descriptor said is `Grown`, the word
+   `bytes` and `text` now say that with too, where `Oversized` is kept for
+   a credential longer than systemd's bound). The editor's journal key
+   (`atomos-config`, `edit::key`) reads through it, the running user's
+   and open to nobody else: where it was held to the mode `0600` exactly,
+   it is held to no bit of its group's or of others', so that a key at
+   `0400` is read and what opens it to anyone else is refused as before.
+   The release signer's `opened` moves onto it with 03-releasesigner.
+3. **On `atomos-syscall-process`.** The open's flags are the C
+   library's numbers, which this project names in the crates beneath
+   `atomos-syscall` alone (decision 0125); `atomos-secret` takes `openat`
+   and the flags from `atomos-syscall-process`, which depends on nothing
+   of this project, so every crate still reaches `atomos-secret`, PID 1's
+   among them, and `atomos-syscall` may still hold a secret in it. The same edge
+   the secretmemory block adds for secret memory.
+
+*Alternatives.* `openat2(2)` with `RESOLVE_NO_SYMLINKS` beneath the
+credentials directory (`OpenHow::READ_BENEATH`) would refuse a link
+anywhere beneath it, but the credentials directory holds no
+subdirectories, and a unit with `RestrictSUIDSGID=` gets `ENOSYS` for
+`openat2` (archreview-r64, R64-7; `atomos-modules`' `systemd/person.rs`
+lifts it for the two units that walk by `openat2`), and that directive is
+in the baseline every unit of atomos's is held to (`atomos-config`'s
+hardening expectations). An `O_PATH` open, judged before a second open
+through `/proc/self/fd`, would keep even a device's driver from being
+opened; it needs `/proc` in every unit and a second open, for a file only
+the unit's manager can lay in a directory that is the unit's alone.
+`libc`'s constants in `atomos-secret`: a second place the C library's
+numbers are named.
