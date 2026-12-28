@@ -198,7 +198,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-testd | yes | yes | yes | yes |
 | atomos-hotplug | yes | yes | yes | no -- it reads no format of its own: the decision reads what the kernel made of a device, and logind's messages through atomos-dbus's reader, which is fuzzed |
 | atomos-terminal-text | yes | yes | yes | yes |
-| atomos-text | yes | yes | no -- its tests compare every code point of the whole code space, which a property test would only sample; the generator of the table they read is property-tested in atomos-conformance | no -- it reads no input: its data is compiled in, and the database's reader is fuzzed through atomos-conformance (`read_character_database`) |
+| atomos-text | yes | yes | no -- proptest would bring regex-syntax's tables of Unicode 16 into the text stack, which C-UNICODE-2 refuses (decision 0397): its tests compare every code point of the whole code space and every case of Unicode's conformance files, and hold the segmentation's properties over every text of two characters of a character of each value of Line_Break, Grapheme_Cluster_Break, Word_Break and Sentence_Break and of each script the dictionaries read, and of up to three of a smaller pool of the classes that meet most in the rules, and over any input in the fuzz target `segment_text` | yes |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-forecasts-interface | yes | yes | yes | yes |
