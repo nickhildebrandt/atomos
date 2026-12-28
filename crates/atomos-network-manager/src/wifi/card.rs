@@ -20,8 +20,8 @@
 
 use std::fmt;
 
-use netlink_packet_route::RouteNetlinkMessage;
-use netlink_packet_route::link::{LinkAttribute, LinkFlags, LinkMessage};
+use atomos_netlink::attributes::{Overlong, Writer};
+use atomos_netlink::route::{self, LinkMessage, RouteNetlinkMessage, link_attribute, link_flags};
 
 use crate::netlink::{self, Socket};
 
@@ -106,21 +106,22 @@ impl Card for Netlink {
 
     fn readdress(&mut self, hardware: &Hardware, address: [u8; 6]) -> Result<(), Error> {
         let index = hardware.index;
+        let readdressed = addressed(index, address).map_err(netlink::Error::from)?;
         let mut request = |message| {
             self.socket.request(
-                RouteNetlinkMessage::SetLink(message),
+                &RouteNetlinkMessage::SetLink(message),
                 0,
                 "the card's address",
             )
         };
         if !hardware.up {
-            return Ok(request(addressed(index, address))?);
+            return Ok(request(readdressed)?);
         }
         request(up(index, false))?;
         // Brought up again whether the address was taken or not: a card
         // left down would read as its radio switched off, for good. The
         // error is the driver's, which then leaves the card unused.
-        let set = request(addressed(index, address));
+        let set = request(readdressed);
         let raised = request(up(index, true));
         set?;
         Ok(raised.or_else(switched_off)?)
@@ -151,78 +152,78 @@ pub fn found(links: &[RouteNetlinkMessage], name: &str) -> Option<Hardware> {
     })
 }
 
-/// The addresses `link` says, where it is the link named `name`.
+/// The addresses `link` says, where it is the link named `name`, as the
+/// one reader of a link every program asks reads them (`route::link`): an
+/// address of another length than Ethernet's six is none; none for a link
+/// whose attributes cannot be read, which a link the kernel answered with
+/// never is (its reading refused it).
 #[must_use]
 pub fn read(link: &LinkMessage, name: &str) -> Option<Hardware> {
-    let mut named = false;
-    let mut hardware = Hardware {
-        index: link.header.index,
-        address: None,
-        permanent: None,
-        up: link.header.flags.contains(LinkFlags::Up),
-    };
-    for attribute in &link.attributes {
-        match attribute {
-            LinkAttribute::IfName(found) => named = found == name,
-            LinkAttribute::Address(bytes) => hardware.address = bytes.as_slice().try_into().ok(),
-            LinkAttribute::PermAddress(bytes) => {
-                hardware.permanent = bytes.as_slice().try_into().ok();
-            }
-            _ => {}
-        }
-    }
-    named.then_some(hardware)
+    let said = route::link(link).filter(|said| said.name == name)?;
+    let ethernet = |address: Option<Vec<u8>>| address.and_then(|address| address.try_into().ok());
+    Some(Hardware {
+        index: said.index,
+        address: ethernet(said.address),
+        permanent: ethernet(said.permanent_address),
+        up: said.up,
+    })
 }
 
 /// The message that sets the link of index `index` up or down.
 fn up(index: u32, up: bool) -> LinkMessage {
-    let mut message = LinkMessage::default();
-    message.header.index = index;
-    message.header.change_mask = LinkFlags::Up;
-    if up {
-        message.header.flags = LinkFlags::Up;
+    LinkMessage {
+        index,
+        flags: if up { link_flags::UP } else { 0 },
+        change: link_flags::UP,
+        ..LinkMessage::default()
     }
-    message
 }
 
 /// The message that sets the address of the link of index `index`.
-fn addressed(index: u32, address: [u8; 6]) -> LinkMessage {
-    let mut message = LinkMessage::default();
-    message.header.index = index;
-    message
-        .attributes
-        .push(LinkAttribute::Address(address.to_vec()));
-    message
+///
+/// # Errors
+///
+/// None in practice: [`Overlong`] where the attribute could not be framed,
+/// which six bytes never are.
+fn addressed(index: u32, address: [u8; 6]) -> Result<LinkMessage, Overlong> {
+    let mut writer = Writer::new();
+    writer.put(link_attribute::ADDRESS, &address);
+    Ok(LinkMessage {
+        index,
+        attributes: writer.bytes()?.into_vec(),
+        ..LinkMessage::default()
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use std::io;
 
-    use netlink_packet_route::RouteNetlinkMessage;
-    use netlink_packet_route::address::AddressMessage;
-    use netlink_packet_route::link::{LinkAttribute, LinkFlags, LinkMessage};
+    use atomos_netlink::attributes::Writer;
+    use atomos_netlink::route::{
+        AddressMessage, LinkMessage, RouteNetlinkMessage, link_attribute, link_flags,
+    };
 
     use super::{Hardware, addressed, found, read, switched_off, up};
     use crate::netlink;
 
-    fn link(index: u32, attributes: Vec<LinkAttribute>) -> LinkMessage {
-        let mut message = LinkMessage::default();
-        message.header.index = index;
-        message.header.flags = LinkFlags::Up | LinkFlags::Broadcast;
-        message.attributes = attributes;
-        message
+    fn link(index: u32, attributes: &Writer) -> LinkMessage {
+        LinkMessage {
+            index,
+            flags: link_flags::UP | link_flags::MULTICAST,
+            attributes: attributes.clone().bytes().expect("written").into_vec(),
+            ..LinkMessage::default()
+        }
     }
 
     #[test]
     fn a_card_s_addresses_are_read_by_its_name() {
         let card = link(
             3,
-            vec![
-                LinkAttribute::IfName("wlan0".to_owned()),
-                LinkAttribute::Address(vec![2, 0, 0, 0, 0, 1]),
-                LinkAttribute::PermAddress(vec![0, 0x1b, 0x21, 1, 2, 3]),
-            ],
+            Writer::new()
+                .string(link_attribute::NAME, "wlan0")
+                .put(link_attribute::ADDRESS, &[2, 0, 0, 0, 0, 1])
+                .put(link_attribute::PERMANENT_ADDRESS, &[0, 0x1b, 0x21, 1, 2, 3]),
         );
         assert_eq!(
             read(&card, "wlan0"),
@@ -248,13 +249,12 @@ mod tests {
         // a link that is down says so.
         let mut odd = link(
             4,
-            vec![
-                LinkAttribute::Address(vec![1; 20]),
-                LinkAttribute::IfName("ib0".to_owned()),
-                LinkAttribute::Mtu(2044),
-            ],
+            Writer::new()
+                .put(link_attribute::ADDRESS, &[1; 20])
+                .string(link_attribute::NAME, "ib0")
+                .u32(link_attribute::MTU, 2044),
         );
-        odd.header.flags = LinkFlags::Broadcast;
+        odd.flags = link_flags::MULTICAST;
         assert_eq!(
             read(&odd, "ib0"),
             Some(Hardware {
@@ -288,20 +288,18 @@ mod tests {
     fn readdressing_is_the_link_down_its_address_and_the_link_up() {
         let down = up(5, false);
         assert_eq!(
-            (
-                down.header.index,
-                down.header.change_mask,
-                down.header.flags
-            ),
-            (5, LinkFlags::Up, LinkFlags::empty())
+            (down.index, down.change, down.flags),
+            (5, link_flags::UP, 0)
         );
         let raised = up(5, true);
-        assert_eq!(raised.header.flags, LinkFlags::Up);
-        let set = addressed(5, [2, 1, 2, 3, 4, 5]);
-        assert_eq!(set.header.index, 5);
+        assert_eq!(raised.flags, link_flags::UP);
+        let set = addressed(5, [2, 1, 2, 3, 4, 5]).expect("written");
+        assert_eq!(set.index, 5);
+        let mut expected = Writer::new();
+        expected.put(link_attribute::ADDRESS, &[2, 1, 2, 3, 4, 5]);
         assert_eq!(
             set.attributes,
-            [LinkAttribute::Address(vec![2, 1, 2, 3, 4, 5])]
+            expected.bytes().expect("written").into_vec()
         );
     }
 }
