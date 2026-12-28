@@ -930,6 +930,8 @@ pub const OSSL_RECORD_PROTECTION_LEVEL_APPLICATION: i32 = 3;
 pub const GEN_EMAIL: i32 = 1;
 /// OpenSSL's `GEN_DNS`, defined in `<openssl/x509v3.h>`.
 pub const GEN_DNS: i32 = 2;
+/// OpenSSL's `GEN_DIRNAME`, defined in `<openssl/x509v3.h>`.
+pub const GEN_DIRNAME: i32 = 4;
 /// OpenSSL's `GEN_URI`, defined in `<openssl/x509v3.h>`.
 pub const GEN_URI: i32 = 6;
 /// OpenSSL's `GEN_IPADD`, defined in `<openssl/x509v3.h>`.
@@ -1565,6 +1567,12 @@ unsafe extern "C" {
     pub fn ASN1_OCTET_STRING_new() -> *mut ASN1_OCTET_STRING;
     /// OpenSSL's `ASN1_OCTET_STRING_free`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_OCTET_STRING_free(a: *mut ASN1_OCTET_STRING);
+    /// OpenSSL's `d2i_ASN1_OCTET_STRING`, declared in `<openssl/asn1.h>`.
+    pub fn d2i_ASN1_OCTET_STRING(
+        a: *mut *mut ASN1_OCTET_STRING,
+        in_: *mut *const ::std::os::raw::c_uchar,
+        len: ::std::os::raw::c_long,
+    ) -> *mut ASN1_OCTET_STRING;
     /// OpenSSL's `ASN1_OCTET_STRING_set`, declared in `<openssl/asn1.h>`.
     pub fn ASN1_OCTET_STRING_set(
         str_: *mut ASN1_OCTET_STRING,
@@ -1695,6 +1703,8 @@ unsafe extern "C" {
         a: *const ASN1_OBJECT,
         no_name: ::std::os::raw::c_int,
     ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `OBJ_cmp`, declared in `<openssl/objects.h>`.
+    pub fn OBJ_cmp(a: *const ASN1_OBJECT, b: *const ASN1_OBJECT) -> ::std::os::raw::c_int;
     /// OpenSSL's `OBJ_find_sigid_algs`, declared in `<openssl/objects.h>`.
     pub fn OBJ_find_sigid_algs(
         signid: ::std::os::raw::c_int,
@@ -2329,6 +2339,14 @@ unsafe extern "C" {
     pub fn X509_NAME_ENTRY_get_object(ne: *const X509_NAME_ENTRY) -> *mut ASN1_OBJECT;
     /// OpenSSL's `X509_NAME_ENTRY_get_data`, declared in `<openssl/x509.h>`.
     pub fn X509_NAME_ENTRY_get_data(ne: *const X509_NAME_ENTRY) -> *mut ASN1_STRING;
+    /// OpenSSL's `X509_get_ext_by_OBJ`, declared in `<openssl/x509.h>`.
+    pub fn X509_get_ext_by_OBJ(
+        x: *const X509,
+        obj: *const ASN1_OBJECT,
+        lastpos: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `X509_get_ext`, declared in `<openssl/x509.h>`.
+    pub fn X509_get_ext(x: *const X509, loc: ::std::os::raw::c_int) -> *mut X509_EXTENSION;
     /// OpenSSL's `X509_add_ext`, declared in `<openssl/x509.h>`.
     pub fn X509_add_ext(
         x: *mut X509,
@@ -2349,6 +2367,10 @@ unsafe extern "C" {
         crit: ::std::os::raw::c_int,
         data: *mut ASN1_OCTET_STRING,
     ) -> *mut X509_EXTENSION;
+    /// OpenSSL's `X509_EXTENSION_get_data`, declared in `<openssl/x509.h>`.
+    pub fn X509_EXTENSION_get_data(ne: *mut X509_EXTENSION) -> *mut ASN1_OCTET_STRING;
+    /// OpenSSL's `X509_EXTENSION_get_critical`, declared in `<openssl/x509.h>`.
+    pub fn X509_EXTENSION_get_critical(ex: *const X509_EXTENSION) -> ::std::os::raw::c_int;
     /// OpenSSL's `PEM_read_bio`, declared in `<openssl/pem.h>`.
     pub fn PEM_read_bio(
         bp: *mut BIO,

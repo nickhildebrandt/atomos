@@ -281,6 +281,16 @@ Added for atomos:
   passphrase (`raw::util`, `tests/core.rs`, OS-6, OS-8); and property tests
   of base64 and of the digests' interfaces against each other
   (`tests/core.rs`).
+- For the extensions WebAuthn reads of an attestation certificate (roadmap
+  M6.7, identitycrypto1): `X509Ref::extension_by_object` over
+  `X509_get_ext_by_OBJ` and `X509_get_ext`, refusing an extension carried
+  twice; `X509ExtensionRef::{critical, data}` over
+  `X509_EXTENSION_get_critical` and `X509_EXTENSION_get_data`;
+  `Asn1OctetString::from_der` over `d2i_ASN1_OCTET_STRING`, refusing a byte
+  after the string, and `Asn1OctetStringRef::as_slice`; `PartialEq` for
+  `Asn1ObjectRef` over `OBJ_cmp`; each with its tests. Taken from
+  rust-openssl 0.10.83: `GeneralNameRef::directory_name`, over
+  `GEN_DIRNAME`.
 
 ## Not taken
 
