@@ -2106,6 +2106,8 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         ),
         // The list judged against the base the run was given, or Git's.
         Work::Obsolete => crate::obsolete::run(root, log, base),
+        // The apps' looks against the same base.
+        Work::Looks => crate::looks::run(root, log, base),
         // The flakes stage's rounds, in the scope the run started it in.
         Work::Flakes => crate::flakes::run(root, log, within),
         // The absolute budgets, on the machine the stage waits to be quiet,

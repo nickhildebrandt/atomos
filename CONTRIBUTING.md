@@ -11421,7 +11421,7 @@ than after a QEMU boot, and the tiers that run each:
 | `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
-| `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them -- a pinned corpus such a target reads laid first, as in `mechanism` | feature |
+| `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them -- a pinned corpus such a target reads laid first, as in `mechanism`; and, told and failing nothing, each app whose look the change touched while its picture stayed as it was (`affected/looks`) | feature |
 | `mechanism` | every L1--L2 test, every target over the network among them -- the PDF corpus the parse-level gate reads laid before it by a job of the driver's own (`pdf-corpus lay`), every file of the gate in this tier (a sample of 300 in `affected`), each held to its SHA-256, the lay bounded by the bytes it fetches or the job's deadline of an hour and three quarters, whichever is the shorter, and its time written down unjudged, and the gate read offline in a network of its own (§5d rule 33); and the lists of compromised passwords built again from the sources `crates/atomos-password-policy/data/sources.tsv` pins, a job of the driver's own (`password-lists`): each source taken from the person's cache where its SHA-256 is the one pinned and fetched again otherwise, then the crate's ignored test `the_shipped_lists_are_built_from_their_sources` run over them, which holds every shipped list to what its sources make, byte for byte -- a source that cannot be fetched or has another SHA-256 fails it, never a skip (decision 0270) | release |
 | `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
 | `flakes` | the tests a change adds or edits in the L1--L2 test programs of the crates it touches itself (stage 2: seven rounds, one a row, within 20 minutes, beside `affected`), or every test of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network and a starved processor (`atomos_ci::flakes`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
@@ -12212,6 +12212,22 @@ decides which crates a change is:
 
 How much a block is tested rests on that file, so it asks itself fixed
 cases before every answer and fails the stage where one comes out wrong.
+
+**What `affected` tells of the apps' looks** (REQ-CI-6148). Its tests are
+L1 and L2, and no window of a booted machine is drawn in them: every app of
+the Desktop is held to its picture,
+`crates/atomos-cli/tests/golden/desktop/<program>.ppm.gz`, by the desktop
+machine's QEMU test, which the effect stage runs. So the stage's first job,
+`affected/looks`, names each app whose data the change touched -- what lies
+under its crate's `data/`, but its desktop entry and its metainfo, which no
+window draws -- or whose own window tests' pictures it changed, the PNGs
+under its crate's `tests/golden/`, while its picture is not among the paths
+it changed, against the change's base, with the files, the picture and the
+command that holds its window to it. It tells and never fails: a change of an interface
+definition may keep every pixel, and the one judge of a picture is the run
+that draws it. A lane that reads such a line runs that test by its name
+before it hands the change over, and blesses the picture where the change of
+its pixels is meant.
 
 **Stage 1's bound is the processor's, never the clock's** (the owner's
 "one minute", decision 12.2 of 2026-12-22; [decision
