@@ -1,0 +1,1 @@
+air	/usr/lib/atomos/test-radios

@@ -719,6 +719,24 @@ pub fn invoked(
     program: &atomos_arguments::Program,
     version: &dyn std::fmt::Display,
 ) -> std::ops::ControlFlow<u8, atomos_arguments::Invocation> {
+    invoked_with_refusals(program, version, &mut std::io::stderr().lock())
+}
+
+/// [`invoked`], its refusals written to `refusals` rather than plain on
+/// standard error: a daemon says a refused command line in the journal, at
+/// its priority and as the catalogue's entry, through a writer of the
+/// journal's lines (`atomos_journal::Lines`; the coordinator's ruling of
+/// 2026-12-27, coretech-r14 item 5). Its help and its version are on
+/// standard output still, which the person or the unit that asked reads.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+)]
+pub fn invoked_with_refusals(
+    program: &atomos_arguments::Program,
+    version: &dyn std::fmt::Display,
+    refusals: &mut dyn std::io::Write,
+) -> std::ops::ControlFlow<u8, atomos_arguments::Invocation> {
     let (called, words) = atomos_arguments::called(program);
     atomos_arguments::invocation(
         program,
@@ -727,7 +745,7 @@ pub fn invoked(
         &called,
         version,
         &mut std::io::stdout().lock(),
-        &mut std::io::stderr().lock(),
+        refusals,
     )
 }
 

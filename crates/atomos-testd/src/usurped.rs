@@ -49,7 +49,7 @@ const fn requests(nanoseconds: i64) -> [(&'static str, u8, i64); 3] {
 /// `steer-ahead <seconds>`: the steerer at its socket asked ([`asked`]),
 /// each answer written to `out`, the daemon's standard output.
 pub(crate) fn steer_ahead(arguments: &[String], out: &mut impl Write) -> ExitCode {
-    crate::exited(VERB, asked(arguments, Path::new(SOCKET), out))
+    crate::program::exited(VERB, asked(arguments, Path::new(SOCKET), out))
 }
 
 /// A request of `kind` with its number `first`, as the steerer reads it.
