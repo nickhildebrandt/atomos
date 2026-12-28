@@ -11,6 +11,7 @@ use std::fmt::Write as _;
 
 use anyhow::Error;
 use atomos_test_world::answer::{PLAIN, Speaker};
+use atomos_test_world::said::Act;
 
 use super::super::qemu::Asked;
 use super::super::report;
@@ -124,7 +125,7 @@ pub(super) fn aside(
     }
     leased(&mut *prober, SITE)?;
     for (id, network) in &asides {
-        told_done(image, ("break", "broke"), id)?;
+        told_done(image, ("break", Act::Broke), id)?;
         // The breaker's own route, which answers under every lease, away:
         // what is asked is what the lease's routes answer.
         let unrouted = told_aside(image, (&format!("unroute {network}"), "unrouted", network));

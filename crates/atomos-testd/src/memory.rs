@@ -34,6 +34,7 @@ use std::time::Duration;
 
 use atomos_quantity_notation::{Memory, Rounding};
 use atomos_syscall_process::control_group::{self, Group};
+use atomos_test_world::said::{self, Part};
 
 use crate::answer::{Answer, output_within};
 
@@ -249,15 +250,18 @@ pub(crate) fn slabs(slabinfo: &str) -> Vec<(String, u64)> {
 /// The bytes of a page, as the kernel counts a slab's.
 const PAGE: u64 = 4096;
 
-/// The lines that say `read`: one for each number, `TESTD memory <kind>
-/// <name> <value>`, where the kind is `unit`, `now`, `used`, `arc`,
-/// `meminfo`, `slab` or `machine`.
-pub(crate) fn said(read: &[(&str, Vec<(String, u64)>)]) -> Vec<String> {
+/// The lines that say `read`: one for each number of each part.
+pub(crate) fn said(read: &[(Part, Vec<(String, u64)>)]) -> Vec<String> {
     read.iter()
-        .flat_map(|(kind, numbers)| {
-            numbers
-                .iter()
-                .map(move |(name, value)| format!("TESTD memory {kind} {name} {value}"))
+        .flat_map(|(part, numbers)| {
+            numbers.iter().map(move |(name, value)| {
+                said::Memory::Held {
+                    part: *part,
+                    name: name.clone(),
+                    value: *value,
+                }
+                .written()
+            })
         })
         .collect()
 }
@@ -308,9 +312,8 @@ pub(crate) const MACHINE: Machine<'static> = Machine {
 /// What `machine` held, a line each: each unit's peak and what it holds
 /// now, the ARC's counters where ZFS is loaded, the kernel's account and its
 /// slab allocator's, the
-/// memory the machine was given -- a line `TESTD memory failed` and after a
-/// tab why, for what could not be read -- and `TESTD memory done` after the
-/// last.
+/// memory the machine was given -- a line of why for what could not be
+/// read -- and a line that says every part was after the last ([`said::Memory`]).
 pub(crate) fn told(machine: &Machine<'_>) -> Vec<String> {
     let mut failed = Vec::new();
     let shown = match output_within(machine.showing, PATIENCE) {
@@ -372,23 +375,23 @@ pub(crate) fn told(machine: &Machine<'_>) -> Vec<String> {
         .collect();
     failed
         .into_iter()
-        .map(|why| format!("TESTD memory failed\t{why}"))
+        .map(|why| said::Memory::Failed(why).written())
         .chain(said(&[
-            ("unit", units(&shown, "MemoryPeak")),
-            ("now", units(&shown, "MemoryCurrent")),
-            ("used", unavailable),
-            ("arc", arcstats),
-            ("meminfo", kernel),
-            ("slab", caches),
-            ("machine", given),
+            (Part::Unit, units(&shown, "MemoryPeak")),
+            (Part::Now, units(&shown, "MemoryCurrent")),
+            (Part::Used, unavailable),
+            (Part::Arc, arcstats),
+            (Part::Meminfo, kernel),
+            (Part::Slab, caches),
+            (Part::Machine, given),
         ]))
-        .chain(std::iter::once("TESTD memory done".to_owned()))
+        .chain(std::iter::once(said::Memory::Done.written()))
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{KIND, Machine, about, arc, meminfo, peak, said, slabs, told, units};
+    use super::{KIND, Machine, Part, about, arc, meminfo, peak, said, slabs, told, units};
     use crate::answer::Answer;
 
     /// A stand-in for systemd that says the unit asked of had `bytes` at its
@@ -678,9 +681,9 @@ mod tests {
     fn each_number_is_a_line_of_its_kind() {
         assert_eq!(
             said(&[
-                ("unit", vec![("unbound.service".to_owned(), 1)]),
-                ("arc", Vec::new()),
-                ("meminfo", vec![("MemTotal".to_owned(), 2)])
+                (Part::Unit, vec![("unbound.service".to_owned(), 1)]),
+                (Part::Arc, Vec::new()),
+                (Part::Meminfo, vec![("MemTotal".to_owned(), 2)])
             ]),
             [
                 "TESTD memory unit unbound.service 1",

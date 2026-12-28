@@ -1,0 +1,5 @@
+# Written by atomos: updates: the project and the machine it is.
+# Changes here are replaced on the next build; change the configuration instead.
+project office
+machine gw
+cluster lab
