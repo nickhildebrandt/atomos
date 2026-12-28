@@ -196,6 +196,10 @@ atomos-realtime = { workspace = true }
 # and where it lies: one format between the module and the program, as the
 # telemetry module's is with its shipper.
 atomos-reflect = { workspace = true }
+# The service that holds the way to sleep in memory (decision 0400): the
+# bound in bytes its unit sets the kernel to hold it to -- one place, the
+# program's own, as the broker's socket is atomos-wake's.
+atomos-resident = { workspace = true }
 # The ruleset the firewall module writes, read and proved before the
 # version (decision 0309, roadmap M21.24).
 atomos-ruleset = { workspace = true }
