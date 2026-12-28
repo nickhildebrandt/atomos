@@ -1337,12 +1337,10 @@ fn a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused() {
         ),
     )
     .expect("written");
-    let sftp = moved_by_sftp("bea", port, &key, &batch);
+    let (moved, sftp_said) = moved_by_sftp("bea", port, &key, &batch);
     assert!(
-        sftp.status.success(),
-        "SFTP did not move bea's file: {}{}\n{}",
-        String::from_utf8_lossy(&sftp.stdout),
-        String::from_utf8_lossy(&sftp.stderr),
+        moved,
+        "SFTP did not move bea's file: {sftp_said}\n{}",
         tail(&plain(&machine.said()))
     );
     assert_eq!(

@@ -7,7 +7,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Output, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
@@ -75,14 +75,11 @@ pub(crate) fn client_options(port: u16) -> Vec<String> {
 }
 
 /// SFTP, as `user` through `port` with `key`, running the commands of the
-/// file `batch`.
-pub(crate) fn moved_by_sftp(
-    user: &str,
-    port: u16,
-    key: &Path,
-    batch: &Path,
-) -> std::process::Output {
-    atomos_testkit::run::command("sftp")
+/// file `batch`: whether it ended well, and what it said on each stream --
+/// and, where it did not end well, how it ended ([`said`]).
+pub(crate) fn moved_by_sftp(user: &str, port: u16, key: &Path, batch: &Path) -> (bool, String) {
+    let began = Instant::now();
+    let out = atomos_testkit::run::command("sftp")
         .arg("-i")
         .arg(key)
         .args(client_options(port))
@@ -91,20 +88,44 @@ pub(crate) fn moved_by_sftp(
         .arg(format!("{user}@127.0.0.1"))
         .stdin(Stdio::null())
         .output()
-        .expect("sftp runs; the effect stage checks that it is installed")
+        .expect("sftp runs; the effect stage checks that it is installed");
+    let well = out.status.success();
+    (well, said("sftp", &out, well, began.elapsed()))
+}
+
+/// What a client of a login said, its output and then its errors byte for
+/// byte -- the answer its caller reads where the login ended `well` -- and,
+/// where it did not, how the client ended after it: its status -- its exit
+/// code, or the signal that ended it -- and how long it ran, so that a
+/// login that failed without a word is told from one that was ended, and
+/// from one that waited out its connection's bound.
+fn said(client: &str, out: &Output, well: bool, took: Duration) -> String {
+    let mut said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    if !well {
+        said.push_str(&ended(client, out.status, took));
+    }
+    said
+}
+
+/// How a client of a login ended, said after what it said: its status and
+/// how long it ran.
+fn ended(client: &str, status: ExitStatus, took: Duration) -> String {
+    format!(
+        "\n({client} ended with {status} after {:.2} s)",
+        took.as_secs_f64()
+    )
 }
 
 /// [`logged_in`], as `user`.
 pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (bool, String) {
+    let began = Instant::now();
     let out = ran_as(user, port, key, script, Timeout::Scenario);
-    (
-        out.status.success(),
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        ),
-    )
+    let well = out.status.success();
+    (well, said("ssh", &out, well, began.elapsed()))
 }
 
 /// What `script` writes, as it writes it -- bytes, which need be no text --
@@ -120,11 +141,13 @@ pub(crate) fn output_as(
     script: &str,
     within: Timeout,
 ) -> Vec<u8> {
+    let began = Instant::now();
     let out = ran_as(user, port, key, script, within);
     assert!(
         out.status.success(),
-        "{user}: {script}:\n{}",
-        String::from_utf8_lossy(&out.stderr)
+        "{user}: {script}:\n{}{}",
+        String::from_utf8_lossy(&out.stderr),
+        ended("ssh", out.status, began.elapsed())
     );
     out.stdout
 }
@@ -166,6 +189,7 @@ pub(crate) fn handed_as(
     input: &[u8],
 ) -> (bool, String) {
     use std::io::Write as _;
+    let began = Instant::now();
     let mut ssh = ssh_as(user, port, key, script)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -178,14 +202,8 @@ pub(crate) fn handed_as(
         .map(|mut stdin| stdin.write_all(input))
         .transpose();
     let out = ssh.wait_with_output().expect("ssh ends");
-    (
-        out.status.success() && handed.is_ok(),
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        ),
-    )
+    let well = out.status.success() && handed.is_ok();
+    (well, said("ssh", &out, well, began.elapsed()))
 }
 
 /// What a person sees as `user`'s interactive login through `port` with
@@ -480,7 +498,40 @@ mod tests {
     use std::ffi::{OsStr, OsString};
     use std::path::Path;
 
-    use super::{ssh_arguments, ssh_as};
+    use std::os::unix::process::ExitStatusExt as _;
+    use std::process::{ExitStatus, Output};
+    use std::time::Duration;
+
+    use super::{said, ssh_arguments, ssh_as};
+
+    /// A login that ended well says its client's output and then its
+    /// errors byte for byte, nothing added -- the answer its callers read
+    /// -- and one that did not -- an exit code, a signal, or its input not
+    /// taken -- says after them how its client ended and how long it ran.
+    #[test]
+    fn a_login_that_ended_well_says_its_answer_alone_and_another_how_it_ended() {
+        let out = |status: i32| Output {
+            status: ExitStatus::from_raw(status),
+            stdout: b"pubkeyacceptedalgorithms ssh-ed25519\n".to_vec(),
+            stderr: b"a warning\n".to_vec(),
+        };
+        let took = Duration::from_millis(10_860);
+        let answer = "pubkeyacceptedalgorithms ssh-ed25519\na warning\n";
+        assert_eq!(said("ssh", &out(0), true, took), answer);
+        assert_eq!(
+            said("ssh", &out(255 << 8), false, took),
+            format!("{answer}\n(ssh ended with exit status: 255 after 10.86 s)")
+        );
+        assert_eq!(
+            said("sftp", &out(15), false, took),
+            format!("{answer}\n(sftp ended with signal: 15 (SIGTERM) after 10.86 s)")
+        );
+        assert_eq!(
+            said("ssh", &out(0), false, took),
+            format!("{answer}\n(ssh ended with exit status: 0 after 10.86 s)"),
+            "its input not taken"
+        );
+    }
 
     /// Every login the module makes -- one run to its end, one held open --
     /// is made by one list of SSH's arguments: the key, no question asked
