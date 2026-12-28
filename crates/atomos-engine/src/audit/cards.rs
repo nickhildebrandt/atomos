@@ -12,7 +12,6 @@ use atomos_config::schema::firewall::RULESET_UNIT as RULESET;
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::Carries;
-use crate::units::{Loaded, services};
 
 /// The programs that bring a network card up, each by the name of its
 /// file, and what of its command says it does: a link set up by `ip`
