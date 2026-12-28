@@ -207,6 +207,60 @@ proptest! {
         }
     }
 
+    /// Technique: property (any query, any list of the table's places in
+    /// any order, with identifiers it does not hold). Oracle: specification
+    /// (a place matches when one of its names holds every word, `matches`)
+    /// and relation (exactly the given places the table's search without a
+    /// limit finds, in the order given).
+    #[test]
+    fn a_search_within_places_keeps_those_that_match_in_their_order(
+        query in "[a-zA-Z \u{e3}]{0,5}",
+        drawn in proptest::collection::vec(
+            proptest::option::weighted(0.9, any::<proptest::sample::Index>()),
+            0..16,
+        ),
+    ) {
+        let places = table().places();
+        let chosen: Vec<Option<usize>> = drawn
+            .iter()
+            .map(|index| index.map(|index| index.index(places.len())))
+            .collect();
+        let identifiers: Vec<String> = chosen
+            .iter()
+            .map(|index| {
+                index.map_or_else(
+                    || "XX/Nowhere".to_owned(),
+                    |index| places[index].identifier.to_owned(),
+                )
+            })
+            .collect();
+        let kept: Vec<&str> = table()
+            .matching(&identifiers, &query, &english)
+            .into_iter()
+            .map(|place| place.identifier)
+            .collect();
+        let pattern = Pattern::new(&query);
+        let every: Vec<&str> = table()
+            .search(&query, &english, usize::MAX)
+            .into_iter()
+            .map(|place| place.identifier)
+            .collect();
+        let expected: Vec<&str> = chosen
+            .iter()
+            .flatten()
+            .map(|&index| &places[index])
+            .filter(|place| pattern.as_ref().is_some_and(|pattern| matches(place, pattern)))
+            .map(|place| place.identifier)
+            .collect();
+        prop_assert_eq!(&kept, &expected);
+        let found: Vec<&str> = expected
+            .iter()
+            .copied()
+            .filter(|identifier| every.contains(identifier))
+            .collect();
+        prop_assert_eq!(kept, found);
+    }
+
     #[test]
     fn no_query_panics(query: String) {
         let found = table().search(&query, &english, SEARCH_LIMIT);
