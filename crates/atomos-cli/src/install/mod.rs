@@ -23,6 +23,7 @@ use atomos_installer::install::{Destination, ID_ON_THE_ESP, SETTINGS_ON_THE_ESP,
 use atomos_installer::installation::{Disks, FrontEnd, Here, Image, Settings};
 use atomos_output::Output;
 
+use crate::assignment::Assigned;
 use crate::program::{Wanted, Where};
 use crate::{build, reading, vault};
 
@@ -69,22 +70,18 @@ pub(crate) fn command(
             places.len()
         );
     };
+    // A machine of a project, and its settings held to it as every command
+    // that builds holds them: the machine they name is the one installed.
+    let (_, name) = of_a_project(place)?;
+    let assigned = crate::assignment::alone(place, Some(settings))?;
     // The build's files beside what the disks are written from, not in the
     // working directory: what is installed is the disks.
-    let name = match place {
-        reading::Place::Machine { name, .. } => name.clone(),
-        reading::Place::File(file) => file.file_stem().map_or_else(
-            || "machine".to_owned(),
-            |stem| stem.to_string_lossy().into_owned(),
-        ),
-    };
     let into = written_beside(cache.as_ref())?.join(name);
     let asked = Where {
         output: Some(&into),
         programs: crate::shipped::Directory::of(programs),
         cache: cache.as_ref(),
         keys: keys.as_ref(),
-        settings: Some(settings),
         ..Where::default()
     };
     let given = given
@@ -95,16 +92,16 @@ pub(crate) fn command(
         Some(disk) => {
             let machine = self::beside::Machine::this(*for_another_machine);
             let prepared =
-                self::beside::prepared(place, &asked, (disk, *sector_size), (yes, &machine))?;
+                self::beside::prepared(assigned, &asked, (disk, *sector_size), (yes, &machine))?;
             let built = match given {
                 Some(uki) => uki,
-                None => image(place, &asked, yes, output)?,
+                None => image(assigned, &asked, yes, output)?,
             };
             let spools = written_beside(cache.as_ref())?;
             self::beside::finished(prepared, &built, (yes, &spools), output)?
         }
         None => install(
-            place,
+            assigned,
             &asked,
             (disks, yes, *for_another_machine, *sector_size),
             given.as_deref(),
@@ -117,6 +114,22 @@ pub(crate) fn command(
         &installed.built.with_extension("manifest.json"),
         installed.files.iter().map(PathBuf::as_path),
     )
+}
+
+/// The project and the name of the machine `place` is: an installation is
+/// of a project's machine, never of a file of its own.
+///
+/// # Errors
+///
+/// A place that is no machine of a project, said naming its file.
+pub(super) fn of_a_project(place: &reading::Place) -> Result<(&Path, &str), Error> {
+    match place {
+        reading::Place::Machine { project, name, .. } => Ok((project, name)),
+        reading::Place::File(file) => anyhow::bail!(
+            "{} is no machine of a project: an installation is of a project's machine",
+            file.display()
+        ),
+    }
 }
 
 /// What an installation wrote, every way of installing alike: the UKI it
@@ -162,7 +175,7 @@ pub(crate) fn keyed_by_setup_alone(
 ///
 /// A build that fails, or one that placed no file.
 pub(crate) fn image(
-    place: &reading::Place,
+    machine: Assigned<'_>,
     asked: &Where<'_>,
     yes: bool,
     output: &Output,
@@ -171,11 +184,11 @@ pub(crate) fn image(
     // once it is done, whether it went through or not.
     let made = crate::cache::Commanding::holding(
         asked.cache,
-        (std::slice::from_ref(place), asked.cache_size),
+        (std::slice::from_ref(machine.place()), asked.cache_size),
         Some(output),
         |command| {
             build::build(
-                place,
+                machine,
                 (asked, command),
                 crate::program::Inputs::NOW,
                 Wanted::WhatShips,
@@ -203,18 +216,14 @@ pub(crate) fn image(
 /// image, a disk too small or not confirmed, a machine that does not carry
 /// the image -- or what went wrong writing one.
 pub(crate) fn install(
-    place: &reading::Place,
+    assigned: Assigned<'_>,
     asked: &Where<'_>,
     (named, yes, another, files): (&[String], bool, bool, Option<atomos_image::sector::Size>),
     given: Option<&Path>,
     output: &Output,
 ) -> Result<Installed, Error> {
-    let reading::Place::Machine { project, name, .. } = place else {
-        anyhow::bail!(
-            "{} is no machine of a project: an installation is of a project's machine",
-            place.file().display()
-        );
-    };
+    let place = assigned.place();
+    let (project, name) = of_a_project(place)?;
     let (config, _) = reading::assembled(project, name)?;
     // A virtual machine's disk is written into a file by the installer,
     // never installed onto disks (decision 0141): one way for each.
@@ -227,8 +236,8 @@ pub(crate) fn install(
         );
     }
     keyed_by_setup_alone(name, &config)?;
-    let settings_at = asked
-        .settings
+    let settings_at = assigned
+        .settings()
         .context("an installation is of one machine: --settings names its file")?;
     // Read again by the build, held there to who names the machine, and by
     // the installation, held there to the image.
@@ -280,7 +289,7 @@ pub(crate) fn install(
     )?;
     let built = match given {
         Some(uki) => uki.to_path_buf(),
-        None => image(place, asked, yes, output)?,
+        None => image(assigned, asked, yes, output)?,
     };
     // And the system for every disk's slot A, which the build wrote beside
     // the UKI and its command line names (decision 0061); what it needs of a
@@ -879,7 +888,9 @@ mod tests {
             atomos_error::said(refused.as_ref())
         );
         // A virtual machine of a project: its disk is the installer's to
-        // write into a file, and nothing is built (decision 0141).
+        // write into a file, and nothing is built (decision 0141) -- its
+        // settings, which name it, read first.
+        std::fs::write(at.join("machine.yaml"), "hostname: gw\n").expect("its settings");
         std::fs::write(at.join("gw.atomos.yaml"), "target: vm\n").expect("a machine");
         atomos_config::recommended::write(at).expect("its choices written");
         let crate::command_line::arguments::Command::Install { config, .. } = &mut asked else {
