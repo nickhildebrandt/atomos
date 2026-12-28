@@ -457,4 +457,135 @@ mod tests {
             Ok(Vec::new())
         );
     }
+
+    /// Verifies: C-FORMATS-1. Technique: boundary -- no input, one byte --
+    /// and partition, a feed's field missing, a field doubled and the
+    /// feeds doubled, each on a line of its own. Oracle: specification --
+    /// the report's form, each refused at the line of what refuses it.
+    #[test]
+    fn a_report_short_of_a_field_or_holding_one_twice_is_refused_at_its_line() {
+        let refused = |input: &[u8]| atomos_error::said(&read(input).expect_err("refused"));
+        assert_eq!(
+            refused(b""),
+            "it is no report of `atomos scan --json`: EOF while parsing a value at line 1 \
+             column 0"
+        );
+        assert_eq!(
+            refused(b"{"),
+            "it is no report of `atomos scan --json`: EOF while parsing an object at line 1 \
+             column 1"
+        );
+        let feed = "\"feed\": \"cisa-kev\", \"url\": \"https://www.cisa.gov/kev.json\", \
+                    \"size\": 3, \"fetched\": \"2026-12-13T21:00:00Z\"";
+        for (text, says) in [
+            (
+                format!("{{\"result\": {{\"feeds\": [\n\n{{{feed}}}\n]}}}}"),
+                "missing field `sha256` at line 3 column ",
+            ),
+            (
+                format!(
+                    "{{\"result\": {{\"feeds\": [\n\n{{{feed}, \"sha256\": \"ab\", \"feed\": \"nvd\"}}\n]}}}}"
+                ),
+                "duplicate field `feed` at line 3 column ",
+            ),
+            (
+                "{\"result\": {\"feeds\": [],\n\n\"feeds\": []}}".to_owned(),
+                "duplicate field `feeds` at line 3 column ",
+            ),
+        ] {
+            let said = refused(text.as_bytes());
+            assert!(said.contains(says), "{text}: {said}");
+        }
+        // The images and the findings beside the feeds are the report's,
+        // and a scan told to take its feeds reads none of them.
+        assert_eq!(
+            read(
+                format!(
+                    "{{\"findings\": [1], \"result\": {{\"images\": {{}}, \"feeds\": [{{{feed}, \
+                     \"sha256\": \"ab\"}}]}}}}"
+                )
+                .as_bytes()
+            )
+            .map(|feeds| feeds.len()),
+            Ok(1)
+        );
+    }
+
+    /// Verifies: C-FORMATS-1. Technique: boundary -- a feed's size of
+    /// 2^64 - 1 bytes, the most its number holds, and one of 2^64, on a
+    /// line of its own; a feed's address of 64 KiB. Oracle: specification
+    /// -- a size is a count of 64 bits, the one bound of what a scan reads
+    /// of a report: the largest is read, one past it refused at its line;
+    /// a text has no bound on its length, so a report of any length is
+    /// read back whole and equal, never cut.
+    #[test]
+    fn a_feed_s_size_reads_up_to_its_largest_and_its_text_at_any_length() {
+        let feed = |size: &str| {
+            format!(
+                "{{\"result\": {{\"feeds\": [{{\"feed\": \"cisa-kev\", \"url\": \"u\", \"sha256\": \
+                 \"ab\",\n\"size\": {size},\n\"fetched\": \"2026-12-13T21:00:00Z\"}}]}}}}"
+            )
+        };
+        assert_eq!(
+            read(feed("18446744073709551615").as_bytes())
+                .map(|feeds| feeds.into_iter().map(|kept| kept.size).collect::<Vec<_>>()),
+            Ok(vec![u64::MAX])
+        );
+        let refused = atomos_error::said(
+            &read(feed("18446744073709551616").as_bytes()).expect_err("one past"),
+        );
+        assert!(
+            refused.starts_with("it is no report of `atomos scan --json`: ")
+                && refused.contains("expected u64 at line 2 column "),
+            "{refused}"
+        );
+        let long = Kept {
+            url: "u".repeat(64 * 1024),
+            ..kept()
+        };
+        let report = Report {
+            feeds: vec![long.clone()],
+            images: Vec::new(),
+        };
+        let text = report.json(&[]).expect("written");
+        assert!(text.len() > 64 * 1024, "{}", text.len());
+        assert_eq!(read(text.as_bytes()), Ok(vec![long]));
+    }
+
+    /// Any feed a report names.
+    fn any_feed() -> impl proptest::strategy::Strategy<Value = Kept> {
+        use proptest::prelude::*;
+        let optional = || proptest::option::of(".*");
+        (
+            (".*", ".*", ".*", any::<u64>(), ".*"),
+            (optional(), optional(), optional()),
+        )
+            .prop_map(
+                |((feed, url, sha256, size, fetched), (modified, entity_tag, dated))| Kept {
+                    feed,
+                    url,
+                    sha256,
+                    size,
+                    fetched,
+                    modified,
+                    entity_tag,
+                    dated,
+                },
+            )
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: C-FORMATS-1. Technique: property. Oracle: round trip
+        /// -- the feeds of any report written are read back as they were.
+        #[test]
+        fn the_feeds_of_any_report_written_are_read_back_as_they_were(
+            feeds in proptest::collection::vec(any_feed(), 0..4),
+        ) {
+            let report = Report { feeds, images: Vec::new() };
+            let text = report.json(&[]).expect("written");
+            proptest::prop_assert_eq!(read(text.as_bytes()), Ok(report.feeds));
+        }
+    }
 }

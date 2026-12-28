@@ -97,6 +97,80 @@ fn what_is_not_a_root_is_refused_with_what_is_wrong() {
     }
 }
 
+/// Verifies: REQ-VAULT-139, C-FORMATS-1. Technique: boundary -- no input,
+/// one byte, a line and no more -- and partition, each field written
+/// twice. Oracle: specification -- the entry is the
+/// domain, one certificate and its key, as `Root::entry` writes them,
+/// whatever follows the key.
+#[test]
+fn a_root_entry_holding_a_field_twice_or_more_than_its_fields_is_refused() {
+    let entry =
+        String::from_utf8(made().entry().expect("written").expose_secret().to_vec()).expect("text");
+    let (head, key) = entry
+        .split_once("-----BEGIN PRIVATE KEY-----")
+        .map(|(head, key)| (head, format!("-----BEGIN PRIVATE KEY-----{key}")))
+        .expect("a key");
+    let (domain, certificate) = head.split_once('\n').expect("the domain's line");
+    for (what, bytes, says) in [
+        ("nothing", String::new(), "it is one line"),
+        ("one byte", "d".to_owned(), "it is one line"),
+        (
+            "a line alone",
+            "\n".to_owned(),
+            "its first line names no domain",
+        ),
+        (
+            "the domain twice",
+            format!("{domain}\n{entry}"),
+            "it is not one domain, one certificate and its key",
+        ),
+        (
+            "the certificate twice",
+            format!("{domain}\n{certificate}{certificate}{key}"),
+            "it is not one domain, one certificate and its key",
+        ),
+        (
+            "the key twice",
+            format!("{entry}{key}"),
+            "it is not one domain, one certificate and its key",
+        ),
+    ] {
+        let error = Root::read(bytes.as_bytes()).expect_err(what);
+        assert_eq!(
+            error.to_string(),
+            format!("the internal CA: reading the root from the vault: {says}"),
+            "{what}"
+        );
+    }
+    for whole in [entry.clone(), format!("{entry}\n")] {
+        assert_eq!(
+            Root::read(whole.as_bytes())
+                .map(|read| read.domain().to_owned())
+                .ok(),
+            Some(DOMAIN.to_owned())
+        );
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-VAULT-139, C-FORMATS-1. Technique: property. Oracle:
+    /// round trip -- a root made for any domain is kept, read back and
+    /// written again as the same entry.
+    #[test]
+    fn a_root_kept_is_read_back_and_written_again_as_it_was(
+        domain in "[a-z]{1,12}(\\.[a-z]{1,12}){0,2}",
+    ) {
+        let root = Root::made("gateway", &domain, SystemTime::now()).expect("a root");
+        let entry = root.entry().expect("written");
+        let read = Root::read(entry.expose_secret()).expect("read");
+        proptest::prop_assert_eq!(read.domain(), domain.as_str());
+        let again = read.entry().expect("written again");
+        proptest::prop_assert_eq!(again.expose_secret(), entry.expose_secret());
+    }
+}
+
 #[test]
 fn two_roots_share_nothing_and_each_boot_issues_another_intermediate() {
     let (one, other) = (made(), made());

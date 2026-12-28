@@ -399,6 +399,49 @@ fn a_network_that_names_its_socket_carries_it_and_how_it_arrives() {
     );
 }
 
+/// Verifies: C-FORMATS-1. Technique: partition over a network's values
+/// the configuration's rules refuse before -- a VLAN id 802.1Q reserves,
+/// a socket named `-`, a range of no order -- set on a configuration read.
+/// Oracle: specification (docs/boot/testd.md, "The networks beside it": a
+/// value its column holds, and `-` for none) -- a value no row holds is
+/// refused by its network and its field, never written as another.
+#[test]
+fn a_network_s_value_no_networks_file_holds_is_refused_never_written() {
+    let nowhere = |value| atomos_yaml::Spanned::new(value, atomos_text_location::Location::UNKNOWN);
+    let refused = |network: &str, field, said: &str| {
+        Err(super::Unwritten::Value {
+            network: network.to_owned(),
+            field,
+            said: said.to_owned(),
+        })
+    };
+    let mut config = on(
+        "networks:\n  - name: home\n    internet: outbound\n",
+        "networks:\n  - network: home\n",
+    )
+    .expect("parses");
+    config.networks[0].vlan = Some(atomos_yaml::Spanned::new(
+        4095,
+        atomos_text_location::Location::UNKNOWN,
+    ));
+    assert_eq!(super::networks(&config), refused("home", "vlan", "4095"));
+    config.networks[0].vlan = None;
+    config.networks[0].socket = Some(nowhere("-".to_owned()));
+    let unbound = super::networks(&config).expect_err("a socket named `-`");
+    assert_eq!(
+        unbound.to_string(),
+        "the network \"home\" says \"-\" in `networks.socket`, which no networks file holds"
+    );
+    config.networks[0].socket = None;
+    config.networks[0].dhcp = Some(crate::schema::networks::Dhcp {
+        range: nowhere("10.0.0.9-10.0.0.5".to_owned()),
+    });
+    assert_eq!(
+        super::networks(&config),
+        refused("home", "dhcp.range", "10.0.0.9-10.0.0.5")
+    );
+}
+
 #[test]
 fn the_bindings_are_read_back_out_of_the_lines_the_document_shows() {
     let documented: Vec<&str> = include_str!("../../../../../docs/boot/testd.md")
@@ -447,9 +490,13 @@ fn a_networks_line_that_is_not_one_is_refused_by_its_number() {
         Err("line 1 has more columns than its 10, from `eleventh` on".to_owned())
     );
     assert_eq!(
-        super::bindings("a\tb\tc\td\te\tf\tg\tsometimes\t-\t-\n")
+        super::bindings("a\tconsumer\tdhcp\t-\t-\t-\tg\tsometimes\t-\t-\n")
             .map_err(|error| error.to_string()),
-        Err("line 1: \"sometimes\" is neither tagged, untagged nor -".to_owned())
+        Err(
+            "line 1 has \"sometimes\" in the column `tagging`, which holds `tagged` or \
+             `untagged` beside a socket, and `-` beside none"
+                .to_owned()
+        )
     );
     assert_eq!(super::bindings(""), Ok(Vec::new()));
 }
@@ -457,7 +504,7 @@ fn a_networks_line_that_is_not_one_is_refused_by_its_number() {
 #[test]
 fn a_field_reads_back_as_it_was_before_it_was_escaped() {
     for field in ["plain", "a\tb", "two\nlines", "back\\slash", "\\t"] {
-        assert_eq!(super::unescape(&super::escape(field)), field);
+        assert_eq!(atomos_test_world::unescape(&super::escape(field)), field);
     }
 }
 

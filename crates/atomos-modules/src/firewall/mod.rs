@@ -130,6 +130,7 @@ use atomos_config::schema::firewall::{
 };
 use atomos_config::schema::networks::{Network, Role};
 use atomos_config::schema::units::Rate;
+use atomos_hardware::memory::{CONNECTION_SHARE, Share};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
@@ -494,22 +495,25 @@ fn sized(build: &mut Build<'_>, connections: &str, tracking: &[(&str, &str)]) ->
     if connections == FIXED {
         settings.extend(least_table()?);
     } else {
-        let share: u8 = connections.parse().map_err(|_| Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a step whose connection table is {connections:?}: neither fixed nor a share of \
-                 the memory in per cent"
-            ),
-        })?;
+        let share = connections
+            .parse::<u8>()
+            .ok()
+            .and_then(|share| Share::try_from(share).ok())
+            .ok_or_else(|| Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "a step whose connection table is {connections:?}: neither fixed nor a share \
+                     of the memory in per cent"
+                ),
+            })?;
         systemfile::install(
             build.image,
             &SystemFile {
-                path: atomos_connection_table::SHARE.to_owned(),
-                contents: format!(
-                    "# The share of the memory, in per cent, the connection table may take,\n\
-                     # which atomos-connection-table sizes it by at every start (measurement\n\
-                     # 0097).\n\
-                     {share}\n"
+                path: CONNECTION_SHARE.to_owned(),
+                contents: share.written(
+                    "The share of the memory, in per cent, the connection table may take,\n\
+                     which atomos-connection-table sizes it by at every start (measurement\n\
+                     0097).",
                 ),
                 because: "this machine carries other machines' connections, and how much \
                           memory it has only the machine knows"

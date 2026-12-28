@@ -765,7 +765,7 @@ impl Built {
         };
         let own = carried(&self.made.uki)?;
         let theirs = run_beside(&neighbours)?;
-        let unrun: Vec<&str> = atomos_config::expectations::wire::Network::all(&own.networks)
+        let unrun: Vec<String> = atomos_test_world::networks::Network::read(&own.networks)
             .map_err(|why| anyhow!("{}: its networks, {why}", self.made.uki.display()))?
             .into_iter()
             .map(|network| network.name)
@@ -1271,9 +1271,18 @@ fn shown_on(screens: &[atomos_config::expectations::wire::Shown]) -> atomos_qemu
     atomos_qemu::machine::Display::for_screen(!screens.is_empty())
 }
 
-/// Whether the prober said a claim about itself does not hold.
+/// Whether the prober said a claim about itself does not hold, or a line
+/// of its claims could not be read.
 fn prober_doubts_itself(said: &str) -> bool {
-    said.lines().any(|line| line.contains("TESTD failed "))
+    said.lines()
+        .any(|line| match atomos_test_world::said::Said::read(line) {
+            Some(atomos_test_world::said::Said::Answer(answer)) => {
+                answer.speaker == atomos_test_world::answer::Speaker::Machine
+                    && answer.verdict == atomos_test_world::answer::Verdict::Failed
+            }
+            Some(atomos_test_world::said::Said::Unreadable(_)) => true,
+            _ => false,
+        })
 }
 
 #[cfg(test)]
@@ -1647,9 +1656,15 @@ mod tests {
         assert_eq!(lines_of(ids.iter()), "mounts:mounted/srv\nssh:runs\n");
         assert_eq!(lines_of(std::iter::empty()), "");
         assert!(prober_doubts_itself(
-            "TESTD answered 3\nTESTD failed testd:prober/clock\n"
+            "TESTD answered 3\nTESTD failed testd:prober/clock [testd:-]\tno clock\n"
         ));
-        assert!(!prober_doubts_itself("TESTD answered 3\nTESTD passed\n"));
+        assert!(prober_doubts_itself(
+            "TESTD failed <line 7>\ta field too many\n"
+        ));
+        assert!(!prober_doubts_itself(
+            "TESTD answered 3\nTESTD passed\nTESTD ok testd:prober/clock [testd:-]\n\
+             TESTD probed failed tests:a [tests.a:1]\tno\n"
+        ));
     }
 
     #[test]
@@ -2013,9 +2028,11 @@ mod tests {
         super::carried(&path)
     }
 
-    /// A network's line of the networks file, bound to `socket`.
+    /// A network's line of the networks file, a consumer's joined by DHCP,
+    /// bound to `socket` untagged -- or to none, where it is `-`.
     fn bound(network: &str, socket: &str) -> String {
-        format!("{network}\t-\t-\t-\t-\t-\t{socket}\t-\t-\t-\n")
+        let tagging = if socket == "-" { "-" } else { "untagged" };
+        format!("{network}\tconsumer\tdhcp\t-\t-\t-\t{socket}\t{tagging}\t-\t-\n")
     }
 
     #[test]
@@ -2531,7 +2548,8 @@ mod tests {
         let needing = super::carried(path).expect("carried");
         assert_eq!(needing.processors.get(), 2);
         assert_eq!(needing.memory.get(), 2048);
-        // One that does not say: refused, never taken for none.
+        // One that does not say, a record of another form: refused naming
+        // what it lacks, never taken for none.
         let mut silent: atomos_json::Value =
             atomos_json::from_str(&recorded.json()).expect("a record");
         silent
@@ -2542,7 +2560,7 @@ mod tests {
         std::fs::write(&record, silent.to_string()).expect("written");
         let refused = super::carried(path).map(drop).expect_err("says nothing");
         assert!(
-            atomos_error::said(refused.as_ref()).contains("says nothing of what the image needs"),
+            atomos_error::said(refused.as_ref()).contains("missing field `requirements`"),
             "{}",
             atomos_error::said(refused.as_ref())
         );
@@ -2585,9 +2603,8 @@ mod tests {
         .expect("written");
         let said = format!("{:#}", super::carried(path).err().expect("refused"));
         assert!(
-            said.contains(
-                "says nothing of what the image needs of a machine's hardware: build the"
-            ),
+            said.contains("build the machine again with this atomos")
+                && said.contains("it is not the record of a build: missing field"),
             "{said}"
         );
     }

@@ -19,6 +19,7 @@ use std::time::Duration;
 use anyhow::{Error, anyhow};
 use atomos_config::expectations::wire::Pulling;
 use atomos_config::schema::backup::pulled_claim;
+use atomos_test_world::answer::{Answer, Verdict};
 
 use super::qemu;
 
@@ -84,9 +85,9 @@ pub(super) const LINE: Line<qemu::Running> = (qemu::Running::tell, qemu::Running
 /// Whether `said`, what the hub said since it was asked, answers the ask of
 /// `claim`: the claim held, or did not -- why is the hub's own to say.
 fn answered(said: &str, claim: &str) -> bool {
-    ["ok", "failed"]
-        .iter()
-        .any(|verdict| said.contains(&format!("TESTD {verdict} {claim} ")))
+    said.lines()
+        .filter_map(Answer::read)
+        .any(|answer| answer.id == claim && matches!(answer.verdict, Verdict::Ok | Verdict::Failed))
 }
 
 /// `during` run while `hub`, where there is one, is asked on its line to

@@ -553,7 +553,7 @@ pub struct Machine {
     pub record: PathBuf,
     /// [`members::FILE`].
     pub members: PathBuf,
-    /// [`arc::SHARE`].
+    /// [`atomos_hardware::memory::ARC_SHARE`].
     pub arc_share: PathBuf,
     /// [`arc::PARAMETER`].
     pub arc_parameter: PathBuf,
@@ -569,7 +569,7 @@ impl Machine {
             hostid: PathBuf::from("/etc/hostid"),
             record: PathBuf::from(record::FILE),
             members: PathBuf::from(members::FILE),
-            arc_share: PathBuf::from(arc::SHARE),
+            arc_share: PathBuf::from(atomos_hardware::memory::ARC_SHARE),
             arc_parameter: PathBuf::from(arc::PARAMETER),
         }
     }
