@@ -551,7 +551,6 @@ at the rates that measurement assumes.
 | crates/atomos-cli/src/lock.rs | critical | Q-372; [0034](../decisions/0034-apt-reaches-no-network.md) | the lock list of the archive's state, packages and downloads a locked build takes alone; a misread pin builds an artefact other than the one pinned |
 | crates/atomos-cli/src/machine.rs | critical | Q-052; REQ-NET-539 | binds a configuration to the machine's sockets; a fault refuses the build, visibly; it implements critical requirements |
 | crates/atomos-cli/src/main.rs | major | CONTRIBUTING §6 | the program's entry and the one place a typed error becomes a message |
-| crates/atomos-cli/src/man.rs | major | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | the manual pages rendered from the grammar; a fault is a wrong page |
 | crates/atomos-cli/src/material.rs | critical | CONTRIBUTING §13; [0013](../decisions/0013-generated-key-material.md); REQ-VAULT-251; REQ-VAULT-261; REQ-VAULT-262; REQ-SIGN-62; REQ-SIGN-81; REQ-PERM-156 | the cryptographic material a build delivers to the operator's disk; a lost or exposed key leaves machines unrecoverable or breached |
 | crates/atomos-cli/src/module.rs | major | Q-464 | `atomos module`: which modules a machine runs and why each; read only, a fault is a wrong answer read by a person |
 | crates/atomos-cli/src/peers.rs | critical | Q-158 | puts each generated WireGuard peer's public key beside the configuration; a wrong key admits another peer to a link |
