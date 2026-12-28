@@ -63,6 +63,8 @@
 //!   curves;
 //! - [`order`]: a list's sorter of names, in the desktop's one order of
 //!   names;
+//! - [`clipboard`]: what an app copies as a secret, marked as one, and a
+//!   password entry's copy and cut, which mark what they copy;
 //! - [`search`]: a search entry's search and its Enter, in one order:
 //!   Enter acts on what is typed, though GTK says the text changed later;
 //! - [`pointer`](mod@pointer): the pointer's motion as a person makes it:
@@ -100,6 +102,7 @@ pub mod about;
 pub mod accessible;
 pub mod calendar;
 pub mod choice_row;
+pub mod clipboard;
 pub mod colour;
 pub mod credentials;
 pub mod empty_state;

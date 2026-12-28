@@ -2946,6 +2946,22 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md), amended 2026-12-23; [0222](../decisions/0222-input-methods.md), amended 2026-12-22; [0303](../decisions/0303-the-selections-are-emptied-when-the-session-locks.md); Q-648; M22.5; M22.10; M22.14; M22.81; M22.83; M22.93; M22.161 | in force; not met until M22.83 | security.confidentiality | critical | test: decision-table, state-transition, fault-injection | *Amended
+  2026-12-26 (the owner's clip-1, D-20261226-2101; decision 0303's
+  amendment of that day):* an atomos program marks each copy of a
+  secret it makes, from a field too, through the kit's one place
+  (`atomos_desktop_kit::clipboard`: `copy_secret`, and `guard` on every
+  password entry's Copy and Cut). The mark is the type's presence: the
+  value `secret` is offered within the program alone, since GTK serves
+  another program none of a type's bytes without a `/`, and no reader
+  needs it. *Amended 2026-12-27 (clip-1 answered again,
+  D-20261227-1526-43; decision 0303's amendment of that day):* the
+  desktop's own browser marks the passwords it copies the same way and
+  offers a password field's selection to the primary selection never;
+  today's Chromium marks nothing on Linux and is named as such, with no
+  work-around, until that browser stands (D-20261227-1526-16). The
+  system clears a copied secret after two minutes, once for every
+  program, and no program keeps a timer of its own (D-20261227-2253-3;
+  built by `03-secretselectionend`). *Amended
   2026-12-27 (the coordinator's ruling):* the clipboard history's surfaces
   are excluded from every capture as the trusted surfaces are -- screen
   sharing and pictures never show what somebody copied --, by a question
