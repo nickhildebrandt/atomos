@@ -553,10 +553,12 @@ pub fn stale(
 }
 
 /// The tests program `unit` lists, ignored ones among them, as libtest
-/// lists them.
+/// lists them, the program started with the environment cargo starts it
+/// with ([`as_cargo_starts_them`]), as each round starts it.
 fn listed(unit: &Unit) -> Result<BTreeSet<String>, Error> {
     let said = Program::new(&unit.program)
         .args(["--list", "--include-ignored"])
+        .environment(&unit.environment)
         .current_dir(&unit.directory)
         .output(ASKED_WITHIN)
         .map_err(|source| Error::Listing {
@@ -1575,8 +1577,8 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-655. Technique: equivalence partitioning -- a
-    /// program the recording notes, one of another build it notes beside
+    /// Verifies: REQ-CI-655, REQ-CI-6140. Technique: equivalence
+    /// partitioning -- a program the recording notes, one of another build it notes beside
     /// them, one it does not note. Oracle: the recording of cargo's runner
     /// -- each program given the whole environment cargo started it with,
     /// by its file, whatever it holds (a relative value of cargo's
@@ -1600,7 +1602,7 @@ mod tests {
             ("ATOMOS_SYSROOT", "/w/target/sysroot"),
             ("CARGO_PKG_NAME", "atomos-a"),
             ("FORCED", "the configuration's"),
-            ("LD_LIBRARY_PATH", "/w/target/debug/deps"),
+            ("LD_LIBRARY_PATH", "/w/build/deps"),
             ("PLAIN", "plain"),
         ];
         let of_b = [("ATOMOS_SYSROOT", "/w/target/sysroot"), ("PLAIN", "plain")];

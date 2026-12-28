@@ -641,8 +641,9 @@ const PROBE: &str = "#!/bin/bash\n\
     (exec 3<>/dev/tcp/127.0.0.1/9) 2>&1 | grep -o 'Connection refused\\|Network is unreachable'\n\
     echo \"${ATOMOS_SYSROOT-unset} ${OUT_DIR-unset}\"\n";
 
-/// Verifies: REQ-CI-655, REQ-CI-660. Technique: scenario through the
-/// driver's own program. Oracle: what the program reads of itself -- the
+/// Verifies: REQ-CI-655, REQ-CI-660, REQ-CI-6140. Technique: scenario
+/// through the driver's own program. Oracle: what the program reads of
+/// itself -- the
 /// mask, the zone, the ports, no capability, the environment it was
 /// started with handed on whole, cargo's variables and its
 /// configuration's among them, and the loopback up, which refuses a
@@ -1077,8 +1078,8 @@ fn the_job_repeats_the_tests_of_the_crates_a_change_touches() {
     );
 }
 
-/// Verifies: REQ-CI-655. Technique: scenario through the job on a
-/// workspace of the test's own, whose cargo configuration gives a
+/// Verifies: REQ-CI-655, REQ-CI-6140. Technique: scenario through the job
+/// on a workspace of the test's own, whose cargo configuration gives a
 /// relative value, a forced one over the caller's, a plain one and an
 /// unforced one the caller's outranks, and whose changed crates are one
 /// with a build script and one without. Oracle: cargo's own rules for
@@ -1150,7 +1151,8 @@ fn each_program_is_given_what_cargo_gives_it() {
     );
 }
 
-/// Verifies: REQ-CI-6086. Technique: scenario through the budgets stage's
+/// Verifies: REQ-CI-6086, REQ-CI-6140. Technique: scenario through the
+/// budgets stage's
 /// work on a workspace of the test's own, cargo's runner the driver's own
 /// program, the machine said quiet: a configuration whose `[env]` gives a
 /// relative value and a plain one, and a table whose one absolute budget's

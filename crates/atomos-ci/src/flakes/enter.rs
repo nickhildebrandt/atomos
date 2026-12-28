@@ -444,7 +444,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-655, REQ-CI-6083. Technique: equivalence
+    /// Verifies: REQ-CI-655, REQ-CI-6083, REQ-CI-6140. Technique: equivalence
     /// partitioning over the variables -- cargo's own, those of its
     /// configuration's `[env]`, its build's library path, the
     /// jobserver's, the zone -- with a round's zone and without. Oracle:
@@ -464,7 +464,7 @@ mod tests {
             ("ATOMOS_SYSROOT", "/w/target/sysroot"),
             ("TZ", "UTC"),
             ("CARGO_MAKEFLAGS", "-j --jobserver-fds=4,5"),
-            ("LD_LIBRARY_PATH", "/w/target/debug/deps"),
+            ("LD_LIBRARY_PATH", "/w/build/deps"),
             ("MAKEFLAGS", "-j"),
             ("MFLAGS", "-j"),
             ("PATH", "/usr/bin"),
@@ -474,7 +474,7 @@ mod tests {
             pairs(&[
                 ("CARGO_MANIFEST_DIR", "/w/crates/atomos-sysroot"),
                 ("ATOMOS_SYSROOT", "/w/target/sysroot"),
-                ("LD_LIBRARY_PATH", "/w/target/debug/deps"),
+                ("LD_LIBRARY_PATH", "/w/build/deps"),
                 ("PATH", "/usr/bin"),
                 ("TZ", "Pacific/Kiritimati"),
             ])
@@ -485,7 +485,7 @@ mod tests {
                 ("CARGO_MANIFEST_DIR", "/w/crates/atomos-sysroot"),
                 ("ATOMOS_SYSROOT", "/w/target/sysroot"),
                 ("TZ", "UTC"),
-                ("LD_LIBRARY_PATH", "/w/target/debug/deps"),
+                ("LD_LIBRARY_PATH", "/w/build/deps"),
                 ("PATH", "/usr/bin"),
             ])
         );

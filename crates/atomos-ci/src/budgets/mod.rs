@@ -656,8 +656,8 @@ mod tests {
         println!("{PLANTED} said {:?}", std::env::var_os(PLANTED));
     }
 
-    /// Verifies: REQ-CI-6086. Technique: partition (a test its
-    /// program ran and passed with the machine said reserved, one of no
+    /// Verifies: REQ-CI-6086, REQ-CI-6140. Technique: partition (a test
+    /// its program ran and passed with the machine said reserved, one of no
     /// program built, one its program does not have, one that failed, a
     /// program that cannot start, a machine busy before a program).
     /// Oracle: specification -- one program at a time, each on a quiet
