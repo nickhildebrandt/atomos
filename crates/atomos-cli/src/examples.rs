@@ -346,8 +346,8 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
                 runs: Runs::Elsewhere(ADMITTED),
             },
             Example {
-                does: "Rehearse the lock: signed and judged by the register's rule, nothing \
-                       written.",
+                does: "Rehearse the lock: judged by the register's rule as your key would sign \
+                       it, and nothing asked, signed or written.",
                 line: "atomos device lock first-image --dry-run",
                 runs: Runs::Elsewhere(ADMITTED),
             },
