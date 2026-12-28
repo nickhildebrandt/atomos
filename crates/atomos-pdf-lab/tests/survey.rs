@@ -18,6 +18,11 @@ use common::{corrupted_zip, gzip, scheduler, tar, zip};
 /// The terms of the tests' sources: one redistributed, one not.
 const TERMS: &str = "open\tyes\t-\tfree to share\nclosed\tno\t-\tnot stated\n";
 
+/// What each of `left_out` -- a path or a URL, and why -- names.
+fn said(left_out: &[(String, String)]) -> Vec<&str> {
+    left_out.iter().map(|(name, _)| name.as_str()).collect()
+}
+
 /// The hosts of the survey on `host`.
 fn hosts(host: &Hosted) -> Hosts {
     Hosts {
@@ -57,15 +62,19 @@ fn sources(host: &Hosted) -> String {
         "tree\topen\tv1\thttps://github.com/o/repo\ttree test/pdfs\tparse,render\tx\n\
          linked\topen\tv1\thttps://github.com/o/repo\tlinks test/pdfs\tparse\tx\n\
          hayro\topen\tv2\thttps://github.com/o/hayro\thayro custom\tparse\tx\n\
-         big\tclosed\t2026-12-24\thttps://example.org/big\tarchive {}\tparse,signature\tx\n",
-        host.url("/big.zip")
+         big\tclosed\t2026-12-24\thttps://example.org/big\tarchive {}\tparse,signature\tx\n\
+         pages\tclosed\t2026-12-28\thttps://example.org/pages\tfiles {} {}\tparse\tx\n",
+        host.url("/big.zip"),
+        host.url("/pages/x/p.pdf"),
+        host.url("/pages/q.pdf"),
     )
 }
 
 /// On `host`, a source of each listing: a tree with a file of each kind
 /// and two links, one to a file that is not there; hayro's custom
 /// manifest of each kind of item, one the tree's file again; an archive
-/// with the tree's file again and an empty file.
+/// with the tree's file again and an empty file; a publisher's page of
+/// two files, one of them not there.
 fn host_every_listing(host: &Hosted) {
     let large = vec![b'%'; usize::try_from(SEED_MOST_BYTES).expect("a size") + 1];
     host.host(
@@ -133,6 +142,7 @@ fn host_every_listing(host: &Hosted) {
         ]),
         Fault::default(),
     );
+    host.host("/pages/x/p.pdf", b"%PDF-p".to_vec(), Fault::default());
 }
 
 /// Verifies: REQ-PDF-49. Technique: equivalence partitioning over the
@@ -140,7 +150,8 @@ fn host_every_listing(host: &Hosted) {
 /// a tree's PDF files beneath its path with their raw origins, escaped
 /// as a URL's path holds them, a link's
 /// file from its URL, hayro's items from the asset host or the
-/// repository, an archive's PDF members; a file given twice held once
+/// repository, an archive's PDF members, a page's files from their URLs
+/// by their last segments; a file given twice held once
 /// under its first path with the gates of both; a file that cannot be had,
 /// and one the table cannot hold, left out and said; the seeds the small
 /// files of redistributed terms the repository can hold as they are (a
@@ -207,20 +218,18 @@ fn every_listing_is_surveyed_and_its_table_reads_back() {
                 host.url("/big.zip").as_str(),
                 Some("in/z.pdf")
             ),
+            ("pages/p.pdf", host.url("/pages/x/p.pdf").as_str(), None),
         ]
     );
     let a = &surveyed.entries[0];
     assert_eq!((a.digest, a.size), (Digest::of(b"%PDF-a"), 6));
     assert_eq!(surveyed.repeated.get("hayro"), Some(&1));
     assert_eq!(surveyed.repeated.get("big"), Some(&1));
-    let refused: Vec<&str> = surveyed
-        .refused
-        .iter()
-        .map(|(path, _)| path.as_str())
-        .collect();
-    assert_eq!(refused, ["big/in/empty.pdf"]);
-    assert_eq!(surveyed.unfetched.len(), 1);
-    assert_eq!(surveyed.unfetched[0].0, host.url("/gone.pdf"));
+    assert_eq!(said(&surveyed.refused), ["big/in/empty.pdf"]);
+    assert_eq!(
+        said(&surveyed.unfetched),
+        [host.url("/gone.pdf"), host.url("/pages/q.pdf")]
+    );
     let seeds: Vec<&str> = surveyed
         .entries
         .iter()
