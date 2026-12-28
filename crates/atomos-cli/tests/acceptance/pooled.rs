@@ -66,7 +66,7 @@ pub(crate) fn started_on_its_pool_as(
     clock: Option<&machine::Moment>,
     form: Option<&crate::common::fixtures::Form>,
 ) -> (Machine, u16, PathBuf, String) {
-    let own = pooled_built_in(at, &[], form);
+    let own = pooled_built_in(at, (&[], |fixture| fixture), form);
     pooled_booted(at, at, &own, ORDINARY, (clock, &[]))
 }
 
@@ -139,23 +139,38 @@ const LOADED: Shape = Shape {
 /// as the signed image's test signs its own: the passphrase of its own
 /// vault, which its hypervisor is handed.
 pub(crate) fn pooled_built(at: &Path) -> String {
-    pooled_built_in(at, &[], None)
+    pooled_built_in(at, (&[], |fixture| fixture), None)
 }
 
 /// [`pooled_built`], its test image laying `laid` over its root at boot
 /// where there is anything to lay ([`laying`]): what a test sets aside of
 /// the image for itself, at every start.
 pub(crate) fn pooled_built_laying(at: &Path, laid: &[atomos_test_image::fitting::Laid]) -> String {
-    pooled_built_in(at, laid, None)
+    pooled_built_changed(at, |fixture| fixture, laid)
 }
 
-/// [`pooled_built_laying`], in `form`'s form where one is given.
+/// [`pooled_built_laying`], the machine's file as `changed` makes it of the
+/// fixture's: what a test adds to the pooled machine for itself.
+pub(crate) fn pooled_built_changed(
+    at: &Path,
+    changed: impl FnOnce(String) -> String,
+    laid: &[atomos_test_image::fitting::Laid],
+) -> String {
+    pooled_built_in(at, (laid, changed), None)
+}
+
+/// [`pooled_built_changed`], in `form`'s form where one is given, its
+/// change made over `changed`'s.
 fn pooled_built_in(
     at: &Path,
-    laid: &[atomos_test_image::fitting::Laid],
+    (laid, changed): (
+        &[atomos_test_image::fitting::Laid],
+        impl FnOnce(String) -> String,
+    ),
     form: Option<&crate::common::fixtures::Form>,
 ) -> String {
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| {
+        let fixture = changed(fixture);
         match form.and_then(|form| form.machine) {
             Some((_, change)) => change(&fixture),
             None => fixture,
