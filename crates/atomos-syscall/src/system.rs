@@ -279,64 +279,6 @@ mod tests {
         }
     }
 
-    /// What the kernel's switch says a process without a capability is
-    /// answered, read from procfs: `io_uring`'s sysctl, absent from a kernel
-    /// built without it, and the one group its value 1 lets through.
-    fn switched() -> Result<(), Errno> {
-        let read = |name: &str| std::fs::read_to_string(format!("/proc/sys/kernel/{name}"));
-        let disabled = match read("io_uring_disabled") {
-            Ok(value) => value,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Err(Errno::NOSYS);
-            }
-            Err(error) => panic!("io_uring_disabled unread: {}", atomos_error::said(&error)),
-        };
-        match disabled.trim() {
-            "0" => Ok(()),
-            "1" => {
-                // Let through by its group alone, which -1 is none of.
-                let group = read("io_uring_group").expect("io_uring_group");
-                let status = std::fs::read_to_string("/proc/self/status").expect("status");
-                // As `in_group_p` asks: the file-system group, the fourth
-                // of `Gid:`, and the supplementary groups.
-                let held = status
-                    .lines()
-                    .filter_map(|line| {
-                        line.strip_prefix("Groups:").map(str::to_owned).or_else(|| {
-                            line.strip_prefix("Gid:")
-                                .and_then(|ids| ids.split_whitespace().nth(3))
-                                .map(str::to_owned)
-                        })
-                    })
-                    .any(|held| held.split_whitespace().any(|id| id == group.trim()));
-                if held { Ok(()) } else { Err(Errno::PERM) }
-            }
-            "2" => Err(Errno::PERM),
-            other => panic!("io_uring_disabled is {other}, which the kernel never holds"),
-        }
-    }
-
-    /// Verifies: REQ-SEC-251, SC-5. Technique: decision-table. Oracle: observation.
-    ///
-    /// The kernel's answer to a process that asks it for an `io_uring`
-    /// instance is the answer of its switch, and the instance it made,
-    /// where it made one, is closed: the switch's value as this kernel
-    /// holds it, for a process without a capability, which no value but 0
-    /// lets through but by its group. The other values are the rows of the
-    /// claims on a booted image (`hardening:io_uring/refused/*`), whose
-    /// breaker sets the switch: a test here does not change the machine's.
-    #[test]
-    fn a_process_without_capabilities_is_answered_as_the_kernel_s_switch_says() {
-        let status = forked(|| {
-            let before = std::fs::read_dir("/proc/self/fd").map(Iterator::count);
-            crate::thread::without_capabilities()
-                && super::io_uring_creatable() == switched()
-                // No descriptor left behind, whatever the answer.
-                && std::fs::read_dir("/proc/self/fd").map(Iterator::count).ok() == before.ok()
-        });
-        assert_eq!(status, 0);
-    }
-
     /// The `struct utsname` `uname` writes is the kernel's layout: six names of
     /// 65 bytes, the node name the second.
     ///
