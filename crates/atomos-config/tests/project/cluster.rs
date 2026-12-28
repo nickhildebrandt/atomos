@@ -663,7 +663,7 @@ fn a_project_s_workloads_are_given_to_every_member_alike_in_one_cluster() {
     let image = "registry.example.org/shop@sha256:\
                  4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011";
     let project = format!(
-        "{}workloads:\n  - name: shop\n    image: {image}\n    replicas: 2\n    memory: 64MiB\n",
+        "{}workloads:\n  - name: shop\n    image: {image}\n    minimum_replicas: 2\n    maximum_replicas: 2\n    memory: 64MiB\n",
         LAB.replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:")
     );
     let files = members();
@@ -715,7 +715,7 @@ fn a_project_s_workloads_are_given_to_every_member_alike_in_one_cluster() {
     // as a workload does, and the refusal says so.
     let entry_alone = two.replace(
         &format!(
-            "workloads:\n  - name: shop\n    image: {image}\n    replicas: 2\n    memory: 64MiB\n"
+            "workloads:\n  - name: shop\n    image: {image}\n    minimum_replicas: 2\n    maximum_replicas: 2\n    memory: 64MiB\n"
         ),
         "buckets:\n  - name: shop-media\n",
     );
@@ -744,7 +744,7 @@ fn every_member_publishes_the_entries_the_version_keeps_and_no_other_machine() {
     let project = crate::common::administrators::admitted(&format!(
         "{}database_clusters:\n  - name: shop-db\n    memory: 1GiB\n    machines: [desk]\n    \
          databases:\n      - name: shop\nbuckets:\n  - name: shop-media\nworkloads:\n  - name: \
-         shop\n    image: {image}\n    replicas: 2\n    memory: 64MiB\n    database: shop\n    \
+         shop\n    image: {image}\n    minimum_replicas: 2\n    maximum_replicas: 2\n    memory: 64MiB\n    database: shop\n    \
          migrations: {{ command: [/app/migrate] }}\n    buckets: [shop-media]\n",
         LAB.replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:")
     ));

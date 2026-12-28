@@ -140,12 +140,13 @@ database_clusters:
 buckets:
   - name: wiki-attachments
 
-# The wiki itself, from its maker's image pinned by digest: two copies,
-# spread over the servers.
+# The wiki itself, from its maker's image pinned by digest: two copies at
+# the fewest, spread over the servers, and up to six while many read it.
 workloads:
   - name: wiki
     image: registry.example.org/wiki@sha256:3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b
-    replicas: 2  # one serves while the other restarts
+    minimum_replicas: 2  # one serves while the other restarts
+    maximum_replicas: 6  # the most its load may ask for
     memory: 512MiB  # one copy's
     database: wiki
     migrations: { command: [/app/bin/migrate] }

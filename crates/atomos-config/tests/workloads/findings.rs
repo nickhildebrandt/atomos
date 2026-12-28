@@ -180,7 +180,8 @@ workloads:
   - name: shop
     image: {IMAGE}
     memory: 256MiB
-    replicas: 2
+    minimum_replicas: 2
+    maximum_replicas: 2
     database: shop
     migrations: {{ at_start: true }}
     key_value_stores: [queue]
@@ -232,7 +233,7 @@ fn what_keeps_nothing_raises_nothing() {
         1,
         &format!(
             "key_value_stores:\n  - name: cache\n    memory: 64MiB\n    evicting: true\nworkloads:\n  \
-             - name: web\n    image: {IMAGE}\n    memory: 64MiB\n    replicas: 1\n    \
+             - name: web\n    image: {IMAGE}\n    memory: 64MiB\n    minimum_replicas: 1\n    maximum_replicas: 1\n    \
              key_value_stores: [cache]\n"
         ),
     );

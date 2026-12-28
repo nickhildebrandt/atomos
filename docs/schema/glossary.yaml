@@ -984,6 +984,14 @@ keys:
     reference: RFC 5322
     not: [email, e-mail, contact]
 
+  - word: maximum_replicas
+    sense: The most identical copies of a workload that run, however busy it is, between which and the fewest its load decides.
+    form: plural
+    shape: value
+    source: tool
+    reference: Kubernetes
+    not: [max_replicas, copies, scale, count]
+
   - word: memory
     sense: The memory a thing has or is granted, as a size, `256MiB` -- in a test, what the machine has available at least; a database cluster's instance's, a key-value store's most, and one copy of a workload's.
     form: mass
@@ -1037,6 +1045,14 @@ keys:
     source: standard
     reference: NIST SP 800-63B-4
     not: [min_length, min_chars]
+
+  - word: minimum_replicas
+    sense: The fewest identical copies of a workload that run, however idle it is.
+    form: plural
+    shape: value
+    source: tool
+    reference: Kubernetes
+    not: [min_replicas, replicas, copies, count]
 
   - word: mirrored
     sense: Whether a pool keeps every block on two disks, as a ZFS mirror, so that a checksum error is repaired from the other copy and not merely found.
@@ -1428,14 +1444,6 @@ keys:
     reason: No general word says that an operator's file overrides one atomos owns, and the field stays until conflictdetect and decision 0275 make touching an object atomos owns a conflict finding.
     not: [force, override]
     departure: A yes/no named by a verb phrase where S-BOOLEAN-6 asks for an adjective or a participle; the field waits for conflictdetect and decision 0275.
-
-  - word: replicas
-    sense: How many identical copies of a workload run.
-    form: plural
-    shape: value
-    source: tool
-    reference: Kubernetes
-    not: [copies, scale, count]
 
   - word: resolves
     sense: In a test, a name the machine's resolver is asked to answer with an address, asked from the network `from` at the machine's address on `network`.

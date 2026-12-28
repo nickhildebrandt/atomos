@@ -220,7 +220,7 @@ entered by the block that adds it.
 | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | - | in force | owed: NET, FORMAT |
 | [0275](../decisions/0275-resources-every-change-a-typed-declaration.md) | amended by [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md) | in force | REQ-PERM-1, REQ-RESOURCE-1, REQ-RESOURCE-2, REQ-RESOURCE-4, REQ-RESOURCE-5, REQ-RESOURCE-13, REQ-RESOURCE-14, REQ-RESOURCE-16, REQ-RESOURCE-36, REQ-RESOURCE-37, REQ-RESOURCE-39, REQ-RESOURCE-40, REQ-RESOURCE-41, REQ-BUILD-727, REQ-BUILD-728, REQ-BUILD-729; owed: MODULE, CONFIG, BUILD |
 | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | amended by [0371](../decisions/0371-the-image-store.md) | in force | REQ-TESTIMAGE-6; owed: TEST, CONFIG |
-| [0278](../decisions/0278-every-workload-observed-by-declaration.md) | - | in force | REQ-APPOBS-1, REQ-APPOBS-2, REQ-APPOBS-3, REQ-APPOBS-4, REQ-APPOBS-5, REQ-APPOBS-6, REQ-APPOBS-7, REQ-APPOBS-8, REQ-APPOBS-9, REQ-APPOBS-10, REQ-APPOBS-11 |
+| [0278](../decisions/0278-every-workload-observed-by-declaration.md) | amended by [0431](../decisions/0431-an-application-s-copies-follow-its-load.md) | in force | REQ-APPOBS-1, REQ-APPOBS-2, REQ-APPOBS-3, REQ-APPOBS-4, REQ-APPOBS-5, REQ-APPOBS-6, REQ-APPOBS-7, REQ-APPOBS-8, REQ-APPOBS-9, REQ-APPOBS-10, REQ-APPOBS-11 |
 | [0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md) | amended 2026-12-24 | in force | REQ-CI-24, REQ-CI-332, REQ-CI-347, REQ-CI-384, REQ-CI-386, REQ-CI-413, REQ-CI-414, REQ-CI-418, REQ-CI-459, REQ-CI-460, REQ-CI-461, REQ-CI-462, REQ-CI-463, REQ-CI-464, REQ-CI-465, REQ-CI-466, REQ-CI-467, REQ-CI-468, REQ-CI-469, REQ-CI-470, REQ-CI-471, REQ-CI-472, REQ-CI-479, REQ-CI-480, REQ-CI-481, REQ-CI-482, REQ-CI-483, REQ-CI-592, REQ-CI-608, REQ-CI-615, REQ-CI-616, REQ-CI-618, REQ-CI-625, REQ-CI-626, REQ-CI-630, REQ-CI-788, REQ-CI-797, REQ-CI-802, REQ-CI-803, REQ-SEC-1 |
 | [0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md) | amended 2026-12-26 | in force | REQ-BUILD-717, REQ-PLANE-25; owed: CONFIG |
 | [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | - | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-50, REQ-BOOT-51, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-64, REQ-BOOT-66, REQ-BOOT-72, REQ-BOOT-81, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-104, REQ-BOOT-105, REQ-BOOT-106, REQ-BOOT-107, REQ-BOOT-108, REQ-BOOT-109, REQ-BOOT-110, REQ-BOOT-111, REQ-BOOT-112, REQ-BOOT-113, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-145, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270 |
@@ -249,6 +249,7 @@ entered by the block that adds it.
 | [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | amended 2026-12-26 | in force | owed: VM, CLUSTER, IDENTITY |
 | [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | owed: CLUSTER, CONFIG, STORAGE |
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321 |
+| [0431](../decisions/0431-an-application-s-copies-follow-its-load.md) | - | in force | owed: CLUSTER, CONFIG, APPOBS |
 
 ## Settled questions
 
@@ -1359,7 +1360,7 @@ entered by the block that adds it.
 | M5.6 | 2026-12-20 | in force | owed: NET |
 | M5.7 | 2026-12-20 | superseded by Q-632 | owed: NET |
 | M5.8 | 2026-12-20 | in force | owed: NET |
-| M5.9 | 2026-12-22 | in force | owed: CLUSTER, DATABASE |
+| M5.9 | amended 2026-12-28 | in force | owed: CLUSTER, DATABASE |
 | M5.10 | 2026-12-20 | superseded by [0063](../decisions/0063-one-machine-type.md) | owed: STORAGE, CLUSTER |
 | M5.11 | 2026-12-20 | in force | owed: CLUSTER |
 | M5.12 | 2026-12-20 | in force | owed: CLUSTER |
@@ -1449,7 +1450,7 @@ entered by the block that adds it.
 | M5.96 | - | in force | owed: CLUSTER |
 | M5.97 | amended 2026-12-20 | in force | owed: OBSERVE, CLUSTER |
 | M5.98 | - | in force | none: a measurement record of a component not adopted |
-| M5.99 | - | in force | owed: OBSERVE |
+| M5.99 | amended 2026-12-28 | in force | owed: OBSERVE |
 | M5.100 | - | in force | REQ-PERM-165; owed: IDENTITY, OBSERVE |
 | M5.101 | - | in force | owed: CLUSTER, CRYPTO |
 | M5.102 | amended 2026-12-20 | in force | owed: TEST, CLUSTER |
@@ -1516,6 +1517,7 @@ entered by the block that adds it.
 | M5.216 | - | in force | owed: SECRETS, CLUSTER |
 | M5.217 | - | in force | owed: SECRETS, CLUSTER |
 | M5.218 | amended 2026-12-26 | in force | owed: TEST, CLUSTER |
+| M5.272 | 2026-12-28 | in force | owed: CLUSTER, CONFIG, APPOBS |
 | M6.1 | amended 2026-12-12 | superseded by M6.5 | owed: IDENTITY, BUILD |
 | M6.2 | amended 2026-12-12 | superseded by M6.9 | owed: IDENTITY, CLUSTER |
 | M6.3 | amended 2026-12-12 | superseded by M6.14 | owed: IDENTITY |
@@ -1571,7 +1573,7 @@ entered by the block that adds it.
 | M7.23 | - | in force | owed: OBSERVE |
 | M7.24 | amended 2026-12-22 | in force | owed: OBSERVE |
 | M7.25 | amended 2026-12-20 | in force | owed: OBSERVE |
-| M7.26 | amended 2026-12-20 | in force | owed: OBSERVE, CLUSTER |
+| M7.26 | amended 2026-12-28 | in force | owed: OBSERVE, CLUSTER |
 | M7.27 | - | in force | owed: OBSERVE |
 | M7.28 | - | in force | owed: TEST, OBSERVE |
 | M7.29 | - | in force | REQ-BOOT-128, REQ-UPDATE-65 |

@@ -104,7 +104,8 @@ fn every_choice_missing_is_refused_at_once_where_it_applies() {
             "key_value_stores.memory",
             "key_value_stores.machines",
             "volumes.machines",
-            "workloads.replicas",
+            "workloads.minimum_replicas",
+            "workloads.maximum_replicas",
             "workloads.memory",
             "workloads.uses.restore",
             "workloads.memory",
@@ -142,7 +143,7 @@ fn the_lines_proposed_pasted_are_a_project_with_none_missing() {
 }
 
 /// Technique: equivalence partitioning, where a choice does not apply.
-/// Oracle: §4.3 -- a placement with one machine, `replicas` beside a mount,
+/// Oracle: §4.3 -- a placement with one machine, the copies beside a mount,
 /// a connection limit in a cluster of one database and `restore` between
 /// workloads of which one keeps nothing are no choices, and none is asked.
 #[test]
@@ -171,7 +172,8 @@ workloads:
   - name: web
     image: {IMAGE}
     memory: 64MiB
-    replicas: 2
+    minimum_replicas: 2
+    maximum_replicas: 2
 "
         ),
     );
@@ -192,15 +194,99 @@ fn a_project_without_workloads_is_asked_nothing_of_them() {
     );
 }
 
+/// Technique: boundary value -- a written most below the two copies
+/// recommended at the fewest, at them, and above. Oracle: decision 0431's
+/// contradiction of the two lines: the fewest recommended is never above
+/// the most written -- one where the most is one, two otherwise -- so the
+/// line proposed, taken, is a project the rules take.
+#[test]
+fn the_fewest_recommended_is_never_above_the_most_written() {
+    use atomos_config::workload::choices::MINIMUM_REPLICAS;
+
+    for (most, least) in [
+        (1, 1),
+        (MINIMUM_REPLICAS, MINIMUM_REPLICAS),
+        (MINIMUM_REPLICAS + 3, MINIMUM_REPLICAS),
+    ] {
+        let source = project_of_machines(
+            1,
+            &format!(
+                "workloads:\n  - name: web\n    image: {IMAGE}\n    maximum_replicas: {most}\n    \
+                 memory: 64MiB\n"
+            ),
+        );
+        let missing = choices_missing(&source);
+        let [fewest] = missing.as_slice() else {
+            panic!("{most}: {missing:#?}");
+        };
+        assert_eq!(fewest.field, "workloads.minimum_replicas");
+        assert_eq!(fewest.recommended, Some(least.to_string()), "{most}");
+        assert_eq!(
+            fewest.text.trim_start(),
+            format!("minimum_replicas: {least}  # the fewest copies that run")
+        );
+        let mut project = taken_as_valid(&source);
+        atomos_config::recommended::fill(&mut project, atomos_config::project::FILE, &mut [])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            project.workloads[0]
+                .minimum_replicas
+                .as_ref()
+                .map(|replicas| replicas.value),
+            Some(least),
+            "{most}"
+        );
+        let taken = source.replace(
+            &format!("    maximum_replicas: {most}\n"),
+            &format!("    minimum_replicas: {least}\n    maximum_replicas: {most}\n"),
+        );
+        assert_eq!(choices_missing(&taken), Vec::<Missing>::new(), "{most}");
+    }
+}
+
+/// Technique: boundary value -- a written fewest above the most the helper
+/// fills. Oracle: decision 0431's contradiction of the two lines: the most
+/// filled is never below the fewest written, so a filled project is never
+/// refused for it; the fewest at or below it, the most filled is
+/// `FILLED_MAXIMUM_REPLICAS`.
+#[test]
+fn the_most_filled_is_never_below_the_fewest_written() {
+    use atomos_config::recommended::FILLED_MAXIMUM_REPLICAS;
+
+    for (least, most) in [
+        (FILLED_MAXIMUM_REPLICAS + 2, FILLED_MAXIMUM_REPLICAS + 2),
+        (FILLED_MAXIMUM_REPLICAS, FILLED_MAXIMUM_REPLICAS),
+        (1, FILLED_MAXIMUM_REPLICAS),
+    ] {
+        let mut project = taken_as_valid(&project_of_machines(
+            1,
+            &format!(
+                "workloads:\n  - name: web\n    image: {IMAGE}\n    minimum_replicas: {least}\n    \
+                 memory: 64MiB\n"
+            ),
+        ));
+        atomos_config::recommended::fill(&mut project, atomos_config::project::FILE, &mut [])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            project.workloads[0]
+                .maximum_replicas
+                .as_ref()
+                .map(|replicas| replicas.value),
+            Some(most),
+            "{least}"
+        );
+    }
+}
+
 /// Technique: state transition, a project of every choice missing filled as
 /// recommended. Oracle: the recommendations the refusal names (decision
 /// 0100, D2) -- every missing choice written, each as the value it names,
 /// and nothing left missing afterwards.
 #[test]
 fn the_recommendations_filled_in_leave_nothing_missing() {
-    use atomos_config::recommended::{FILLED_CONNECTIONS, FILLED_MEMORY};
+    use atomos_config::recommended::{FILLED_CONNECTIONS, FILLED_MAXIMUM_REPLICAS, FILLED_MEMORY};
     use atomos_config::schema::workloads::Restore;
-    use atomos_config::workload::choices::{CLUSTER_MEMORY, REPLICAS, STORE_MEMORY};
+    use atomos_config::workload::choices::{CLUSTER_MEMORY, MINIMUM_REPLICAS, STORE_MEMORY};
 
     let mut project = taken_as_valid(&unchosen());
     atomos_config::recommended::fill(&mut project, atomos_config::project::FILE, &mut [])
@@ -246,8 +332,21 @@ fn the_recommendations_filled_in_leave_nothing_missing() {
     );
     let shop = &project.workloads[0];
     assert_eq!(
-        shop.replicas.as_ref().map(|replicas| replicas.value),
-        Some(REPLICAS)
+        shop.minimum_replicas
+            .as_ref()
+            .map(|replicas| replicas.value),
+        Some(MINIMUM_REPLICAS)
+    );
+    assert_eq!(
+        shop.maximum_replicas
+            .as_ref()
+            .map(|replicas| replicas.value),
+        Some(FILLED_MAXIMUM_REPLICAS)
+    );
+    // The one that mounts a volume is asked neither: it runs once.
+    assert!(
+        project.workloads[1].minimum_replicas.is_none()
+            && project.workloads[1].maximum_replicas.is_none()
     );
     assert_eq!(bytes(shop.memory.as_ref()), Some(FILLED_MEMORY.get()));
     assert_eq!(
@@ -317,6 +416,7 @@ fn a_choice_nothing_recommends_carries_no_value() {
         [
             &Fill::Platform(Chosen::ConnectionLimit(0, 0)),
             &Fill::Platform(Chosen::ConnectionLimit(0, 1)),
+            &Fill::Platform(Chosen::MaximumReplicas(0)),
             &Fill::Platform(Chosen::WorkloadMemory(0)),
             &Fill::Platform(Chosen::WorkloadMemory(1)),
         ]

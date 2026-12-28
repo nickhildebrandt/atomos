@@ -556,6 +556,7 @@ row of each.
 | `workloads.image` | fact | Refused: the image it runs, pinned by its digest; nothing else says which program it is |
 | `workloads.integrity` | fact | as `confidentiality` |
 | `workloads.key_value_stores` | fact | none: no key-value store |
+| `workloads.maximum_replicas` | choice | choice-not-written: on a workload that mounts no volume, the most copies that run under load, at least `minimum_replicas`; nothing recommends it, the operator's bound; equal to `minimum_replicas`, that many always; refused written beside a mount, which makes it one (decision 0431) |
 | `workloads.memory` | choice | choice-not-written: on every workload, the memory one copy is granted; nothing is recommended, as only the application's load says |
 | `workloads.metrics` | feature | none: the workload serves no metrics of its own, and its dashboard shows what the platform reads of it (decision 0278 section 1) |
 | `workloads.metrics.bearer_token` | fact | none: the endpoint is read without a credential; a vault reference where it asks for one -- the held finding `metrics-bearer-token` |
@@ -567,6 +568,7 @@ row of each.
 | `workloads.migrations.command` | fact | none, where `at_start` is written; beside `database` otherwise refused absent: the program of the image that migrates its schema, a fact only the image's maker knows (§4.3) |
 | `workloads.minimum_access` | fact | assumed `write`, the conservative answer: recovery means its full service (D5) |
 | `workloads.minimum_capacity` | fact | assumed `100%`, the conservative answer (D5) |
+| `workloads.minimum_replicas` | choice | choice-not-written: on a workload that mounts no volume, the fewest copies that run, however idle; 2 is recommended; refused written beside a mount, which makes it one (decision 0431) |
 | `workloads.mounts` | list | none: no volume, and the workload is spread by the scheduler |
 | `workloads.mounts.path` | fact | Refused: where the volume appears in the container, an absolute path, once |
 | `workloads.mounts.volume` | fact | Refused: the volume mounted, by its name |
@@ -574,7 +576,6 @@ row of each.
 | `workloads.own_access` | fact | assumed that it keeps access rules of its own, the conservative answer |
 | `workloads.recovery_point` | fact | none stated: nothing is judged against it, but what the workloads that depend on it state (decision 0084) |
 | `workloads.recovery_time` | fact | derived from `tolerable_downtime`, less the 85 s a lost machine's workloads wait before they are replaced; else none stated; written, at most `tolerable_downtime` |
-| `workloads.replicas` | choice | choice-not-written: on a workload that mounts no volume, how many copies run; 2 is recommended; refused written beside a mount, which makes it one |
 | `workloads.tolerable_downtime` | fact | none stated: nothing is judged against it, but what the workloads that depend on it state (decision 0084) |
 | `workloads.uses` | list | none |
 | `workloads.uses.restore` | choice | choice-not-written: where both workloads keep data that is backed up, whether they come back to one instant; `together` is recommended; refused written elsewhere |
