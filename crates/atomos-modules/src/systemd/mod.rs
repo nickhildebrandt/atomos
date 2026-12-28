@@ -35,6 +35,7 @@
 
 mod accepting;
 mod activation;
+mod asking;
 mod commands;
 mod console;
 mod container_host;
@@ -80,6 +81,9 @@ use sayable::{left_behind, unsayable};
 
 pub use accepting::{Accepting, Address, Answers};
 pub use activation::{Activation, AtBoot, STARTED_BECAUSE, Stage, With, is_reason};
+pub use asking::{
+    AGENT_AFTER_THE_KEYMAP, CONSOLE_AGENT, KEYMAP_LOADED, QUESTIONS, takes_what_is_typed,
+};
 pub use drop_ins::{
     Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
     PLACED, Protection, UPHOLDS, boot_critical, boot_verdict, bound, carried, change, condition,
@@ -393,6 +397,17 @@ fn what_it_is(out: &mut String, service: &Service) {
         Vec::new()
     };
     let before: Vec<String> = service.before.iter().chain(&shutdown).cloned().collect();
+    // What is typed at a console is read once its keymap is loaded, whatever
+    // the caller said ([`asking`]): its loader wanted, so that the keymap is
+    // loaded where nothing else started it, and waited for.
+    let typed = asking::takes_what_is_typed(&service.program);
+    let with_the_keymap = |units: &[String]| -> Vec<String> {
+        let keymap = (typed && !units.iter().any(|unit| unit == KEYMAP_LOADED))
+            .then(|| KEYMAP_LOADED.to_owned());
+        units.iter().cloned().chain(keymap).collect()
+    };
+    let wants = with_the_keymap(&service.wants);
+    let after = with_the_keymap(&service.after);
     for (directive, units) in [
         ("Requires", &service.requires),
         ("Requisite", &service.requisite),
@@ -400,9 +415,9 @@ fn what_it_is(out: &mut String, service: &Service) {
         ("BindsTo", &service.bound_to),
         ("PartOf", &service.part_of),
         ("ReloadPropagatedFrom", &service.reloaded_with),
-        ("Wants", &service.wants),
+        ("Wants", &wants),
         ("Upholds", &service.upholds),
-        ("After", &service.after),
+        ("After", &after),
         ("Before", &before),
         ("RequiresMountsFor", &service.mounts),
         ("OnFailure", &service.on_failure),
@@ -1038,6 +1053,10 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                 .flatten(),
         )
         .chain(holder.iter().flat_map(written_by))
+        .chain(
+            asking::asks_the_agents(&service.program)
+                .then(|| asking::agent_drop_in(&service.program)),
+        )
         .chain(enabled.then(|| Place::path(presets::PRESET)))
         .collect()
 }
@@ -1225,6 +1244,9 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
     }
     if let Some(holder) = console::console_holder(service) {
         install(rootfs, module, &holder)?;
+    }
+    if asking::asks_the_agents(&service.program) {
+        asking::agent_after_the_keymap(rootfs, &service.program)?;
     }
     if let Some(contents) = socket_unit {
         let socket = format!("{}.socket", service.program.name);

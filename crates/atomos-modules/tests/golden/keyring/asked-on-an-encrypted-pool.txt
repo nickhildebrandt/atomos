@@ -3,6 +3,8 @@
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Ask for passwords on the serial line as well as the console
+Wants=keyboard-setup.service
+After=keyboard-setup.service
 ConditionKernelCommandLine=!console=ttyS0
 ConditionPathExists=/dev/ttyS0
 
@@ -59,7 +61,8 @@ DefaultDependencies=no
 FailureAction=halt
 Requires=atomos-pool-import-data.service
 Conflicts=shutdown.target
-After=atomos-pool-import-data.service
+Wants=keyboard-setup.service
+After=atomos-pool-import-data.service keyboard-setup.service
 Before=atomos-early-key.service shutdown.target
 
 [Service]
@@ -67,7 +70,7 @@ Type=notify
 Slice=base-storage.slice
 StandardError=journal+console
 ExecStartPre=/bin/sh -c "/usr/sbin/zfs get -H -o value atomos:early-key data > /run/atomos-early/sealed"
-ExecStart=/usr/lib/atomos/atomos-keyring early passphrase /run/atomos-early/sealed
+ExecStart=/usr/lib/atomos/atomos-keyring --keyboard us early passphrase /run/atomos-early/sealed
 Restart=no
 TimeoutStartSec=infinity
 # As root (§12b): this unit opens the early key of the first pool's encrypted datasets, which is root's, before the local filesystems are mounted.
@@ -118,15 +121,15 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Open this machine's vault and hold it
-Wants=var-lib-atomos\x2dkeyring-vault.mount
-After=dbus.service var-lib-atomos\x2dkeyring-vault.mount
+Wants=var-lib-atomos\x2dkeyring-vault.mount keyboard-setup.service
+After=dbus.service var-lib-atomos\x2dkeyring-vault.mount keyboard-setup.service
 Before=systemd-ask-password-wall.service
 
 [Service]
 Type=notify
 Slice=base-trust.slice
 StandardError=journal+console
-ExecStart=/usr/lib/atomos/atomos-keyring passphrase /var/lib/atomos-keyring/vault
+ExecStart=/usr/lib/atomos/atomos-keyring --keyboard us passphrase /var/lib/atomos-keyring/vault
 Restart=no
 TimeoutStartSec=infinity
 # As root (§12b): this unit opens the machine's vault and holds its keys, which are root's, and answers NetworkManager, which is root.
@@ -178,6 +181,22 @@ WantedBy=multi-user.target
 X-AtomosStartedBecause=the vault is opened as the machine starts, and its secrets are asked of it at any time
 == /etc/systemd/system/atomos-keyring.service.wants/atomos-ask-password-serial.service  link to ../atomos-ask-password-serial.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
+== /etc/systemd/system/systemd-ask-password-console.service.d/20-atomos-keymap-atomos-early-unlock.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of systemd-ask-password-console.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# What a person types at the console is read once its keymap is loaded:
+# systemd's own unit waits only for systemd-vconsole-setup.
+[Unit]
+Wants=keyboard-setup.service
+After=keyboard-setup.service
+== /etc/systemd/system/systemd-ask-password-console.service.d/20-atomos-keymap-atomos-keyring.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of systemd-ask-password-console.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# What a person types at the console is read once its keymap is loaded:
+# systemd's own unit waits only for systemd-vconsole-setup.
+[Unit]
+Wants=keyboard-setup.service
+After=keyboard-setup.service
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.

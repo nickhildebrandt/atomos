@@ -533,7 +533,8 @@ opened the way the vault is.
   (`atomos_vault::EarlyKey`) -- where the TPM opens the vault, the passphrase
   its TPM keeps, a random secret of the machine's that nobody types and that
   nothing but the TPM releases ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
-- **`atomos-early-unlock.service`** — `atomos-keyring early <way>`, written by
+- **`atomos-early-unlock.service`** — `atomos-keyring early <way>` (told the
+  keyboard layout first where a person is asked), written by
   the [keyring](keyring.md) module, confined as the keyring is — reads the property once the pool is
   imported, opens it the way the vault opens (the passphrase asked once,
   asked again where it is wrong; the hypervisor's credential once; the

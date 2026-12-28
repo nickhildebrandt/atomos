@@ -17,10 +17,13 @@ fn the_keyring_with_no_vault_stops_at_once_and_says_why() {
         );
     }
     // The way alone, and with the device vault's place and a word more:
-    // three words that are neither `keep` nor `early` are the unit's too.
+    // three words that are neither `keep` nor `early` are the unit's too;
+    // and the way told the layout a person types in, before it, as the
+    // unit tells it where it asks.
     for words in [
         &["passphrase"][..],
         &["hypervisor", "/run/atomos-vault", "x"],
+        &["--keyboard", "de", "passphrase", "/run/atomos-vault"],
     ] {
         let out = Run::new(env!("CARGO_BIN_EXE_atomos-keyring"))
             .args(words)

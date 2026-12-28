@@ -72,8 +72,10 @@ const VCONSOLE: &str = "/etc/vconsole.conf";
 const APPLIES_IT: &str = "console-setup";
 
 /// console-setup's unit that loads the keymap early, before the first login,
-/// enabled for `sysinit.target` as its script enables it.
-const KEYMAP_EARLY: &str = "keyboard-setup.service";
+/// enabled for `sysinit.target` as its script enables it: the unit builder's
+/// one name of what loads the console's keymap, which every unit that takes
+/// what is typed at a console starts after ([`systemd::KEYMAP_LOADED`]).
+const KEYMAP_EARLY: &str = systemd::KEYMAP_LOADED;
 
 /// And the one that sets the console's font and layout once the system is
 /// up, for `multi-user.target`.

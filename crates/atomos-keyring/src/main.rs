@@ -75,9 +75,10 @@ const PRIVATE: &str = "/run/atomos-keyring";
 /// directory, which only root may enter.
 const EARLY_PRIVATE: &str = "/run/atomos-early";
 
-/// What a person is asked, for the vault and for the early key alike: the
-/// one passphrase that opens both.
-const ASKED: &str = "atomos: the passphrase of this machine's vault";
+/// Why no person can be asked: the unit named no layout the passphrase is
+/// typed in, which the question names.
+const NO_KEYBOARD: &str = "the unit names no keyboard layout the passphrase is typed in \
+                           (`--keyboard <layout>` before the way)";
 
 /// The filesystem a pool is, as the kernel calls it -- ZFS's, `ZFS_SUPER_MAGIC`
 /// (decision 0054): a device vault's directory on anything else is not on
@@ -160,22 +161,32 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    if let [command, entry, file] = arguments.as_slice()
+    // What a person is asked, for the vault and for the early key alike --
+    // the one passphrase opens both: where the unit names the layout it is
+    // typed in.
+    let (keyboard, arguments) = told(&arguments);
+    let question = keyboard
+        .map(|keyboard| ask::question(keyboard, &machine(atomos_syscall::system::nodename())));
+    if let [command, entry, file] = arguments
         && command == "keep"
     {
         return hand_over(Path::new(keep::SOCKET), entry, Path::new(file));
     }
     // systemd as the unit names it: told through this one value alone.
     let mut systemd = Systemd::of_the_process();
-    if let [command, way, sealed] = arguments.as_slice()
+    if let [command, way, sealed] = arguments
         && command == "early"
     {
-        return early_at_boot(way, Path::new(sealed), &mut systemd);
+        return early_at_boot(way, Path::new(sealed), question.as_deref(), &mut systemd);
     }
     let kept_in = arguments.get(1).map(PathBuf::from);
     let held = configured(Path::new(configuration::FILE))
         .and_then(|periods| {
-            let (vault, entries) = open(arguments.first().map(String::as_str), &mut systemd)?;
+            let (vault, entries) = open(
+                arguments.first().map(String::as_str),
+                question.as_deref(),
+                &mut systemd,
+            )?;
             answer(vault, entries, periods, kept_in.as_deref(), &mut systemd)
         })
         .and_then(|(vault, status)| hold(&vault, &status, &mut systemd));
@@ -254,9 +265,42 @@ fn configured(file: &Path) -> Result<Periods, Failure> {
     Ok(periods)
 }
 
-/// Opens the vault the way `way` names: the vault, and how many entries it
-/// holds.
-fn open(way: Option<&str>, systemd: &mut dyn Supervisor) -> Result<(Vault, usize), Failure> {
+/// What `arguments` tell before the command: the layout a person types the
+/// passphrase in, where the keyring asks one ([`ask::KEYBOARD_OPTION`]), and
+/// the arguments after it.
+fn told(arguments: &[String]) -> (Option<&str>, &[String]) {
+    match arguments {
+        [option, keyboard, rest @ ..] if option == ask::KEYBOARD_OPTION => {
+            (Some(keyboard.as_str()), rest)
+        }
+        _ => (None, arguments),
+    }
+}
+
+/// The machine's name, as the kernel has it -- `named`, `uname(2)`'s node
+/// name: what the question names the vault by. "this machine" where it
+/// cannot be read, which is said.
+fn machine(named: Result<Vec<u8>, atomos_syscall_process::Errno>) -> String {
+    match named {
+        Ok(name) => String::from_utf8_lossy(&name).into_owned(),
+        Err(error) => {
+            say!(
+                Priority::Warning,
+                "the machine's name cannot be read, so the question names none: {}",
+                atomos_error::said(&error)
+            );
+            "this machine".to_owned()
+        }
+    }
+}
+
+/// Opens the vault the way `way` names, asking a person `question` where it
+/// asks: the vault, and how many entries it holds.
+fn open(
+    way: Option<&str>,
+    question: Option<&str>,
+    systemd: &mut dyn Supervisor,
+) -> Result<(Vault, usize), Failure> {
     let systemd = std::cell::RefCell::new(systemd);
     let status = |status: &str| systemd.borrow_mut().tell(&format!("STATUS={status}"));
     let written = std::fs::read_to_string(VAULT).map_err(Failure::Unreadable)?;
@@ -269,7 +313,7 @@ fn open(way: Option<&str>, systemd: &mut dyn Supervisor) -> Result<(Vault, usize
             early: Path::new(early::SOCKET),
             tpm: Tpm::running(),
         },
-        || asked(Path::new(ask::QUESTIONS), Path::new(PRIVATE)),
+        || asked(Path::new(ask::QUESTIONS), Path::new(PRIVATE), question),
         &status,
     )?;
     let entries = Vault::names(&written).map_or_default(|names| names.len());
@@ -371,10 +415,17 @@ fn from_the_tpm(
     })
 }
 
-/// Asks the password agents watching `questions` for the passphrase, its
-/// answer coming to a socket in `private`: none where asking was given up.
-fn asked(questions: &Path, private: &Path) -> Result<Option<SecretBox<str>>, std::io::Error> {
-    Ok(match ask::ask(questions, private, ASKED)? {
+/// Asks the password agents watching `questions` for the passphrase by
+/// `question`, its answer coming to a socket in `private`: none where asking
+/// was given up. Without a question -- the unit named no layout -- nobody is
+/// asked, and why is the error.
+fn asked(
+    questions: &Path,
+    private: &Path,
+    question: Option<&str>,
+) -> Result<Option<SecretBox<str>>, std::io::Error> {
+    let question = question.ok_or_else(|| std::io::Error::other(NO_KEYBOARD))?;
+    Ok(match ask::ask(questions, private, question)? {
         ask::Answer::Given(passphrase) => Some(passphrase),
         ask::Answer::Withdrawn => None,
     })
@@ -444,14 +495,20 @@ fn by_passphrase(
 
 /// The early unit as systemd starts it: the hypervisor's credential where
 /// systemd put it, the socket the units it gives to connect to, and
-/// [`early::PATIENCE`] from now.
-fn early_at_boot(way: &str, sealed: &Path, systemd: &mut dyn Supervisor) -> ExitCode {
+/// [`early::PATIENCE`] from now -- a person asked `question`, where the way
+/// asks one.
+fn early_at_boot(
+    way: &str,
+    sealed: &Path,
+    question: Option<&str>,
+    systemd: &mut dyn Supervisor,
+) -> ExitCode {
     let credentials = atomos_secret::credential::directory();
     let until = std::time::Instant::now() + early::PATIENCE;
     early_unlocked(
         (way, sealed, Path::new(VAULT), Path::new(sealed::OPENED)),
         systemd,
-        credentials.as_deref(),
+        (credentials.as_deref(), question),
         (Path::new(early::SOCKET), until),
     )
 }
@@ -459,17 +516,22 @@ fn early_at_boot(way: &str, sealed: &Path, systemd: &mut dyn Supervisor) -> Exit
 /// The early unit (Q-399): opens the early key sealed at `sealed` the way
 /// `way` names -- the hypervisor's credential in `credentials`, or a person
 /// asked -- or, where the pool keeps none yet, makes it beside the vault
-/// carried at `carried` (Q-370); gives it, sealed, and the passphrase each
-/// once at `socket`, and ends, by `until` at the latest; or says why not,
-/// and fails, which stops the machine as a vault that does not open does.
+/// carried at `carried` (Q-370), the person asked `question`; gives it,
+/// sealed, and the passphrase each once at `socket`, and ends, by `until`
+/// at the latest; or says why not, and fails, which stops the machine as a
+/// vault that does not open does.
 fn early_unlocked(
     (way, sealed, carried, opened): (&str, &Path, &Path, &Path),
     systemd: &mut dyn Supervisor,
-    credentials: Option<&Path>,
+    (credentials, question): (Option<&Path>, Option<&str>),
     (socket, until): (&Path, std::time::Instant),
 ) -> ExitCode {
     let given = early_giving((way, sealed, carried), (credentials, opened), || {
-        asked(Path::new(ask::QUESTIONS), Path::new(EARLY_PRIVATE))
+        asked(
+            Path::new(ask::QUESTIONS),
+            Path::new(EARLY_PRIVATE),
+            question,
+        )
     })
     .and_then(|giving| early_given(giving, socket, systemd, until));
     match given {
@@ -730,9 +792,9 @@ mod tests {
     use atomos_vault::{EarlyKey, Vault};
 
     use super::{
-        ASKED, Configuration, Cost, Failure, Periods, Systemd, Tpm, Ways, asked, by_passphrase,
-        configured, early_at_boot, early_given, early_giving, early_unlocked, hand_over, opened_by,
-        place, tables,
+        Configuration, Cost, Failure, NO_KEYBOARD, Periods, Systemd, Tpm, Ways, asked,
+        by_passphrase, configured, early_at_boot, early_given, early_giving, early_unlocked,
+        hand_over, machine, opened_by, place, tables, told,
     };
 
     /// A directory of the test's own, shallow (§5d rule 31): the program's
@@ -1175,20 +1237,76 @@ mod tests {
         for made in [&questions, &private] {
             std::fs::create_dir(made).expect("made");
         }
+        let asking = crate::ask::question("de", "intranet");
         let playing = crate::ask::tests::agent(questions.clone(), vec![b"+right\0".to_vec()]);
-        let answer = asked(&questions, &private).expect("asked");
+        let answer = asked(&questions, &private, Some(&asking)).expect("asked");
         assert_eq!(
             answer.as_ref().map(SecretString::expose_secret),
             Some("right")
         );
         let question = playing.join().expect("the agent");
         assert!(
-            question.contains(&format!("\nMessage={ASKED}\n")),
+            question.contains(&format!("\nMessage={asking}\n")),
             "{question}"
         );
         let playing = crate::ask::tests::agent(questions.clone(), vec![b"-".to_vec()]);
-        assert!(asked(&questions, &private).expect("asked").is_none());
+        assert!(
+            asked(&questions, &private, Some(&asking))
+                .expect("asked")
+                .is_none()
+        );
         playing.join().expect("the agent");
+        // A unit that named no layout: nobody is asked, and why is said --
+        // no question is left for an agent.
+        let unasked = asked(&questions, &private, None).expect_err("no layout");
+        assert_eq!(unasked.to_string(), NO_KEYBOARD);
+        assert_eq!(std::fs::read_dir(&questions).expect("listed").count(), 0);
+    }
+
+    /// Verifies: REQ-VAULT-353. Technique: partition. Oracle: specification.
+    /// The vault is named by the machine's name, and by "this machine" where
+    /// the kernel gives none -- which it never does for a buffer of its own.
+    #[test]
+    fn the_question_names_the_machine_by_its_name() {
+        assert_eq!(machine(Ok(b"intranet".to_vec())), "intranet");
+        assert_eq!(
+            machine(Err(atomos_syscall_process::Errno::INVAL)),
+            "this machine"
+        );
+    }
+
+    /// Verifies: REQ-VAULT-353. Technique: partition. Oracle: specification.
+    /// S9 of the clarity review's fifth round -- the unit tells
+    /// the keyring the layout before its other arguments, which are read as
+    /// they were without it. Technique: equivalence partitioning over the
+    /// keyring's commands, with and without the option, and the option
+    /// without its value. Oracle: the units the unit builder writes
+    /// (`atomos-keyring --keyboard de passphrase`, `... early passphrase
+    /// <file>`).
+    #[test]
+    fn the_layout_is_told_before_the_command_and_the_command_read_as_ever() {
+        let words = |line: &str| line.split(' ').map(str::to_owned).collect::<Vec<_>>();
+        for (line, keyboard, rest) in [
+            ("--keyboard de passphrase", Some("de"), "passphrase"),
+            (
+                "--keyboard ch passphrase /var/lib/atomos-keyring/vault",
+                Some("ch"),
+                "passphrase /var/lib/atomos-keyring/vault",
+            ),
+            (
+                "--keyboard de early passphrase /run/atomos-early/sealed",
+                Some("de"),
+                "early passphrase /run/atomos-early/sealed",
+            ),
+            ("tpm", None, "tpm"),
+            ("keep ssh /etc/ssh/key", None, "keep ssh /etc/ssh/key"),
+            ("--keyboard", None, "--keyboard"),
+        ] {
+            let arguments = words(line);
+            let (told_keyboard, after) = told(&arguments);
+            assert_eq!(told_keyboard, keyboard, "{line}");
+            assert_eq!(after, words(rest).as_slice(), "{line}");
+        }
     }
 
     #[test]
@@ -1213,7 +1331,7 @@ mod tests {
             early_unlocked(
                 ("hypervisor", &sealed, &vault, &at.path().join("opened")),
                 &mut Systemd::default(),
-                Some(&credentials),
+                (Some(&credentials), None),
                 (&socket, now)
             ),
             ExitCode::SUCCESS
@@ -1227,7 +1345,7 @@ mod tests {
             early_unlocked(
                 ("tpm", &sealed, &vault, &opened),
                 &mut Systemd::default(),
-                None,
+                (None, None),
                 (&socket, now)
             ),
             ExitCode::SUCCESS
@@ -1238,7 +1356,7 @@ mod tests {
             early_unlocked(
                 ("tpm", &sealed, &vault, &opened),
                 &mut Systemd::default(),
-                None,
+                (None, None),
                 (&at.path().join("give-unread"), now)
             ),
             ExitCode::FAILURE
@@ -1248,7 +1366,7 @@ mod tests {
             early_unlocked(
                 ("pin", &sealed, &vault, &opened),
                 &mut Systemd::default(),
-                Some(&credentials),
+                (Some(&credentials), None),
                 (&at.path().join("give-pin"), now)
             ),
             ExitCode::FAILURE
@@ -1256,7 +1374,7 @@ mod tests {
         // As systemd starts it: a way it does not know fails before any
         // socket is made.
         assert_eq!(
-            early_at_boot("pin", &sealed, &mut Systemd::default()),
+            early_at_boot("pin", &sealed, None, &mut Systemd::default()),
             ExitCode::FAILURE
         );
     }

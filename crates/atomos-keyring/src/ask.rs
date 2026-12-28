@@ -110,6 +110,28 @@ pub(crate) fn ask(questions: &Path, private: &Path, message: &str) -> Result<Ans
     }
 }
 
+/// The option the unit tells the keyring the keyboard layout under, before
+/// its other arguments, where it asks a person
+/// (`atomos_config::schema::vault::KEYBOARD_OPTION`, which the tests hold
+/// this to).
+pub(crate) const KEYBOARD_OPTION: &str = "--keyboard";
+
+/// What a person is asked for the passphrase of the vault of the machine
+/// called `machine`, typed in the layout `keyboard` -- the configuration's
+/// code: one line, as the agents' question has one, so that the layout is
+/// said before the request on the row the agents show -- and that on a
+/// serial line the terminal's own layout applies, since every agent shows
+/// the one question and the line's takes no keymap of the machine's. A
+/// prompt, so it ends with a colon; what systemd's agents add after it --
+/// `(press TAB for no echo)` and a mark for each character typed -- is
+/// theirs (systemd 257, `ask_password_tty`).
+pub(crate) fn question(keyboard: &str, machine: &str) -> String {
+    format!(
+        "Keyboard layout: {keyboard} (on a serial line, the terminal's). Enter the passphrase \
+         of the vault of {machine}:"
+    )
+}
+
 /// `text` as one line of the question's file, which a line break would end.
 fn one_line(text: &str) -> String {
     text.replace(['\n', '\r'], " ")
@@ -125,7 +147,7 @@ pub(crate) mod tests {
     use atomos_testkit::timeout::Timeout;
     use atomos_testkit::watched::until;
 
-    use super::{Answer, ask, one_line};
+    use super::{Answer, KEYBOARD_OPTION, ask, one_line, question};
 
     /// A directory of a test's own, removed after it; shallow (§5d rule
     /// 31), as the question's socket is reached by its path in it.
@@ -260,5 +282,36 @@ pub(crate) mod tests {
     #[test]
     fn a_message_stays_one_line() {
         assert_eq!(one_line("one\ntwo\r\nthree"), "one two  three");
+    }
+
+    /// Verifies: REQ-VAULT-353. Technique: partition. Oracle: specification.
+    /// S9 of the clarity review's fifth round, with the coordinator's C27-b
+    /// -- the question names the layout the passphrase
+    /// is typed in by its code, and that a serial line types in its
+    /// terminal's, before a request that ends as a prompt does: English,
+    /// the layout its one local part. Technique: equivalence partitioning
+    /// over a layout and a machine's name. Oracle: the brief's wording.
+    #[test]
+    fn the_question_names_the_layout_before_it_asks_for_the_vault_s_passphrase() {
+        assert_eq!(
+            question("de", "intranet"),
+            "Keyboard layout: de (on a serial line, the terminal's). Enter the passphrase of \
+             the vault of intranet:"
+        );
+        let asked = question("ch", "gw-zurich");
+        assert!(asked.starts_with("Keyboard layout: ch "), "{asked}");
+        assert!(asked.ends_with(" the vault of gw-zurich:"), "{asked}");
+        assert_eq!(one_line(&asked), asked);
+    }
+
+    /// Verifies: REQ-VAULT-353. Technique: partition. Oracle: relation.
+    /// The option is the one the unit builder writes: one word, two copies,
+    /// held together here.
+    #[test]
+    fn the_keyboard_is_told_under_the_option_the_units_write() {
+        assert_eq!(
+            KEYBOARD_OPTION,
+            atomos_config::schema::vault::KEYBOARD_OPTION
+        );
     }
 }

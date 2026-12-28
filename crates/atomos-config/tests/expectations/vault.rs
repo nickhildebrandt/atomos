@@ -39,7 +39,8 @@ fn vaulted(target: &str, unlock: &str) -> atomos_config::schema::Config {
 #[test]
 fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
     for unlock in ["hypervisor", "passphrase"] {
-        let derived = derive(&vaulted("vm", unlock));
+        let config = vaulted("vm", unlock);
+        let derived = derive(&config);
         let vault: Vec<_> = derived
             .iter()
             .filter(|expectation| expectation.id.starts_with("vault:"))
@@ -106,9 +107,15 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
         let Check::CommandOutputContains { needle, .. } = &vault[1].check else {
             panic!("{:?}", vault[1].check);
         };
+        // Told the layout before the way, where a person is asked.
+        let told = if unlock == "passphrase" {
+            format!("--keyboard {} ", config.keyboard.value)
+        } else {
+            String::new()
+        };
         assert_eq!(
             needle,
-            &format!("argv[]=/usr/lib/atomos/atomos-keyring {unlock} ;")
+            &format!("argv[]=/usr/lib/atomos/atomos-keyring {told}{unlock} ;")
         );
     }
 }

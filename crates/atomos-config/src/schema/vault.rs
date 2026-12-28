@@ -47,6 +47,13 @@ pub const EARLY_GIVE: &str = "/run/atomos-early/give";
 /// read from the pool's property before the unit's program starts.
 pub const EARLY_SEALED: &str = "/run/atomos-early/sealed";
 
+/// The option `atomos-keyring` is told the keyboard layout under, before
+/// its other arguments, where it asks a person for the passphrase: the
+/// machine's layout by its configuration's code, which the question names
+/// (`--keyboard de`). The keyring's own copy is held to this one by its
+/// tests.
+pub const KEYBOARD_OPTION: &str = "--keyboard";
+
 /// The directory, root's alone, the device vault's dataset is mounted in.
 pub const KEYRING_DIRECTORY: &str = "/var/lib/atomos-keyring";
 
