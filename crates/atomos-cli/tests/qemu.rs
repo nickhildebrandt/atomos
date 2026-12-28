@@ -2035,10 +2035,10 @@ fn every_test_of_steps_is_a_test_of_its_own() {
 #[test]
 fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     // The flagship example as an operator tests it, its file server booted
-    // beside it: their networks bound to the sockets their files name
-    // (Q-052) -- by their files until brief 03-settingspermachine lets each
-    // be given its settings ([`flagship_bound`]) -- so that each has its
-    // keyfile and the keyring its table; the provider in front of `external`,
+    // beside it: their networks bound to their sockets by each machine's
+    // own settings file, the machines' files as they ship (Q-052, roadmap
+    // M3.198, [`flagship_bound`]) -- so that each has its keyfile and the
+    // keyring its table; the provider in front of `external`,
     // letting in the account it dials with the password its vault holds;
     // the prober the world beyond it, whose clock the machine sets its own
     // by; and its vault opened by its TPM, `atomos test` standing in for
@@ -2050,19 +2050,16 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     // the gateway fixture's test disturbs a gateway, and the vaulted
     // machine's a dialled session.
     let at = workspace();
-    let gateway = flagship_bound(&at);
-    let (said, passed) = atomos_test_told(
-        &gateway,
-        &at,
-        &[
-            "--yes",
-            "--leave-out",
-            "disturbing",
-            "--unbroken",
-            FIREWALL_ANSWERS,
-        ],
-        &[PASSPHRASE],
-    );
+    let (gateway, settings) = flagship_bound(&at);
+    let mut arguments = vec![
+        "--yes",
+        "--leave-out",
+        "disturbing",
+        "--unbroken",
+        FIREWALL_ANSWERS,
+    ];
+    arguments.extend(settings.iter().map(String::as_str));
+    let (said, passed) = atomos_test_told(&gateway, &at, &arguments, &[PASSPHRASE]);
     assert!(passed, "the claims did not all hold:\n{said}");
     // Not asked: the content and the mode of the file the gateway copies
     // into /etc/motd, exactly. What it was copied from is in the project on
