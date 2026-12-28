@@ -142,4 +142,18 @@ pub enum Error {
         /// What they held of their room, as [`super::room::said`] says it.
         said: String,
     },
+
+    /// The build machine's kernel is older than the floor (Q-308): a
+    /// recipe's build is told it runs on the floor and given its calls, and
+    /// some of them this kernel lacks.
+    #[error(
+        "the build machine runs Linux {release}, and a recipe's build is given the calls of \
+         Linux {floor}: it builds on Linux {floor} or later (Q-308)"
+    )]
+    BelowTheFloor {
+        /// The running kernel's release, as `uname(2)` names it.
+        release: String,
+        /// The floor's release.
+        floor: String,
+    },
 }
