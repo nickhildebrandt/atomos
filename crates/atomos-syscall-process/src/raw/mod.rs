@@ -57,19 +57,20 @@
 //!   process's mask, session, limits or signals, a descriptor's flags, the
 //!   machine's buffers -- and a descriptor it returns is owned as SC-5
 //!   says.
-//! - **SC-17** A mapping that may be written is made only of secret memory
-//!   (`memfd_secret(2)`'s file, which the process made, gave its length
-//!   before, and closes once it is mapped, so that nothing else maps or
-//!   writes it), readable, writable and shared alone -- constants of
-//!   `raw::memory` -- and only over the middle of a reservation of address
-//!   space the same value made and owns, untouchable (`PROT_NONE`), one
-//!   page wider on each side: `MAP_FIXED` replaces nothing but that
-//!   reservation's own pages, and its pages are made -- the kernel writes
-//!   the first byte of each (`getrandom(2)`) -- before any part is cut of
-//!   it. The reservation, with what lies over it, is
-//!   unmapped once, by its value's `Drop`, with the address and length of
-//!   the call that made it, when the last part cut of it is gone (SC-18);
-//!   it is advised only by its own address and length.
+//! - **SC-17** A mapping of the process's own memory that may be written is
+//!   made only of secret memory (`memfd_secret(2)`'s file, which the
+//!   process made, gave its length before, and closes once it is mapped,
+//!   so that nothing else maps or writes it; a file's run shared with other
+//!   processes is SC-20's shared kind), readable, writable and shared
+//!   alone -- constants of
+//!   the one mapping call's secret kind (SC-20) -- and only over the middle
+//!   of a reservation of address space, untouchable (`PROT_NONE`), one page
+//!   wider on each side, which the call takes: `MAP_FIXED` replaces nothing
+//!   but that reservation's own pages, and its pages are made -- the kernel
+//!   writes the first byte of each (`getrandom(2)`) -- before any part is
+//!   cut of it. The reservation, with what lies over it, is one `Mapping`,
+//!   unmapped once, by its `Drop`, when the last part cut of it is gone
+//!   (SC-18); it is advised only by its own address and length.
 //! - **SC-18** A region of secret memory is read and written only through
 //!   the parts cut of it, and a part is cut only by the region's
 //!   `raw::memory::Remainder`, which gives each part the next bytes no part
@@ -81,6 +82,30 @@
 //!   start `memory::cut` aligned for it -- only for
 //!   the length of a borrow of it, shared or mutable, and keeps its region
 //!   mapped while it lives.
+//! - **SC-20** Memory is mapped by the one `mmap(2)` (`raw::mapping::map`),
+//!   each use of it a kind (`mapping::Kind`): one entry there, one arm of
+//!   the call, with its own safety sentence. Whatever the kind, what it maps
+//!   is owned by one `Mapping` from the call on and unmapped once, by its
+//!   `Drop`, and no other memory of the process is replaced: the kernel
+//!   chooses the place, or -- `MAP_FIXED`, the secret kind alone -- it lies
+//!   inside a reservation (`mapping::Reservation`, of the reserved kind,
+//!   which only this crate makes), checked to hold it, that the call is
+//!   given by value: what it answers is the reservation's own `Mapping`,
+//!   the memory laid fixed over it unmapped only with it, once, by its
+//!   `Drop`, so that no hole is left inside it for another mapping to take;
+//!   where the fixed mapping fails, the reservation is laid again over
+//!   what the failure cleared (`MAP_FIXED_NOREPLACE`, which replaces
+//!   nothing), or, where something lies there, never unmapped.
+//!   What it maps is writable only as the shared kind or as secret memory.
+//!   The shared kind's memory is never handed out as a slice or a reference
+//!   of a plain type, since another process may write it at any moment: it
+//!   is read and written only by copies of a run of bytes, each checked to
+//!   lie within the mapping first, of a region the protocol that shares it
+//!   gives this process at the time, and by atomic words, each checked to
+//!   lie within it and aligned, borrowed no longer than the mapping lives.
+//!   What is asked of a mapping -- its pages locked
+//!   (`mlock(2)`), which of them are in memory (`mincore(2)`) -- is asked of
+//!   its own range, whole, by the value that owns it.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -95,6 +120,7 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 use crate::Errno;
 
 pub(crate) mod file;
+pub(crate) mod mapping;
 pub(crate) mod memory;
 pub(crate) mod netdevice;
 pub(crate) mod process;
@@ -510,21 +536,35 @@ mod tests {
         // amendment of 2026-12-23).
         "sigismember",
         // secret memory (the secretmemory block, decision 0156's
-        // amendment of 2026-12-27; SC-17, SC-18): the call, the
-        // reservation made and unmapped, the secret memory mapped over
-        // it, its pages made and the whole withheld from a child, the
-        // region's two promises to threads, and a part's slice, read and
-        // written (an array or text is made of it in safe code).
+        // amendment of 2026-12-27; SC-17, SC-18): the call, its pages made
+        // and the whole withheld from a child, the region's two promises
+        // to threads, and a part's slice, read and written (an array or
+        // text is made of it in safe code). Its reservation and the secret
+        // memory over it are two kinds of the one mapping call since
+        // ([`MAPPED`], SC-20).
         "memfd_secret",
-        "the reservation's mmap",
-        "the reservation's munmap",
-        "the region's mmap",
         "the region's pages made",
         "madvise",
         "Send for Region",
         "Sync for Region",
         "a part's bytes",
         "a part's bytes written",
+    ];
+    /// The sites added since the move: the one `mmap` of atomos, an arm
+    /// for each kind, and its `munmap`, and what is asked of a mapping's
+    /// range -- locked, and which pages are in memory (SC-20; the way to
+    /// sleep and back held in memory, decision 0400; the coordinator's
+    /// rulings of 2026-12-27, 12:03 and 12:25: one call, a kind each use,
+    /// and of 2026-12-28: secret memory's reservation and the memory over it
+    /// two kinds of it).
+    const MAPPED: [&str; 7] = [
+        "the shared kind's mmap",
+        "the reserved kind's mmap",
+        "the secret kind's mmap",
+        "the secret kind's reservation laid again where it failed",
+        "munmap",
+        "mlock",
+        "mincore",
     ];
 
     #[test]
@@ -618,6 +658,7 @@ mod tests {
             unsafe_sites(),
             211 + added.len() + SINCE.len() + moved_added.len() + generated.len() + tested.len()
                 - removed.len()
+                + MAPPED.len()
         );
     }
 }

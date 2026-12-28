@@ -66,6 +66,10 @@ pub(crate) const TESTS: &[Test] = &[
         name: "a_process_that_disables_transparent_huge_pages_is_said_to_take_none",
         body: a_process_that_disables_transparent_huge_pages_is_said_to_take_none,
     },
+    Test {
+        name: "a_locked_memory_limit_is_set_read_back_and_held_to",
+        body: a_locked_memory_limit_is_set_read_back_and_held_to,
+    },
 ];
 
 /// The topic's child parts.
@@ -73,6 +77,10 @@ pub(crate) const PARTS: &[Part] = &[
     Part {
         name: "huge_pages_disabled",
         run: huge_pages_disabled,
+    },
+    Part {
+        name: "memory_lock_lowered",
+        run: memory_lock_lowered,
     },
     Part {
         name: "mask_set",
@@ -460,5 +468,44 @@ fn huge_pages_disabled() -> Result<(), String> {
         .map(str::trim);
     check(enabled == Some("0"), || {
         format!("THP_enabled {enabled:?} after PR_SET_THP_DISABLE")
+    })
+}
+
+/// Technique: boundary -- a bound of one page, a lock of two. Oracle:
+/// getrlimit(2) and the kernel's table of the process's limits -- a bound of
+/// locked memory set is the one read back and the one the kernel says, and
+/// a lock past it is refused (the way to sleep and back, decision 0400).
+fn a_locked_memory_limit_is_set_read_back_and_held_to() -> Result<(), Failed> {
+    ran("memory_lock_lowered", Start::bare())?.passed()
+}
+
+fn memory_lock_lowered() -> Result<(), String> {
+    let page = atomos_syscall_process::memory::page_size()
+        .map_err(|error| format!("the page size: {}", said(&error)))?;
+    let bound = u64::try_from(page).map_err(|_| format!("a page of {page} bytes"))?;
+    let lowered = Rlimit {
+        current: Some(bound),
+        maximum: Some(bound),
+    };
+    setrlimit(Resource::MemoryLock, lowered)
+        .map_err(|error| format!("lowered: {}", said(&error)))?;
+    let now = getrlimit(Resource::MemoryLock).map_err(|error| format!("read: {}", said(&error)))?;
+    check(now == lowered, || format!("lowered to {now:?}"))?;
+    let limits = std::fs::read_to_string("/proc/self/limits")
+        .map_err(|error| format!("the kernel's table: {}", said(&error)))?;
+    check(
+        limits.lines().any(|line| {
+            line.starts_with("Max locked memory")
+                && line.split_whitespace().nth(3) == Some(&*bound.to_string())
+        }),
+        || format!("the kernel's table says otherwise:\n{limits}"),
+    )?;
+    let file = std::fs::File::open("/proc/self/exe")
+        .map_err(|error| format!("the program: {}", said(&error)))?;
+    let mapping = atomos_syscall::memory::Mapping::of(&file, 2 * page)
+        .map_err(|error| format!("mapped: {}", said(&error)))?;
+    let locked = mapping.lock();
+    check(matches!(locked, Err(Errno::NOMEM | Errno::PERM)), || {
+        format!("two pages locked under a bound of one: {locked:?}")
     })
 }

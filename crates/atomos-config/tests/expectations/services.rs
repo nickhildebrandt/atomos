@@ -31,7 +31,8 @@ fn every_daemon_is_measured_where_it_runs() {
     // The clock's keeper, smartd and the power service on every machine --
     // the time service's three units (decision 0207), and its server where
     // the machine serves time (roadmap M5.155) --, the keyring where the vault opens
-    // at boot, NetworkManager where there are networks, Unbound where one is
+    // at boot, the service that holds the way to sleep in memory (decision
+    // 0400), NetworkManager where there are networks, Unbound where one is
     // served, and Kea and the service naming its leases where one is handed
     // addresses, and the fetcher of the DNS threat feeds and its loader where
     // the resolver asks upstream, and the unit that sizes the connection
@@ -125,6 +126,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-power.service",
             "atomos-ingress.service",
             "atomos-ingress@lan.service",
+            "atomos-resident.service",
             "NetworkManager.service"
         ]
     );
@@ -197,9 +199,12 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time.service",
             "atomos-time-retain-journal.service",
             "smartmontools.service",
-            "atomos-power.service"
+            "atomos-power.service",
+            "atomos-resident.service"
         ]
     );
+    // A virtual machine holds no way to sleep: it has no lid, and its disk
+    // is its hypervisor's (decision 0400, item 12).
     assert_eq!(
         confined("", "target: vm\n"),
         [

@@ -52,8 +52,10 @@ License's section 4(b) asks.
 - own -> `src/memory/tests.rs`
 - own -> `src/proc_pid.rs` -- a process group's processes, a process's threads and what each thread is doing, read from `/proc` as proc(5) gives it; the standard library's reads
 - own -> `src/meminfo.rs` -- the kernel's `/proc/meminfo`, read by its one parser; rustix reads no such file
+- own -> `src/mapping.rs` -- the kinds of the one `mmap(2)`; rustix's `mm` leaves every access to its caller's `unsafe`
 - own -> `src/raw/file.rs` -- `openat2(2)` through `syscall(2)`, as `rustix:src/backend/libc/fs/syscalls.rs` makes it, which atomos-syscall lists for its `src/raw/fs.rs`
-- own -> `src/raw/memory.rs` -- `memfd_secret(2)`, its mappings, advice and unmapping, written from their manual pages and Linux 6.12's mm/secretmem.c; the page size by `sysconf(_SC_PAGESIZE)`, moved here from atomos-syscall's `raw/system.rs`
+- own -> `src/raw/memory.rs` -- `memfd_secret(2)`, its pages made and its advice, written from their manual pages and Linux 6.12's mm/secretmem.c, its mappings the one mapping call's (`src/raw/mapping.rs`); the page size by `sysconf(_SC_PAGESIZE)`, moved here from atomos-syscall's `raw/system.rs`
+- own -> `src/raw/mapping.rs` -- `mmap(2)`, `munmap(2)`, `mlock(2)` and `mincore(2)`, written from their manual pages (Linux 6.12, glibc 2.41), on a mapping's own range (SC-20); secret memory's reservation and the memory laid over it, moved here from `src/raw/memory.rs` as two kinds of the one call
 - own -> `src/raw/mod.rs` -- `checked`, `owned_long` and `zeroed`, as `rustix:src/backend/libc/conv.rs` converts a call's return, which atomos-syscall lists for its `src/raw/mod.rs`
 - own -> `src/raw/process.rs` -- `kill`, `waitid`, `umask` and `prlimit` as `rustix:src/backend/libc/process/syscalls.rs` makes them, which atomos-syscall lists for its `src/raw/process.rs`; the signals noted, `wait4`, the subreaper and the parent's death signal atomos's own
 - own -> `src/raw/thread.rs` -- `unshare` as `rustix:src/backend/libc/thread/syscalls.rs` makes it, which atomos-syscall lists for its `src/raw/thread.rs`

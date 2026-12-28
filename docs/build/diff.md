@@ -65,7 +65,7 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 ┌─ Changes to gw ──────────────────────────────────────────────────────────────────────────────────┐
 │ Baseline     docs/listings/diff/baseline/gw.atomos.yaml                                          │
 │ Project      docs/listings/diff/project/gw.atomos.yaml                                           │
-│ Build steps  9 run anew, 0 gone; 13 keep their keys, and a build takes their results from the    │
+│ Build steps  10 run anew, 0 gone; 13 keep their keys, and a build takes their results from the   │
 │              cache where it holds them                                                           │
 ├─ Build ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ Step  Does                          Why                           From                           │
@@ -86,12 +86,14 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │                                     tcpdump", which is new                                       │
 │ 20.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
 │                                     tcpdump", which is new        sites.timezone:8               │
-│ 21.   Place the base and the        built on "Install packages:                                  │
-│       workload in slices, PID 1     tcpdump", which is new                                       │
-│       beside the base                                                                            │
-│ 22.   Install the power service:    built on "Install packages:                                  │
+│ 21.   Install the power service:    built on "Install packages:                                  │
 │       the power profiles and the    tcpdump", which is new                                       │
 │       empty battery's power-off                                                                  │
+│ 22.   Sleep: the way to sleep and   built on "Install packages:   sleep:7                        │
+│       back held in memory           tcpdump", which is new                                       │
+│ 23.   Place the base and the        built on "Install packages:                                  │
+│       workload in slices, PID 1     tcpdump", which is new                                       │
+│       beside the base                                                                            │
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
 │ Change  Package  From                                                                            │
 │ added   tcpdump  packages:10                                                                     │
