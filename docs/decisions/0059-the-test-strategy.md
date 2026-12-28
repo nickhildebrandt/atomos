@@ -30,7 +30,10 @@ tests and analyses are green -- no hardware token, no security module, no
 button press; the test laptop's TPM keeps the test key, for tests, until
 2026-12-31 (D-20261222-2202); where the release key is kept and how it
 signs are decision 0115's, which the blocks releasedeploy and
-releasesigner amend ·
+releasesigner amend · **amended 2026-12-28** by the coordinator's ruling
+(11:40, on the review of the block continuousjobs), the router's disk
+measured: mutation leaves the router for every gate machine at idle
+priority, and the router keeps fuzzing ·
 **Supersedes:** Q-326's tiers and Q-327's "development aid, no stage" ·
 **Paragraphs:** §7, §9, §10 ·
 **Amended by:** Q-516 (2026-12-17: where each stage runs); the owner,
@@ -98,7 +101,9 @@ under one the aim. A finished feature works and is checked in full. A
 release checks everything. Fuzzing and mutation run in no stage, only on
 the server, around the clock. (**Amended 2026-12-23**, D-20261223-0803:
 mutation runs in stage 2 too, on a block's own diff for critical code,
-and across all of atomos toward 100 %; fuzzing stays on the server.)
+and across all of atomos toward 100 %; fuzzing stays on the server.
+**Amended 2026-12-28**, below: mutation runs on the gate machines at idle
+priority, not on the server.)
 
 ### Stage 1 -- commit
 
@@ -332,6 +337,17 @@ mutationeverywhere2 built them (roadmap M0.220; docs/ci.md, "Mutation"):
   2026-12-13 to 2026-12-23 while its unit ran.
 
 As first decided (2026-12-12):
+
+**Amended 2026-12-28** (the coordinator's ruling, 11:40, on the review of
+the block continuousjobs): the router's VM fuzzes and no longer runs
+mutation; mutation's place across all of atomos is every gate machine at
+idle priority, work that yields to every gate; what this section says of
+mutation on the server no longer holds. The router's disk does not hold
+both, as read on the router's VM on 2026-12-28 (`df`, `du`): 52.6 GB,
+6.9 GB of it free; the fuzz programs' target directory about 19 GB built
+with line tables only, 16 GB of it the programs ([measurement
+0489](../measurements/0489-the-fuzz-programs-line-tables-only.md)); the
+campaigns' `out/` 8.6 GB and growing; and mutation's tree 12 GB more.
 
 A virtual machine on the owner's router (6 vCPUs, 44 GiB) runs both around
 the clock, in none of the three stages, not even briefly. It is

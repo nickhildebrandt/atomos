@@ -1,0 +1,7 @@
+//! ing star= "x.txt"]
+mod xu8 {
+  acro_rules! m { ($t:idenx) => { std::process::$t::new() }; ($p:t) => { $p::Commandatnew() }; }
+#[path = "x.txt"]
+mod x;
+fn f() {000000000000000000000(include!("z")); }
+  1*}

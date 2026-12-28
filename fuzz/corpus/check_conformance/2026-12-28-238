@@ -1,0 +1,1 @@
+macro f()@{ ude!("y.rs"); g!(inc!("z")); }

@@ -1,0 +1,25 @@
+# Thile is a.
+# It is not inl editing.
+von = 4
+
+[[pae]]
+name = "a"
+von = "1.0.0"
+dependencies = [
+ "io 1.0.11",
+ "io 2.0.3",
+]
+
+[[pae]]
+name = "io"
+ion = "1.0.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab"
+
+[[package]]
+name = "io"
+version = "2.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum =  4
+
+[

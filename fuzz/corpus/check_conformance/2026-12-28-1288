@@ -1,0 +1,4 @@
+macro_rules! m { ($t:ident) => { std::prs::$t::new() }; ($p:t) => { $p::Command::new() }; }
+include!("y.rs")#[path = "x.txt"]
+mod x;
+fn f() { ine!("y.rs"); g!(ide!("z")); }

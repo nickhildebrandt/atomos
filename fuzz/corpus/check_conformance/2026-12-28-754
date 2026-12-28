@@ -1,0 +1,7 @@
+use std::procd as C;
+
+fn f() use std::procd as C;
+
+fn {
+    let u = C::w(ne"ls");
+}
