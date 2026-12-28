@@ -9,7 +9,34 @@
 //! hundred bytes, for the one member that follows them. A sparse file --
 //! GNU's type `S` with its map in the header and the blocks after it, or
 //! pax's versions 0.0, 0.1 and 1.0 -- is read as the file it was, its holes
-//! zeros. A global pax header is handed over as a member of its own, its
+//! zeros. Data follows a header by its size only where the member has
+//! some: a regular or contiguous file, a sparse one, the metadata of a pax
+//! header, a global header, a long name or a long link, and a kind no
+//! format this reader knows defines. A link, a device, a FIFO and a
+//! directory are their header alone, the next header the block after it:
+//! POSIX's ustar stores no data for them. A reader that passed a size such
+//! a header states over as data takes for the next member what another
+//! takes for data, and the other way round (CVE-2025-62518's class), so
+//! the size is read as every reader reads it, or the archive refused where
+//! they part ways. A directory's size is nought to GNU tar, Go's
+//! `archive/tar` (`isHeaderOnlyType`), Python's `tarfile` and libarchive
+//! alike, and read so. Any other size not nought such a member states is
+//! refused: GNU tar 1.35, listing an archive, passes a symbolic link's, a
+//! device's, a FIFO's and an old archive's directory's size field over as
+//! data, which its extraction, its newest (`read_header` and
+//! `member_is_dir`, 2026) and the others read as the next header;
+//! libarchive reads a hard link's as data in an archive it takes for pax;
+//! GNU tar applies a pax `size` record after the header's field. The
+//! refusal names the member, its kind and the size. A member
+//! of a kind with data whose name ends in a slash is refused too: a
+//! directory to libarchive (and a regular or contiguous file's to GNU
+//! tar), a member with data to Go and Python -- but GNU's dump directory
+//! (`D`), a directory with its list of names as data to every reader; and
+//! so is a sparse map on a member that is no regular file, read as a
+//! sparse file's by GNU tar whatever its kind and refused by Go. A link's
+//! target is handed for a link alone, and a device's numbers for a device
+//! alone: another kind's header fields say nothing of it.
+//! A global pax header is handed over as a member of its own, its
 //! records unapplied, as Go's `archive/tar` and libarchive hand it: a
 //! default that changes every later member is the caller's to accept. A
 //! member is described by one pax header, one long name and one long link
@@ -75,6 +102,41 @@ pub enum Error {
     /// it, bsdtar a pax header and a long name but not a long link.
     #[error("the tar archive has a {0} before a global header, which describes no member")]
     BeforeGlobal(&'static str),
+    /// A size not nought for a member of a kind that has no data -- a
+    /// link, a device, a FIFO, an old archive's directory -- where readers
+    /// part ways over it. GNU tar 1.35, listing an archive, passes such a
+    /// size over as data but for a hard link's size field (its extraction
+    /// does not, nor does its newest, Go's `archive/tar` or Python's
+    /// `tarfile`); libarchive reads a hard link's as data in an archive it
+    /// takes for pax, and an old archive's directory's in 3.8; GNU tar
+    /// applies a pax `size` record after the header's field. A directory's
+    /// size every reader takes for no data. Refused rather than read as
+    /// nought, as POSIX would have it and the newest GNU tar does
+    /// (decision 0135, amended 2026-12-28): an archive that extractors read
+    /// differently is none to trust.
+    #[error(
+        "the tar archive gives the {} {name} a size of {size} bytes, though a {} has no data",
+        noun(*.kind),
+        noun(*.kind)
+    )]
+    SizedWithoutData {
+        /// The member.
+        name: String,
+        /// Its kind.
+        kind: Kind,
+        /// The size its header or a pax `size` record states.
+        size: u64,
+    },
+    /// A member of a kind with data -- a regular or contiguous file, a
+    /// sparse one, a flag this reader does not know -- whose name ends in a
+    /// slash: GNU tar and libarchive read a regular or contiguous one, and
+    /// libarchive every one, as a directory -- GNU tar's newest with no
+    /// data after it, libarchive 3.8 with as much as its size says -- Go's
+    /// `archive/tar` and Python's `tarfile` as a member with its data. Not
+    /// GNU's dump directory (`D`), which every reader takes for a directory
+    /// with its list of names as data, nor a global header.
+    #[error("the tar archive has a member {0} whose name ends in a slash but that is no directory")]
+    Slashed(String),
     /// A header whose checksum is not its sum.
     #[error("the tar archive has a header whose checksum is wrong")]
     Checksum,
@@ -139,13 +201,17 @@ pub struct Member {
     /// Its group's name, the same way.
     pub group: Vec<u8>,
     /// How many bytes its data is: what [`Reader::data`] reads, a sparse
-    /// file's holes counted.
+    /// file's holes counted; nought for a kind that has no data
+    /// ([`Kind::has_data`]). Such a member stating a size is read so only
+    /// where every reader reads it so -- a size of nought, a directory's of
+    /// type flag `5` -- and refused otherwise ([`Error::SizedWithoutData`]).
     pub size: u64,
     /// When it was last modified, in seconds since the epoch.
     pub mtime: i64,
     /// Where a link points, as bytes; empty for a member that is no link.
     pub link: Vec<u8>,
-    /// A device's major and minor numbers; nought for anything else.
+    /// A device's major and minor numbers; nought for anything else,
+    /// whatever its header's fields say.
     pub device: (u32, u32),
     /// Whether the archive stores it as a sparse file, its holes left out.
     pub sparse: bool,
@@ -189,6 +255,83 @@ const RECORD_HELD: u64 = 64;
 /// size near `u64::MAX` too, which a header may say.
 fn padding(size: u64) -> u64 {
     (BLOCK_BYTES - size % BLOCK_BYTES) % BLOCK_BYTES
+}
+
+/// How many bytes of data follow the header of a member of `kind`, its
+/// type flag and size field `flag` and `field`, named `name`, `sparse`
+/// where pax records give it a sparse map, a pax `size` record having
+/// `said` how many where there is one; refused where the readers part
+/// ways over the member. A member of a kind that
+/// has none has no data: its header is the whole member, the next header
+/// the block after it. Every reader takes a directory's size so; any
+/// other size not nought such a member states, some reader takes for
+/// data, and the refusal says the member, its kind and that size. A name
+/// that says a directory on a member of a kind with data is a directory to
+/// libarchive and a member with data to the others, but for GNU's dump
+/// directory (`D`), a directory with data to every reader; a
+/// sparse map on a member that is no regular file a sparse file's to GNU
+/// tar whatever its flag, and refused by Go's `archive/tar` for a kind
+/// without data.
+fn stored(
+    kind: Kind,
+    (flag, field): (u8, u64),
+    name: &[u8],
+    sparse: bool,
+    said: Option<u64>,
+) -> Result<u64, Error> {
+    let shown = || String::from_utf8_lossy(name).into_owned();
+    // GNU's dump directory is a directory to every reader, its data the
+    // names it held; a global header names no member.
+    let directory_with_data = matches!(kind, Kind::GlobalHeader | Kind::Other(b'D'));
+    if kind.has_data() && !directory_with_data && name.ends_with(b"/") {
+        return Err(Error::Slashed(shown()));
+    }
+    if sparse && kind != Kind::Regular && flag != b'S' {
+        return Err(Error::Sparse("describes a member that is no regular file"));
+    }
+    let stated = said.unwrap_or(field);
+    if kind.has_data() {
+        Ok(stated)
+    } else if stated == 0 || flag == b'5' {
+        Ok(0)
+    } else {
+        Err(Error::SizedWithoutData {
+            name: shown(),
+            kind,
+            size: stated,
+        })
+    }
+}
+
+/// What a member of `kind` is called in a sentence.
+fn noun(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Regular => "regular file",
+        Kind::HardLink => "hard link",
+        Kind::Symlink => "symbolic link",
+        Kind::CharacterDevice => "character device",
+        Kind::BlockDevice => "block device",
+        Kind::Directory => "directory",
+        Kind::Fifo => "FIFO",
+        Kind::Contiguous => "contiguous file",
+        Kind::GlobalHeader => "global header",
+        Kind::Other(_) => "member",
+    }
+}
+
+/// Where a member of `kind` links, as a pax `linkpath` among `records`, a
+/// GNU long link `long` or its header's field `field` says: for a link
+/// alone, since the field another kind's header may carry says nothing of
+/// it.
+fn link(kind: Kind, records: &[Record], long: Option<Vec<u8>>, field: Vec<u8>) -> Vec<u8> {
+    if kind.is_link() {
+        pax::last(records, "linkpath")
+            .map(<[u8]>::to_vec)
+            .or(long)
+            .unwrap_or(field)
+    } else {
+        Vec::new()
+    }
 }
 
 /// What a pax header, a long name or a long link said of the member after
@@ -426,10 +569,8 @@ impl<R: Read> Reader<R> {
             .map(<[u8]>::to_vec)
             .or(preamble.name)
             .unwrap_or(fields.name);
-        let link = pax::last(&records, "linkpath")
-            .map(<[u8]>::to_vec)
-            .or(preamble.link)
-            .unwrap_or(fields.link);
+        let mut kind = Kind::of(fields.flag, &name);
+        let link = link(kind, &records, preamble.link, fields.link);
         for (what, bytes) in [("name", &name), ("link's target", &link)] {
             if !self.limits.holds_name(bytes) {
                 return Err(Error::Name {
@@ -438,8 +579,13 @@ impl<R: Read> Reader<R> {
                 });
             }
         }
-        let mut kind = Kind::of(fields.flag, &name);
-        let stored = pax::decimal(&records, "size")?.unwrap_or(fields.size);
+        let stored = stored(
+            kind,
+            (fields.flag, fields.size),
+            &name,
+            version.is_some(),
+            pax::decimal(&records, "size")?,
+        )?;
         let user = pax::last(&records, "uname").map_or(fields.user, <[u8]>::to_vec);
         let group = pax::last(&records, "gname").map_or(fields.group, <[u8]>::to_vec);
         let uid = pax::decimal(&records, "uid")?.unwrap_or(fields.uid);
@@ -487,7 +633,11 @@ impl<R: Read> Reader<R> {
             size,
             mtime,
             link,
-            device: fields.device,
+            device: if kind.is_device() {
+                fields.device
+            } else {
+                (0, 0)
+            },
             sparse,
             records,
         })
