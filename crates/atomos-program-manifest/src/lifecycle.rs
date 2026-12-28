@@ -3,6 +3,8 @@
 //! How a program starts and ends: how its manager knows it is up, how it is
 //! told to stop, and what follows its end.
 
+use std::time::Duration;
+
 /// How systemd decides a service has started.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -73,15 +75,20 @@ pub enum Stopped {
     /// asked for, said as one (`SuccessExitStatus=2`), never a failure. Its
     /// handler lets `SIGTERM` reach it as the first of a PID namespace too.
     AsAnSshAgent,
-    /// Within seconds: `SIGTERM`, and `SIGKILL` to what is left five seconds
-    /// after (`TimeoutStopSec=5s`), not a minute and a half. For a program
-    /// that is the first of a PID namespace of its own
-    /// ([`crate::Pids::Own`]) and may handle `SIGTERM` -- which then reaches it, as nothing else but
-    /// `SIGKILL` does -- and whose stop stands between a screen and the next
-    /// start: a kiosk's program, stopped with its compositor; or a oneshot
-    /// past its limit whose end something waits for: a pool's looks, which
-    /// the disk disturbance waits for.
-    WithinSeconds,
+    /// Within its bound: `SIGTERM`, and `SIGKILL` to what is left the
+    /// bound after (`TimeoutStopSec=`), not a minute and a half -- a bound
+    /// of seconds, never nought, which systemd reads as no bound at all.
+    /// For a program whose stop stands between a screen and the next
+    /// start: a kiosk's program, the first of a PID namespace of its own
+    /// ([`crate::Pids::Own`]) that may handle `SIGTERM` -- which then
+    /// reaches it, as nothing else but `SIGKILL` does --, stopped with its
+    /// compositor; a oneshot past its limit whose end something waits
+    /// for: a pool's looks, which the disk disturbance waits for; and a
+    /// program whose starts are tried ([`Patience::Tried`]) and whose own
+    /// stop is bounded, or was measured, well within it, as each try that
+    /// the kernel holds past its `SIGKILL` waits its stop timeout three
+    /// times ([`Tries::window`]).
+    Within(Duration),
     /// `SIGTERM`, which the program holds off: blocked, and read from a
     /// signal descriptor of its own (`signalfd(2)`), which the kernel lets
     /// reach the first process of a PID namespace too, at the points where
@@ -94,7 +101,22 @@ pub enum Stopped {
     HeldOff,
 }
 
+/// How long systemd waits for a service's processes to end once it signals
+/// them, where the unit says nothing (`DefaultTimeoutStopSec=`, ninety
+/// seconds, which no atomos manager changes).
+pub const STOP_DEFAULT: Duration = Duration::from_secs(90);
+
 impl Stopped {
+    /// How long systemd waits for the service's processes to end after
+    /// each signal it sends them (`TimeoutStopSec=`).
+    #[must_use]
+    pub fn bound(self) -> Duration {
+        match self {
+            Self::AsAnything | Self::AsAnSshAgent | Self::HeldOff => STOP_DEFAULT,
+            Self::Within(bound) => bound,
+        }
+    }
+
     /// Why `SIGTERM` reaches the program, which then ends the stop itself:
     /// none where it is not sent, or ends the program by its default
     /// action.
@@ -105,9 +127,9 @@ impl Stopped {
             Self::AsAnSshAgent => {
                 Some("ssh-agent handles SIGTERM: it takes its socket away and exits with status 2")
             }
-            Self::WithinSeconds => Some(
-                "its program, which the operator chooses, may end at SIGTERM by a handler of its \
-                 own, and what is left of it is killed five seconds after",
+            Self::Within(_) => Some(
+                "its program may end at SIGTERM by a handler of its own, and what is left of it \
+                 is killed once its stop bound has passed",
             ),
             Self::HeldOff => Some(
                 "it blocks SIGTERM and reads it from a signal descriptor of its own \
@@ -162,10 +184,12 @@ pub enum Restart {
     /// the first to the last ([`Recovery`]) -- and never given up: no start
     /// limit (`StartLimitIntervalSec=0`). For what is to be on the screen
     /// whatever ended it -- a kiosk, which whoever walks past finds empty
-    /// otherwise -- and whose crash loop must not take the processor. systemd
-    /// counts the restarts for as long as the unit is not stopped, never
-    /// from its last stable run: once it has ended `steps` times, every
-    /// later end waits `last`, which is to be short.
+    /// otherwise -- or what the machine is reached by -- the SSH host key
+    /// agent, without which `sshd` signs nothing -- and whose crash loop
+    /// must not take the processor. systemd counts the restarts for as long
+    /// as the unit is not stopped, never from its last stable run: once it
+    /// has ended `steps` times, every later end waits `last`, which is to
+    /// be short.
     Persisting(Recovery),
 }
 
@@ -212,6 +236,12 @@ pub struct Backoff {
 pub enum Patience {
     /// As systemd writes a span: `1min`.
     Span(&'static str),
+    /// Each start [`Tries::each`] at most, and [`Tries::count`] of them in a
+    /// row ([`Tries`]): for a service systemd waits to hear it is up and
+    /// starts again ([`Restart::Always`], [`Restart::OnFailure`]), whose
+    /// start that never comes up fails it for good after its tries, rather
+    /// than being started again for ever.
+    Tried(Tries),
     /// As long as a person at the console takes to type: no limit.
     APerson,
     /// Until the program says it is ready, whatever it waits for first: no
@@ -223,6 +253,67 @@ pub enum Patience {
     /// long as too few of the other members are there, and which, stopped
     /// at a time, would only start over (decision 0148).
     ItsReadiness,
+}
+
+/// How a start that never comes up is tried ([`Patience::Tried`]): each
+/// start ended at once (`TimeoutStartFailureMode=kill`) once it has not said
+/// it is up within [`Tries::each`] (`TimeoutStartSec=`), and started again
+/// as the unit's `Restart=` says, until [`Tries::count`] starts came within
+/// the window of systemd's start limit (`StartLimitIntervalSec=`,
+/// `StartLimitBurst=`) -- then the unit fails for good, and what its
+/// failure starts runs (`OnFailure=`).
+///
+/// systemd's own start limit, five starts in ten seconds, is never met by
+/// starts that are each waited for longer than two seconds: six of them
+/// never come within one window, and a start that hangs until its timeout
+/// -- ninety seconds by default -- and is started again would be started
+/// again for ever (systemd.unit(5), `StartLimitIntervalSec=`; the rate
+/// limit counts the starts within a window that begins at the first start
+/// past the last window, `src/basic/ratelimit.c`). The window is
+/// [`Tries::window`], long enough that a window that begins with a start
+/// that hangs is full before it ends.
+///
+/// A start ended at its timeout is killed, not asked to stop: a program
+/// that hangs before its loop answers no `SIGTERM`, and asked would hold
+/// each try a stop timeout longer. A process the kernel holds past its
+/// `SIGKILL` -- one waiting uninterruptibly in a driver -- holds each try
+/// three stop timeouts longer all the same: systemd waits the unit's stop
+/// timeout after the kill, after the `SIGTERM` it sends what is left, and
+/// after the `SIGKILL` that follows (its journal's "Processes still around
+/// after SIGKILL", "State 'final-sigterm' timed out", "Processes still
+/// around after final SIGKILL"), and then starts it again; the window
+/// counts them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tries {
+    /// The longest one start may take (`TimeoutStartSec=`).
+    pub each: Duration,
+    /// How many starts in a row are tried (`StartLimitBurst=`).
+    pub count: u32,
+}
+
+/// What passes between one try's end at its timeout and the next start, at
+/// most: systemd's own wait before a restart (`RestartSec=`, 100 ms by
+/// default), the kill and the reaping of the try's processes, and the
+/// starts of the units the service requires, which come before its own.
+/// Measured on a loaded build machine from a hung session's timeout to its
+/// next start (systemd's journal, the restart of the drawing unit among
+/// it): 0.22 to 0.39 s over 70 timeouts (measurement 0477); this is
+/// five times the longest.
+pub const BETWEEN_TRIES: Duration = Duration::from_secs(2);
+
+impl Tries {
+    /// The window of the start limit that holds [`Tries::count`] starts
+    /// that hang, each ended at [`Tries::each`], its processes waited for
+    /// three times the unit's stop timeout `stop` ([`Stopped::bound`]) at
+    /// most, and followed by [`BETWEEN_TRIES`] (`StartLimitIntervalSec=`):
+    /// the start after them comes within it, and is refused.
+    #[must_use]
+    pub fn window(self, stop: Duration) -> Duration {
+        self.each
+            .saturating_add(stop.saturating_mul(3))
+            .saturating_add(BETWEEN_TRIES)
+            .saturating_mul(self.count)
+    }
 }
 
 /// What a service failing does to the machine.
