@@ -140,6 +140,9 @@ kubelet-arg:
   - cgroup-root=/workload.slice/k3s.service
   - volume-plugin-dir=/var/lib/kubelet/volumeplugins
   - kube-reserved=memory=876609536
+  - oom-score-adj=-998
+kube-proxy-arg:
+  - oom-score-adj=-998
 == /etc/rancher/k3s/config.yaml.d  link to /run/atomos-k3s/config.yaml.d, 0777, 0:0
 == /etc/rancher/k3s/pod-security-labels.yaml  file, 0644, 0:0
 # Written by atomos: no namespace labelled with less than the restricted standard (decision 0148).
@@ -289,6 +292,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=oneshot
 Slice=workload.slice
+OOMScoreAdjust=500
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
@@ -365,6 +369,7 @@ TimeoutStartSec=infinity
 User=root
 Group=root
 X-AtomosMachinePIDs=it starts every container's processes, and signals and waits for them by their numbers
+OOMScoreAdjust=-998
 LimitNOFILE=1048576
 
 # Decided by atomos, not by the service (§12).
