@@ -73,7 +73,9 @@ use crate::acceptance::desktop_hostile::hostile_clients_end_alone;
 use crate::acceptance::desktop_lock_record::{
     a_killed_compositor_takes_its_lock_s_record_back, no_program_of_hers_reaches_the_lock_s_record,
 };
-use crate::acceptance::desktop_served::{dmabuf_line, served_as_watched, timed_by_fences};
+use crate::acceptance::desktop_served::{
+    dmabuf_line, drawn_on_the_card, served_as_watched, timed_by_fences,
+};
 use crate::acceptance::frames::frames_of_a_session;
 use crate::acceptance::graphics_device::{
     the_console_stays_its_holder_s, the_graphics_device_is_the_compositor_s_alone,
@@ -153,6 +155,16 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     } = powered_on.session();
     the_screen_s_console_claimed(&told);
     let root = at.join("keys/ssh-root");
+    // The same one path as on bochs-drm: drawn on the card logind handed
+    // over, with the renderer Mesa has for it; and clients told the GPU's
+    // render node, renderD128, which a virtio GPU has and bochs-drm has not.
+    drawn_on_the_card(port, &root);
+    let (served_or_not, dmabuf) = dmabuf_line(port, &root);
+    assert!(
+        served_or_not == COMPOSITOR_DMABUF_SERVED.name
+            && dmabuf.ends_with(" formats and modifiers, clients told the DRM device 226:128"),
+        "[{served_or_not}] {dmabuf}"
+    );
     the_compositor_s_cost(port, &root);
     a_stopped_session_leaves_its_handover_frame(&machine, port, (&key, &root));
     acceptance::desktop_shell::the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
@@ -1415,8 +1427,8 @@ fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
 /// manual and its browser, every claim it makes about itself, nothing
 /// failed to start.
 fn its_first_boot_holds_what_it_claims(said: &Said, port: u16, root: &Path) {
-    // linux-dmabuf served at version 5, naming the device the compositor
-    // draws on: bochs-drm's card0, 226:0, which has no render node -- so
+    // linux-dmabuf served at version 5, naming the device clients are told
+    // to draw on: bochs-drm's card0, 226:0, which has no render node -- so
     // Mesa's Wayland platform in each app finds none to draw on, starts
     // again in software and draws into shared memory, and every app draws
     // as before (`every_app_draws`).
@@ -1424,9 +1436,12 @@ fn its_first_boot_holds_what_it_claims(said: &Said, port: u16, root: &Path) {
     assert!(
         served_or_not == COMPOSITOR_DMABUF_SERVED.name
             && dmabuf.contains("(zwp_linux_dmabuf_v1 version 5)")
-            && dmabuf.ends_with(" formats and modifiers, sampled on the DRM device 226:0"),
+            && dmabuf.ends_with(" formats and modifiers, clients told the DRM device 226:0"),
         "[{served_or_not}] {dmabuf}"
     );
+    // Drawn on the card logind handed over, Mesa's renderer named, as the
+    // drawing unit found the machine drawing.
+    drawn_on_the_card(port, root);
     // Its frames are timed by their buffers' fences (M22.241): read at each
     // flip, the end of each frame's drawing is the frame clock's.
     timed_by_fences(port, root);

@@ -12,8 +12,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
     AddressFamily, BASELINE, Capability, ClockAccess, Command, Device, Exception, Group,
-    GroupAccess, Helpers, Input, Kind, Mounting, Network, PersonBus, ProgramManifest, RENDER_NODES,
-    Restart, Root, Screen, Session, SystemCalls, User, facts,
+    GroupAccess, Helpers, Input, Kind, Mounting, Network, PersonBus, ProgramManifest, Restart,
+    Root, Screen, Session, SystemCalls, User, facts,
 };
 
 /// A program that asks for nothing.
@@ -261,7 +261,7 @@ fn session(screen: Screen) -> Session {
 fn a_session_s_walls_hold_its_console_and_what_draws_on_it_between_reach_and_baseline() {
     // A text session's console the one device it opens, in a `/dev` of its
     // own; a compositor's `/dev` without its console, which its holder
-    // holds (decision 0293, rule 2), its render nodes bound in where they
+    // holds (decision 0293, rule 2), the GPUs' nodes bound in where they
     // are; the person's bus read-only where it is given (systemd.exec(5),
     // BindPaths=).
     let text = ProgramManifest {
@@ -282,8 +282,9 @@ fn a_session_s_walls_hold_its_console_and_what_draws_on_it_between_reach_and_bas
         .collect();
     assert_eq!(walls.lines(), expected);
 
-    let nodes: Vec<String> = (128..=191)
-        .map(|number| format!("-/dev/dri/renderD{number}"))
+    let nodes: Vec<String> = (0..=63)
+        .map(|number| format!("-/dev/dri/card{number}"))
+        .chain((128..=191).map(|number| format!("-/dev/dri/renderD{number}")))
         .collect();
     let compositor = ProgramManifest {
         session: Some(session(Screen::NodesFromLogind)),
@@ -306,7 +307,6 @@ fn a_session_s_walls_hold_its_console_and_what_draws_on_it_between_reach_and_bas
         .chain(walls.decided())
         .collect();
     assert_eq!(walls.lines(), expected);
-    assert_eq!(RENDER_NODES, 128..=191);
     // And one with no session has its reach and its baseline alone.
     let program = plain();
     let walls = program.walls();

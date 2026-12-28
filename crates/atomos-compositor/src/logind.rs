@@ -225,7 +225,8 @@ impl DeviceNumber {
     /// path's last part and whose `DEVNAME` is the path below `/dev`
     /// (`/dev/input/event3`: `class/input/event3`, `DEVNAME=input/event3`).
     /// The node itself is never looked at, and need not be there: the
-    /// compositor's `/dev` holds none of the seat's devices.
+    /// compositor's `/dev` holds no input device, and its cards' nodes,
+    /// though there, are refused to its account (decision 0293, rule 1).
     ///
     /// # Errors
     ///

@@ -103,8 +103,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-render-node-released`](#compositor-render-node-released) | `atomos-compositor` | The drawing step let go of the render node |
 | [`compositor-render-node-released-early`](#compositor-render-node-released-early) | `atomos-compositor` | The drawing step let go of the render node too early |
 | [`compositor-drawing-differs`](#compositor-drawing-differs) | `atomos-compositor` | The compositor draws otherwise than the session's units were started for |
-| [`compositor-render-node-failed`](#compositor-render-node-failed) | `atomos-compositor` | The compositor could not draw on the GPU's render node |
-| [`compositor-gpu-without-driver`](#compositor-gpu-without-driver) | `atomos-compositor` | Mesa has no driver for the GPU, so the processor draws |
+| [`compositor-card-not-settled`](#compositor-card-not-settled) | `atomos-compositor` | No GPU's card settled before the compositor took the screen |
+| [`compositor-monitor-on-another-gpu`](#compositor-monitor-on-another-gpu) | `atomos-compositor` | A monitor connected to a second GPU is not shown |
+| [`compositor-other-gpus-not-read`](#compositor-other-gpus-not-read) | `atomos-compositor` | Whether a monitor is on a second GPU is not known |
 | [`compositor-draws-on-the-gpu`](#compositor-draws-on-the-gpu) | `atomos-compositor` | The compositor draws on the GPU |
 | [`compositor-draws-in-software`](#compositor-draws-in-software) | `atomos-compositor` | The compositor draws in software |
 | [`compositor-dmabuf-served`](#compositor-dmabuf-served) | `atomos-compositor` | The compositor takes clients' buffers by DMA-BUF |
@@ -1978,7 +1979,7 @@ Nothing.
 
 ### What it says
 
-atomos-drawing.service decided, as the compositor decides it, whether the machine draws on its GPU -- the entry names the renderer and the render node -- or in software, and why, and wrote the environment the session's drawing units start with: none for the GPU, Mesa's software rasteriser and GTK's Cairo renderer otherwise.
+atomos-drawing.service decided whether the machine draws on its GPU -- the entry names the renderer and the render node it found it by -- or in software, and why, and wrote the environment the session's drawing units start with: none for the GPU, Mesa's software rasteriser and GTK's Cairo renderer otherwise. The compositor decides nothing: it draws on the card logind hands it.
 
 ### What to do
 
@@ -2026,35 +2027,47 @@ Nothing for the session, which draws on. Report the entry as a defect of atomos.
 
 ### What it says
 
-atomos-drawing.service found the machine drawing on its GPU or in software, and started the shell's parts for that, but the compositor found the other, as the entry says: a GPU that came or went between them. The parts draw as they were started until the next session, which starts both as the compositor found it.
+atomos-drawing.service found the machine drawing on its GPU or in software, and started the shell's parts for that, but the renderer Mesa made for the compositor on the card it draws on is the other, as the entry says: a GPU that came or went between them. The parts draw as they were started until the next session, which starts both as the drawing step then finds it.
 
 ### What to do
 
 Log out and in again, or start the machine again.
 
-## compositor-render-node-failed
+## compositor-card-not-settled
 
-**The compositor could not draw on the GPU's render node.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=12fc210e2bb343a696ed7bd612ac104a`
-
-### What it says
-
-The machine has a GPU with a render node, the one the compositor draws on, and it could not be opened or no renderer could be made on it, for the reason the entry says. The compositor draws on the card it shows on instead, which may be the software rasteriser's.
-
-### What to do
-
-Read the cause: a GPU whose firmware or driver did not load is named in the kernel's log. Where the machine's GPU is meant to draw, report the entry with the kernel's log.
-
-## compositor-gpu-without-driver
-
-**Mesa has no driver for the GPU, so the processor draws.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d109528ec0114d3b8c3a3999c95ed0f1`
+**No GPU's card settled before the compositor took the screen.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dbc08c7917ae411daf740d546dcd9b2a`
 
 ### What it says
 
-The render node the entry names belongs to a GPU Mesa has no driver of its own for -- a virtual GPU without 3D, as QEMU's -- and only Mesa's software rasteriser answered for it. The compositor draws on the card's own open, in software.
+The compositor waited for the card the entry names, as the drawing step waits for it, for the boot's time at most, and no GPU's driver took it within that time: there was no card of the name, or only the firmware's framebuffer stood there. The compositor takes what logind hands over at that path, and draws there as Mesa answers on it, in software where it is the firmware's.
 
 ### What to do
 
-Nothing on a virtual machine. On a machine with a GPU that should draw, its driver is missing from the image: report the entry with the GPU's name.
+Where the machine has a GPU, its driver came late or not at all: the kernel's log of the boot names it. Report the entry with that log where the GPU's driver is in the image.
+
+## compositor-monitor-on-another-gpu
+
+**A monitor connected to a second GPU is not shown.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ad3d412e2748412db81bc246c7633cbd`
+
+### What it says
+
+The compositor draws and shows the screen on one GPU, the card logind handed it, and a monitor connected to another card -- a hybrid laptop's second GPU -- is not shown: the entry names the monitor's connector and its card. Drawing for a second GPU's monitors, as Mutter copies each frame for them, is roadmap M22.9. Said once as the screen is opened; a monitor plugged into another GPU later is not said.
+
+### What to do
+
+Connect the monitor to a port of the GPU the screen is shown on.
+
+## compositor-other-gpus-not-read
+
+**Whether a monitor is on a second GPU is not known.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8efb15b6ea3d4d9da927fcb1404313b9`
+
+### What it says
+
+The compositor could not read the kernel's list of the DRM devices and their connectors in sysfs, for the reason the entry says, so it does not know whether a monitor is connected to a GPU other than the one it shows the screen on; such a monitor would not be shown.
+
+### What to do
+
+sysfs is the kernel's and always there on a machine: report the entry as a defect of atomos.
 
 ## compositor-draws-on-the-gpu
 
@@ -2062,7 +2075,7 @@ Nothing on a virtual machine. On a machine with a GPU that should draw, its driv
 
 ### What it says
 
-The compositor made its renderer on a GPU's own driver: the entry names the renderer and the DRM node it draws on, in its text and in its fields ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE.
+The compositor made its renderer on the card logind handed it, and Mesa answered there with a GPU's own driver: the entry names the renderer and the card's node it draws on, in its text and in its fields ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE.
 
 ### What to do
 
@@ -2074,11 +2087,11 @@ Nothing.
 
 ### What it says
 
-The compositor's renderer is one of Mesa's software rasterisers, as on a machine without a GPU: every frame costs the processor, and drawing is slower and takes more power than on a GPU. The entry names the renderer and the DRM node, in its text and in its fields ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE; the entries before it say why.
+The renderer Mesa made for the compositor on the card logind handed it is one of Mesa's software rasterisers, as on a machine without a GPU: every frame costs the processor, and drawing is slower and takes more power than on a GPU. The entry names the renderer and the card's node, in its text and in its fields ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE; the drawing step's compositor-drawing-decided says why.
 
 ### What to do
 
-Nothing, where the machine has no GPU. Where it has one, read the entries before this one: a render node that failed, or a GPU Mesa has no driver for.
+Nothing, where the machine has no GPU. Where it has one, read the drawing step's compositor-drawing-decided of the same boot: a GPU Mesa has no driver for, or a render node that could not be opened or drawn on, whose cause it names.
 
 ## compositor-dmabuf-served
 
@@ -2086,7 +2099,7 @@ Nothing, where the machine has no GPU. Where it has one, read the entries before
 
 ### What it says
 
-The compositor serves zwp_linux_dmabuf_v1 with every format and modifier its renderer imports, so that a client draws on the GPU into buffers the compositor shows without a copy. The entry names the protocol's version, how many formats and modifiers, and the device they are sampled on.
+The compositor serves zwp_linux_dmabuf_v1 with every format and modifier its renderer imports, so that a client draws on the GPU into buffers the compositor shows without a copy. The entry names the protocol's version, how many formats and modifiers, and the DRM device clients are told to draw on.
 
 ### What to do
 

@@ -222,8 +222,8 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `lid` | a virtual lid closed makes logind sleep the machine, the RTC wakes it, opened again, the resume within 1.0 s; the lock (R22.48) is named in the evidence, unasked until the lock screen exists (M22.11) | R21.4, M22.33 |
 | `power` | package power by RAPL at idle, the battery's drain where it discharges, interrupts a second | SP-20, SP-11, M22.33 |
 | `thermal` | all cores loaded; the hottest zone against its lowest real trip, no thermal throttling | M22.33 |
-| `gpu` | the render engine's time of the session's compositor's DRM client grows while it draws (the driver's engine by name: i915 `render`, xe `rcs` cycles, amdgpu `gfx`, ...), through a render node or the card node alike -- the laptop's hand fix gives it `card0` alone | R22.57, M22.33 |
-| `renderer` | the lines each running compositor wrote to the journal in this boot, read by its process and the boot's id with the shipper's reader of the format (decision 0095): held where each says its renderer on a render node (`draws with ... on /dev/dri/renderD...`) and Mesa says nothing of a shader cache; any line of Mesa's about one fails it, as does a render node that failed the compositor; a compositor drawn by the processor leaves it unmet, answered on a machine with a GPU, never held | M22.285, R22.57, measurement 0237 |
+| `gpu` | the render engine's time of the session's compositor's DRM client grows while it draws (the driver's engine by name: i915 `render`, xe `rcs` cycles, amdgpu `gfx`, ...), and every DRM node the compositor holds is a card's primary node: it draws on the card logind hands it (decision 0293's amendment of 2026-12-28) | R22.57, M22.33, 0293 |
+| `renderer` | the lines each running compositor wrote to the journal in this boot, read by its process and the boot's id with the shipper's reader of the format (decision 0095): held where each says a GPU's driver on the card logind hands it (`draws with ... on /dev/dri/card..., on the GPU`, since this decision's amendment of 2026-12-28) and Mesa says nothing of a shader cache; any line of Mesa's about one fails it, as does a renderer named on another node than a card's; a compositor drawn by the processor leaves it unmet, answered on a machine with a GPU, never held | M22.285, R22.57, measurement 0237 |
 | `cursor-plane` | the virtual pointer moved so that it shows, then each cursor plane i915 says shown in `i915_display_info` (debugfs, read-only) held to 64x64 pixels, the smallest size its planes recommend, which holds the ordinary pointer up to scale 8/3 -- a plane of 256x256 cost the lit, idle laptop 267 to 277 mW (measurement 0391); a pointer of the accessibility sizes takes a larger plane on purpose; no plane shown is unmet | M22.419 |
 | `pointer-latency`, `touchpad-latency` | uinput motions at random phases, each marked in the kernel's trace before it is written; input to latch judged by the fluidity harness (decision 0225) against a refresh and a millisecond at the 95th percentile | FL-8, R22.28, M22.102, R-112 |
 | `gestures` | the virtual touchpad of up to four fingers (four multitouch slots, the `BTN_TOOL_*` key of each count of fingers) played through libinput: two fingers moved together (scrolling), a pinch of two drawn apart, a hold of two kept still past libinput's hold timeout, a swipe of three and of four fingers, a frame every 10 ms and 700 ms between gestures; recorded, its client's side judged by the test that asks it -- the QEMU tests that put the program on a machine's `/run` over SSH: the desktop machine's, where a GTK program under the pointer hears the scroll, the pinch and the hold and no swipe of the desktop's, a kiosk's GTK window, which hears every swipe too, and a kiosk's page, which Chromium zooms by the pinch (added 2026-12-25, touchgestures) | M22.425, M22.33 |
@@ -1298,6 +1298,21 @@ power resources `_PR0` and `_PR3`.
   without a fault while leaving the machine's own card as the kernel has
   it in the desktop machine's QEMU test (`udevadm verify`, `udevadm
   test`).
+
+## Amended 2026-12-28: `gpu` and `renderer` hold the card alone
+
+Block drawoncard2 ([decision 0293](0293-the-graphics-device-s-five-rules.md)'s
+amendment of the same day): the compositor draws on the card logind hands
+it, and on no render node beside it. The `gpu` claim, whose row above
+said "through a render node or the card node alike", now holds that every
+DRM node the compositor holds is a card's primary node, as well as its
+render engine's growth; the row says so. The `renderer` claim reads the
+compositor's entry `compositor-draws-on-the-gpu` (decision 0256), which
+names the card `/dev/dri/card<n>` in its field `ATOMOS_COMPOSITOR_NODE`
+where it named the render node `/dev/dri/renderD<n>`, and a GPU's
+renderer named on any other node fails it; the entry
+`compositor-render-node-failed`, which it read before, is no longer said,
+as the compositor opens no render node.
 
 ## Amended 2026-12-29: a clickpad's clicks
 
