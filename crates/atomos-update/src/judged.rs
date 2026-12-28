@@ -792,13 +792,13 @@ mod tests {
                 },
                 &Level::default(),
             ),
-            ..manifest("20261213T1200Z")
+            ..manifest("20261213t1200z")
         };
         // The machine as its record says it: NVIDIA's card alone, which a
         // record lists by its identifiers.
         let recorded = atomos_hardware::inventory::read(
-            "memory 2147483648\ncores 2\ncapabilities none\nsecure-boot absent\ngraphics \
-             0000:01:00.0 10de:2520\n",
+            "memory 2147483648\ncores 2\ncapabilities none\ncapabilities-not-known none\n\
+             secure-boot absent\nflaws known\ngraphics 0000:01:00.0 10de:2520\n",
         )
         .expect("a record");
         let refused = super::judged(
@@ -809,7 +809,7 @@ mod tests {
             (
                 &settings(),
                 Running {
-                    version: "20261201T0800Z",
+                    version: "20261201t0800z",
                     root_hash: &RUNNING_ROOT,
                     floor: Some(FLOOR.parse().expect("a day")),
                     hardware: Some(&recorded),
@@ -820,7 +820,7 @@ mod tests {
         .expect_err("refused");
         assert_eq!(
             refused.to_string(),
-            "the manifest brings 20261213T1200Z, which needs more than this machine has -- This \
+            "the manifest brings 20261213t1200z, which needs more than this machine has -- This \
              computer has only an NVIDIA graphics card (10de:2520). atomos 1.0 does not support \
              NVIDIA cards, so it cannot show a desktop or a kiosk here. -- so it would not run \
              here: the version that runs stays, and nothing is written"
