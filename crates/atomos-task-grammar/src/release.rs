@@ -8,7 +8,7 @@ use atomos_arguments::{Argument, Arity, Command, Example, Exit, Flag, Kind, Oper
 use atomos_programs::built_by;
 
 use crate::grammar::{
-    DONE, DRY_RUN, FAILED, HANGUP, INTERRUPTED, INTO, PARTLY_EXITS, TASK_EXITS, TERMINATED, USAGE,
+    DONE, DRY_RUN, FAILED, FOUND, HANGUP, INTERRUPTED, INTO, PARTLY, TASK_EXITS, TERMINATED, USAGE,
 };
 
 /// `--environment`: the surroundings a build runs in.
@@ -33,10 +33,10 @@ pub static EVIDENCE: Flag = Flag::long(
 )
 .takes(Argument::new("DIRECTORY", Kind::Path));
 
-/// `--keys`: the directory of the release key's public halves.
+/// `--keys`: the directory of the release key's public half.
 pub static KEYS: Flag = Flag::long(
     "keys",
-    "the directory of the release key's public halves (the repository's docs/ where not named)",
+    "the directory of the release key's public half (the repository's docs/ where not named)",
 )
 .takes(Argument::new("DIRECTORY", Kind::Path));
 
@@ -111,8 +111,18 @@ pub static RELEASE: Command = Command {
     ..Command::named("release", "A release built once and signed as that build")
 };
 
-/// `__release request`: the lane on the signing machine.
+/// What the lane exits with: 4 where the request waits for its answer,
+/// which the owner carries from his signing computer.
+pub static REQUEST_EXITS: &[&Exit] = &[&DONE, &FAILED, &PARTLY, &USAGE, &FOUND];
+
+/// `__release request`: the lane on the publishing builder.
 pub static REQUEST: Command = Command {
+    description: "The release build checked and held to the publication's precondition, \
+                  its request written into OUTBOX for the owner to carry to his signing \
+                  computer, where atomos-release-signer answers it; run again, the answer \
+                  he carried back verified and the signed release laid out whole beside it, \
+                  to be copied to ordinary web space as it is. Status 2: attested and held; \
+                  4: asked, and not answered yet.",
     flags: &[&KEYS],
     operands: &[
         Operand::new(
@@ -126,33 +136,22 @@ pub static REQUEST: Command = Command {
             "the release build's directory",
         ),
         Operand::new(
-            Argument::new("EXCHANGE", Kind::Path),
+            Argument::new("OUTBOX", Kind::Path),
             Arity::One,
-            "the directory the signer's unit watches",
+            "the directory the request is written to and its answer carried back into",
         ),
     ],
-    exits: PARTLY_EXITS,
+    exits: REQUEST_EXITS,
     ..Command::named(
         "request",
-        "Hand the release build to the signer and verify its answer",
+        "Ask the owner to sign the release build, and lay out what he signed",
     )
-};
-
-/// `__release sign`: the signer.
-pub static SIGN: Command = Command {
-    operands: &[Operand::new(
-        Argument::new("EXCHANGE", Kind::Path),
-        Arity::One,
-        "the directory the request is in",
-    )],
-    exits: TASK_EXITS,
-    ..Command::named("sign", "Sign the release build a request hands over")
 };
 
 /// `__release`: the release's steps its machines' units start.
 pub static RELEASE_INTERNAL: Command = Command {
     shown: false,
-    commands: &[&REQUEST, &SIGN],
+    commands: &[&REQUEST],
     ..Command::named(
         "__release",
         "Do the release's steps its machines' units start",
