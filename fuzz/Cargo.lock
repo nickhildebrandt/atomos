@@ -894,6 +894,7 @@ dependencies = [
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-dyndns-interface",
@@ -903,6 +904,7 @@ dependencies = [
  "atomos-ip-address",
  "atomos-journal",
  "atomos-netlink",
+ "atomos-output",
  "atomos-secret",
  "atomos-setting-lines",
  "atomos-syscall",
@@ -1133,6 +1135,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -1240,6 +1243,7 @@ name = "atomos-forecasts"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-methods",
+ "atomos-arguments",
  "atomos-error",
  "atomos-forecasts-interface",
  "atomos-http",
@@ -1248,6 +1252,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-serving",
  "atomos-syscall",
@@ -2065,6 +2070,7 @@ version = "0.1.0"
 name = "atomos-location"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-error",
  "atomos-hexadecimal",
@@ -2073,6 +2079,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-secret",
  "atomos-serving",
@@ -2358,6 +2365,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-archive-decoder",
  "atomos-archive-methods",
+ "atomos-arguments",
  "atomos-catalogue",
  "atomos-cryptography",
  "atomos-error",
@@ -2372,6 +2380,7 @@ dependencies = [
  "atomos-metrics",
  "atomos-namespace",
  "atomos-netlink",
+ "atomos-output",
  "atomos-pki",
  "atomos-power",
  "atomos-protobuf",
@@ -2896,6 +2905,7 @@ name = "atomos-printd"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -2906,6 +2916,7 @@ dependencies = [
  "atomos-ipp",
  "atomos-journal",
  "atomos-mdns",
+ "atomos-output",
  "atomos-peer",
  "atomos-serving",
  "atomos-syscall",
@@ -3072,6 +3083,7 @@ dependencies = [
 name = "atomos-reflect"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-dns",
  "atomos-error",
  "atomos-event-loop",
@@ -3079,6 +3091,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-mdns",
+ "atomos-output",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-uri",
@@ -3219,6 +3232,7 @@ dependencies = [
 name = "atomos-scand"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -3231,6 +3245,7 @@ dependencies = [
  "atomos-json",
  "atomos-mdns",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-program-manifest",
  "atomos-programs",

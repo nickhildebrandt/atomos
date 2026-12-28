@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The program as systemd starts it: an argument refused with status 2,
-//! and a start without the socket systemd hands it ended with status 1 --
-//! each said on its standard error, which is the journal's, as an error of
-//! the message a refused start is.
+//! The program as systemd starts it: a start without the socket systemd
+//! hands it ended with status 1, said on its standard error, which is the
+//! journal's, as an error of the message a refused start is. Its words are
+//! its tree's (`tests/version.rs`).
 
 use atomos_journal::message::location::LOCATION_SERVICE_NOT_STARTED;
 use atomos_testkit::run::Run;
 
-/// The program run with `arguments` and no socket handed: its status and
-/// the text of the one entry it said, an error of
-/// [`LOCATION_SERVICE_NOT_STARTED`].
-fn started(arguments: &[&str]) -> (Option<i32>, String) {
+/// Verifies: REQ-ARG-15. Technique: partition (no word, so the start goes
+/// to its work, and no socket handed). Oracle: specification (decision
+/// 0201: the service is started by its socket alone; without it, it says
+/// so at the journal's error level, one entry of
+/// [`LOCATION_SERVICE_NOT_STARTED`], and ends with 1).
+#[test]
+fn a_start_without_its_socket_ends_at_once() {
     let out = Run::new(env!("CARGO_BIN_EXE_atomos-location"))
-        .args(arguments)
         .env_remove("LISTEN_PID")
         .env_remove("LISTEN_FDS")
         .output()
@@ -25,18 +27,5 @@ fn started(arguments: &[&str]) -> (Option<i32>, String) {
         .and_then(|text| text.strip_suffix('\n'))
         .unwrap_or_else(|| panic!("one error of the start: {said}"));
     assert!(!text.contains('\n'), "{said}");
-    (out.status.code(), text.to_owned())
-}
-
-#[test]
-fn an_argument_is_refused() {
-    let (status, text) = started(&["--serve", "now"]);
-    assert_eq!(status, Some(2));
-    // The entry names what it was given.
-    assert!(text.ends_with(" --serve now"), "{text}");
-}
-
-#[test]
-fn a_start_without_its_socket_ends_at_once() {
-    assert_eq!(started(&[]).0, Some(1));
+    assert_eq!(out.status.code(), Some(1));
 }
