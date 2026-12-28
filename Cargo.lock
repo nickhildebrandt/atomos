@@ -213,6 +213,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-confinement",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-matching",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -555,6 +556,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-crc",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-hardware",
  "atomos-json",
  "atomos-testkit",
@@ -613,6 +615,7 @@ dependencies = [
  "atomos-elf",
  "atomos-error",
  "atomos-example-operation",
+ "atomos-fnmatch",
  "atomos-frametrace",
  "atomos-hardware",
  "atomos-intake",
@@ -908,6 +911,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-epoch",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-graph",
  "atomos-kernel-modules",
  "atomos-objects",
@@ -995,6 +999,7 @@ dependencies = [
  "atomos-doc-model",
  "atomos-error",
  "atomos-feeds",
+ "atomos-fnmatch",
  "atomos-grafana",
  "atomos-graph",
  "atomos-hardware",
@@ -1059,6 +1064,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-ecmascript-pattern",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-journal",
  "atomos-namespace",
  "atomos-openapi",
@@ -1544,6 +1550,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-json",
  "atomos-testkit",
  "hex",
@@ -1862,6 +1869,14 @@ dependencies = [
  "png",
  "tempfile",
  "zune-jpeg",
+]
+
+[[package]]
+name = "atomos-fnmatch"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
@@ -2463,6 +2478,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-elf",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-testkit",
  "liblzma",
  "proptest",
@@ -2851,6 +2867,7 @@ dependencies = [
  "atomos-composition",
  "atomos-config",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-graph",
  "atomos-ingress-definition",
  "atomos-objects",
@@ -2895,6 +2912,7 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-feeds",
+ "atomos-fnmatch",
  "atomos-hardware",
  "atomos-http",
  "atomos-image",
@@ -3770,6 +3788,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-namespace",
  "atomos-testkit",
  "proptest",
@@ -5058,6 +5077,7 @@ dependencies = [
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-gettext",
  "atomos-journal",
  "atomos-layout",
@@ -5286,6 +5306,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-etcd",
+ "atomos-fnmatch",
  "atomos-hardware",
  "atomos-image",
  "atomos-init",
@@ -5381,6 +5402,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-fnmatch",
  "atomos-namespace",
  "atomos-pki",
  "atomos-recovery",
