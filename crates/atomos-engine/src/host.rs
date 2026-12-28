@@ -189,7 +189,7 @@ pub const REQUIREMENTS: [Requirement; 12] = [
         failing: Failing::Refuses,
         remedy: "do what the causes named say; where none is named, the step and the kernel's \
                  answer say what refused it, and docs/building.md's section 3 what the build \
-                 machine needs",
+                 host needs",
         check: Check::Sandbox,
     },
     Requirement {

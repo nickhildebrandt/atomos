@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a disk holds before it is written over (roadmap M8.50): read once,
+//! What a disk holds before it is erased (roadmap M8.50): read once,
 //! through what its admission opened, before anything is written -- the
 //! descriptor [`crate::admission::WholeDiskExclusive`] holds for this
 //! program alone, never the disk's name again -- so that atomos Setup says
-//! it of each disk it writes over, tells the machine it installs from any
-//! other's ([`Holds::of_this`]), and writes over nothing a disk holds before
+//! it of each disk it erases, tells the machine it installs from any
+//! other's ([`Holds::of_this`]), and erases nothing a disk holds before
 //! a person confirmed it ([`crate::erasure`]). `atomos install`, whose
 //! disks a person types by their paths, reads it all the same and shows it
 //! not yet.
@@ -74,7 +74,7 @@ pub const UKI_LONGEST: u32 = 256 << 20;
 /// so that no disk keeps Setup reading.
 pub const UKIS_READ: usize = 8;
 
-/// What a disk holds, as it is read before it is written over.
+/// What a disk holds, as it is read before it is erased.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Holds {
     /// Blank: no partition table, no format's signature, and its first
@@ -99,7 +99,7 @@ pub enum Holds {
         /// of atomos's, a pool's member alone.
         record: bool,
         /// The machine its ESP's settings name, where they name one -- a
-        /// class's device's name none, its image does -- and can be read:
+        /// class's machine's name none, its image does -- and can be read:
         /// what it is called to a person.
         machine: Option<String>,
         /// The versions of the UKIs its ESP holds that the running image's
@@ -802,12 +802,12 @@ pub(crate) mod tests {
 
     #[test]
     fn what_a_disk_holds_is_read_from_its_table_and_its_esp() {
-        // Requirement: roadmap M8.50, each disk written over said with what
+        // Requirement: roadmap M8.50, each disk erased said with what
         // it holds -- an atomos installation named as one, with its
         // machine's name where its ESP tells it, anything else as
         // partitions. Technique: partition, tables laid out as files --
         // none, DOS, another system's, an atomos installation of a machine
-        // its settings name, of a class's device, one whose ID or settings
+        // its settings name, of a class's machine, one whose ID or settings
         // are past their bounds or do not read, a pool's member alone, an
         // ESP that is no FAT volume, a table whose checksum fails -- in
         // sectors of 512 and 4096 bytes. Oracle: the ESP's settings and

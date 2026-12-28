@@ -326,7 +326,7 @@ fn seen(
     }
     let Some(machine) = carried.host_name() else {
         output.note(&format!(
-            "{display} is a class's device, which makes its name at boot: the coverage record \
+            "{display} is a class's machine, which makes its name at boot: the coverage record \
              holds nothing of it, as `atomos coverage show` finds a machine there by its name"
         ));
         return Ok(());
@@ -1162,7 +1162,7 @@ mod tests {
     #[test]
     fn a_run_s_surface_is_read_only_where_a_record_asks_and_it_can_be_seen() {
         // Technique: equivalence partitioning over the run -- no coverage
-        // record asked, one that kept no capture, a class's device that
+        // record asked, one that kept no capture, a class's machine that
         // names itself at boot, and a capture that cannot be read. Oracle:
         // the record's documented empty form, unchanged, and the file the
         // error names.
@@ -1199,7 +1199,7 @@ mod tests {
             &recorder,
             &output,
         )
-        .expect("a class's device");
+        .expect("a class's machine");
         recording.finished().expect("written");
         assert_eq!(
             std::fs::read_to_string(&file).expect("read"),

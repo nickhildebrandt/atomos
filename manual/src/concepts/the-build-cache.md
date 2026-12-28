@@ -8,7 +8,7 @@ area: building
 A build keeps what it has done, so that the next build does not have to do
 it again: each step's result, the Debian packages it installed, what a
 recipe compiled, the compressed blocks of the image, the images a test
-boots. All of it is kept in one cache on the build machine:
+boots. All of it is kept in one cache on the build host:
 `$XDG_CACHE_HOME/atomos`, else `~/.cache/atomos`, unless `--cache` names
 another directory. An empty or relative `XDG_CACHE_HOME` or `HOME` counts as
 not set, and where neither is set, the build asks for `--cache` rather than
@@ -104,7 +104,7 @@ takes anything, and looks at each entry again right before it takes it: an
 entry used since the collection began stays.
 
 That the lock is the kernel's is why a cache belongs on a disk of the build
-machine's own. NFS imitates the lock with one held by the process, and a
+host's own. NFS imitates the lock with one held by the process, and a
 collection in the build's own process would find the build's lease free.
 atomos asks the system which filesystem the cache is on, and refuses one
 whose locks it does not know to be the kernel's -- NFS, FUSE, SMB among
@@ -121,7 +121,7 @@ both caps -- so that a build never needs a project's server again for a
 source it has; only `atomos cache clean` takes them. Two caps may be set
 beside it, each bounding something different:
 
-- **The build machine's**, by its operator, with `--cache-size` or
+- **The build host's**, by its operator, with `--cache-size` or
   `ATOMOS_CACHE_SIZE`, bounds **the whole cache**. Over it, a collection
   takes what has gone longest unused after what nothing reaches: first what
   is unreached and still within the grace, then what is reached, the longest

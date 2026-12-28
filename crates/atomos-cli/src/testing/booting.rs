@@ -130,7 +130,7 @@ fn beside_worlds<'a>(own: &str, theirs: impl Iterator<Item = &'a str>) -> (Strin
 }
 
 /// A neighbour's way out: its line in the networks its image carries,
-/// where it joins `network` by DHCP -- or at a fixed address, beside the
+/// where it joins `network` by DHCP -- or at a static address, beside the
 /// router its world names (Q-275) -- and the internet is behind the network
 /// (Q-330): what the prober stands as the world on. Not a session it dials,
 /// whose provider the test does not stand for beside it.
@@ -330,7 +330,7 @@ impl Boot<'_> {
     }
 
     /// The networks the image joins that a neighbour runs, each with the
-    /// image's name -- or, for a class's device, whose name it makes at boot,
+    /// image's name -- or, for a class's machine, whose name it makes at boot,
     /// its card on the wire, and another device's of its class beside it --
     /// as the prober is handed them. `all` is every machine's wires, the
     /// image's first and the neighbours' in their order.
@@ -351,7 +351,7 @@ impl Boot<'_> {
                     continue;
                 }
                 let _ = write!(provided, "{network}\t{found_by}");
-                // The other device's card on the same network.
+                // The other machine's card on the same network.
                 if let Some(card) = another.and_then(|(_, wires)| {
                     wires
                         .iter()

@@ -905,7 +905,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
     let resolution = config.resolution();
 
     if !matches!(resolution, Resolution::Local(_)) {
-        // Told nothing -- a fixed address on networks nobody runs, none its
+        // Told nothing -- a static address on networks nobody runs, none its
         // way out, which validate takes -- it asks nobody: no name server is
         // written where the machine looks for one, so that no lookup leaves
         // it for a resolver nothing in the configuration names. Broken by

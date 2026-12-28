@@ -41,10 +41,10 @@
 //!
 //! - the machine's `<name>`: the configuration's, which names the
 //!   installation's disks and what is said of it where its settings name no
-//!   machine -- a class's device's -- one label of lower-case letters,
+//!   machine -- a class's machine's -- one label of lower-case letters,
 //!   digits and hyphens, neither first nor last a hyphen, at most 63 long;
 //! - `naming`: who names the machine (`atomos_settings::Naming`) -- a
-//!   single machine its settings, `itself`; a class's device its image,
+//!   single machine its settings, `itself`; a class's machine its image,
 //!   `by-its-image`, and its settings name nothing;
 //! - a `session` line for each network the configuration addresses by
 //!   PPPoE, in its order, none twice: the networks a socket may carry

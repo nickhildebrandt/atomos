@@ -43,7 +43,7 @@
 //! that names no tree's generator, or one whose check is its own (`held:`),
 //! whichever command writes it. A run that writes
 //! lists every file it changed, as `cargo xtask bless` lists a test's,
-//! once, in `target/bless/written.tsv`: the list a build machine's files
+//! once, in `target/bless/written.tsv`: the list a build host's files
 //! are brought back by (decision 0252).
 //!
 //! Verifies: STD-STRUCT-15, STD-UNI-05.
@@ -800,7 +800,7 @@ fn listed_around(
         return Ok(false);
     }
     // The second run, held to the tree the first left: the list stays the
-    // first run's, which a build machine's files are brought back by.
+    // first run's, which a build host's files are brought back by.
     let first = bless::changed(root)?;
     output.note("every generator run again: the second run writes nothing");
     let again = run(root, asked, output, runners)?;

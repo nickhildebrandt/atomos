@@ -23,7 +23,7 @@
 //!   is read, assembled and tested, and refused where it would be built
 //!   ([`awaiting_vrrp`]).
 //! - **Nothing of one machine's is the pair's.** Where a fact can only be one
-//!   machine's -- a `PPPoE` session, a fixed address on a network another
+//!   machine's -- a `PPPoE` session, a static address on a network another
 //!   runs, an end of a link between sites, a `WireGuard` access, a dynamic
 //!   name -- it is refused on a pair, until what follows the active member
 //!   is built (roadmap M5.5), never silently put on both.
@@ -390,7 +390,7 @@ fn nothing_of_one_machine(
                 at(written),
                 "networks.address",
                 (
-                    "a fixed address on a network a pair does not provide",
+                    "a static address on a network a pair does not provide",
                     "dhcp, or none: each member's is derived from its name",
                 ),
                 format!("{:?}", written.value),

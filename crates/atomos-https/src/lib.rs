@@ -18,7 +18,7 @@
 //! it alone and links no OpenSSL; this crate adds the trust and the
 //! network on it (decision 0405), and its [`Client`] is the driver's
 //! client made with them. Both sides use it -- `atomos-oci` asking
-//! registries and the archive on the build machine, `atomos-dyndns` asking
+//! registries and the archive on the build host, `atomos-dyndns` asking
 //! its provider on the machine built -- so it depends on
 //! `atomos-cryptography`, `atomos-http`, `atomos-http-agent`,
 //! `atomos-secret`, `atomos-syscall` and `thiserror` alone (section 5) --

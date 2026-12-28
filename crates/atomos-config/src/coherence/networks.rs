@@ -357,7 +357,7 @@ fn providers_have_a_fixed_address(path: &str, config: &Config) -> Result<(), Err
                     network.address.value
                 ),
             }],
-            remedy: "give it a fixed address with a prefix length, such as 192.168.10.1/24; \
+            remedy: "give it a static address with a prefix length, such as 192.168.10.1/24; \
                      there is nobody else on this network to ask"
                 .to_owned(),
         }

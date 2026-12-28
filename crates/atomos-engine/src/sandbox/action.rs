@@ -49,7 +49,7 @@ pub(super) fn confine(
 /// its user. Bounds, not budgets: far above what any program action of a
 /// build needs -- the largest file of an image is its kernel's firmware or
 /// a locale's archive, a compiler's process holds a few gibibytes -- and
-/// far below what would take a build machine down. A project's command
+/// far below what would take a build host down. A project's command
 /// (roadmap M3.147) writes beneath what it claims, and its grants raise
 /// time and memory.
 const PROGRAM_ACTION: atomos_confinement::program::Limits = atomos_confinement::program::Limits {
@@ -217,7 +217,7 @@ pub(super) fn up_or_refused(flags: InterfaceFlags) -> Result<(), Error> {
 /// The environment every program action has, over whatever its grant says
 /// (roadmap M15.93, the study's D-22): the time in UTC and one
 /// locale, so that nothing a program writes or sorts depends on the build
-/// machine's. `SOURCE_DATE_EPOCH` is the build's moment, which the grant
+/// host's. `SOURCE_DATE_EPOCH` is the build's moment, which the grant
 /// carries where the build has one (`Grant::dated`, Q-277), and the umask
 /// Debian's, which the first process sets ([`super::first_process`]).
 const FIXED: [(&str, &str); 3] = [("TZ", "UTC"), ("LANG", "C.UTF-8"), ("LC_ALL", "C.UTF-8")];
