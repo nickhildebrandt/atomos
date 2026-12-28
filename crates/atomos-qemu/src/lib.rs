@@ -5,9 +5,10 @@
 //! [`variables`] its firmware starts with, the [`tpm`] every machine has,
 //! the [`monitor`] it is asked over, QMP, the [`directory`] it is
 //! started in, which its sockets are named in, the [`verdict`] its kernel
-//! says of Secure Boot, held to what its variables say, and the
+//! says of Secure Boot, held to what its variables say, the
 //! [`reservation`] of the memory machines are given, held while they run
-//! where their run admits machines by what they are given.
+//! where their run admits machines by what they are given, and a machine's
+//! address on [`vsock`], reserved on the host's kernel before it starts.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -15,7 +16,10 @@
 //! `atomos test`, under the ninth granted exception (§15.9), and the
 //! acceptance tests' harness, `atomos-testkit`. The product may not link the
 //! harness (§5d rule 3), so what both need is the product's, here, and the
-//! harness uses it. It depends on nothing of this project.
+//! harness uses it. It depends on no crate of this project's product but
+//! leaves: atomos's namespace, the writer of a D-Bus address, and the
+//! kernel's interface, through which a machine's address on vsock is
+//! reserved.
 //!
 //! It starts nothing: the one file that starts QEMU and its TPM for `atomos
 //! test` is `atomos-cli`'s, and the harness's driver is the harness's. Both
@@ -32,6 +36,7 @@ pub mod reservation;
 pub mod tpm;
 pub mod variables;
 pub mod verdict;
+pub mod vsock;
 
 /// The firmware built for Secure Boot, read-only: Debian's `ovmf` with no
 /// shell, keeping its variables where only its system management mode

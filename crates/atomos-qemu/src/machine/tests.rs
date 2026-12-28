@@ -16,9 +16,10 @@ use super::{
     Error, Extension, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity, JOURNAL_PORT,
     LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS,
     SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Sound, Start, StaticAddress, TESTD_PORT, USB_PORTS,
-    Written, bench_table,
+    Vsock, Written, bench_table,
 };
 use crate::tpm::Tpm;
+use crate::vsock::ContextId;
 
 #[test]
 fn a_secret_is_kept_in_a_file_of_this_user_s_alone_and_only_its_path_handed() {
@@ -77,6 +78,7 @@ pub(super) fn bare() -> Machine {
         vbe_writes: None,
         sound: Sound::None,
         measurement: None,
+        vsock: None,
     }
 }
 
@@ -158,6 +160,7 @@ fn a_bare_machine_is_a_secure_boot_pc_with_its_tpm_and_nothing_of_qemu_s_own() {
             sound: None,
             measurement: None,
             usb: None,
+            vsock: None,
         }
     );
 }
@@ -1283,6 +1286,151 @@ fn a_usb_stick_is_on_a_port_of_the_xhci_controller_told_before_it_in_the_last_sl
     assert_eq!(Device::Usb.to_string(), "its USB controller");
 }
 
+/// A build machine's channel to its supervisor (roadmap M15.42), at
+/// `id`: as the reservation makes it, from the draw that is that ID.
+fn vsock(id: u32) -> Vsock {
+    Vsock {
+        id: ContextId::drawn(id - crate::vsock::FIRST),
+    }
+}
+
+/// Verifies: REQ-BUILD-498. Technique: partition, boundary. Oracle: specification.
+///
+/// A machine given a channel on vsock is told QEMU with the ID its starter
+/// reserved and the device that holds it, at its number, and no device of
+/// its own for QEMU to open (`crate::vsock`); its device takes the last
+/// slot free and moves no other device. The classes: a machine with the
+/// channel alone, and beside the devices placed from the last slot down;
+/// the boundary: a bus with no slot left. The specification: QEMU's
+/// `vhost-vsock-pci` properties (`guest-cid`, `vhostfd`, `addr`; QEMU
+/// 10.0's `-device vhost-vsock-pci,help`) and the module's slot rule.
+#[test]
+fn a_vsock_device_is_told_its_reserved_id_and_device_in_the_last_slot_free_moving_nothing() {
+    let alone = Machine {
+        vsock: Some(vsock(1_234_567)),
+        ..bare()
+    };
+    assert_eq!(
+        told(&alone),
+        format!(
+            "{} -device vhost-vsock-pci,guest-cid=1234567,vhostfd=3,addr={LAST_SLOT:#04x}",
+            told(&bare())
+        )
+    );
+    // After the ports' controller and the USB controller, each of which
+    // keeps the slot it had, as the disks keep theirs.
+    let beside = Machine {
+        disks: vec![
+            disk("/run/m/inputs.raw", Bus::Virtio),
+            disk("/run/m/stick", Bus::Usb),
+        ],
+        ports: vec![Port {
+            name: TESTD_PORT.to_owned(),
+            end: End::Socket(PathBuf::from("/run/m/port.sock")),
+        }],
+        ..bare()
+    };
+    let without = beside.slots().expect("placed");
+    let with = Machine {
+        vsock: Some(vsock(u32::MAX - 1)),
+        ..beside
+    };
+    let placed = with.slots().expect("placed");
+    assert_eq!(placed.vsock, Some(LAST_SLOT - 2));
+    assert_eq!(
+        super::Slots {
+            vsock: None,
+            ..placed
+        },
+        without
+    );
+    assert!(
+        told(&with).ends_with(" -device vhost-vsock-pci,guest-cid=4294967294,vhostfd=3,addr=0x1c"),
+        "{}",
+        told(&with)
+    );
+    // And with no slot left, said by its name.
+    let full = Machine {
+        cards: (0..=LAST_SLOT - FIRST_SLOT)
+            .map(|index| card(&format!("52:54:00:00:00:{index:02x}"), None))
+            .collect(),
+        vsock: Some(vsock(3)),
+        ..bare()
+    };
+    assert_eq!(
+        full.arguments(),
+        Err(Error::Full {
+            device: Device::Vsock
+        })
+    );
+    assert_eq!(Device::Vsock.to_string(), "its vsock device");
+}
+
+/// Verifies: REQ-BUILD-498. Technique: partition. Oracle: specification.
+///
+/// A write-protected disk -- a build machine's inputs (roadmap M15.42) --
+/// is opened read-only, which QEMU tells the machine its device is, on
+/// each bus that takes one; a SATA disk, which QEMU refuses read-only, is
+/// refused before QEMU is asked. The classes: the four buses, and a file
+/// and a directory. The specification: QEMU 10.0.13, asked on
+/// atomos-build11 on 2026-12-28 -- `readonly=on` taken by `virtio-blk-pci`,
+/// `nvme`, `usb-storage` and a vvfat directory, refused by `ide-hd`
+/// ("Block node is read-only").
+#[test]
+fn a_write_protected_disk_is_read_only_on_each_bus_that_takes_one_and_refused_on_sata() {
+    let protected = |file: &str, bus: Bus| Disk {
+        written: Written::Protected,
+        ..disk(file, bus)
+    };
+    let machine = Machine {
+        disks: vec![
+            protected("/run/m/inputs.raw", Bus::Virtio),
+            Disk {
+                serial: Some(serial("ATOMOS-INPUTS")),
+                format: Format::Qcow2,
+                ..protected("/run/m/inputs.qcow2", Bus::Nvme)
+            },
+            protected("/run/m/stick.raw", Bus::Usb),
+            Disk {
+                format: Format::Directory,
+                ..protected("/run/m/tree", Bus::Virtio)
+            },
+        ],
+        ..bare()
+    };
+    let told = told(&machine);
+    for expected in [
+        "-drive if=none,id=disk0,format=raw,readonly=on,file.driver=file,\
+         file.filename=/run/m/inputs.raw -device virtio-blk-pci,drive=disk0,addr=0x02 ",
+        "-drive if=none,id=disk1,format=qcow2,readonly=on,file.driver=file,\
+         file.filename=/run/m/inputs.qcow2 -device nvme,drive=disk1,addr=0x03,\
+         serial=ATOMOS-INPUTS ",
+        "-drive if=none,id=disk2,format=raw,readonly=on,file.driver=file,\
+         file.filename=/run/m/stick.raw -device usb-storage,drive=disk2,bus=usb.0,port=1 ",
+        // Never written back: no `rw` for the directory's FAT.
+        "-drive if=none,id=disk3,format=raw,readonly=on,file.driver=vvfat,file.dir=/run/m/tree \
+         -device virtio-blk-pci,drive=disk3,addr=0x04",
+    ] {
+        assert!(told.contains(expected), "{expected}\nin {told}");
+    }
+    let sata = Machine {
+        disks: vec![
+            disk("/run/m/sata.raw", Bus::Sata),
+            protected("/run/m/inputs.raw", Bus::Sata),
+        ],
+        ..bare()
+    };
+    let refused = sata
+        .arguments()
+        .expect_err("QEMU's SATA disks are written to");
+    assert_eq!(refused, Error::ProtectedSata { disk: 1 });
+    assert_eq!(
+        refused.to_string(),
+        "disk 1 is a write-protected SATA disk, and QEMU's SATA disks are written to: put it on \
+         virtio, NVMe or USB"
+    );
+}
+
 #[test]
 fn more_sata_disks_than_ports_an_nvme_disk_without_a_serial_and_large_sata_sectors_are_refused() {
     let machine = Machine {
@@ -1809,9 +1957,13 @@ proptest! {
         unbound in 0_usize..24,
         buses in proptest::collection::vec(any::<u8>(), 0..8),
         extras in (0_usize..3, any::<bool>(), any::<bool>()),
+        channel in any::<bool>(),
     ) {
         let bound: Vec<u8> = bound.into_iter().collect();
-        let machine = chosen("/run/m", (bound.clone(), unbound), &buses, extras);
+        let machine = Machine {
+            vsock: channel.then(|| vsock(3)),
+            ..chosen("/run/m", (bound.clone(), unbound), &buses, extras)
+        };
         let Ok(slots) = machine.slots() else {
             // Refused only where the devices outnumber the slots, or the
             // SATA disks or USB sticks their ports.
@@ -1821,7 +1973,8 @@ proptest! {
                 + machine.disks.len() - sata - usb
                 + usize::from(usb > 0)
                 + usize::from(!machine.ports.is_empty())
-                + usize::from(matches!(machine.identity, Identity::Bench { .. }));
+                + usize::from(matches!(machine.identity, Identity::Bench { .. }))
+                + usize::from(machine.vsock.is_some());
             prop_assert!(
                 sata > SATA_PORTS
                     || usb > USB_PORTS
@@ -1835,6 +1988,8 @@ proptest! {
         used.extend(slots.ports);
         used.extend(slots.watchdog);
         used.extend(slots.usb);
+        used.extend(slots.vsock);
+        prop_assert_eq!(slots.vsock.is_some(), channel);
         for slot in &used {
             prop_assert!((FIRST_SLOT..=LAST_SLOT).contains(slot), "{slot:#04x}");
         }
@@ -1884,7 +2039,19 @@ proptest! {
         for (card, slot) in kept.cards.iter_mut().zip(&slots.cards) {
             card.slot = Some(*slot);
         }
-        prop_assert_eq!(kept.slots(), Ok(slots));
+        prop_assert_eq!(kept.slots(), Ok(slots.clone()));
+        // A machine given its channel on vsock, or not, keeps every other
+        // device where it was.
+        let other = Machine {
+            vsock: (!channel).then(|| vsock(3)),
+            ..machine
+        };
+        if let Ok(other) = other.slots() {
+            prop_assert_eq!(
+                super::Slots { vsock: None, ..other },
+                super::Slots { vsock: None, ..slots }
+            );
+        }
     }
 
     #[test]

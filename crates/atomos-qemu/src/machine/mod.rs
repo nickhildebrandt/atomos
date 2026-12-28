@@ -48,7 +48,8 @@
 //!   None of them moves a disk or a card, so that a machine given a port,
 //!   put on a bench or given a sound card keeps every other device where it
 //!   was, and a machine measured keeps every device. Then the xHCI
-//!   controller of a machine with a USB stick, which moves none of them.
+//!   controller of a machine with a USB stick, which moves none of them;
+//!   then its vsock device ([`Vsock`]), which moves none either.
 //!
 //! A SATA disk is on a port of the chipset's AHCI controller, as a PC's
 //! are, in the order of its disks: it takes no slot. A USB stick is on a
@@ -290,6 +291,16 @@ pub enum Error {
         /// The block it was said to answer in.
         block: u32,
     },
+    /// A write-protected SATA disk, which QEMU refuses: its ATA disk is
+    /// written to, or is a CD.
+    #[error(
+        "disk {disk} is a write-protected SATA disk, and QEMU's SATA disks are written to: put \
+         it on virtio, NVMe or USB"
+    )]
+    ProtectedSata {
+        /// The disk, by its place among the machine's.
+        disk: usize,
+    },
     /// A SATA disk of larger blocks, which QEMU's SATA disks never answer
     /// in.
     #[error(
@@ -468,6 +479,34 @@ pub struct Machine {
     /// Where its programs keep their coverage counters, where it is
     /// measured.
     pub measurement: Option<Measurement>,
+    /// Its channel to this host on vsock, where it has one: a build
+    /// machine's one way to its supervisor, which has no network card
+    /// (roadmap M15.42).
+    pub vsock: Option<Vsock>,
+}
+
+/// A machine's vsock device (`vhost-vsock-pci`): its address on vsock,
+/// reserved on this host before QEMU starts, and the device that holds it,
+/// which QEMU is handed at [`crate::vsock::DESCRIPTOR`] and asks for the
+/// same ID on -- given it, since that device holds it -- so that no other
+/// machine can take the ID between the reservation and the start, and the
+/// ID is free once QEMU and every other holder of the device have closed
+/// it. Made by a reservation alone ([`crate::vsock::Reserved::vsock`]), so
+/// its ID is one a reservation was given; that the reservation still holds
+/// it at the start, and that QEMU is handed that reservation's device, is
+/// the starter's to keep, as the reservation says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Vsock {
+    /// Its context ID.
+    pub(crate) id: crate::vsock::ContextId,
+}
+
+impl Vsock {
+    /// Its context ID.
+    #[must_use]
+    pub fn id(self) -> crate::vsock::ContextId {
+        self.id
+    }
 }
 
 /// Where a measured machine's programs keep their coverage counters
@@ -740,6 +779,12 @@ pub enum Written {
     /// Written to a file of QEMU's that it throws away: the file is never
     /// written.
     Discarded,
+    /// Never: the disk is write-protected, as a medium with its switch set
+    /// -- the machine is told so and refused every write -- and its file
+    /// opened read-only: a build machine's inputs (roadmap M15.42). A
+    /// write-protected disk is on virtio, `NVMe` or USB; QEMU's SATA disks
+    /// take none.
+    Protected,
 }
 
 /// The serial number a disk answers with: 1 to [`SERIAL_NUMBER_LENGTH`]

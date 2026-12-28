@@ -12,7 +12,7 @@ use atomos_dbus::address::Address;
 use super::{
     Accelerator, BLOCK, CREDENTIALS_UNDER, Card, Credential, Disk, Display, End, Error, Format,
     Forward, HANDED_PATH_LENGTH, HANDED_UNDER, HEADS, Handed, Identity, Machine, Network, Place,
-    Processor, Reboot, SANDBOX, Serial, Slots, Start, Written,
+    Processor, Reboot, SANDBOX, Serial, Slots, Start, Vsock, Written,
 };
 use crate::directory::name_in;
 
@@ -40,11 +40,11 @@ impl Machine {
     /// Everything QEMU is told of it, in one order: its processors and
     /// memory, its firmware and variables, nothing of QEMU's own defaults
     /// or of the host's configuration, where its clock starts, its
-    /// identity, its serial line, QMP,
-    /// its TPM, its disks, its cards, what its firmware hands it, its ports,
-    /// its screen, its sound card and its measurement's share -- each PCI
-    /// device in its slot ([`Self::slots`]), every path and value said as
-    /// the module says.
+    /// identity, its serial line, QMP, its TPM, its disks, its cards, what
+    /// its firmware hands it, its ports, its screen, its sound card, its
+    /// measurement's share and its vsock device -- each PCI device in its
+    /// slot ([`Self::slots`]), every path and value said as the module
+    /// says.
     ///
     /// # Errors
     ///
@@ -151,9 +151,9 @@ impl Machine {
     }
 
     /// What QEMU is told of its ports, its watchdog, its screen and the
-    /// trace of its card's VBE writes, its sound card and its measurement's
-    /// share, each device in its slot: the devices after its disks and
-    /// cards.
+    /// trace of its card's VBE writes, its sound card, its measurement's
+    /// share and its vsock device, each device in its slot: the devices
+    /// after its disks and cards.
     fn devices(&self, slots: &Slots) -> Result<Vec<String>, Error> {
         let mut told = Vec::new();
         if let Some(slot) = slots.ports {
@@ -228,6 +228,18 @@ impl Machine {
             );
         }
         told.extend(self.measurement_told(slots.measurement)?);
+        if let (Some(Vsock { id }), Some(slot)) = (self.vsock, slots.vsock) {
+            // The device its starter reserved the ID on, by its number in
+            // QEMU's table of descriptors: QEMU opens no device of its own
+            // and asks for the ID on this one (`crate::vsock`).
+            told.extend([
+                "-device".to_owned(),
+                format!(
+                    "vhost-vsock-pci,guest-cid={id},vhostfd={},addr={slot:#04x}",
+                    crate::vsock::DESCRIPTOR
+                ),
+            ]);
+        }
         Ok(told)
     }
 
@@ -357,7 +369,8 @@ impl Disk {
     /// beneath an overlay QEMU's backing file, opened read-only; a
     /// directory written back to served read-write, and one whose writes
     /// are thrown away read-only beneath the file they go to, as QEMU
-    /// refuses `rw` beneath one.
+    /// refuses `rw` beneath one; a write-protected disk read-only, which
+    /// QEMU tells the machine its device is.
     fn told(&self, index: usize, place: Place) -> Result<[String; 4], Error> {
         let (format, file) = match self.format {
             Format::Qcow2 => ("qcow2", file(&self.file)?),
@@ -369,13 +382,14 @@ impl Disk {
                     quoted(&self.file)?,
                     match self.written {
                         Written::Kept => ",file.rw=on",
-                        Written::Discarded => "",
+                        Written::Discarded | Written::Protected => "",
                     }
                 ),
             ),
         };
-        let discarded = match self.written {
+        let written = match self.written {
             Written::Discarded => ",snapshot=on",
+            Written::Protected => ",readonly=on",
             Written::Kept => "",
         };
         let mut device = match place {
@@ -399,7 +413,7 @@ impl Disk {
         }
         Ok([
             "-drive".to_owned(),
-            format!("if=none,id=disk{index},format={format}{discarded},{file}"),
+            format!("if=none,id=disk{index},format={format}{written},{file}"),
             "-device".to_owned(),
             device,
         ])

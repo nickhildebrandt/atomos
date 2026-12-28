@@ -7,7 +7,7 @@
 
 use super::{
     BLOCK, Bus, DISPLAY_SLOT, Error, FIRST_SLOT, Format, Identity, LAST_SLOT, Machine, SATA_PORTS,
-    Sound, USB_PORTS,
+    Sound, USB_PORTS, Written,
 };
 
 /// A device of a machine that takes a slot, as an error names it.
@@ -27,6 +27,8 @@ pub enum Device {
     Measurement,
     /// The xHCI controller its USB sticks are on.
     Usb,
+    /// Its vsock device.
+    Vsock,
 }
 
 impl std::fmt::Display for Device {
@@ -39,6 +41,7 @@ impl std::fmt::Display for Device {
             Self::Sound => formatter.write_str("its sound card"),
             Self::Measurement => formatter.write_str("its measurement's share"),
             Self::Usb => formatter.write_str("its USB controller"),
+            Self::Vsock => formatter.write_str("its vsock device"),
         }
     }
 }
@@ -63,6 +66,8 @@ pub struct Slots {
     pub measurement: Option<u8>,
     /// Its xHCI controller, where it has a USB stick.
     pub usb: Option<u8>,
+    /// Its vsock device, where it has one.
+    pub vsock: Option<u8>,
 }
 
 /// Where a disk is, as the device it is on.
@@ -94,9 +99,10 @@ impl Machine {
     /// Where each of its devices goes, as the module says: a device bound
     /// to a slot there; the rest in the first slot free from
     /// [`FIRST_SLOT`] up, its disks before its cards; its ports'
-    /// controller, its watchdog, its sound card, its measurement's share and
-    /// its xHCI controller from [`LAST_SLOT`] down; and a SATA disk on the
-    /// chipset's next port, a USB stick on the xHCI controller's.
+    /// controller, its watchdog, its sound card, its measurement's share,
+    /// its xHCI controller and its vsock device from [`LAST_SLOT`] down; and
+    /// a SATA disk on the chipset's next port, a USB stick on the xHCI
+    /// controller's.
     ///
     /// # Errors
     ///
@@ -104,7 +110,7 @@ impl Machine {
     /// slot of another; a SATA disk or a USB stick bound to a slot; no slot
     /// left for a device; more SATA disks or USB sticks than their
     /// controller has ports; an `NVMe` disk without a serial; a SATA disk or
-    /// a directory of 4096-byte sectors.
+    /// a directory of 4096-byte sectors; a write-protected SATA disk.
     pub fn slots(&self) -> Result<Slots, Error> {
         let on = |bus: Bus| self.disks.iter().filter(|disk| disk.bus == bus).count();
         let sata = on(Bus::Sata);
@@ -126,6 +132,9 @@ impl Machine {
             }
             if disk.bus == Bus::Sata && block != BLOCK {
                 return Err(Error::LargeSectors { disk: index, block });
+            }
+            if disk.bus == Bus::Sata && disk.written == Written::Protected {
+                return Err(Error::ProtectedSata { disk: index });
             }
             if disk.format == Format::Directory && block != BLOCK {
                 return Err(Error::DirectorySectors { disk: index, block });
@@ -187,6 +196,10 @@ impl Machine {
         } else {
             Some(taken.highest(Device::Usb)?)
         };
+        let vsock = match self.vsock {
+            Some(_) => Some(taken.highest(Device::Vsock)?),
+            None => None,
+        };
         Ok(Slots {
             disks,
             cards,
@@ -196,6 +209,7 @@ impl Machine {
             sound,
             measurement,
             usb,
+            vsock,
         })
     }
 }

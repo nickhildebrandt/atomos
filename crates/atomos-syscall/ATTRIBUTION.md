@@ -229,6 +229,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/raw/sync_file.rs` -- written from the kernel's UAPI header `linux/sync_file.h`
 - own -> `src/raw/uinput.rs` -- as `src/uinput.rs`
 - own -> `src/raw/usb.rs` -- as `src/usb.rs`
+- own -> `src/raw/vhost.rs` -- as `src/vhost.rs`
 - own -> `src/seccomp/mod.rs` -- rustix has no seccomp (decision 0139)
 - own -> `src/seccomp/table.rs` -- the calls' names and numbers are Linux 6.12's `arch/x86/entry/syscalls/syscall_64.tbl`, as `linux-raw-sys` carries them
 - own -> `src/signal.rs` -- rustix has no `signalfd(2)`; the calls atomos-event-loop's source of signals makes, which calloop made through nix (decision 0149)
@@ -236,3 +237,4 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/sync_file.rs` -- written from the kernel's UAPI header `linux/sync_file.h`
 - own -> `src/uinput.rs` -- written from the kernel's UAPI headers `linux/uinput.h` and `linux/input.h`
 - own -> `src/usb.rs` -- written from the kernel's UAPI header `linux/usbdevice_fs.h` and `drivers/usb/core/devio.c`
+- own -> `src/vhost.rs` -- written from the kernel's UAPI header `linux/vhost.h` and `drivers/vhost/vsock.c`; rustix has no vhost request
