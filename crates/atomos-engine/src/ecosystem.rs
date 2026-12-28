@@ -283,10 +283,8 @@ pub fn cargo(
                         source,
                     })?;
             // The one writer of a tree, as a recipe's crates are laid.
-            let tree = atomos_modulekit::rootfs::Rootfs::seeded(
-                crate::programs::vendored::entries(members).collect(),
-            )
-            .map_err(Error::Unplaced)?;
+            let tree = atomos_modulekit::rootfs::Rootfs::seeded(entries(members).collect())
+                .map_err(Error::Unplaced)?;
             let below = laying.join(CRATES);
             crate::sandbox::tree::materialise(&tree, &below)
                 .and_then(|manifest| crate::sandbox::tree::give_modes(&below, &manifest))
@@ -578,6 +576,27 @@ fn had_one(cache: &Cache, download: &Download<'_>, pinned: &Pinned) -> Result<Ve
             digest: pinned.integrity.digest(),
         }),
     }
+}
+
+/// `members` of an unpacked crate as entries of a tree, by their paths:
+/// the one way a crate becomes a tree, a project's crates and a recipe's
+/// alike.
+pub(crate) fn entries(
+    members: Vec<atomos_ecosystem::cargo::Member>,
+) -> impl Iterator<Item = (String, atomos_modulekit::rootfs::Entry)> {
+    use atomos_ecosystem::cargo::Content as Unpacked;
+    use atomos_modulekit::rootfs::{Content, Entry};
+    members.into_iter().map(|member| {
+        let entry = match member.content {
+            Unpacked::Directory => Entry::directory(member.mode),
+            Unpacked::File(bytes) => Entry::file(bytes, member.mode),
+            Unpacked::Symlink(target) => Entry {
+                content: Content::Symlink(target),
+                ..Entry::file("", 0o777)
+            },
+        };
+        (member.path, entry)
+    })
 }
 
 /// The directory `path` made, with every one above it.

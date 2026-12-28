@@ -311,7 +311,7 @@ fn unpacked(crates: &[Crate<'_>]) -> Result<Rootfs, std::io::Error> {
         let members =
             atomos_ecosystem::cargo::unpacked(each.name, each.version, &each.sha256, each.bytes)
                 .map_err(|why| refused(atomos_error::said(&why)))?;
-        entries.extend(crate::programs::vendored::entries(members));
+        entries.extend(crate::ecosystem::entries(members));
     }
     // Each crate below a folder of its own name and version, none of them
     // twice: one tree, which no unpacked crate fails to be.
