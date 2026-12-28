@@ -13,8 +13,8 @@
 //! -- and what the plane writes in a row that is not built -- its probes,
 //! its references' and its backups' verdicts -- is absent, each with why,
 //! which `validate` prints; it is never an empty panel. Every panel of a
-//! present section whose producer sends nothing at run time says "not
-//! assessable" with the producer named, through its companion
+//! present section whose producer sends nothing at run time says the
+//! verdict unknown, by its word, with the producer named, through its companion
 //! (grafana-dashboards §4.3): a metrics panel's asks whether its series is
 //! absent, a logs panel's whether the workload wrote no line in 15
 //! minutes.
@@ -32,7 +32,7 @@
 use std::fmt;
 
 use atomos_grafana::dashboard::{
-    Companion, Dashboard, LogsQuery, Panel, Query, Row, Visualisation,
+    Companion, Dashboard, LogsQuery, Panel, Query, Row, Values, Visualisation,
 };
 
 use super::{Counted, Observed, Runs, Signal};
@@ -186,12 +186,12 @@ pub fn of(observed: &Observed<'_>) -> Vec<(Section, Presence)> {
 }
 
 /// A metrics panel of `observed`'s: `expression` over its own source, and
-/// beside it the companion that says "not assessable" while `series`,
+/// beside it the companion that says the verdict unknown while `series`,
 /// written by `producer`, is absent.
 fn metrics_panel(
     observed: &Observed<'_>,
     (title, description): (&str, &str),
-    (visualisation, unit): (Visualisation, Option<&'static str>),
+    (visualisation, values): (Visualisation, Values),
     (expression, legend): (String, Option<&str>),
     (series, producer): (&str, &str),
 ) -> Panel {
@@ -200,7 +200,7 @@ fn metrics_panel(
         title: title.to_owned(),
         description: description.to_owned(),
         visualisation,
-        unit,
+        values,
         queries: vec![Query {
             source: source.clone(),
             expression,
@@ -238,8 +238,8 @@ fn panels(observed: &Observed<'_>, section: Section) -> Vec<Panel> {
         Section::Verdict => vec![
             metrics_panel(
                 observed,
-                ("Verdict", "The workload's state, as the plane judges it."),
-                (Visualisation::Stat, None),
+                ("Verdict", "The workload's verdict, as the plane judges it."),
+                (Visualisation::Stat, Values::Verdicts),
                 (format!("max({VERDICT}{selector})"), None),
                 (VERDICT, "the plane's judgement (roadmap M7.18)"),
             ),
@@ -249,7 +249,7 @@ fn panels(observed: &Observed<'_>, section: Section) -> Vec<Panel> {
                     "Open findings",
                     "Each finding about the workload that is open now.",
                 ),
-                (Visualisation::Table, None),
+                (Visualisation::Table, Values::Measured(None)),
                 (format!("{FINDINGS}{selector}"), Some("{{finding}}")),
                 (FINDINGS, "the plane's judgement (roadmap M7.18)"),
             ),
@@ -258,7 +258,7 @@ fn panels(observed: &Observed<'_>, section: Section) -> Vec<Panel> {
             metrics_panel(
                 observed,
                 ("Processor", "Processor time used, in cores."),
-                (Visualisation::TimeSeries, Some("short")),
+                (Visualisation::TimeSeries, Values::Measured(Some("short"))),
                 (
                     format!("sum(rate(container_cpu_usage_seconds_total{selector}[5m]))"),
                     Some("cores"),
@@ -268,7 +268,7 @@ fn panels(observed: &Observed<'_>, section: Section) -> Vec<Panel> {
             metrics_panel(
                 observed,
                 ("Memory", "Memory in use, its working set."),
-                (Visualisation::TimeSeries, Some("bytes")),
+                (Visualisation::TimeSeries, Values::Measured(Some("bytes"))),
                 (
                     format!("sum(container_memory_working_set_bytes{selector})"),
                     Some("working set"),
@@ -280,7 +280,7 @@ fn panels(observed: &Observed<'_>, section: Section) -> Vec<Panel> {
         Section::Restarts => vec![metrics_panel(
             observed,
             ("Restarts", "Restarts in the last hour."),
-            (Visualisation::TimeSeries, Some("short")),
+            (Visualisation::TimeSeries, Values::Measured(Some("short"))),
             (
                 format!("sum(increase({restarts}{selector}[1h]))"),
                 Some("restarts"),
@@ -329,7 +329,7 @@ fn copies(observed: &Observed<'_>) -> Vec<Panel> {
             "How many copies run and how many its load asks for, between the fewest and the \
              most the project writes: each change is a step.",
         ),
-        (Visualisation::TimeSeries, Some("short")),
+        (Visualisation::TimeSeries, Values::Measured(Some("short"))),
         (format!("max({CURRENT}{selector})"), Some("running")),
         (CURRENT, PRODUCER),
     );
@@ -350,7 +350,7 @@ fn copies(observed: &Observed<'_>) -> Vec<Panel> {
                  sets is reached, and the copies running carry more than they are meant to. \
                  A fixed count idling at its fewest, which is its most, is 0.",
             ),
-            (Visualisation::Stat, None),
+            (Visualisation::Stat, Values::Measured(None)),
             (
                 format!(
                     "(max({CURRENT}{selector}) >= bool max({MOST}{selector})) * \
@@ -373,7 +373,7 @@ fn copies(observed: &Observed<'_>) -> Vec<Panel> {
                  `maximum_replicas` run, the machines' bound is reached before the \
                  project's.",
             ),
-            (Visualisation::Stat, None),
+            (Visualisation::Stat, Values::Measured(None)),
             (format!("sum({UNSCHEDULABLE}{selector}) or vector(0)"), None),
             (PHASE, PRODUCER),
         ),
@@ -381,7 +381,7 @@ fn copies(observed: &Observed<'_>) -> Vec<Panel> {
 }
 
 /// The panels of the logs section of `observed`'s, each with the
-/// companion that says "not assessable" while the workload's lines are
+/// companion that says the verdict unknown while the workload's lines are
 /// absent, as the metrics panels have theirs.
 fn logs(observed: &Observed<'_>) -> Vec<Panel> {
     let source = observed.source(Signal::Logs);
@@ -409,7 +409,7 @@ fn logs(observed: &Observed<'_>) -> Vec<Panel> {
             title: "Lines by level".to_owned(),
             description: "Log lines a minute, by their level.".to_owned(),
             visualisation: Visualisation::TimeSeries,
-            unit: Some("short"),
+            values: Values::Measured(Some("short")),
             queries: vec![Query {
                 source: source.clone(),
                 expression: format!("{filter} | stats by (level) count() lines"),
@@ -422,7 +422,7 @@ fn logs(observed: &Observed<'_>) -> Vec<Panel> {
             title: "Newest lines".to_owned(),
             description: "The newest log lines, errors first in their colour.".to_owned(),
             visualisation: Visualisation::Logs,
-            unit: None,
+            values: Values::Measured(None),
             queries: vec![Query {
                 source: source.clone(),
                 expression: filter.clone(),
