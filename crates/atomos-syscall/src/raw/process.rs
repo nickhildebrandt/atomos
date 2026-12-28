@@ -4,8 +4,7 @@
 // Dan Gohman and the rustix contributors, under the Apache License 2.0
 // (ATTRIBUTION.md).
 
-//! A process's own calls: its IDs, signals, children, limits, root and
-//! program.
+//! A process's own calls: its IDs, signals, children, root and program.
 
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
@@ -116,21 +115,6 @@ pub(crate) fn pivot_root(new: &CStr, old: &CStr) -> Result<(), Errno> {
 pub(crate) fn setsid() -> Result<i32, Errno> {
     // SAFETY: SC-16 -- no argument.
     checked(unsafe { libc::setsid() })
-}
-
-/// `prlimit(2)`: a limit read, and set where `new` is given.
-pub(crate) fn prlimit(
-    pid: i32,
-    resource: libc::__rlimit_resource_t,
-    new: Option<&libc::rlimit64>,
-) -> Result<libc::rlimit64, Errno> {
-    let mut old: libc::rlimit64 = zeroed();
-    let new = new.map_or(std::ptr::null(), std::ptr::from_ref);
-    // SAFETY: SC-4 -- the new limit is a borrowed `rlimit64` or null, which
-    // the call takes as "read only"; the old one is written and read only
-    // after the call succeeded.
-    checked(unsafe { libc::prlimit64(pid, resource, new, &raw mut old) })?;
-    Ok(old)
 }
 
 /// `sched_setscheduler(2)`: a thread's policy, its flags or-ed in, and its
@@ -585,13 +569,13 @@ mod tests {
     /// answer never reached.
     #[test]
     fn a_report_that_cannot_be_made_fails_before_the_fork() {
+        use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
         let failed = std::panic::catch_unwind(|| {
             super::forked(|| {
-                let allowed =
-                    crate::process::getrlimit(crate::process::Resource::Nofile).expect("the limit");
-                crate::process::setrlimit(
-                    crate::process::Resource::Nofile,
-                    crate::process::Rlimit {
+                let allowed = getrlimit(Resource::Nofile).expect("the limit");
+                setrlimit(
+                    Resource::Nofile,
+                    Rlimit {
                         current: Some(256),
                         maximum: allowed.maximum,
                     },

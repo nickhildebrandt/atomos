@@ -742,6 +742,7 @@ fn ci(arguments: &[String]) -> ExitCode {
         }
     };
     let output = Output::new(false);
+    process::fixed_descriptors();
     match command {
         Command::List => {
             atomos_output::answer(&plan::listed());

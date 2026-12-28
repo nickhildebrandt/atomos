@@ -23,7 +23,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::{accessibility, picture};
-use atomos_syscall::process::{Resource, Rlimit, setrlimit};
+use atomos_syscall_process::limit::{Resource, Rlimit, setrlimit};
 use atomos_system_settings::application;
 use atomos_system_settings::settings;
 use atomos_system_settings::sources::Sources;

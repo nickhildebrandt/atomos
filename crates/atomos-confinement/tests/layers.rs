@@ -17,8 +17,8 @@ use atomos_confinement::layers::{
     Error, Limits, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
 };
 use atomos_confinement::system_calls::AllowList;
-use atomos_syscall::process::{Resource, Rlimit, getrlimit};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit};
 
 /// The calls a thread confined by its own filter makes from its last
 /// statement on, as a seccomp listener's trace of one showed them in fifty

@@ -64,10 +64,10 @@ use std::path::Path;
 use atomos_syscall::landlock::{AccessFs, AccessNet, Handled, Scope};
 use atomos_syscall::net::AddressFamily;
 use atomos_syscall::net::netlink;
-use atomos_syscall::process::Resource;
 use atomos_syscall::seccomp::{
     self, AUDIT_ARCH_X86_64, Action, Argument, Half, Instruction, SystemCall, X32_SYSTEM_CALL_BIT,
 };
+use atomos_syscall_process::limit::Resource;
 
 use crate::layers::{self, Domain, Error};
 use crate::system_calls::REFUSED;
@@ -244,7 +244,7 @@ pub fn limit_resources(limits: &Limits) -> Result<(), Error> {
 /// lower; `bound` where the hard limit cannot be read, which setting it
 /// then says.
 fn lowered(resource: Resource, bound: u64) -> u64 {
-    atomos_syscall::process::getrlimit(resource)
+    atomos_syscall_process::limit::getrlimit(resource)
         .ok()
         .and_then(|limit| limit.maximum)
         .map_or(bound, |hard| hard.min(bound))
@@ -337,8 +337,8 @@ pub fn confine(profile: &Profile<'_>) -> Result<(), Error> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use atomos_syscall::process::Resource;
     use atomos_syscall::seccomp::{Action, Instruction, SystemCall};
+    use atomos_syscall_process::limit::Resource;
 
     use super::{LEFT_TO_THE_KERNEL, SOCKET, SOCKETPAIR, denied, filter, lowered};
     use crate::system_calls::REFUSED;
@@ -411,7 +411,7 @@ mod tests {
     /// `CAP_SYS_RESOURCE`: the lower of the two is what is set.
     #[test]
     fn a_bound_above_the_hard_limit_is_lowered_to_it_and_one_below_kept() {
-        let hard = atomos_syscall::process::getrlimit(Resource::Processes)
+        let hard = atomos_syscall_process::limit::getrlimit(Resource::Processes)
             .expect("read")
             .maximum;
         assert_eq!(

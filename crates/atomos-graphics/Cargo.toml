@@ -23,6 +23,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The limit of open descriptors lowered, so that read backs find none to
+# spare, where a process's limits are (decision 0200).
+atomos-syscall-process = { workspace = true }
 # How long a test waits for its threads before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
