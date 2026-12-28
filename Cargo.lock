@@ -530,6 +530,7 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+ "toml",
 ]
 
 [[package]]
