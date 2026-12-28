@@ -146,8 +146,7 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Fetch the threat feeds the resolver and the firewall go by
-Wants=network-online.target
-After=network-online.target nss-lookup.target unbound.service
+After=nss-lookup.target unbound.service
 
 [Service]
 Type=exec
