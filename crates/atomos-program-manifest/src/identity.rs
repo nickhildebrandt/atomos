@@ -72,8 +72,8 @@ pub enum User {
 /// first of one, a program is given
 /// no signal it has no handler for but `SIGKILL`, which would change how a
 /// service that keeps running is stopped -- so root runs only what runs to
-/// its end, but the cases that handle their own stop
-/// (`Root::handles_its_stop`); what runs to its end is stopped by `SIGKILL`
+/// its end, but the cases that answer their own stop
+/// (`Root::answers_its_stop`); what runs to its end is stopped by `SIGKILL`
 /// ([`crate::Stopped::AsAnything`]), as a halt or a shutdown stops it mid-run. The
 /// cases that tell who asks them by the asking process's number -- the
 /// keyring and systemd's password agent -- cannot see the machine's
@@ -212,7 +212,7 @@ pub enum Root {
     /// which the kernel's announcements reach since Linux 4.18 (the
     /// coordinator, 2026-12-24 10:05). It keeps running as the
     /// first of a PID namespace of its own, because it handles `SIGTERM`
-    /// itself, read from a signalfd (`Root::handles_its_stop`). Of
+    /// itself, read from a signalfd (`Root::answers_its_stop`). Of
     /// `/sys` it may write `/sys/devices` and the probe, which its unit
     /// cannot name more narrowly before the machine's controllers are
     /// known; the program confines itself further, by Landlock, to the
@@ -316,17 +316,6 @@ impl Root {
         }
     }
 
-    /// Whether it keeps running as the first of a PID namespace of its own,
-    /// which no signal reaches that it has no handler for: a program that
-    /// reads systemd's `SIGTERM` itself, and is stopped by it
-    /// (`pid_namespaces(7)`) -- the admission service and the power service,
-    /// the root units that keep running among none of the machine's
-    /// processes (§12b).
-    #[must_use]
-    pub fn handles_its_stop(self) -> bool {
-        matches!(self, Self::Peripherals | Self::Power)
-    }
-
     /// Whether it reads the kernel's module tables under `/usr/lib/modules`,
     /// which `ProtectKernelModules=` would hide: the admission service, which
     /// tells by them which driver's family would take an interface.
@@ -422,15 +411,39 @@ impl Root {
     /// namespace is given only where it has a handler for it
     /// (`pid_namespaces(7)`) -- so that it may keep running in a namespace
     /// of its own, and is stopped by `SIGTERM` there rather than by
-    /// `SIGKILL`: none where it does not. Said in the unit
+    /// `SIGKILL`: none where it does not -- the admission service and the
+    /// power service, the root units that keep running among none of the
+    /// machine's processes (§12b). Said in the unit
     /// (`X-AtomosStopAnswered=`), where the build's audit reads it.
     #[must_use]
     pub fn answers_its_stop(self) -> Option<&'static str> {
-        (self == Self::Power).then_some(
-            "atomos-power blocks SIGTERM and reads it from a signal descriptor of its own \
-             (signalfd(2)), which the kernel lets reach the first process of a PID namespace, \
-             and ends at it with status 0",
-        )
+        match self {
+            Self::Power => Some(
+                "atomos-power blocks SIGTERM and reads it from a signal descriptor of its own \
+                 (signalfd(2)), which the kernel lets reach the first process of a PID \
+                 namespace, and ends at it with status 0",
+            ),
+            Self::Peripherals => Some(
+                "atomos-hotplug blocks SIGTERM and reads it from a signal descriptor of its own \
+                 (signalfd(2)), which the kernel lets reach the first process of a PID \
+                 namespace, and ends at it with status 0",
+            ),
+            Self::Vault
+            | Self::EarlyKey
+            | Self::PasswordAgent
+            | Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Update
+            | Self::Consoles
+            | Self::KernelParameters
+            | Self::ClusterAuthorities
+            | Self::ContainerHost
+            | Self::ConsoleHolder
+            | Self::PeripheralsOpening
+            | Self::Install
+            | Self::VaultOpened => None,
+        }
     }
 
     /// Why, in the unit, for whoever reads it there.
