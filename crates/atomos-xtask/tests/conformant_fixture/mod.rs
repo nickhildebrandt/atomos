@@ -223,6 +223,18 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
         "docs/modules/README.md",
         "| [ssh](ssh.md#summary) | the shell |\n\nThe units' baseline: [systemd-unit](systemd-unit.md).\n",
     ),
+    // The maintainers' part: its index and a runbook of the eleven sections
+    // (C-DOCS-3, decision 0412).
+    (
+        "docs/upkeep/README.md",
+        "# Upkeep\n\n[The sources](sources.md)\n",
+    ),
+    (
+        "docs/upkeep/sources.md",
+        "# Sources\n\n## Trigger\n\n## Roles\n\n## Before\n\n## Steps\n\n\
+         ## Checks after\n\n## Automatic or a person's\n\n## Undo\n\n\
+         ## Records written\n\n## Signs of failure\n\n## Deadlines\n\n## Examples\n",
+    ),
     // The brain's entry, every page above linked from it (C-DOCS-1).
     (
         "docs/README.md",
@@ -233,7 +245,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          [the database's design](database/design.md), [its access](database/access.md), \
          [its review](database/review.md), [the test kinds](test-kinds.md), \
          [the specification](specification/README.md), \
-         [its sources](specification/sources.md)\n",
+         [its sources](specification/sources.md), [the upkeep](upkeep/README.md)\n",
     ),
     // The specification's book at its least (CONTRIBUTING §7a): an area, the
     // deps fixture's crates levelled, and an inventory of one source.
