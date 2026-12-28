@@ -34,10 +34,12 @@
 //!
 //! **What is done with one** is Files's own: a version opens read-only in
 //! its app as any file opens, a folder's version is browsed, "Restore"
-//! copies it beside the file now under a name kept free
-//! ([`crate::conflict`]), and "Replace" puts the file now in the trash and
-//! copies the version to its place ([`replace`]) -- one file copied, never
-//! a dataset rolled back.
+//! puts the file now in the trash and copies the version to its place
+//! ([`replace`]), and "Save a Copy" copies it beside the file now, named by
+//! the moment it was kept at where its own name is taken ([`save_copies`])
+//! -- one file copied, never a dataset rolled back. **How often** the
+//! backup takes them and how long it keeps each is the backup's own files'
+//! to say ([`keeping()`]).
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, Metadata};
@@ -47,12 +49,13 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use atomos_backup_moment::Moment;
+use atomos_backup_moment::keeping::{self, Keeping};
 use atomos_mounts::Mount;
 use atomos_syscall::fs::{Access, AtFlags, CWD, StatxFlags};
 use atomos_syscall_process::Errno;
 
-use crate::conflict::Appendix;
-use crate::operation::{self, Bounds, Outcome, Progress, Stopped};
+use crate::conflict::{self, Appendix};
+use crate::operation::{self, Bounds, Item, Outcome, Progress, Stopped};
 use crate::trash::{self, Trash, Trashed};
 
 /// Where ZFS shows a dataset's snapshots beneath its root: its control
@@ -335,7 +338,7 @@ pub enum Unreplaced {
 
 /// Puts `present` in `trash`, deleted at `deleted`, then copies `version`
 /// into its folder, where its name is then free: the file now is kept in
-/// the trash first, as "Replace" promises, and the version takes its place.
+/// the trash first, as "Restore" promises, and the version takes its place.
 ///
 /// # Errors
 ///
@@ -371,6 +374,150 @@ pub fn replace(
             trashed,
             stopped: Box::new(stopped),
         }),
+    }
+}
+
+/// Saves a copy of each of `kept` -- a version, or what lies in a folder's
+/// version -- into `folder`: under its own name where that is free there,
+/// otherwise under its name with `stamp`, the moment it was kept at, in
+/// brackets ([`conflict::as_of`]), and a conflict's number after it where
+/// that is taken too. A copy is saved beside what is there, never over it,
+/// by the operation's copy.
+///
+/// # Errors
+///
+/// [`Stopped`] with what was placed before, as [`operation::copy`] says.
+pub fn save_copies(
+    kept: &[PathBuf],
+    folder: &Path,
+    stamp: &str,
+    bounds: &Bounds,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(&Progress),
+) -> Result<Outcome, Stopped> {
+    let items: Vec<Item> = kept
+        .iter()
+        .map(|source| {
+            let name = source.file_name().unwrap_or_default();
+            let taken = fs::symlink_metadata(folder.join(name)).is_ok();
+            let wanted = match name.to_str() {
+                Some(text) if taken => {
+                    let is_folder = fs::symlink_metadata(source).is_ok_and(|kind| kind.is_dir());
+                    OsString::from(conflict::as_of(text, stamp, is_folder))
+                }
+                _ => name.to_owned(),
+            };
+            Item {
+                source: source.clone(),
+                folder: folder.to_owned(),
+                wanted,
+            }
+        })
+        .collect();
+    // A version lies in a snapshot, never in the folder it is copied into,
+    // so no copy is a duplicate and the duplicate's words are never said.
+    operation::copied_items(&items, &Appendix::ENGLISH, bounds, cancel, progress)
+}
+
+/// What the backup keeps of the dataset `path` lies on, the mount table
+/// `mounts` telling the datasets, read from the backup's files below
+/// `backup` ([`keeping::DIRECTORY`] on a running machine): none where the
+/// place lies on no dataset.
+///
+/// # Errors
+///
+/// [`keeping::Unread`] where the backup's files cannot be read.
+pub fn keeping(
+    path: &Path,
+    mounts: &[Mount],
+    backup: &Path,
+) -> Result<Option<Keeping>, keeping::Unread> {
+    let Ok((dataset, _)) = dataset_of(path, mounts) else {
+        return Ok(None);
+    };
+    keeping::of(&dataset.source.to_string_lossy(), backup).map(Some)
+}
+
+/// What the snapshots keep of a file or folder about to be deleted for
+/// good ([`remains`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Remains {
+    /// No snapshot the person can read keeps anything at its places.
+    Nothing,
+    /// A file as it is now -- the same object, size and modification --,
+    /// kept by this snapshot, the newest that keeps it so.
+    Same(Moment),
+    /// Only as it was at this snapshot's moment, the newest that keeps
+    /// something at its places: a file changed since, or another file of
+    /// its name; and a folder, whose every file no snapshot's entry for the
+    /// folder vouches for.
+    AsOf(Moment),
+}
+
+/// What the snapshots keep of `path` -- a file or folder there now, about
+/// to be deleted for good -- at each of `places` it was kept at: its own,
+/// and for what lies in the trash also where it was before, as a snapshot
+/// taken before it went to the trash holds it. Read by the person `uid`,
+/// the mount table `mounts` telling the datasets. Unlike [`of`], a snapshot
+/// that keeps the very file there now counts: it still holds it once the
+/// file is gone. A state is known by its object, size and modification,
+/// never its change, which the move into the trash changes.
+#[must_use]
+pub fn remains(path: &Path, places: &[PathBuf], uid: u32, mounts: &[Mount]) -> Remains {
+    let now = fs::symlink_metadata(path).ok().and_then(|metadata| {
+        let kind = kind_of(path, &metadata).filter(|kind| matches!(kind, Kind::File { .. }))?;
+        Some(State::of(&metadata, kind))
+    });
+    let (mut same, mut any): (Option<Moment>, Option<Moment>) = (None, None);
+    for place in places {
+        let Ok((dataset, relative)) = yours(place, uid, mounts) else {
+            continue;
+        };
+        for (moment, directory) in snapshots(&dataset.point).unwrap_or_default() {
+            let kept = beneath(&directory, &relative);
+            let Some(state) = fs::symlink_metadata(&kept).ok().and_then(|metadata| {
+                let kind = within(&directory, &relative)
+                    .unwrap_or(false)
+                    .then(|| kind_of(&kept, &metadata))
+                    .flatten()
+                    .filter(|kind| readable(&kept, kind))?;
+                Some(State::of(&metadata, kind))
+            }) else {
+                continue;
+            };
+            if now.as_ref() == Some(&state) {
+                same = same.max(Some(moment.clone()));
+            }
+            any = any.max(Some(moment));
+        }
+    }
+    match (same, any) {
+        (Some(moment), _) => Remains::Same(moment),
+        (None, Some(moment)) => Remains::AsOf(moment),
+        (None, None) => Remains::Nothing,
+    }
+}
+
+/// A state of a file as [`remains`] compares it: the object, what it is
+/// and how large, and its modification, in nanoseconds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct State {
+    /// The object's number.
+    inode: u64,
+    /// What it is and how large.
+    kind: Kind,
+    /// Its modification, in seconds and nanoseconds.
+    modified: (i64, i64),
+}
+
+impl State {
+    /// The state `metadata` says, of `kind`.
+    fn of(metadata: &Metadata, kind: Kind) -> Self {
+        Self {
+            inode: metadata.ino(),
+            kind,
+            modified: (metadata.mtime(), metadata.mtime_nsec()),
+        }
     }
 }
 

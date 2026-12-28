@@ -296,6 +296,7 @@ dependencies = [
  "atomos-testkit",
  "jiff",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -1842,6 +1843,7 @@ name = "atomos-files"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-backup-moment",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
