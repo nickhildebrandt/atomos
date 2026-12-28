@@ -11,6 +11,25 @@ one file, two names. For any locale other than `C.UTF-8` it also writes
 compiled, and installs the `locales` package, whose maintainer script compiles
 what that file lists.
 
+**Whose language** ([decision 0413](../decisions/0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)): this module
+writes the machine's language, which services, the login screen, the
+kiosk and persons without a language of their own speak. A person's own
+language and region are the person's (`language:` and `region:` on a
+person, or Identity's), handed by the login daemon to that person's
+sessions, the desktop's and the command line's alike -- built by
+04-personlanguage, not by this module. A command-line session's messages
+are English whatever this file says, its dates, numbers and sorting the
+person's (0413 points 2 and 6). This file serves a person without a
+language and region of their own: PAM's read of `/etc/default/locale` at
+an SSH login, described above, comes before pam_systemd, which then sets
+the person's own values from their record, and the session's messages
+category is set to `C.UTF-8` after both; 04-commandlinelocale moves that
+read and sets the messages category. Until it is built, Debian's sshd
+stack reads the file after pam_systemd, so an SSH login takes the
+machine's locale whole. Once 0282's layout is built (M3.180) the machine's language
+is the installation's choice among the project's `languages` and
+`regions`, every one of them compiled into the image.
+
 ## Parameters
 
 | Field | Type | Default | Required | Meaning |
