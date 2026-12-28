@@ -1324,6 +1324,19 @@ mod tests {
         (written, vault.into_unlock_key())
     }
 
+    /// The vault the passphrase `right` opens, written in `at` as `vault`,
+    /// with its unlock key, and the credentials directory beside it whose
+    /// `atomos.vault` holds `credential`.
+    fn vault_and_credential(at: &Path, credential: &str) -> (String, UnlockKey, PathBuf, PathBuf) {
+        let (written, unlock) = written_with("right");
+        let vault = at.join("vault");
+        std::fs::write(&vault, &written).expect("written");
+        let credentials = at.join("credentials");
+        std::fs::create_dir(&credentials).expect("made");
+        std::fs::write(credentials.join("atomos.vault"), credential).expect("written");
+        (written, unlock, vault, credentials)
+    }
+
     /// `unlock`'s bytes, as the TPM keeps it.
     fn bytes(unlock: &UnlockKey) -> Vec<u8> {
         unlock.expose_secret().to_vec()
@@ -2053,12 +2066,7 @@ mod tests {
     fn the_early_unit_derives_nothing_where_the_vault_does_not_open() {
         let mut heard = Recording::default();
         let at = directory();
-        let (written, unlock) = written_with("right");
-        let vault = at.path().join("vault");
-        std::fs::write(&vault, &written).expect("written");
-        let credentials = at.path().join("credentials");
-        std::fs::create_dir(&credentials).expect("made");
-        std::fs::write(credentials.join("atomos.vault"), "right\n").expect("written");
+        let (written, unlock, vault, credentials) = vault_and_credential(at.path(), "right\n");
         let none = tpm_opening(None);
         let wrapped = || by_passphrase_installed(&written, &unlock, 7).1;
         let nothing = atomos_keyring::wrapped::Kept::default;
@@ -2194,12 +2202,7 @@ mod tests {
     fn the_early_unit_ends_once_its_time_is_up_and_fails_where_the_key_does_not_open() {
         let mut heard = Recording::default();
         let at = directory();
-        let (written, unlock) = written_with("right");
-        let vault = at.path().join("vault");
-        std::fs::write(&vault, &written).expect("written");
-        let credentials = at.path().join("credentials");
-        std::fs::create_dir(&credentials).expect("made");
-        std::fs::write(credentials.join("atomos.vault"), "right").expect("written");
+        let (written, unlock, vault, credentials) = vault_and_credential(at.path(), "right");
         let (opened, none) = (
             tpm_opening(Some(installed(&written, &unlock))),
             tpm_opening(None),
