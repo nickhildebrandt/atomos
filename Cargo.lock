@@ -2442,12 +2442,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-layout"
-version = "0.1.0"
-dependencies = [
- "atomos-motion",
- "atomos-testkit",
- "proptest",
 name = "atomos-layers-generator"
 version = "0.1.0"
 dependencies = [
@@ -2460,6 +2454,15 @@ dependencies = [
  "atomos-version",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-layout"
+version = "0.1.0"
+dependencies = [
+ "atomos-motion",
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]
