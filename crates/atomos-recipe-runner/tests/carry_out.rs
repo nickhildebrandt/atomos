@@ -1481,9 +1481,18 @@ proptest! {
             0..8,
         ),
     ) {
+        // A file's name never ends in a slash: atomos's writer writes none
+        // and its reader refuses one (REQ-SIGN-220), so such a name is a
+        // directory's here.
         let listed: Vec<(&str, Member<'_>)> = members
             .iter()
-            .map(|(name, kind, target)| (name.as_str(), member_of(*kind, target)))
+            .map(|(name, kind, target)| {
+                let member = match member_of(*kind, target) {
+                    Member::File(..) if name.ends_with('/') => Member::Directory(0o755),
+                    member => member,
+                };
+                (name.as_str(), member)
+            })
             .collect();
         let release = released(&listed);
         let root = root(&[("r.tar.gz", release)]);
