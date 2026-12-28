@@ -2307,6 +2307,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-intrusion-rules"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-read",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-ip-address",
+ "atomos-testkit",
+ "atomos-text-location",
+ "atomos-tsv",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ip-address"
 version = "0.1.0"
 dependencies = [
@@ -2647,6 +2664,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-sysroot",
  "atomos-testkit",
+ "atomos-tsv",
  "atomos-wayland-scanner",
  "atomos-yaml",
  "brotli",
