@@ -33,10 +33,12 @@ use anyhow::{Context as _, Error};
 use atomos_cryptography::password::Cost;
 use atomos_output::{Output, Summary};
 use atomos_secret::{Buffer, SecretBox};
-use atomos_vault::administrator::PrivateKey;
+use atomos_vault::administrator::{PrivateKey, PublicKey};
 use atomos_vault::compartment::{Body, Compartment};
 use atomos_vault::{Vault, project};
 use atomos_yaml_edit::Replacement;
+
+use crate::command_line::arguments::Rehearsal;
 
 /// How a vault command has the answers it needs: asked on the terminal, or
 /// read from standard input when nobody is there.
@@ -108,17 +110,9 @@ impl Asking {
     }
 
     /// Before the first step: whether every answer the command needs can be
-    /// had. Under `--yes` nobody is asked, so they come from standard input --
-    /// which, when it is the terminal, is a person after all.
+    /// had ([`answerable`]).
     pub(crate) fn ready(&self, answers: &[&str]) -> Result<(), Error> {
-        if self.yes && std::io::stdin().is_terminal() {
-            anyhow::bail!(
-                "--yes says nobody is there to ask, so {} come(s) from standard input, a line \
-                 each, in that order -- and standard input is this terminal. Pipe them in",
-                answers.join(", then ")
-            );
-        }
-        Ok(())
+        answerable(self.yes, answers)
     }
 
     /// One answer, nobody watching it being typed.
@@ -160,6 +154,93 @@ impl Asking {
         *kept = Some(SecretBox::new(Box::from(asked.expose_secret())));
         Ok(asked)
     }
+}
+
+/// Whether every answer a command needs, `answers`, can be had, before its
+/// first step: under `--yes`, `yes`, nobody is asked, so they come from
+/// standard input -- which, when it is the terminal, is a person after all.
+///
+/// # Errors
+///
+/// `--yes` with standard input a terminal.
+fn answerable(yes: bool, answers: &[&str]) -> Result<(), Error> {
+    if yes && std::io::stdin().is_terminal() {
+        anyhow::bail!(
+            "--yes says nobody is there to ask, so {} come(s) from standard input, a line each, \
+             in that order -- and standard input is this terminal. Pipe them in",
+            answers.join(", then ")
+        );
+    }
+    Ok(())
+}
+
+/// Whether a changing command is rehearsed or performed (CLI-060), and how
+/// a performed one asks: decided once, from `-n/--dry-run`, where the
+/// command is read ([`Performance::of`]). A rehearsal holds no [`Asking`],
+/// so that nothing in it can ask for a passphrase, open the administrator's
+/// key or sign: what would be signed is said by the key's public half
+/// ([`public_key`]).
+pub(crate) enum Performance {
+    /// `-n/--dry-run`: every check made and what would be done said --
+    /// nothing written, nothing signed, nobody asked -- under `--yes` or
+    /// not, `yes`, which decides whether the run could be answered.
+    Rehearsed {
+        /// Whether `--yes` says nobody is there to ask.
+        yes: bool,
+    },
+    /// The act done, asking what it needs by this.
+    Performed(Asking),
+}
+
+impl Performance {
+    /// The performance `rehearsal` says, under `--yes` or not.
+    pub(crate) fn of(rehearsal: Rehearsal, yes: bool) -> Self {
+        if rehearsal.dry_run {
+            Self::Rehearsed { yes }
+        } else {
+            Self::Performed(Asking::new(yes))
+        }
+    }
+
+    /// Whether it is a rehearsal.
+    pub(crate) fn rehearsed(&self) -> bool {
+        matches!(self, Self::Rehearsed { .. })
+    }
+
+    /// Before the first step: whether every answer the act needs when it
+    /// runs, `answers`, can be had ([`answerable`]) -- in a rehearsal as
+    /// well, which asks none of them, so that it refuses where its run
+    /// would.
+    ///
+    /// # Errors
+    ///
+    /// `--yes` with standard input a terminal.
+    pub(crate) fn ready(&self, answers: &[&str]) -> Result<(), Error> {
+        match self {
+            Self::Rehearsed { yes } => answerable(*yes, answers),
+            Self::Performed(asking) => asking.ready(answers),
+        }
+    }
+}
+
+/// The public half of the administrator's key -- beside it, `<key>.pub`,
+/// as every key atomos makes keeps it: who would sign in a rehearsal, known
+/// without the passphrase.
+///
+/// # Errors
+///
+/// No public half where the key is, or one that does not read.
+pub(crate) fn public_key() -> Result<PublicKey, Error> {
+    let file = crate::admin::public_file(&key_file()?);
+    let written = std::fs::read_to_string(&file).with_context(|| {
+        format!(
+            "reading {}, the public half of your administrator key, which tells a rehearsal who \
+             acts without its passphrase",
+            file.display()
+        )
+    })?;
+    PublicKey::read(written.trim())
+        .with_context(|| format!("{} holds no administrator's public key", file.display()))
 }
 
 /// Where the administrator's key is: `ATOMOS_ADMIN_KEY` where it names a
