@@ -101,6 +101,19 @@ pub enum Error {
         /// The list.
         path: PathBuf,
     },
+    /// A group's path, as a process's list of groups gives it, that climbs
+    /// (`..`) or names the current directory (`.`): a group outside the
+    /// process's control-group namespace is listed by `..`
+    /// (`cgroup_namespaces(7)`), and no file outside the hierarchy's mount is
+    /// read.
+    #[error(
+        "`{group}` names no group beneath the hierarchy's mount: a part of it climbs (`..`) or \
+         names the current directory (`.`)"
+    )]
+    Climbs {
+        /// The path.
+        group: String,
+    },
     /// A name that cannot name a group beneath another.
     #[error(
         "`{name}` names no group beneath another: a group's name is one part of a path, never \
@@ -140,12 +153,25 @@ impl Hierarchy {
     /// [`Error::Io`] where the list cannot be read, [`Error::Ungrouped`]
     /// where it has no such line.
     pub fn own_group(&self) -> Result<Group, Error> {
-        let path = self.processes.join("self").join("cgroup");
-        let listed = read(&path)?;
-        listed_group(&listed)
-            .map(|group| Group::at(self.mount.join(group.trim_start_matches('/'))))
-            .ok_or(Error::Ungrouped { path })
+        let group = listed_at(&self.processes.join("self").join("cgroup"))?;
+        Ok(Group::at(self.mount.join(group.trim_start_matches('/'))))
     }
+}
+
+/// The path of the group of the unified hierarchy that the process's list
+/// of groups at `path` (`/proc/<pid>/cgroup`) names ([`listed_group`], by
+/// which every list is parsed), read.
+///
+/// # Errors
+///
+/// [`Error::Io`] where the list cannot be read, [`Error::Ungrouped`]
+/// where it has no line `0::`.
+pub fn listed_at(path: &Path) -> Result<String, Error> {
+    listed_group(&read(path)?)
+        .map(str::to_owned)
+        .ok_or_else(|| Error::Ungrouped {
+            path: path.to_path_buf(),
+        })
 }
 
 /// The path of the group of the unified hierarchy in a process's list of
@@ -160,25 +186,51 @@ pub fn listed_group(listed: &str) -> Option<&str> {
 /// mounted at `mount`, as [`listed_group`] reads it -- and every group
 /// above it whose `memory.max` binds ([`Group::memory_bound`]), the
 /// nearest first, each with its bound in bytes: every bound the kernel
-/// holds the group's processes to. A path that climbs (`..`) or names the
-/// current directory (`.`) names none: the kernel writes neither, and the
-/// files read stay under `mount`. A group whose `memory.max` cannot be read
-/// binds nothing.
-#[must_use]
-pub fn bounded(mount: &Path, group: &str) -> Vec<(Group, u64)> {
+/// holds the group's processes to.
+///
+/// Each group is read by the controllers handed down to it
+/// ([`Group::has_controller`]): one not handed `memory` has no `memory.max`
+/// and binds nothing; one handed it has the file, and its bound is read.
+/// The hierarchy's own root has none -- `memory.max` "exists on non-root
+/// cgroups" (cgroup-v2.rst) -- and binds nothing; but where the mount is the
+/// root of a control-group namespace -- a container's, its group a non-root
+/// one of the machine's, listed as `/` -- its `memory.max` is there, and is
+/// read: only at the mount is a `memory.max` that is not there the root's.
+///
+/// # Errors
+///
+/// [`Error::Climbs`] where `group` climbs (`..`) -- a group outside the
+/// process's control-group namespace -- or names the current directory
+/// (`.`); [`Error::Io`] where a group's `cgroup.controllers`
+/// cannot be read -- its directory gone or never there -- or the
+/// `memory.max` of a group handed the memory controller; and
+/// [`Error::Uncounted`] where a bound is no count of bytes. A bound that
+/// cannot be read is never taken for none.
+pub fn bounded(mount: &Path, group: &str) -> Result<Vec<(Group, u64)>, Error> {
     let own = group.trim_start_matches('/');
     if own.split('/').any(|part| part == ".." || part == ".") {
-        return Vec::new();
+        return Err(Error::Climbs {
+            group: group.to_owned(),
+        });
     }
-    let mut path = mount.join(own);
+    let mut path = mount.to_path_buf();
+    if !own.is_empty() {
+        path.push(own);
+    }
     let mut bounded = Vec::new();
     loop {
         let group = Group::at(&path);
-        if let Ok(Some(bound)) = group.memory_bound() {
-            bounded.push((group, bound));
+        if group.has_controller("memory")? {
+            match group.memory_bound() {
+                Ok(Some(bound)) => bounded.push((group, bound)),
+                Ok(None) => {}
+                Err(Error::Io { source, .. })
+                    if path == mount && source.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
         }
         if path == mount || !path.pop() || !path.starts_with(mount) {
-            return bounded;
+            return Ok(bounded);
         }
     }
 }
@@ -454,6 +506,10 @@ mod tests {
         assert_eq!(
             hierarchy.own_group().expect("listed"),
             Group::at(hierarchy.mount.join("own"))
+        );
+        assert_eq!(
+            super::listed_at(&hierarchy.processes.join("self/cgroup")).expect("listed"),
+            "/own"
         );
         let (_other, unlisted) = stand_in("1:cpu:/own\n");
         assert!(matches!(
@@ -750,36 +806,266 @@ mod tests {
         ));
     }
 
-    /// Verifies: REQ-SYSCALL-7. Technique: partition (bounds at the group,
-    /// above it and at the root; none; an unreadable bound; a path that
-    /// climbs or names `.`). Oracle: specification (cgroup-v2.rst,
-    /// "memory.max": a group's processes are held to every bound above
-    /// them).
+    /// `group` laid as the kernel lays a group: handed the memory
+    /// controller with `max` as its `memory.max` where `max` is some -- the
+    /// root of a hierarchy, too, lists it, but has no `memory.max` --, and
+    /// handed only others where it is none.
+    fn laid(group: &std::path::Path, max: Option<&str>) {
+        std::fs::create_dir_all(group).expect("made");
+        let controllers = if max.is_some() {
+            "cpuset cpu io memory pids\n"
+        } else {
+            "cpu io pids\n"
+        };
+        std::fs::write(group.join("cgroup.controllers"), controllers).expect("written");
+        if let Some(max) = max {
+            std::fs::write(group.join("memory.max"), format!("{max}\n")).expect("written");
+        }
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition (bounds at the group
+    /// and above it; `max`; a group handed no memory controller; the
+    /// machine's root, without `memory.max`). Oracle: specification
+    /// (cgroup-v2.rst, "memory.max": a group's processes are held to every
+    /// bound above them; the file "exists on non-root cgroups").
     #[test]
     fn every_bound_from_the_group_to_the_root_is_read_the_nearest_first() {
         let at = tempfile::tempdir().expect("a directory");
         let mount = at.path().join("groups");
         let user = mount.join("user.slice");
-        let gate = user.join("user-1036.slice/user@1036.service/gate.slice");
+        let account = user.join("user-1036.slice");
+        let manager = account.join("user@1036.service");
+        let gate = manager.join("gate.slice");
         let run = gate.join("run.service");
-        std::fs::create_dir_all(&run).expect("made");
-        std::fs::write(mount.join("memory.max"), "100\n").expect("written");
-        std::fs::write(user.join("memory.max"), "243223302144\n").expect("written");
-        std::fs::write(user.join("user-1036.slice/memory.max"), "max\n").expect("written");
-        std::fs::write(gate.join("memory.max"), "256736296140\n").expect("written");
-        std::fs::write(run.join("memory.max"), "sixty\n").expect("written");
+        laid(&mount, None);
+        std::fs::write(mount.join("cgroup.controllers"), "cpu io memory pids\n").expect("root");
+        laid(&user, Some("243223302144"));
+        laid(&account, Some("max"));
+        laid(&manager, Some("max"));
+        laid(&gate, Some("256736296140"));
+        laid(&run, Some("max"));
         let listed = "/user.slice/user-1036.slice/user@1036.service/gate.slice/run.service";
         assert_eq!(
-            bounded(&mount, listed),
+            bounded(&mount, listed).expect("read"),
             vec![
                 (Group::at(&gate), 256_736_296_140),
                 (Group::at(&user), 243_223_302_144),
-                (Group::at(&mount), 100),
+            ],
+            "the root, without memory.max, binds nothing"
+        );
+        // A group the memory controller is not handed down to has no
+        // memory files, and binds nothing; those above it still do.
+        std::fs::remove_file(run.join("memory.max")).expect("removed");
+        laid(&run, None);
+        assert_eq!(
+            bounded(&mount, listed).expect("read"),
+            vec![
+                (Group::at(&gate), 256_736_296_140),
+                (Group::at(&user), 243_223_302_144),
             ]
         );
-        for climbs in ["/user.slice/../user.slice", "/user.slice/./gate", "../x"] {
-            assert_eq!(bounded(&mount, climbs), Vec::new(), "{climbs}");
+        assert_eq!(
+            bounded(&mount, "/").expect("read"),
+            Vec::new(),
+            "the machine's root alone"
+        );
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: scenario (a container's
+    /// processes in the root of their control-group namespace, its own
+    /// group bounded on the machine). Oracle: specification (cgroups(7),
+    /// "Cgroup namespaces": a namespace's root is listed as `/`, and the
+    /// hierarchy mounted in it shows the group the namespace was made in):
+    /// the namespace's root, at the mount, is a group of the machine's, and
+    /// its bound is read.
+    #[test]
+    fn the_root_of_a_control_group_namespace_is_a_bounded_group() {
+        let at = tempfile::tempdir().expect("a directory");
+        let mount = at.path().join("groups");
+        laid(&mount, Some("8589934592"));
+        let inner = mount.join("inner.scope");
+        laid(&inner, Some("max"));
+        let namespace = bounded(&mount, "/").expect("read");
+        assert_eq!(namespace, vec![(Group::at(&mount), 8_589_934_592)]);
+        assert_eq!(
+            namespace[0].0.path().as_os_str(),
+            mount.as_os_str(),
+            "the mount itself, as written"
+        );
+        assert_eq!(
+            bounded(&mount, "/inner.scope").expect("read"),
+            vec![(Group::at(&mount), 8_589_934_592)],
+            "a group below the namespace's root is held to it"
+        );
+        // Bounded no tighter than `max`, it binds nothing.
+        laid(&mount, Some("max"));
+        assert_eq!(bounded(&mount, "/").expect("read"), Vec::new());
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: decision table (each file a
+    /// group's bound is read from gone or saying no count, at the group,
+    /// above it and at the mount; a path that climbs or names `.`).
+    /// Oracle: specification: a bound that cannot be read is an error
+    /// naming its file, never taken for none.
+    #[test]
+    fn a_bound_that_cannot_be_read_is_named_and_never_taken_for_none() {
+        let at = tempfile::tempdir().expect("a directory");
+        let mount = at.path().join("groups");
+        let slice = mount.join("gate.slice");
+        let run = slice.join("run.scope");
+        laid(&mount, None);
+        laid(&slice, Some("1073741824"));
+        laid(&run, Some("max"));
+        let listed = "/gate.slice/run.scope";
+        assert_eq!(
+            bounded(&mount, listed).expect("read"),
+            vec![(Group::at(&slice), 1 << 30)]
+        );
+        let io = |error: Error| match error {
+            Error::Io { path, what, .. } => Some((path, what)),
+            _ => None,
+        };
+        // The memory controller handed to a group whose memory.max is gone,
+        // at the group itself and above it.
+        for group in [&run, &slice] {
+            let max = group.join("memory.max");
+            let was = std::fs::read_to_string(&max).expect("read");
+            std::fs::remove_file(&max).expect("removed");
+            assert_eq!(
+                io(bounded(&mount, listed).expect_err("unread")),
+                Some((max.clone(), "read"))
+            );
+            std::fs::write(&max, was).expect("written");
         }
-        assert_eq!(bounded(&mount, "/nowhere"), vec![(Group::at(&mount), 100)]);
+        // A bound that is no count.
+        std::fs::write(run.join("memory.max"), "sixty\n").expect("written");
+        assert!(matches!(
+            bounded(&mount, listed),
+            Err(Error::Uncounted { path, .. }) if path == run.join("memory.max")
+        ));
+        std::fs::write(run.join("memory.max"), "max\n").expect("written");
+        // A group whose list of controllers cannot be read: one gone, or
+        // never there, as a stale or foreign path names it.
+        std::fs::remove_file(slice.join("cgroup.controllers")).expect("removed");
+        assert_eq!(
+            io(bounded(&mount, listed).expect_err("unread")),
+            Some((slice.join("cgroup.controllers"), "read"))
+        );
+        laid(&slice, Some("1073741824"));
+        assert_eq!(
+            io(bounded(&mount, "/gone.scope").expect_err("unread")),
+            Some((mount.join("gone.scope/cgroup.controllers"), "read"))
+        );
+        // The mount's own list.
+        std::fs::remove_file(mount.join("cgroup.controllers")).expect("removed");
+        assert_eq!(
+            io(bounded(&mount, listed).expect_err("unread")),
+            Some((mount.join("cgroup.controllers"), "read"))
+        );
+        laid(&mount, None);
+        // A mount that names the memory controller and whose memory.max
+        // cannot be read for another cause than its absence.
+        std::fs::write(mount.join("cgroup.controllers"), "memory\n").expect("written");
+        std::fs::create_dir(mount.join("memory.max")).expect("a directory in its place");
+        assert!(matches!(
+            bounded(&mount, listed),
+            Err(Error::Io { path, what: "read", source })
+                if path == mount.join("memory.max")
+                    && source.kind() != std::io::ErrorKind::NotFound
+        ));
+        for climbs in [
+            "/gate.slice/../gate.slice",
+            "/gate.slice/./run.scope",
+            "../x",
+        ] {
+            let error = bounded(&mount, climbs).expect_err("climbs");
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "`{climbs}` names no group beneath the hierarchy's mount: a part of it \
+                     climbs (`..`) or names the current directory (`.`)"
+                )
+            );
+        }
+    }
+
+    /// One group's state, as a property case lays it.
+    #[derive(Debug, Clone, Copy)]
+    enum Laid {
+        /// Handed no memory controller.
+        Uncontrolled,
+        /// Handed it, bound at `max`.
+        Unbounded,
+        /// Handed it, bound at so many bytes.
+        Bounded(u64),
+        /// Handed it, its `memory.max` gone.
+        Gone,
+        /// Handed it, its `memory.max` no count.
+        Garbled,
+    }
+
+    fn a_laid() -> impl proptest::strategy::Strategy<Value = Laid> {
+        use proptest::prelude::*;
+        prop_oneof![
+            Just(Laid::Uncontrolled),
+            Just(Laid::Unbounded),
+            any::<u64>().prop_map(Laid::Bounded),
+            Just(Laid::Gone),
+            Just(Laid::Garbled),
+        ]
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-SYSCALL-7. Technique: property (a chain of one to
+        /// six groups below the machine's root, each in any state).
+        /// Oracle: specification: the bounds are read exactly where every
+        /// group's bound can be read, and are then those of the bounded
+        /// groups, the nearest first.
+        #[test]
+        fn the_bounds_are_read_exactly_where_every_bound_can_be(
+            chain in proptest::collection::vec(a_laid(), 1..7),
+        ) {
+            let at = tempfile::tempdir().expect("a directory");
+            let mount = at.path().join("groups");
+            laid(&mount, None);
+            std::fs::write(mount.join("cgroup.controllers"), "memory\n").expect("root");
+            let mut path = mount.clone();
+            let mut expected = Vec::new();
+            let mut readable = true;
+            for (depth, state) in chain.iter().enumerate() {
+                path.push(format!("g{depth}"));
+                match state {
+                    Laid::Uncontrolled => laid(&path, None),
+                    Laid::Unbounded => laid(&path, Some("max")),
+                    Laid::Bounded(bytes) => {
+                        laid(&path, Some(&bytes.to_string()));
+                        expected.push((Group::at(&path), *bytes));
+                    }
+                    Laid::Gone => {
+                        laid(&path, Some("max"));
+                        std::fs::remove_file(path.join("memory.max")).expect("removed");
+                        readable = false;
+                    }
+                    Laid::Garbled => {
+                        laid(&path, Some("lots"));
+                        readable = false;
+                    }
+                }
+            }
+            expected.reverse();
+            let listed = path
+                .strip_prefix(&mount)
+                .expect("below")
+                .display()
+                .to_string();
+            let read = bounded(&mount, &format!("/{listed}"));
+            if readable {
+                proptest::prop_assert_eq!(read.expect("read"), expected);
+            } else {
+                proptest::prop_assert!(read.is_err());
+            }
+        }
     }
 }
