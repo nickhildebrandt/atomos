@@ -1,0 +1,14 @@
+src/de/
+src/encoding.rs
+src/errors.rs
+src/escape.rs
+src/events/
+src/lib.rs
+src/name.rs
+src/parser/
+src/reader/
+src/se/
+src/serde_helpers.rs
+src/utils.rs
+src/writer/
+src/writer.rs
