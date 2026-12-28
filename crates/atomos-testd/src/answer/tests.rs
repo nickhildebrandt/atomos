@@ -145,7 +145,7 @@ fn a_locked_password_is_asked_of_the_machine_s_own_shadow_file() {
 fn an_absence_and_a_missing_family_are_asked_by_their_fields() {
     assert_eq!(
         about(&claim("path-absent", &["/atomos-no-such-path"])),
-        Answer::Ok
+        Answer::Ok(value("no such file or directory"))
     );
     assert!(matches!(
         about(&claim("path-absent", &["/"])),

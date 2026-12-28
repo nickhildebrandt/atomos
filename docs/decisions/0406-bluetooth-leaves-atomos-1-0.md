@@ -174,5 +174,27 @@ it is in the kernel's half, which a missing `bluetoothd` does not close.
   Bluetooth half is present on USB with no driver bound while `iwlwifi`
   drives its Wi-Fi -- the claims of point 4 run there, and the harness's
   `devices` capture records the interface and its driver.
+- The requirements of decision 0226 and the others that speak of Bluetooth
+  are brought to this record. Superseded by it, each named, as only
+  Bluetooth fulfils it: REQ-PERIPHERAL-28, REQ-PERIPHERAL-32,
+  REQ-PERIPHERAL-33, REQ-PERIPHERAL-34, REQ-PERIPHERAL-35,
+  REQ-PERIPHERAL-36, REQ-PERIPHERAL-37, REQ-PERIPHERAL-38,
+  REQ-PERIPHERAL-39, REQ-PERIPHERAL-40, REQ-PERIPHERAL-41,
+  REQ-PERIPHERAL-42, REQ-PERIPHERAL-43, REQ-PERIPHERAL-44,
+  REQ-PERIPHERAL-45, REQ-PERIPHERAL-46, REQ-PERIPHERAL-47,
+  REQ-PERIPHERAL-48, REQ-PERIPHERAL-49, REQ-PERIPHERAL-50,
+  REQ-PERIPHERAL-51, REQ-PERIPHERAL-52, REQ-PERIPHERAL-53,
+  REQ-PERIPHERAL-54, REQ-PERIPHERAL-55, REQ-PERIPHERAL-56,
+  REQ-PERIPHERAL-57, REQ-PERIPHERAL-58, REQ-PERIPHERAL-59,
+  REQ-PERIPHERAL-60, REQ-PERIPHERAL-106, REQ-PERIPHERAL-109,
+  REQ-PERIPHERAL-110, REQ-PERIPHERAL-112, REQ-MODULE-38, REQ-PERM-193,
+  REQ-PERM-194, REQ-PERM-195, REQ-PERM-256, REQ-PERM-257, REQ-PERM-258,
+  REQ-SEC-73, REQ-SEC-74, REQ-SEC-182, REQ-STORAGE-53, REQ-STORAGE-78.
+  Their tests left with the code they verified; what each says now is that
+  it is not built before 1.0, and REQ-PERIPHERAL-133's claims hold the
+  absence turned round. Kept in force without their Bluetooth part, as
+  they hold for more than Bluetooth: REQ-STORAGE-51, REQ-PERM-220,
+  REQ-LOGIN-144, REQ-NAMESPACE-8, REQ-IMAGE-257, REQ-TEST-378,
+  REQ-TEST-415.
 - Reversing it after 1.0 is a new decision: the crate and everything of
   0226 are in Git's history, at the commit before this record's.
