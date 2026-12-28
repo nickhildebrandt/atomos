@@ -141,3 +141,12 @@ interfaces and the regulatory domain; a table's family, name and flags.
   two together -- neither crate reaches the other, and a test may not read
   another crate's tests (CONTRIBUTING §5d rule 7) -- until the firewall's
   owner takes it into its own crate (M21.19), where both read it.
+
+## Amendment (2026-12-28): the libraries left
+
+The owner's decision of 2026-12-27 (D-20261227-1953) took `netlink-packet-core`
+and `netlink-packet-sock-diag` out of atomos, and `netlink-packet-route` with
+them (D-20261226-2153): netlink's header and the route family's messages are
+`atomos-netlink`'s own since roadmap M3.332 (ownnetlink), as decision 0312's
+amendment of the same day says. What this record says of those crates is
+history.

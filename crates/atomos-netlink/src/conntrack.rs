@@ -14,11 +14,12 @@
 //! - [`read`]: one datagram of a dump's answer, its entries added to what
 //!   was read.
 //!
-//! **The messages are atomos's**, their attributes walked by
-//! `netlink-packet-core`'s iterator: no maintained crate reads them but one
-//! whose dependencies the workspace does not carry, and an entry is named
-//! back for its deletion by the bytes the kernel wrote ([`Tracked::named`]),
-//! which only a reader that keeps them does (decision 0312, point 5).
+//! **The messages are atomos's**, their attributes walked by the crate's
+//! one reader of them ([`crate::attributes::read`]): no maintained crate
+//! reads them but one whose dependencies the workspace does not carry, and
+//! an entry is named back for its deletion by the bytes the kernel wrote
+//! ([`Tracked::named`]), which only a reader that keeps them does (decision
+//! 0312, point 5).
 //!
 //! **An entry is read as the kernel writes it** (`ctnetlink_fill_info` and
 //! `ctnetlink_dump_*` in `net/netfilter/nf_conntrack_netlink.c`, the
@@ -45,11 +46,8 @@
 
 use std::net::Ipv4Addr;
 
-use netlink_packet_core::{
-    DecodeError, NetlinkDeserializable, NetlinkHeader, NetlinkSerializable, NlaBuffer, NlasIterator,
-};
-
-use crate::{Answer, Error, Heard};
+use crate::attributes::{self, Malformed};
+use crate::{Answer, Buffer, Error, Heard, Payload, Readable};
 
 /// The tracker's messages: `NFNL_SUBSYS_CTNETLINK` with `IPCTNL_MSG_CT_NEW`
 /// -- an entry of a dump -- `IPCTNL_MSG_CT_GET` and `IPCTNL_MSG_CT_DELETE`.
@@ -195,19 +193,15 @@ impl Asked {
     }
 }
 
-impl NetlinkSerializable for Asked {
+impl Payload for Asked {
     fn message_type(&self) -> u16 {
         self.kind
     }
 
-    fn buffer_len(&self) -> usize {
-        NETFILTER + self.attributes.len()
-    }
-
-    fn serialize(&self, buffer: &mut [u8]) {
+    fn write(&self, bytes: &mut Buffer) {
         // nfgenmsg: the family, NFNETLINK_V0, and no resource.
-        buffer[..NETFILTER].copy_from_slice(&[INET, 0, 0, 0]);
-        buffer[NETFILTER..].copy_from_slice(&self.attributes);
+        bytes.extend_from_slice(&[INET, 0, 0, 0]);
+        bytes.extend_from_slice(&self.attributes);
     }
 }
 
@@ -222,17 +216,14 @@ pub enum Reply {
     Other,
 }
 
-impl NetlinkDeserializable for Reply {
-    type Error = DecodeError;
-
-    /// The message whose type `header` says: netfilter's header, then its
+impl Readable for Reply {
+    /// The message of `message_type`: netfilter's header, then its
     /// attributes, read by the module's one rule -- one that says it is
-    /// longer than what is left is no message of the tracker's.
-    fn deserialize(header: &NetlinkHeader, payload: &[u8]) -> Result<Self, DecodeError> {
-        let (netfilter, attributes) = payload
-            .split_at_checked(NETFILTER)
-            .ok_or_else(|| DecodeError::from("a netfilter message without its header"))?;
-        if header.message_type != ENTRY || netfilter[0] != INET {
+    /// longer than what is left is no message of the tracker's, and neither
+    /// is one without netfilter's header.
+    fn read(message_type: u16, payload: &[u8]) -> Result<Self, Malformed> {
+        let (netfilter, attributes) = payload.split_at_checked(NETFILTER).ok_or(Malformed)?;
+        if message_type != ENTRY || netfilter[0] != INET {
             return Ok(Self::Other);
         }
         entry(attributes).map(Self::Entry)
@@ -258,7 +249,7 @@ pub fn read(answer: &mut Answer, datagram: &[u8], found: &mut Vec<Tracked>) -> R
 
 /// An entry's attributes, `attributes`, read: none where its original tuple
 /// holds no IPv4 sender and receiver.
-fn entry(attributes: &[u8]) -> Result<Option<Tracked>, DecodeError> {
+fn entry(attributes: &[u8]) -> Result<Option<Tracked>, Malformed> {
     let mut named = Vec::new();
     let mut tuple = Tuple::default();
     let (mut id, mut status, mut tcp_state, mut started) = (None, 0, None, None);
@@ -306,7 +297,7 @@ struct Tuple {
 }
 
 /// The sender, receiver and protocol a tuple's attributes, `tuple`, name.
-fn tuple_of(tuple: &[u8]) -> Result<Tuple, DecodeError> {
+fn tuple_of(tuple: &[u8]) -> Result<Tuple, Malformed> {
     let mut read = Tuple::default();
     for attribute in attributes_of(tuple)? {
         match attribute.kind {
@@ -336,7 +327,7 @@ fn tuple_of(tuple: &[u8]) -> Result<Tuple, DecodeError> {
 }
 
 /// A TCP connection's state, from the protocol's information, `nest`.
-fn tcp_state_of(nest: &[u8]) -> Result<Option<u8>, DecodeError> {
+fn tcp_state_of(nest: &[u8]) -> Result<Option<u8>, Malformed> {
     let mut state = None;
     for protocol in attributes_of(nest)? {
         if protocol.kind == TCP {
@@ -352,7 +343,7 @@ fn tcp_state_of(nest: &[u8]) -> Result<Option<u8>, DecodeError> {
 }
 
 /// One direction's counts, from its nest, `nest`: none unless it says both.
-fn counted_of(nest: &[u8]) -> Result<Option<Counted>, DecodeError> {
+fn counted_of(nest: &[u8]) -> Result<Option<Counted>, Malformed> {
     let (mut packets, mut bytes) = (None, None);
     for attribute in attributes_of(nest)? {
         let value = fixed(attribute.value).map(u64::from_be_bytes);
@@ -368,7 +359,7 @@ fn counted_of(nest: &[u8]) -> Result<Option<Counted>, DecodeError> {
 }
 
 /// When the entry started, from its timestamps' nest, `nest`.
-fn started_of(nest: &[u8]) -> Result<Option<u64>, DecodeError> {
+fn started_of(nest: &[u8]) -> Result<Option<u64>, Malformed> {
     let mut started = None;
     for attribute in attributes_of(nest)? {
         if attribute.kind == START {
@@ -393,39 +384,40 @@ struct Attribute<'a> {
     value: &'a [u8],
 }
 
-/// Each attribute of `attributes`, in order.
-fn attributes_of(attributes: &[u8]) -> Result<Vec<Attribute<'_>>, DecodeError> {
-    NlasIterator::new(attributes)
-        .map(|attribute| attribute.map(parts))
-        .collect()
-}
-
-/// An attribute's type, its bytes whole and padded, and its value.
-fn parts(attribute: NlaBuffer<&[u8]>) -> Attribute<'_> {
-    let kind = attribute.kind();
-    let length = usize::from(attribute.length());
-    // From the attribute's start to the end of the attributes: its own
-    // bytes are its length, padded to four where the bytes go on.
-    let rest = attribute.into_inner();
-    let whole = &rest[..length.next_multiple_of(4).min(rest.len())];
-    Attribute {
-        kind,
-        whole,
-        value: &whole[4..length],
-    }
+/// Each attribute of `attributes`, in order, with its bytes whole: each
+/// starts where the one before ended, its padding counted -- as
+/// [`attributes::read`] walks them -- and is its header and its value,
+/// padded to four where the bytes go on.
+fn attributes_of(attributes: &[u8]) -> Result<Vec<Attribute<'_>>, Malformed> {
+    let mut at = 0;
+    Ok(attributes::read(attributes)?
+        .into_iter()
+        .map(|attribute| {
+            let padded = (4 + attribute.value.len()).next_multiple_of(4);
+            let whole = attributes
+                .get(at..(at + padded).min(attributes.len()))
+                .unwrap_or_default();
+            at += padded;
+            Attribute {
+                kind: attribute.kind,
+                whole,
+                value: attribute.value,
+            }
+        })
+        .collect())
 }
 
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
 
-    use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP, NLM_F_REQUEST};
     use proptest::prelude::{any, proptest};
 
     use super::{
         ASSURED, Asked, COUNTERS_REPLY, Counted, Counters, DELETE, DESTINATION_NAT, ENTRY,
         ESTABLISHED, GET, SEEN_REPLY, SOURCE_NAT, TIMESTAMP, Tracked, read,
     };
+    use crate::flags::{ACKNOWLEDGE, DUMP, REQUEST};
     use crate::{Answer, Requests};
 
     /// `NLMSG_ERROR` and `NLMSG_DONE`.
@@ -459,9 +451,7 @@ mod tests {
 
     /// The answer to a socket's first request, the one `message` answers.
     fn answer() -> Answer {
-        Requests::default()
-            .framed(Asked::dump(), NLM_F_DUMP)
-            .answer()
+        Requests::default().framed(&Asked::dump(), DUMP).answer()
     }
 
     /// An original tuple from `source` to `destination` over UDP from port
@@ -716,8 +706,8 @@ mod tests {
             named: vec![9, 9, 9, 9],
         };
         let mut requests = Requests::default();
-        let dump = requests.framed(Asked::dump(), NLM_F_DUMP);
-        let asked = requests.framed(Asked::deletion(&entry), NLM_F_ACK);
+        let dump = requests.framed(&Asked::dump(), DUMP);
+        let asked = requests.framed(&Asked::deletion(&entry), ACKNOWLEDGE);
         assert_eq!(asked.bytes().len(), 24);
         assert_eq!(
             u16::from_ne_bytes([asked.bytes()[4], asked.bytes()[5]]),
@@ -725,7 +715,7 @@ mod tests {
         );
         assert_eq!(
             u16::from_ne_bytes([asked.bytes()[6], asked.bytes()[7]]),
-            NLM_F_REQUEST | NLM_F_ACK
+            REQUEST | ACKNOWLEDGE
         );
         assert_eq!(&asked.bytes()[16..], &[2, 0, 0, 0, 9, 9, 9, 9]);
         assert_eq!(u16::from_ne_bytes([dump.bytes()[4], dump.bytes()[5]]), GET);
@@ -931,7 +921,7 @@ mod tests {
         ) {
             let (outcome, found) = entries(&entry(2, source, destination));
             proptest::prop_assert!(!outcome.expect("read"));
-            let asked = Requests::default().framed(Asked::deletion(&found[0]), NLM_F_ACK);
+            let asked = Requests::default().framed(&Asked::deletion(&found[0]), ACKNOWLEDGE);
             proptest::prop_assert_eq!(&asked.bytes()[20..], found[0].named.as_slice());
             proptest::prop_assert_eq!(found[0].source, Ipv4Addr::from(source));
             proptest::prop_assert_eq!(found[0].destination, Ipv4Addr::from(destination));

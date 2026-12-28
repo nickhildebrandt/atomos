@@ -23,7 +23,7 @@ const LEAST: usize = 16 + 4 + 4 + 3 * 8;
 /// One run: read the input as a datagram of the answer to a socket's first
 /// request -- the dump of the tables, which the seeds' messages answer.
 fn exercise(data: &[u8]) {
-    let mut answer = Requests::default().framed(Tables, 0).answer();
+    let mut answer = Requests::default().framed(&Tables, 0).answer();
     let mut said: Vec<NfTables> = Vec::new();
     if answer.read(data, |message| said.push(message)).is_err() {
         return;
