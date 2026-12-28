@@ -30,7 +30,11 @@ use std::time::Duration;
 
 use atomos_error::said;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::lease_names::LEASE_NAME_REFUSED;
+use atomos_journal::message::lease_names::{
+    LEASE_NAME_REFUSED, LEASE_NAMES_ANSWERED, LEASE_NAMES_NETWORK_UNREAD, LEASE_NAMES_NOT_ASKED,
+    LEASE_NAMES_NOT_FOLLOWED, LEASE_NAMES_NOT_KEPT, LEASE_NAMES_RESOLVER_NOT_TOLD,
+    LEASE_NAMES_TOLD_FORGOTTEN,
+};
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority};
 use atomos_lease_names_definition::{self as names, Names};
@@ -191,10 +195,10 @@ pub fn run(
     let kept = context.state.join(told::FILE);
     let mut told = match std::fs::read_to_string(&kept) {
         Ok(text) => told::read(&text).unwrap_or_else(|error| {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
-                &format!(
+                &LEASE_NAMES_TOLD_FORGOTTEN,
+                format_args!(
                     "what it told before, {}, is taken for nothing: {}",
                     kept.display(),
                     said(&error)
@@ -219,10 +223,10 @@ pub fn run(
         match source.changes(now) {
             Ok(changes) => served.apply(changes),
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Error,
-                    &format!("the leases can no longer be followed: {}", said(&error)),
+                    &LEASE_NAMES_NOT_FOLLOWED,
+                    format_args!("the leases can no longer be followed: {}", said(&error)),
                 );
                 return 1;
             }
@@ -234,17 +238,17 @@ pub fn run(
         }
         let wanted = sink::records(&named);
         if let Err(error) = sink::tell(resolver, &answered, &wanted, whole) {
-            say(journal, Priority::Error, &said(&error));
+            journal.say(Priority::Error, &LEASE_NAMES_RESOLVER_NOT_TOLD, said(&error));
             return 1;
         }
         answered = wanted;
         whole = false;
         if named != told {
             if let Err(error) = kept_as(&kept, &told::written(&named)) {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
-                    &format!(
+                    &LEASE_NAMES_NOT_KEPT,
+                    format_args!(
                         "what it told is not kept in {}, and is forgotten at its next start: {}",
                         kept.display(),
                         said(&error)
@@ -254,10 +258,10 @@ pub fn run(
             told = named;
         }
         if !ready {
-            say(
-                journal,
+            journal.say(
                 Priority::Info,
-                &format!(
+                &LEASE_NAMES_ANSWERED,
+                format_args!(
                     "the resolver answers the {} names of the leases",
                     told.holders.len()
                 ),
@@ -280,10 +284,10 @@ pub fn run(
             }
             Ok(Woken::Stop) => return 0,
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Error,
-                    &format!("the leases cannot be waited for: {}", said(&error)),
+                    &LEASE_NAMES_NOT_FOLLOWED,
+                    format_args!("the leases cannot be waited for: {}", said(&error)),
                 );
                 return 1;
             }
@@ -327,10 +331,10 @@ fn read(
             }
             Err(why) => {
                 if unread.get(network) != Some(&why) {
-                    say(
-                        journal,
+                    journal.say(
                         Priority::Error,
-                        &format!(
+                        &LEASE_NAMES_NETWORK_UNREAD,
+                        format_args!(
                             "the leases on {network} are named nothing: {} does not read: {why}",
                             file.display()
                         ),
@@ -358,17 +362,7 @@ fn refused(journal: &mut dyn Journal, refusal: &Refusal) {
         (ADDRESS, address.as_str()),
         (REASON, refusal.reason.word()),
     ];
-    journal.record(
-        &Entry::new(Priority::Warning, &text)
-            .of(&LEASE_NAME_REFUSED)
-            .with(&fields),
-    );
-}
-
-/// `text` said at `priority`.
-#[track_caller]
-fn say(journal: &mut dyn Journal, priority: Priority, text: &str) {
-    journal.record(&Entry::new(priority, text));
+    journal.record(&Entry::new(Priority::Warning, &LEASE_NAME_REFUSED, &text).with(&fields));
 }
 
 /// `text` kept as `place`, the service's own: replaced the one way (§5d
@@ -397,10 +391,10 @@ pub fn serve(
     let mut networks: Vec<String> = Vec::new();
     for word in words {
         if !network(word) || networks.contains(word) {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                &format!(
+                &LEASE_NAMES_NOT_ASKED,
+                format_args!(
                     "{word:?} is no network to name the leases of, or one named twice: {USAGE}"
                 ),
             );
@@ -409,7 +403,7 @@ pub fn serve(
         networks.push(word.clone());
     }
     if networks.is_empty() {
-        say(journal, Priority::Error, USAGE);
+        journal.say(Priority::Error, &LEASE_NAMES_NOT_ASKED, USAGE);
         return 2;
     }
     let waited = Signals::blocked()
@@ -417,10 +411,10 @@ pub fn serve(
     let (mut signals, mut source) = match waited {
         Ok(both) => both,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                &format!(
+                &LEASE_NAMES_NOT_FOLLOWED,
+                format_args!(
                     "Kea's leases in {} and systemd's signals cannot be waited for: {}",
                     context.kea.display(),
                     said(&error)
