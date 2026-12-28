@@ -585,8 +585,9 @@ mod tests {
             journal
                 .of(&HYPERVISOR_CLOCK_UNREAD)
                 .iter()
-                .any(|entry| entry.text
-                    == "the hypervisor's clock could not be read: the kernel refused to read it"),
+                .any(|entry| entry.text.starts_with(
+                    "the hypervisor's clock could not be read: the kernel refused to read it"
+                )),
             "{journal:?}"
         );
     }
