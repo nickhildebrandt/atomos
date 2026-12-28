@@ -77,6 +77,31 @@ pub const RELINQUISH: &str = "--smart-relinquish-var";
 /// pool, as the package asks it ([`RELINQUISH`]).
 pub const SYNCHRONISED_STOP: [&[&str]; 2] = [&[JOURNALCTL, "--sync"], &[JOURNALCTL, RELINQUISH]];
 
+/// The diagnostic record's namespace of journald (decision 0352), whose
+/// directory is `<machine-id>.atomos-record` beside the journal's.
+pub const RECORD: &str = "atomos-record";
+
+/// The diagnostic record's own dataset on the pool that keeps the journal,
+/// where the image raises detail (decision 0352): with a quota and a
+/// reservation of its own, so that it never takes the journal's room, and
+/// left out of the pool's backups -- personal detail, bounded in age.
+pub const RECORD_DATASET: &str = "atomos-record";
+
+/// Where the record's dataset is mounted: a place of its own, as journald's
+/// namespace keeps its files in a directory named by the machine's ID,
+/// which no unit of a build can name -- that directory is a link to this
+/// one, made at every start (`tmpfiles.d`'s `%m`).
+pub const RECORD_DIRECTORY: &str = "/var/log/atomos-record";
+
+/// The record's room on a pool: a tenth of the journal's largest, in whole
+/// MiB -- its journald's bound, and its dataset's quota and reservation.
+pub const RECORD_ROOM: u64 = atomos_journal::room::FILLED_MOST / 10 / (1 << 20) * (1 << 20);
+
+/// How long the record keeps an entry, at most: the longest raised detail
+/// lasts ([`super::diagnostics::LONGEST_DAYS`]), kept by
+/// `atomos-time retain-journal` as the journal's days are ([`RETENTION`]).
+pub const RECORD_DAYS: i64 = super::diagnostics::LONGEST_DAYS;
+
 /// Why a machine's journal proves nothing about itself, as every command
 /// says it (Q-439 as amended 2026-12-22): journald seals nothing, and
 /// atomos's own sealer is not built yet.

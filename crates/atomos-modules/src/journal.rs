@@ -68,6 +68,12 @@
 //!   over against the journal's room; the room is proven for files of this
 //!   size (`atomos_journal::room::FILE_MOST`, decision 0094).
 //!
+//! - **The detail an image raises** ([`crate::diagnostics`], decision
+//!   0352): where its `diagnostics` block names components, their services
+//!   are given systemd's `DEBUG_INVOCATION=1`, and journald's namespace
+//!   `atomos-record`, the diagnostic record their debug entries go to,
+//!   listens beside the journal.
+//!
 //! How long an entry is kept is the security evidence's period, which the
 //! project's `retention` writes once for every machine (decision 0160): the
 //! journal is security evidence. How much of the pool the journal may take
@@ -79,7 +85,8 @@ use std::fmt::Write as _;
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::journal::{
-    DIRECTORY, FLUSH, IN_MEMORY, RETENTION, SYNCHRONISED_STOP, VOLATILE_DIRECTORY, for_journald,
+    DIRECTORY, FLUSH, IN_MEMORY, RECORD, RECORD_DAYS, RECORD_DIRECTORY, RETENTION, SYNCHRONISED_STOP, VOLATILE_DIRECTORY,
+    for_journald,
 };
 use atomos_config::schema::time;
 use atomos_journal::room::{FILE_MOST, FILLED_MOST};
@@ -87,6 +94,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{ClockAccess, Kind, ProgramManifest, Restart, Root, User};
 
@@ -122,6 +130,11 @@ const POOL: &str = "pool";
 /// The input saying what keeps the machine's clock, as the retention is
 /// told it ([`atomos_time::program::Keeper`]).
 const KEEPER: &str = "keeper";
+
+/// The input naming the days the diagnostic record keeps, where the image
+/// raises detail (decision 0352): the retention keeps its namespace beside
+/// the journal. Absent where it does not.
+const RECORDED: &str = "recorded";
 
 /// When the retention runs: every hour, so that an entry is gone within an
 /// hour of its file's days.
@@ -172,7 +185,7 @@ impl Module for Journal {
 }
 
 impl Legacy for Journal {
-    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
+    fn steps(&self, config: &Config, generated: &Generated) -> Result<Vec<Step>, Error> {
         let days = config.journal_keeps();
         let pool = config.journal_pool().map(|pool| pool.name.value.clone());
         let summary = match &pool {
@@ -193,7 +206,17 @@ impl Legacy for Journal {
             .with(KEEP, days.to_string())
             .with(POOL, pool.clone().unwrap_or_default())
             .with(KEEPER, keeper.to_owned());
-        for place in systemd::written_by(&retention(&days.to_string(), keeper, pool.is_some())) {
+        let recorded = config.diagnostics.as_ref().map(|_| RECORD_DAYS.to_string());
+        if let Some(days) = &recorded {
+            step = step.with(RECORDED, days.clone());
+        }
+        let kept = Kept {
+            days: &days.to_string(),
+            keeper,
+            pooled: pool.is_some(),
+            recorded: recorded.as_deref(),
+        };
+        for place in systemd::written_by(&retention(&kept)) {
             step = step.writes(place);
         }
         if pool.is_some() {
@@ -209,11 +232,17 @@ impl Legacy for Journal {
             step = step.writes(Place::path(format!("{}/{timer}", systemd::DIRECTORY)));
         }
         // The timer's line in the preset, added to the preset as the steps
-        // before it left it (Q-106).
-        Ok(vec![systemd::presets::deciding(step)])
+        // before it left it (Q-106); then the detail the image raises, where
+        // it raises any (decision 0352).
+        let mut steps = vec![systemd::presets::deciding(step)];
+        steps.extend(crate::diagnostics::step(ID, config, generated)?);
+        Ok(steps)
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if step.inputs.contains_key(crate::diagnostics::UNITS) {
+            return crate::diagnostics::run(ID, step, build);
+        }
         let input = |name: &str| {
             step.inputs.get(name).ok_or_else(|| Error::Unsupported {
                 module: ID,
@@ -221,32 +250,12 @@ impl Legacy for Journal {
             })
         };
         let (keep, pool, keeper) = (input(KEEP)?, input(POOL)?, input(KEEPER)?);
+        let recorded = step.inputs.get(RECORDED).map(String::as_str);
         let days: u64 = keep.parse().map_err(|_| Error::Unsupported {
             module: ID,
             problem: format!("a step with no number of days kept in it: {keep}"),
         })?;
-        systemfile::install(
-            build.image,
-            &SystemFile {
-                path: NOT_TO_SYSLOG.to_owned(),
-                contents: "[Journal]\n\
-                           # No syslog daemon to hand a line to: everything stays in the \
-                           journal.\n\
-                           # This file takes the place of Debian's of the same name.\n\
-                           ForwardToSyslog=no\n"
-                    .to_owned(),
-                because: "an atomos machine has no syslog daemon".to_owned(),
-            },
-        )?;
-        systemfile::install(
-            build.image,
-            &SystemFile {
-                path: CATALOGUE.to_owned(),
-                contents: atomos_journal::message::catalogue(),
-                because: "what atomos's messages mean and what to do about them, for journalctl -x"
-                    .to_owned(),
-            },
-        )?;
+        unconfigured(build.image)?;
         let mut contents = String::from("[Journal]\n");
         if pool.is_empty() {
             contents.push_str("# No pool: the journal is lost at every boot.\nStorage=volatile\n");
@@ -316,7 +325,12 @@ impl Legacy for Journal {
             build.image,
             ID,
             &Timer {
-                service: &retention(keep, keeper, !pool.is_empty()),
+                service: &retention(&Kept {
+                    days: keep,
+                    keeper,
+                    pooled: !pool.is_empty(),
+                    recorded,
+                }),
                 description: "Keep the journal for the security evidence's period by the clock \
                               the time service set, every hour",
                 calendar: RETAINED_EVERY,
@@ -369,6 +383,7 @@ fn synchronised_before_it_leaves(build: &mut Build<'_>) -> Result<(), Error> {
             environment: &[],
             groups: &[],
             reloaded: &[],
+            logs: None,
         },
     )
 }
@@ -393,6 +408,46 @@ fn files_kept(days: u64) -> (u64, u64) {
     )
 }
 
+/// What the retention keeps: the journal for `days`, told what keeps the
+/// clock (`keeper`), on a pool where it is kept on one (`pooled`), and the
+/// diagnostic record beside it for the days `recorded` says, where the
+/// image raises detail.
+#[derive(Debug, Clone, Copy)]
+struct Kept<'a> {
+    days: &'a str,
+    keeper: &'a str,
+    pooled: bool,
+    recorded: Option<&'a str>,
+}
+
+/// The files every image's journal has, whatever its configuration: no
+/// syslog daemon to hand a line to, and the catalogue of atomos's
+/// messages.
+fn unconfigured(image: &mut Rootfs) -> Result<(), Error> {
+    systemfile::install(
+        image,
+        &SystemFile {
+            path: NOT_TO_SYSLOG.to_owned(),
+            contents: "[Journal]\n\
+                       # No syslog daemon to hand a line to: everything stays in the \
+                       journal.\n\
+                       # This file takes the place of Debian's of the same name.\n\
+                       ForwardToSyslog=no\n"
+                .to_owned(),
+            because: "an atomos machine has no syslog daemon".to_owned(),
+        },
+    )?;
+    systemfile::install(
+        image,
+        &SystemFile {
+            path: CATALOGUE.to_owned(),
+            contents: atomos_journal::message::catalogue(),
+            because: "what atomos's messages mean and what to do about them, for journalctl -x"
+                .to_owned(),
+        },
+    )
+}
+
 /// The unit that keeps the journal for `days` (the security evidence's
 /// period, `retention.security_evidence`) by the
 /// clock as the time service set it (decision 0295): `atomos-time
@@ -405,17 +460,27 @@ fn files_kept(days: u64) -> (u64, u64) {
 /// network and its own PIDs; it may write those two directories alone,
 /// and read the kernel's discipline of the clock. Run by its timer
 /// ([`RETAINED_EVERY`]).
-fn retention(days: &str, keeper: &str, pooled: bool) -> Service {
+fn retention(kept: &Kept<'_>) -> Service {
+    let Kept {
+        days,
+        keeper,
+        pooled,
+        recorded,
+    } = *kept;
     let memory = if pooled {
         format!("-{VOLATILE_DIRECTORY}")
     } else {
         VOLATILE_DIRECTORY.to_owned()
     };
+    let record = recorded.map(|days| format!("{RECORD}={days}"));
     let mut arguments = vec![atomos_time::program::RETAIN_JOURNAL, days, keeper];
     if pooled {
         arguments.push(DIRECTORY);
     }
     arguments.push(&memory);
+    if let Some(record) = &record {
+        arguments.push(record);
+    }
     let mut program = ProgramManifest::new(
         RETENTION,
         "Keep the journal for the security evidence's period by the clock the time service set",
@@ -433,6 +498,10 @@ fn retention(days: &str, keeper: &str, pooled: bool) -> Service {
     } else {
         vec![format!("-{VOLATILE_DIRECTORY}")]
     };
+    // The record's directory in the journal's is a link to its dataset.
+    if pooled && recorded.is_some() {
+        program.writable.push(format!("-{RECORD_DIRECTORY}"));
+    }
     program.limits.time = Some(RETAINED_WITHIN.to_owned());
     Service::declared(program).in_layer(Layer::Agent)
 }

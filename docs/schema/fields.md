@@ -261,6 +261,9 @@ it is one of a closed set, `block` where it holds others.
 | `ssh.users` | list | list of block | Refused: who logs in; SSH that lets nobody in is SSH off |
 | `ssh.users.user` | fact | text | Refused: which account is let in |
 | `ssh.users.keys` | fact | list of text | Refused: its public keys, or `generate`; SSH is by key alone, and atomos cannot know a person's |
+| `diagnostics` | feature | block | none: nothing debugs, the standard (CONTRIBUTING §12d, decision 0352): every program says what somebody needs the morning after |
+| `diagnostics.debug` | fact | list of `everything`, `backup`, `desktop`, `dns`, `dyndns`, `firewall`, `kiosk`, `networks`, `pools`, `services`, `ssh`, `system`, `telemetry`, `threats`, `time`, `updates`, `vault`, `workloads` | Refused: whose detail is raised -- `[everything]`, or the components by the sections that configure them and `system`; atomos cannot know where somebody looks for a fault |
+| `diagnostics.expires` | fact | text | Refused: the day the raised detail ends, after the build's and at most 90 days on; debug detail is personal detail, and ends |
 | `dyndns` | feature | block | none: nothing on this machine keeps the domain pointing at it |
 | `dyndns.dyndns2` | fact | text | none; one of `dyndns2` and `rfc2136` is written |
 | `dyndns.rfc2136` | fact | text | none; one of `dyndns2` and `rfc2136` is written |

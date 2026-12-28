@@ -635,6 +635,40 @@ pub struct Retained {
     /// Where the machine's accounts are, which number the steerer's
     /// ([`retention::Steerer`]): `/etc/passwd` on the machine.
     pub accounts: PathBuf,
+    /// journald's namespaces kept beside the journal, each for its own
+    /// days: the diagnostic record's (decision 0352).
+    pub namespaces: Vec<Namespace>,
+}
+
+/// A namespace of journald's whose files are kept for days of its own --
+/// `<machine-id>.<name>` in each of the journal's directories -- dated by
+/// the records of the time service in the journal, as the journal's own
+/// files are: its entries carry the boot and the monotonic stamp those
+/// records are read by. Written `NAME=DAYS` on the command line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Namespace {
+    /// The namespace's name: `atomos-record`.
+    pub name: String,
+    /// How many days an entry of it is kept.
+    pub days: u32,
+}
+
+impl Namespace {
+    /// The namespace a word of the command names, `NAME=DAYS`: a name of
+    /// letters, digits and dashes, and a day at least.
+    #[must_use]
+    pub fn named(word: &str) -> Option<Self> {
+        let (name, days) = word.split_once('=')?;
+        let named = !name.is_empty()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+        let days = days.parse::<std::num::NonZeroU32>().ok()?;
+        named.then(|| Self {
+            name: name.to_owned(),
+            days: days.get(),
+        })
+    }
 }
 
 /// The share of the filesystem journald lets its files take, as its
@@ -685,10 +719,12 @@ pub trait Clocks {
 }
 
 /// `atomos-time retain-journal DAYS steered|unsettable
-/// [-]DIRECTORY...`: the journal kept for `retained`'s days by the clock as
-/// the time service set it (decision 0295) -- in each of its directories,
-/// this machine's journal there, the archived files whose newest entry was
-/// written longer ago removed ([`retention`]), each said.
+/// [-]DIRECTORY... [NAMESPACE=DAYS]...`: the journal kept for `retained`'s
+/// days by the clock as the time service set it (decision 0295) -- in each
+/// of its directories, this machine's journal there, the archived files
+/// whose newest entry was written longer ago removed ([`retention`]), each
+/// said -- and each namespace named beside it for its own days, dated by
+/// the journal's records (decision 0352: the diagnostic record).
 ///
 /// Judged only by a clock that is set where anything can set it: where the
 /// steerer keeps it, the boot that writes the journal now
@@ -717,16 +753,11 @@ pub fn retain_journal(
     let Some((machine, steerer)) = whose_journal(retained, journal) else {
         return ExitCode::FAILURE;
     };
-    // Every directory read before any is judged: the steerer's records in
-    // one date the files of the other.
     let mut recorded = retention::Clocks::default();
-    let (journals, whole) = read_journals(
-        &retained.directories,
-        (&machine, steerer),
-        &mut recorded,
-        journal,
-    );
-    let running = retention::running(&journals);
+    let (kept, whole) = read_kept(retained, (&machine, steerer), &mut recorded, journal);
+    let running = kept
+        .first()
+        .and_then(|(_, journals)| retention::running(journals));
     let running_set = running.is_some_and(|boot| recorded.set(&boot));
     if retained.keeper == Keeper::Steerer {
         said_of_the_running_boot(running, &recorded, journal);
@@ -762,65 +793,175 @@ pub fn retain_journal(
             return ExitCode::FAILURE;
         }
     };
-    let now = judged_at.realtime;
     if !judged_now {
-        let keep = u64::from(retained.days).saturating_mul(retention::DAY);
-        let held: Vec<retention::Waiting> = journals
-            .iter()
-            .flat_map(|(_, kept)| retention::past_by_their_stamps(kept, now, keep))
-            .collect();
-        if held.is_empty() {
-            // Ended well, and without the verdict ([`kept`]): nothing is
-            // held, but nothing was judged either -- that no file has passed
-            // its days is what the stamps of a clock nothing set say. The
-            // verdict says the journal is kept for its days by the clock as
-            // set, which this run did not find, and `journal:keep` waits
-            // for a run that judged it.
-            journal.say(
-                Priority::Notice,
-                &JOURNAL_RETENTION_DEFERRED,
-                "the clock is not set yet: no file of the journal is judged by it",
-            );
-            return ExitCode::SUCCESS;
-        }
-        said_held(
-            &held,
-            "archived files",
-            retained.days,
-            "the clock is not set yet, so no file of the journal is judged by it",
-            "let the machine reach a time server, or run on a hypervisor whose clock it reads \
-             (atomos-time status says what it has heard)",
-            journal,
-        );
-        return ExitCode::from(HELD);
+        return held_unjudged(&kept, judged_at.realtime, journal);
     }
     let dating = match retained.keeper {
         Keeper::Steerer => retention::Dating::Recorded(&recorded),
         Keeper::Nothing => retention::Dating::Stamped,
     };
-    removed_and_held(
-        &journals,
-        dating,
-        Judged {
-            at: judged_at,
-            days: retained.days,
-            running,
-            whole,
-        },
-        clocks,
-        journal,
-    )
+    let mut worst = Outcome::Kept;
+    for (period, journals) in &kept {
+        let outcome = removed_and_held(
+            journals,
+            dating,
+            Judged {
+                at: judged_at,
+                period: *period,
+                running,
+                whole,
+            },
+            clocks,
+            journal,
+        );
+        worst = worst.max(outcome);
+        if outcome == Outcome::Failed {
+            break;
+        }
+    }
+    match worst {
+        Outcome::Kept => ExitCode::SUCCESS,
+        Outcome::Held => ExitCode::from(HELD),
+        Outcome::Failed => ExitCode::FAILURE,
+    }
 }
 
-/// What a round judges by: the clocks read `at`, the `days` kept, the
+/// The files of a journal, by its directories: each directory and what it
+/// keeps.
+type Journals = Vec<(PathBuf, Vec<retention::Kept>)>;
+
+/// The journal of `machine` in each of `retained`'s directories, and each
+/// namespace's beside it, each with the period it is kept for -- the
+/// journal's first -- and whether all of them were read whole
+/// ([`read_journals`]). Every directory read before any is judged: the
+/// steerer's records in one date the files of the other, and of each
+/// namespace, which may be in none of them yet and is never said missing.
+fn read_kept<'a>(
+    retained: &'a Retained,
+    (machine, steerer): (&str, Option<retention::Steerer>),
+    recorded: &mut retention::Clocks,
+    journal: &mut dyn Journal,
+) -> (Vec<(Period<'a>, Journals)>, bool) {
+    let (journals, mut whole) =
+        read_journals(&retained.directories, (machine, steerer), recorded, journal);
+    let mut kept = vec![(
+        Period {
+            of: SECURITY_EVIDENCE,
+            days: retained.days,
+        },
+        journals,
+    )];
+    let unrequired: Vec<Directory> = retained
+        .directories
+        .iter()
+        .map(|directory| Directory {
+            path: directory.path.clone(),
+            required: false,
+        })
+        .collect();
+    for namespace in &retained.namespaces {
+        let (journals, read_whole) = read_journals(
+            &unrequired,
+            (&format!("{machine}.{}", namespace.name), steerer),
+            recorded,
+            journal,
+        );
+        whole &= read_whole;
+        kept.push((
+            Period {
+                of: &namespace.name,
+                days: namespace.days,
+            },
+            journals,
+        ));
+    }
+    (kept, whole)
+}
+
+/// Each of `kept` held by a clock not set at `now`: what its period would
+/// remove by the stamps said and kept, ending [`HELD`]; or, where nothing
+/// would, that nothing is judged.
+fn held_unjudged(kept: &[(Period<'_>, Journals)], now: u64, journal: &mut dyn Journal) -> ExitCode {
+    let mut anything = false;
+    for (period, journals) in kept {
+        let keep = u64::from(period.days).saturating_mul(retention::DAY);
+        let held: Vec<retention::Waiting> = journals
+            .iter()
+            .flat_map(|(_, kept)| retention::past_by_their_stamps(kept, now, keep))
+            .collect();
+        if held.is_empty() {
+            continue;
+        }
+        anything = true;
+        said_held(
+            &held,
+            "archived files",
+            *period,
+            "the clock is not set yet, so no file of the journal is judged by it",
+            "let the machine reach a time server, or run on a hypervisor whose clock it reads \
+             (atomos-time status says what it has heard)",
+            journal,
+        );
+    }
+    if anything {
+        return ExitCode::from(HELD);
+    }
+    // Ended well, and without the verdict ([`kept`]): nothing is held, but
+    // nothing was judged either -- that no file has passed its days is what
+    // the stamps of a clock nothing set say. The verdict says the journal
+    // is kept for its days by the clock as set, which this run did not
+    // find, and `journal:keep` waits for a run that judged it.
+    journal.say(
+        Priority::Notice,
+        &JOURNAL_RETENTION_DEFERRED,
+        "the clock is not set yet: no file of the journal is judged by it",
+    );
+    ExitCode::SUCCESS
+}
+
+/// What the security evidence's period is said as: the journal's own.
+const SECURITY_EVIDENCE: &str = "the security evidence's";
+
+/// How long a journal's files are kept, and whose period it is, as the
+/// retention says it: [`SECURITY_EVIDENCE`], or a namespace's name.
+#[derive(Debug, Clone, Copy)]
+struct Period<'a> {
+    /// Whose: the security evidence's, or a namespace's.
+    of: &'a str,
+    /// How many days.
+    days: u32,
+}
+
+impl std::fmt::Display for Period<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.of == SECURITY_EVIDENCE {
+            write!(formatter, "{SECURITY_EVIDENCE} {} days", self.days)
+        } else {
+            write!(formatter, "the namespace {}'s {} days", self.of, self.days)
+        }
+    }
+}
+
+/// How a round of a journal's files ended, the worse last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Outcome {
+    /// What had passed its days removed, nothing kept.
+    Kept,
+    /// A file kept although its stamps say its days have passed.
+    Held,
+    /// A file not removed, or the time not said.
+    Failed,
+}
+
+/// What a round judges by: the clocks read `at`, the `period` kept, the
 /// boot `running` that writes the journal, where known, and whether the
 /// journal was read `whole`.
 #[derive(Debug, Clone, Copy)]
-struct Judged {
+struct Judged<'a> {
     /// The clocks, read once the wall clock was known set.
     at: Reading,
-    /// `retention.security_evidence`.
-    days: u32,
+    /// `retention.security_evidence`, or a namespace's days.
+    period: Period<'a>,
     /// The boot that writes the journal.
     running: Option<[u8; 16]>,
     /// Whether every directory the journal must be in, and every file of
@@ -835,18 +976,18 @@ struct Judged {
 /// removal the wall clock is read again from `clocks`: where it was
 /// stepped since the judgement, nothing more is removed, and that is said.
 /// Ends with a failure where a file could not be removed, or the kernel
-/// would not say the time, else [`HELD`] where any is kept so; else it
-/// ends well, saying last that the journal is kept for its days
-/// ([`kept`]) where the journal was read whole and the clock was not
-/// stepped.
+/// would not say the time, else held where any is kept so; else it ends
+/// well, saying last for the journal's own period that the journal is kept
+/// for its days ([`kept`]) where the journal was read whole and the clock
+/// was not stepped.
 fn removed_and_held(
     journals: &[(PathBuf, Vec<retention::Kept>)],
     dating: retention::Dating<'_>,
-    judged: Judged,
+    judged: Judged<'_>,
     clocks: &mut dyn Clocks,
     journal: &mut dyn Journal,
-) -> ExitCode {
-    let keep = u64::from(judged.days).saturating_mul(retention::DAY);
+) -> Outcome {
+    let keep = u64::from(judged.period.days).saturating_mul(retention::DAY);
     let mut failed = false;
     let mut stepped = false;
     let mut waiting = Vec::new();
@@ -875,7 +1016,7 @@ fn removed_and_held(
                         ),
                     );
                 }
-                Ok(_) => failed |= !removed(expired, judged.days, journal),
+                Ok(_) => failed |= !removed(expired, judged.period, journal),
                 Err(error) => {
                     journal.say(
                         Priority::Error,
@@ -885,14 +1026,14 @@ fn removed_and_held(
                             said(&error)
                         ),
                     );
-                    return ExitCode::FAILURE;
+                    return Outcome::Failed;
                 }
             }
         }
         waiting.extend(judgement.waiting);
         unarchived.extend(judgement.unarchived);
     }
-    let days = judged.days;
+    let days = judged.period;
     if !waiting.is_empty() {
         said_held(
             &waiting,
@@ -920,19 +1061,20 @@ fn removed_and_held(
         );
     }
     if failed {
-        ExitCode::FAILURE
+        Outcome::Failed
     } else if waiting.is_empty() && unarchived.is_empty() {
         // Ended well. The verdict only where it is true: not where a
         // directory or a file was not read and is never dated -- what is in
         // it was never judged; a damaged file is, by a record after it --
         // nor where the clock was stepped, which left what has passed its
-        // days for the next run.
-        if judged.whole && !stepped {
-            journal.say(Priority::Info, &JOURNAL_KEPT, kept(days));
+        // days for the next run. It is the journal's own period's: a
+        // namespace's is no verdict of `journal:keep`.
+        if judged.whole && !stepped && judged.period.of == SECURITY_EVIDENCE {
+            journal.say(Priority::Info, &JOURNAL_KEPT, kept(judged.period.days));
         }
-        ExitCode::SUCCESS
+        Outcome::Kept
     } else {
-        ExitCode::from(HELD)
+        Outcome::Held
     }
 }
 
@@ -947,7 +1089,7 @@ fn read_journals(
     (machine, steerer): (&str, Option<retention::Steerer>),
     clocks: &mut retention::Clocks,
     journal: &mut dyn Journal,
-) -> (Vec<(PathBuf, Vec<retention::Kept>)>, bool) {
+) -> (Journals, bool) {
     let mut journals = Vec::new();
     let mut whole = true;
     for directory in directories {
@@ -1098,8 +1240,8 @@ fn said_of_the_running_boot(
     }
 }
 
-/// `expired` removed and said, kept for `days`; whether it is gone.
-fn removed(expired: &retention::Expired, days: u32, journal: &mut dyn Journal) -> bool {
+/// `expired` removed and said, kept for `period`; whether it is gone.
+fn removed(expired: &retention::Expired, period: Period<'_>, journal: &mut dyn Journal) -> bool {
     let moment = expired.dated.moment() / 1_000_000;
     let how = match expired.dated {
         retention::Dated::Stamped(_) => "as stamped".to_owned(),
@@ -1125,7 +1267,7 @@ fn removed(expired: &retention::Expired, days: u32, journal: &mut dyn Journal) -
             &JOURNAL_FILE_REMOVED,
             format_args!(
                 "removed {}: its newest entry was written {moment} s since 1970 ({how}), more \
-                 than the security evidence's {days} days ago",
+                 than {period} ago",
                 expired.path.display(),
             ),
         ),
@@ -1147,12 +1289,12 @@ fn removed(expired: &retention::Expired, days: u32, journal: &mut dyn Journal) -
 }
 
 /// The files `held` -- `what` they are -- kept although their stamps say
-/// `days` have passed, said with `why`, the room they take, journald's own
+/// their `period` has passed, said with `why`, the room they take, journald's own
 /// bound on it and what to do: a warning, never a removal.
 fn said_held(
     held: &[retention::Waiting],
     what: &str,
-    days: u32,
+    period: Period<'_>,
     why: &str,
     what_to_do: &str,
     journal: &mut dyn Journal,
@@ -1181,8 +1323,8 @@ fn said_held(
         Priority::Warning,
         &JOURNAL_FILES_HELD,
         format_args!(
-            "{} {what} of the journal, {bytes} bytes, are past the security evidence's {days} days by \
-             their stamps and kept: {why}. journald removes the oldest of its files \
+            "{} {what} of the journal, {bytes} bytes, are past {period} by their stamps and \
+             kept: {why}. journald removes the oldest of its files \
              itself once all of them take its share, {JOURNALD_SHARE}, so they never fill it. \
              What to do: {what_to_do}. Kept: {}",
             held.len(),
@@ -1587,7 +1729,11 @@ mod tests {
             },
         };
         let mut journal = Recording::default();
-        assert!(super::removed(&expired, 7, &mut journal));
+        let period = super::Period {
+            of: super::SECURITY_EVIDENCE,
+            days: 7,
+        };
+        assert!(super::removed(&expired, period, &mut journal));
         assert!(!path.exists());
         said_removed(&journal, &path, ["1700000000", "1000000"]);
     }
@@ -1610,7 +1756,11 @@ mod tests {
             },
         };
         let mut journal = Recording::default();
-        assert!(super::removed(&expired, 7, &mut journal));
+        let period = super::Period {
+            of: super::SECURITY_EVIDENCE,
+            days: 7,
+        };
+        assert!(super::removed(&expired, period, &mut journal));
         assert!(!path.exists());
         said_removed(&journal, &path, ["1700000000", "1000000"]);
     }

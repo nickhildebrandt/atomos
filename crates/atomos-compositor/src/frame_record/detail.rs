@@ -16,14 +16,13 @@
 //! roadmap M22.70). An output is named by its CRTC's index, as DRM's events
 //! name it ([`crate::session::Head::crtc`]).
 //!
-//! - *The ask* is made once, at the compositor's start: its first words'
-//!   `--frame-records`, which a test image's drop-in of its unit gives and
-//!   the shipped unit never does. No signal switches it while the
-//!   compositor runs (the coordinator's ruling of 2026-12-27,
-//!   D-20261224-1421); systemd's `DEBUG_INVOCATION`, read by the one level
-//!   gate of `atomos-journal`, takes the argument's place (roadmap M7.73).
-//!   Not asked, a frame costs the test of a flag: nothing of [`Detail`] is
-//!   read.
+//! - *The ask* is made once, at the compositor's start: its detail as
+//!   atomos-journal's one gate reads it, debug where systemd's
+//!   `DEBUG_INVOCATION` raises its unit -- the image's `diagnostics` block
+//!   (decision 0352), never the shipped default. No signal switches it
+//!   while the compositor runs (the coordinator's ruling of 2026-12-27,
+//!   D-20261224-1421). Not asked, a frame costs the test of a flag:
+//!   nothing of [`Detail`] is read.
 //! - *The profile* of each frame drawn ([`Profile`]) tells why a frame
 //!   came late where its times say only that it did: the processor it was
 //!   drawn on -- a performance or an efficient core --, how much of the
@@ -36,8 +35,8 @@
 //!   or its presentation never to be reported: its monitor gone, its
 //!   frame held for its blank dropped with the screen another session's
 //!   (a frame refused as it is drawn has no record: nothing of it was
-//!   committed) --, a line of the journal for every [`BOUND`] of them,
-//!   the compositor's only lines at debug priority; and what is kept as
+//!   committed) --, an entry of the journal for every [`BOUND`] of them,
+//!   their lines in its field (`super::FIELD`); and what is kept as
 //!   detail is switched off and as the session gives its screen up, the
 //!   frames still on their way then said unreported. So the memory they
 //!   hold is bounded, a line stays far below the journal's length of a

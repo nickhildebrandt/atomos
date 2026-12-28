@@ -273,7 +273,7 @@ fn a_desktop_s_machine_claims_it_has_no_kiosk_login_and_breaks_it_by_laying_one(
 
 /// Verifies: M22.426. Technique: example. Oracle: specification
 /// (the coordinator's ruling Q1, 2026-12-27: the unit an image ships starts
-/// the compositor with no `--frame-records`, which only a test image's
+/// the compositor with no `--check-every-frame`, which only a test image's
 /// drop-in gives; broken by a drop-in that asks for it).
 #[test]
 fn a_desktop_s_machine_claims_its_compositor_starts_as_it_ships() {
@@ -293,7 +293,7 @@ fn a_desktop_s_machine_claims_its_compositor_starts_as_it_ships() {
             "atomos-desktop.service"
         ]
     );
-    assert_eq!(needle, "--frame-records");
+    assert_eq!(needle, "--check-every-frame");
     let Breaker::Commands { breaks, mends } = claim.breaker else {
         panic!("a breaker of commands: {:?}", claim.breaker);
     };
@@ -303,7 +303,7 @@ fn a_desktop_s_machine_claims_its_compositor_starts_as_it_ships() {
         format!(
             "mkdir -p '/run/systemd/system/atomos-desktop.service.d' && printf %s \
              '[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-compositor \
-             --frame-records' > {drop_in} && systemctl daemon-reload"
+             --check-every-frame' > {drop_in} && systemctl daemon-reload"
         )
     );
     assert_eq!(mends, format!("rm {drop_in} && systemctl daemon-reload"));

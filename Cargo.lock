@@ -2801,6 +2801,7 @@ dependencies = [
  "atomos-error",
  "atomos-hexadecimal",
  "atomos-programs",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-testkit",
  "proptest",

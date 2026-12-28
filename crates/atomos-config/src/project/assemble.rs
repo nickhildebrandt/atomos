@@ -190,6 +190,7 @@ fn assemble_one(
         kiosk: machine.kiosk,
         desktop: machine.desktop,
         ssh: machine.ssh,
+        diagnostics: machine.diagnostics,
         wireguard,
         dyndns: machine.dyndns,
         // Derived once every machine is assembled (`backups::derived`).

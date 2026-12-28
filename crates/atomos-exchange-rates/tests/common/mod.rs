@@ -59,6 +59,15 @@ impl Write for Said {
     }
 }
 
+/// A journal into `said` at debug: the program's debug lines said too, as
+/// a machine whose image raises the component's detail says them.
+pub(crate) fn raised(said: &Said) -> atomos_journal::Detailed<Said> {
+    atomos_journal::Detailed {
+        journal: said.clone(),
+        detail: atomos_journal::detail::Detail::Debug,
+    }
+}
+
 impl Said {
     /// Every line said, as text.
     pub(crate) fn lines(&self) -> String {
