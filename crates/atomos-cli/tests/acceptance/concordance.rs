@@ -19,7 +19,7 @@
 //! A run that measures the machines' coverage builds its images from the
 //! programs built for measuring (0318 point 5): its images are its own, and
 //! join a concordance of its own, in the measurement's directory
-//! ([`atomos_testkit::measured::measurement`]) -- in the same run of the CI
+//! ([`atomos_qemu::share::measurement`]) -- in the same run of the CI
 //! driver as the effect stage's images, which carry the release's programs.
 
 use std::path::{Path, PathBuf};
@@ -36,7 +36,7 @@ static BUILT_HERE: Mutex<Vec<Carried>> = Mutex::new(Vec::new());
 /// [`RUN_DIRECTORY`]: the measurement's in a measured run, the CI driver's
 /// run's in any other run of it, and none outside one.
 fn its_run() -> Option<PathBuf> {
-    atomos_testkit::measured::measurement()
+    atomos_qemu::share::measurement()
         .or_else(atomos_testkit::driver_run::directory)
         .map(|run| run.join(RUN_DIRECTORY))
 }

@@ -243,7 +243,7 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
             atomos_testkit::oracle::ENVIRONMENT,
             atomos_testkit::evidence::RECORDS,
             atomos_testkit::driver_run::VARIABLE,
-            atomos_testkit::measured::VARIABLE,
+            atomos_ci::admission::MEASUREMENT,
         ),
         0o755,
     );
@@ -273,7 +273,7 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
                 .env(atomos_testkit::evidence::RECORDS, "/run/ci/1-2/qemu")
                 .env(atomos_testkit::driver_run::VARIABLE, "/run/ci/1-2")
                 .env("ATOMOS_TIER", "release")
-                .env(atomos_testkit::measured::VARIABLE, "/run/ci/measured")
+                .env(atomos_ci::admission::MEASUREMENT, "/run/ci/measured")
                 .env("ATOMOS_BLESS", "1")
                 .stdin(b"60\treal_world::asks\n")
                 .output()
