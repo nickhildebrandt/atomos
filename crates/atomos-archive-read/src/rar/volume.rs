@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rar-reader 0.1.0 by Josh Lambert, under the 2-clause BSD licence
-// (its notice is in this crate's ATTRIBUTION.md). Adopted and changed for
-// atomos as decision 0339 records.
 
+//! Follows `rar-reader`: `src/volume.rs`; a file name's bytes in and out, no
+//! path made.
+//!
 //! The names of a set's volumes, from its first's.
 
 /// The file name of the volume of `index` -- 0 for the first -- of the set

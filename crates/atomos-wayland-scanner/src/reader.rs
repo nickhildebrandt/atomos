@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From wayland-scanner 0.31.11 (`src/parse.rs`) by Elinor Berger and the
-// wayland-rs contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; rewritten for atomos to refuse what it does not
-// read instead of panicking or passing over it, and to read the XML through
-// atomos-xml, the one XML reader of atomos.
 
+//! Follows `wayland-scanner`: `src/parse.rs`; `wayland`:
+//! `protocol/wayland.dtd`, `src/scanner.c`; rewritten to refuse what it does
+//! not read instead of panicking or passing over it, and to read the XML
+//! through atomos-xml, the one XML reader of atomos.
+//!
 //! A protocol's XML read into its [`Protocol`]: [`read`].
 //!
 //! The grammar is `wayland.dtd`'s, held whole: each element's content in

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `xref` scan at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the rule of the choices and their diagnostics are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/xref.rs`; the one deterministic
+//! pass with scored candidates, the rule of the choices and their diagnostics
+//! are atomos's own.
+//!
 //! The one repair: cross-reference data rebuilt by a scan of the file.
 //!
 //! Engines disagree on damaged files because each repairs in its own way;

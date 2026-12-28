@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/true_type.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); both rules of the cmap tried, in the order the
-// Symbolic flag gives, and the diagnostic of a broken program are atomos's
-// own.
 
+//! Follows `hayro-font`: `hayro-font/src/true_type.rs`; both rules of the cmap
+//! tried, in the order the Symbolic flag gives, and the diagnostic of a broken
+//! program are atomos's own.
+//!
 //! TrueType fonts (ISO 32000-2 section 9.6.3), and OpenType fonts a
 //! simple font dictionary names, as viewers accept them (PDFBOX-5463).
 //!

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// After quinn-proto 0.11.19's tests of src/packet.rs (the packet number
-// written, read and expanded), with atomos's own.
 
+//! Follows `quinn-proto`: `src/packet.rs`; its tests renamed for what each
+//! verifies, with atomos's own.
+//!
 //! The packet reader held to RFC 9000 section 17 and appendix A: the
 //! truncated packet number by the RFC's own examples and every expansion
 //! of a window; each header refused where the grammar asks; every header

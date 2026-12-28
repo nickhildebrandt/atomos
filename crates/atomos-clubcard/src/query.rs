@@ -3,12 +3,11 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
-//
-// From clubcard 0.3.4 (src/clubcard.rs, src/query.rs) and clubcard-crlite
-// 0.6.2 (src/query.rs) by John M. Schanck, Mozilla; adopted and changed
-// for atomos as decision 0415 records. Their notice and what was changed
-// are in this crate's ATTRIBUTION.md.
 
+//! Follows `clubcard`: `src/clubcard.rs`, `src/query.rs`; `clubcard-crlite`:
+//! `src/query.rs`; the query a trait asked of a filter where it lies, a
+//! key's hashes handed in, and one status.
+//!
 //! A clubcard's query: whether a certificate's key is in the set the
 //! clubcard encodes, for CRLite the certificates revoked.
 //!

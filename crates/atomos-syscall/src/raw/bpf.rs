@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// atomos's own: rustix has no bpf(2) (dependency audit, item 9).
 
+//! atomos's own.
+//!
+//! rustix has no bpf(2).
+//!
 //! bpf(2), through `syscall(2)`: glibc wraps none. Each command's part of
 //! `union bpf_attr` is a structure of its own here, field for field as
 //! Linux 6.12's `<linux/bpf.h>` lays it out and held to that header by the

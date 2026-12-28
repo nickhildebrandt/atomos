@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `codegen/src/v1/dto.rs`, `codegen/src/v1/ops.rs`; the
+//! bindings as data, where s3s generates the code that fills each input.
+//!
 //! The bindings: each served operation's input members as the model binds
 //! them to a request -- a label of the path, a query parameter, a header,
 //! a prefix of headers, the body -- with what each is and whether atomos
 //! reads it or refuses it wherever it is given.
 //!
-//! Follows s3s's `codegen/src/v1/dto.rs` and `codegen/src/v1/ops.rs`,
-//! which generate each input as a structure and the code that fills it
-//! from a request. Here the bindings are data the service layer reads
-//! (roadmap M23.1, part 2), and the members the pins refuse -- the
+//! s3s's generator generates each input as a structure and the code that
+//! fills it from a request. Here the bindings are data the service layer
+//! reads (roadmap M23.1, part 2), and the members the pins refuse -- the
 //! capabilities roadmap M23.5 and S3 Q10 rule out -- are refused by the
 //! data itself, so that no operation can read one by forgetting it.
 

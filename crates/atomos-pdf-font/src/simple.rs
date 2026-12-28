@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/simple.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the differences kept in an ordered map of at most 256 codes in place of
-// an FxHash map are atomos's own.
 
+//! Follows `hayro-font`: `hayro-font/src/simple.rs`; the differences kept in an
+//! ordered map of at most 256 codes in place of an `FxHash` map are atomos's
+//! own.
+//!
 //! What every simple font shares (ISO 32000-2 section 9.6): its encoding
 //! -- a base encoding with its `/Differences` (section 9.6.5) -- and its
 //! widths, `/Widths` from `/FirstChar` (section 9.6.2).

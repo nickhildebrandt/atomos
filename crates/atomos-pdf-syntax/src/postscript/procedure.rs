@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-postscript's `procedure` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the procedure lexed token by token, its nesting
-// bounded, its tokens' offsets those of the whole input, and its tokens'
-// lexer on the budget it is given are atomos's own.
 
+//! Follows `hayro-postscript`: `hayro-postscript/src/procedure.rs`; the
+//! procedure lexed token by token, its nesting bounded, its tokens' offsets
+//! those of the whole input, and its tokens' lexer on the budget it is given
+//! are atomos's own.
+//!
 //! Procedures (PostScript Language Reference, third edition, section
 //! 3.2.7).
 //!

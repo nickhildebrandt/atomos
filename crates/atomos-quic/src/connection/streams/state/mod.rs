@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/streams/state.rs), under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/streams/state.rs`; the rejection of
+//! 0-RTT, tracing and `FxHashMap` gone, the arms upstream held unreachable
+//! answered.
+//!
 //! The state of a connection's streams: each stream's two halves, the
 //! limits on how many the peer may open, the connection's flow control both
 //! ways, and the frames that carry them (RFC 9000 sections 2 to 4 and 19).

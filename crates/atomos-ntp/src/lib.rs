@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// Follows ntp-proto 1.9.0's src/lib.rs by the ntpd-rs contributors (Trifecta
-// Tech Foundation, Tweede Golf), under Apache-2.0 OR MIT (ATTRIBUTION.md).
 
+//! Follows `ntp-proto`: `src/lib.rs`; changed by atomos as the crate's
+//! `ATTRIBUTION.md` says file by file.
+//!
 //! The Network Time Protocol as atomos keeps time by it (decision 0153):
-//! ntp-proto 1.9.0, the audited core of ntpd-rs, adopted as atomos code and
+//! ntp-proto, the audited core of ntpd-rs, adopted as atomos code and
 //! trimmed to an NTS client of NTP version 4, and a server of atomos's own
 //! beside it.
 //!

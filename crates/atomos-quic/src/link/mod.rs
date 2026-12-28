@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The transport of the link attestation's two ends (D-20261224-1337): one
 //! endpoint that answers attempts and starts its own, its configuration
 //! the link's -- the project's versions alone, no stateless reset, no path

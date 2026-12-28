@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/cid_queue.rs), under the MIT licence or the
-// Apache License 2.0; its notice is in this crate's ATTRIBUTION.md. Adopted
-// and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/cid_queue.rs`; the ring's slots and the
+//! sequence arithmetic checked and saturating, `InsertError` named `Unqueued`.
+//!
 //! The connection IDs a peer issued to this end (RFC 9000 section 5.1): a
 //! window of the few this end may hold, the active one first, filled by
 //! `NEW_CONNECTION_ID` frames in any order and emptied as IDs are retired.

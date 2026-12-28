@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The calls follow rustix 1.1.6's `fs::xattr` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md); reading an
-// answer whole is atomos's own (decision 0125).
 
+//! Follows `rustix`: `src/fs/xattr.rs`; every answer is read whole (decision
+//! 0125).
+//!
 //! A file's extended attributes, xattr(7): read whole, listed by name, set
 //! and removed; the `l` forms act on a symbolic link itself.
 //!
@@ -11,9 +10,9 @@
 //! answer is, a buffer that long is read into, and where the answer grew in
 //! between (`ERANGE`), asked again. rustix leaves that to its caller, and a
 //! caller that handed it a buffer of no length -- the C library's way of
-//! asking the length -- read every attribute back empty once rustix 1.1.6
-//! stopped taking it as the question (atomos-engine's sandbox, 2026-12-16).
-//! Here no caller sizes a buffer.
+//! asking the length -- reads every attribute back empty since rustix 1.1.6
+//! stopped taking it as the question, as atomos-engine's sandbox did. Here
+//! no caller sizes a buffer.
 
 use atomos_syscall_process::Errno;
 
