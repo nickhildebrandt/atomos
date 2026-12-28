@@ -54,6 +54,8 @@ atomos-palette = { workspace = true }
 # name of an app's unit (decision 0239): an app's program started as its
 # unit starts it.
 atomos-peer = { workspace = true }
+# WCAG's contrast ratio on sRGB's one transfer function (§5d rule 28).
+atomos-srgb = { workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's
 # options and output, on the thread GTK was started on (decision 0104).
 atomos-test-harness = { workspace = true }

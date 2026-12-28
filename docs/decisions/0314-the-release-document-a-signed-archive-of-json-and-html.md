@@ -116,9 +116,8 @@ HTML, signed, interactive and complete.
    Policy in its first `<meta>` allowing only its own style and script by
    their SHA-256. It reads completely without scripts; scripts add the
    views, search, table filters, the light and dark switch and the
-   figures' highlighting. It meets WCAG 2.2 AA in light and dark: the
-   machine-checkable criteria by checks, the rest judged by eye on the
-   corpus. It
+   figures' highlighting. (It no longer claims WCAG 2.2 AA nor is held
+   to it by checks: the amendment of 2026-12-28.) It
    shares the manual's diagram classes and the colour variables of
    mdBook's stock themes (Q-503).
 6. **The page never vouches for itself.** It says so, and shows what to
@@ -240,3 +239,12 @@ The SVG writer gives a figure no ARIA role or name and writes no `<desc>`;
 a figure's caption is the page's visible one, its id still kept from every
 element's. What serves every reader stays: the caption, the labels, the
 links into the document's sections.
+
+## Amendment (2026-12-28, the owner's D-20261226-1638): no accessibility checks of the page
+
+Section 5's WCAG 2.2 AA held by checks is not built, by the owner's
+D-20261226-1638 ([decision
+0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+point 2): the page carries no ARIA attribute, no test reads it for WCAG's
+criteria or its colours for their contrast, and REQ-DOCUMENT-20 is
+superseded.

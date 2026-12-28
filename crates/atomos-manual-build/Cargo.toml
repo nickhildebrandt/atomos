@@ -94,6 +94,9 @@ atomos-removal = { workspace = true }
 # The S3 operations' code generated from AWS's pinned model (roadmap
 # M23.1, decision 0348).
 atomos-s3-generator = { workspace = true }
+# WCAG's contrast ratio, which the themes' colours are judged by, on
+# sRGB's one transfer function (§5d rule 28).
+atomos-srgb = { workspace = true }
 # A laid-out tree moved into its name, the one way
 # (atomos_syscall_process::replacement::moved).
 atomos-syscall-process = { workspace = true }

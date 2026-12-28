@@ -94,7 +94,8 @@ J.
 chapters, the chapters to the full tables (Appendix C). Every chapter
 opens with its verdict (word and drawn shape), then its overview figure,
 then the details, then its sources. Every number on the first page is a
-link.
+link. A chapter that describes and judges nothing carries "Stated", and
+no chapter with a judgement may.
 
 ### 3.1 Front matter
 
@@ -355,12 +356,12 @@ weakens, the ledger's tree heads are signed again under newer ones (RFC
   family; verdicts by word and drawn shape, never by colour alone; tables
   with numbers right-aligned and a caption that says what the table
   proves; every chapter opens with its verdict box.
-- **Accessibility.** WCAG 2.2 AA in light and dark (EN 301 549 maps to
-  it). Headings nest, tables have header cells, the language is set, the
-  reading order is the source order. A figure has its visible
-  `<figcaption>`, its links real ones with a visible focus; the figure's
-  ARIA naming and its diagram in words for screen readers are not built
-  (the owner's D-20261226-1638; decision 0314, amended 2026-12-27).
+- **Structure.** Headings nest, tables have header cells, the language
+  is set, the reading order is the source order. A figure has its visible
+  `<figcaption>`, its links real ones with a visible focus. Nothing is
+  built or tested for accessibility: no WCAG checks, no ARIA, no
+  figure's naming or diagram in words for screen readers (the owner's
+  D-20261226-1638; decision 0314, amended 2026-12-27 and 2026-12-28).
 - **Language.** The first page follows the organisation's language
   (German or English, from the project's metadata); the chapters are in
   English. Whether the management and emergency views follow the
@@ -546,7 +547,7 @@ rendered there.
 | --- | --- | --- |
 | Reproducible | The same model renders the same bytes twice, and on a second machine with other locales and time zone | Read the clock in the renderer → differs |
 | Self-reproducing | `atomos doc verify` re-renders every corpus document byte for byte | A stale model in the archive → differs |
-| Conformant | Every corpus page parses as HTML without error, meets atomos's structure and accessibility rules and WCAG 2.2 AA's machine-checkable criteria, and opens in Chromium headless in light and dark with no policy violation and no request, readable with scripts off and as a lone copy (M14.34); WCAG's other criteria (meaningful sequence, a link's purpose in its context and the like) judged by eye on the contact sheet and the corpus | Drop a figure's text equivalent → fails |
+| Conformant | Every corpus page parses as HTML without error, meets atomos's structure rules, and opens in Chromium headless in light and dark with no policy violation and no request, readable with scripts off and as a lone copy (M14.34); no WCAG criteria are checked (D-20261226-1638, decision 0314 amended 2026-12-28) | Drop a table's header row → fails |
 | Signed and anchored | `verify` passes; one flipped byte fails; a signer without the right at that position fails; a missing inclusion proof gives exit 3 (incomplete); an archive that cannot be read gives exit 1 | each named |
 | Verifiable without atomos | The OpenSSL 3.5 recipe verifies every release's archive | A wrong public key → fails |
 | Complete (M14.25) | Every built feature has its section; every register row, matrix cell and acknowledgement appears; every mapped identifier exists in its pinned catalogue | Remove a section → fails |
