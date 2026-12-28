@@ -31,6 +31,10 @@ atomos-error = { workspace = true }
 # written and read, the replies and the form of MET's symbols -- by the one
 # definition the Weather reads (§5d rule 4).
 atomos-forecasts-interface = { workspace = true }
+# MET's `Expires`, `Date` and `Last-Modified`, read by the one reader of
+# HTTP dates; and, in the tests, a request's head as the one reader of
+# HTTP/1.1's heads reads it (decision 0336).
+atomos-http = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }
@@ -79,9 +83,6 @@ thiserror = { workspace = true }
 # The TLS server of the publisher that answers every fetch at once, so that
 # the service's memory is measured at its worst.
 atomos-cryptography = { workspace = true }
-# A request's head as the one reader of HTTP/1.1's heads reads it
-# (decision 0336).
-atomos-http = { workspace = true }
 # How long a test waits, the publisher MET is stood for by, and the loopback
 # server a test's MET is.
 atomos-testkit = { workspace = true }

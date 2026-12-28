@@ -73,6 +73,7 @@ dependencies = [
  "atomos-cbor",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http",
  "atomos-json",
  "atomos-text-location",
  "jiff",
@@ -961,6 +962,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-journal",
@@ -1023,6 +1025,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-error",
  "atomos-forecasts-interface",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-journal",
@@ -1419,6 +1422,7 @@ dependencies = [
 name = "atomos-http"
 version = "0.1.0"
 dependencies = [
+ "jiff",
  "thiserror",
 ]
 
@@ -1429,7 +1433,6 @@ dependencies = [
  "atomos-http",
  "atomos-secret",
  "atomos-uri",
- "jiff",
  "thiserror",
 ]
 
@@ -1961,6 +1964,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-init",
@@ -2684,6 +2688,7 @@ dependencies = [
  "atomos-engine",
  "atomos-epoch",
  "atomos-error",
+ "atomos-http",
  "atomos-http-agent",
  "atomos-https",
  "atomos-intake",
