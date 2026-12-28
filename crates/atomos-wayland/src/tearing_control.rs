@@ -25,10 +25,11 @@ use atomos_wayland_protocols::tearing_control::server::wp_tearing_control_v1::{
     self, PresentationHint, WpTearingControlV1,
 };
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
+use atomos_wayland_server::protocol::WEnum;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::compositor::{is_alive, with_inner};
 
@@ -71,6 +72,7 @@ impl<D> GlobalDispatch<WpTearingControlManagerV1, (), D> for TearingControlState
 where
     D: GlobalDispatch<WpTearingControlManagerV1, ()>
         + Dispatch<WpTearingControlManagerV1, ()>
+        + Make<WpTearingControlManagerV1, ()>
         + 'static,
 {
     fn bind(
@@ -80,44 +82,62 @@ where
         resource: New<WpTearingControlManagerV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
 impl<D> Dispatch<WpTearingControlManagerV1, (), D> for TearingControlState
 where
-    D: Dispatch<WpTearingControlManagerV1, ()>
-        + Dispatch<WpTearingControlV1, TearingData>
-        + 'static,
+    D: Dispatch<WpTearingControlManagerV1, ()> + 'static,
 {
     fn request(
         _state: &mut D,
         _client: &Client,
-        manager: &WpTearingControlManagerV1,
+        _manager: &WpTearingControlManagerV1,
         request: wp_tearing_control_manager_v1::Request,
         _data: &(),
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        if let wp_tearing_control_manager_v1::Request::GetTearingControl { id, surface } = request {
-            let exists = with_inner(&surface, |inner| inner.queue.objects.tearing).unwrap_or(false);
-            if exists {
-                manager.post_error(
-                    wp_tearing_control_manager_v1::Error::TearingControlExists,
-                    "the surface has a tearing control object already",
-                );
-                return;
-            }
-            data_init.init(
-                id,
-                TearingData {
-                    surface: surface.clone(),
-                },
-            );
-            with_inner(&surface, |inner| inner.queue.objects.tearing = true);
+        match request {
+            // Destroy: the objects it made live on.
+            wp_tearing_control_manager_v1::Request::Destroy => {}
         }
-        // Destroy: the objects it made live on.
+    }
+}
+
+impl<D> Make<WpTearingControlManagerV1, (), D> for TearingControlState
+where
+    D: Dispatch<WpTearingControlV1, TearingData> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        manager: &WpTearingControlManagerV1,
+        making: wp_tearing_control_manager_v1::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let wp_tearing_control_manager_v1::Making::GetTearingControl { id, surface } = making;
+        let exists = with_inner(&surface, |inner| inner.queue.objects.tearing).unwrap_or(false);
+        if exists {
+            return data_init.refuse_on(
+                id,
+                &manager.id(),
+                wp_tearing_control_manager_v1::Error::TearingControlExists,
+                "the surface has a tearing control object already",
+            );
+        }
+        let (_, taken) = data_init.init(
+            id,
+            TearingData {
+                surface: surface.clone(),
+            },
+        );
+        with_inner(&surface, |inner| inner.queue.objects.tearing = true);
+        taken
     }
 }
 
@@ -172,8 +192,9 @@ where
 #[macro_export]
 macro_rules! delegate_tearing_control {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::tearing_control::server::wp_tearing_control_manager_v1::WpTearingControlManagerV1: ()] => $crate::tearing_control::TearingControlState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::tearing_control::server::wp_tearing_control_manager_v1::WpTearingControlManagerV1: ()] => $crate::tearing_control::TearingControlState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::tearing_control::server::wp_tearing_control_v1::WpTearingControlV1: $crate::tearing_control::TearingData] => $crate::tearing_control::TearingControlState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::tearing_control::server::wp_tearing_control_manager_v1::WpTearingControlManagerV1: ()] => $crate::tearing_control::TearingControlState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::tearing_control::server::wp_tearing_control_manager_v1::WpTearingControlManagerV1: ()] => $crate::tearing_control::TearingControlState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::tearing_control::server::wp_tearing_control_manager_v1::WpTearingControlManagerV1: ()] => $crate::tearing_control::TearingControlState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::tearing_control::server::wp_tearing_control_v1::WpTearingControlV1: $crate::tearing_control::TearingData] => $crate::tearing_control::TearingControlState);
     };
 }

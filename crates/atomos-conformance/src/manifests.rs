@@ -24,6 +24,9 @@ use crate::version_option::{
 };
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
+// C-WORKSPACE-1, every crate named for atomos, in a file of its own.
+pub(crate) mod named;
+
 /// The root manifest.
 pub(crate) const ROOT: &str = "Cargo.toml";
 
@@ -584,118 +587,6 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
             links: &[],
         },
     ],
-};
-
-// ---------------------------------------------------------------------
-// C-WORKSPACE-1: every crate named for atomos.
-// ---------------------------------------------------------------------
-
-/// C-WORKSPACE-1's id.
-const NAMED: &str = "C-WORKSPACE-1";
-
-/// C-WORKSPACE-1: every member of the workspace, and the fuzz targets'
-/// package, named `atomos-` and its words (STD-NAME-05). A root manifest
-/// or a member's that is no TOML is §5's finding, and passed over here.
-fn named(tree: &Tree) -> Vec<Finding> {
-    let mut found = Vec::new();
-    let Ok(root) = toml_of(tree, ROOT, NAMED) else {
-        return found;
-    };
-    let mut unread = Vec::new();
-    let mut crates: Vec<(String, String)> = members(tree, &root, &mut unread)
-        .into_iter()
-        .map(|(name, member)| (name, format!("{}/Cargo.toml", member.directory)))
-        .collect();
-    if let Ok(fuzz) = toml_of(tree, FUZZ, NAMED)
-        && let Some(name) = package_name(&fuzz)
-    {
-        crates.push((name.to_owned(), FUZZ.to_owned()));
-    }
-    for (name, manifest) in crates {
-        if !crate_name(&name) {
-            found.push(finding(
-                &manifest,
-                0,
-                NAMED,
-                format!(
-                    "{name} is no name of atomos's: a crate atomos builds is named atomos- and \
-                     words of lower-case letters and digits, a hyphen between two (STD-NAME-05)"
-                ),
-            ));
-        }
-    }
-    found
-}
-
-/// C-WORKSPACE-1's rule.
-pub(crate) const WORKSPACE_NAMES: Rule = Rule {
-    id: NAMED,
-    paragraph: "\u{a7}5",
-    holds: "every crate of the workspace and the fuzz targets' package is named atomos- and \
-            lower-case words",
-    // Each name matched to the one form the owner set (decision 0279's
-    // class P).
-    class: Class::Positive,
-    set: Set::Deps,
-    reach: Reach::Tree,
-    places: &[ROOT, "crates/", FUZZ],
-    check: named,
-    breakers: &[
-        Case {
-            name: "a member named for another",
-            files: &[
-                (
-                    ROOT,
-                    "[workspace]\nmembers = [\"crates/atomos-a\", \"crates/helper\"]\n",
-                ),
-                (
-                    "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos-a\"\n",
-                ),
-                ("crates/helper/Cargo.toml", "[package]\nname = \"helper\"\n"),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a member's name with an empty word",
-            files: &[
-                (ROOT, "[workspace]\nmembers = [\"crates/atomos-a\"]\n"),
-                (
-                    "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos--a\"\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "the fuzz targets named for another",
-            files: &[
-                (ROOT, "[workspace]\nmembers = [\"crates/atomos-a\"]\n"),
-                (
-                    "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos-a\"\n",
-                ),
-                (FUZZ, "[package]\nname = \"fuzz\"\n"),
-            ],
-            links: &[],
-        },
-    ],
-    passers: &[Case {
-        name: "a member and the fuzz targets, each named for atomos",
-        files: &[
-            (ROOT, "[workspace]\nmembers = [\"crates/*\"]\n"),
-            (
-                "crates/atomos-a/Cargo.toml",
-                "[package]\nname = \"atomos-a\"\n",
-            ),
-            (
-                "crates/atomos-b2-c/Cargo.toml",
-                "[package]\nname = \"atomos-b2-c\"\n",
-            ),
-            (FUZZ, "[package]\nname = \"atomos-fuzz\"\n"),
-        ],
-        links: &[],
-    }],
 };
 
 // ---------------------------------------------------------------------
@@ -1633,9 +1524,10 @@ pub(crate) fn names(text: &str, word: &str) -> bool {
 mod tests {
     use proptest::prelude::*;
 
+    use super::named::WORKSPACE_NAMES;
     use super::{
-        CRATE_TABLE, MANIFEST_SHAPE, ROOT, Reached, WORKSPACE_NAMES, WORKSPACE_VERSIONS,
-        compatibility, crate_directories, crate_manifests, dependencies_in_order, headers,
+        CRATE_TABLE, MANIFEST_SHAPE, ROOT, Reached, WORKSPACE_VERSIONS, compatibility,
+        crate_directories, crate_manifests, dependencies_in_order, headers,
         makes_the_kits_application, matches, names, row,
     };
     use crate::Tree;
@@ -2903,6 +2795,101 @@ mod tests {
             "C-PROFILE-1",
             "the fuzz targets at full debug information",
             "[profile.dev] says no debug",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming the server half by its path",
+            "names wayland-backend's `rs`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming the server half by its re-export",
+            "names wayland-backend's `server`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming it in a group",
+            "names wayland-backend's `rs`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming it in a group within a group",
+            "names wayland-backend's `rs`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate taking every module by a glob",
+            "names wayland-backend through a glob",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate taking every module by a glob in a group",
+            "names wayland-backend through a glob",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming the crate under another name",
+            "names wayland-backend through an alias",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming the crate itself under another name in a group",
+            "names wayland-backend through an alias",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate binding the crate under another name",
+            "names wayland-backend through an alias",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming it by raw identifiers",
+            "names wayland-backend's `rs`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate naming it in a macro's body",
+            "names wayland-backend's `rs`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a macro naming a module by its metavariable",
+            "names wayland-backend through a macro's metavariable",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a fuzz target naming it",
+            "names wayland-backend's `rs`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a row of the table that no Rust names any longer",
+            "lists wayland-backend's `smallvec`, which no Rust of the tree names any longer",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate depending on the package under another key",
+            "depends on wayland-backend under the key `backend`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a crate inheriting the package under the workspace's other key",
+            "depends on wayland-backend under the key `backend`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "the fuzz targets depending on it under another key",
+            "depends on wayland-backend under the key `backend`",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a manifest that is no TOML",
+            "crates/atomos-a/Cargo.toml cannot be read",
+        ),
+        (
+            "C-ADOPTED-1",
+            "a Rust file that says the crate's name and no lexer reads",
+            "is no Rust the rule can read",
         ),
     ];
 

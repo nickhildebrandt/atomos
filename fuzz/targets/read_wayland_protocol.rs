@@ -44,9 +44,15 @@ fn exercise(data: &[u8]) {
     };
     match generate(&[source]) {
         Ok(tree) => {
+            // Each file parsed once, here, and its syntax tree read back
+            // by the side files' typing below.
+            let mut parsed = BTreeMap::new();
             for (path, text) in &tree {
-                if let Err(error) = syn::parse_file(text) {
-                    panic!("{} is no Rust: {error}", path.display());
+                match syn::parse_file(text) {
+                    Ok(file) => {
+                        parsed.insert(path.as_path(), file);
+                    }
+                    Err(error) => panic!("{} is no Rust: {error}", path.display()),
                 }
             }
             let Some(text) = tree.get(Path::new("fuzzed/interfaces.rs")) else {
@@ -59,10 +65,10 @@ fn exercise(data: &[u8]) {
             for (side, word) in [(Side::Server, "server"), (Side::Client, "client")] {
                 for interface in &protocol.interfaces {
                     let path = format!("fuzzed/{word}/{}.rs", interface.name);
-                    let Some(text) = tree.get(Path::new(&path)) else {
+                    let Some(file) = parsed.get(Path::new(&path)) else {
                         panic!("{path} not generated");
                     };
-                    match attribution::generated(text, &interface.name) {
+                    match attribution::generated_in(file, &interface.name) {
                         Ok(read) => {
                             assert_eq!(read, attribution::expected(interface, side), "{path}");
                         }
