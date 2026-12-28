@@ -1898,11 +1898,7 @@ fn a_restarted_desktop_compositor_takes_back_its_lock_s_record_and_starts_as_it_
     let mut lines = BufReader::new(child.stderr.take().expect("its lines"));
     let mut said = String::new();
     let deadline = Instant::now() + Timeout::Start.duration();
-    let locked = format!(
-        "{}the session starts locked: its compositor before this one left it locked, or not \
-         known to be unlocked\n",
-        opening(Priority::Notice, &COMPOSITOR_STARTS_LOCKED)
-    );
+    let locked = starts_locked();
     while !said.contains(&locked) {
         next_line(&mut lines, &mut said, deadline, &locked);
     }
@@ -2152,7 +2148,7 @@ fn a_restart_s_record_is_out_of_the_person_s_reach_from_the_compositor_s_exec_on
         assert_eq!(outcome, Err(std::io::ErrorKind::PermissionDenied), "{way}");
     }
     held.release();
-    held.said_up_to(STARTS_LOCKED);
+    held.said_up_to(&starts_locked());
     assert_eq!(holds(&record), [lock_record::LOCKED]);
     let (succeeded, said) = held.stopped();
     assert!(succeeded, "{said}");
@@ -2195,15 +2191,19 @@ fn a_record_handed_to_a_compositor_its_person_could_reach_is_in_doubt_and_not_se
     let said = said_to_the_end(&mut held.lines, Instant::now() + Timeout::Answer.duration());
     assert_eq!(status.code(), Some(1), "{said}");
     assert!(
-        said.contains(
-            "<3>the lock's record systemd handed back is in doubt: the compositor was started \
+        said.contains(&format!(
+            "{}the lock's record systemd handed back is in doubt: the compositor was started \
              dumpable, its program readable by its person's other processes, which could reach \
              the record before it made itself undumpable (atomos lays the program executable \
-             alone, 0711); the session is not served without it\n"
-        ),
+             alone, 0711); the session is not served without it\n",
+            opening(Priority::Error, &COMPOSITOR_FAILED)
+        )),
         "{said}"
     );
-    assert!(!said.contains("<6>serving "), "{said}");
+    assert!(
+        !said.contains(&opening(Priority::Info, &COMPOSITOR_SERVING)),
+        "{said}"
+    );
     assert!(!said.contains("the session starts"), "{said}");
 }
 
@@ -2227,15 +2227,20 @@ fn a_compositor_killed_before_its_first_step_is_followed_by_one_that_starts_lock
     assert_eq!(holds(&record), [lock_record::LOCKED]);
     let mut successor = Held::start(&program, &record);
     successor.release();
-    successor.said_up_to(STARTS_LOCKED);
+    successor.said_up_to(&starts_locked());
     assert_eq!(holds(&record), [lock_record::LOCKED]);
     let (succeeded, said) = successor.stopped();
     assert!(succeeded, "{said}");
 }
 
 /// What a compositor says that starts locked, by its record.
-const STARTS_LOCKED: &str = "<5>the session starts locked: its compositor before this one left it \
-                             locked, or not known to be unlocked\n";
+fn starts_locked() -> String {
+    format!(
+        "{}the session starts locked: its compositor before this one left it locked, or not \
+         known to be unlocked\n",
+        opening(Priority::Notice, &COMPOSITOR_STARTS_LOCKED)
+    )
+}
 
 /// The compositor's program as an image lays it for its person, owned by
 /// root with `mode`: a copy of the test's build in `directory` whose bits
