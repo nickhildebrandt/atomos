@@ -934,6 +934,7 @@ dependencies = [
  "atomos-unbound-control",
  "atomos-uri",
  "atomos-version",
+ "hex",
  "jiff",
  "netlink-packet-core",
  "thiserror",

@@ -467,6 +467,11 @@ mod tests {
             "an X.509 extension",
         ),
         (
+            "NID_code_sign",
+            Offered::Standard,
+            "an extended key usage's purpose",
+        ),
+        (
             "NID_commonName",
             Offered::Standard,
             "an X.509 name's attribute",

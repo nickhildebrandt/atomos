@@ -1720,6 +1720,7 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "flate2",
+ "hex",
  "jiff",
  "netlink-packet-core",
  "proptest",
