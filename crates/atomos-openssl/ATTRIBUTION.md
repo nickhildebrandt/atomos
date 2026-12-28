@@ -289,6 +289,27 @@ Added for atomos:
   passwords, salts, lanes and passes, the lanes on a thread each against
   one after another; the pool's limit lifted and read back, and its two
   answers (`raw::kdf::tests`, `raw::thread::tests`).
+- For a device of the local network taken by its own certificate's key
+  alone, with no chain built or checked (block devicetlsleaf, archreview-r91
+  R91-9, 2026-12-28), atomos's own -- rust-openssl 0.10.83 binds no
+  `SSL_CTX_set_cert_verify_callback`:
+  `SslContextBuilder::set_cert_verify_callback`, whose closure is handed
+  the store context and answers in place of `X509_verify_cert`, kept in
+  the context's extra data and reached through the callback's argument as
+  the ALPN choice is, its panic caught and resumed once the handshake has
+  returned (OS-8), and a refusal written as
+  `X509VerifyResult::APPLICATION_VERIFICATION` (over
+  `X509_STORE_CTX_set_error`), never a negative answer, which OpenSSL takes
+  as a verification to retry; `X509StoreContextRef::certificate` over
+  `X509_STORE_CTX_get0_cert`, the peer's own certificate before anything
+  is verified. `Ssl::new_ex_index` and `SslRef::{ex_data, set_ex_data}`
+  are public again, as upstream has them, for a context's callback to
+  find what is its session's own. A context's callbacks keep their panics
+  in one slot of the session (the ALPN choice's before). Their tests: the
+  closure decides alone over a trusted and an untrusted chain, a hundred
+  issuers above the leaf none of which is looked at, the session's own
+  verification callback never called, a refusal's verify result, a panic
+  resumed, and a context whose closure was not kept (`raw::ssl::tests`).
 - The tests of the binding itself: `bindings.list` and `ffi.rs` name the
   same symbols, the list is sorted, a version before 3.5 is refused, and
   the test program's own ELF image needs libcrypto's `OPENSSL_3.5.0`
