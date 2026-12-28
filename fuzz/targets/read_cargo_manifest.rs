@@ -19,7 +19,7 @@
 //!
 //! Checksums: none.
 
-use atomos_cargo::manifest::{self, Fact, Manifest};
+use atomos_cargo_workspace::manifest::{self, Fact, Manifest};
 
 /// A string as TOML's basic strings write it.
 fn quoted(text: &str) -> String {

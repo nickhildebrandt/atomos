@@ -93,9 +93,18 @@ pub enum Error {
         /// The entry.
         entry: String,
     },
-    /// A manifest, the lock or the resolved features the readings refuse.
+    /// A manifest or the lock the readings refuse.
     #[error("{}", path.display())]
     Cargo {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        why: atomos_cargo_workspace::Error,
+    },
+    /// The resolved features, which their reading refuses.
+    #[error("{}", path.display())]
+    Resolved {
         /// The file.
         path: PathBuf,
         /// Why.
@@ -123,7 +132,7 @@ pub enum Error {
         path: PathBuf,
         /// Why not.
         #[source]
-        why: atomos_cargo::members::Error,
+        why: atomos_cargo_workspace::members::Error,
     },
     /// A dependency the lock does not pin exactly once.
     #[error("the lock has {package} depend on {dependency}, which it does not pin exactly once")]
@@ -405,7 +414,7 @@ impl Epochs {
         let this = Crate::read(place, linked, identifier)?;
         let path = root.join(resolved::PATH);
         let text = String::from_utf8_lossy(&read(&path)?).into_owned();
-        let resolved = resolved::read(&text).map_err(|why| Error::Cargo { path, why })?;
+        let resolved = resolved::read(&text).map_err(|why| Error::Resolved { path, why })?;
         let now = resolved::inputs(root, workspace.members())?;
         Ok(Self {
             workspace,

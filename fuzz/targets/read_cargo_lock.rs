@@ -14,7 +14,7 @@
 //!
 //! Checksums: none.
 
-use atomos_cargo::lock::{self, Lock};
+use atomos_cargo_workspace::lock::{self, Lock};
 
 /// A string as TOML's basic strings write it.
 fn quoted(text: &str) -> String {
