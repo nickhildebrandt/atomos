@@ -174,7 +174,7 @@ impl std::fmt::Display for Refusal {
             Self::InvalidArgs(text) => write!(formatter, "invalid arguments ({text})"),
             Self::NotConnected => formatter.write_str("not connected"),
             Self::NetworkUnknown => formatter.write_str("no such network"),
-            Self::ScanRejected => formatter.write_str("the scan was rejected"),
+            Self::ScanRejected => formatter.write_str("the search for networks was rejected"),
             Self::Other { name, text } => write!(formatter, "{name} ({text})"),
         }
     }

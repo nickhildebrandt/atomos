@@ -94,7 +94,7 @@ fn a_context_is_of_opengl_es_3_or_newer_and_says_what_it_is() {
         context.version()
     );
     assert!(!context.name().is_empty(), "GL names its renderer");
-    // The build machines draw on llvmpipe (design C5).
+    // The build hosts draw on llvmpipe (design C5).
     assert_eq!(
         context.is_software(),
         context.name().starts_with("llvmpipe")

@@ -448,7 +448,7 @@ pub fn carried_out(command: &Command, here: &Path, output: &Output) -> Result<bo
 
 /// The workspace's root `here` is in: the nearest directory at or above it
 /// whose manifest declares the workspace. Read from the files alone, so
-/// that a copy without Git -- a build machine's -- is moved as a checkout
+/// that a copy without Git -- a build host's -- is moved as a checkout
 /// is.
 fn workspace(here: &Path) -> Result<PathBuf, Error> {
     here.ancestors()

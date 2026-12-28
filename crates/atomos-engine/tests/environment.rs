@@ -185,7 +185,7 @@ fn with_means<R>(
     )
     .expect("a sandbox of its own");
     let download = |url: &str, most: u64| answered(url, most, breaking);
-    // The build machine's mirror of the archive: the test archive.
+    // The build host's mirror of the archive: the test archive.
     let mirrors = Mirrors::network().named("debian", &served_from.root());
     let means = Means {
         registry: &registry,

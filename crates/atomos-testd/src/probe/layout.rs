@@ -191,7 +191,7 @@ pub(crate) fn plan(
         .collect()
 }
 
-/// On a way out the machine is on at a fixed address, the prober stands as
+/// On a way out the machine is on at a static address, the prober stands as
 /// the world at the router that address leaves through (Q-275): where the
 /// machine sends what is for anywhere else.
 pub(super) fn at_the_gateways(sides: &mut [Side], gateways: &[(String, Ipv4Addr)]) {
@@ -209,8 +209,8 @@ pub(super) fn at_the_gateways(sides: &mut [Side], gateways: &[(String, Ipv4Addr)
 
 /// The networks another machine of the project runs, as `atomos test` hands
 /// them: a network and the name the machine under test is answered by there
-/// -- or, for a class's device, its card's hardware address there, and the
-/// card of another device of its class beside it -- a line each.
+/// -- or, for a class's machine, its card's hardware address there, and the
+/// card of another machine of its class beside it -- a line each.
 ///
 /// # Errors
 ///
@@ -229,7 +229,7 @@ pub(crate) fn provided(text: &str) -> Result<Vec<Provided>, String> {
                 }),
                 _ => Err(format!(
                     "provided, line {}: {} field(s), and a network another machine runs is a \
-                     network, a name or a card, and another device's card",
+                     network, a name or a card, and another machine's card",
                     index + 1,
                     fields.len()
                 )),
@@ -478,7 +478,7 @@ mod tests {
     #[test]
     fn at_a_fixed_public_address_the_prober_stands_at_the_router_it_leaves_through() {
         // Q-275: the world, where the machine sends what is for anywhere
-        // else -- and only on a way out at a fixed address.
+        // else -- and only on a way out at a static address.
         let networks = networks(
             "uplink\tconsumer\t198.51.100.20/24\t-\texposed\t-\t-\t-\t-\t-\n\
              lan\tconsumer\t192.168.10.5/24\t-\t-\t-\t-\t-\t-\t-\n",
@@ -534,7 +534,7 @@ mod tests {
         let alone = plan(&networks, &[wire("uplink")], &[]).expect("planned");
         assert!(matches!(alone[0].stand, Stand::Server { .. }));
         assert!(super::provided("uplink\n").is_err());
-        // A class's device, by its card, with another beside it.
+        // A class's machine, by its card, with another beside it.
         let class = super::provided("lan\t52:54:00:7a:10:02\t52:54:00:7a:10:03\n").expect("read");
         assert_eq!(class[0].found_by, "52:54:00:7a:10:02");
         assert_eq!(class[0].another.as_deref(), Some("52:54:00:7a:10:03"));

@@ -271,7 +271,7 @@ fn read_backs_dropped_on_their_way_leave_the_renderer_whole() {
 #[test]
 fn the_renderer_says_its_version_and_reads_back_from_es_3() {
     let renderer = renderer();
-    // Mesa's every driver of the build machines and the laptop: a context
+    // Mesa's every driver of the build hosts and the laptop: a context
     // asked for 2.0 is the newest that keeps 2.0's interface.
     assert!(
         renderer.version().starts_with("OpenGL ES 3."),

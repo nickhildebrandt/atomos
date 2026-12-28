@@ -131,7 +131,7 @@ the geometry to the physical block and the breakers waiting in its part
    device's own warning (through the one hardware library): "replace
    this disk", diskreplace's path.
 8. **A one-disk machine that no longer starts** (M7.66) is healed by the
-   project's Setup medium, after the key it asks for first
+   project's installation medium, after the key it asks for first
    (D-20261222-2049), with the same library and sources.
 
 ## Alternatives
