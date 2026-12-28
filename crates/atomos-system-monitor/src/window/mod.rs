@@ -628,7 +628,7 @@ impl Window {
 
     /// Says that the system could not be read: in the journal each time,
     /// to the person once a window.
-    fn failed(&self, error: &dyn std::error::Error) {
+    fn failed(&self, error: &(dyn std::error::Error + 'static)) {
         journal::failed(Priority::Warning, "the system could not be read", error);
         let imp = self.imp();
         if !imp.failure_said.replace(true) {
