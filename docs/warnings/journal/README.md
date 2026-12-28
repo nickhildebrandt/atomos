@@ -154,7 +154,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-content-concealed`](#compositor-content-concealed) | `atomos-compositor` | The content was concealed |
 | [`compositor-concealed-late`](#compositor-concealed-late) | `atomos-compositor` | The screen was given up before its content was concealed |
 | [`compositor-handover-frame-left`](#compositor-handover-frame-left) | `atomos-compositor` | The handover frame is left on the screen |
-| [`compositor-handover-frame-not-left`](#compositor-handover-frame-not-left) | `atomos-compositor` | The handover frame could not be left on the screen |
+| [`compositor-handover-frame-not-left`](#compositor-handover-frame-not-left) | `atomos-compositor` | The handover frame was not left on the screen |
 | [`compositor-bar-late`](#compositor-bar-late) | `atomos-compositor` | No top bar was shown in time |
 | [`compositor-monitor-shown`](#compositor-monitor-shown) | `atomos-compositor` | A monitor is shown |
 | [`compositor-monitor-not-shown`](#compositor-monitor-not-shown) | `atomos-compositor` | A monitor connected is not shown |
@@ -311,6 +311,15 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`leases-not-watched`](#leases-not-watched) | `atomos-ingress` | Kea's leases cannot be watched |
 | [`ingress-bond-card-missing`](#ingress-bond-card-missing) | `atomos-ingress` | A card of a network's bond is not the bond's |
 | [`ingress-bond-not-waited`](#ingress-bond-not-waited) | `atomos-ingress` | The cards of a network's bond were not waited for |
+| [`instance-listener-misused`](#instance-listener-misused) | `atomos-instance-listener` | The instance channel's listener was given arguments it does not take, and ended |
+| [`instance-listener-not-handed`](#instance-listener-not-handed) | `atomos-instance-listener` | The instance channel's listener was handed no one socket, and ended |
+| [`instance-socket-failed`](#instance-socket-failed) | `atomos-instance-listener` | The instance channel's socket takes no connection, and the listener ended |
+| [`instance-connection-refused`](#instance-connection-refused) | `atomos-instance-listener` | A connection to the instance channel was refused, for it named no instance |
+| [`instance-connection-limited`](#instance-connection-limited) | `atomos-instance-listener` | An instance's connection to the instance channel was refused, over its bound |
+| [`instance-exchange-ended`](#instance-exchange-ended) | `atomos-instance-listener` | An instance's exchange over the instance channel ended |
+| [`instance-exchange-ended-early`](#instance-exchange-ended-early) | `atomos-instance-listener` | An instance's exchange over the instance channel ended before its answer |
+| [`instance-issuer-not-reached`](#instance-issuer-not-reached) | `atomos-instance-listener` | An instance was not answered, for the node's issuer was not reached |
+| [`instance-thread-not-made`](#instance-thread-not-made) | `atomos-instance-listener` | An instance was not answered, for no thread could be made for its exchange |
 | [`keyring-stopped`](#keyring-stopped) | `atomos-keyring` | The keyring stopped, and gives no secret |
 | [`keyring-early-key-failed`](#keyring-early-key-failed) | `atomos-keyring` | The early key was not opened or given |
 | [`keyring-handed-over`](#keyring-handed-over) | `atomos-keyring` | A secret a unit made is kept, and taken from its file |
@@ -641,6 +650,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`nts-cookie-keys-rotated`](#nts-cookie-keys-rotated) | `atomos-time` | The keys NTS cookies are sealed under were turned over |
 | [`nts-cookie-keys-not-rotated`](#nts-cookie-keys-not-rotated) | `atomos-time` | The keys NTS cookies are sealed under could not be turned over |
 | [`steerer-account-unread`](#steerer-account-unread) | `atomos-time` | The steerer's account could not be read, and the journal was not judged |
+| [`time-routes-unheard`](#time-routes-unheard) | `atomos-time` | The kernel's routes are heard no more, so servers wait their full waits |
+| [`time-servers-asked-again`](#time-servers-asked-again) | `atomos-time` | A route was made, and the servers waiting are asked again at once |
 | [`update-mode-unknown`](#update-mode-unknown) | `atomos-update` | The updater was started in no mode it has |
 | [`update-answer-not-written`](#update-answer-not-written) | `atomos-update` | The updater's answer could not be written |
 | [`update-connection-unusable`](#update-connection-unusable) | `atomos-update` | A push's connection could not be held |
@@ -721,6 +732,13 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`update-brake-ledger-kept`](#update-brake-ledger-kept) | `atomos-update` | The velocity brake's ledger is kept for its days |
 | [`update-brake-ledger-unauthenticated-kept`](#update-brake-ledger-unauthenticated-kept) | `atomos-update` | Entries of the brake's ledger past their days are kept |
 | [`update-brake-ledger-not-kept`](#update-brake-ledger-not-kept) | `atomos-update` | The velocity brake's ledger could not be kept |
+| [`update-networks-misasked`](#update-networks-misasked) | `atomos-update` | The boot's check of the version's networks was asked wrongly |
+| [`update-networks-unasked`](#update-networks-unasked) | `atomos-update` | NetworkManager could not be asked for the version's networks, and the boot's check fails |
+| [`update-network-up`](#update-network-up) | `atomos-update` | A network of the version is brought up, or being brought up, on its card |
+| [`update-network-faulted`](#update-network-faulted) | `atomos-update` | A network of the version is not brought up, a fault of the version or its configuration |
+| [`update-network-absent`](#update-network-absent) | `atomos-update` | A network the machine is administered or updated on has no card here |
+| [`update-network-unreached`](#update-network-unreached) | `atomos-update` | A network of the version is not up for a reason of the network's |
+| [`update-networks-check-failed`](#update-networks-check-failed) | `atomos-update` | The boot's check fails: NetworkManager does not bring up the version's networks |
 | [`weather-date-menu-not-served`](#weather-date-menu-not-served) | `atomos-weather` | The Weather's entry of the date menu could not be served |
 | [`weather-date-menu-not-updated`](#weather-date-menu-not-updated) | `atomos-weather` | A change of the Weather's date-menu entry could not be signalled |
 | [`weather-places-unread`](#weather-places-unread) | `atomos-weather` | The Weather's table of places could not be read |
@@ -738,6 +756,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`app-file-action-not-run`](#app-file-action-not-run) | every app of the atomos Desktop | An app's action on files did not run |
 | [`app-work-panicked`](#app-work-panicked) | every app of the atomos Desktop | An app's work on a worker thread panicked |
 | [`app-help-not-shown`](#app-help-not-shown) | every app of the atomos Desktop | An app's page of the manual could not be opened |
+| [`app-command-left-out`](#app-command-left-out) | every app of the atomos Desktop | A key's action was left out of an app's command search |
+| [`app-command-not-run`](#app-command-not-run) | every app of the atomos Desktop | A command chosen in an app's command search could not be run |
 | [`access-decision`](#access-decision) | every mediator of access | A request for access decided |
 | [`entries-left-out`](#entries-left-out) | every program | Entries left out for their number |
 | [`connection-not-accepted`](#connection-not-accepted) | every program | A connection could not be accepted |
@@ -2523,15 +2543,15 @@ Nothing.
 
 ## compositor-handover-frame-not-left
 
-**The handover frame could not be left on the screen.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=63799331d7f2400b9ec656feca2df935`
+**The handover frame was not left on the screen.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=63799331d7f2400b9ec656feca2df935`
 
 ### What it says
 
-As it ends, the compositor could not leave the handover frame on the screen, for the reason the entry says: the kernel may show the console's picture before the next holder draws.
+As it ends, the compositor did not leave the handover frame on the screen, for the reason the entry says. At info, it did not ask: its session was not in front, the screen still showed content, or a head took no frame then -- an ordinary end. As a warning, the device refused what was asked of it: the kernel may show the console's picture before the next holder draws.
 
 ### What to do
 
-Report the entry with the machine's GPU and kernel.
+Nothing at info. For a warning, report the entry with the machine's GPU and kernel.
 
 ## compositor-bar-late
 
@@ -4404,6 +4424,114 @@ A network on a bond waits, before it is attached for, for the cards the machine'
 ### What to do
 
 Read the cause. Route netlink needs no capability; a refusal there is a fault of the version or of the unit's sandbox: report it.
+
+## instance-listener-misused
+
+**The instance channel's listener was given arguments it does not take, and ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ccf34df349ae4466b1e6b0f7cbcca891`
+
+### What it says
+
+The node's listener of the instance channel takes no argument but `--version`; its unit starts it with none. It was given others -- the entry names them -- and ended with the status of a misuse before it took its socket.
+
+### What to do
+
+Start it as its unit does, by its socket. Where its unit gave the arguments, the unit is not atomos's as shipped: report the entry.
+
+## instance-listener-not-handed
+
+**The instance channel's listener was handed no one socket, and ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1c42a99c544243ad8b820d0abf450cf3`
+
+### What it says
+
+The node's listener of the instance channel is started by its one vsock socket alone, which systemd hands it (`LISTEN_FDS`, `LISTEN_PID`). It was handed none, or more than one, or a socket meant for another process, and ended without listening: no virtual machine instance of the node reaches the node's issuer until it is started again by its socket.
+
+### What to do
+
+Start its socket unit, not the service: systemd then starts the service with the socket. Where the socket unit was changed to hand more than one, the unit is not atomos's as shipped: report the entry.
+
+## instance-socket-failed
+
+**The instance channel's socket takes no connection, and the listener ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c3a351ba0c8a40de91d3d1525408b00e`
+
+### What it says
+
+The vsock socket systemd handed the node's listener of the instance channel failed as it waited for a connection -- the entry says what the kernel answered --, and the listener ended. Its socket unit starts it again with the next connection an instance makes.
+
+### What to do
+
+Read the kernel's entries about vsock just before this one. Where the socket fails again at once, see that the vhost-vsock module is loaded and the host's context ID is the one the kernel gave.
+
+## instance-connection-refused
+
+**A connection to the instance channel was refused, for it named no instance.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=76e80bffc1924923a520641796779aae`
+
+### What it says
+
+A connection reached the node's listener of the instance channel that the host's kernel does not attribute to a virtual machine instance: its peer has no vsock address, or names the host or a reserved context ID -- the entry says which. The listener answers instances alone, so the connection was closed unanswered; the listener goes on.
+
+### What to do
+
+Nothing, where no program of the host was meant to ask. Where one was, it asks the issuer itself over its Varlink interface, not over the instance channel.
+
+## instance-connection-limited
+
+**An instance's connection to the instance channel was refused, over its bound.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e777b7d9e9424761a513817cb07502d2`
+
+### What it says
+
+A virtual machine instance connected to the node's listener of the instance channel while it had a connection answered already, or while the listener answered as many as it answers at once -- the entry names the instance by its context ID. The connection was closed unanswered; the instance's first connection, and every other, goes on.
+
+### What to do
+
+Nothing, where the instance asks again once its first exchange ended. Where one instance is refused over and over, its guest program connects more than once: report it.
+
+## instance-exchange-ended
+
+**An instance's exchange over the instance channel ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aa24788a040d4f25ba1089b34487ff17`
+
+### What it says
+
+A virtual machine instance's exchange with the node's issuer over the instance channel ended as the entry says: its request was read, asked of the issuer and the answer sent back, or the instance closed its connection.
+
+### What to do
+
+Nothing.
+
+## instance-exchange-ended-early
+
+**An instance's exchange over the instance channel ended before its answer.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=83606f58b2654e63b6ac60be488c8ad2`
+
+### What it says
+
+A virtual machine instance's exchange with the node's issuer over the instance channel ended before an answer was sent back -- the entry says why: the instance sent no request, or one that is no frame of the channel, or its connection failed. The instance was not answered; the listener goes on.
+
+### What to do
+
+Where the instance sent no frame of the channel, its guest program is not atomos's or not of this version: update the instance's image. Otherwise, the instance asks again.
+
+## instance-issuer-not-reached
+
+**An instance was not answered, for the node's issuer was not reached.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d25ae1048845407898c02d9ec220b1be`
+
+### What it says
+
+A virtual machine instance asked over the instance channel, and the node's listener could not reach the node's issuer over its Varlink socket -- the entry names the socket and what the kernel answered. The instance was not answered.
+
+### What to do
+
+See that the node's issuer runs: read its entries, and start its unit where it stopped.
+
+## instance-thread-not-made
+
+**An instance was not answered, for no thread could be made for its exchange.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d5e82d977de8497bb60bde289419933f`
+
+### What it says
+
+The node's listener of the instance channel answers each instance's connection on a thread of its own, and the kernel refused one -- the entry says what it answered: the process's or the machine's bound on threads, or its memory. The instance was not answered; the listener goes on.
+
+### What to do
+
+See what holds the machine's threads or memory, and let the instance ask again.
 
 ## keyring-stopped
 
@@ -8367,6 +8495,30 @@ The journal's retention dates the journal by the time service's steerer's record
 
 The steerer's account is the image's: install the image as its build made it, or give the account back the number its name leads to.
 
+## time-routes-unheard
+
+**The kernel's routes are heard no more, so servers wait their full waits.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a564f41975f945dbb474459b9577c2c1`
+
+### What it says
+
+The time service hears the routes the kernel makes, so that a server whose key exchange failed while the machine had no route is asked again as soon as one is made. The kernel's announcements could not be read -- the entry says what the kernel answered --, and the service stopped listening to them: a server is asked again after its wait alone, which may be minutes after the network came.
+
+### What to do
+
+Nothing is lost but the speed of the first synchronisation after a network comes. Where it lasts across restarts of the service, report the entry.
+
+## time-servers-asked-again
+
+**A route was made, and the servers waiting are asked again at once.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=608fe72ace0649439ea403dfedf62517`
+
+### What it says
+
+The kernel made a route, and every time server whose key exchange had failed -- most often for want of the route -- is asked again without the rest of its wait, its waits started over. The entry says how many.
+
+### What to do
+
+Nothing.
+
 ## update-mode-unknown
 
 **The updater was started in no mode it has.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1b41815acf0d493fb0c84d675022ba7b`
@@ -9331,6 +9483,90 @@ The ledger of the velocity brake on the ESP could not be kept for its days: the 
 
 See why the ESP or the TPM's clock could not be had.
 
+## update-networks-misasked
+
+**The boot's check of the version's networks was asked wrongly.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f72959322ec14389a66110ee28d6416c`
+
+### What it says
+
+The boot's check of the version's own administration and update networks is asked by its unit with each network and its profile's uuid, `<network>:<uuid>`, apart by commas. It was asked with none, or with words that are no such pair -- the entry says which --, and checked nothing.
+
+### What to do
+
+The unit is written by the build from the machine's configuration: where it asks wrongly, report the entry with the configuration's networks.
+
+## update-networks-unasked
+
+**NetworkManager could not be asked for the version's networks, and the boot's check fails.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=53e84ba92c7b465c9d0552d5ccb6058e`
+
+### What it says
+
+The boot's check of the version's own networks asks NetworkManager on the system bus of each network's profile and device. The bus or NetworkManager could not be asked -- the entry says what failed --, so the check fails, and a version on trial falls back.
+
+### What to do
+
+Read NetworkManager's entries and the bus's just before this one: a NetworkManager that did not start is the version's fault, as the check judges it.
+
+## update-network-up
+
+**A network of the version is brought up, or being brought up, on its card.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ef90bfbd72ba4b078b11219746a8c752`
+
+### What it says
+
+The boot's check of the version's own networks found NetworkManager bringing up the network's profile on its card, or finished: the entry says which, and the state NetworkManager says where it has not finished within the check's patience -- waiting for an answer on the network, no fault of the version's.
+
+### What to do
+
+Nothing.
+
+## update-network-faulted
+
+**A network of the version is not brought up, a fault of the version or its configuration.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b5c51284d4d64a03bcc6640592c1c1fe`
+
+### What it says
+
+The boot's check of the version's own networks found that NetworkManager does not bring up the network as the version should: no profile of it loaded, its profile failed for a reason of the configuration's, a wired card with its link never brought up, or the card left alone -- the entry says which. The check fails, and a version on trial falls back.
+
+### What to do
+
+Read the entry's reason against the machine's configuration of the network, and NetworkManager's entries of the card; mend the configuration and roll out again.
+
+## update-network-absent
+
+**A network the machine is administered or updated on has no card here.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4d60410c8a074bcd9a2b9f978bf30c31`
+
+### What it says
+
+The boot's check of the version's own networks found that NetworkManager knows no device for the network within the check's patience: a fault of the machine's hardware or its wiring, which no restart mends and no other version would. The version is not faulted for it, and it is said at the critical level (decision 0086).
+
+### What to do
+
+See that the card is in the machine and seen by the kernel, or that the configuration names the card the machine has.
+
+## update-network-unreached
+
+**A network of the version is not up for a reason of the network's.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5a87a81a65df4ff38ba29cc13a3aabd8`
+
+### What it says
+
+The boot's check of the version's own networks found the network's card without a link -- its cable out, the other end off, or no access point of it in range --, or NetworkManager not bringing it up for a reason of the network's and asking again: the entry says which. No fault of the version's.
+
+### What to do
+
+See to the cable, the other end or the access point.
+
+## update-networks-check-failed
+
+**The boot's check fails: NetworkManager does not bring up the version's networks.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=708e046679d843dbb2677cc4b1180e89`
+
+### What it says
+
+The boot's check of the version's own networks ends failed, naming the networks NetworkManager does not bring up as this version should; their entries before this one say why. A version on trial falls back.
+
+### What to do
+
+Read the networks' entries before this one, and mend the configuration they name.
+
 ## weather-date-menu-not-served
 
 **The Weather's entry of the date menu could not be served.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=43d416a18b4b4d4592ca449ee2e88a10`
@@ -9534,6 +9770,30 @@ An app's Help opens its page of the atomos Manual, which a desktop's image lays 
 ### What to do
 
 Where the page is missing, the image lacks the manual: update it. Where it could not be opened, see that a browser is installed for HTML.
+
+## app-command-left-out
+
+**A key's action was left out of an app's command search.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a2b9658bfcfe41e6b40ded1f781b257d`
+
+### What it says
+
+An app's command search lists the actions its keys run, each by its detailed name. One key names an action that does not read as one -- the entry says why --, so its command is not offered, and the key runs nothing either. Every other command is offered.
+
+### What to do
+
+The key table is the app's own: this is a defect of atomos, which the desktop kit's conformance test refuses. Report the entry.
+
+## app-command-not-run
+
+**A command chosen in an app's command search could not be run.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9f229f4667494a07bf2b73bdae07f356`
+
+### What it says
+
+The person chose a command in an app's command search, and the action it names could not be activated from the window the search was opened over -- the entry says what GTK answered. Nothing was run, and the search closed.
+
+### What to do
+
+Run the command from its menu or by its key. Where that runs it, the search named it wrongly: report the entry.
 
 ## access-decision
 

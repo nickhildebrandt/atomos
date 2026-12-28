@@ -1286,12 +1286,12 @@ As it ends, the compositor leaves the handover frame on the screen for its next 
 What to do: Nothing.
 
 -- 63799331d7f2400b9ec656feca2df935
-Subject: The handover frame could not be left on the screen
+Subject: The handover frame was not left on the screen
 Defined-By: atomos
 
-As it ends, the compositor could not leave the handover frame on the screen, for the reason the entry says: the kernel may show the console's picture before the next holder draws.
+As it ends, the compositor did not leave the handover frame on the screen, for the reason the entry says. At info, it did not ask: its session was not in front, the screen still showed content, or a head took no frame then -- an ordinary end. As a warning, the device refused what was asked of it: the kernel may show the console's picture before the next holder draws.
 
-What to do: Report the entry with the machine's GPU and kernel.
+What to do: Nothing at info. For a warning, report the entry with the machine's GPU and kernel.
 
 -- 33da587568fc4792a5aa08c24114582e
 Subject: No top bar was shown in time
@@ -2540,6 +2540,78 @@ Defined-By: atomos
 A network on a bond waits, before it is attached for, for the cards the machine's binding names to be the bond's, by hearing the kernel's links on route netlink. That could not be done -- the entry gives the cause -- and the join's unit failed. The network is attached for on the cards the bond holds; a card that joins it later is judged once the network is attached again.
 
 What to do: Read the cause. Route netlink needs no capability; a refusal there is a fault of the version or of the unit's sandbox: report it.
+
+-- ccf34df349ae4466b1e6b0f7cbcca891
+Subject: The instance channel's listener was given arguments it does not take, and ended
+Defined-By: atomos
+
+The node's listener of the instance channel takes no argument but `--version`; its unit starts it with none. It was given others -- the entry names them -- and ended with the status of a misuse before it took its socket.
+
+What to do: Start it as its unit does, by its socket. Where its unit gave the arguments, the unit is not atomos's as shipped: report the entry.
+
+-- 1c42a99c544243ad8b820d0abf450cf3
+Subject: The instance channel's listener was handed no one socket, and ended
+Defined-By: atomos
+
+The node's listener of the instance channel is started by its one vsock socket alone, which systemd hands it (`LISTEN_FDS`, `LISTEN_PID`). It was handed none, or more than one, or a socket meant for another process, and ended without listening: no virtual machine instance of the node reaches the node's issuer until it is started again by its socket.
+
+What to do: Start its socket unit, not the service: systemd then starts the service with the socket. Where the socket unit was changed to hand more than one, the unit is not atomos's as shipped: report the entry.
+
+-- c3a351ba0c8a40de91d3d1525408b00e
+Subject: The instance channel's socket takes no connection, and the listener ended
+Defined-By: atomos
+
+The vsock socket systemd handed the node's listener of the instance channel failed as it waited for a connection -- the entry says what the kernel answered --, and the listener ended. Its socket unit starts it again with the next connection an instance makes.
+
+What to do: Read the kernel's entries about vsock just before this one. Where the socket fails again at once, see that the vhost-vsock module is loaded and the host's context ID is the one the kernel gave.
+
+-- 76e80bffc1924923a520641796779aae
+Subject: A connection to the instance channel was refused, for it named no instance
+Defined-By: atomos
+
+A connection reached the node's listener of the instance channel that the host's kernel does not attribute to a virtual machine instance: its peer has no vsock address, or names the host or a reserved context ID -- the entry says which. The listener answers instances alone, so the connection was closed unanswered; the listener goes on.
+
+What to do: Nothing, where no program of the host was meant to ask. Where one was, it asks the issuer itself over its Varlink interface, not over the instance channel.
+
+-- e777b7d9e9424761a513817cb07502d2
+Subject: An instance's connection to the instance channel was refused, over its bound
+Defined-By: atomos
+
+A virtual machine instance connected to the node's listener of the instance channel while it had a connection answered already, or while the listener answered as many as it answers at once -- the entry names the instance by its context ID. The connection was closed unanswered; the instance's first connection, and every other, goes on.
+
+What to do: Nothing, where the instance asks again once its first exchange ended. Where one instance is refused over and over, its guest program connects more than once: report it.
+
+-- aa24788a040d4f25ba1089b34487ff17
+Subject: An instance's exchange over the instance channel ended
+Defined-By: atomos
+
+A virtual machine instance's exchange with the node's issuer over the instance channel ended as the entry says: its request was read, asked of the issuer and the answer sent back, or the instance closed its connection.
+
+What to do: Nothing.
+
+-- 83606f58b2654e63b6ac60be488c8ad2
+Subject: An instance's exchange over the instance channel ended before its answer
+Defined-By: atomos
+
+A virtual machine instance's exchange with the node's issuer over the instance channel ended before an answer was sent back -- the entry says why: the instance sent no request, or one that is no frame of the channel, or its connection failed. The instance was not answered; the listener goes on.
+
+What to do: Where the instance sent no frame of the channel, its guest program is not atomos's or not of this version: update the instance's image. Otherwise, the instance asks again.
+
+-- d25ae1048845407898c02d9ec220b1be
+Subject: An instance was not answered, for the node's issuer was not reached
+Defined-By: atomos
+
+A virtual machine instance asked over the instance channel, and the node's listener could not reach the node's issuer over its Varlink socket -- the entry names the socket and what the kernel answered. The instance was not answered.
+
+What to do: See that the node's issuer runs: read its entries, and start its unit where it stopped.
+
+-- d5e82d977de8497bb60bde289419933f
+Subject: An instance was not answered, for no thread could be made for its exchange
+Defined-By: atomos
+
+The node's listener of the instance channel answers each instance's connection on a thread of its own, and the kernel refused one -- the entry says what it answered: the process's or the machine's bound on threads, or its memory. The instance was not answered; the listener goes on.
+
+What to do: See what holds the machine's threads or memory, and let the instance ask again.
 
 -- 67891fcd152c4dc89d4f7d905a8bf98a
 Subject: The keyring stopped, and gives no secret
@@ -5183,6 +5255,22 @@ The journal's retention dates the journal by the time service's steerer's record
 
 What to do: The steerer's account is the image's: install the image as its build made it, or give the account back the number its name leads to.
 
+-- a564f41975f945dbb474459b9577c2c1
+Subject: The kernel's routes are heard no more, so servers wait their full waits
+Defined-By: atomos
+
+The time service hears the routes the kernel makes, so that a server whose key exchange failed while the machine had no route is asked again as soon as one is made. The kernel's announcements could not be read -- the entry says what the kernel answered --, and the service stopped listening to them: a server is asked again after its wait alone, which may be minutes after the network came.
+
+What to do: Nothing is lost but the speed of the first synchronisation after a network comes. Where it lasts across restarts of the service, report the entry.
+
+-- 608fe72ace0649439ea403dfedf62517
+Subject: A route was made, and the servers waiting are asked again at once
+Defined-By: atomos
+
+The kernel made a route, and every time server whose key exchange had failed -- most often for want of the route -- is asked again without the rest of its wait, its waits started over. The entry says how many.
+
+What to do: Nothing.
+
 -- 1b41815acf0d493fb0c84d675022ba7b
 Subject: The updater was started in no mode it has
 Defined-By: atomos
@@ -5827,6 +5915,62 @@ The ledger of the velocity brake on the ESP could not be kept for its days: the 
 
 What to do: See why the ESP or the TPM's clock could not be had.
 
+-- f72959322ec14389a66110ee28d6416c
+Subject: The boot's check of the version's networks was asked wrongly
+Defined-By: atomos
+
+The boot's check of the version's own administration and update networks is asked by its unit with each network and its profile's uuid, `<network>:<uuid>`, apart by commas. It was asked with none, or with words that are no such pair -- the entry says which --, and checked nothing.
+
+What to do: The unit is written by the build from the machine's configuration: where it asks wrongly, report the entry with the configuration's networks.
+
+-- 53e84ba92c7b465c9d0552d5ccb6058e
+Subject: NetworkManager could not be asked for the version's networks, and the boot's check fails
+Defined-By: atomos
+
+The boot's check of the version's own networks asks NetworkManager on the system bus of each network's profile and device. The bus or NetworkManager could not be asked -- the entry says what failed --, so the check fails, and a version on trial falls back.
+
+What to do: Read NetworkManager's entries and the bus's just before this one: a NetworkManager that did not start is the version's fault, as the check judges it.
+
+-- ef90bfbd72ba4b078b11219746a8c752
+Subject: A network of the version is brought up, or being brought up, on its card
+Defined-By: atomos
+
+The boot's check of the version's own networks found NetworkManager bringing up the network's profile on its card, or finished: the entry says which, and the state NetworkManager says where it has not finished within the check's patience -- waiting for an answer on the network, no fault of the version's.
+
+What to do: Nothing.
+
+-- b5c51284d4d64a03bcc6640592c1c1fe
+Subject: A network of the version is not brought up, a fault of the version or its configuration
+Defined-By: atomos
+
+The boot's check of the version's own networks found that NetworkManager does not bring up the network as the version should: no profile of it loaded, its profile failed for a reason of the configuration's, a wired card with its link never brought up, or the card left alone -- the entry says which. The check fails, and a version on trial falls back.
+
+What to do: Read the entry's reason against the machine's configuration of the network, and NetworkManager's entries of the card; mend the configuration and roll out again.
+
+-- 4d60410c8a074bcd9a2b9f978bf30c31
+Subject: A network the machine is administered or updated on has no card here
+Defined-By: atomos
+
+The boot's check of the version's own networks found that NetworkManager knows no device for the network within the check's patience: a fault of the machine's hardware or its wiring, which no restart mends and no other version would. The version is not faulted for it, and it is said at the critical level (decision 0086).
+
+What to do: See that the card is in the machine and seen by the kernel, or that the configuration names the card the machine has.
+
+-- 5a87a81a65df4ff38ba29cc13a3aabd8
+Subject: A network of the version is not up for a reason of the network's
+Defined-By: atomos
+
+The boot's check of the version's own networks found the network's card without a link -- its cable out, the other end off, or no access point of it in range --, or NetworkManager not bringing it up for a reason of the network's and asking again: the entry says which. No fault of the version's.
+
+What to do: See to the cable, the other end or the access point.
+
+-- 708e046679d843dbb2677cc4b1180e89
+Subject: The boot's check fails: NetworkManager does not bring up the version's networks
+Defined-By: atomos
+
+The boot's check of the version's own networks ends failed, naming the networks NetworkManager does not bring up as this version should; their entries before this one say why. A version on trial falls back.
+
+What to do: Read the networks' entries before this one, and mend the configuration they name.
+
 -- 43d416a18b4b4d4592ca449ee2e88a10
 Subject: The Weather's entry of the date menu could not be served
 Defined-By: atomos
@@ -5962,6 +6106,22 @@ Defined-By: atomos
 An app's Help opens its page of the atomos Manual, which a desktop's image lays as HTML, in the default browser. The page is not on the machine, or nothing could show it -- the entry says which -- and the app said so in a toast.
 
 What to do: Where the page is missing, the image lacks the manual: update it. Where it could not be opened, see that a browser is installed for HTML.
+
+-- a2b9658bfcfe41e6b40ded1f781b257d
+Subject: A key's action was left out of an app's command search
+Defined-By: atomos
+
+An app's command search lists the actions its keys run, each by its detailed name. One key names an action that does not read as one -- the entry says why --, so its command is not offered, and the key runs nothing either. Every other command is offered.
+
+What to do: The key table is the app's own: this is a defect of atomos, which the desktop kit's conformance test refuses. Report the entry.
+
+-- 9f229f4667494a07bf2b73bdae07f356
+Subject: A command chosen in an app's command search could not be run
+Defined-By: atomos
+
+The person chose a command in an app's command search, and the action it names could not be activated from the window the search was opened over -- the entry says what GTK answered. Nothing was run, and the search closed.
+
+What to do: Run the command from its menu or by its key. Where that runs it, the search named it wrongly: report the entry.
 
 -- d9f7be5b06ff4e8194f5934ced7b67e3
 Subject: A request for access decided

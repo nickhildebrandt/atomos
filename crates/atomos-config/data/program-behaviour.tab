@@ -9,12 +9,12 @@ index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de49
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release debian/dists/trixie-updates/InRelease 1798423766
+release debian/dists/trixie-updates/InRelease 1798445429
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release debian-security/dists/trixie-security/InRelease 1798420380
+release debian-security/dists/trixie-security/InRelease 1798458794
 index main/binary-amd64/Packages ba8fac0189bef46678b8351a7701c464cbc85fa7225766274ecc6f9a237722ff 2265152
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
@@ -23,7 +23,7 @@ index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7
 # (on an idle machine; the load lengthens it), the generator's measurement,
 # and the generator that measured them (its SHA-256, the first 16 digits).
 run	20261224T111857Z	2026-12-24T11:18:57Z	1c6eeb8f45a7821a398969913f56c66da6f2cffad85c0f1bc41bfcea59c51e54	6.0	1	265fe13127fcf3e9
-run	20261228T064859Z	2026-12-28T06:48:59Z	bb117ac74469186da21a9926c7af8d7d234346ec647a6c781b510f4e05caf220	6.0	1	fd88fcb67b2651e4
+run	20261228T141808Z	2026-12-28T14:18:08Z	bb117ac74469186da21a9926c7af8d7d234346ec647a6c781b510f4e05caf220	6.0	1	fd88fcb67b2651e4
 # package	version	program	fact	value	run
 alsa-utils	1.2.14-1	-	selected	root-unbounded alsa-restore.service	20261224T111857Z
 alsa-utils	1.2.14-1	-	selected	root-unbounded alsa-state.service	20261224T111857Z
@@ -415,8 +415,6 @@ unbound	1.26.3-0+deb13u1	unbound-resolvconf.service	outcome	not-started its cond
 unbound	1.26.3-0+deb13u1	unbound.service	outcome	does-not-start ended 1: unbound: [<pid>] fatal error: failed to init modules	20261224T111857Z
 util-linux	2.41.5-0+deb13u1	-	selected	root-unbounded fstrim.service	20261224T111857Z
 util-linux	2.41.5-0+deb13u1	fstrim.service	outcome	does-not-start ended 32: fstrim: /dev: FITRIM ioctl failed: Operation not permitted	20261224T111857Z
-wireguard-tools	1.0.20210914-3	-	selected	root-unbounded wg-quick@.service	20261224T111857Z
-wireguard-tools	1.0.20210914-3	wg-quick@.service	outcome	not-started a template no unit or link names an instance of	20261224T111857Z
 wpasupplicant	2:2.10-24+deb13u2	-	bus-declared	system policy-own fi.w1.wpa_supplicant1	20261224T111857Z
 wpasupplicant	2:2.10-24+deb13u2	-	selected	bus-name system fi.w1.wpa_supplicant1	20261224T111857Z
 wpasupplicant	2:2.10-24+deb13u2	-	selected	root-unbounded wpa_supplicant-nl80211@.service	20261224T111857Z
