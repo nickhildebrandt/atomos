@@ -528,7 +528,7 @@ const SERVING: &str = "users:\n  - name: ada\n    shell: /bin/bash\n    service:
 
 /// The image of [`SERVING`]: [`image`]'s, with each service's account and
 /// its group, and the two groups alone atomos gives the devices.
-fn serving() -> (Vec<String>, Vec<String>) {
+fn serving_image() -> (Vec<String>, Vec<String>) {
     let (mut passwd, mut group) = image();
     passwd.extend([
         "sensors:x:520:520:sensors:/nonexistent:/usr/sbin/nologin".to_owned(),
@@ -560,7 +560,7 @@ fn differences_of(machine: &str, image: &(Vec<String>, Vec<String>)) -> Vec<Diff
 /// nothing differs.
 #[test]
 fn an_image_with_its_services_accounts_and_their_devices_groups_is_fit() {
-    assert_eq!(differences_of(SERVING, &serving()), []);
+    assert_eq!(differences_of(SERVING, &serving_image()), []);
 }
 
 /// The ruling's first breaker: a service's account, or a group of its
@@ -576,7 +576,7 @@ fn a_service_s_account_or_group_the_declaration_lacks_is_refused_by_its_name() {
         .expect("store in the file");
     let only_audio = without_store.replace("devices: [gpio, audio]", "devices: [audio]");
     assert_eq!(
-        differences_of(&only_audio, &serving()),
+        differences_of(&only_audio, &serving_image()),
         [
             Difference::Undeclared {
                 kind: "account",
@@ -601,7 +601,7 @@ fn a_service_s_account_or_group_the_declaration_lacks_is_refused_by_its_name() {
 /// declaration. Oracle: each name the mutation took, missing.
 #[test]
 fn a_declared_service_s_account_or_group_the_image_lacks_is_missed_by_its_name() {
-    let (mut passwd, mut group) = serving();
+    let (mut passwd, mut group) = serving_image();
     passwd.retain(|line| !line.starts_with("store:"));
     group.retain(|line| !line.starts_with("atomos-microphone:"));
     assert_eq!(
