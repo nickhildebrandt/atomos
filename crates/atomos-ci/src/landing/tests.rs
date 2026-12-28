@@ -391,11 +391,12 @@ fn a_classified_failure_gives_two_and_an_unclassified_one_or_a_skip_fails() {
 // named with each run's outcome for the others.
 #[test]
 fn two_runs_of_one_job_agree_where_both_land_it_or_neither() {
+    // The stage's one job of tests; its other jobs end as they pass.
     let affected = |place: &str, ending: &'static str, exit: u8| {
         ran(
             place,
             &stages(&["affected"]),
-            &|_| Some(ending.to_owned()),
+            &|job: &str| (job == "affected/legacy").then(|| ending.to_owned()),
             &Closing::Tree(TREE.to_owned()),
             exit,
         )
@@ -453,7 +454,7 @@ fn two_runs_of_one_job_agree_where_both_land_it_or_neither() {
     cut.events = cut
         .events
         .lines()
-        .filter(|line| !line.contains(r#""event":"ended""#))
+        .filter(|line| !line.starts_with(r#"{"event":"ended","job":"affected/legacy","#))
         .fold(String::new(), |mut events, line| {
             events.push_str(line);
             events.push('\n');
