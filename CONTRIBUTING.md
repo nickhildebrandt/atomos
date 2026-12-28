@@ -1769,7 +1769,7 @@ can test.
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
-| `atomos-desktop-entry` | The one reader of the Desktop Entry Specification's files and the one tokenizer of their command lines: a key file read as GLib reads it and written back, a desktop entry held to the specification, and Exec read, expanded and prefixed without a shell |
+| `atomos-desktop-entry` | The one reader of the Desktop Entry Specification's files and the one tokenizer of their command lines: a key file read as GLib reads it, or as dbus-daemon reads a bus's service file, and written back, a desktop entry held to the specification, and Exec read, expanded and prefixed without a shell |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names, their orientation and the states of capture ported |
 | `atomos-encoding` | The one catalogue of encodings (decision 0296, roadmap M22.213): formats, what each container accepts, the encoders of each codec in order with the graphics card first, the five quality steps measured at equal perceived quality, the machine's ability read at run time, and the sentence that explains each choice's effect on quality, size and load -- without GTK or GStreamer, which the Camera records by and Files converts by |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
@@ -1971,8 +1971,11 @@ inherited from the workspace, each by the crate it is:
   generation alike (decision 0127).
 - `atomos-dbus` depends on `atomos-syscall`, whose sockets carry its
   messages and their descriptors, on `atomos-syscall-process`, whose
-  error number they fail with, and on `atomos-namespace`, whose typed
-  name is what a program asks the bus for (decision 0319). It holds no `unsafe`, starts no process
+  error number they fail with, on `atomos-namespace`, whose typed
+  name is what a program asks the bus for (decision 0319), and on
+  `atomos-desktop-entry`, the one reader of the key file, by which it reads
+  a bus's service file in `dbus-daemon`'s dialect (decision 0342, amended
+  2026-12-27). It holds no `unsafe`, starts no process
   and runs no executor, so that every program that links no GLib -- the
   keyring now, the bus broker with it -- speaks D-Bus through the one codec
   and the one client (decision 0150).
@@ -2408,8 +2411,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
-  `atomos-error`, which says the plan's refusal whole, and `atomos-yaml`,
-  which reads it as the configuration is read. It is a
+  `atomos-error`, which says the plan's refusal whole, `atomos-yaml`,
+  which reads it as the configuration is read, and `atomos-desktop-entry`,
+  the one writer of the key file, by which it writes NetworkManager's
+  keyfiles as GLib writes them (decision 0342, amended 2026-12-27). It is a
   file format, and both sides of the machine's life read it: whoever may
   read the settings may not inherit half the build through them.
 - `atomos-network-plan` depends on nothing of this project but
@@ -2588,10 +2593,13 @@ inherited from the workspace, each by the crate it is:
   a key file, a desktop entry and an `Exec` line as text, opens no file
   and starts no program, so that the build reading an image's tree and
   auditing it, the manual's build, the test daemon on a machine, the
-  desktop's harness and Files' model read the same files by one code, and
-  the build's MIME cache, the desktop module's entry, the portal's and
-  Files' trash records are written by one. It links no GLib: the desktop's
-  harness, which does, holds it to GLib as an oracle test.
+  desktop's harness and Files' model read the same files by one code --
+  and a bus's service files, in `dbus-daemon`'s dialect, `atomos-dbus`
+  (decision 0342, amended 2026-12-27) -- and the build's MIME cache, the
+  desktop module's entry, the portal's and Files' trash records and
+  NetworkManager's keyfiles (`atomos-settings`, escaped as GLib writes
+  them) are written by one. It links no GLib: the desktop's harness, which
+  does, holds it to GLib as an oracle test.
 - `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
   the descriptors beside them, on `atomos-syscall-process`, the error
   number they fail with (decision 0136), on `atomos-secret`, whose
