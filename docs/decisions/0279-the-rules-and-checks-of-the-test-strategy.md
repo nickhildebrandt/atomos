@@ -594,3 +594,5 @@ change's base -- never one the change writes or accepts -- that records
 each naming the crate, one of them in force, decide it, where the row
 before was decided by none of them, and neither row judges a double to be
 replaced, whose debt only the crate's leaving pays.
+
+Amended 2026-12-28 (the coordinator, D-20261228-1905): where no release exists, the version before is the pinned commit of ci/bench-base.tsv
