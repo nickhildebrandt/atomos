@@ -49,11 +49,12 @@
 # the row, and no row of the base's cites; for wall time, a measurement
 # record the change brings. The mark is a loosening too, granted alike. A slowdown the bench is to accept for one release beside the
 # row's own shift, which stands, is accepted: +<n> % for <the commit of
-# main in full>, justified alike, on a new row too; the bench judges the
-# row's own shift first and says the acceptance only where the row's own
-# shift alone would fail; it refuses it once main moves on,
-# until it is taken out. A gate is retired by making it a measurement
-# first, with its justification; its row goes after.
+# the bench's base in full: main's, or the one ci/bench-base.tsv pins>,
+# justified alike, on a new row too; the bench judges the row's own shift
+# first and says the acceptance only where the row's own shift alone would
+# fail; it refuses it once its base moves on, until it is taken out. A
+# gate is retired by making it a measurement first, with its
+# justification; its row goes after.
 #
 # kind: data
 # columns:	id	quantity	unit	scope	class	bound	noise	instrument	measurement	rule	breaker	[accepted:]	[follows:]	why

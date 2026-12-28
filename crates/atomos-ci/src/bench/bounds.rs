@@ -8,14 +8,15 @@
 //! processor's or the clock's.
 //!
 //! A slowdown on purpose is accepted for one release beside the row's own
-//! shift, which stands: `accepted: +<n> % for <commit>`, the release
-//! before named in full, by the owner's grant for processor time
-//! (C-BUDGETS-2). The bench judges by the row's own shift first, and by
-//! the accepted one where that alone would fail it and its `--base` is the
-//! commit named -- said as accepted then, so that a release shows where a
-//! grant was needed; with no `--base`, by its own alone. Once `main` has moved
-//! on, the acceptance is spent, and the bench refuses to run until it is
-//! taken out, so that nothing lingers.
+//! shift, which stands: `accepted: +<n> % for <commit>`, the bench's base
+//! named in full -- the release before, `main`, or where no release is the
+//! base `ci/bench-base.tsv` pins ([`super::base`]) -- by the owner's grant
+//! for processor time (C-BUDGETS-2). The bench judges by the row's own
+//! shift first, and by the accepted one where that alone would fail it and
+//! its `--base` is the commit named -- said as accepted then, so that a
+//! release shows where a grant was needed; with no `--base`, by its own
+//! alone. Once the base has moved on, the acceptance is spent, and the
+//! bench refuses to run until it is taken out, so that nothing lingers.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -30,7 +31,7 @@ pub struct Bounded {
     /// Whether it judges the processor's time; else the clock's.
     pub processor: bool,
     /// The grant and the reason, where the shift is one accepted for this
-    /// release before.
+    /// base.
     pub accepted: Option<Accepted>,
 }
 
@@ -63,10 +64,10 @@ pub enum Error {
         /// What is wrong with it.
         why: String,
     },
-    /// A shift accepted for a release before that is no longer `main`.
+    /// A shift accepted for a base that is no longer the bench's.
     #[error(
-        "{}:{line} accepts a shift for the release before {written}, and it is now {base}: it was \
-         for that release alone, and is spent -- take the acceptance out of the row",
+        "{}:{line} accepts a shift for the base {written}, and the base is now {base}: it was for \
+         that base alone, and is spent -- take the acceptance out of the row",
         path.display()
     )]
     Spent {
@@ -74,21 +75,21 @@ pub enum Error {
         path: PathBuf,
         /// Its line, from 1.
         line: usize,
-        /// The release before it was written against.
+        /// The base it was written against.
         written: String,
-        /// The release before now.
+        /// The base now.
         base: String,
     },
 }
 
 /// The bound of every scenario the table at `path` holds a row of its A/B
 /// regression for, by the scenario's name: its own shift, or the one it
-/// accepts for the release before `base` where that is named.
+/// accepts for the base `base` where that is named.
 ///
 /// # Errors
 ///
 /// [`Error`]: the table unread, a row of it out of its form, or a shift
-/// accepted for another release before than `base`.
+/// accepted for another base than `base`.
 pub fn read(path: &Path, base: Option<&str>) -> Result<BTreeMap<String, Bounded>, Error> {
     let text =
         std::fs::read_to_string(path).map_err(|error| Error::Unread(path.to_owned(), error))?;
@@ -139,7 +140,7 @@ mod tests {
     /// A commit named in full, as `git rev-parse` names `main`.
     const BASE: &str = "0123456789abcdef0123456789abcdef01234567";
 
-    /// The table holding `rows`, read for the release before `base`.
+    /// The table holding `rows`, read for the base `base`.
     fn listed(rows: &str, base: Option<&str>) -> Result<Vec<(String, Bounded)>, Error> {
         let root = tempfile::tempdir().expect("a directory");
         let path = root.path().join("budgets.tsv");
@@ -230,8 +231,8 @@ mod tests {
         let said = |refused: Error| atomos_error::said(&refused);
         let spent = said(listed(&accepted, Some(&"f".repeat(40))).expect_err("spent"));
         assert!(
-            spent.contains("budgets.tsv:4 accepts a shift for the release before 0123")
-                && spent.contains("it is now ffff")
+            spent.contains("budgets.tsv:4 accepts a shift for the base 0123")
+                && spent.contains("the base is now ffff")
                 && spent.contains("take the acceptance out of the row"),
             "{spent}"
         );
