@@ -386,6 +386,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-clubcard"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-code-coverage"
 version = "0.1.0"
 dependencies = [
@@ -1181,6 +1185,7 @@ dependencies = [
  "atomos-replication",
  "atomos-resample",
  "atomos-revision",
+ "atomos-revocation",
  "atomos-roadmap",
  "atomos-rollout",
  "atomos-ruleset",
@@ -2453,6 +2458,14 @@ dependencies = [
 name = "atomos-revision"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-revocation"
+version = "0.1.0"
+dependencies = [
+ "atomos-clubcard",
  "thiserror",
 ]
 
