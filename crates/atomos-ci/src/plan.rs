@@ -568,11 +568,17 @@ pub const fn rules_need(set: Set) -> Need {
 /// ([`crate::flakes::groups`]) -- as the acceptance tests' runs are
 /// ([`crate::control_groups`]). `systemd-run --scope` becomes the program
 /// it starts, so that the job is the process the run started, in the
-/// group the run ends.
-pub const FLAKES_SCOPE: [&str; 6] = [
+/// group the run ends. The scope lies in the slice the driver runs in
+/// (`--slice-inherit`), as the stage shell's scopes do: the bounds of the
+/// run's slices hold the job too, and a scope of its own lies where the
+/// manager lays one by default, the slice the person's apps run in
+/// (`app.slice`), whose processes the programs under test that tell an app
+/// by its unit refuse as no app's ([`crate::flakes::groups::apart`]).
+pub const FLAKES_SCOPE: [&str; 7] = [
     "systemd-run",
     "--user",
     "--scope",
+    "--slice-inherit",
     "--quiet",
     "--collect",
     "--property=Delegate=yes",
