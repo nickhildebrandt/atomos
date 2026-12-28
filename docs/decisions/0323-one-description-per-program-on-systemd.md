@@ -1,6 +1,7 @@
 # 0323 -- One description per program, on systemd: the build makes the unit and every wall from it
 
-**Date:** 2026-12-23 · **Status:** accepted 2026-12-23: items 1 to 3 by the
+**Date:** 2026-12-23 · **Status:** amended 2026-12-28 by 0409 (item 4: a
+command lays its engine's profile on itself); accepted 2026-12-23: items 1 to 3 by the
 owner (voice, 07:20, D-20261223-0720; the record written by
 `programmanifest`); item 4 **derived** by this record from his words, not
 said by him (the coordinator tells him, 18:21); item 5 the rule of
@@ -8,7 +9,19 @@ archreview-r28 R28-15, relayed by the coordinator ·
 **Answers:** the owner's 05:24 (D-20261223-0524: the confinement of every
 kind of program is one subject) · **Paragraphs:** §5, §12, §12b, §5a ·
 roadmap M4.143 · research `initstudy` (2026-12-23, §9, §13 S1; its
-I-confinement §3)
+I-confinement §3) · **Amended by:** [0409](0409-what-a-window-can-do-a-command-can-do.md) (item 4: a command lays its
+engine's profile on itself)
+
+> **Amended 2026-12-28** by [decision 0409](0409-what-a-window-can-do-a-command-can-do.md)
+> (the owner, 2026-12-27 15:26, D-20261227-1526-25: an app's function has
+> its command on the same library). Item 4 reads too: one profile per
+> engine of atomos's own in Rust -- its Landlock paths, its traced
+> system-call list, its limits -- written once by this record's compiler,
+> is laid by the engine's helper on itself where an app or a service starts
+> it, and by a command on itself before it reads the first byte another
+> wrote; an engine under a §3 exception stays in its helper, which the
+> command starts. The commands domain's table of rights is that profile,
+> never a second table.
 
 ## Context
 
