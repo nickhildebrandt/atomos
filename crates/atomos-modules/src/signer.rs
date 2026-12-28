@@ -69,6 +69,9 @@ pub fn service() -> Service {
             // Up once its program runs; it ends when idle, and its socket
             // starts it again.
             kind: Kind::Exec,
+            // Told it is alive by the loop that waits for its callers, which
+            // waits no longer.
+            watchdog: Some(systemd::WATCHDOG.to_owned()),
             restart: Restart::Never,
             // It judges each caller by the unit `/proc/<pid>/cgroup` names, of
             // a process of another account's (`atomos_peer::Caller`).
