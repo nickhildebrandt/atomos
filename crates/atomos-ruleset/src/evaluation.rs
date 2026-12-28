@@ -108,12 +108,13 @@ pub enum Unmodelled {
         #[source]
         source: rules::Error,
     },
-    /// A set or a limit a rule names that its table does not declare.
+    /// A set, a limit or a variable a rule names that its table does not
+    /// declare.
     #[error("line {line}: the {what} {name}, which the table does not declare")]
     Undeclared {
         /// The rule's line.
         line: usize,
-        /// `set` or `limit`.
+        /// `set`, `limit` or `variable`.
         what: &'static str,
         /// Its name.
         name: String,
@@ -288,6 +289,7 @@ impl Evaluation {
                     Included::Elements(sets) => filled.extend(sets.iter().cloned()),
                 }
             }
+            resolved(table)?;
         }
         let mut evaluation = Self {
             fixed: BTreeMap::new(),
@@ -949,7 +951,10 @@ impl Evaluation {
                 vec![self.points(Dimension::ReversePath, points, false)]
             }
             Match::Update { key, .. } => vec![self.implied(everything, *key)],
-            Match::Limit { .. } | Match::NamedLimit(_) | Match::Carried { .. } => vec![everything],
+            Match::Limit { .. }
+            | Match::NamedLimit(_)
+            | Match::LimitOf(_)
+            | Match::Carried { .. } => vec![everything],
         }
     }
 
@@ -1294,6 +1299,35 @@ fn checked_term(
             return Err(construct("a source's kind other than local"));
         }
         _ => {}
+    }
+    Ok(())
+}
+
+/// `table`'s limits a variable names, `limit name $x`, as the limit the
+/// variable names once the table and every file it includes are read: the
+/// reader refuses a variable or an include after a chain, so that the last
+/// value is the one nftables binds each rule's reference to.
+fn resolved(table: &mut Table) -> Result<(), Unmodelled> {
+    let variables = table.variables.clone();
+    for rule in table
+        .chains
+        .iter_mut()
+        .flat_map(|chain| chain.rules.iter_mut())
+    {
+        let line = rule.line;
+        for term in &mut rule.terms {
+            if let Term::Match(Match::LimitOf(variable)) = term {
+                let name =
+                    variables
+                        .get(variable.as_str())
+                        .ok_or_else(|| Unmodelled::Undeclared {
+                            line,
+                            what: "variable",
+                            name: variable.clone(),
+                        })?;
+                *term = Term::Match(Match::NamedLimit(name.clone()));
+            }
+        }
     }
     Ok(())
 }

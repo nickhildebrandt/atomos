@@ -27,7 +27,9 @@ atomos-journal = { workspace = true }
 # The memory the kernel counts, by sysinfo(2): ProcSubset=pid shows the
 # unit no /proc/meminfo.
 atomos-syscall = { workspace = true }
-# The kernel's answer where it does not say the memory.
+# The kernel's answer where it does not say the memory, and the one way a
+# file's content is replaced whole (CONTRIBUTING.md 5d rule 52): the size
+# and the thresholds, never a file cut short.
 atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).

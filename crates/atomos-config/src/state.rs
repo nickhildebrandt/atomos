@@ -804,11 +804,12 @@ pub struct Written {
 /// the programs that read it read from `/etc` alone, laid there by
 /// `atomos-init` before systemd starts, from where the machine keeps it --
 /// its ESP; the account databases' lock, whose place the C library and
-/// systemd fix; and four files of three programs that write in place in
-/// `/etc` at every start, each a write to move to `/run` (STD-STRUCT-27;
-/// roadmap M15.125, measured 2026-12-27): until then declared with what
-/// writes them, so that the claim holds every other path to the model.
-pub const BESIDE_VAR: [Written; 10] = [
+/// systemd fix; and a cluster member's link to its kubeconfig, which k3s
+/// makes at its default place. Nothing else: what a start's programs make --
+/// the SSH host key, the connection table's size and thresholds, a cluster
+/// member's kubeconfig -- they write under `/run` (STD-STRUCT-27; roadmap
+/// M15.125).
+pub const BESIDE_VAR: [Written; 6] = [
     Written {
         path: "/etc/machine-id",
         by: "atomos-init",
@@ -842,40 +843,14 @@ pub const BESIDE_VAR: [Written; 10] = [
                   (measured 2026-12-27, standardsartefacts2)",
     },
     Written {
-        path: "/etc/ssh/ssh_host_ed25519_key",
-        by: "sshd-keygen.service",
-        because: "the SSH host key a start makes where OpenSSH's own unit makes it, before the \
-                  keyring or the TPM keeps it and the host key agent holds it; to be made under \
-                  /run, which nothing but the agent's hand-over reads (measured on the desktop, \
-                  2026-12-27)",
-    },
-    Written {
-        path: "/etc/ssh/ssh_host_ed25519_key.pub",
-        by: "sshd-keygen.service",
-        because: "its public half, beside it, made with it and taken away by the TPM's seal",
-    },
-    Written {
-        path: "/etc/sysctl.d/81-atomos-connection-table.conf",
-        by: "atomos-connection-table.service",
-        because: "the connection table sized for the machine's memory, written over the build's \
-                  least size before systemd-sysctl applies it; to be written to /run/sysctl.d, \
-                  the build's least size in /usr/lib/sysctl.d (measured on the router, \
-                  2026-12-27)",
-    },
-    Written {
-        path: "/etc/atomos/handshakes.nft",
-        by: "atomos-connection-table.service",
-        because: "the SYN proxy's thresholds of the table it sized, written over the build's \
-                  before the ruleset includes them, where the image proxies a port; to be \
-                  written under /run with the sizing's own",
-    },
-    Written {
         path: "/etc/rancher/k3s/k3s.yaml",
         by: "k3s (a cluster's member)",
-        because: "the administrator's kubeconfig a server writes at every start, where `k3s \
-                  kubectl` and the claims read it; to be written under /run \
-                  (`write-kubeconfig`), read there by name (measured on a cluster's member, \
-                  2026-12-27)",
+        because: "a link to the administrator's kubeconfig, which k3s writes under /run \
+                  (`write-kubeconfig`): k3s v1.37.4+k3s1 links its default place to the \
+                  kubeconfig it is told to write at every start, with no setting to leave it \
+                  (pkg/server/server.go, writeKubeConfig; measured on a cluster's member, \
+                  2026-12-28); a setting of k3s's that leaves the link out would end this row \
+                  (the coordinator's ruling of 2026-12-28: kept as declared)",
     },
 ];
 

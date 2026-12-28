@@ -1003,9 +1003,17 @@ fn every_client_has_the_same_ceilings_in_a_table_the_image_sizes() {
     let text = |path: &str| String::from_utf8(image.read(path).expect("written").to_vec());
     // A router carries other machines' connections: the table is a share
     // of its memory, which atomos-connection-table works out at every
-    // start, and the image says no size of its own -- nor anything else to
-    // the tracker, with no SYN proxy to answer.
-    assert!(!image.exists("/etc/sysctl.d/80-atomos-connections.conf"));
+    // start under /run, and the image says the least size alone, which
+    // the start's follows -- nothing else to the tracker, with no SYN proxy
+    // to answer.
+    let least = text("/etc/sysctl.d/80-atomos-connections.conf").expect("text");
+    assert!(
+        least.ends_with(
+            "instead.\nnet.netfilter.nf_conntrack_max = 131072\n\
+             net.netfilter.nf_conntrack_buckets = 131072\n"
+        ),
+        "{least}"
+    );
     let share = text("/etc/atomos/connection-share").expect("text");
     assert!(share.ends_with("\n6\n"), "{share}");
     let loaded = text("/etc/modules-load.d/atomos-conntrack.conf").expect("text");
