@@ -213,6 +213,15 @@ pub const DYNDNS_EXPOSURE: u32 = 20;
 /// the other ceilings do.
 pub const TELEMETRY_EXPOSURE: u32 = 20;
 
+/// The ceiling for `atomos-node-status`, the machine's status agent on
+/// every machine (decision 0302), in tenths: a unit of atomos's own,
+/// written through the unit module and so under its baseline -- a user
+/// systemd makes up for it, local sockets alone, no network, no capability,
+/// handed its socket -- scoring 0.8 (systemd 257, `systemd-analyze
+/// security --offline`, 2026-12-27). 1.2 leaves the room a systemd update
+/// moving a weight needs, as the other ceilings do.
+const STATUS_EXPOSURE: u32 = 12;
+
 /// The ceiling for `atomos-k3s-authorities`, which lays the cluster's
 /// authorities down for k3s on a member of a site's cluster (decision
 /// 0148), in tenths: a oneshot of atomos's own, written through the unit
@@ -1636,6 +1645,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(crate::schema::dyndns::UNIT),
     unprofiled(crate::schema::telemetry::UNIT),
     unprofiled("atomos-node-metrics.service"),
+    unprofiled(crate::schema::telemetry::STATUS_UNIT),
     unprofiled("atomos-brake-metrics@*.service"),
     unprofiled("atomos-feeds-metrics@*.service"),
     unprofiled(crate::schema::networks::OBSERVER_UNIT),
@@ -2302,7 +2312,11 @@ fn radios(config: &Config) -> Vec<(String, u32)> {
 /// The shipper of the journal, where it is shipped, and of the metrics of
 /// atomos's own programs, where one reports them, each with its ceiling.
 fn shipping(config: &Config) -> Vec<(String, u32)> {
-    let mut daemons = Vec::new();
+    // The status agent, on every machine (decision 0302).
+    let mut daemons = vec![(
+        crate::schema::telemetry::STATUS_UNIT.to_owned(),
+        STATUS_EXPOSURE,
+    )];
     if config.ships_its_journal() {
         daemons.push((
             crate::schema::telemetry::UNIT.to_owned(),

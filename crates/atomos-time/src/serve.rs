@@ -74,10 +74,10 @@ use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketType, recvmsg, sockopt};
 use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
 use atomos_syscall_process::Errno;
-use atomos_time_record::{LeapSecond, Status};
+use atomos_time_record::{LeapSecond, STALE_AFTER, Status};
 
 use crate::program;
-use crate::synchronise::{LAST_RETRY, timestamp};
+use crate::synchronise::timestamp;
 
 /// The certificate's file among systemd's credentials: the server's own,
 /// then the chain above it, PEM.
@@ -105,13 +105,6 @@ pub const EXCHANGED_WITHIN: Duration = Duration::from_secs(10);
 
 /// How often the status record is looked at again at most.
 pub const READ_EVERY: Duration = Duration::from_secs(1);
-
-/// How old a record may be and still be served: twice the longest
-/// `synchronise` waits between two records ([`LAST_RETRY`]), so that a live
-/// synchroniser is never taken for a dead one, while one that died is
-/// found within 35 minutes -- the root dispersion said meanwhile grew by
-/// [`PHI`] for every second of it, 31 ms at the most.
-pub const STALE_AFTER: Duration = Duration::from_secs(2 * LAST_RETRY.as_secs());
 
 /// How far ahead of now a record's moment may lie and still be served. A
 /// record is dated by the clock it is read against, so it lies ahead only
@@ -1164,7 +1157,7 @@ mod tests {
     use atomos_ntp::server::key_exchange as served;
     use atomos_ntp::time::NtpDuration;
     use atomos_syscall_process::Errno;
-    use atomos_time_record::{LeapSecond, Status};
+    use atomos_time_record::{LeapSecond, STALE_AFTER, Status};
 
     use super::{
         Accepted, Accepting, CERTIFICATE, CONNECTIONS, Crowded, Ended, Error, Exchanges, Journal,
@@ -1248,7 +1241,7 @@ mod tests {
     /// Verifies: REQ-TIME-56, REQ-TIME-206. Technique: decision-table, boundary. Oracle: specification.
     #[test]
     fn a_clock_that_keeps_no_time_or_a_stale_record_is_the_alarm() {
-        let stale = i64::try_from(super::STALE_AFTER.as_nanos()).expect("a while");
+        let stale = i64::try_from(STALE_AFTER.as_nanos()).expect("a while");
         assert_eq!(stale, 2048 * NANOSECONDS);
         // Exactly as old as a record may be is served still.
         assert_eq!(answer_of(Some(&keeping()), UPDATED + stale, -24).stratum, 2);

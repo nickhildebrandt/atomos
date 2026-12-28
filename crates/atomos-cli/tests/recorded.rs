@@ -116,6 +116,7 @@ fn build_with(at: &Path, options: &[&str], arguments: &[&str]) -> (bool, String)
             "atomos-setup",
             "atomos-power",
             "atomos-node-health",
+            "atomos-node",
         ],
     );
     let produced = common::atomos()
@@ -249,7 +250,7 @@ fn a_configuration_whose_plan_is_not_the_record_s_is_refused_before_anything_is_
     );
     assert!(
         said.contains(
-            "building from gw.manifest.json: not as recorded: the plan has 22 steps, and the \
+            "building from gw.manifest.json: not as recorded: the plan has 24 steps, and the \
              record's 0"
         ),
         "{said}"

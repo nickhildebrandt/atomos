@@ -173,6 +173,16 @@ impl ItemId {
             })
     }
 
+    /// The item of a row as a tier below its value's reads it: the row's
+    /// identifier up to its subject, which is a value of that tier -- an
+    /// identifier only a tier's view, read back, holds.
+    pub(crate) fn withheld_of(spec: &'static Spec) -> Self {
+        Self {
+            spec,
+            subject: None,
+        }
+    }
+
     /// Its row.
     #[must_use]
     pub fn spec(&self) -> &'static Spec {
@@ -202,6 +212,13 @@ impl fmt::Display for ItemId {
             None => Ok(()),
         }
     }
+}
+
+/// The row whose identifier up to its subject is `prefix`: `storage.pool`
+/// names the row of the pools, `time` the one item of the time.
+#[must_use]
+pub fn row(prefix: &str) -> Option<&'static Spec> {
+    ALL.iter().copied().find(|spec| spec.prefix() == prefix)
 }
 
 /// The table's rows as statics, and [`ALL`] holding every one of them, in
@@ -307,16 +324,15 @@ table! {
     PROJECT_RECOMMENDATIONS: Project, "recommendations", None, Root, false,
         "Recommendations", "the agent, the runtime catalogue";
 
-    /// systemd's state, failed units, open alerts.
+    /// systemd's state, failed units, the open findings -- each said
+    /// on the item it was raised on, with the moment it was raised, never
+    /// as an item of its own.
     HEALTH: Health, "", None, Anyone, true,
-        "Health", "systemd over D-Bus, the agent's open alerts";
+        "Health", "systemd over D-Bus, the agent's open findings";
     /// One failed system unit: since, why, restarts. Anyone's: systemd
     /// shows every account the system's units, by name and state.
     HEALTH_UNITS: Health, "units", Some("unit"), Anyone, false,
         "Failed unit", "systemd";
-    /// One open alert: subject, since, evidence.
-    HEALTH_ALERTS: Health, "alerts", Some("alert"), Root, false,
-        "Alert", "the agent, the runtime catalogue";
     /// Core dumps, the last panic, watchdog resets and OOM kills: counts;
     /// what crashed is a detail for root.
     HEALTH_CRASHES: Health, "crashes", None, Anyone, false,
