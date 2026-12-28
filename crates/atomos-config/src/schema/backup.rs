@@ -56,10 +56,6 @@ pub const KEEP_DAYS: u64 = 90;
 /// retention duty commercial law commonly sets.
 pub const LONGEST_KEEP_DAYS: u64 = 3650;
 
-/// How long a machine keeps its own snapshots, in days: two weeks, the
-/// window from which a single file comes back at once, without the hub.
-pub const LOCAL_KEEP_DAYS: u64 = 14;
-
 /// How long a machine keeps the bookmark of each of its snapshots, in days:
 /// as long as a hub keeps a backup at the most, so that a hub that was away
 /// for that long still continues its chain incrementally. A bookmark is a
@@ -184,16 +180,6 @@ pub const RESTORES: Permissions = Permissions::of(&[
     Permission::ReceiveAppend,
     Permission::UserProp,
 ]);
-
-/// Where the backup's settings are kept, as `sh` reads them: names,
-/// addresses and how many days a hub keeps a backup (`keep=`), never a
-/// secret.
-pub const SETTINGS: &str = "/etc/atomos/backup/settings";
-
-/// Where each pool's datasets the backup takes are listed, a file a pool
-/// named for it, a line a dataset: its name, a space, where it is mounted,
-/// a space, and the key that opens it -- `pool` or `early`.
-pub const DATASETS: &str = "/etc/atomos/backup/datasets";
 
 /// Where an image carries the restore order of each pool it was built with
 /// ([`Order`]), a file a pool named for it.

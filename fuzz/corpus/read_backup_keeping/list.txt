@@ -1,0 +1,4 @@
+# datasets
+srv /srv pool
+ada /home/ada pool
+atomos-journal /var/log/journal early
