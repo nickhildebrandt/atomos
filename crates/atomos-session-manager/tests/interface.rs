@@ -122,21 +122,20 @@ fn an_inhibition_without_a_sender_is_refused() {
     assert_eq!(refused_as(&given, &one_held()), INVALID_ARGS);
 }
 
-/// Verifies: R23.15. Technique: partition. Oracle: specification.
+/// Verifies: R23.15, D-20261227-1526-19. Technique: partition. Oracle:
+/// specification -- gnome-session's three `Logout` modes, `normal` and
+/// `no confirmation` read alike, and `Shutdown` and `Reboot` as `no
+/// confirmation` (the owner: the person asked only where work holds the
+/// end off).
 #[test]
 fn the_ends_and_their_questions_are_handed_to_the_service() {
     let held = Held::new(Limits::SESSION);
     for (member, body, end, mode) in [
-        ("Logout", vec![Value::Uint32(0)], End::Logout, Mode::Normal),
-        (
-            "Logout",
-            vec![Value::Uint32(1)],
-            End::Logout,
-            Mode::NoConfirmation,
-        ),
+        ("Logout", vec![Value::Uint32(0)], End::Logout, Mode::Heeding),
+        ("Logout", vec![Value::Uint32(1)], End::Logout, Mode::Heeding),
         ("Logout", vec![Value::Uint32(2)], End::Logout, Mode::Force),
-        ("Shutdown", Vec::new(), End::PowerOff, Mode::Normal),
-        ("Reboot", Vec::new(), End::Restart, Mode::Normal),
+        ("Shutdown", Vec::new(), End::PowerOff, Mode::Heeding),
+        ("Reboot", Vec::new(), End::Restart, Mode::Heeding),
     ] {
         assert!(
             matches!(
