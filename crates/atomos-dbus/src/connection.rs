@@ -11,7 +11,11 @@
 //! waited on beyond it: the socket does not block, and the connection
 //! waits on it with `poll(2)` for what remains -- made again with what is
 //! left where a signal interrupts it -- so no socket timeout is set and
-//! none is restarted wrongly.
+//! none is restarted wrongly. One wait has no bound, by design: a program
+//! that starts before its bus waits for the bus's socket to listen
+//! ([`Connection::open_when_listening`]) until an event says it may, and
+//! for nothing else (decision 0032 as amended 2026-12-28); a clock there
+//! would either give up on a bus that comes or ask again for nothing.
 //!
 //! **Nothing that arrives is lost unsaid.** While a call waits for its
 //! answer, every other message that comes -- a signal, a call to this
@@ -44,6 +48,7 @@
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_namespace::ReverseDomainName;
@@ -56,6 +61,7 @@ use atomos_syscall_process::Errno;
 
 use crate::address::{self, Place};
 use crate::authentication::{self, Client, GREETING};
+use crate::listening;
 use crate::matching::{self, MatchRule};
 use crate::message::{self, Kind, Message};
 use crate::names::BusName;
@@ -100,6 +106,16 @@ pub enum Error {
         /// The address, as written.
         address: String,
         /// What the kernel said of the last place tried.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The path of the bus's socket could not be watched for it to listen
+    /// ([`Connection::open_when_listening`]).
+    #[error("the way to the bus's socket at {path} could not be watched")]
+    Unwatched {
+        /// The socket's path, as the address names it.
+        path: PathBuf,
+        /// What the kernel said.
         #[source]
         source: std::io::Error,
     },
@@ -276,7 +292,55 @@ impl Connection {
     /// [`Error`] for what failed first.
     pub fn open(address: &str, within: Duration) -> Result<Self, Error> {
         let deadline = Deadline::after(within);
-        let mut wire = Wire::of(connected(address, deadline)?);
+        Self::greeted(connected(address, deadline)?, deadline)
+    }
+
+    /// A connection to the bus at `address`, as [`Connection::open`] makes
+    /// it, for a program that may start before its bus: where the socket
+    /// at a path the address names is not there yet, or is there and
+    /// nothing listens on it yet, it is waited for -- by an inotify(7)
+    /// event on its path, never by a clock -- and tried again on each
+    /// event until it takes the connection, as sd-bus's "watch bind"
+    /// waits (`sd_bus_set_watch_bind(3)`; the module `listening` says
+    /// how). `waiting` is called once, with why, before the first wait.
+    /// `within` bounds each try, and the authentication and greeting once
+    /// connected; the wait for the socket has no bound. An abstract
+    /// socket, which no file stands for, is tried once, as by
+    /// [`Connection::open`]. Of several addresses, the first whose socket
+    /// at a path does not listen yet is the one waited for, and those after
+    /// it are not tried, as sd-bus stays with the address it watches
+    /// (`bus_start_address`, src/libsystemd/sd-bus/sd-bus.c:1130-1176 of
+    /// systemd v257.13).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unwatched`] where the socket's path could not be watched,
+    /// and what [`Connection::open`] fails with but a socket that does not
+    /// listen yet.
+    pub fn open_when_listening(
+        address: &str,
+        within: Duration,
+        waiting: impl FnOnce(&Error),
+    ) -> Result<Self, Error> {
+        let mut waiting = Some(waiting);
+        let socket = reached(address, |place| match place {
+            Place::Path(path) => connected_when_listening(path, within, &mut |why| {
+                if let Some(waiting) = waiting.take() {
+                    waiting(&unreached(address, why));
+                }
+            })
+            .map_err(|failed| failed.of(address)),
+            Place::Abstract(_) => unix(place)
+                .and_then(|unix| connect(&unix, Deadline::after(within)))
+                .map_err(|why| unreached(address, why)),
+        })?;
+        Self::greeted(socket, Deadline::after(within))
+    }
+
+    /// The connection on `socket`, connected, authenticated and greeted
+    /// before `deadline`.
+    fn greeted(socket: OwnedFd, deadline: Deadline) -> Result<Self, Error> {
+        let mut wire = Wire::of(socket);
         // The whole of the authentication and the greeting in one write,
         // as sd-bus sends them: one round trip.
         let serial = wire.next_serial();
@@ -927,30 +991,97 @@ fn ready(socket: &OwnedFd, flags: PollFlags, deadline: Deadline) -> Result<bool,
 /// transport this does not speak passed over. What the last one failed
 /// with, where none did.
 pub(crate) fn connected(address: &str, deadline: Deadline) -> Result<OwnedFd, Error> {
+    reached(address, |place| {
+        unix(place)
+            .and_then(|unix| connect(&unix, deadline))
+            .map_err(|why| unreached(address, why))
+    })
+}
+
+/// A socket `tried` connected to the place of the first of `address`'s
+/// addresses it connects, each tried in order, one of a transport this
+/// does not speak passed over. What the last one failed with, where none
+/// did.
+fn reached(
+    address: &str,
+    mut tried: impl FnMut(&Place) -> Result<OwnedFd, Error>,
+) -> Result<OwnedFd, Error> {
     let mut last = Error::Address(address::Error::Empty);
     for one in address::read(address).map_err(Error::Address)? {
-        let place = match one.place() {
-            Ok(place) => place,
-            Err(error) => {
-                last = Error::Address(error);
-                continue;
-            }
-        };
-        let unix = match place {
-            Place::Path(path) => SocketAddrUnix::new(path),
-            Place::Abstract(name) => SocketAddrUnix::new_abstract_name(&name),
-        };
-        match unix.and_then(|unix| connect(&unix, deadline)) {
+        let connected = one
+            .place()
+            .map_err(Error::Address)
+            .and_then(|place| tried(&place));
+        match connected {
             Ok(socket) => return Ok(socket),
-            Err(error) => {
-                last = Error::Connect {
-                    address: address.to_owned(),
-                    source: error.into(),
-                };
-            }
+            Err(error) => last = error,
         }
     }
     Err(last)
+}
+
+/// The socket address of `place`.
+fn unix(place: &Place) -> Result<SocketAddrUnix, Errno> {
+    match place {
+        Place::Path(path) => SocketAddrUnix::new(path),
+        Place::Abstract(name) => SocketAddrUnix::new_abstract_name(name),
+    }
+}
+
+/// That `address` could not be connected to, as the kernel said `why`.
+fn unreached(address: &str, why: Errno) -> Error {
+    Error::Connect {
+        address: address.to_owned(),
+        source: why.into(),
+    }
+}
+
+/// Why a socket that was waited for was not connected: by the try, or by
+/// the watch.
+enum Unconnected {
+    /// The try failed otherwise than as a socket that does not listen yet.
+    Tried(Errno),
+    /// The path could not be watched.
+    Unwatched(PathBuf, Errno),
+}
+
+impl Unconnected {
+    /// The error it is, for `address`.
+    fn of(self, address: &str) -> Error {
+        match self {
+            Self::Tried(why) => unreached(address, why),
+            Self::Unwatched(path, why) => Error::Unwatched {
+                path,
+                source: why.into(),
+            },
+        }
+    }
+}
+
+/// A socket connected to the socket at `path` once it listens: watched,
+/// then tried, each round, `within` bounding each try; where it does not
+/// listen yet, `waiting` is told why and the watch waited on, with no
+/// bound.
+fn connected_when_listening(
+    path: &Path,
+    within: Duration,
+    waiting: &mut dyn FnMut(Errno),
+) -> Result<OwnedFd, Unconnected> {
+    let unix = SocketAddrUnix::new(path).map_err(Unconnected::Tried)?;
+    loop {
+        // The watch before the try: whatever makes the socket listen after
+        // the try's answer is told.
+        let watch = listening::watched(path);
+        match connect(&unix, Deadline::after(within)) {
+            Err(why) if listening::not_listening(why) => {
+                let watch = watch.map_err(|why| Unconnected::Unwatched(path.to_owned(), why))?;
+                waiting(why);
+                listening::told(&watch)
+                    .map_err(|why| Unconnected::Unwatched(path.to_owned(), why))?;
+            }
+            tried => return tried.map_err(Unconnected::Tried),
+        }
+    }
 }
 
 /// A socket connected to `unix` before `deadline`: tried again, after a
