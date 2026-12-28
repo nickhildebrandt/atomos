@@ -1,0 +1,1 @@
+This version of atomos cannot start: mounting the root filesystem failed (No such device (os error 19)); the machine starts again in a minute and, once this version's tries are used up, starts the version before.

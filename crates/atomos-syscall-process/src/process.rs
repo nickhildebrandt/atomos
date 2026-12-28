@@ -58,6 +58,10 @@ impl Signal {
     pub const INT: Self = Self(libc::SIGINT);
     /// `SIGHUP`: the terminal, or the connection it came over, is gone.
     pub const HUP: Self = Self(libc::SIGHUP);
+    /// `SIGQUIT`: quit from the terminal, `Ctrl-\`.
+    pub const QUIT: Self = Self(libc::SIGQUIT);
+    /// `SIGTSTP`: stopped from the terminal, `Ctrl-Z`.
+    pub const TSTP: Self = Self(libc::SIGTSTP);
     /// `SIGSYS`: a system call a seccomp filter refuses, which ends the
     /// process.
     pub const SYS: Self = Self(libc::SIGSYS);
@@ -108,6 +112,8 @@ impl std::fmt::Display for Signal {
         let name = match *self {
             Self::INT => "SIGINT",
             Self::HUP => "SIGHUP",
+            Self::QUIT => "SIGQUIT",
+            Self::TSTP => "SIGTSTP",
             Self::KILL => "SIGKILL",
             Self::TERM => "SIGTERM",
             Self::STOP => "SIGSTOP",
@@ -411,6 +417,8 @@ mod tests {
             Signal::XFSZ,
             Signal::USR1,
             Signal::USR2,
+            Signal::QUIT,
+            Signal::TSTP,
             Signal::from_raw(libc::SIGWINCH),
         ]
         .map(|signal| signal.to_string());
@@ -427,6 +435,8 @@ mod tests {
                 "SIGXFSZ",
                 "SIGUSR1",
                 "SIGUSR2",
+                "SIGQUIT",
+                "SIGTSTP",
                 "signal 28"
             ]
         );
@@ -458,6 +468,8 @@ mod tests {
             (Signal::SYS, kernel::SIGSYS),
             (Signal::XFSZ, kernel::SIGXFSZ),
             (Signal::USR2, kernel::SIGUSR2),
+            (Signal::QUIT, kernel::SIGQUIT),
+            (Signal::TSTP, kernel::SIGTSTP),
         ] {
             assert_eq!(ours.as_raw().cast_unsigned(), theirs);
         }

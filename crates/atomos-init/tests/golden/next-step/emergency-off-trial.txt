@@ -1,0 +1,3 @@
+atomos-init: the version is 20261228T1200Z, as its image says
+atomos cannot start: starting the system failed ("Broken Mount" failed); choose the version before or its atomos Setup in the boot menu, which holding the space bar shows as the machine starts; if neither starts, start the machine from an atomos installation medium.
+atomos-init: emergency mode: there is no login and no shell here; the machine waits, and Enter tries its start again

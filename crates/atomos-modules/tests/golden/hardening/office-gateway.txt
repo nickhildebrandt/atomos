@@ -49,6 +49,24 @@ ReserveVT=0
 == /etc/systemd/system-generators/systemd-getty-generator  link to /dev/null, 0777, 0:0
 == /etc/systemd/system-generators/systemd-ssh-generator  link to /dev/null, 0777, 0:0
 == /etc/systemd/system/debug-shell.service  link to /dev/null, 0777, 0:0
+== /etc/systemd/system/emergency.service.d/30-atomos-message.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of emergency.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# No login on any console (D-20261226-1715): atomos-init says what
+# failed, the version and the step a person can take, and Enter tries
+# the start again, in place of systemd-sulogin-shell and its sulogin.
+[Service]
+ExecStart=
+ExecStart=/usr/lib/atomos/atomos-init emergency
+== /etc/systemd/system/rescue.service.d/30-atomos-message.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of rescue.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# No login on any console (D-20261226-1715): atomos-init says what
+# failed, the version and the step a person can take, and Enter tries
+# the start again, in place of systemd-sulogin-shell and its sulogin.
+[Service]
+ExecStart=
+ExecStart=/usr/lib/atomos/atomos-init rescue
 == /etc/systemd/system/systemd-creds.socket.d/15-atomos-varlink.conf  file, 0644, 0:0
 # Written by atomos: that systemd-creds.socket is root's alone.
 # Changes here are replaced on the next build; change the configuration instead.

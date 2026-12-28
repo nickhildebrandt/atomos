@@ -446,9 +446,10 @@ pub fn as_a_program(first: bool, arguments: &[std::ffi::OsString]) -> bool {
     !first || matches!(arguments, [word] if known(word))
 }
 
-/// Where a machine with a screen carries `atomos-init` in its root, for
-/// [`CONSOLES_ONTO_THE_SCREEN`]: the initramfs it starts from lies out of
-/// reach once the root is entered.
+/// Where every image carries `atomos-init` in its root, for emergency and
+/// rescue mode ([`crate::emergency`]) and, on a machine with a screen,
+/// [`CONSOLES_ONTO_THE_SCREEN`] and [`HOLD_THE_CONSOLE`]: the initramfs it
+/// starts from lies out of reach once the root is entered.
 pub const IN_THE_ROOT: &str = "/usr/lib/atomos/atomos-init";
 
 /// The unit that runs [`IN_THE_ROOT`] [`CONSOLES_ONTO_THE_SCREEN`], as
@@ -477,8 +478,9 @@ pub const INIT_CANDIDATES: &[&str] = &[
 pub enum NextStep {
     /// The version is on trial and a version on the ESP has a try left: the
     /// machine starts again by itself, a try counted off each time, until
-    /// systemd-boot starts the version before.
-    VersionBefore,
+    /// systemd-boot starts the version before -- when, and what a person
+    /// may do to have it sooner, as the place that says it knows them.
+    VersionBefore(Again),
     /// No version starts by itself any more: the person chooses the version
     /// before or its atomos Setup in the boot menu, which systemd-boot shows
     /// where a key is held as it starts -- the version before's, as this
@@ -500,20 +502,76 @@ pub enum NextStep {
 
 impl NextStep {
     /// The step after a boot that failed, as atomos Setup's start (`setup`,
-    /// [`asks_for_setup`]) or as a version on trial (`trial`), its cause
-    /// how the machine was started (`of_the_start`, [`Error::of_the_start`])
-    /// or not. A version on trial falls back by itself whatever the cause:
-    /// the machine does, nobody typing. Setup's start is never a try of the
-    /// version (roadmap M8.32), so it is never on trial. [`NextStep::Menu`]
-    /// is where the boot count starts nothing.
+    /// [`asks_for_setup`]) or as a version on trial (`trial`, when the
+    /// machine starts again), its cause how the machine was started
+    /// (`of_the_start`, [`Error::of_the_start`]) or not. A version on trial
+    /// falls back by itself whatever the cause: the machine does, nobody
+    /// typing. Setup's start is never a try of the version (roadmap M8.32),
+    /// so it is never on trial. [`NextStep::Menu`] is where the boot count
+    /// starts nothing.
     #[must_use]
-    pub fn after(setup: bool, trial: bool, of_the_start: bool) -> Self {
+    pub fn after(setup: bool, trial: Option<Again>, of_the_start: bool) -> Self {
         match (setup, trial) {
-            (false, true) => Self::VersionBefore,
+            (false, Some(again)) => Self::VersionBefore(again),
             _ if of_the_start => Self::Entry,
             (true, _) => Self::Medium,
-            (false, false) => Self::Menu,
+            (false, None) => Self::Menu,
         }
+    }
+}
+
+/// When a version on trial that cannot start starts the machine again, as
+/// the place that says it knows it -- never a time it does not keep -- and
+/// what a person may do to have it sooner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Again {
+    /// When, in words that follow "the machine starts again": `in a
+    /// minute`, `within 15 minutes`, `when Enter is pressed`.
+    pub when: String,
+    /// What a person may do to have it sooner, a clause of its own; none
+    /// where nothing does.
+    pub sooner: Option<String>,
+}
+
+/// How long PID 1 says why a version on trial cannot start before it starts
+/// the machine again.
+pub const RESTART_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
+
+impl Again {
+    /// The step, as a clause: that the machine starts again by itself
+    /// first, then what a person may do to have it sooner.
+    #[must_use]
+    pub fn said(&self) -> String {
+        let sooner = self
+            .sooner
+            .as_ref()
+            .map_or_default(|sooner| format!("; {sooner}"));
+        format!(
+            "the machine starts again {} and, once this version's tries are used up, starts the \
+             version before{sooner}",
+            self.when
+        )
+    }
+
+    /// PID 1's: it starts the machine again itself, [`RESTART_AFTER`] after
+    /// it said why, and nothing a person does makes it sooner -- the
+    /// initramfs reads no key.
+    #[must_use]
+    pub fn of_pid_1() -> Self {
+        Self {
+            when: format!("in {}", minutes(RESTART_AFTER)),
+            sooner: None,
+        }
+    }
+}
+
+/// `duration` in whole minutes, as a sentence says it, a part of a minute
+/// counted as one: `a minute`, `15 minutes`.
+#[must_use]
+pub fn minutes(duration: std::time::Duration) -> String {
+    match duration.as_secs().div_ceil(60) {
+        0 | 1 => "a minute".to_owned(),
+        many => format!("{many} minutes"),
     }
 }
 
@@ -550,12 +608,7 @@ pub fn cannot_start(doing: &str, because: &str, next: &NextStep) -> String {
                         holding the space bar shows as the machine starts; if neither starts, \
                         start the machine from an atomos installation medium";
     let (what, then) = match next {
-        NextStep::VersionBefore => (
-            VERSION_CANNOT_START,
-            "the machine starts again in a minute and, once this version's tries are used up, \
-             starts the version before"
-                .to_owned(),
-        ),
+        NextStep::VersionBefore(again) => (VERSION_CANNOT_START, again.said()),
         NextStep::Menu => (ATOMOS_CANNOT_START, MENU.to_owned()),
         NextStep::Medium => (SETUP_CANNOT_START, MENU.to_owned()),
         NextStep::Entry => (
@@ -1016,19 +1069,57 @@ mod tests {
         // then comes Setup; a cause of the start is mended by the start.
         // Technique: decision table over its three inputs, every
         // combination. Oracle: the owner's order of steps.
-        use super::NextStep;
-        assert_eq!(NextStep::after(false, true, false), NextStep::VersionBefore);
-        assert_eq!(NextStep::after(false, false, false), NextStep::Menu);
+        use super::{Again, NextStep};
+        assert_eq!(
+            NextStep::after(false, Some(Again::of_pid_1()), false),
+            NextStep::VersionBefore(Again::of_pid_1())
+        );
+        assert_eq!(NextStep::after(false, None, false), NextStep::Menu);
         // Setup's start is never a try of the version (M8.32).
-        assert_eq!(NextStep::after(true, true, false), NextStep::Medium);
-        assert_eq!(NextStep::after(true, false, false), NextStep::Medium);
+        assert_eq!(
+            NextStep::after(true, Some(Again::of_pid_1()), false),
+            NextStep::Medium
+        );
+        assert_eq!(NextStep::after(true, None, false), NextStep::Medium);
         // A cause of the start: mended by the start, but where the version
         // on trial falls back by itself, which the machine does whatever
         // the cause.
-        assert_eq!(NextStep::after(false, true, true), NextStep::VersionBefore);
-        assert_eq!(NextStep::after(false, false, true), NextStep::Entry);
-        assert_eq!(NextStep::after(true, true, true), NextStep::Entry);
-        assert_eq!(NextStep::after(true, false, true), NextStep::Entry);
+        assert_eq!(
+            NextStep::after(false, Some(Again::of_pid_1()), true),
+            NextStep::VersionBefore(Again::of_pid_1())
+        );
+        assert_eq!(NextStep::after(false, None, true), NextStep::Entry);
+        assert_eq!(
+            NextStep::after(true, Some(Again::of_pid_1()), true),
+            NextStep::Entry
+        );
+        assert_eq!(NextStep::after(true, None, true), NextStep::Entry);
+    }
+
+    #[test]
+    fn a_time_is_said_in_whole_minutes_and_pid_1_s_is_the_minute_it_waits() {
+        // Technique: boundary -- nothing, a part of a minute, one, one and a
+        // second, fifteen. Oracle: arithmetic, a part counted as a whole.
+        use std::time::Duration;
+
+        use super::{Again, RESTART_AFTER, minutes};
+        for (seconds, said) in [
+            (0, "a minute"),
+            (1, "a minute"),
+            (60, "a minute"),
+            (61, "2 minutes"),
+            (900, "15 minutes"),
+        ] {
+            assert_eq!(minutes(Duration::from_secs(seconds)), said, "{seconds}");
+        }
+        assert_eq!(RESTART_AFTER.as_secs(), 60);
+        assert_eq!(
+            Again::of_pid_1(),
+            Again {
+                when: "in a minute".to_owned(),
+                sooner: None
+            }
+        );
     }
 
     #[test]
@@ -1036,15 +1127,29 @@ mod tests {
         // Requirement: D-20261224-1352 -- one plain sentence with the cause
         // and the next step. Technique: partition by step. Oracle: the
         // owner's words, each step's one instruction.
-        use super::{NextStep, cannot_start};
+        use super::{Again, NextStep, cannot_start};
         let said = |next: &NextStep| {
             cannot_start("mounting the root filesystem", "Input/output error", next)
         };
+        // A place whose machine starts again by itself within a time of its
+        // own, and sooner by a person's act: the act said after, as what
+        // the person may do.
+        let enter = Again {
+            when: "within 15 minutes".to_owned(),
+            sooner: Some("pressing Enter starts it again sooner".to_owned()),
+        };
+        assert_eq!(
+            said(&NextStep::VersionBefore(enter.clone())),
+            "This version of atomos cannot start: mounting the root filesystem failed \
+             (Input/output error); the machine starts again within 15 minutes and, once this \
+             version's tries are used up, starts the version before; pressing Enter starts it \
+             again sooner."
+        );
         let menu = "choose the version before or its atomos Setup in the boot menu, which \
                     holding the space bar shows as the machine starts; if neither starts, start \
                     the machine from an atomos installation medium.";
         assert_eq!(
-            said(&NextStep::VersionBefore),
+            said(&NextStep::VersionBefore(Again::of_pid_1())),
             "This version of atomos cannot start: mounting the root filesystem failed \
              (Input/output error); the machine starts again in a minute and, once this \
              version's tries are used up, starts the version before."
@@ -1076,17 +1181,22 @@ mod tests {
         // takes.
         let departed = read(IMAGE, "quiet splash").expect_err("not the image's");
         let no_size = own("atomos.upper_size=0").expect_err("no size");
-        let sentences = [NextStep::VersionBefore, NextStep::Menu, NextStep::Medium]
-            .iter()
-            .map(said)
-            .chain([departed, no_size].into_iter().map(|error| {
-                cannot_start(
-                    "holding the kernel's command line to the image's own",
-                    &error.to_string(),
-                    &NextStep::after(false, false, error.of_the_start()),
-                )
-            }))
-            .collect::<Vec<_>>();
+        let sentences = [
+            NextStep::VersionBefore(Again::of_pid_1()),
+            NextStep::VersionBefore(enter.clone()),
+            NextStep::Menu,
+            NextStep::Medium,
+        ]
+        .iter()
+        .map(said)
+        .chain([departed, no_size].into_iter().map(|error| {
+            cannot_start(
+                "holding the kernel's command line to the image's own",
+                &error.to_string(),
+                &NextStep::after(false, None, error.of_the_start()),
+            )
+        }))
+        .collect::<Vec<_>>();
         for sentence in sentences {
             assert_eq!(sentence.matches(". ").count(), 0, "{sentence}");
             assert!(

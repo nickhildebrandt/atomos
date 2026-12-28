@@ -113,8 +113,10 @@ fn the_plain_package_builds() -> ExitCode {
     // of atomos's own the modules run, whose units start them -- every
     // image's time service (decision 0207), atomos Setup's install program
     // (roadmap M8.29), the power service (roadmap M12.104) and the health
-    // watch (roadmap M7.16) among them. The steps alone are assembled here,
-    // so a stand-in takes the place of each.
+    // watch (roadmap M7.16) among them -- and atomos-init, which every root
+    // carries for emergency and rescue mode's drop-ins (the engine's
+    // `init_written`). The steps alone are assembled here, so a stand-in
+    // takes the place of each.
     for runs in registry.runs(&config) {
         image
             .write(runs.program.path, b"\x7fELF", runs.mode)
@@ -122,6 +124,10 @@ fn the_plain_package_builds() -> ExitCode {
                 panic!("{} laid: {}", runs.program.name, atomos_error::said(&error))
             });
     }
+    let init = atomos_programs::INIT;
+    image
+        .write(init.path, b"\x7fELF", 0o700)
+        .unwrap_or_else(|error| panic!("{} laid: {}", init.name, atomos_error::said(&error)));
     let mut failed = 0;
     println!("ok: postgresql-17 as a plain package builds");
     for (claim, holds) in what_the_image_carries(&image) {

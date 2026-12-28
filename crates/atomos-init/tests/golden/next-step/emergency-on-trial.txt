@@ -1,0 +1,3 @@
+atomos-init: the version is 20261228T1200Z, as its image says
+This version of atomos cannot start: starting the system failed ("Broken Mount" failed); the machine starts again within 15 minutes and, once this version's tries are used up, starts the version before; pressing Enter starts it again sooner.
+atomos-init: emergency mode: there is no login and no shell here

@@ -75,11 +75,13 @@
 
 use atomos_composition::ResourceKind;
 use atomos_config::expectations::{
-    CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, GENERATORS, GRAPHICS_DEVICE_RULES,
-    KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT,
-    graphics_device_rules, kernel_settings, udisks_declared, udisks_mount_options,
+    CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, EMERGENCY_RUNS, GENERATORS,
+    GRAPHICS_DEVICE_RULES, KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN,
+    RESCUE_RUNS, UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT, graphics_device_rules, kernel_settings,
+    udisks_declared, udisks_mount_options,
 };
 use atomos_config::schema::Config;
+use atomos_config::schema::desktop::RESCUE_UNITS;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -167,6 +169,21 @@ fn install_kernel_settings(image: &mut Rootfs, step: &Step, forwards: bool) -> R
 /// `ucf`, until the time service took its place (decision 0207).
 const PROCPS: &str = "procps";
 
+/// What systemd's emergency and rescue mode run on every image, over each
+/// mode's unit ([`RESCUE_UNITS`]) in place of `systemd-sulogin-shell`:
+/// `atomos-init`, saying what failed, the version and the step a person
+/// can take, with no login and no shell (D-20261226-1715).
+pub const MESSAGES: [(&str, &[&str]); 2] = [
+    (RESCUE_UNITS[0], EMERGENCY_RUNS),
+    (RESCUE_UNITS[1], RESCUE_RUNS),
+];
+
+/// Where the drop-in over `unit` that runs its message is.
+#[must_use]
+pub fn message_drop_in(unit: &str) -> String {
+    format!("{}/{unit}.d/{MESSAGE_DROP_IN}.conf", systemd::DIRECTORY)
+}
+
 /// The module.
 #[derive(Debug)]
 pub struct Hardening;
@@ -229,6 +246,9 @@ impl Legacy for Hardening {
             .fold(step, |step, (unit, _)| step.writes(systemd::masking(unit)));
         let step = CREDENTIAL_IMPORTS.iter().fold(step, |step, import| {
             step.writes(systemd::importing_none(import.unit))
+        });
+        let step = MESSAGES.iter().fold(step, |step, (unit, _)| {
+            step.writes(Place::path(message_drop_in(unit)))
         });
         Ok(vec![VARLINK_FOR_ROOT.iter().fold(step, |step, socket| {
             step.writes(systemd::for_root_at(socket.unit))
@@ -315,6 +335,7 @@ impl Legacy for Hardening {
                 ],
             )?;
         }
+        messages_laid(image)?;
         for socket in VARLINK_FOR_ROOT {
             systemd::for_root(
                 image,
@@ -327,6 +348,41 @@ impl Legacy for Hardening {
         }
         apt::install(build, &Request::of([PROCPS])?)
     }
+}
+
+/// Over each mode's unit, the drop-in that runs its message ([`MESSAGES`]):
+/// emergency and rescue mode say what failed and the step a person can
+/// take, and invite no login (D-20261226-1715).
+fn messages_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
+    for (unit, runs) in MESSAGES {
+        systemd::change(
+            image,
+            &systemd::Changed {
+                unit,
+                slice: None,
+                name: MESSAGE_DROP_IN,
+                because: &[
+                    "No login on any console (D-20261226-1715): atomos-init says what",
+                    "failed, the version and the step a person can take, and Enter tries",
+                    "the start again, in place of systemd-sulogin-shell and its sulogin.",
+                ],
+                description: None,
+                requires: &[],
+                after: &[],
+                bound_to: &[],
+                wants: &[],
+                part_of: &[],
+                start_before: &[],
+                start: runs,
+                then: &[],
+                credentials: &[],
+                environment: &[],
+                groups: &[],
+                reloaded: &[],
+            },
+        )?;
+    }
+    Ok(())
 }
 
 /// Each masked generator's link, with why it is masked.

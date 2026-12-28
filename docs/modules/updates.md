@@ -615,8 +615,8 @@ claim `updates:blessed` says so on the first version already.
 
 **A slow version is not rolled back; a hung one is.** The trial window
 is fifteen minutes (`atomos_config::schema::update::TRIAL_WINDOW`), one
-constant for the fallback timer and for a shell in emergency or rescue
-mode on trial: a version is rolled back only where its boot has not
+constant for the fallback timer and for emergency or rescue mode on
+trial: a version is rolled back only where its boot has not
 reached good by then. It guards against a hang, not against a slow start,
 so it lies well above the longest boot measured.
 
@@ -627,8 +627,9 @@ entry counts its tries; a unit that would stop the machine where it fails
 a kernel that panics, or PID 1 ending, starts it again ten seconds after;
 and the fallback timer, fifteen minutes after the vault is open -- at once on
 a machine without one -- starts it again where the boot was not marked
-good; emergency or rescue mode starts it again when its shell ends, and
-fifteen minutes after where it does not. Three tries, then the version before,
+good; emergency or rescue mode starts it again when Enter ends what it
+says there, and fifteen minutes after where nobody presses it. Three
+tries, then the version before,
 with no person -- **except
 where a person is asked**: a vault opened by its passphrase waits for it,
 and the fifteen minutes start once it is typed, so a person who types late is

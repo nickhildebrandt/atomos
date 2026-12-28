@@ -21,7 +21,9 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::mount::{MountFlags, UnmountFlags};
 use atomos_syscall::net::Waiting;
 use atomos_syscall::net::netlink::uevent::{self, Heard};
+use atomos_syscall::signal::{Masking, SignalSet, pthread_sigmask};
 use atomos_syscall::system::{ModuleFlags, RebootCommand};
+use atomos_syscall_process::process::Signal;
 
 /// Mount a filesystem.
 ///
@@ -297,6 +299,59 @@ pub(crate) fn consoles_onto_the_screen() -> String {
 
 /// The first framebuffer's device, which the consoles are put on.
 pub(crate) const FRAMEBUFFER: &str = "/dev/fb0";
+
+/// A console at `path`, opened to be read and written and never made this
+/// process's controlling terminal: emergency and rescue mode's unit has
+/// the kernel's console for its own, and speaks on every other besides.
+/// Opened blocking, as systemd opens a unit's terminal: a console that
+/// holds a write holds only what is said on it, each read by a thread of
+/// its own.
+///
+/// # Errors
+///
+/// Whatever the kernel said.
+pub(crate) fn console(path: &Path) -> Result<std::fs::File, io::Error> {
+    use atomos_syscall::fs::{Mode, OFlags};
+    let console = atomos_syscall::fs::open(path, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())?;
+    Ok(std::fs::File::from(console))
+}
+
+/// Whether the terminal `console` is hung up -- its line gone, or a
+/// pseudo-terminal's other side closed: poll(2), asked for nothing and
+/// answering at once, says it unasked (`POLLHUP`), as it says a descriptor
+/// in error. A read of nothing on a terminal that is not hung up is the
+/// person's end of input, `Ctrl-D`, and no end of the console.
+///
+/// # Errors
+///
+/// Whatever the kernel said.
+pub(crate) fn hung_up(console: impl AsFd) -> Result<bool, io::Error> {
+    let mut asked = [PollFd::new(&console, PollFlags::empty())];
+    atomos_syscall::event::poll(&mut asked, Some(&Duration::ZERO.into()))?;
+    let ended = PollFlags::HUP | PollFlags::ERROR | PollFlags::NVAL;
+    Ok(asked
+        .iter()
+        .any(|polled| polled.revents().intersects(ended)))
+}
+
+/// The signals a terminal's keys send its foreground processes -- `Ctrl-C`
+/// (`SIGINT`), `Ctrl-\` (`SIGQUIT`) and `Ctrl-Z` (`SIGTSTP`) -- blocked
+/// for the calling thread and every thread it makes after: emergency and
+/// rescue mode's unit has the kernel's console for its controlling
+/// terminal (`StandardInput=tty-force`), and no key on it ends or stops
+/// what the mode says. systemd's stop, `SIGTERM`, is left to end it.
+///
+/// # Errors
+///
+/// Whatever the kernel said.
+pub(crate) fn keys_blocked() -> Result<(), io::Error> {
+    let keys = SignalSet::empty()
+        .with(Signal::INT)
+        .and_then(|keys| keys.with(Signal::QUIT))
+        .and_then(|keys| keys.with(Signal::TSTP))?;
+    pthread_sigmask(Masking::Block, keys)?;
+    Ok(())
+}
 
 /// [`consoles_onto_the_screen`], asked of the framebuffer device at
 /// `path`.

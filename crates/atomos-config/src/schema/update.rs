@@ -383,9 +383,9 @@ pub const ON_TRIAL: &str = "/usr/lib/atomos/on-trial.conf";
 pub const ON_TRIAL_NAMED: &str = "99-atomos-on-trial.conf";
 
 /// What [`TRIAL_GENERATOR`] lays over emergency and rescue mode on a boot
-/// systemd-boot counts, beside [`ON_TRIAL`]: their shell, left or refused,
-/// starts the machine again, and so does [`TRIAL_WINDOW`] in it (decision
-/// 0067). The image carries it here.
+/// systemd-boot counts, beside [`ON_TRIAL`]: their message's end -- Enter
+/// pressed -- starts the machine again, and so does [`TRIAL_WINDOW`] in it
+/// (decision 0067). The image carries it here.
 pub const RESCUED_ON_TRIAL: &str = "/usr/lib/atomos/rescued-on-trial.conf";
 
 /// How long a boot on trial has to be marked good before the machine is

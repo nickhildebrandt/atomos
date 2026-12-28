@@ -10,10 +10,19 @@ use atomos_modulekit::rootfs::Entry;
 use super::{SHIPPED, WRITTEN, granted, unit_files};
 
 /// systemd's own units that hold a terminal, as Debian's `systemd` 257.13
-/// ships each, cut to what the rule reads: what every image systemd starts
+/// ships each, cut to what the rule reads, and the hardening module's
+/// drop-ins over emergency and rescue mode: what every image systemd starts
 /// has.
 fn systemd_s_consoles() -> Vec<(String, &'static str)> {
     vec![
+        (
+            format!("{WRITTEN}/emergency.service.d/30-atomos-message.conf"),
+            "[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-init emergency\n",
+        ),
+        (
+            format!("{WRITTEN}/rescue.service.d/30-atomos-message.conf"),
+            "[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-init rescue\n",
+        ),
         (
             format!("{SHIPPED}/emergency.service"),
             "[Service]\nExecStart=-/usr/lib/systemd/systemd-sulogin-shell emergency\n\
@@ -458,27 +467,28 @@ fn a_login_on_a_console_is_refused_by_the_whole_audit_saying_what_to_do() {
 }
 
 /// Verifies: REQ-LOGIN-169. Technique: equivalence partitioning of what a
-/// declared console runs -- as declared, changed by a drop-in, changed and
-/// changed back by a later one, and its unit replaced in the machine's own
-/// directory. Oracle: `atomos_config::expectations::CONSOLES`, each
-/// console's `runs`, read as systemd.service(5) reads `ExecStart=` (an empty
-/// assignment takes back what was before it).
+/// declared console runs -- as declared, changed by a drop-in before the
+/// hardening module's or after it, changed back by a later one, its unit
+/// replaced in the machine's own directory. Oracle: `CONSOLES`' `runs`, read as
+/// systemd.service(5) reads `ExecStart=` and systemd.unit(5) its drop-ins.
 #[test]
 fn a_declared_console_runs_what_it_is_declared_to_run() {
     let emergency = format!("{SHIPPED}/emergency.service");
-    let drop_in = "/usr/lib/systemd/system/emergency.service.d/10-a-shell.conf";
-    let again = "/etc/systemd/system/emergency.service.d/20-back.conf";
+    let before = "/usr/lib/systemd/system/emergency.service.d/10-a-shell.conf";
+    let drop_in = "/usr/lib/systemd/system/emergency.service.d/40-a-shell.conf";
+    let again = "/etc/systemd/system/emergency.service.d/50-back.conf";
     let shell = "[Service]\nExecStart=\nExecStart=-/bin/sh\n";
-    let back = "[Service]\nExecStart=\n\
-                ExecStart=-/usr/lib/systemd/systemd-sulogin-shell emergency\n";
+    let back = "[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-init emergency\n";
+    // The message's drop-in comes after one of a lower name.
+    assert_eq!(console_beside(&[(before, shell)]), None);
     assert_eq!(console_beside(&[(drop_in, shell), (again, back)]), None);
     assert_eq!(console_beside(&[(drop_in, shell)]), Some(emergency.clone()));
+    // A unit replaced in the machine's own directory: the drop-ins over it.
     let replaced = "/etc/systemd/system/emergency.service";
+    let sulogin = "[Service]\nExecStart=-/sbin/sulogin --force\nStandardInput=tty-force\n";
+    assert_eq!(console_beside(&[(replaced, sulogin)]), None);
     assert_eq!(
-        console_beside(&[(
-            replaced,
-            "[Service]\nExecStart=-/sbin/sulogin --force\nStandardInput=tty-force\n",
-        )]),
+        console_beside(&[(replaced, sulogin), (drop_in, shell)]),
         Some(replaced.to_owned())
     );
     let Err(changed) = audit::every_console_is_declared(&unit_files(
@@ -493,7 +503,7 @@ fn a_declared_console_runs_what_it_is_declared_to_run() {
     let said = changed.to_string();
     assert!(
         said.contains("[\"-/bin/sh\"]")
-            && said.contains("systemd-sulogin-shell")
+            && said.contains("[\"/usr/lib/atomos/atomos-init\", \"emergency\"]")
             && said.contains("D-20261226-1715"),
         "{said}"
     );

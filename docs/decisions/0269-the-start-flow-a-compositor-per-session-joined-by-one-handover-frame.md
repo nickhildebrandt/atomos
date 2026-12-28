@@ -249,10 +249,16 @@ the session's compositor exists, and keeps the greeter alive 10 s after
      rescue shell any more; the one sentence with the cause and the next
      step on the screen)*;
    - systemd's emergency and rescue mode: a drop-in over each starts
-     `atomos-consoles.service` before the shell, which runs
-     `atomos-init consoles-onto-the-screen` -- the program, carried in
-     the root of a machine with a screen for it, as root without a
-     capability;
+     `atomos-consoles.service` before ~~the shell~~ what the mode says,
+     which runs `atomos-init consoles-onto-the-screen` -- the program,
+     carried in the root of ~~a machine with a screen for it~~ every
+     image, as root without a capability *(Amended 2026-12-28,
+     emergencywords; D-20261226-1715: no shell and no login run there --
+     each mode runs `atomos-init emergency` or `atomos-init rescue`, by
+     the hardening module's drop-in `30-atomos-message` on every image,
+     which says the version, the units that failed and the boot menu's
+     step on the screen and every console the kernel writes to, and on
+     Enter tries the start again)*;
    - a session that cannot start -- its compositor's restarts past
      systemd's start limit: the session's unit starts the same unit
      (`OnFailure=`), and systemd's word of the failure is on the screen;

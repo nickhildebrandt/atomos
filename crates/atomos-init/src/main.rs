@@ -21,14 +21,17 @@
 //! a machine that does not start is repaired from Setup, not from a shell in
 //! the image that failed.
 //!
-//! **As a program of the started system** -- any process but the
-//! machine's first ([`atomos_init::boot::as_a_program`]) -- it does one of
-//! two things, each asked by its one word: put every console back on the
-//! screen of a machine whose kernel line keeps them off it (decision 0269,
+//! **As a program of the started system** -- any process but the machine's
+//! first ([`atomos_init::boot::as_a_program`]) -- it does one of three
+//! things, asked by four words: put every console back on the screen of a
+//! machine whose kernel line keeps them off it (decision 0269,
 //! [`atomos_init::boot::CONSOLES_ONTO_THE_SCREEN`]), for the unit a failure
-//! starts; and hold a compositor's session's console for the session's life
+//! starts; hold a compositor's session's console for the session's life
 //! (decision 0293, rule 2, [`atomos_init::boot::HOLD_THE_CONSOLE`]; the
-//! module `held`). A machine with a screen carries it in its root for that
+//! module `held`); and say systemd's emergency or rescue mode, a word each
+//! -- what failed, the version and the step a person can take -- in place
+//! of a login no console has (D-20261226-1715, [`atomos_init::emergency`];
+//! the module `entered`). Every image carries it in its root for that
 //! ([`atomos_init::boot::IN_THE_ROOT`]).
 //!
 //! Its system calls are made through [`sys`] over atomos-syscall, whose
@@ -37,6 +40,7 @@
 
 #![forbid(unsafe_code)]
 
+mod entered;
 mod held;
 mod machine_id;
 mod setup_try;
@@ -93,7 +97,11 @@ fn main() {
         // counted.
         let setup = wants_setup();
         let trial = !setup && on_trial();
-        let next = boot::NextStep::after(setup, trial, problem.of_the_start);
+        let next = boot::NextStep::after(
+            setup,
+            trial.then(boot::Again::of_pid_1),
+            problem.of_the_start,
+        );
         setup_try::kept(setup, setup_try::counted, last_words);
         // The sentence last, under nothing else said.
         report(&problem, &next);
@@ -103,7 +111,7 @@ fn main() {
                 reason = "the report stays on the screen for whoever stands in front of the \
                           machine before it starts again: no event says it was read"
             )]
-            std::thread::sleep(RESTART_AFTER);
+            std::thread::sleep(boot::RESTART_AFTER);
             sys::restart();
         }
         sys::halt();
@@ -122,6 +130,13 @@ fn answered(
     let arguments: Vec<std::ffi::OsString> = arguments.collect();
     if matches!(arguments.as_slice(), [word] if *word == boot::HOLD_THE_CONSOLE) {
         return the_console_held(said_to);
+    }
+    if let [word] = arguments.as_slice()
+        && let Some(mode) = atomos_init::emergency::Mode::named(word)
+    {
+        // The terminal's keys blocked before any thread is made.
+        let blocked = sys::keys_blocked();
+        return entered::entered(mode, &entered::THIS_MACHINE, blocked, said_to);
     }
     let (status, said) = as_a_program(&arguments, Path::new(sys::FRAMEBUFFER));
     said_to.write_all(said.as_bytes()).ok();
@@ -149,10 +164,12 @@ fn as_a_program(arguments: &[std::ffi::OsString], framebuffer: &Path) -> (i32, S
         _ => (
             2,
             format!(
-                "atomos-init: as a program of the started system, it is asked one of two \
-                 things: atomos-init {}, or atomos-init {}\n",
+                "atomos-init: as a program of the started system, it is asked one of four \
+                 things: atomos-init {}, atomos-init {}, atomos-init {}, or atomos-init {}\n",
                 boot::CONSOLES_ONTO_THE_SCREEN,
-                boot::HOLD_THE_CONSOLE
+                boot::HOLD_THE_CONSOLE,
+                atomos_init::emergency::Mode::Emergency.word(),
+                atomos_init::emergency::Mode::Rescue.word()
             ),
         ),
     }
@@ -435,10 +452,6 @@ fn restarts_after_a_panic() {
     }
 }
 
-/// How long a version on trial that cannot start says why before the
-/// machine starts again.
-const RESTART_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
-
 /// Whether the entry systemd-boot started counts its tries: a version an
 /// update wrote, on trial (decision 0067). One that cannot start is started
 /// again by itself, a try counted off each time, until systemd-boot starts
@@ -529,7 +542,7 @@ impl Failure {
 
 /// Say what happened and what happens next, in the one sentence
 /// [`boot::cannot_start`] writes, and leave it on the screen: the machine
-/// stops under it, or starts again after [`RESTART_AFTER`].
+/// stops under it, or starts again after [`boot::RESTART_AFTER`].
 fn report(problem: &Failure, next: &boot::NextStep) {
     // On the screen, where a desktop machine's kernel line keeps every
     // console off it (decision 0269): what follows is for the person in
@@ -793,29 +806,10 @@ fn told_of_the_slot(slot: &Path, run: bool) {
         Path::new("/sys/class/block").join(name)
     });
     let release = Path::new(MERGED).join("usr/lib/os-release");
-    match std::fs::read_to_string(&release) {
-        Ok(text) => match atomos_init::slot::imaged(&text) {
-            Some(version) => say(
-                Priority::Info,
-                &format!("atomos-init: the version is {version}, as its image says\n"),
-            ),
-            None => say(
-                Priority::Warning,
-                &format!(
-                    "atomos-init: {} names no IMAGE_VERSION: the version that runs is not \
-                     known, and an update cannot protect it\n",
-                    release.display()
-                ),
-            ),
-        },
-        Err(why) => say(
-            Priority::Warning,
-            &format!(
-                "atomos-init: {} could not be read, and the version that runs is not known: \
-                 {why}\n",
-                release.display()
-            ),
-        ),
+    let read = std::fs::read_to_string(&release);
+    match atomos_init::slot::version_said(&release.display().to_string(), read.as_deref()) {
+        atomos_init::slot::VersionSaid::Named(line) => say(Priority::Info, &line),
+        atomos_init::slot::VersionSaid::NotKnown(line) => say(Priority::Warning, &line),
     }
     if !run {
         return;
@@ -1246,7 +1240,8 @@ mod tests {
         assert_eq!(answered(std::iter::empty(), &mut said), 2);
         assert!(
             String::from_utf8_lossy(&said).ends_with(
-                "atomos-init consoles-onto-the-screen, or atomos-init hold-the-console\n"
+                "atomos-init consoles-onto-the-screen, atomos-init hold-the-console, atomos-init \
+                 emergency, or atomos-init rescue\n"
             ),
             "{said:?}"
         );
@@ -1290,9 +1285,9 @@ mod tests {
                 as_a_program(&line, Path::new("/dev/null")),
                 (
                     2,
-                    "atomos-init: as a program of the started system, it is asked one of two \
-                     things: atomos-init consoles-onto-the-screen, or atomos-init \
-                     hold-the-console\n"
+                    "atomos-init: as a program of the started system, it is asked one of four \
+                     things: atomos-init consoles-onto-the-screen, atomos-init \
+                     hold-the-console, atomos-init emergency, or atomos-init rescue\n"
                         .to_owned()
                 ),
                 "{line:?}"

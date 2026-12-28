@@ -730,13 +730,19 @@ and is ordered after the keyring, so it neither holds the boot back nor
 starts the machine again under a person typing the vault's passphrase:
 such a boot waits for the person, as a boot did before. Emergency and
 rescue mode, where systemd isolates the timer away, are given a drop-in
-on a counted boot that starts the machine again when their shell ends and
-fifteen minutes after where it does not; and the rescue shell a test image
+on a counted boot that starts the machine again when ~~their shell~~
+what they run ends and fifteen minutes after where it does not; and the
+rescue shell a test image
 asks for (`atomos.rescue`) is not started on trial, so that a test takes
 the path a machine does. *(Amended 2026-12-24, D-20261224-1352: the boot
 image carries no rescue shell any more and `atomos.rescue` is gone; a
 version on trial that cannot start says so in one sentence and starts
-again.)* Each start counts a try off; once they ran out,
+again.)* *(Amended 2026-12-28, emergencywords; D-20261226-1715: emergency
+and rescue mode run no shell -- each runs `atomos-init emergency` or
+`atomos-init rescue`, which says what failed and, in one sentence, that
+the machine starts again by itself within the unit's fifteen minutes and
+falls back to the version before, Enter sooner; Enter ends the unit, a try
+counted off.)* Each start counts a try off; once they ran out,
 systemd-boot starts the version before. A version not on trial that
 cannot start stops, as before: starting it again changes nothing, and
 there is no version to fall back to.

@@ -1822,6 +1822,10 @@ mod tests {
                 false,
             ),
             ("/usr/bin/systemd-sysusers", false),
+            // systemd's own emergency program stays in the image, run by
+            // nothing: atomos-init's drop-in replaces its `ExecStart=`, and
+            // a test that takes the drop-in away finds systemd's words
+            // again by it (the brief emergencywords's breaker).
             ("/usr/lib/systemd/systemd-sulogin-shell", false),
         ] {
             assert_eq!(super::left_out(path), out, "{path}");

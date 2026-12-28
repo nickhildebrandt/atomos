@@ -24,6 +24,12 @@ use crate::call::{self, Call, Error};
 use crate::interface::{MANAGER, NAME, PATH};
 use crate::unit::{self, ActiveState, Listed, UnitPath};
 
+/// The manager's private socket, as a D-Bus address: the one root speaks
+/// to it on without a bus between, there with the system bus not started
+/// -- emergency and rescue mode start none. Who may reach it, and why:
+/// decision 0327's table.
+pub const PRIVATE_SOCKET: &str = "unix:path=/run/systemd/private";
+
 /// How a job is queued beside those already queued (`systemctl
 /// --job-mode=`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -34,6 +40,11 @@ pub enum Mode {
     Replace,
     /// As [`Mode::Replace`], and no later job replaces it.
     ReplaceIrreversibly,
+    /// Every unit the started one does not need stopped: the machine
+    /// brought into the state of a target as at its start (`systemctl
+    /// isolate`), as systemd's emergency and rescue mode start the default
+    /// target again.
+    Isolate,
 }
 
 impl Mode {
@@ -44,6 +55,7 @@ impl Mode {
             Self::Fail => "fail",
             Self::Replace => "replace",
             Self::ReplaceIrreversibly => "replace-irreversibly",
+            Self::Isolate => "isolate",
         }
     }
 }

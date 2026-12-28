@@ -302,7 +302,9 @@ commands (0299) are estimated in their own record.
      with `runuser -l` (atomos-config's `in_a_login`) find another way
      there; libuser, chfn's and chsh's other back end, goes with them;
    - agetty and sulogin: no console has a text log-in, the serial line
-     included, and administration is by SSH (D-20261226-1715);
+     included, and administration is by SSH (D-20261226-1715); emergency
+     and rescue mode run atomos-init's message, which offers no log-in,
+     and nothing of the image runs sulogin *(emergencywords, 2026-12-28)*;
    - no file is set-user-ID or set-group-ID
      ([0325](0325-no-file-of-an-image-raises-a-privilege.md)): mount,
      umount and wall are installed as every other program, root's and

@@ -1079,7 +1079,7 @@ WantedBy=sockets.target
 == /etc/systemd/system/emergency.service.d/20-atomos-consoles.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of emergency.service.
 # Changes here are replaced on the next build; change the configuration instead.
-# The consoles on the screen first (decision 0269): the shell's prompt,
+# The consoles on the screen first (decision 0269): what the mode says,
 # and every word before it, are read there.
 [Unit]
 Wants=atomos-consoles.service
@@ -1088,7 +1088,7 @@ After=atomos-consoles.service
 == /etc/systemd/system/rescue.service.d/20-atomos-consoles.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of rescue.service.
 # Changes here are replaced on the next build; change the configuration instead.
-# The consoles on the screen first (decision 0269): the shell's prompt,
+# The consoles on the screen first (decision 0269): what the mode says,
 # and every word before it, are read there.
 [Unit]
 Wants=atomos-consoles.service
