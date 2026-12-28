@@ -616,9 +616,7 @@ impl Service {
                 let [session] = request.arguments("o")?;
                 let session = self.session_of(text(&session), &caller.peer)?;
                 let carried = self.carried(id, number, session)?;
-                outcome
-                    .said
-                    .push(gave(&self.store, &[(id.to_owned(), number)], caller));
+                outcome.said.push(gave(&[(id.to_owned(), number)], caller));
                 Ok(vec![carried])
             }
             "SetSecret" => {
@@ -871,7 +869,7 @@ impl Service {
             given.push((id, number));
         }
         if !given.is_empty() {
-            outcome.said.push(gave(&self.store, &given, caller));
+            outcome.said.push(gave(&given, caller));
         }
         let element = Type::Struct(vec![
             Type::ObjectPath,
@@ -1043,8 +1041,7 @@ impl Service {
         }
         .path();
         outcome.said.push(format!(
-            "kept the secret of {:?} in {id} for {caller}",
-            self.store.collections[id].items[&number].label
+            "kept the secret of item {number} in {id} for {caller}"
         ));
         let member = if replaced.is_some() {
             "ItemChanged"
@@ -1140,8 +1137,7 @@ impl Service {
         item.content_type = content_type;
         item.modified = now;
         outcome.said.push(format!(
-            "kept the secret of {:?} in {id} for {caller}",
-            item.label
+            "kept the secret of item {number} in {id} for {caller}"
         ));
         self.item_changed(id, number, now, outcome);
         Ok(Vec::new())
@@ -1534,17 +1530,20 @@ fn properties_changed(
     )
 }
 
-/// What handing out the secrets of `items` to `peer` says: their labels,
-/// never their secrets.
-fn gave(store: &Store, items: &[(String, u32)], caller: &Caller) -> String {
-    let labels: Vec<String> = items
+/// What handing out the secrets of `items` to `peer` says: each item by its
+/// number in its collection, as its object's path names it -- never its
+/// label, which an app writes for the person ("ada@example.org on the
+/// mail server") and is a person's content (CONTRIBUTING §12d) -- and never
+/// its secret.
+fn gave(items: &[(String, u32)], caller: &Caller) -> String {
+    let named: Vec<String> = items
         .iter()
-        .map(|(id, number)| format!("{:?} in {id}", store.collections[id].items[number].label))
+        .map(|(id, number)| format!("item {number} in {id}"))
         .collect();
     format!(
         "gave the secret{} of {} to {caller}",
-        if labels.len() == 1 { "" } else { "s" },
-        labels.join(", ")
+        if named.len() == 1 { "" } else { "s" },
+        named.join(", ")
     )
 }
 

@@ -133,9 +133,8 @@ pub fn run(
             journal.say(
                 Priority::Error,
                 format!(
-                    "it holds forecasts for the persons of the machine's accounts, and {} could \
-                     not be read: {}",
-                    passwd.display(),
+                    "it holds forecasts for the persons of the machine's accounts, and the \
+                     accounts' file could not be read: {}",
                     why.kind()
                 ),
             );
