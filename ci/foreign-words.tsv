@@ -27,13 +27,11 @@ buf_reader	std::io::BufReader
 buf_writer	std::io::BufWriter
 fill_buf	std::io::BufRead::fill_buf, which an implementation of BufRead names
 canonicalize	std::fs::canonicalize
-serialize	serde's Serialize, and netlink-packet-core's NetlinkSerializable::serialize and NetlinkMessage::serialize
-deserialize	serde's Deserialize, DeserializeOwned and Deserializer::deserialize_any, and netlink-packet-core's NetlinkDeserializable::deserialize and NetlinkMessage::deserialize
+serialize	serde's Serialize
+deserialize	serde's Deserialize, DeserializeOwned and Deserializer::deserialize_any
 deserializer	serde's Deserializer, and the parameter a deserialize function takes by that name
 serializer	serde's Serializer, and the parameter a serialize function takes by that name
 byte_buf	serde's Deserializer::deserialize_byte_buf, which every deserializer writes
-serializable	netlink-packet-core's NetlinkSerializable, which a netlink payload implements to be framed
-deserializable	netlink-packet-core's NetlinkDeserializable, which a netlink payload implements to be read
 zeroize	the zeroize crate's Zeroize
 authorization	HTTP's Authorization header field (RFC 9110, 11.6.2)
 qemu_img	the program qemu-img
@@ -70,6 +68,7 @@ crates/atomos-pam/src/raw/ffi.rs:buf	Linux-PAM's PAM_BUF_ERR, as _pam_types.h fi
 crates/atomos-pam/tests/transaction.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them
 crates/atomos-login/src/authentication.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them
 crates/atomos-syscall/src/raw/net.rs:msg	struct msghdr's fields (msg_iov, msg_control, msg_flags and the like) and the MSG_* flags, as libc and recvmsg(2) name them
+crates/atomos-netlink/src/lib.rs:msg	netlink's extended acknowledgement's attributes (NLMSGERR_ATTR_MSG and the like), as linux/netlink.h and linux-raw-sys name them
 crates/atomos-netlink/src/nftables.rs:msg	nf_tables' message types (NFT_MSG_GETTABLE and the like), as libc and linux/netfilter/nf_tables.h name them
 crates/atomos-time-record/src/waiting.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED, the wall clock's timer cancelled as the clock is set
 crates/atomos-clocks-alarms/src/wake.rs:err	GLib's IOCondition::ERR, G_IO_ERR

@@ -113,10 +113,10 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::os::fd::OwnedFd;
 
 use atomos_netlink::diagnostics::{self, CLOSE, Ends, Family, InetRequest, LISTEN};
+use atomos_netlink::flags::{ACKNOWLEDGE, DUMP};
 use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
-use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP};
 
 use crate::listening::Transport;
 /// `ENOENT`: the kernel has no such socket.
@@ -230,7 +230,7 @@ fn dumped(
     asked: &InetRequest,
     buffer: &mut [u8],
 ) -> Result<(Vec<Socket>, Answer), std::io::Error> {
-    let request = requests.framed(diagnostics::Diagnostics::InetRequest(*asked), NLM_F_DUMP);
+    let request = requests.framed(&diagnostics::Diagnostics::InetRequest(*asked), DUMP);
     atomos_syscall::net::sendto(socket, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
     let mut answer = request.answer();
     let mut found = Vec::new();
@@ -403,7 +403,7 @@ impl Diagnostics {
         };
         let request = self
             .requests
-            .framed(diagnostics::Diagnostics::InetRequest(asked), NLM_F_ACK);
+            .framed(&diagnostics::Diagnostics::InetRequest(asked), ACKNOWLEDGE);
         atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
         let mut answer = request.answer();
         let mut found = None;
@@ -484,13 +484,12 @@ mod tests {
     use atomos_netlink::diagnostics::{
         Ends, Family, InetResponse, LISTEN, PacketResponse, UnixResponse,
     };
-    use atomos_netlink::{Answer, Requests};
+    use atomos_netlink::flags::{ACKNOWLEDGE, DUMP, MULTIPART};
+    use atomos_netlink::{
+        Answer, Buffer, CONTROL_DONE, CONTROL_ERROR, CONTROL_NOTHING, Payload, Requests, frame,
+    };
     use atomos_syscall::net::netlink::SocketAddrNetlink;
     use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
-    use netlink_packet_core::{
-        DoneMessage, ErrorMessage, NLM_F_ACK, NLM_F_DUMP, NLM_F_MULTIPART, NetlinkHeader,
-        NetlinkMessage, NetlinkPayload, NetlinkSerializable,
-    };
 
     use super::{
         Diagnostics, Error, PART, Socket, anywhere, bound, by_port, descriptors, diagnostics,
@@ -499,24 +498,12 @@ mod tests {
     use crate::listening::Transport;
     use crate::timeout::Timeout;
 
-    /// A message of request `sequence`, as the kernel writes it, padded to
-    /// four bytes as the next starts.
-    fn message(sequence: u32, payload: NetlinkPayload<diagnostics::Diagnostics>) -> Vec<u8> {
-        framed(sequence, payload)
-    }
-
-    /// A message of request `sequence` of any payload the sockets'
-    /// diagnostics carry, as [`message`] writes it.
-    fn framed<T: NetlinkSerializable>(sequence: u32, payload: NetlinkPayload<T>) -> Vec<u8> {
-        let mut header = NetlinkHeader::default();
-        header.sequence_number = sequence;
-        header.flags = NLM_F_MULTIPART;
-        let mut message = NetlinkMessage::new(header, payload);
-        message.finalize();
-        let mut bytes = vec![0; message.buffer_len()];
-        message.serialize(&mut bytes);
-        bytes.resize(bytes.len().next_multiple_of(4), 0);
-        bytes
+    /// A message of request `sequence` carrying `payload`, as the kernel
+    /// writes it, padded to four bytes as the next starts.
+    fn message(sequence: u32, payload: &impl Payload) -> Vec<u8> {
+        let mut bytes = Buffer::new();
+        payload.write(&mut bytes);
+        frame(payload.message_type(), MULTIPART, sequence, &bytes)
     }
 
     /// An `inet_diag_msg` of request `sequence`: a socket of the family of
@@ -538,10 +525,7 @@ mod tests {
             v6only,
             cgroup: None,
         };
-        message(
-            sequence,
-            NetlinkPayload::InnerMessage(diagnostics::Diagnostics::InetResponse(response)),
-        )
+        message(sequence, &diagnostics::Diagnostics::InetResponse(response))
     }
 
     /// `framed`, one message, with an attribute of `kind` holding `value`
@@ -561,36 +545,29 @@ mod tests {
     /// no cookie. No request of atomos's own can name it.
     struct Unspecified;
 
-    impl NetlinkSerializable for Unspecified {
+    impl Payload for Unspecified {
         fn message_type(&self) -> u16 {
             20
         }
 
-        fn buffer_len(&self) -> usize {
-            56
-        }
-
-        fn serialize(&self, buffer: &mut [u8]) {
-            buffer.fill(0);
-            buffer[1] = 6;
-            buffer[4..8].copy_from_slice(&u32::MAX.to_ne_bytes());
-            buffer[48..56].copy_from_slice(&[0xff; 8]);
+        fn write(&self, bytes: &mut Buffer) {
+            let mut request = [0; 56];
+            request[1] = 6;
+            request[4..8].copy_from_slice(&u32::MAX.to_ne_bytes());
+            request[48..56].copy_from_slice(&[0xff; 8]);
+            bytes.extend_from_slice(&request);
         }
     }
 
     /// The end of dump `sequence`, carrying `code`.
     fn done(sequence: u32, code: i32) -> Vec<u8> {
-        let mut done = DoneMessage::default();
-        done.code = code;
-        message(sequence, NetlinkPayload::Done(done))
+        frame(CONTROL_DONE, MULTIPART, sequence, &code.to_ne_bytes())
     }
 
     /// The kernel's answer `code` to request `sequence`: nought
     /// acknowledges it, an errno negated refuses it.
     fn acknowledged(sequence: u32, code: i32) -> Vec<u8> {
-        let mut error = ErrorMessage::default();
-        error.code = std::num::NonZeroI32::new(code);
-        message(sequence, NetlinkPayload::Error(error))
+        frame(CONTROL_ERROR, MULTIPART, sequence, &code.to_ne_bytes())
     }
 
     /// The answer to a socket's first request, the one the messages of
@@ -598,8 +575,8 @@ mod tests {
     fn first() -> Answer {
         Requests::default()
             .framed(
-                diagnostics::Diagnostics::InetRequest(by_port(Family::V4, Transport::Tcp, 1)),
-                NLM_F_DUMP,
+                &diagnostics::Diagnostics::InetRequest(by_port(Family::V4, Transport::Tcp, 1)),
+                DUMP,
             )
             .answer()
     }
@@ -612,8 +589,8 @@ mod tests {
         // compares it.
         let asked = Requests::default()
             .framed(
-                diagnostics::Diagnostics::InetRequest(by_port(Family::V6, Transport::Udp, 0x1234)),
-                NLM_F_DUMP,
+                &diagnostics::Diagnostics::InetRequest(by_port(Family::V6, Transport::Udp, 0x1234)),
+                DUMP,
             )
             .bytes()
             .to_vec();
@@ -633,8 +610,8 @@ mod tests {
         assert_eq!(asked[64..72], [0xff; 8], "no cookie");
         let listening = Requests::default()
             .framed(
-                diagnostics::Diagnostics::InetRequest(by_port(Family::V4, Transport::Tcp, 80)),
-                NLM_F_DUMP,
+                &diagnostics::Diagnostics::InetRequest(by_port(Family::V4, Transport::Tcp, 80)),
+                DUMP,
             )
             .bytes()
             .to_vec();
@@ -647,14 +624,14 @@ mod tests {
     fn a_lookup_names_one_socket_by_its_ports_and_addresses_in_network_order() {
         let asked = Requests::default()
             .framed(
-                diagnostics::Diagnostics::InetRequest(
+                &diagnostics::Diagnostics::InetRequest(
                     lookup(
                         SocketAddr::from((Ipv4Addr::LOCALHOST, 0x1234)),
                         SocketAddr::from((Ipv4Addr::new(10, 0, 0, 2), 80)),
                     )
                     .expect("one family"),
                 ),
-                NLM_F_ACK,
+                ACKNOWLEDGE,
             )
             .bytes()
             .to_vec();
@@ -671,14 +648,14 @@ mod tests {
         assert_eq!(asked[64..72], [0xff; 8], "no cookie");
         let six = Requests::default()
             .framed(
-                diagnostics::Diagnostics::InetRequest(
+                &diagnostics::Diagnostics::InetRequest(
                     lookup(
                         SocketAddr::from((Ipv6Addr::LOCALHOST, 443)),
                         SocketAddr::from((Ipv6Addr::LOCALHOST, 8443)),
                     )
                     .expect("one family"),
                 ),
-                NLM_F_ACK,
+                ACKNOWLEDGE,
             )
             .bytes()
             .to_vec();
@@ -704,7 +681,7 @@ mod tests {
             8,
             &[0],
         ));
-        part.extend(message(1, NetlinkPayload::Noop));
+        part.extend(frame(CONTROL_NOTHING, MULTIPART, 1, &[]));
         // An IPv4 socket said IPv6's alone is none.
         part.extend(described(
             1,
@@ -884,7 +861,7 @@ mod tests {
         let mut requests = Requests::default();
         let mut buffer = vec![0u8; super::PART];
         // A family the diagnostics have no handler for: AF_UNSPEC.
-        let refusal = requests.framed(Unspecified, NLM_F_DUMP);
+        let refusal = requests.framed(&Unspecified, DUMP);
         atomos_syscall::net::sendto(&socket, refusal.bytes(), &SocketAddrNetlink::new(0, 0))
             .expect("asked");
         let datagram = part(&socket, &mut buffer, refusal.sequence()).expect("answered");
@@ -972,26 +949,24 @@ mod tests {
     fn a_socket_of_the_unix_or_the_packet_family_in_an_answer_is_passed_over() {
         let unix = message(
             1,
-            NetlinkPayload::InnerMessage(diagnostics::Diagnostics::UnixResponse(UnixResponse {
+            &diagnostics::Diagnostics::UnixResponse(UnixResponse {
                 kind: 1,
                 state: LISTEN,
                 inode: 4710,
                 name: None,
                 peer: None,
                 uid: None,
-            })),
+            }),
         );
-        let packet = framed(
+        let packet = message(
             1,
-            NetlinkPayload::InnerMessage(diagnostics::Diagnostics::PacketResponse(
-                PacketResponse {
-                    kind: 3,
-                    protocol: 0x0003,
-                    inode: 4712,
-                    device: Some(2),
-                    uid: Some(0),
-                },
-            )),
+            &diagnostics::Diagnostics::PacketResponse(PacketResponse {
+                kind: 3,
+                protocol: 0x0003,
+                inode: 4712,
+                device: Some(2),
+                uid: Some(0),
+            }),
         );
         let loopback = IpAddr::V4(Ipv4Addr::LOCALHOST);
         let inet = described(1, loopback, (80, LISTEN, 4711), None);
@@ -1190,10 +1165,10 @@ mod tests {
         // a socket the kernel has none of, refused --: answered first, and
         // passed over.
         let given_up = diagnostics.requests.framed(
-            diagnostics::Diagnostics::InetRequest(
+            &diagnostics::Diagnostics::InetRequest(
                 lookup(SocketAddr::from((Ipv4Addr::LOCALHOST, 1)), server).expect("one family"),
             ),
-            NLM_F_ACK,
+            ACKNOWLEDGE,
         );
         atomos_syscall::net::sendto(
             &diagnostics.socket,

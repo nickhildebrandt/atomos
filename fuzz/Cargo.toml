@@ -916,9 +916,6 @@ jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 # A typed reading of atomos's YAML, the shapes serde derives -- a table of
 # fields, a choice, a value with its place (`read_yaml`).
 serde = { version = "1.0.228", features = ["derive"] }
-# The requests whose answers the route netlink target reads, at the
-# workspace's version.
-netlink-packet-route = { version = "0.34.0", default-features = false }
 # A root hash written as the command line names it, to hold the verified
 # root's identifier to the root `atomos-init` reads (`read_verity_identifier`);
 # and a key's fingerprint and a policy written as systemd-measure writes them
