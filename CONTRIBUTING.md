@@ -1966,7 +1966,7 @@ can test.
 | `atomos-setting-lines` | The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367) |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing; and the pixels of atomos's own pictures, eight bits of RGB with opacity or without, read within a bound and written |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
-| `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
+| `atomos-xml` | The one XML reader of atomos, its tokeniser adopted from quick-xml: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, held to every well-formedness rule of XML 1.0 and Namespaces in XML 1.0, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
 | `atomos-desktop-entry` | The one reader of the Desktop Entry Specification's files and the one tokenizer of their command lines: a key file read as GLib reads it and written back, a desktop entry held to the specification, and Exec read, expanded and prefixed without a shell |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names, their orientation and the states of capture ported |
@@ -3175,7 +3175,9 @@ inherited from the workspace, each by the crate it is:
   the one place type of every text format, `Location`, and the lines a
   place is counted over. It is a language as YAML is, read by
   `atomos-bus-policy`, `atomos-escl`, `atomos-openraster`, `atomos-wayland-scanner` and `atomos-exchange-rates`, so it carries no
-  process, file or socket either (decision 0248).
+  process, file or socket either (decision 0248). Of the libraries it
+  depends on `memchr`, which finds the bytes that end a construct, and
+  `thiserror`.
 - `atomos-code-coverage` depends of this project on `atomos-xml`, whose
   escaping Cobertura's XML is written with, `atomos-error`, by which a
   refusal of V8's JSON is said whole, and `atomos-json`, V8's coverage
@@ -6584,7 +6586,11 @@ review: a trait reached through an alias or another crate's re-export.
     callers) -- held to every rule, and owing upstream no compatibility, as
     `atomos-syscall` adopts rustix (decision 0125), `atomos-wayland`
     Smithay's protocol frontend (decision 0112) and `atomos-event-loop`
-    calloop (decision 0149).
+    calloop (decision 0149). A type reachable from the error of a public
+    function a member calls is called by that member in this sense:
+    `atomos-xml`'s `Malformed` and `Construct`, which its `read` returns
+    inside `Invalid::Syntax` for a caller to match on (the coordinator's
+    ruling of 2026-12-28).
 
     **Every crate declares what it is** (C-ORIGIN-1), once, in its
     manifest's `[package.metadata.atomos.origin]`: its `kind`, one of five,

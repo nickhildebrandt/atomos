@@ -13,7 +13,7 @@
 # columns:	path	type	state	why
 crates/atomos-yaml/src/error.rs	Error	located	the one reader of YAML
 crates/atomos-json/src/error.rs	ErrorImpl	located	the one reader of JSON (decision 0007), whose refusal and whose canonical form's refusal name the line and the column in characters
-crates/atomos-xml/src/lib.rs	Error	located	the one reader of XML (decision 0248)
+crates/atomos-xml/src/error.rs	Error	located	the one reader of XML (decision 0248)
 crates/atomos-wayland-scanner/src/reader.rs	Refused	located	the Wayland protocols' XML, read through atomos-xml and refused at the element
 crates/atomos-exchange-rates/src/rates.rs	Malformed	located	the ECB's reference rates, read through atomos-xml and refused at the element
 crates/atomos-gettext/src/reading.rs	Error	debt	until: 2027-03-24	row: M0.300	a PO file's refusal names its line without its column, and a byte where the file is not UTF-8; ends when the PO reader computes a Location for each refusal
