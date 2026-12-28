@@ -22,6 +22,7 @@ pub const ELSEWHERE: &[(&str, &[&str])] = &[
     (
         "atomos-cli",
         &[
+            "a_check_stopped_while_its_snapshot_is_mounted_leaves_no_key_that_stops_the_next",
             "a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is_read",
             "a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone",
             "a_configuration_becomes_a_machine_that_starts",
@@ -30,6 +31,7 @@ pub const ELSEWHERE: &[(&str, &[&str])] = &[
             "a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_through_it",
             "a_desktop_session_plays_and_records_sound_through_its_card",
             "a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_by_it",
+            "a_gateway_whose_ruleset_does_not_load_brings_no_card_up_and_answers_nothing",
             "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
             "a_kiosk_s_power_service_answers_on_systemd_s_socket_and_says_the_machine_s_defaults",
             "a_kiosk_starts_from_its_disk_into_the_page_it_shows",
@@ -39,25 +41,43 @@ pub const ELSEWHERE: &[(&str, &[&str])] = &[
             "a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies",
             "a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for",
             "a_machine_keeps_the_host_key_its_first_boot_made",
-            "a_machine_rebooted_while_it_creates_its_pool_keeps_it_as_its_own_at_the_next_start",
             "a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_else",
             "a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_is_away",
+            "a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force",
             "a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots",
             "a_machine_with_a_pool_answers_the_backup_s_calls_as_openzfs_was_recorded",
             "a_machine_with_a_pool_loads_the_openzfs_its_build_signed",
             "a_member_s_pods_are_told_of_its_own_resolver_alone_which_asks_nothing_in_the_clear",
             "a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back",
             "a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused",
+            "a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted",
+            "a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing",
+            "a_pool_whose_guid_cannot_be_kept_is_let_go_and_the_next_start_keeps_it",
             "a_prober_asks_a_gateway_what_only_its_networks_can_answer",
             "a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine_is",
             "a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_receiver",
-            "a_router_refuses_what_its_threat_feed_lists_and_keeps_the_version_before",
+            "a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_confirmation_destroys_what_was_kept_aside",
+            "a_push_whose_line_is_cut_in_its_system_is_taken_up_and_the_rest_alone_carried",
+            "a_raidz_is_refused_short_of_a_disk_imported_without_two_refused_without_all_and_heals",
+            "a_rest_changed_under_the_same_name_is_refused_never_stitched_and_written_whole_after",
+            "a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_one_stopped_right_before_it_is_recorded_then",
+            "a_router_keeps_its_collection_s_version_before_where_a_fetch_fails",
+            "a_router_keeps_its_firewall_s_set_where_a_fetch_fails",
+            "a_router_keeps_the_version_before_where_its_threat_feed_fails",
+            "a_router_refuses_a_version_that_would_empty_a_large_zone",
+            "a_router_refuses_what_its_threat_feed_lists",
             "a_router_serves_its_network_to_a_machine_on_it",
+            "a_service_keeps_what_it_wrote_on_its_dataset_through_an_update",
+            "a_service_opens_the_devices_its_words_grant_and_writes_its_own_places_alone",
+            "a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it",
             "a_unit_admitted_to_nothing_is_refused_and_the_admitted_ones_answered",
+            "a_version_on_trial_whose_ruleset_does_not_load_falls_back_at_the_check_s_first_failure",
+            "a_version_on_trial_whose_tpm_device_comes_late_waits_for_it_and_is_marked_good",
             "a_version_pushed_into_the_other_slot_starts_and_is_marked_good",
             "a_version_pushed_that_never_starts_falls_back_to_the_version_before_said",
             "a_virtual_machine_boots_from_the_disk_the_installer_wrote",
             "a_virtual_machine_opens_its_vault_from_its_hypervisor",
+            "an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after",
             "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
             "atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s",
             "atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials",
@@ -66,12 +86,35 @@ pub const ELSEWHERE: &[(&str, &[&str])] = &[
             "the_flagship_bound_by_atomos_test_holds_every_claim",
         ],
     ),
+    (
+        "atomos-lease-names",
+        &["the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named"],
+    ),
     ("atomos-settings", &["nmcli_reads_every_profile_as_written"]),
     (
         "atomos-vault",
         &["openssl_reads_each_cluster_authority_as_a_root_for_certificates_alone"],
     ),
 ];
+
+/// That every test [`ELSEWHERE`] gives the crate `holder`, whose manifest's
+/// directory is `manifest`, is defined below its `tests` directory: the one
+/// body of each holder's own check, `env!("CARGO_PKG_NAME")` and
+/// `env!("CARGO_MANIFEST_DIR")` given.
+///
+/// # Panics
+///
+/// Where one is not there, naming each, and as [`absent`] panics.
+#[track_caller]
+pub fn all_here(holder: &str, manifest: &str) {
+    let absent = absent(holder, &Path::new(manifest).join("tests"));
+    assert!(
+        absent.is_empty(),
+        "tests the module contract names that this crate's tests do not define -- name a \
+         renamed one anew in atomos-testkit's module_contract::ELSEWHERE and in atomos-modules' \
+         tests/contract.rs: {absent:?}"
+    );
+}
 
 /// The tests [`ELSEWHERE`] gives the crate `holder` that no Rust file below
 /// `tests` -- the crate's tests' directory, at any depth -- defines, as

@@ -1357,20 +1357,18 @@ pub(crate) mod tests {
         let certified = super::Server::self_certified("registry.test").expect("a certificate");
         let client = Client::trusting_only(certified.certificate().as_bytes()).expect("a client");
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let (done, ended) = mpsc::channel();
         let peering = std::thread::spawn(move || {
             let (socket, _) = listener.accept().expect("a connection");
             peer(socket);
             let _ = done.send(());
         });
-        let socket = TcpStream::connect(("127.0.0.1", port)).expect("connected");
+        let socket = TcpStream::connect(port.address()).expect("connected");
         let made = client
             .connect("registry.test", Uninterrupted::new(socket, bound))
             .map(Stream::close);
-        ended
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("the peer ended");
+        atomos_testkit::waited::received(&ended, Timeout::Answer).expect("the peer ended");
         peering.join().expect("the peer ended");
         made
     }
@@ -1428,8 +1426,8 @@ pub(crate) mod tests {
         let certified = super::Server::self_certified("registry.test").expect("a certificate");
         let client = Client::trusting_only(certified.certificate().as_bytes()).expect("a client");
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let socket =
-            TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
+        let port = Port::of_listener(&listener).expect("its address");
+        let socket = TcpStream::connect(port.address()).expect("connected");
         let (mut accepted, _) = listener.accept().expect("a connection");
         match client.connect("registry\0.test", socket) {
             Err(Error::Unmet { host, why }) => {

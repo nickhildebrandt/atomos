@@ -61,8 +61,9 @@ use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
-    self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, Format, Handed,
-    Hypervisor, Identity, Port, Processor, Reboot, Serial, Sound, Start, TESTD_PORT, Written,
+    self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, End, Format,
+    Handed, Hypervisor, Identity, JOURNAL_PORT, Port, Processor, Reboot, Serial, Sound, Start,
+    TESTD_PORT, Written,
 };
 use atomos_qemu::monitor;
 use atomos_qemu::serial::{Ending, Log};
@@ -80,6 +81,11 @@ use super::ended::daemon_ended;
 /// the test's own, which no machine's settings name a disk of its own by,
 /// and each machine is given one such disk at most.
 const NVME_SERIAL: &str = "atomos-test-nvme";
+
+/// What a machine's journal is written into, beside its console: its
+/// name's, `<name>.journal.export`, every start's entries appended
+/// (docs/boot/testd.md, "Its journal, as it is written").
+const JOURNAL: &str = "journal.export";
 
 /// How long a TPM's manufacture is given: about 50 ms, and 0.35 s for the
 /// first of a run, which makes the run's certificate authority -- the rest
@@ -289,7 +295,7 @@ pub(crate) enum Opened<'a> {
     /// stand-in for atomos Setup seals to the TPM at the first start, and
     /// then starts the machine again (decision 0258): that one reboot is let
     /// through, in place.
-    Staged(&'a Path),
+    Sealed(&'a Path),
 }
 
 /// What systemd's console agent says each time it asks for a password: the
@@ -298,7 +304,7 @@ pub(crate) enum Opened<'a> {
 const ASKED: &str = "Starting password query on /dev/ttyS0";
 
 /// How long after it asked the console agent reads the line: a second.
-const READ_AFTER: Duration = Duration::from_secs(1);
+pub(super) const READ_AFTER: Duration = Duration::from_secs(1);
 
 /// A passphrase typed at a machine's console when it asks for one.
 struct Typing {
@@ -418,12 +424,12 @@ pub(crate) struct Running {
     /// The clock it keeps, which what is waited for is waited for by.
     clock: Clock,
     /// Whether a reboot it asks for still starts it again in place: until
-    /// the start after the stand-in for atomos Setup's ([`Opened::Staged`]).
-    staged: bool,
+    /// the start after the stand-in for atomos Setup's ([`Opened::Sealed`]).
+    sealing: bool,
     /// Where in what it said each reboot or stop the test ordered began,
     /// and where the order ended -- none while it stands: a reboot it asks
     /// for that starts it again in place ([`Self::reboots_in_place`]), the
-    /// staged start's among them. Its daemon's clean end within one is that
+    /// sealing start's among them. Its daemon's clean end within one is that
     /// stop's, never the daemon's death ([`daemon_ended`]).
     ordered: std::cell::RefCell<Vec<(usize, Option<usize>)>>,
     /// What its kernel is to say of Secure Boot, and the store that says
@@ -455,9 +461,12 @@ impl Machine<'_> {
     ///
     /// `directory`, the run's, cannot be opened.
     fn timekept(&self, directory: &Path, described: &machine::Machine) -> Result<(), Error> {
-        match (described.port(CLOCK_PORT), &self.lines.timekeeping) {
+        match (
+            described.port(CLOCK_PORT).and_then(Port::socket),
+            &self.lines.timekeeping,
+        ) {
             (Some(port), Some(machine)) => {
-                super::timekeeping::answering(directory, port.socket.clone(), machine.clone())
+                super::timekeeping::answering(directory, port.to_owned(), machine.clone())
             }
             _ => Ok(()),
         }
@@ -489,7 +498,7 @@ impl Machine<'_> {
         // the daemon's first word waits for it.
         let daemon = described
             .port(TESTD_PORT)
-            .and_then(|port| Some((port.socket.clone(), port.log.clone()?)))
+            .and_then(|port| Some((port.socket()?.to_owned(), port.log.clone()?)))
             .map(|(socket, log)| Line::connected(directory, socket, log))
             .transpose()?;
         self.timekept(directory, &described)?;
@@ -510,8 +519,8 @@ impl Machine<'_> {
             typing: Typing::at(self.vault, socket),
             daemon,
             clock: self.clock,
-            staged: matches!(self.vault, Some(Opened::Staged(_))),
-            ordered: std::cell::RefCell::new(if matches!(self.vault, Some(Opened::Staged(_))) {
+            sealing: matches!(self.vault, Some(Opened::Sealed(_))),
+            ordered: std::cell::RefCell::new(if matches!(self.vault, Some(Opened::Sealed(_))) {
                 vec![(0, None)]
             } else {
                 Vec::new()
@@ -555,7 +564,7 @@ impl Machine<'_> {
         let file = |kind: &str| at.join(format!("{}.{kind}", self.name));
         let log = file("serial.log");
         let mut credentials: Vec<Credential> = Vec::new();
-        if let Some(Opened::Credential(file) | Opened::Staged(file)) = self.vault {
+        if let Some(Opened::Credential(file) | Opened::Sealed(file)) = self.vault {
             credentials.push(Credential::File(file.to_owned()));
         }
         credentials.extend(self.credentials.iter().cloned().map(Credential::File));
@@ -568,6 +577,7 @@ impl Machine<'_> {
             written,
             boot_order,
             block: BLOCK,
+            physical: BLOCK,
         };
         let mut disks = vec![Disk {
             block: self.sector.block(),
@@ -596,7 +606,7 @@ impl Machine<'_> {
             identity: Identity::Virtual,
             // Until the start after the stand-in for atomos Setup's, where
             // the test stands in for it: then as every other machine's.
-            reboot: if matches!(self.vault, Some(Opened::Staged(_))) {
+            reboot: if matches!(self.vault, Some(Opened::Sealed(_))) {
                 Reboot::Restarts
             } else {
                 Reboot::Ends
@@ -612,7 +622,7 @@ impl Machine<'_> {
                     log,
                     listens: true,
                 },
-                Some(Opened::Credential(_) | Opened::Staged(_)) | None => Serial::Logged { log },
+                Some(Opened::Credential(_) | Opened::Sealed(_)) | None => Serial::Logged { log },
             },
             // Its hypervisor, which a disturbance asks (Q-187): its cables,
             // its reset button, what a reboot does.
@@ -628,6 +638,8 @@ impl Machine<'_> {
                 })
                 .collect(),
             credentials,
+            // Its journal, as it is written, beside its console: kept with it
+            // where the run fails (the Manual's "The machines' consoles").
             ports: [
                 (self.lines.asked, TESTD_PORT, "asked.sock"),
                 (self.lines.timekeeping.is_some(), CLOCK_PORT, "clock.sock"),
@@ -636,11 +648,16 @@ impl Machine<'_> {
             .filter(|(wanted, _, _)| *wanted)
             .map(|(_, name, socket)| Port {
                 name: name.to_owned(),
-                socket: file(socket),
+                end: End::Socket(file(socket)),
                 // What its daemon says comes back on its line, a record a
                 // line (docs/boot/testd.md, "Said on its line").
                 log: (name == TESTD_PORT).then(|| file("testd.log")),
             })
+            .chain([Port {
+                name: JOURNAL_PORT.to_owned(),
+                end: End::File(file(JOURNAL)),
+                log: None,
+            }])
             .collect(),
             display: self.display,
             // Its GPU's one monitor as QEMU makes it up: a configuration
@@ -1044,9 +1061,9 @@ impl Running {
             let whole = self.serial.whole();
             if ending != Some(Ending::Grew) || looked != Some(whole) || Instant::now() >= woken {
                 looked = Some(whole);
-                if self.staged && started_again_after_staging(&self.serial.text()) {
+                if self.sealing && started_again_after_sealing(&self.serial.text()) {
                     self.reboots_in_place(false)?;
-                    self.staged = false;
+                    self.sealing = false;
                 }
                 let (halted, gone, console) = {
                     let console = self.serial.text();
@@ -1123,7 +1140,10 @@ fn ended_as(status: ChildStatus) -> String {
 }
 
 /// A machine whose daemon is asked on its line, as one under QEMU is
-/// ([`Running`]): what a round, and a disturbance, ask it through.
+/// ([`Running`]): what a round, a disturbance and a breaking run hear from
+/// it and ask of it, and the time it is given -- the one seam between what
+/// the harness decides and the machine it decides it of, which a test's
+/// scripted machine stands in for.
 pub(crate) trait Asked {
     /// Everything its daemon said so far, a line each.
     ///
@@ -1166,6 +1186,31 @@ pub(crate) trait Asked {
         patience: Duration,
         answered: &dyn Fn(&str) -> bool,
     ) -> Result<String, Error>;
+
+    /// [`Self::until`], `enough` asked of what `heard` reads, and looked at
+    /// again also each time one of `told` says something: for what it is
+    /// waited for that the world says, not the machine. A stand-in with no
+    /// console and nothing of the world's to hear waits as [`Self::until`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::until`].
+    fn until_told(
+        &mut self,
+        _heard: Heard,
+        waiting_for: &str,
+        patience: Duration,
+        _told: &[BorrowedFd<'_>],
+        enough: &dyn Fn(&str) -> bool,
+    ) -> Result<String, Error> {
+        self.until(waiting_for, patience, enough)
+    }
+
+    /// The time now, by which what it takes is measured.
+    fn now(&self) -> Instant;
+
+    /// Leave it `how_long` before asking again.
+    fn pause(&mut self, how_long: Duration);
 }
 
 /// A machine under QEMU, as a round asks it.
@@ -1195,12 +1240,37 @@ impl Asked for Running {
     ) -> Result<String, Error> {
         Running::told(self, line, patience, answered)
     }
+
+    fn until_told(
+        &mut self,
+        heard: Heard,
+        waiting_for: &str,
+        patience: Duration,
+        told: &[BorrowedFd<'_>],
+        enough: &dyn Fn(&str) -> bool,
+    ) -> Result<String, Error> {
+        Running::until_told(self, heard, waiting_for, patience, told, enough)
+    }
+
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+
+    fn pause(&mut self, how_long: Duration) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the while a scenario lets pass: the cables kept out, the length of a \
+                      disturbance, or the second between two questions to a guest whose state \
+                      changes with no event the host hears"
+        )]
+        std::thread::sleep(how_long);
+    }
 }
 
 /// How long a machine the test stands in for atomos Setup for is given to
-/// stage its vault's seal and start again (decision 0258): two starts, the
+/// seal its vault and start again (decision 0258): two starts, the
 /// first ended by the stand-in.
-const STAGED_START: Duration = Duration::from_mins(5);
+const SEALING_START: Duration = Duration::from_mins(5);
 
 /// `running`, each machine the test stands in for atomos Setup for waited
 /// for past the start after its stand-in's, as its console says it
@@ -1209,23 +1279,23 @@ const STAGED_START: Duration = Duration::from_mins(5);
 ///
 /// # Errors
 ///
-/// One stopped, halted or did not start again in [`STAGED_START`].
-pub(crate) fn past_their_staged_starts(mut running: Vec<Running>) -> Result<Vec<Running>, Error> {
-    for machine in running.iter_mut().filter(|machine| machine.staged) {
+/// One stopped, halted or did not start again in [`SEALING_START`].
+pub(crate) fn past_their_sealing_starts(mut running: Vec<Running>) -> Result<Vec<Running>, Error> {
+    for machine in running.iter_mut().filter(|machine| machine.sealing) {
         machine.until_heard(
             Heard::Console,
             "its start after the stand-in for atomos Setup",
-            STAGED_START,
-            started_again_after_staging,
+            SEALING_START,
+            started_again_after_sealing,
         )?;
     }
     Ok(running)
 }
 
-/// Whether `said` shows a start after the stand-in for atomos Setup staged
-/// the vault's seal: `atomos-init` speaking after its line.
-pub(crate) fn started_again_after_staging(said: &str) -> bool {
-    said.find(atomos_test_image::fitting::SETUP_STAGED)
+/// Whether `said` shows a start after the stand-in for atomos Setup sealed
+/// the vault: `atomos-init` speaking after its line.
+pub(crate) fn started_again_after_sealing(said: &str) -> bool {
+    said.find(atomos_test_image::fitting::SETUP_SEALED)
         .is_some_and(|at| said[at..].contains("atomos-init: "))
 }
 

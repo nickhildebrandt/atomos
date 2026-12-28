@@ -753,7 +753,7 @@ fn read_both(
 ///
 /// What the kernel answered where it made none.
 fn counter() -> Result<std::sync::Arc<std::fs::File>, std::io::Error> {
-    let counter = atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::CLOEXEC)?;
+    let counter = atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::empty())?;
     Ok(std::sync::Arc::new(std::fs::File::from(counter)))
 }
 
@@ -1012,7 +1012,7 @@ mod tests {
             .spawn()
             .expect("started");
         let too_much = std::sync::Arc::new(std::fs::File::from(
-            atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::CLOEXEC)
+            atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::empty())
                 .expect("an eventfd"),
         ));
         let heard = super::read_both(&mut child, &too_much);

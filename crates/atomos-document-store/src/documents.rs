@@ -52,7 +52,8 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use atomos_peer::unit::{AppId, Principal};
+use atomos_app_id::AppId;
+use atomos_peer::unit::Principal;
 use atomos_syscall::fs::{
     Access, AtFlags, CWD, Mode, OFlags, ResolveFlags, Stat, accessat, fcntl_getfl, fstat, openat2,
     readlinkat, statat,
@@ -266,7 +267,7 @@ impl Document {
     /// As said, and what the kernel answered.
     pub fn opened(&self, flags: OFlags, mode: Mode) -> Result<OwnedFd, Errno> {
         let resolve = ResolveFlags::NO_SYMLINKS | ResolveFlags::BENEATH;
-        let base = OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        let base = OFlags::NOFOLLOW;
         if flags.contains(OFlags::CREATE) {
             // Made here, never opened as it is: the kernel asks to make a
             // name only where it found none, and whatever came there since
@@ -292,7 +293,7 @@ impl Document {
         // kernel's own link to it: the same inode, whatever the name is by
         // now.
         let again = format!("/proc/self/fd/{}", path.as_raw_fd());
-        atomos_syscall::fs::open(again.as_str(), flags | OFlags::CLOEXEC, mode)
+        atomos_syscall::fs::open(again.as_str(), flags, mode)
     }
 
     /// Its directory's file system's status.
@@ -392,7 +393,7 @@ impl Target {
         let opened = openat2(
             CWD,
             directory,
-            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::PATH | OFlags::DIRECTORY,
             Mode::empty(),
             ResolveFlags::NO_SYMLINKS,
         )
@@ -429,7 +430,7 @@ impl Target {
         let opened = openat2(
             &self.directory,
             &*self.name,
-            OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::PATH | OFlags::NOFOLLOW,
             Mode::empty(),
             ResolveFlags::NO_SYMLINKS | ResolveFlags::BENEATH,
         );
@@ -1000,12 +1001,8 @@ mod tests {
         );
         // A path descriptor proves what the kernel lets the person do
         // through it.
-        let path = atomos_syscall::fs::open(
-            home.path().join("a"),
-            OFlags::PATH | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .expect("opened");
+        let path = atomos_syscall::fs::open(home.path().join("a"), OFlags::PATH, Mode::empty())
+            .expect("opened");
         assert_eq!(proven(&path), both);
         atomos_testkit::mode::set(home.path().join("a"), 0o400).expect("set");
         assert_eq!(proven(&path), read);
@@ -1030,12 +1027,9 @@ mod tests {
         std::os::unix::fs::symlink(home.path().join("own"), home.path().join("link"))
             .expect("linked");
         fs::create_dir(home.path().join("folder")).expect("made");
-        let directory = atomos_syscall::fs::open(
-            home.path(),
-            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .expect("opened");
+        let directory =
+            atomos_syscall::fs::open(home.path(), OFlags::PATH | OFlags::DIRECTORY, Mode::empty())
+                .expect("opened");
         let listed: OwnedFd = File::open(home.path()).expect("opened").into();
         let named = |folder: &OwnedFd, name: &str| {
             let target = Target::of_directory(folder, OsStr::new(name)).expect("a target");
@@ -1099,7 +1093,7 @@ mod tests {
         let path_only = |name: &str| {
             atomos_syscall::fs::open(
                 home.path().join(name),
-                OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                OFlags::PATH | OFlags::NOFOLLOW,
                 Mode::empty(),
             )
             .expect("opened")

@@ -380,9 +380,7 @@ impl Asn1OctetString {
         // every path from here on.
         let string = unsafe { Self::from_ptr(string) };
         if read != der.as_ptr_range().end {
-            return Err(ErrorStack::internal_error(
-                "a byte after the OCTET STRING's DER",
-            ));
+            return Err(ErrorStack::refused(Refusal::TrailingBytes));
         }
         Ok(string)
     }
@@ -717,10 +715,7 @@ mod tests {
         let empty = Asn1OctetString::from_der(b"\x04\x00").expect("an empty OCTET STRING");
         assert_eq!(empty.as_slice(), [0_u8; 0]);
         let after = Asn1OctetString::from_der(b"\x04\x01\x07\x00").expect_err("refused");
-        assert_eq!(
-            after.errors()[0].data(),
-            Some("a byte after the OCTET STRING's DER")
-        );
+        assert_eq!(after.refusal(), Some(crate::error::Refusal::TrailingBytes));
         for (refused, what) in [
             (&b"\x04\x03\x01\x02"[..], "cut short"),
             (&b"\x05\x00"[..], "a NULL"),

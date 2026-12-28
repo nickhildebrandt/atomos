@@ -492,7 +492,7 @@ impl Returning {
     /// made again where it is not.
     fn of(path: &Path) -> Result<Self, Errno> {
         let place = Place::of(path);
-        let changes = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
+        let changes = inotify::init(CreateFlags::NONBLOCK)?;
         inotify::add_watch(
             &changes,
             &place.parent,

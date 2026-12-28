@@ -155,6 +155,11 @@ pub struct Step {
     #[serde(default)]
     pub logged_by: crate::schema::removed::Removed<crate::schema::removed::LoggedBy>,
 
+    /// As a test's [`Test::report`]: beside the step's `command`, each case
+    /// of the suite a result of its own under the step's claim.
+    #[serde(default)]
+    pub report: Option<Spanned<String>>,
+
     /// As a test's [`Test::contains`].
     #[serde(default)]
     pub contains: Option<Spanned<String>>,
@@ -306,6 +311,7 @@ impl Step {
             journal: self.journal.clone(),
             postgres: crate::schema::removed::Removed::default(),
             logged_by: crate::schema::removed::Removed::default(),
+            report: self.report.clone(),
             contains: self.contains.clone(),
             value: self.value.clone(),
             method: self.method.clone(),

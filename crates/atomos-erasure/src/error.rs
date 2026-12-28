@@ -3,22 +3,26 @@
 //! What the codec refuses: a codec it does not know, a shape it cannot
 //! build, and shards it is handed in a framing other than its own.
 //!
-//! The crate depends on nothing (roadmap M23.9), so its error implements
-//! `std::error::Error` by hand, as `atomos-jinja`'s does (CONTRIBUTING §5d
-//! rule 22).
+//! Its error is derived with `thiserror`, as every library's is
+//! (CONTRIBUTING §5d rule 22).
 
 use std::fmt;
 
 /// A refusal of the codec, each naming what it refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// The identifier of a codec this build does not know.
+    #[error("erasure codec {identifier} is not known to this build")]
     Codec {
         /// The identifier read.
         identifier: u8,
     },
     /// A shape no code has: no data shard, no parity shard, or more than
     /// 256 shards in all.
+    #[error(
+        "no erasure code has {data_shards} data and {parity_shards} parity shards: each needs \
+         at least one, and at most 256 in all"
+    )]
     Shape {
         /// The data shards asked for.
         data_shards: usize,
@@ -27,6 +31,7 @@ pub enum Error {
     },
     /// More or fewer shards handed than the code or the reconstruction
     /// takes in that place.
+    #[error("{given} {role} shards were handed where the code takes {expected}")]
     Shards {
         /// What the shards handed are: data, parity, present or wanted.
         role: Role,
@@ -36,6 +41,7 @@ pub enum Error {
         expected: usize,
     },
     /// A shard whose length differs from the first one handed.
+    #[error("shard {shard} is {length} bytes long where the first one handed is {expected}")]
     Length {
         /// The shard's index in the code.
         shard: usize,
@@ -45,11 +51,16 @@ pub enum Error {
         expected: usize,
     },
     /// Shards whose length is no multiple of a block.
+    #[error(
+        "shards of {length} bytes are no multiple of the codec's block of {} bytes",
+        crate::BLOCK
+    )]
     Alignment {
         /// Their length in bytes.
         length: usize,
     },
     /// An index of a shard the code does not have.
+    #[error("shard {index} is beyond the code's {shards} shards")]
     Index {
         /// The index named.
         index: usize,
@@ -57,11 +68,16 @@ pub enum Error {
         shards: usize,
     },
     /// Present shards named out of increasing order, or one twice.
+    #[error(
+        "the present shards are to be named once each, in increasing order, and shard {index} \
+         follows one no smaller"
+    )]
     Order {
         /// The index that follows one no smaller than it.
         index: usize,
     },
     /// A wanted shard named twice.
+    #[error("shard {index} is wanted twice")]
     Repeated {
         /// The index named again.
         index: usize,
@@ -91,57 +107,3 @@ impl fmt::Display for Role {
         })
     }
 }
-
-impl fmt::Display for Error {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Codec { identifier } => {
-                write!(
-                    formatter,
-                    "erasure codec {identifier} is not known to this build"
-                )
-            }
-            Self::Shape {
-                data_shards,
-                parity_shards,
-            } => write!(
-                formatter,
-                "no erasure code has {data_shards} data and {parity_shards} parity shards: \
-                 each needs at least one, and at most 256 in all"
-            ),
-            Self::Shards {
-                role,
-                given,
-                expected,
-            } => write!(
-                formatter,
-                "{given} {role} shards were handed where the code takes {expected}"
-            ),
-            Self::Length {
-                shard,
-                length,
-                expected,
-            } => write!(
-                formatter,
-                "shard {shard} is {length} bytes long where the first one handed is {expected}"
-            ),
-            Self::Alignment { length } => write!(
-                formatter,
-                "shards of {length} bytes are no multiple of the codec's block of {} bytes",
-                crate::BLOCK
-            ),
-            Self::Index { index, shards } => write!(
-                formatter,
-                "shard {index} is beyond the code's {shards} shards"
-            ),
-            Self::Order { index } => write!(
-                formatter,
-                "the present shards are to be named once each, in increasing order, \
-                 and shard {index} follows one no smaller"
-            ),
-            Self::Repeated { index } => write!(formatter, "shard {index} is wanted twice"),
-        }
-    }
-}
-
-impl std::error::Error for Error {}

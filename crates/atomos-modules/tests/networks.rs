@@ -2059,13 +2059,16 @@ fn program_laid(at: &std::path::Path, program: &atomos_programs::Program) {
     );
     let laid = at.join(program.path.trim_start_matches('/'));
     std::fs::create_dir_all(laid.parent().expect("beneath the root")).expect("a directory");
-    std::fs::copy(&built, &laid).unwrap_or_else(|error| {
+    // Written by a process of its own: the oracle starts it, and a fork on
+    // another thread must not hold it open for writing then (§5d rule 36).
+    let contents = std::fs::read(&built).unwrap_or_else(|error| {
         panic!(
             "{} is the program cargo built: {}",
             built.display(),
             atomos_error::said(&error)
         )
     });
+    atomos_testkit::executable::write(&laid, contents, 0o755);
 }
 
 /// What a script of [`serving_router_script`]'s runs last to keep its

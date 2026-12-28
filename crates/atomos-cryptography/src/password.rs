@@ -288,11 +288,13 @@ mod tests {
     }
 
     proptest! {
-        // Each case derives twice at the floor's cost, 64 MiB and a tenth of
-        // a second of four processors: fewer cases than the tier's, as the
-        // key's sameness depends on no input -- RFC 9106 fills each lane
-        // alone -- and the binding's own property draws the lanes widely.
-        #![proptest_config(atomos_testkit::properties::with_cases(16))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            16,
+            "each case derives twice at the floor's cost, 64 MiB and a tenth of a second of \
+             four processors: fewer cases than the tier's, as the key's sameness depends on no \
+             input -- RFC 9106 fills each lane alone -- and the binding's own property draws \
+             the lanes widely"
+        ))]
 
         /// Verifies: REQ-CRYPTO-265. Technique: property, metamorphic. Oracle: relation.
         ///

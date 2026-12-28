@@ -140,7 +140,7 @@ fn the_verifier_judges_x509_limbo_s_cases_as_the_corpus_does_but_where_it_says_w
         .bytes(CORPUS, CORPUS_MOST)
         .expect("the corpus fetched");
     assert_eq!(
-        hex::encode(atomos_cryptography::digest::sha256(&bytes)),
+        hex::encode(atomos_cryptography::digest::content(&bytes)),
         CORPUS_SHA256,
         "the corpus is the one pinned"
     );

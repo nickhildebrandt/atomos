@@ -34,7 +34,6 @@
 
 #![forbid(unsafe_code)]
 
-use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -49,7 +48,6 @@ use atomos_operations::serving::{self, CALL};
 use atomos_syscall::landlock::AccessFs;
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall::signal::{Masking, SignalSet, pthread_sigmask};
-use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Signal, set_parent_process_death_signal};
 
 /// Why the service could not serve.
@@ -58,7 +56,7 @@ enum Error {
     #[error("it takes no argument but --version")]
     Arguments,
     #[error("the folders the service manager kept could not be taken: {0}")]
-    Kept(Errno),
+    Kept(atomos_syscall::io::Inheritance),
     #[error("where the program itself is could not be read")]
     Program(#[source] std::io::Error),
     #[error("DBUS_SESSION_BUS_ADDRESS names no session bus")]
@@ -145,11 +143,9 @@ fn run(arguments: &[String], out: &mut dyn atomos_journal::Journal) -> Result<Si
     // any of its own (`take_inherited`); then the stop signals, blocked
     // and read from a descriptor before any thread is made: from here the
     // two are the loop's, and every run stops in order.
-    let kept = kept(
-        std::env::var("LISTEN_PID").ok().as_deref(),
-        std::env::var("LISTEN_FDS").ok().as_deref(),
-        std::env::var("LISTEN_FDNAMES").ok().as_deref(),
-    )?;
+    let kept = atomos_syscall::io::take_inherited(&[])
+        .map(|mut taken| taken.listening())
+        .map_err(Error::Kept)?;
     let signals = atomos_event_loop::Signals::new(&[Signal::TERM, Signal::INT])?;
     // Each piece of work holds a descriptor of each of its folders: the
     // soft limit of descriptors -- 1024, for `select(2)`'s sake, which the
@@ -197,24 +193,4 @@ fn run(arguments: &[String], out: &mut dyn atomos_journal::Journal) -> Result<Si
         kept,
         out,
     )?)
-}
-
-/// The descriptors the service manager handed the process, each with its
-/// name, as `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES` say them: none
-/// where they are not this process's.
-fn kept(
-    pid: Option<&str>,
-    count: Option<&str>,
-    names: Option<&str>,
-) -> Result<Vec<(String, OwnedFd)>, Error> {
-    let ours = pid.and_then(|pid| pid.parse::<u32>().ok()) == Some(std::process::id());
-    let Some(count) = count
-        .and_then(|count| count.parse::<usize>().ok())
-        .filter(|_| ours)
-    else {
-        return Ok(Vec::new());
-    };
-    let descriptors = atomos_syscall::io::take_inherited(count).map_err(Error::Kept)?;
-    let names = names.unwrap_or_default().split(':').map(str::to_owned);
-    Ok(names.zip(descriptors).collect())
 }

@@ -1796,7 +1796,7 @@ fn a_pipe_is_made_nonblocking_and_a_named_place_is_refused() {
     nonblocking(&reading).expect("nonblocking");
     let place = atomos_syscall::fs::open(
         "/",
-        atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::CLOEXEC,
+        atomos_syscall::fs::OFlags::PATH,
         atomos_syscall::fs::Mode::empty(),
     )
     .expect("the root named");

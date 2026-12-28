@@ -167,7 +167,7 @@ fn controller(ruleset: &impl AsFd, name: &str, directory: &impl AsFd) -> Result<
 
 /// `access` granted to `ruleset` beneath `place`.
 fn grant(ruleset: &impl AsFd, place: &Path, access: AccessFs) -> Result<(), Error> {
-    atomos_syscall::fs::open(place, OFlags::PATH | OFlags::CLOEXEC, Mode::empty())
+    atomos_syscall::fs::open(place, OFlags::PATH, Mode::empty())
         .and_then(|opened| landlock_add_path_beneath(ruleset, access, &opened))
         .map_err(|source| granted(&place.display().to_string(), source))
 }

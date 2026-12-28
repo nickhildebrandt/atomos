@@ -1171,7 +1171,9 @@ pub enum Secrets {
         #[arg(num_args = 2..=3, required = true, value_names = ["CONFIG", "FROM", "TO"], hide = true)]
         words: Vec<String>,
     },
-    /// Open the vault and every entry in it, and say whether each opens.
+    /// Open the vault, every entry and every compartment in it -- a
+    /// machine's keeping its passphrase and its vault together, the vault
+    /// opening with the passphrase -- and say whether each opens.
     Verify {
         /// The project whose secrets these are -- by its file, its directory or
         /// one of its machines' -- the one in the working directory where none
@@ -1214,7 +1216,9 @@ pub enum Secrets {
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
     },
-    /// Show what is in a vault. No passphrase: the names are in the clear.
+    /// Show what is in a vault: each entry's name, and each compartment's
+    /// that keeps atomos's own keys, `machines/<machine>`. No passphrase:
+    /// the names are in the clear.
     List {
         /// The project whose secrets these are -- by its file, its directory or
         /// one of its machines' -- the one in the working directory where none

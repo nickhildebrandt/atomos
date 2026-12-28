@@ -44,6 +44,7 @@ use atomos_operations::proof;
 use atomos_operations::running::{self, LIMITS, Operation, Ran, Report, Request};
 use atomos_operations::work::{Conflict, Work};
 use atomos_syscall::fs::{AtFlags, Mode, OFlags};
+use atomos_syscall::io::COUNTED;
 use atomos_syscall::landlock::AccessFs;
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
@@ -130,20 +131,15 @@ fn probe(arguments: &[String]) -> ! {
             "ready" => Some("ok".to_owned()),
             "open" => Some(outcome(File::open("/etc/hostname").map(drop))),
             "beneath" => Some(outcome(
-                atomos_syscall::fs::openat(
-                    &given.files[1],
-                    BENEATH,
-                    OFlags::RDONLY | OFlags::CLOEXEC,
-                    Mode::empty(),
-                )
-                .map(drop)
-                .map_err(std::io::Error::from),
+                atomos_syscall::fs::openat(&given.files[1], BENEATH, OFlags::RDONLY, Mode::empty())
+                    .map(drop)
+                    .map_err(std::io::Error::from),
             )),
             "make" => Some(outcome(
                 atomos_syscall::fs::openat(
                     &given.files[0],
                     "made",
-                    OFlags::WRONLY | OFlags::CREATE | OFlags::CLOEXEC,
+                    OFlags::WRONLY | OFlags::CREATE,
                     Mode::from_bits_truncate(0o600),
                 )
                 .map(drop)
@@ -165,7 +161,7 @@ fn probe(arguments: &[String]) -> ! {
                 atomos_syscall::fs::openat(
                     &given.files[1],
                     "written",
-                    OFlags::WRONLY | OFlags::CREATE | OFlags::CLOEXEC,
+                    OFlags::WRONLY | OFlags::CREATE,
                     Mode::from_bits_truncate(0o600),
                 )
                 .map(drop)
@@ -284,7 +280,8 @@ impl Handed {
         let mut all: Vec<&OsStr> = vec![OsStr::new(PROBE)];
         all.extend(arguments.iter().map(OsStr::new));
         all.push(OsStr::new(&count));
-        let environment = launch::environment();
+        let mut environment = launch::environment();
+        environment.push(format!("{COUNTED}={}", 2 + self.folders.len()).into());
         let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
         #[expect(
             clippy::disallowed_methods,
@@ -315,7 +312,13 @@ fn breakers_place() -> (TempDir, Handed) {
     fs::create_dir_all(place.path().join("src")).expect("made");
     fs::write(place.path().join("src").join(BENEATH), b"beneath").expect("written");
     fs::write(place.path().join("to").join(STAGED), b"staged").expect("written");
-    let journal = File::create(place.path().join("journal")).expect("made");
+    // Open for reading and writing, as the service opens a work's journal.
+    let journal = File::options()
+        .read(true)
+        .append(true)
+        .create(true)
+        .open(place.path().join("journal"))
+        .expect("made");
     let handed = Handed {
         journal,
         folders: vec![

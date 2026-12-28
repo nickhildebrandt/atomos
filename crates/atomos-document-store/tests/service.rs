@@ -1067,10 +1067,8 @@ fn a_path_descriptor_on_a_read_only_mount_proves_reading_alone() {
         format!("lowerdir={}:{}", lower.display(), empty.display()),
     )
     .expect("mounted");
-    let path_alone = |path: &Path| {
-        atomos_syscall::fs::open(path, OFlags::PATH | OFlags::CLOEXEC, Mode::empty())
-            .expect("opened")
-    };
+    let path_alone =
+        |path: &Path| atomos_syscall::fs::open(path, OFlags::PATH, Mode::empty()).expect("opened");
     let named = |folder: &Path, name: &str| {
         call(
             DOCUMENTS,

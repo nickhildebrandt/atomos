@@ -351,13 +351,17 @@ fn the_console_is_its_holder_s(port: u16, root: &Path) -> String {
 /// more: that the rule suspends an NVIDIA card is the hardware harness's
 /// `undriven-graphics`, as QEMU makes no PCI function of NVIDIA's.
 ///
-/// Beside it, from what the machine `said` of its claims: the rule's file
-/// as written and nouveau not shipped, each claimed and held, and the
-/// graphics cards its hardware unit records where the machine takes
-/// updates.
-pub(crate) fn the_undriven_graphics_rule_reads_in_udev(said: &str, port: u16, root: &Path) {
+/// Beside it, from what the machine's daemon `answered` of its claims on
+/// its own line: the rule's file as written and nouveau not shipped, each
+/// claimed and held, and the graphics cards its hardware unit records where
+/// the machine takes updates.
+pub(crate) fn the_undriven_graphics_rule_reads_in_udev(
+    answered: &atomos_testkit::qemu::Answered,
+    port: u16,
+    root: &Path,
+) {
     use atomos_config::expectations::{UNDRIVEN_GRAPHICS_RULES, undriven_graphics_rules};
-    let reported = super::booted::reported(said);
+    let reported = super::booted::reported(answered);
     for claim in [
         "hardening:graphics_device/nvidia_left_to_sleep",
         "hardening:not_shipped/nvidia",
@@ -375,7 +379,7 @@ pub(crate) fn the_undriven_graphics_rule_reads_in_udev(said: &str, port: u16, ro
         assert!(
             !lines.is_empty() || claim.starts_with("updates:"),
             "{claim} was not claimed:\n{}",
-            tail(said)
+            tail(answered)
         );
     }
     let (read, held) = logged_in_as(

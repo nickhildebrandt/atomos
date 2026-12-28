@@ -122,7 +122,7 @@ impl Line {
             .create(true)
             .append(true)
             .open(&self.log)?;
-        let written = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
+        let written = inotify::init(CreateFlags::NONBLOCK)?;
         inotify::add_watch(&written, &self.log, WatchFlags::MODIFY)?;
         Ok(written)
     }

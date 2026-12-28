@@ -2565,7 +2565,7 @@ mod tests {
         atomos_testkit::mode::set(&path, 0o444).expect("read only");
         let found = atomos_syscall::fs::open(
             &path,
-            atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::CLOEXEC,
+            atomos_syscall::fs::OFlags::PATH,
             atomos_syscall::fs::Mode::empty(),
         )
         .expect("found");
@@ -2592,7 +2592,7 @@ mod tests {
         std::fs::write(&path, [0u8; 4096]).expect("written");
         let found = atomos_syscall::fs::open(
             &path,
-            atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::CLOEXEC,
+            atomos_syscall::fs::OFlags::PATH,
             atomos_syscall::fs::Mode::empty(),
         )
         .expect("found");
@@ -2627,7 +2627,7 @@ mod tests {
         let unreadable = std::fs::File::from(
             atomos_syscall::fs::open(
                 &image,
-                atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::CLOEXEC,
+                atomos_syscall::fs::OFlags::PATH,
                 atomos_syscall::fs::Mode::empty(),
             )
             .expect("found"),

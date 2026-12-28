@@ -10,7 +10,9 @@
 //!
 //! - [`Synchronisation`] and its parts: how the clock stands
 //!   ([`Standing`]), how exact it is thought, what a server of it says
-//!   (RFC 5905 section 7.3), and each source's part ([`Source`]); and the
+//!   (RFC 5905 section 7.3), each source's part ([`Source`]), and this
+//!   boot's last trusted moment ([`BootMoment`]) and whether its clock
+//!   jumped since, which `atomos-time trusted` judges by; and the
 //!   form `atomos-time status` prints it in ([`Synchronisation::written`]).
 //! - [`wire`]: a synchronisation as the interface carries it, written and
 //!   read -- the one reader of it, held to the interface's types and
@@ -152,6 +154,14 @@ pub struct Synchronisation {
     pub updated: Option<i64>,
     /// The leap second the sources agree is ahead.
     pub leap: LeapSecond,
+    /// This boot's last trusted moment: the clocks as they were read when
+    /// the synchronisation of a clock that kept time was last taken,
+    /// before its clock jumped -- none before the first.
+    pub trusted: Option<BootMoment>,
+    /// Whether the wall clock jumped ahead in this boot, after it was
+    /// trusted: ran ahead of the time since the boot by more than the time
+    /// service's own steering moves it. Never taken back within the boot.
+    pub jumped: bool,
     /// Each source, in the order the configuration names them, the
     /// hypervisor's clock last.
     pub sources: Vec<Source>,
@@ -171,9 +181,22 @@ impl Default for Synchronisation {
             root_dispersion: None,
             updated: None,
             leap: LeapSecond::None,
+            trusted: None,
+            jumped: false,
             sources: Vec::new(),
         }
     }
+}
+
+/// The wall clock and the boot's clock, read one right after the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BootMoment {
+    /// `CLOCK_REALTIME`, in nanoseconds since 1970.
+    pub realtime: i64,
+    /// `CLOCK_BOOTTIME`, in nanoseconds since the boot, the time suspended
+    /// counted: what the wall clock moves by while nothing sets it, but
+    /// for its steering.
+    pub boottime: i64,
 }
 
 /// How the clock stands (decision 0207).
@@ -310,13 +333,17 @@ impl Synchronisation {
     /// root-dispersion 3000000
     /// updated 1766400000123456789
     /// leap none
+    /// trusted 1766400000123456789 42000000000
+    /// jumped no
     /// source ptbtime1.ptb.de ptb.de agreeing 12000 300000
     /// source sth1.nts.netnod.se netnod.se unreached - - no answer to the key exchange
     /// source 192.0.2.1 - agreeing 15000 310000
     /// source hypervisor kvm agreeing 1000 2000
     /// ```
     ///
-    /// `-` is none known; `reference` is eight hexadecimal digits.
+    /// `-` is none known; `reference` is eight hexadecimal digits;
+    /// `trusted` the wall clock's nanoseconds since 1970 and the boot's
+    /// since the boot, read together as the last trusted moment was.
     #[must_use]
     pub fn written(&self) -> String {
         let mut out = String::from("# atomos-time status (decision 0207)\n");
@@ -334,6 +361,13 @@ impl Synchronisation {
         let _ = writeln!(out, "root-dispersion {}", known(self.root_dispersion));
         let _ = writeln!(out, "updated {}", known(self.updated));
         let _ = writeln!(out, "leap {}", self.leap.word());
+        match self.trusted {
+            Some(moment) => {
+                let _ = writeln!(out, "trusted {} {}", moment.realtime, moment.boottime);
+            }
+            None => out.push_str("trusted -\n"),
+        }
+        let _ = writeln!(out, "jumped {}", if self.jumped { "yes" } else { "no" });
         for source in &self.sources {
             let _ = write!(
                 out,
@@ -374,7 +408,7 @@ fn known(value: Option<i64>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{LeapSecond, Source, Standing, State, Synchronisation};
+    use super::{BootMoment, LeapSecond, Source, Standing, State, Synchronisation};
 
     /// Requirement: decision 0319 -- the interface is named from atomos's
     /// namespace, its description's file and its socket by that name.
@@ -409,6 +443,11 @@ mod tests {
             root_dispersion: Some(3_000_000),
             updated: Some(1_766_400_000_123_456_789),
             leap: LeapSecond::None,
+            trusted: Some(BootMoment {
+                realtime: 1_766_400_000_123_456_789,
+                boottime: 42_000_000_000,
+            }),
+            jumped: false,
             sources: vec![
                 Source {
                     name: "ptbtime1.ptb.de".to_owned(),
@@ -461,6 +500,8 @@ mod tests {
              root-dispersion 3000000\n\
              updated 1766400000123456789\n\
              leap none\n\
+             trusted 1766400000123456789 42000000000\n\
+             jumped no\n\
              source ptbtime1.ptb.de ptb.de agreeing 12000 300000\n\
              source sth1.nts.netnod.se netnod.se unreached - - no answer to the key exchange\n\
              source 192.0.2.1 - agreeing 15000 310000\n\
@@ -477,8 +518,14 @@ mod tests {
             unknown.written(),
             "# atomos-time status (decision 0207)\nclock unset\noffset -\nuncertainty -\nquorum \
              0\nstratum 16\nreference 00000000\nroot-delay -\nroot-dispersion -\nupdated -\nleap \
-             none\n"
+             none\ntrusted -\njumped no\n"
         );
+        // A boot whose clock jumped says so, whatever else is known.
+        let jumped = Synchronisation {
+            jumped: true,
+            ..Synchronisation::default()
+        };
+        assert!(jumped.written().ends_with("trusted -\njumped yes\n"));
     }
 
     #[test]

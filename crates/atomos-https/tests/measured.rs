@@ -137,7 +137,9 @@ fn answering(stream: &mut (impl std::io::Read + std::io::Write), answer: &[u8], 
 /// its port.
 fn serving(case: Case, tls: Option<Arc<Server>>) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-    let port = listener.local_addr().expect("its address").port();
+    let port = atomos_testkit::port::Port::of_listener(&listener)
+        .expect("its address")
+        .number();
     let answer: Arc<[u8]> = case.answer().into();
     std::thread::spawn(move || {
         for stream in listener.incoming() {

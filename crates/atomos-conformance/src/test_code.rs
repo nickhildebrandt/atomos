@@ -503,7 +503,9 @@ mod tests {
         ]);
         let alone = TestCode::of(&files);
         let _ = syntax::readings();
-        let (first, second) = syntax::memoised(|| (TestCode::of(&files), TestCode::of(&files)));
+        let (first, second) = syntax::memoised(&Tree::new(), syntax::Ending::Freed, || {
+            (TestCode::of(&files), TestCode::of(&files))
+        });
         let tested: Vec<(String, usize)> = syntax::readings()
             .into_iter()
             .filter(|((_, kind), _)| kind.contains("test_code::Read>"))

@@ -1207,7 +1207,6 @@ fn the_first_step_to_run_is_the_first_whose_result_is_not_kept() {
 /// directories; a path that would sit inside a file or a link, or that a
 /// directory made already, laid as nothing.
 fn leaves_laid(top: &std::path::Path, leaves: &[(Vec<&str>, Leaf)]) {
-    use std::os::unix::fs::PermissionsExt as _;
     for (names, leaf) in leaves {
         let at = names
             .iter()
@@ -1227,12 +1226,12 @@ fn leaves_laid(top: &std::path::Path, leaves: &[(Vec<&str>, Leaf)]) {
         match leaf {
             Leaf::File(mode, bytes) => {
                 fs::write(&at, bytes).expect("a file");
-                fs::set_permissions(&at, fs::Permissions::from_mode(*mode)).expect("its mode");
+                atomos_testkit::mode::set(&at, *mode).expect("its mode");
             }
             Leaf::Link(target) => std::os::unix::fs::symlink(target, &at).expect("a link"),
             Leaf::Directory(mode) => {
                 fs::create_dir(&at).expect("a directory");
-                fs::set_permissions(&at, fs::Permissions::from_mode(*mode)).expect("its mode");
+                atomos_testkit::mode::set(&at, *mode).expect("its mode");
             }
         }
     }

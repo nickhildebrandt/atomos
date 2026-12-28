@@ -31,7 +31,7 @@
 use std::collections::BTreeMap;
 
 use atomos_cryptography::digest;
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, Bytes};
 
 use crate::format::{self, Error};
 
@@ -164,7 +164,7 @@ impl BodyName {
 /// A compartment's content, open: its entries, by name.
 #[derive(Default)]
 pub struct Body {
-    entries: BTreeMap<String, SecretBox<Vec<u8>>>,
+    entries: BTreeMap<String, Bytes>,
 }
 
 impl std::fmt::Debug for Body {
@@ -200,7 +200,7 @@ impl Body {
     /// # Errors
     ///
     /// [`Error::Missing`] when there is no such entry.
-    pub fn get(&self, name: &str) -> Result<&SecretBox<Vec<u8>>, Error> {
+    pub fn get(&self, name: &str) -> Result<&Bytes, Error> {
         self.entries.get(name).ok_or_else(|| Error::Missing {
             name: name.to_owned(),
         })
@@ -231,7 +231,7 @@ impl Body {
             });
         }
         self.entries
-            .insert(name.to_owned(), SecretBox::new(Box::new(value.to_vec())));
+            .insert(name.to_owned(), atomos_secret::bytes(value));
         Ok(())
     }
 
@@ -244,14 +244,13 @@ impl Body {
     /// before the first is written, so that no buffer grows and leaves a
     /// copy behind where nothing wipes it.
     #[must_use]
-    pub fn bytes(&self) -> SecretBox<Vec<u8>> {
+    pub fn bytes(&self) -> Buffer {
         let length = self
             .entries
             .iter()
             .map(|(name, value)| 1 + name.len() + 4 + value.expose_secret().len())
             .sum();
-        let mut out = SecretBox::new(Box::new(Vec::with_capacity(length)));
-        let bytes = out.expose_secret_mut();
+        let mut bytes = Buffer::with_capacity(length);
         for (name, value) in &self.entries {
             // A name is `LONGEST_NAME` bytes at most, and a value
             // `LONGEST_VALUE`: `put` holds both to it, and each bound fits
@@ -262,7 +261,7 @@ impl Body {
             bytes.extend_from_slice(&u32::try_from(value.len()).unwrap_or(u32::MAX).to_be_bytes());
             bytes.extend_from_slice(value);
         }
-        out
+        bytes
     }
 
     /// The body `bytes` are: what [`Body::bytes`] wrote, and nothing else.
@@ -307,7 +306,7 @@ impl Body {
                 .split_at_checked(length)
                 .ok_or_else(|| damaged(format!("ends inside the value of {name:?}")))?;
             body.entries
-                .insert(name.to_owned(), SecretBox::new(Box::new(value.to_vec())));
+                .insert(name.to_owned(), atomos_secret::bytes(value));
             rest = after;
         }
         Ok(body)
@@ -416,7 +415,7 @@ mod tests {
         assert!(held.remove("key"));
         assert!(!held.remove("key"));
         assert!(held.is_empty());
-        assert_eq!(held.bytes().expose_secret().as_slice(), b"");
+        assert_eq!(held.bytes().expose_secret(), b"");
         assert!(Body::read(&[]).expect("the body of none").is_empty());
     }
 
@@ -471,8 +470,8 @@ mod tests {
         }
         let read = Body::read(&whole[..first_whole]).expect("the first entry");
         assert_eq!(read.names().collect::<Vec<_>>(), ["first"]);
-        let mut first = body(&[("first", b"one")]).bytes().expose_secret().clone();
-        let second = body(&[("second", b"two")]).bytes().expose_secret().clone();
+        let mut first = body(&[("first", b"one")]).bytes().expose_secret().to_vec();
+        let second = body(&[("second", b"two")]).bytes().expose_secret().to_vec();
         let mut backwards = second.clone();
         backwards.extend_from_slice(&first);
         first.extend_from_slice(&first.clone());

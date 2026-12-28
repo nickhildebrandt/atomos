@@ -109,19 +109,22 @@ impl Counted {
                 Self::Unjudged,
             ],
             Speaker::Prober => &[Self::Answered, Self::Failed],
+            // The run says its answers in no round: nothing sums them up.
+            Speaker::Run => &[],
         }
     }
 
     /// What an answer of `speaker`'s with `verdict` is counted as: none
-    /// for the daemon's `skipped`, which its summary does not count.
+    /// for the daemon's `skipped`, which its summary does not count, and
+    /// none of the run's, which says no summary.
     #[must_use]
     pub const fn verdict(speaker: Speaker, verdict: Verdict) -> Option<Self> {
         match (speaker, verdict) {
+            (Speaker::Run, _) | (Speaker::Machine, Verdict::Skipped) => None,
             (_, Verdict::Failed) | (Speaker::Prober, Verdict::Unjudged) => Some(Self::Failed),
             (Speaker::Machine, Verdict::Elsewhere) => Some(Self::Elsewhere),
             (Speaker::Machine, Verdict::Unbuilt) => Some(Self::Unbuilt),
             (Speaker::Machine, Verdict::Unjudged) => Some(Self::Unjudged),
-            (Speaker::Machine, Verdict::Skipped) => None,
             (Speaker::Machine, Verdict::Ok)
             | (
                 Speaker::Prober,
@@ -415,11 +418,13 @@ impl fmt::Display for Difference {
 /// difference where no line of it was left out.
 #[must_use]
 pub fn differences(said: &str) -> Vec<Difference> {
-    // Whose round is open, the machine's and the prober's.
-    let mut open: [Option<Round>; 2] = [None, None];
+    // Whose round is open, the machine's and the prober's; the run's,
+    // which begins none, never is.
+    let mut open: [Option<Round>; 3] = [None, None, None];
     let index = |speaker: Speaker| match speaker {
         Speaker::Machine => 0,
         Speaker::Prober => 1,
+        Speaker::Run => 2,
     };
     let mut boot: Option<&str> = None;
     let mut found = Vec::new();
@@ -550,6 +555,34 @@ mod tests {
             said.push('\n');
             said
         })
+    }
+
+    /// Technique: partition (the run's answers of every verdict, inside the
+    /// machine's round and outside every round). Oracle: specification --
+    /// the run says its answers in no round and no summary counts them, so
+    /// a round held to its summary is the same with them or without.
+    #[test]
+    fn the_run_s_answers_are_in_no_round_and_counted_by_no_summary() {
+        assert_eq!(Counted::of(Speaker::Run), &[] as &[Counted]);
+        for verdict in [
+            Verdict::Ok,
+            Verdict::Failed,
+            Verdict::Elsewhere,
+            Verdict::Unbuilt,
+            Verdict::Unjudged,
+            Verdict::Skipped,
+        ] {
+            assert_eq!(Counted::verdict(Speaker::Run, verdict), None);
+        }
+        let run = answered(Speaker::Run, Verdict::Failed, "image:handed");
+        let lines = [
+            run.clone(),
+            begun(Speaker::Machine, 1),
+            answered(Speaker::Machine, Verdict::Ok, "system:hostname/live"),
+            run,
+            "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged".to_owned(),
+        ];
+        assert_eq!(differences(&said(&lines)), Vec::new());
     }
 
     /// Verifies: REQ-TEST-844. Technique: syntax. Oracle: specification (the document's own summaries).

@@ -27,6 +27,7 @@ cargo xtask judge --replay <history> <tier>   # the judge of times over a histor
 cargo xtask coverage <exports> <host|machines>  # a coverage run's exports judged against the lists
 cargo xtask job lint/rules       # a job of the driver's own, as a run starts it
 cargo xtask judge <history> <tier> <records> <phases>   # a run's times judged, the phase that grew named
+cargo xtask claims counted <records> <ran>   # the claims a run's machine tests judged, by kind
 cargo xtask fold rows docs/QUESTIONS.md        # a conflicted index merged row by row
 cargo xtask fold check --onto HEAD~1 <commit>  # the stack after a block's commit was picked
 cargo xtask bless atomos-calculator translations   # a test's goldens written, and listed
@@ -36,11 +37,13 @@ cargo xtask ci coverage --write-gaps   # ci/coverage-gaps.tsv written from what 
 cargo xtask binding atomos-pam  # a C library's binding written again from its headers; every one where none is named
 cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the deadline of each name on standard input
 cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
+cargo xtask stage-one <history>...  # stage 1's processor figure over the runs kept since its bound stepped
+cargo xtask keep <history> <tier> <tree> <seconds> <result> <name>  # a run the shell script timed, kept as a row of the history
 cargo xtask suites list          # every test in its suite and the stages that run it
 cargo xtask suites network atomos-modules  # a suite's targets, as the stages run them
 cargo xtask release build --environment changed main <builds>  # a rebuild, listed and attested
 cargo xtask release compare <first> <second>  # two builds of a commit compared byte for byte
-cargo xtask conservation <run> <lcov> <tools> # a coverage run's profiles evaluated alone
+cargo xtask conservation <run>                # a coverage run's profiles settled: a function a process never left set aside, a torn profile set apart
 cargo xtask shares <shares> <run>             # the machines' records read off their shares
 cargo xtask bench --before <checkout> --candidate <checkout> --into <dir>
                                  # builds and tests measured, two versions in turn
@@ -216,6 +219,7 @@ its two bounds, sized from what the stages took on the build machines
 | effect, measurements | 9 h | 10 h |
 | bench | 12 h, as no run of it was measured yet: twice measurement 0191's six hours | 1 day |
 | fuzz | 30 min and the campaign | 1 h and the campaign |
+| candidate | 3 h | 6 h |
 
 A floor is about twice the slowest passing run measured on any build
 machine, so that a slow run after five fast ones is not ended. Where a
@@ -231,7 +235,8 @@ log, in which the test is the one that never ended. More work asked
 raises its stage's bounds, and no history of the default cuts it short:
 the fuzzing campaign `ATOMOS_FUZZ_SECONDS` asks, the rounds of
 `ATOMOS_FLAKES_ROUNDS`, every file's mutants by
-`ATOMOS_MUTATION_SCOPE=all`. Past its deadline a job's
+`ATOMOS_MUTATION_SCOPE=all`, the release tier under a candidate by
+`ATOMOS_CANDIDATE_TIER=release` (12 h, a day where never measured). Past its deadline a job's
 group is asked to end, TERM, and ended ten seconds later, KILL; the
 replay, asked so, ends the program it waits for first. A program a job started in a group of its
 own -- `timeout` makes one for each acceptance test and for the test
@@ -281,8 +286,12 @@ differ ([CONTRIBUTING §5d rule 32](../CONTRIBUTING.md)) --, and each
 failing case a property test kept during the run, by its file, which the
 run's output says too (CONTRIBUTING §5d rule 51) -- and each place under
 `crates/` the run could not read for them, which fails the run once
-every job's outcome is shown; every job is given the directory as
-`ATOMOS_CI_RUN`. The newest
+every job's outcome is shown; and in `concordance/` what every image the
+run's acceptance tests built themselves carries (not yet those `atomos
+test` builds of a configuration itself: roadmap M15.130), a file each,
+which every later build of the run is held to, one build of each thing
+they share (decision 0318, `atomos_engine::carried`); every job is given
+the directory as `ATOMOS_CI_RUN`. The newest
 fifty runs are kept, the older removed as a run starts. A failure ends the
 jobs still running, every job that ran is shown whole at the end, and the
 failure names the command that runs it alone. `--keep-going` ends no job
@@ -373,7 +382,7 @@ row mend a test in quarantine, and the summary says that the stage's load
 is no part of what it reproduces.
 
 **The effect stage's timelines.** Every program a QEMU test runs to its
-end writes its [timeline](cli.md#its-timeline) into the test's record in
+end writes its [timeline](../manual/src/concepts/how-atomos-speaks.md#the-timeline) into the test's record in
 the run's records (`target/ci/<run>/qemu/<program>/<test>/programs/<n>.json`,
 atomos-testkit's evidence): every `atomos` the acceptance tests start --
 an image built, a machine tested -- step by step. Once the effect stage's
@@ -538,6 +547,7 @@ stages, in execution order, and the tiers that run them:
   measurements release
   budgets      release
   mutation     none: the router's VM runs it, by its name
+  candidate    none: a gate VM runs it, by its name, while the toolchain snapshot records a candidate
 ```
 
 Of the fuzz targets, the gates run the `replay` stage: every target built as
@@ -574,14 +584,18 @@ waits for the machine to be quiet -- a hundredth of the processors' time
 busy at the most over ten seconds, by `/proc/stat` -- and fails, naming the
 ten busiest processes of the last window, where that does not come within
 ten minutes. It builds the test programs as the flakes stage built them,
-and runs each test of `ci/absolute-budgets.tsv` by itself, `--exact` and on
+and runs the test of each absolute budget of
+[`ci/budgets.tsv`](#the-table-of-budgets) -- each row whose instrument is the
+judgement, `crates/atomos-testkit/src/budget/mod.rs::judged_where`, its scope
+the test, `test:<crate>/<target>/<test>` -- by itself, `--exact` and on
 one thread, with `ATOMOS_RESERVED_MACHINE=1`, under which too few runs alone
 fail the budget, the machine quiet again before each program. A test its
 program does not run, ignores or filters away fails the stage; the whole
-step ends within twenty minutes. The `lint` stage holds the list to the
-code both ways: every `Absolute` a crate declares is a row's test, and every
-row names a test declared beside one. On the release machine the stage-3
-loop runs it as it runs every stage, by its name, after the others.
+step ends within twenty minutes. The `lint` stage holds these rows to the
+code both ways (C-BUDGETS-3): every `Absolute` a crate declares is a row's
+test, and every such row names a test declared beside one. On the release
+machine the stage-3 loop runs it as it runs every stage, by its name,
+after the others.
 
 ## The effect stage in parts
 
@@ -696,16 +710,33 @@ machine (CONTRIBUTING §5d rule 45). A process a job leaves running unwaited,
 which the driver ends with its group, is counted by no one: the kernel gives
 its time to the process that reaps it. Each job's is said in the run's
 summary beside the clock's and kept in `events.jsonl`; a stage's is its
-jobs' together, kept beside its time on the clock as the seventh field of
-its row of `stages.tsv`, the history's lines of six -- the shell script's,
-of acceptance tests and test steps -- saying the clock's alone.
+jobs' together, kept beside its time on the clock in its row of
+`stages.tsv`. Every row of every history the driver keeps -- the stages',
+and those of acceptance tests and test steps the shell script times,
+which it keeps through `cargo xtask keep` -- has one form: ten fields,
+which the file's first line names, its header, `# columns:` and `when`,
+`tier`, `tree`, `seconds`, `result`, `name`, `processor`, `work`,
+`load-start` and `load-end`. A field that says nothing of its run is `-`:
+a test's processor time, which the script does not measure, a stage's
+load, a whole run's work. A whole run's row keeps the machine's load a
+core at the run's start and at its end -- the one-minute load average of
+`/proc/loadavg` over the machine's processors online -- since a run's
+processor time rises on a loaded machine, its caches and its cores'
+siblings shared. A history whose first line is not the header -- one a
+machine kept before the header named its columns -- is not read: it is
+left behind, its history begun anew, and moved aside by the next row kept,
+to its name and `.left-behind-` and its inode's number, never replaced;
+the run that judges by it says once per program that its level begins
+anew (`atomos_ci::history`). Nothing before 1.0 reads two forms (decision
+0082), and the header names columns, never a version (§13a).
 
 ```text
   each job, a program  --wait4-->  its processor time
           |                                 |
           v                                 v
-  a stage: its jobs'          stages.tsv: when, tier, tree, clock,
-  together                    result, stage, processor [, work]
+  a stage: its jobs'          stages.tsv, its header first: when,
+  together                    tier, tree, seconds, result, name,
+                              processor, work, load-start, load-end
           |                                 |
           v                                 v
   the judge, on the processor:      the deadline, on the clock:
@@ -735,18 +766,33 @@ build's several-fold swing widens no floor of a stage whose time is its own.
 of the processor together than its bound fails, whatever the clock says, and
 is kept as `slow` -- a budget of the stage, not a level of the judge's,
 which stays as it is (decision 0358); the clock's time is shown beside it (the owner's "one
-minute", decision 12.2 of 2026-12-22). The bound is written in
-`ci/stage-one.tsv`, a list of `ci/`'s data whose one row is the bound in
-whole seconds, the roadmap's row that steps it down and why, and only ever
-lowers: the lint stage's rules fail a bound above the one at the change's
-base, the base the rules over a change read. Its goal is 60 s. It was set
+minute", decision 12.2 of 2026-12-22). The bound is the row `stage-one`
+of the one table of budgets, [`ci/budgets.tsv`](#the-table-of-budgets): a
+cpu gate of processor seconds, `<= <seconds>`, and rises only by the
+owner's grant: the lint stage's rule C-BUDGETS-2 fails a bound above the
+one at the change's base, the base the rules over a change read, without
+it. Its
+goal is 60 s. It was set
 at the level stage 1 was measured at on the build VMs, idle and with every
 sibling thread busy, above the most that load alone made it spend
 ([measurement 0220](measurements/0220-the-processor-time-of-stage-1.md)): a
 red is the work's, never the machine's, by that measurement and not by a
 retry. Roadmap M0.213 steps it down to the goal, the owner's grant of
 2026-12-23 ("the bound first at today's value and then step by step to 60
-seconds, but mind the VMs' load").
+seconds, but mind the VMs' load"). A step is written with one figure,
+never one run's: `cargo xtask stage-one <stages.tsv>...` reads the build
+VMs' histories and takes every whole run of the commit tier kept since
+the bound last stepped -- the last commit that wrote a bound other than
+its parent's, a change of the comment alone none -- their count by
+machine, the directory each history lies in naming its machine, and a run
+that several histories of its machine hold row for row counted once (a
+build VM's lanes' histories hold copies of one another's runs); the least
+and the most, their median level and robust spread (1.4826 times the
+median distance from it), and the level and three spreads against the
+bound in force, the room it leaves; and the same again in each band of the
+load a core the runs started under -- the end's, kept beside it, counts the
+run's own jobs too: below 0.5, 0.5 to 1, above 1, and the runs kept before
+the load was.
 
 Each stage's time, each acceptance test's and each test step's are kept
 under `$XDG_STATE_HOME/atomos-ci/<machine>/` (`~/.local/state` where it is
@@ -787,8 +833,8 @@ and version the change wrote (in the release tier every file): a train of a
 hundred commits does a hundred times a lane's work. Such a stage says what its work is counted in
 (`Stage::counted`: commits; files and versions), its job says how much it
 did in a file of its slot the driver hands it (`ATOMOS_CI_WORK`), and its
-row of `stages.tsv` keeps the count in an eighth field (its seventh `-`
-where no processor time was measured). Its level at a count is what its
+row of `stages.tsv` keeps the count in its `work` column (`-` in a row of
+a stage that counts none). Its level at a count is what its
 runs held took for that much work: their times at each count they did,
 made never to fall as the work grows by the isotonic regression under
 absolute deviations (the pool-adjacent-violators algorithm, each pool at
@@ -842,9 +888,12 @@ driver names in `ATOMOS_CI_RECORDS`, the run's own
 machine the run ran on with the run's other evidence; outside one under
 `target/<profile>/qemu-records/`. A test of many cases keeps the last
 case's record, and the last failed case's beside it as `<test>.failed`
-until another case fails. The gate on a build VM brings home after a green
-run every test's `timeline.json`, `programs/` and `left-out`, and the
-consoles too only after a red one. It holds
+until another case fails. The gate on a build VM -- the coordination's,
+outside this repository -- is to bring home after a green run every test's
+`timeline.json`, `programs/`, `left-out` and `claims`, and the consoles too
+only after a red one; until its change of 2026-12-24 is applied there, it
+brings home none of a green run's QEMU records, its patterns one level
+short of `<test program>/<test>/`. It holds
 
 - `timeline.json`: the test's phases in the Trace Event Format, the form
   `atomos` writes its own timeline in (`ATOMOS_TIMINGS`, roadmap M15.49) --
@@ -858,20 +907,109 @@ consoles too only after a red one. It holds
   harness's machines', and any serial log in the workspace, among them
   those of the machines `atomos test` starts, which it copies where every
   program the test runs is told (`ATOMOS_TEST_CONSOLES`,
-  [the command's](cli.md#its-machines-consoles)), passed or failed;
+  [the command's](../manual/src/concepts/how-a-machine-is-tested.md#the-machines-consoles)), passed or failed;
 - `breakers/<n>-<name>`: what each breaker of a breaking run did, passed or
   failed -- each claim's line of the run, with what it was answered while
   broken and once mended ([the daemon's breaking
   run](boot/testd.md#breaking-what-it-asked)) -- from every `breakers.log`
   in the workspace: the harness's beside a machine's daemon's log, and
   those `atomos test` copies with its consoles;
+- `journals/<n>-<name>.gz`, of a test that failed: every machine's journal
+  as it wrote it, gzip, in journald's export format (`journalctl
+  --output=export`, every field of every entry, every start of the machine
+  that reached its file systems one after the other) -- written by the
+  machine through a port of its own as it ran, into its own workspace
+  ([the test daemon's](boot/testd.md#its-journal-as-it-is-written)), so
+  that what a machine said before it hung, or before the test or the run
+  was stopped, is there; the harness's machines' and those of every `atomos
+  test` the test ran, one it kept in its run and copied beside its consoles
+  kept once. An entry a stop cut short keeps its whole fields, and the next
+  start's entries after it are read whole. A test that passed keeps none;
+- `output.log` and `ended`, of a test that failed: what it said -- its
+  panic, and every table its claims were said in -- every secret withheld
+  by the one redaction (the driver's `withhold`), and how it came out, its
+  status, seconds and the most memory it held in mebibytes, as the effect
+  stage's runner ran it (`cargo xtask acceptance`, atomos-ci's `admission`);
+- `claims`: every answer its machines' test daemons and probers said of a
+  claim, on any of those consoles, a line each -- the console's number, a
+  tab, and the answer line in its one form ([testd's](boot/testd.md#what-it-says)):
+  the verdict, the claim and its origin, the reason, the values, and its
+  evidence, the claim's kind, what was asked, the raw answer of one that
+  held -- whole where it is a short value, by its length and SHA-256 where
+  it is content -- and when the verdict was given. A test that passed is
+  read back by it claim by claim; an empty file says its machines answered
+  nothing. Where a console holds a test daemon's summary (`TESTD summary`)
+  and no console an answer, the daemon answered a round the file would keep
+  nothing of: the record is kept whole and refused, and the test fails for
+  it;
 - `left-out`: what did not fit, and why, or that no console was found.
 
 A record keeps at most 16 MiB, a console its first mebibyte and its last
-fifteen; the driver takes a run's records away after a week, the harness
-its own outside a run after a week. Every file passes the one redaction of
-evidence, `atomos_secret_patterns::withheld`: what the secrets
-scan finds is `<withheld>`.
+fifteen; a failed test's journals are held to no figure of the record's,
+but a run's together where the gate brings them home: 2 GiB, the oldest
+journals cut first, and said. The driver takes a run's records away after a
+week, the harness its own outside a run after a week. Every file of a
+record passes the one redaction of evidence,
+`atomos_secret_patterns::withheld`: what the secrets scan finds is
+`<withheld>`; and every line of at least eight characters the test typed
+into a program or on a machine's console -- a vault's passphrase -- is
+withheld from every file the harness writes, wherever it stands. A journal
+is withheld from entry by entry, since journald keeps every line a program
+writes as an entry of its own: an entry with nothing to withhold is kept
+byte for byte; one the scan or a typed line finds something in is written
+again with each value withheld from, and whole where the scan still finds
+something; and every entry of a private key's armour, from its first line
+to its last, is withheld whole -- the entries of the program that opened
+it, until it closes or the boot ends -- each but journald's own address
+of it, its cursor, times and boot, which no program writes.
+fifteen, its `claims` 2 MiB -- kept first, by whole lines -- and a run's
+tests' `claims` together 64 MiB, counted in the run's own directory beside
+its records (`target/ci/<run>/claims-kept`, never among the records, which
+hold a directory a test program and nothing else): under its lock a test reads the room left, cuts its claims
+to it and books the bytes it kept, and gives them back as its record is
+taken away for a case run again or a retry. What a bound cut, `left-out`
+says, with how many answers of how many were kept. The
+driver takes a run's records away after a week, the harness
+scan finds is `<withheld>`. A console is redacted once, whole, and both
+what the record keeps of it and the answers its `claims` takes from it
+are read from that one text: a secret a console names on one line is
+withheld where an answer says it bare on another, and the two agree.
+
+The claims a run's tests judged are read back from their records
+(`atomos_ci::claims`):
+
+```
+cargo xtask claims counted <records> <ran>   # the answers counted by kind and verdict
+```
+
+It says last a table of every claim kind's answers, `ok`, `failed`,
+`elsewhere`, `unbuilt` and `unjudged` -- what the stage's tests asked of their
+machines -- and fails the stage for every test whose record does not keep
+what its machines answered: a record without `claims`, a line of it that is
+no answer, or a console whose answers are not those its `claims` keeps of
+it, in their order. A console the record cut to its head and tail holds its
+first answers and its last; claims `left-out` says were cut to their bound
+hold each console's first answers, as many as were kept. A failed case's
+record set aside (`<test>.failed`) is held to the same rule, its answers
+not counted twice. A held answer -- an `ok` line -- without its kind, what
+was asked, its raw answer or its time fails its record too, naming what
+it lacks: what every speaker's held answer carries by construction is
+checked on every run. Every such line of a record is named and its answer
+counted with the rest, the first five quoted whole and those beyond by
+their line numbers, so that the table says every answer judged and a
+console another writer tore -- the kernel's messages cutting into the
+daemon's lines on the serial line -- says each line it tore. A record
+whose consoles hold a test daemon's summary (`TESTD summary`) while its
+`claims` keeps no answer fails as well, saying so: a daemon that reached
+its summary answered its round, and a check that read none of it would
+pass with nothing behind it -- unless `left-out` says the claims were cut
+to their bound. `<ran>` is the number of acceptance test targets the stage ran: a
+stage that ran any and whose tests kept no record at all fails. The
+consoles are read for it, not what the record says of them.
+
+The effect stage calls it at its end, so that its log ends with what its
+tests judged; since the readers take the daemon's own line (2026-12-28),
+a torn answer there is a defect of its one writer, never the kernel's.
 
 The effect stage hands the judge each run's records and keeps each test's
 phases beside its time (`phases-<crate>-<program>.tsv`, a row a phase,
@@ -907,14 +1045,16 @@ every release moves -- and nothing else: no variable names another base.
 The version before is cloned beside the tree, on its disk, sharing its
 objects -- outside it, as cargo reads the configuration of every directory
 above the one it runs in, and the candidate's must not build the version
-before -- built there by its own `ci/release-flags.sh` into its own target,
-as it was released, and removed when the bench is done. A block names its
+before -- built there by its own `cargo xtask release programs` into its
+own target, as it was released, and removed when the bench is done. A block names its
 own base by running the bench itself:
 
 ```sh
 cargo xtask bench --before ../atomos-base --candidate . --into /srv/work/bench/myblock
 cargo xtask bench --list                     # the scenarios
 cargo xtask bench ... --scenario office-cold # one alone
+cargo xtask bench --synthetic 4 --into /srv/work/synthetic4  # the synthetic project
+cargo xtask bench --measure-synthetic target/release/atomos --into /srv/work/synthetic  # its growth
 ```
 
 Each version is a checkout whose `target/release` holds the programs a
@@ -943,7 +1083,7 @@ the cache and a command. Each version first builds each project once from an
 empty cache, its **seed**: that run fetches everything, and its time is said,
 never judged. The seed also writes the project's lock list, and every
 measured build takes it and nothing beyond it
-([`--locked`](cli.md#taken-from-the-lock-list)); where the two versions'
+([`--locked`](../manual/src/concepts/debian-underneath.md#the-lock-list)); where the two versions'
 lock lists pin different states of the archive -- which the bench's archive
 now keeps from happening -- the project is not compared. Every measured run
 then starts from a copy of part of the seed, by the places [the
@@ -971,31 +1111,30 @@ roadmap M15.85's.
 **The operator.** The studio and the office build only with an
 administrator: the studio's router names a key and two passwords of the
 project's vault, the office's gateway carries a vault of its own made from
-the project's, with the password it dials its provider with, and a
-project an administrator pushes versions to has each networked machine say
-where its updates come from. The bench operates each version's copy of
-them as a person would the first time: an administrator made by `atomos admin
-init`, with a key of the bench run's own -- made in the run's directory,
-under a passphrase drawn for the run, removed when the run ends -- and then
+the project's, with the password it dials its provider with, and a project
+an administrator pushes versions to has each networked machine say where
+its updates come from. The bench operates each version's copy of them as a
+person would the first time: an administrator made by `atomos admin init`,
+with a key of the bench run's own -- made in the run's directory, under a
+passphrase drawn for the run, removed when the run ends -- and then
 `atomos validate` asked until it is content, each refusal answered by the
 write or the vault entry it asks for. What the bench may write is data,
-each write keyed by what its refusal says (`STUDIO_OPERATED` and
-`OFFICE_OPERATED` in `crates/atomos-ci/src/bench/scenario.rs`): the
-studio's three machines' `updates`, the one administrator acknowledged, the
-desks' unbuilt receiver acknowledged, the router's two vault entries
-generated, and the desks' socket; the office's two machines' `updates`, the
-one administrator acknowledged, the file server's unbuilt receiver
-acknowledged, and the gateway's vault entry generated. A refusal nothing answers,
-or answered already, stops the bench; so does a write of the candidate's
-data that its `atomos` never asks for, so that the data cannot outlive its
-refusal. The version before is operated as far as the data reaches; where
-it asks for more, its studio is not compared. The desks are bound to the
-slot `pci-0000:00:03.0`, QEMU's first network card, which `atomos build`
-alone refuses the class without: a stand-in for the measurement, not advice
-for a class of mixed hardware, which a slot binds only where every machine
-of it has the same. This is the bench's stand-in for the assistant's
-commands (roadmap M3.61) -- `--set`, `--acknowledge`, `--secret
-<entry>=-` -- which its writes become once they land.
+each write keyed by what its refusal says, and one loop answers by it
+(`STUDIO` and `OFFICE` of the crate `atomos-example-operation`, and its
+`operator`: the one data and the one loop the effect stage's test of each
+example founds it by too, strictly, at every landing): the studio's three
+machines' `updates`, the desks' unbuilt receiver acknowledged, and the
+router's two vault entries generated; the office's two machines'
+`updates`, the file server's unbuilt receiver acknowledged, and the
+gateway's vault entry generated. A refusal nothing answers, or answered
+already, stops the bench; so does a write of the candidate's data that its
+`atomos` never asks for, so that the data cannot outlive its refusal. The
+version before is operated as far as the data reaches; where it asks for
+more, its studio is not compared. The desks' socket is the example's own
+(`desk.atomos.yaml`), as every stateless example machine binds its
+networks, so no build is refused for it. This is the bench's stand-in for
+the assistant's commands (roadmap M3.61) -- `--set`, `--acknowledge`,
+`--secret <entry>=-` -- which its writes become once they land.
 
 **What is not measured yet.** `office-test` waits for roadmap M3.198: the
 office's machines name no socket, and `atomos test` of a machine of a
@@ -1009,7 +1148,7 @@ entry to a row of the roadmap that is not done and turns red once it is,
 so that the entry cannot outlive its reason.
 
 **Each run** is the version's `atomos` started in its project, as a person
-starts it, with `ATOMOS_TIMINGS` naming its [timeline](cli.md#its-timeline):
+starts it, with `ATOMOS_TIMINGS` naming its [timeline](../manual/src/concepts/how-atomos-speaks.md#the-timeline):
 
 - its wall time;
 - its processor time, user and system, of the program and of every program
@@ -1026,7 +1165,7 @@ starts it, with `ATOMOS_TIMINGS` naming its [timeline](cli.md#its-timeline):
   `pack`, `boot` (the initramfs and the unified kernel image), `sign` (the
   signing, inside `boot` and the recipes' steps), `output`, `record`,
   `cache`; a test's `prober`, `start`, `asked-inside`, `asked-outside`
-  and the rest ([its timeline](cli.md#its-timeline)); a version from
+  and the rest ([its timeline](../manual/src/concepts/how-atomos-speaks.md#the-timeline)); a version from
   before the timeline has none, and its whole times are compared all the
   same.
 
@@ -1079,18 +1218,94 @@ out above), whatever its noise, and slower twice at most once in some
 53 000; measurement 0191 gives the rate for a whole release run from the
 noise it measured.
 
+**Each scenario's shift is a row of the candidate's
+[`ci/budgets.tsv`](#the-table-of-budgets)**: an A/B regression whose
+instrument is `bench:<scenario>`, its bound the least change its verdict
+counts (`+3 %` for a run of minutes, `+10 %` for one of seconds), its unit
+the time it judges -- processor seconds for every scenario today. The
+bench reads the table of the version it measures, so that a change and its
+bounds are judged together, and refuses a scenario without its row.
+
 **A slowdown on purpose** -- an example grown, a feature that costs time --
-is accepted by a line of `ci/bench-accepted.tsv`: the scenario, the factor of
-processor time accepted, the commit of `main` the line is written against,
-why, and the roadmap row that makes it slower -- a row of its milestones,
-not one only the table of what was dropped or changed names. Where the interval does not
-lie wholly above that factor beyond the least change, the scenario is
-accepted and said, and fails nothing. A line holds for its release before
-alone: once `main` moves, the bench refuses to run until it is taken out --
-nothing is accepted for good, and no base but `main` is compared with. The
-repository's rules hold each line's form (C-BENCH-1, §10, `atomos-conformance`'s
-`accepted`, in the lint stage's `lint/rules`), with the reading the bench
-shares.
+is accepted for one release beside its row's own shift, which stands:
+`accepted: +<n> % for <the commit of main in full>`, processor time, so
+only by the owner's grant, `granted: Q-<n>`, a question settled on the
+change's base that names the table and the row (C-BUDGETS-2). Where the
+bench's `--base` is that commit and the interval does not lie wholly above
+the accepted shift, the scenario is held and said as accepted, and fails
+nothing; without `--base` it is judged by the row's own shift. An
+acceptance holds for its release before alone: once `main` moves, the
+bench refuses to run until it is taken out -- nothing is accepted for
+good, and no base but `main` is compared with.
+
+### The table of budgets
+
+`ci/budgets.tsv` is the table of atomos's budgets (decision 0279 section
+4; CONTRIBUTING §5d rule 45, C-BUDGETS-1, C-BUDGETS-2 and C-BUDGETS-3): a
+row a measured quantity held to a bound -- its quantity, unit, scope, class,
+bound, noise, instrument, measurement record, rule, breaker, and why. It
+holds today the commit tier's processor time, the bench's scenarios, the
+reference projects' warm rebuilds -- the steps that run again, the files
+each machine fetches, the entries of its steps the cache keeps that no
+record reaches (BT-6) --, the synthetic heavy user project's growth, and
+the absolute budgets the `budgets` stage judges: the archive reader's first
+entry, the camera's 1080p conversion, the confinement's start and the
+picture loader's first frame. The budgets still written elsewhere -- the
+apps' start bounds of the desktop's R22.9, the fuzz seed's budget and the
+tests' durations (`ci/test-durations.tsv`) -- move into it by roadmap
+M0.391; a new budget is a row of it. Its classes are rule 45's: a
+**count gate** (steps, bytes, packages, frames, system calls, files,
+entries, an exponent; `= n`, `<= n` or `level`), a **cpu gate**
+(processor seconds; `<= n` or `level`, the judge's moving level), an **A/B
+regression** (the bench's version before against the candidate; `+n %`)
+and a **measurement** (a person's wait on the wall clock, recorded on a
+quiet machine, or a quantity no instrument judges yet, as the synthetic
+project's exponents; never a gate; `-`). A cpu gate holds an exponent of
+processor time as well. A gate never counts the wall clock.
+
+The lint stage holds it: every row in its form, on a measurement record of
+`docs/measurements/`, its instrument -- `bench:<scenario>` or
+`crates/<crate>/<file>.rs::<function>` -- and its breaker, a `#[test]`
+that proves the gate fails beyond its bound, held by the tree, and every
+scenario of the bench with one row (C-BUDGETS-1); and, against the
+change's base, a looser bound, another unit or instrument, a gate made a
+measurement or a shift accepted for a release only with its justification
+-- the reason a count's change cites in its why where the count follows
+from the configuration, the owner's grant for any other count and for
+processor time, a measurement the change brings for wall time -- and a
+gate's row goes only once it is a measurement (C-BUDGETS-2). A count
+follows from the configuration where its row says so, `follows:
+configuration`: a count gate of what a project, an image, an app or a
+program is configured to hold, which a configuration asking for more makes
+larger; never an exponent or a count held to nought, which are atomos's
+own. The rule refuses the mark on any other row, and a mark the base had
+not is a loosening that takes the owner's grant. A new row's `accepted:`
+takes the grant as an old row's does.
+
+Its programs read it through `atomos_conformance::budgets`, the one
+reader: the bench each scenario's shift, the driver stage 1's bound.
+
+**The synthetic heavy user project** is how a budget is held as a project
+grows (STD-PERF-03): `cargo xtask bench --synthetic <scale> --into <dir>`
+writes it, a pure function of its scale (the leaf `atomos-synthetic`, its
+tree's fingerprint a golden test) -- sixteen machines a scale in four kinds,
+files, desks, services and runners, 2,000 files to ship, 300 services and
+ten opaque commands, the variables whose output atomos cannot know before
+it runs them; no finding to acknowledge, whose digest only `atomos
+validate` gives. The exponent of each quantity's growth is a row of the
+table ([measurement
+0346](measurements/0346-the-synthetic-heavy-user-project.md)): its plan's
+steps a count gate, `<= 1`, held by atomos-cli's test of `validate`, which
+writes the project at scales 1 and 2, validates each whole and fits the
+steps its plans hold; and the processor time `atomos validate --plan`
+spends on it, a measurement, taken by `cargo xtask bench
+--measure-synthetic <atomos> --into <dir> [--rounds <n>]`, which writes
+scales 1, 2, 4 and 8 and plans every scale in each round, in turn and in
+the reverse order the next, so that a machine's changing load falls on
+every scale alike, and says the medians and both exponents. Container
+images, source recipes, base components fetched finished from the central
+store and every module enabled once are not in it yet (roadmap M0.323).
+
 
 **The exit status** is the CI's: 0 every scenario compared and none slower;
 1 a scenario slower twice, or the candidate failed -- its example missing,
@@ -1103,7 +1318,7 @@ allows holds `main`, and each row is the owner's to consent to (Q-322):
 
 | The bench stage's skip | When |
 | --- | --- |
-| `bench: not compared: the last release, main, has no ci/release-flags.sh to be built as it was released by` | `main` from before this gate |
+| `bench: not compared: the last release, main, has no cargo xtask release programs to be built as it was released by` | `main` from before this entry point: it cannot build its set as it was released |
 | `bench: not compared: the last release, main, could not be built as it was released` | its build failed |
 | `bench: <scenario> not compared: the version before could not run it` | its example, seed or run failed |
 | `bench: <scenario> not compared: neither version could be seeded for it` | both seeds failed |
@@ -1285,8 +1500,11 @@ and why:
   (CONTRIBUTING §10, C-LISTS-1, C-LISTS-2 and C-QUARANTINE-1, and §13,
   C-TECHNOLOGY-2) read from
   Git's objects the base's commit -- `ATOMOS_AFFECTED_BASE`, else where the
-  branch parts from `develop` (a block's commits, or QA's stack), else
-  `HEAD` where the tree has changes, else `HEAD~1` -- each commit after it
+  branch parts from `develop` (a block's commits, or QA's stack), else, on
+  `develop`, `HEAD` where a tracked file has changes and `HEAD~1` where
+  none has; with no base the lint fails, saying how to give one, the run
+  says the base it compared with in full as it starts, and `cargo xtask
+  base [<root>]` says it beforehand -- each commit after it
   that changes a place they read, and the index, and judge each step
   against the tree before it on the day of the run: a breach a commit adds,
   a debt's day it moves later, a figure it raises fail but by the owner's
@@ -1336,7 +1554,8 @@ and why:
   timelines each have a fuzz target; so do the dependency rules over any
   manifest, lock or record, and what the deps stage reads --
   licence expressions, `cargo metadata`'s answer, a snapshot's stamp,
-  Rust's channel manifest, the Debian package's assets.
+  Rust's channel manifest, the Debian package's assets and the table of
+  programs the release set takes its programs from.
 - **A wait is written on its event, never for a while** (C-TEST-44 and
   C-CODE-44, CONTRIBUTING §5d rule 44). clippy refuses
   `std::thread::sleep` in every crate; a pause the code keeps says why in
@@ -1424,12 +1643,14 @@ ATOMOS_CI_CORES: the cores the run is planned on, exactly (default: the machine'
   set for a machine shared with other runs
 ATOMOS_CI_HISTORY: where the times are kept, which the jobs' deadlines are drawn from (default: $XDG_STATE_HOME/atomos-ci/<machine>)
   set for a test or a machine that keeps its times apart
-ATOMOS_ACCEPTANCE_JOBS: how many acceptance tests run at once, the memory then not counted
-  set for a machine whose memory the acceptance stage cannot weigh by itself
-ATOMOS_ACCEPTANCE_RESERVE: the memory in megabytes the acceptance stage leaves free (default: 4096)
-  set for a machine that runs more than the acceptance tests
-ATOMOS_AFFECTED_BASE: the commit the commit and feature tiers compare with, which sets the crates they take as affected (default: where the branch parted from develop)
-  set for a block judged for its own change, from the base its gate names
+ATOMOS_ACCEPTANCE_JOBS: how many acceptance tests run at once at most, their machines' memory counted all the same
+  set for a machine whose processors the acceptance stage cannot weigh by itself
+ATOMOS_AFFECTED_BASE: the change's base, a commit HEAD is built on, which every job that compares with it is handed as the driver resolved it, and which sets the crates the commit and feature tiers take as affected (default: where HEAD parts from develop, or on develop its last commit's parent)
+  set for a block judged for its own change, from the base its gate names; a release, from the develop commit it released last
+ATOMOS_CANDIDATE_TIER: the tier the candidate stage runs under the candidate: feature or release (default: feature)
+  set for a candidate of Rust's next release held to more than the feature tier
+ATOMOS_CI_BUILD_BASE: where coverage's and the replay's own builds go in place of the checkout's root
+  set for a run under the candidate of Rust's next release, which the candidate stage starts in a home of its own
 ATOMOS_DISTRO_IMAGES: where the release tier's installations on other distributions keep their images (default: /var/tmp/atomos-distros/images)
   set for a machine whose /var/tmp has no room for the distributions' images
 ATOMOS_DISTRO_WORK: where the release tier's installations on other distributions work (default: /var/tmp/atomos-distros/work)
@@ -1626,6 +1847,16 @@ list and statement it takes yet.
     release compare [--evidence <directory>] <release build> <CI's build>
 ```
 
+- **Stage 3 names its base: the `develop` commit it released last.**
+  Its checkout holds `develop` as a commit, detached, and not as the
+  branch, so the change's base (CONTRIBUTING §10) has nothing to part
+  from. The release lane names in `ATOMOS_AFFECTED_BASE` the `develop`
+  commit it released last: the last point tested, so that the release
+  tier's rules, commit messages, secrets, binding and `affected` judge
+  everything since. A stage-3 run that names none is red, saying so,
+  and never compares with the last commit alone (REQ-CI-654). The lane's
+  loop is the coordinator's, outside the repository; this is what it
+  must hand the run.
 - **What is signed is what stage 3 tested** (0115 §1). On the release VM,
   `release build --environment reference --tested-by <run>` packages the
   programs stage-3 run `<run>` built and tested, in stage 3's own checkout
@@ -1672,8 +1903,10 @@ list and statement it takes yet.
   `TZ=UTC`, `umask 022`), so a dependence on them is out of the
   comparison's reach, and the statement names only what was varied.
   Neither build inherits the caller's compiler flags or wrappers
-  (`RUSTFLAGS`, `RUSTC_WRAPPER` and their kin), and both are given the
-  commit's time as `SOURCE_DATE_EPOCH`. The files a build leaves are
+  (`RUSTFLAGS`, `RUSTC_WRAPPER` and their kin) or its sysroot
+  (`ATOMOS_SYSROOT`), and both are given the commit's time as
+  `SOURCE_DATE_EPOCH`. A rebuild that compiles lays its checkout's own
+  [sysroot](build/sysroot.md) first, held to that commit's pins. The files a build leaves are
   readable by all (`0644`), whatever mask it was built under. `release
   compare <first> <second>` compares two builds' lists byte for byte --
   read in their one form only, two lists are the same list exactly where
@@ -1882,8 +2115,11 @@ says whether its snapshot is current and whether the timer runs the
 program checking (an install runs a copy, which a later change to where
 the snapshots are kept leaves behind: reinstall) -- `cargo xtask schedule
 check advisory-snapshot <checkout>` also whether it keeps the index entry
-of every release the checkout's adopted code follows, each named --
-`cargo xtask schedule code <checkout>` whether the program is built from
+of every release the checkout's adopted code follows, each named, and
+`cargo xtask schedule check toolchain-snapshot <release>` whether the
+toolchain rustup installed for the release is the one its signed manifest
+names (below, "A release of Rust, gated before its day") -- `cargo xtask
+schedule code <checkout>` whether the program is built from
 the schedule's code the checkout holds, the files themselves compared (a
 gate host installs it anew from that checkout where it is not), and the
 table below is written from it as well; a test fails while it says
@@ -1896,7 +2132,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Mutation | `cargo xtask ci mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the router's VM |
 | Whole coverage | `cargo xtask ci coverage`: every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358) | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | `cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
-| Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2); a snapshot older than 24 hours fails the stage that holds it | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org, `curl` | every machine that runs stages 1 and 2 |
+| Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
 | Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl`, Git, GNU tar and `sha256sum`; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
@@ -2174,3 +2410,145 @@ as jiff writes it -- a time `-001-06-01T00:00:00Z`, a day `-000001-06-01`.
 | `ci/fuzz-crashes.tsv` | `target`, `input` (its file among the router's results, `crashes/<target>/<input>` or `corpus/<target>/<input>`), `seen` (`YYYY-MM-DD`), `revision` (where it was last tried), `says` (the panic -- its place and message -- the hang, or why the corpus cannot hold the input and which test is to hold it; at most 200 characters) |
 | `ci/continuous-jobs.tsv` | `job` (`fuzzing`, `mutation`), `good` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `revision` (or `-`), `done` (or `-`), `newest` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `why` |
 | `ci/fuzz-regressions.tsv` | `input` (its file among the router's results, as in `ci/fuzz-crashes.tsv`), `test` (`<file>::<function>`, the file from the repository's root), `why` (what the input is) |
+
+## A release of Rust, gated before its day
+
+CONTRIBUTING §2 holds `rust-toolchain.toml` to the current stable release,
+and the release tier's `contract` stage and the landing judge it by the
+toolchain snapshot, every stable release the list of Rust's manifests
+names with the day it came out. Rust releases
+on a six-week train, and the release's own build is published, signed, on
+dev-static.rust-lang.org about two days before its day -- the bytes
+static.rust-lang.org publishes then, unless the release team builds it
+again. So a release is a commit gated ahead, never a red that no commit
+caused (roadmap M0.279):
+
+1. **The candidate recorded.** Each refresh of the toolchain snapshot --
+   one at a time, under the snapshot's lock -- fetches
+   `channel-rust-stable.toml` and then, from dev-static.rust-lang.org, the
+   manifest of each release that may follow -- the next point release
+   (`1.100.2` after `1.100.1`), which the release team stages there as it
+   does the train's, then the next minor release (`1.101.0`) -- each with
+   its `.asc`, and believes each only as the Rust project signs it: `cargo
+   xtask rust verify <manifest> <signature>`, the engine's own OpenPGP
+   reader holding it to the release key atomos pins (Q-283), says the
+   release as one line of JSON -- its version, the SHA-256 of the manifest
+   and of every artefact for the GNU target or for every target. The
+   scheduled job runs the copy of `atomos-manual-build` that `cargo xtask
+   schedule install` built and laid beside the task program; the release
+   tier's refresh, the checkout's own, built first. A stable release older
+   than the newest one recorded is refused: a signed manifest replayed, or
+   a mirror behind, never moves the pin back. Only then does the refresh
+   take the list of Rust's manifests and stamp the snapshot, so that a
+   stable release not believed leaves it as it was. The first candidate published
+   is recorded in the snapshot's place as `next`. A refresh says, beginning
+   with `attention:`, a candidate that appeared, one built again -- what
+   ran under the one before no longer counts -- and one it did not take: a
+   wrong signature, the manifest of another release, a server out of
+   reach. None of these fails the refresh or touches `stable`, so nothing
+   about a candidate turns a gate red; only the stable release does, as
+   §2 says. `cargo xtask schedule check toolchain-snapshot` names a
+   recorded candidate too, and holds the verifier the timers run to the
+   one the checkout builds: a verifier of an engine whose key or word has
+   changed is named before its refreshes fail.
+2. **The tree run under it.** `cargo xtask ci candidate`, a stage no tier
+   runs, whose one job is the driver's own program as every such job is
+   (`cargo xtask job candidate/tree`), is the snapshot's own account's: it
+   leaves its word in the
+   machine's snapshot under the refresh's lock, and takes that lock first,
+   so that a lane, which reads the person's snapshot and cannot write it,
+   is refused before anything runs. A snapshot that is not current is
+   named as the reason it runs nothing. It removes the homes of releases no
+   longer recorded, installs the recorded candidate with rustup from
+   dev-static.rust-lang.org into `target/candidate/<version>/rustup`, with
+   the components `rust-toolchain.toml` names as its one reader,
+   `atomos-toolchain-file`, reads them, and holds every artefact
+   rustup installed -- by rustup's own record of them and the manifest it
+   kept -- to the hash the snapshot believed; then it runs the feature
+   tier under it -- or the release tier, the effect stage's acceptance
+   tests among it, where `ATOMOS_CANDIDATE_TIER=release` asks -- `CARGO`,
+   `RUSTC` and `RUSTDOC` the candidate's programs by their paths,
+   `RUSTUP_TOOLCHAIN` the candidate for every other tool, into
+   `target/candidate/<version>/target`, the stages' own builds --
+   coverage's and the replay's -- below `target/candidate/<version>` too
+   (`ATOMOS_CI_BUILD_BASE`), so that every program is built anew, the
+   coverage stage runs every crate's tests under it and nothing of the
+   pinned toolchain's builds is touched, and its times kept in
+   `candidate-<version>` beside the machine's history. The machine's
+   snapshot is copied into the candidate's home, so that the tier judges
+   the pin as every run of the machine does -- with the candidate as its
+   stable release where the tree pins the candidate already. The jobs
+   held to the pin -- the `deps` stage's, whose cargo runs under the
+   release the index's pin names, whatever toolchain started the run --
+   find that release in the candidate's home too: where the tree pins
+   another than the candidate, the machine's toolchain of it is lent to
+   the home by a link under its name, and a machine without it fails the
+   stage before the tier starts. Where the tier passed, the stage writes the candidate's digest beside the record,
+   as `gated`. What it finds is mended in commits that pass under both
+   releases; the pin commit -- the channel and the workspace's
+   `rust-version`, its own commit (§2) -- is prepared and gated under the
+   candidate the same way.
+3. **The flip.** The refresh that first sees the release compares its
+   artefacts with the candidate's, names the digest the stage passed
+   under, and removes `next` and `gated`. The same bytes, under which this
+   machine's stage passed: what ran under the candidate counts for the
+   release. The same bytes and no pass recorded on this machine: what ran
+   under the candidate counts only where a gate machine's stage passed
+   under that digest. Other bytes -- a candidate built again after its
+   pass leaves its `gated` naming the bytes before: the refresh names each
+   artefact that differs, and the gates run again under the release before
+   the pin moves. A release no candidate was recorded for is said too.
+   Landing the pin commit with the snapshot refreshed on every gate
+   machine, ahead of every other landing, is the coordinator's act, by
+   hand, until roadmap M0.290 builds it; until then each machine's timer
+   moves its `stable` at its own next refresh, and the refresh's lines say
+   when the act is due.
+4. **The pinned release held where it is installed.** rustup takes each
+   artefact of a toolchain by the hash its manifest names, and fetches
+   that manifest over TLS alone; it keeps the manifest beside what it
+   installed (`lib/rustlib/multirust-channel-manifest.toml`) with its
+   record of the artefacts it installed (`lib/rustlib/multirust-config.toml`).
+   rustup offers no way to install a component by a hash it is given: the
+   other way would be to download the artefacts ourselves, hold them to
+   the record and hand rustup the tree with `rustup toolchain link` -- a
+   second installer beside rustup's. So the toolchain rustup installed is
+   held afterwards, by what rustup kept. The refresh keeps, beside
+   `stable`, the record of each stable release it believed -- the SHA-256
+   of every artefact -- in `believed/`, a file by its version, and
+   `~/.local/libexec/atomos/atomos-xtask schedule check toolchain-snapshot
+   <release>` -- the copy `cargo xtask schedule install` laid, which the
+   timers run, built under a toolchain held already -- holds the toolchain
+   rustup installed for the release in the machine's rustup home to that
+   record, artefact by artefact, the kept manifest's release the
+   record's. It is never `cargo xtask` in a checkout that pins the
+   release: that builds the checking program with the very compiler it is
+   to check, and runs the release's cargo and rustc before any check. It
+   exits 0 where rustup took every artefact by the hash the Rust project
+   signed, in a form the record holds -- xz's, its address beside its
+   hash, or gzip's beside it, which rustup takes only where xz's is not
+   whole; a manifest naming zstd's, which rustup would take first, is
+   refused --, and 1 where one is not, where the toolchain is not
+   installed, or where it holds a target or a component the record does
+   not speak for: the record holds the GNU target's and every target's
+   artefacts, so a toolchain is installed with the pin's components alone.
+   It proves what rustup checked when it downloaded, not the files as they
+   are on disk now. A release the snapshot keeps no record of -- one that
+   was never the stable release while it refreshed -- is believed first
+   from its own manifest and signature on static.rust-lang.org, by the
+   verifier the timers run, and kept; a record kept that does not read, or
+   is another release's, is said, beginning with `attention:`, and
+   replaced only so. A manifest whose signature does not hold, signed by
+   another key, of another release or published without its signature
+   keeps nothing; a candidate's published without its signature is said,
+   beginning with `attention:`, and the candidate recorded before stays.
+   The step that installs the pinned release on a gate machine is the
+   coordination's, outside the repository; that it runs the installed
+   copy's check before it records the toolchain as installed, and fails
+   where it fails, is still to be done there (roadmap M0.381).
+
+**The rule of a release day.** A new stable release is taken by the
+refresh -- believed by its signature, its record kept --, compared with
+its candidate (3. above), and only then may a pin name it: the pin commit
+lands with the snapshot refreshed on every gate machine, and a machine
+that installs the release holds it to that record (4. above) before a
+gate runs under it.

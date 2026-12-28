@@ -346,7 +346,7 @@ fn acknowledged_by_a_second_person(
     (machine, port): (&Machine, u16),
 ) {
     // The statement: the SHA-256 of the manifest pushed, kept in place.
-    let past_it = hex::encode(atomos_cryptography::digest::sha256(
+    let past_it = hex::encode(atomos_cryptography::digest::content(
         &std::fs::read(update.kept().join("manifest")).expect("the manifest pushed"),
     ));
     // Its signer, the one administrator, cannot acknowledge it: the

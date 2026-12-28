@@ -151,6 +151,13 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     };
     assert_eq!(today.primary(), row.primary);
     assert_eq!(today.parameters().as_deref(), Some(row.parameters));
+}
+
+/// Verifies: REQ-CRYPTO-4. Technique: partition (the certificates' profile
+/// by its key's kind, the TLS client's, the TLS server's, the MAC's).
+/// Oracle: specification (each profile says the words its row is held to).
+#[test]
+fn a_profile_says_what_its_row_is_held_to() {
     // The internal CA's profile (decision 0346): its algorithm by its key's
     // kind, every kind said, and its lifetimes.
     for (profile, said) in [

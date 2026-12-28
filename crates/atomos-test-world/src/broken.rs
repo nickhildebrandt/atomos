@@ -60,11 +60,21 @@ pub enum Came {
     Unmended,
     /// Nothing broke it.
     None,
+    /// It did not hold as the breaking boot answered it, before anything
+    /// was broken: a red of its own, which the reds of the claims broken
+    /// after it may follow from.
+    Unheld,
 }
 
 impl Came {
     /// Every way a claim comes out.
-    pub const ALL: [Self; 4] = [Self::Failed, Self::Held, Self::Unmended, Self::None];
+    pub const ALL: [Self; 5] = [
+        Self::Failed,
+        Self::Held,
+        Self::Unmended,
+        Self::None,
+        Self::Unheld,
+    ];
 
     /// The word the line says it by.
     #[must_use]
@@ -74,6 +84,7 @@ impl Came {
             Self::Held => "held",
             Self::Unmended => "unmended",
             Self::None => "none",
+            Self::Unheld => "unheld",
         }
     }
 }

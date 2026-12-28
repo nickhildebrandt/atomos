@@ -6,7 +6,7 @@
 //! is confirmed. Apart from the rest of `atomos admin`'s tests so that
 //! each file stays within CONTRIBUTING.md 5d rule 10's 3,000 lines.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atomos_vault::administrator::RecoveryKey;
 use atomos_vault::project::Vault;
@@ -35,20 +35,6 @@ fn printed_words(said: &str) -> String {
     }
     assert_eq!(words.len(), 27, "the key shown: {said}");
     words.join(" ")
-}
-
-/// Every file under `at`, as bytes.
-fn every_file(at: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    let mut out = Vec::new();
-    for entry in std::fs::read_dir(at).expect("readable").flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            out.extend(every_file(&path));
-        } else {
-            out.push((path.clone(), std::fs::read(&path).expect("readable")));
-        }
-    }
-    out
 }
 
 #[test]
@@ -106,7 +92,7 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
     // Nothing on the disk holds it: not the project, not the vault, not
     // the administrator's key directory.
     let some: Vec<&str> = words.split(' ').skip(10).take(4).collect();
-    for (path, bytes) in every_file(&at) {
+    for (path, _, bytes) in common::every_file(&at) {
         let text = String::from_utf8_lossy(&bytes);
         assert!(
             !text.contains("PROJECT RECOVERY KEY") && !text.contains(&some.join(" ")),
@@ -315,7 +301,7 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
     let isp = Vault::open(&written, &bert_key)
         .and_then(|vault| vault.get("isp"))
         .expect("bert reads it");
-    assert_eq!(isp.expose_secret().as_slice(), b"hunter2");
+    assert_eq!(isp.expose_secret(), b"hunter2");
     assert_eq!(
         admitted_in(&at)
             .iter()
@@ -709,7 +695,7 @@ fn the_recovery_key_is_made_once_for_a_project_of_before_and_replaced_by_an_admi
     let isp = Vault::open(&written, &ada)
         .and_then(|vault| vault.get("isp"))
         .expect("ada reads it");
-    assert_eq!(isp.expose_secret().as_slice(), b"hunter2");
+    assert_eq!(isp.expose_secret(), b"hunter2");
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     assert!(
         project.contains(&format!(

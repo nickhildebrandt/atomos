@@ -148,7 +148,7 @@ fn read(report: &Path) -> Result<Report, String> {
     let opened = openat(
         CWD,
         report,
-        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
         Mode::empty(),
     );
     let file = match opened {
@@ -703,7 +703,7 @@ mod tests {
         }));
         assert!(!reported.holds());
         assert_eq!(reported.values(), None);
-        let said = reported.lines(Speaker::Machine, &claim, (None, took));
+        let said = reported.lines(Speaker::Machine, &claim, (None, took, 1_798_134_594_000));
         let read: Vec<Line> = said
             .iter()
             .map(|line| Line::read(line).expect("an answer line"))
@@ -714,6 +714,13 @@ mod tests {
                 Line {
                     reason: "1 of 3 cases failed, the first b: expected 200".to_owned(),
                     took: Some(900),
+                    kind: Some("command-reports".to_owned()),
+                    asked: Some(atomos_test_world::answer::Said::asked(
+                        &claim.kind,
+                        &claim.fields,
+                        atomos_cryptography::digest::content,
+                    )),
+                    at: Some(1_798_134_594_000),
                     ..Line::new(Speaker::Machine, Verdict::Failed, "area:facet", "field:1")
                 },
                 Line {
@@ -753,8 +760,10 @@ mod tests {
         }));
         assert!(!unasked.holds() && !unasked.fails());
         assert_eq!(unasked.values(), None);
-        let read = Line::read(&unasked.lines(Speaker::Machine, &claim, (None, took))[0])
-            .expect("an answer line");
+        let read = Line::read(
+            &unasked.lines(Speaker::Machine, &claim, (None, took, 1_798_134_594_000))[0],
+        )
+        .expect("an answer line");
         assert_eq!(
             (read.verdict, read.reason.as_str()),
             (

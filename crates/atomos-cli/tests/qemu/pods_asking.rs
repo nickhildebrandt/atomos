@@ -84,3 +84,24 @@ fn a_member_s_pods_are_told_of_its_own_resolver_alone_which_asks_nothing_in_the_
     }
     broken_and_mended(&said, &["k3s:pods_resolver", "dns:nothing_in_the_clear"]);
 }
+
+/// The device claim, in `said`'s round of claims broken, failed under
+/// systemd's driver because the grant was lost when systemd applied the
+/// container's scope again -- not at the driver's change, the container's
+/// start or k3s's readiness: the claim prints why it failed, alone, after
+/// its one-line command (roadmap M11.22).
+pub(crate) fn the_grant_was_lost_where_systemd_applied_the_scope(said: &str) {
+    let broken = said
+        .split_once("each said as it is broken")
+        .map_or("", |(_, broken)| broken);
+    let granted = broken
+        .lines()
+        .find(|line| line.contains("\u{2713} k3s:granted_devices ["))
+        .unwrap_or_default();
+    assert!(
+        granted.contains(
+            "exited with exit status: 1: the grant was lost after a property of its own unit set"
+        ),
+        "{granted}"
+    );
+}

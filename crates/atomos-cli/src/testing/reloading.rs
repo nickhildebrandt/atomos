@@ -186,8 +186,7 @@ mod tests {
         // the name as before once reloaded, and only the claim of the kind
         // is asked of it. Technique: a scripted machine. Oracle:
         // docs/boot/testd.md, `reloaded <name>`.
-        let mut image = machine(&["[ 41.2] atomos-testd[1]: TESTD reloaded \
-             atomos-reloaded.lan.office.example.com\r"]);
+        let mut image = machine(&["TESTD reloaded atomos-reloaded.lan.office.example.com"]);
         let said = checked(&mut image, CLAIMS, HELD.to_owned()).expect("asked");
         assert_eq!(said, HELD);
         assert_eq!(image.done, [format!("reloaded {NAME}")]);

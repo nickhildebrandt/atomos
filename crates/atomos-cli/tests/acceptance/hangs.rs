@@ -126,8 +126,10 @@ impl HangJournal {
     fn until(&mut self, what: &str, after: u64, wanted: impl Fn(&Entry) -> bool) -> Entry {
         let deadline = Instant::now() + Timeout::Scenario.duration();
         loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            let Ok(entry) = self.entries.recv_timeout(left) else {
+            let entry = (Instant::now() < deadline)
+                .then(|| atomos_testkit::waited::received(&self.entries, Timeout::Scenario).ok())
+                .flatten();
+            let Some(entry) = entry else {
                 panic!(
                     "{what}: no entry in the journal; those read before: {:#?}",
                     self.passed
@@ -148,7 +150,7 @@ impl Drop for HangJournal {
     /// `journalctl` ended with its login.
     fn drop(&mut self) {
         let _ = self.ssh.kill();
-        let _ = self.ssh.wait();
+        let _ = atomos_testkit::run::reaped(&mut self.ssh, Timeout::Answer);
     }
 }
 

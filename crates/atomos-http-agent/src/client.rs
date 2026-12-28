@@ -494,6 +494,7 @@ mod tests {
     use std::thread::JoinHandle;
     use std::time::Duration;
 
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Address, Client, host_of};
@@ -510,7 +511,7 @@ mod tests {
     /// request's head and body as it heard them.
     fn answering(answers: Vec<String>) -> (String, JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let server = std::thread::spawn(move || {
             let mut heard = Vec::new();
             for answer in answers {
@@ -859,10 +860,8 @@ mod tests {
     #[test]
     fn a_request_ends_at_the_deadline_and_the_steps_it_states() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let url = format!(
-            "http://127.0.0.1:{}/",
-            listener.local_addr().expect("its address").port()
-        );
+        let port = Port::of_listener(&listener).expect("its address");
+        let url = format!("http://127.0.0.1:{port}/");
         let client = crate::tests::client(plain(policy::REGISTRY));
         // The listener's backlog takes the connection; nobody answers.
         let whole = client

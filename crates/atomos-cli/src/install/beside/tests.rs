@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 use atomos_image::uki::{Section, open};
+use atomos_init::direct::Alignment;
 use atomos_init::esp::medium::Medium;
 use atomos_init::esp::shared::Shared;
-use atomos_installer::direct::Alignment;
 use atomos_output::Output;
 
 use super::{
@@ -186,7 +186,7 @@ fn atomos_s_files_and_no_others(file: &File, uki: Vec<u8>, windows: Vec<u8>) {
         read("EFI/ATOMOS/ATOMOS.EFI"),
         Some(b"MZ, systemd-boot".to_vec())
     );
-    assert_eq!(read("EFI/Linux/atomos_20261209T0130Z.efi"), Some(uki));
+    assert_eq!(read("EFI/Linux/atomos_20261209t0130z.efi"), Some(uki));
     assert_eq!(
         read("EFI/ATOMOS/SETTINGS.YML"),
         Some(b"hostname: laptop\n".to_vec())
@@ -314,7 +314,7 @@ fn to_be_written(disk: &Path, entry: &str, secure_boot: Option<&str>) -> atomos_
     .row([
         "ESP",
         "shared, at 1 MiB: EFI/atomos/atomos.efi (systemd-boot), \
-         EFI/Linux/atomos_20261209T0130Z.efi, settings.yml, machine.id",
+         EFI/Linux/atomos_20261209t0130z.efi, settings.yml, machine.id",
     ])
     .row(["Boot entry", entry]);
     if let Some(secure_boot) = secure_boot {
@@ -353,7 +353,7 @@ fn beside_another_system_the_slots_go_into_free_space_and_nothing_of_its_is_touc
     let ready = prepared_here(&place, &settings, &disk);
     let plan_said = ready
         .plan
-        .said(&disk, (&ready.ours, &ready.starting), "20261209T0130Z");
+        .said(&disk, (&ready.ours, &ready.starting), "20261209t0130z");
     finished(
         ready,
         &uki_at,
@@ -459,9 +459,9 @@ fn atomos_s_own_uki_at_the_fallback_path_is_kept_as_previous_and_its_machine_id_
     let ours = super::Ours::found((&ready.file, ESP.0 * 512), &ready.plan).expect("found");
     let said = ready
         .plan
-        .said(&disk, (&ours, &Starting::default()), "20261209T0130Z");
+        .said(&disk, (&ours, &Starting::default()), "20261209t0130z");
     assert!(
-        format!("{said:?}").contains("EFI/Linux/atomos_20261209T0130Z.efi, settings.yml"),
+        format!("{said:?}").contains("EFI/Linux/atomos_20261209t0130z.efi, settings.yml"),
         "{said:?}"
     );
     assert!(
@@ -498,7 +498,7 @@ fn atomos_s_own_uki_at_the_fallback_path_is_kept_as_previous_and_its_machine_id_
         read("EFI/BOOT/BOOTX64.EFI"),
         Some(b"MZ, systemd-boot".to_vec())
     );
-    assert_eq!(read("EFI/Linux/atomos_20261209T0130Z.efi"), Some(uki));
+    assert_eq!(read("EFI/Linux/atomos_20261209t0130z.efi"), Some(uki));
     assert_eq!(read("EFI/ATOMOS/PREVIOUS.EFI"), Some(earlier));
     assert_eq!(
         read("EFI/ATOMOS/MACHINE.ID"),
@@ -583,7 +583,7 @@ fn what_was_written_is_read_back_and_anything_else_is_said() {
         image: &image,
         verity: &written_system.partition,
         held: written_system.verity,
-        version: "20261209T0130Z",
+        version: "20261209t0130z",
         loader: b"MZ, systemd-boot",
     };
     let table = table_read_back(&file, &plan).expect_err("nothing added yet");
@@ -759,7 +759,7 @@ fn fingerprint(disk: &Path) -> [u8; 32] {
     use atomos_syscall::fs::SeekFrom;
     let file = File::open(disk).expect("opened");
     let end = file.metadata().expect("its size").len();
-    let mut hash = atomos_cryptography::digest::Sha256::new();
+    let mut hash = atomos_cryptography::digest::Hashing::content();
     let mut at = 0;
     while let Ok(data) = atomos_syscall::fs::seek(&file, SeekFrom::Data(at)) {
         let hole = atomos_syscall::fs::seek(&file, SeekFrom::Hole(data)).expect("a hole after");
@@ -816,7 +816,7 @@ fn on_the_laptop_s_esp_the_previous_uki_given_back_makes_the_room_and_it_install
     let loader = b"MZ, systemd-boot".to_vec();
     assert_eq!(read("EFI/BOOT/BOOTX64.EFI"), Some(loader.clone()));
     assert_eq!(read("EFI/ATOMOS/ATOMOS.EFI"), Some(loader));
-    assert_eq!(read("EFI/Linux/atomos_20261209T0130Z.efi"), Some(uki));
+    assert_eq!(read("EFI/Linux/atomos_20261209t0130z.efi"), Some(uki));
     assert_eq!(read("EFI/ATOMOS/PREVIOUS.EFI"), Some(earlier));
     for staged in [
         "EFI/Linux/UKI.NEW",
@@ -890,7 +890,7 @@ fn where_the_esp_has_a_device_of_its_own_it_is_written_through_that_alone() {
     );
     assert_eq!(
         through
-            .file("EFI/Linux/atomos_20261209T0130Z.efi", WHOLE)
+            .file("EFI/Linux/atomos_20261209t0130z.efi", WHOLE)
             .expect("read"),
         Some(uki)
     );
@@ -981,7 +981,7 @@ fn fsck_fat_finds_the_installed_esp_clean_and_mtools_reads_what_was_put() {
     assert_eq!(
         ran(
             "mtype",
-            &["-i", &path, "::/EFI/Linux/atomos_20261209T0130Z.efi"]
+            &["-i", &path, "::/EFI/Linux/atomos_20261209t0130z.efi"]
         )
         .0,
         uki
@@ -1072,7 +1072,7 @@ fn no_boot_entry_is_written_before_the_disk_holds_what_it_starts() {
         image: &image,
         verity: &held.partition,
         held: held.verity,
-        version: "20261209T0130Z",
+        version: "20261209t0130z",
         loader: b"MZ, systemd-boot",
     };
     let image_at = atomos_image::disk::boot_image(system.version);
@@ -1161,7 +1161,7 @@ fn a_write_that_fails_anywhere_is_undone_and_the_disk_is_as_it_was() {
         image: &image,
         verity: &held.partition,
         held: held.verity,
-        version: "20261209T0130Z",
+        version: "20261209t0130z",
         loader: b"MZ, systemd-boot",
     };
     let image_at = atomos_image::disk::boot_image(system.version);
@@ -1266,7 +1266,7 @@ fn a_pool_a_disk_without_a_table_or_room_and_a_table_without_its_backup_are_refu
     let directory = tempfile::tempdir().expect("a directory");
     let (place, settings) = laptop(
         directory.path(),
-        "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+        "pools:\n  - name: data\n    disks: 1\n    \
          datasets:\n      - name: srv\n        path: /srv\n",
     );
     let disk = directory.path().join("disk.raw");
@@ -1600,7 +1600,7 @@ fn on_a_disk_of_a_machine_uefi_started_the_boot_entry_goes_first_in_its_boot_ord
         .map(|entry| format!("{entry:?}"));
     let said = ready
         .plan
-        .said(&disk, (&ready.ours, &ready.starting), "20261209T0130Z");
+        .said(&disk, (&ready.ours, &ready.starting), "20261209t0130z");
     let expected = to_be_written(
         &disk,
         &format!(
@@ -1684,7 +1684,7 @@ fn under_secure_boot_the_certificate_its_db_holds_is_said() {
             "{:?}",
             ready
                 .plan
-                .said(&disk, (&ready.ours, &trusted), "20261209T0130Z")
+                .said(&disk, (&ready.ours, &trusted), "20261209t0130z")
         )
         .contains(
             "on: this machine's db holds the project's db certificate, /keys/secure-boot-db.crt"
@@ -1773,7 +1773,7 @@ fn where_atomos_owns_the_fallback_path_its_entry_is_said_beside_it() {
          entries may hand theirs",
         atomos_s_entry()
     );
-    let said_before = plan.said(&disk, (&owned, &starting(Ok(3))), "20261209T0130Z");
+    let said_before = plan.said(&disk, (&owned, &starting(Ok(3))), "20261209t0130z");
     assert!(
         format!("{said_before:?}").contains(&row(format!(
             "{named}; it names the disk as the firmware's own entry Boot0003 does"
@@ -1787,7 +1787,7 @@ fn where_atomos_owns_the_fallback_path_its_entry_is_said_beside_it() {
             &owned,
             &starting(Err("its disk hangs off no PCI root bridge")),
         ),
-        "20261209T0130Z",
+        "20261209t0130z",
     );
     assert!(
         format!("{short:?}").contains(&row(format!(
@@ -1804,7 +1804,7 @@ fn where_atomos_owns_the_fallback_path_its_entry_is_said_beside_it() {
         )),
         secure_boot: None,
     };
-    let none = plan.said(&disk, (&owned, &unwritten), "20261209T0130Z");
+    let none = plan.said(&disk, (&owned, &unwritten), "20261209t0130z");
     assert!(
         format!("{none:?}").contains(
             "none written -- this machine was not started by UEFI: the firmware starts the \

@@ -265,9 +265,7 @@ fn an_image_is_no_machine_to_install_and_is_said_so_before_anything_is_built() {
         config: Some(image.clone()),
         settings: at.join("machine.yaml"),
         disks: Vec::new(),
-        programs: Vec::new(),
-        manual: None,
-        desktop: None,
+        programs: crate::command_line::arguments::Programs::default(),
         cache: Some(at.join("cache")),
         keys: None,
         beside: None,
@@ -326,7 +324,7 @@ fn an_image_is_no_machine_to_install_and_is_said_so_before_anything_is_built() {
     std::fs::write(
         at.join("gw.atomos.yaml"),
         "target: installation\nvault:\n  unlock: tpm\npools:\n  - name: data\n    disks: \
-         1\n    mirrored: false\n    encrypted: true\n    datasets:\n      - name: srv\n        \
+         1\n    encrypted: true\n    datasets:\n      - name: srv\n        \
          path: /srv\n",
     )
     .expect("a machine");
@@ -372,9 +370,7 @@ fn an_installation_beside_another_system_is_refused_before_its_build_where_its_d
         config: Some(at.join("gw.atomos.yaml")),
         settings: at.join("gw.settings.yaml"),
         disks: Vec::new(),
-        programs: Vec::new(),
-        manual: None,
-        desktop: None,
+        programs: crate::command_line::arguments::Programs::default(),
         cache: Some(at.join("cache")),
         keys: None,
         beside: Some(at.join("missing.raw")),
@@ -401,7 +397,7 @@ const FINISHED: [(&str, &str); 5] = [
     ),
     (
         "gw.atomos.yaml",
-        "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      \
+        "pools:\n  - name: data\n    disks: 1\n    datasets:\n      \
          - name: srv\n        path: /srv\n",
     ),
     (
@@ -428,9 +424,7 @@ fn an_installation(
         config: Some(config),
         settings,
         disks: Vec::new(),
-        programs: Vec::new(),
-        manual: None,
-        desktop: None,
+        programs: crate::command_line::arguments::Programs::default(),
         cache: Some(cache),
         keys: None,
         beside: None,
@@ -524,9 +518,7 @@ fn a_finished_build_is_installed_as_it_was_built_and_nothing_is_built() {
             config: Some(at.join(format!("{name}.atomos.yaml"))),
             settings: at.join(format!("{name}.settings.yaml")),
             disks,
-            programs: Vec::new(),
-            manual: None,
-            desktop: None,
+            programs: crate::command_line::arguments::Programs::default(),
             cache: Some(at.join("cache")),
             keys: Some(keys.clone()),
             beside,
@@ -604,7 +596,7 @@ fn a_pool_of_two(at: &std::path::Path) -> (std::path::PathBuf, Vec<u8>) {
     }
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "pools:\n  - name: data\n    disks: 2\n    mirrored: true\n    datasets:\n      - \
+        "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - \
          name: srv\n        path: /srv\n",
     )
     .expect("written");
@@ -648,9 +640,7 @@ fn installed_onto_two(
             format!("S1={}", first.display()),
             format!("S2={}", second.display()),
         ],
-        programs: Vec::new(),
-        manual: None,
-        desktop: None,
+        programs: crate::command_line::arguments::Programs::default(),
         cache: Some(at.join("cache")),
         keys: Some(at.join("keys")),
         beside: None,

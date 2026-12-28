@@ -651,13 +651,7 @@ mod tests {
         let desk = 2 * 1024 * 1024 + 50_000;
         // QEMU's name as the kernel keeps it: its program's first fifteen
         // bytes.
-        let qemu: String = Path::new(atomos_qemu::machine::QEMU)
-            .file_name()
-            .and_then(|name| name.to_str())
-            .expect("QEMU's program has a name")
-            .chars()
-            .take(15)
-            .collect();
+        let qemu = atomos_qemu::machine::process_name();
         process(
             &processes,
             (10, "qemu_routed-0a1"),

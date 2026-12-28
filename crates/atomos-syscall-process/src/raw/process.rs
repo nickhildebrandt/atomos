@@ -181,11 +181,9 @@ pub(crate) fn set_thread_mask(mask: &libc::sigset_t) -> Result<(), Errno> {
 }
 
 /// What a call that answers its error number itself -- `pthread_sigmask(3)`
-/// -- answered: none for zero, that number else.
+/// -- answered: none for zero, which is no error number, that number else.
 fn answered(number: libc::c_int) -> Result<(), Errno> {
-    (number == 0)
-        .then_some(())
-        .ok_or_else(|| Errno::from_raw_os_error(number))
+    Errno::new(number).map_or(Ok(()), Err)
 }
 
 /// A POSIX timer of the calling thread's: `timer_create(2)` on `clock`,

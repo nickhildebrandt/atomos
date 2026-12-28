@@ -56,10 +56,12 @@ ConditionKernelCommandLine=usbcore.authorized_default=0
 
 [Service]
 Type=oneshot
-Slice=workload.slice
+Slice=base-trust.slice
+OOMScoreAdjust=-999
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-hotplug open
 Restart=no
+KillSignal=SIGKILL
 # As root (§12b): this unit opens every USB gate where the admission service could not run: the kernel's switches are files of root's, which it writes with no capability.
 User=root
 Group=root
@@ -93,7 +95,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
@@ -110,22 +112,25 @@ ConditionKernelCommandLine=usbcore.authorized_default=0
 
 [Service]
 Type=notify
-Slice=workload.slice
+Slice=base-trust.slice
 ExecStart=/usr/lib/atomos/atomos-hotplug serve
 Restart=always
 RestartMode=direct
 TimeoutStopSec=5s
+X-AtomosStopAnswered=atomos-hotplug blocks SIGTERM and reads it from a signal descriptor of its own (signalfd(2)), which the kernel lets reach the first process of a PID namespace, and ends at it with status 0
 # As root (§12b): this unit decides which USB device and interface gets a driver: the kernel's switches are files of root's, which it writes with no capability; it hears the kernel announce devices on netlink, received only, and logind on the system bus, and handles its own stop; below the USB controllers it may also write what drivers make there -- a USB disk's delete, rescan and state, a block device's queue, an input device's inhibited, an LED's brightness and trigger.
 User=root
 Group=root
+X-AtomosManagerByBus=it asks logind over the system bus whether a person is present, the screen locked and the machine about to sleep (decision 0310), and calls nothing of the manager's
+PrivateUsers=yes
 PrivatePIDs=yes
 OOMScoreAdjust=-1000
 RuntimeDirectory=atomos-hotplug
 RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0700
 TemporaryFileSystem=/run
-BindReadOnlyPaths=-/run/dbus/system_bus_socket
-BindReadOnlyPaths=-/run/systemd/notify
+BindReadOnlyPaths=/run/systemd/notify
+BindReadOnlyPaths=-/run/dbus
 ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe
 MemoryMax=64M
 TasksMax=2
@@ -155,7 +160,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
@@ -270,8 +275,7 @@ enable nftables.service
 enable atomos-hotplug.service
 
 # The units the health module runs:
-enable atomos-memory-errors.timer
-enable atomos-sensors.service
+enable atomos-node-health.service
 # smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
 
@@ -295,9 +299,7 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-keyring.service
-enable atomos-vault-mark.service
-enable atomos-vault-open.service
-enable atomos-vault-seal.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 # NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is

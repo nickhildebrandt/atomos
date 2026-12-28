@@ -75,7 +75,7 @@ impl FileActions {
             // ended by its zero and borrowed for the call, which the C
             // library copies before it returns
             // (`posix_spawn_file_actions_addchdir_np(3)`, glibc 2.29).
-            answered(unsafe {
+            returned(unsafe {
                 libc::posix_spawn_file_actions_addchdir_np(&raw mut owned.0, directory.as_ptr())
             })?;
         }

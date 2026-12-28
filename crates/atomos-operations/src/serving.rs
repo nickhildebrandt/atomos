@@ -138,9 +138,10 @@ pub fn serve<R: Runner>(
     }
     let mut event_loop: EventLoop<Option<Signal>> = EventLoop::new()?;
     let handle = event_loop.handle();
-    handle.insert_source(Generic::new(bus.as_fd().try_clone_to_owned()?), |(), _| {
-        Ok(PostAction::Continue)
-    })?;
+    handle.insert_source(
+        Generic::<_, io::Error>::new(bus.as_fd().try_clone_to_owned()?),
+        |_, _| Ok(PostAction::Continue),
+    )?;
     handle.insert_source(signals, |signal, stop: &mut Option<Signal>| {
         *stop = Some(signal);
     })?;

@@ -382,9 +382,9 @@ impl CipherCtxRef {
     pub fn cipher_final(&mut self, output: &mut [u8]) -> Result<usize, ErrorStack> {
         let block_size = self.block_size()?;
         if output.len() < block_size {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::ShortBuffer(
                 "an output shorter than the cipher's block",
-            ));
+            )));
         }
         let mut written = 0;
         // SAFETY: OS-3: the context is borrowed mutably for the call. OS-6:

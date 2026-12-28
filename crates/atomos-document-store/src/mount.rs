@@ -131,12 +131,8 @@ pub struct Connected {
 pub fn connected(uid: u32, gid: u32) -> Result<Connected, Error> {
     // Read without waiting: the store reads every request there is, then
     // waits on all its views and its bus at once.
-    let device = open(
-        DEVICE,
-        OFlags::RDWR | OFlags::NONBLOCK | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-    .map_err(Error::Device)?;
+    let device =
+        open(DEVICE, OFlags::RDWR | OFlags::NONBLOCK, Mode::empty()).map_err(Error::Device)?;
     let failed = |step| move |source| Error::Mount { step, source };
     let context = fsopen("fuse").map_err(failed("fsopen"))?;
     let options = [

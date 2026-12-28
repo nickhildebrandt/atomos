@@ -1956,7 +1956,7 @@ fn fcitx5_answers_each_press_it_is_handed_and_how_soon() {
         }
     }
     let _ = fcitx5.kill();
-    let _ = fcitx5.wait();
+    let _ = atomos_testkit::run::reaped(&mut fcitx5, Timeout::Answer);
     let keys: std::collections::BTreeSet<u32> = TYPED.into_iter().collect();
     for key in keys {
         let pressed = times.iter().filter(|(of, _)| *of == key).count();
@@ -2053,7 +2053,7 @@ fn fcitx5_s_answer_to_its_trigger_key_and_the_time_it_types_a_key_back_with() {
         }
     }
     let _ = fcitx5.kill();
-    let _ = fcitx5.wait();
+    let _ = atomos_testkit::run::reaped(&mut fcitx5, Timeout::Answer);
     let mut answered: Vec<_> = triggers.iter().filter_map(|took| *took).collect();
     answered.sort_unstable();
     println!(

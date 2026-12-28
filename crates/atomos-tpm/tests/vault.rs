@@ -20,6 +20,7 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::{self, Tpm, Trial};
+use atomos_testkit::port::Port;
 use atomos_testkit::tpm::{Emulator, message};
 use atomos_tpm::Error;
 use atomos_tpm::parent::{self, StorageParent};
@@ -325,9 +326,12 @@ fn the_moment_s_digest_is_the_tpm_s_own_for_any_pcr_7_and_reference() {
     let parent = parent_of(&mut tpm);
     // The runner's property is a `Fn`: the one TPM context borrowed in turn.
     let shared = std::cell::RefCell::new(tpm);
-    // Fewer than the tier's count: each case walks a trial session through
-    // the software TPM, a dozen commands over its socket.
-    let mut runner = proptest::test_runner::TestRunner::new(ProptestConfig::with_cases(24));
+    let mut runner =
+        proptest::test_runner::TestRunner::new(atomos_testkit::properties::with_cases(
+            24,
+            "fewer than the tier's count: each case walks a trial session through the software \
+             TPM, a dozen commands over its socket",
+        ));
     runner
         .run(
             &(
@@ -470,7 +474,7 @@ fn interposed(tpm: &Emulator, answered: fn(&mut Vec<u8>)) -> u16 {
     let to = tpm.port();
     let (commands, control) = loop {
         let commands = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = commands.local_addr().expect("its address").port();
+        let port = Port::of_listener(&commands).expect("its address").number();
         if let Some(control) = port
             .checked_add(1)
             .and_then(|next| TcpListener::bind(("127.0.0.1", next)).ok())
@@ -478,7 +482,7 @@ fn interposed(tpm: &Emulator, answered: fn(&mut Vec<u8>)) -> u16 {
             break (commands, control);
         }
     };
-    let port = commands.local_addr().expect("its address").port();
+    let port = Port::of_listener(&commands).expect("its address").number();
     std::thread::spawn(move || {
         for client in control.incoming().flatten() {
             let tpm = TcpStream::connect(("127.0.0.1", to + 1)).expect("the control channel");

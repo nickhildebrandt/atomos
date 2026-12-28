@@ -309,7 +309,7 @@ ReadWritePaths=/srv/.atomos-backup
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/zfs rw
 NoNewPrivileges=yes

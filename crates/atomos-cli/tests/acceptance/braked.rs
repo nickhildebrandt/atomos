@@ -159,6 +159,7 @@ pub(crate) fn updated_braked_with(
         pushed: true,
         breaking: false,
         sealed: false,
+        laid_over: &[],
     };
     let installed = Braking {
         granted: 0,
@@ -340,6 +341,7 @@ impl Updated {
             pushed: true,
             breaking: false,
             sealed: false,
+            laid_over: &[],
         };
         let (tested, built) =
             version_built_braked((&self.slotted, &at), added, (quiet, &version), braking);

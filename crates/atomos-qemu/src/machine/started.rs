@@ -454,7 +454,7 @@ pub(crate) mod tests {
         uninstalled,
     };
     use crate::directory::Directory;
-    use crate::machine::{Machine, Network, Port, Serial, Served, TESTD_PORT};
+    use crate::machine::{End, Machine, Network, Port, Serial, Served, TESTD_PORT};
 
     /// How long a wait that its event ends is given at the most: far beyond
     /// the moment the event comes (the harness's category, §5d rule 35).
@@ -575,7 +575,7 @@ pub(crate) mod tests {
             monitor: at.join("qmp.sock"),
             ports: vec![Port {
                 name: TESTD_PORT.to_owned(),
-                socket: at.join("asked.sock"),
+                end: End::Socket(at.join("asked.sock")),
                 log: None,
             }],
             ..crate::machine::tests::bare()

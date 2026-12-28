@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::password::Cost;
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::watched::Openings;
 use atomos_vault::administrator::PrivateKey;
@@ -20,8 +20,8 @@ use atomos_vault::{DeviceVault, Vault, project};
 use super::{
     Asking, BuiltWith, Guard, Holder, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT,
     Reason, anchor_now, beside, carried, command_line_of, create, delete, held_to, key_file_from,
-    locked, names, of_the_machine, opened, secret_of, shadow, strong, to_change, verify, witness,
-    witnessed_as_kept,
+    locked, made_by, made_for, names, of_the_machine, opened, read_secret, secret_of, shadow,
+    strong, to_change, verify, witness, witnessed_as_kept,
 };
 
 /// What `strong` says of `passphrase`: `None` where it is taken.
@@ -58,8 +58,31 @@ fn an_administrator_s_passphrase_is_held_to_the_policy_s_standard() {
     );
 }
 
-fn secret(text: &str) -> SecretBox<Vec<u8>> {
-    SecretBox::new(Box::new(text.as_bytes().to_vec()))
+fn secret(text: &str) -> Buffer {
+    Buffer::from(text.as_bytes())
+}
+
+/// Requirement: `vault set` keeps what a file or standard input gives,
+/// every byte to its end, and says a read's failure (CLI-026). The
+/// bytes are read into secret memory alone: atomos-secret's
+/// `a_whole_is_read_into_secret_memory_alone_and_kept_where_it_lies`.
+/// Technique: a secret past the first room, with a line's end and a
+/// zero byte, and a failing reader. Oracle: the bytes given; the
+/// reader's error kind.
+#[test]
+fn a_secret_given_is_read_whole_and_a_failure_is_said() {
+    /// A reader whose every read fails.
+    struct Failing;
+    impl std::io::Read for Failing {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+    }
+    let given: Vec<u8> = (0..=u8::MAX).cycle().take(3000).collect();
+    let read = read_secret(&mut given.as_slice()).expect("read");
+    assert_eq!(read.expose_secret(), given.as_slice());
+    let failed = read_secret(&mut Failing).expect_err("failed");
+    assert_eq!(failed.kind(), std::io::ErrorKind::BrokenPipe);
 }
 
 fn wanted(names: &[&str]) -> BTreeMap<String, Vec<Reason>> {
@@ -69,7 +92,10 @@ fn wanted(names: &[&str]) -> BTreeMap<String, Vec<Reason>> {
             (
                 (*name).to_owned(),
                 vec![Reason {
-                    place: format!("{name}'s field, line 1"),
+                    place: atomos_config::expectations::Origin::at(
+                        &format!("{name}'s field"),
+                        atomos_config::error::Location { line: 1, column: 1 },
+                    ),
                     floor: None,
                 }],
             )
@@ -577,7 +603,7 @@ fn a_machine_s_vault_holds_what_it_refers_to_under_a_passphrase_of_its_own() {
     // State transition over the machine's compartment: none, made,
     // unchanged. The oracle: Q-489 (the project's vault the
     // only source) and Q-128 (the device vault's key from the machine
-    // vault's master key, which a rebuild keeps).
+    // vault's unlock key, which a rebuild keeps; D-20261224-0120).
     let (_at, project, theirs, key) = a_project_s_vault();
 
     // Made: what it refers to and nothing else, under a passphrase of its
@@ -602,25 +628,15 @@ fn a_machine_s_vault_holds_what_it_refers_to_under_a_passphrase_of_its_own() {
     assert_eq!(
         kept.get(MACHINE_PASSPHRASE)
             .expect("its passphrase")
-            .expose_secret()
-            .as_slice(),
+            .expose_secret(),
         first.passphrase.expose_secret().as_bytes()
     );
     assert_eq!(
-        kept.get(MACHINE_VAULT)
-            .expect("its vault")
-            .expose_secret()
-            .as_slice(),
+        kept.get(MACHINE_VAULT).expect("its vault").expose_secret(),
         first.written.as_bytes()
     );
     let own = Vault::open(&first.written, &first.passphrase).expect("opens by its own");
-    assert_eq!(
-        own.get("pppoe-isp")
-            .expect("held")
-            .expose_secret()
-            .as_slice(),
-        b"line"
-    );
+    assert_eq!(own.get("pppoe-isp").expect("held").expose_secret(), b"line");
     assert!(!own.holds("tsig"), "another machine's secret is not in it");
     assert!(
         !first.written.starts_with(project::MAGIC),
@@ -628,7 +644,7 @@ fn a_machine_s_vault_holds_what_it_refers_to_under_a_passphrase_of_its_own() {
     );
     let said = first.said();
     assert!(
-        said.contains("ca_root (for ca_root's field, line 1), pppoe-isp (for")
+        said.contains("ca_root (for ca_root's field:1:1), pppoe-isp (for")
             && said.contains("compartment machines/gw, made by this build"),
         "{said}"
     );
@@ -652,16 +668,16 @@ fn a_machine_s_vault_holds_what_it_refers_to_under_a_passphrase_of_its_own() {
 fn a_machine_s_vault_follows_the_project_s_and_keeps_its_master_key() {
     // State transition over the machine's compartment: made, then changed.
     // The oracle: Q-489 (the project's vault the only source) and Q-128
-    // (the device vault's key from the machine vault's master key, which a
-    // rebuild keeps).
+    // (the device vault's key from the machine vault's unlock key, which a
+    // rebuild keeps; D-20261224-0120).
     let (_at, project, theirs, key) = a_project_s_vault();
     let first =
         of_the_machine(&project, &theirs, "gw", &wanted(&["pppoe-isp", "ca_root"])).expect("made");
     let own = Vault::open(&first.written, &first.passphrase).expect("opens by its own");
 
     // An entry it no longer refers to goes; one changed in the project's
-    // is changed in it; and its master key -- its device vault's key,
-    // its pools' -- stays.
+    // is changed in it; and its unlock key -- from which its device vault's
+    // key and its pools' are derived (D-20261224-0120) -- stays.
     let mut project_s = the_project_s(&project, &key);
     project_s.put("ca_root", &secret("renewed")).expect("put");
     Guard::taken(&project)
@@ -679,26 +695,20 @@ fn a_machine_s_vault_follows_the_project_s_and_keeps_its_master_key() {
     let own_now = Vault::open(&changed.written, &changed.passphrase).expect("opens");
     assert!(!own_now.holds("pppoe-isp"));
     assert_eq!(
-        own_now
-            .get("ca_root")
-            .expect("held")
-            .expose_secret()
-            .as_slice(),
+        own_now.get("ca_root").expect("held").expose_secret(),
         b"renewed"
     );
     assert_eq!(
         compartment_of(&project, &key, "gw")
             .get(MACHINE_VAULT)
             .expect("kept")
-            .expose_secret()
-            .as_slice(),
+            .expose_secret(),
         changed.written.as_bytes()
     );
     // A rebuilt machine opens what it kept on its pool.
-    let mut device_vault =
-        DeviceVault::create(own.device_vault_key().expect("a key")).expect("made");
-    device_vault
-        .put("ssh_host", &secret("host key"))
+    let device_vault = DeviceVault::create(own.device_vault_key().expect("a key"))
+        .expect("made")
+        .with_entries([("ssh_host", &secret("host key"))])
         .expect("put");
     let kept_on_the_pool = device_vault.written().expect("written");
     let reopened = DeviceVault::open(
@@ -737,7 +747,7 @@ fn a_machine_s_backups_open_from_the_project_s_vault_alone() {
     let passphrase = std::str::from_utf8(shown(MACHINE_PASSPHRASE).expose_secret())
         .map(SecretBox::<str>::from)
         .expect("text");
-    let written = String::from_utf8(shown(MACHINE_VAULT).expose_secret().clone()).expect("text");
+    let written = String::from_utf8(shown(MACHINE_VAULT).expose_secret().to_vec()).expect("text");
     let restored = Vault::open(&written, &passphrase).expect("restored");
     assert_eq!(
         restored
@@ -798,7 +808,7 @@ fn a_compartment_lost_where_a_build_kept_it_is_refused_until_it_is_removed() {
         "nothing made in its place"
     );
     // Removed -- its witness alone is left -- and made anew: another
-    // master key, so other pool keys.
+    // salt, another unlock key, so other pool keys.
     let output = atomos_output::Output::new(false);
     delete(&project, "machines/gw", Some("gw"), &theirs, &output).expect("its witness removed");
     assert!(std::fs::symlink_metadata(&witnessed).is_err());
@@ -1378,18 +1388,26 @@ fn a_secret_short_of_its_field_s_floor_is_refused_as_the_build_reads_it() {
     // characters refused, naming the entry and the field and never the
     // secret, nothing kept; twelve taken. The same entry under a field
     // without a floor is taken as it is.
-    use atomos_config::schema::secret_floor::{Floor, WIFI_PASSPHRASE};
+    use atomos_config::error::Location;
+    use atomos_config::expectations::Origin;
+    use atomos_config::schema::secret_floor::SecretField;
     let (at, project, theirs, key) = a_project_s_vault();
     let as_a_passphrase = |floor| {
         BTreeMap::from([(
             "home-wifi".to_owned(),
             vec![Reason {
-                place: "networks.wifi.passphrase, line 9".to_owned(),
+                place: Origin::at(
+                    SecretField::WifiPassphrase.path(),
+                    Location {
+                        line: 9,
+                        column: 19,
+                    },
+                ),
                 floor,
             }],
         )])
     };
-    let floor = Floor::of(WIFI_PASSPHRASE);
+    let floor = SecretField::WifiPassphrase.floor();
     assert!(floor.is_some(), "the SAE floor");
     let mut project_s = the_project_s(&project, &key);
     project_s
@@ -1404,7 +1422,7 @@ fn a_secret_short_of_its_field_s_floor_is_refused_as_the_build_reads_it() {
         .expect_err("refused");
     let said = format!("{said:#}");
     assert!(
-        said.contains("\"home-wifi\", which networks.wifi.passphrase, line 9 refers to")
+        said.contains("\"home-wifi\", which networks.wifi.passphrase:9:19 refers to")
             && said.contains("shorter than the 12 characters"),
         "{said}"
     );
@@ -1672,4 +1690,36 @@ fn a_vault_that_cannot_be_read_is_named_before_any_passphrase_is_tried() {
         "{}",
         atomos_error::said(refused.as_ref())
     );
+}
+
+#[test]
+fn the_step_that_makes_a_vault_is_named_by_whom_the_project_admits() {
+    // Technique: partition -- a file of its own, a machine of a project
+    // that lists no administrator, and a project that cannot be read.
+    // Oracle: CONTRIBUTING §6, an error names the next step exactly:
+    // `atomos vault init` refuses a project without an owner, whose
+    // first `atomos admin init` admits and makes the vault; a file of
+    // its own has no administrators to admit.
+    let at = tempfile::tempdir().expect("a directory");
+    let file = at.path().join("gw.atomos.yaml");
+    assert_eq!(
+        made_by(&crate::reading::Place::File(file.clone())).expect("said"),
+        format!("`atomos vault init {}` makes one", file.display())
+    );
+    let project = at.path().join("atomos.project.yaml");
+    a_project_s_file(&project);
+    let machine = crate::reading::Place::Machine {
+        project: project.clone(),
+        name: "gw".to_owned(),
+        file,
+    };
+    assert_eq!(
+        made_by(&machine).expect("said"),
+        format!(
+            "{0} lists no administrator yet: `atomos admin init {0} <your name> --mail \
+             <address>` admits you as its first and makes the vault",
+            project.display()
+        )
+    );
+    assert!(made_for(&at.path().join("nowhere.yaml")).is_err());
 }

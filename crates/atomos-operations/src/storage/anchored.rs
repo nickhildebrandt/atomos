@@ -143,7 +143,7 @@ impl Anchored {
             Ok(atomos_syscall::fs::openat(
                 anchor,
                 ".",
-                flags | OFlags::CLOEXEC,
+                flags,
                 Mode::empty(),
             )?)
         } else {
@@ -172,7 +172,7 @@ fn beneath(anchor: BorrowedFd<'_>, path: &Path, flags: OFlags) -> Result<OwnedFd
     Ok(atomos_syscall::fs::openat2(
         anchor,
         path,
-        flags | OFlags::CLOEXEC,
+        flags,
         Mode::empty(),
         BENEATH,
     )?)
@@ -258,11 +258,7 @@ impl Storage for Anchored {
                 atomos_syscall::fs::openat(
                     &folder,
                     name,
-                    OFlags::WRONLY
-                        | OFlags::CREATE
-                        | OFlags::EXCL
-                        | OFlags::NOFOLLOW
-                        | OFlags::CLOEXEC,
+                    OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW,
                     Mode::from_bits_truncate(0o600),
                 )
             };

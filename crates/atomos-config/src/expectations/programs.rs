@@ -418,9 +418,6 @@ fn checked_scripts(check: &Check) -> Vec<(&'static str, Cow<'_, str>)> {
         | Check::CommandSucceeds { argv }
         | Check::CommandRefused { argv, .. }
         | Check::Attack { argv, .. } => shelled(argv).into_iter().collect(),
-        Check::DhcpHeldBack {
-            holding, releasing, ..
-        } => vec![(SHELL, holding.into()), (SHELL, releasing.into())],
         Check::IngressVlanRemade { remaking, .. } => vec![(SHELL, remaking.into())],
         Check::Unbuilt { claim, .. } => checked_scripts(claim),
         _ => Vec::new(),
@@ -455,12 +452,6 @@ fn checked(check: &Check, found: &mut BTreeSet<String>) -> Result<(), Unread> {
         | Check::Attack { argv, .. } => {
             let words: Vec<Word> = argv.iter().map(|word| Word::literal(word)).collect();
             Reader::new(found).command(&words, false)
-        }
-        Check::DhcpHeldBack {
-            holding, releasing, ..
-        } => {
-            shell_runs(holding, found)?;
-            shell_runs(releasing, found)
         }
         Check::IngressVlanRemade { remaking, .. } => shell_runs(remaking, found),
         Check::Unbuilt { claim, .. } => checked(claim, found),
@@ -2640,11 +2631,6 @@ mod tests {
 
     #[test]
     fn the_scripts_a_kind_holds_are_the_daemon_s_shell_s() {
-        let held = Check::DhcpHeldBack {
-            interface: "lan".to_owned(),
-            holding: "systemctl kill x".to_owned(),
-            releasing: "systemctl start x".to_owned(),
-        };
         let remade = Check::IngressVlanRemade {
             interface: "lan.5".to_owned(),
             remaking: "nmcli connection up x".to_owned(),
@@ -2654,11 +2640,6 @@ mod tests {
             claim: Box::new(remade.clone()),
         };
         for (check, programs, scripts) in [
-            (
-                held,
-                vec!["sh", "systemctl"],
-                vec![("sh", "systemctl kill x"), ("sh", "systemctl start x")],
-            ),
             (
                 remade,
                 vec!["nmcli", "sh"],

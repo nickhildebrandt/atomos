@@ -14,8 +14,8 @@ use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration};
 use atomos_cache::usage::Reference;
 use atomos_output::Output;
-use atomos_programs::every_image;
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
+use atomos_test_image::fitting::StandIns;
 
 use super::enrolling::Enrolled;
 use super::fixtures::Daemon;
@@ -65,6 +65,10 @@ impl Prober {
     }
 }
 
+/// The stand-ins for atomos Setup of a machine that needs none: the
+/// prober's, whose vault no TPM opens and which takes no update.
+const ALONE: StandIns<'static> = (None, None);
+
 /// The prober, built from [`PROBER`] into `prober/` under the cache: quick
 /// once its steps are kept, like any build. Its system, and the UKI of the
 /// image made from it for a test, which it is started from: the daemon that
@@ -89,8 +93,7 @@ pub(super) fn prober(
     let named = at.join("prober");
     let cache = own_cache(root, &at)?;
     let keys = own_keys(&config)?;
-    let carried = asked.building.programs.only(&every_image());
-    let building = prober_where(&asked.building, (&carried, &named), &cache, &keys);
+    let building = prober_where(&asked.building, &named, &cache, &keys);
     let made = prober_made(
         (root, &at),
         (&config, &lock, &building),
@@ -100,7 +103,7 @@ pub(super) fn prober(
     shared_with(root, &made.record, &made.cached)?;
     let (shipped, system) = crate::slot::read(&made.uki)?;
     // The prober's own tests place no file.
-    let fitted = fitted_for_a_test(root, (&made.uki, &shipped), Daemon::of(testd, &[]), false)?;
+    let fitted = fitted_for_a_test(root, (&made.uki, &shipped), Daemon::of(testd, &[]), ALONE)?;
     under_its_own(system, &fitted, &keys)
 }
 
@@ -126,7 +129,7 @@ where
         &crate::reading::Place,
         (&Where<'_>, &crate::cache::Commanding),
         crate::program::Inputs<'_>,
-        Wanted<'_>,
+        Wanted,
         (&Output, &crate::vault::Asking),
         Afterwards,
     ) -> Result<crate::build::Made, Error>,
@@ -208,20 +211,19 @@ fn under_its_own(system: crate::slot::Slot, fitted: &[u8], keys: &Path) -> Resul
 
 /// What the prober is built with: written to `named`, kept in its own
 /// `cache` and signed with its own `keys` -- of what the test was given,
-/// only the programs every image carries, `carried`
-/// ([`every_image`]),
-/// and how much the cache may keep. Never the project's keys, nor its
-/// settings or the other programs: the prober is no machine of the project
-/// ([`own_keys`]).
+/// only where atomos's programs are, of which its configuration asks for
+/// the init and the time service every image carries, and how much the
+/// cache may keep. Never the project's keys, nor its settings: the prober
+/// is no machine of the project ([`own_keys`]).
 fn prober_where<'a>(
     building: &Where<'a>,
-    (carried, named): (&'a [crate::command_line::arguments::ProgramAt], &'a PathBuf),
+    named: &'a PathBuf,
     cache: &'a PathBuf,
     keys: &'a PathBuf,
 ) -> Where<'a> {
     Where {
         output: Some(named),
-        programs: crate::program::Given(carried),
+        programs: building.programs,
         cache: Some(cache),
         cache_size: building.cache_size,
         keys: Some(keys),
@@ -414,13 +416,15 @@ pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf, Error> {
 }
 
 /// What names the directory the caller keeps the machines' consoles of
-/// every run in (docs/cli.md "Its machines' consoles"): the test harness's,
-/// which takes them into its record (atomos-testkit's `evidence`).
+/// every run in (the manual's "How a machine is tested", "The machines'
+/// consoles"): the test harness's, which takes them into its record
+/// (atomos-testkit's `evidence`).
 pub(super) const CONSOLES: &str = "ATOMOS_TEST_CONSOLES";
 
 /// The machines' consoles of the run in `run` -- every `*.serial.log` in
-/// it, its neighbours' in `beside/` with them -- and what each breaker of
-/// its breaking run did (`broken/breakers.log`,
+/// it, its neighbours' in `beside/` with them, and beside each its journal
+/// as it was written, `*.journal.export` -- and what each breaker of its
+/// breaking run did (`broken/breakers.log`,
 /// [`atomos_test_world::broken::kept`]) copied into `<into>/<run>` at their
 /// paths in the run, where the caller named a directory `into`; passed or
 /// failed, before a pass takes the run away. A link is not followed, and a
@@ -462,7 +466,9 @@ fn consoles_copied(from: &Path, to: &Path) -> Result<(), Error> {
         if kind.is_some_and(|kind| kind.is_dir()) {
             consoles_copied(&path, &to.join(&name))?;
         } else if kind.is_some_and(|kind| kind.is_file())
-            && (name.as_encoded_bytes().ends_with(b".serial.log")
+            && ([b".serial.log".as_slice(), b".journal.export"]
+                .iter()
+                .any(|kept| name.as_encoded_bytes().ends_with(kept))
                 || name == atomos_test_world::broken::BREAKERS)
         {
             let copy = to.join(&name);
@@ -691,16 +697,24 @@ pub(super) fn keeps_what_testd_links(image: &Path) -> Result<(), Error> {
 /// places may be a project's secret, and the cache is no place of the
 /// project's.
 ///
-/// With `setup`, standing in for atomos Setup at the first start, as a
-/// machine whose TPM opens its vault needs ([`TestFitting::setup`]):
-/// another test image, kept under another name.
+/// With `setup`, the program standing in for atomos Setup at the first
+/// start, as a machine whose TPM opens its vault needs
+/// ([`TestFitting::setup`]): another test image, kept under a name its
+/// program's digest is part of -- a newer stand-in is another image, as a
+/// newer daemon is.
+///
+/// With `provisioning`, that program and the day it counts the minimum to,
+/// as a machine that takes updates needs ([`TestFitting::provisioning`]):
+/// the program's digest part of the name as well, the day the shipped
+/// image's own.
 ///
 /// [`TestFitting::setup`]: atomos_test_image::fitting::TestFitting::setup
+/// [`TestFitting::provisioning`]: atomos_test_image::fitting::TestFitting::provisioning
 pub(super) fn fitted_for_a_test(
     root: &Path,
     (image, shipped): (&Path, &[u8]),
     testd: Daemon<'_>,
-    setup: bool,
+    (setup, provisioning): StandIns<'_>,
 ) -> Result<Vec<u8>, Error> {
     keeps_what_testd_links(image)?;
     let made = || {
@@ -708,6 +722,7 @@ pub(super) fn fitted_for_a_test(
             shipped,
             &atomos_test_image::fitting::TestFitting {
                 setup,
+                provisioning,
                 ..testd.fitting()
             },
         )
@@ -719,7 +734,8 @@ pub(super) fn fitted_for_a_test(
     let directory = root.join(atomos_cache::places::TESTS);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
-    let name = atomos_test_image::kept_as(shipped, testd.fitting().daemon, setup);
+    let program = setup.or(provisioning.map(|(program, _)| program));
+    let name = atomos_test_image::kept_as(shipped, testd.fitting().daemon, program);
     // Held while the test image is found or made, as a build holds what it
     // uses: a collection beside the test takes nothing it is about to use.
     let _held = Lease::taken(root, Some(&Anchor::File(image.to_owned())), None)
@@ -790,14 +806,13 @@ fn kept_for_a_test(root: &Path, image: &Path, name: &str) -> Result<Option<Vec<u
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::path::Path;
 
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        around, consoles_kept, every_image, kept_for_a_test, laid_in, over, shared_with, taken,
-        workspace,
+        around, consoles_kept, kept_for_a_test, laid_in, over, shared_with, taken, workspace,
     };
 
     #[test]
@@ -812,6 +827,9 @@ mod tests {
         let run = directory.path().join("cache/test/a1b2");
         std::fs::create_dir_all(run.join("beside")).expect("made");
         std::fs::write(run.join("gw01.serial.log"), b"TESTD a\n\xff").expect("written");
+        // Its journal as written, an entry with a binary field.
+        let journal = b"MESSAGE=up\nNOTE\n\x02\0\0\0\0\0\0\0a\n\n\n";
+        std::fs::write(run.join("gw01.journal.export"), journal).expect("written");
         std::fs::write(run.join("beside/prober.serial.log"), "prober\n").expect("written");
         std::fs::write(run.join("gw01.efi"), "an image").expect("written");
         std::fs::create_dir_all(run.join("broken")).expect("made");
@@ -844,7 +862,14 @@ mod tests {
             names.sort();
             names
         };
-        assert_eq!(names(&kept), ["beside", "broken", "gw01.serial.log"]);
+        assert_eq!(
+            std::fs::read(kept.join("gw01.journal.export")).expect("copied"),
+            journal
+        );
+        assert_eq!(
+            names(&kept),
+            ["beside", "broken", "gw01.journal.export", "gw01.serial.log"]
+        );
         assert_eq!(names(&kept.join("broken")), ["breakers.log"]);
         assert_eq!(
             std::fs::read_to_string(kept.join("broken/breakers.log")).expect("copied"),
@@ -911,7 +936,7 @@ mod tests {
     }
 
     /// The system a build writes beside a UKI of version
-    /// `20261214T0900Z`, and its systemd-boot: what a disk holds in slot A.
+    /// `20261214t0900z`, and its systemd-boot: what a disk holds in slot A.
     fn a_system<'a>(
         image: &'a [u8],
         written: &'a atomos_image::verity::Written,
@@ -920,7 +945,7 @@ mod tests {
             image,
             verity: &written.partition,
             held: written.verity,
-            version: "20261214T0900Z",
+            version: "20261214t0900z",
             loader: b"MZ, systemd-boot",
         }
     }
@@ -968,8 +993,8 @@ mod tests {
         assert_eq!(
             read.started,
             Some(atomos_image::read::Started {
-                version: "20261214T0900Z".to_owned(),
-                name: "atomos_20261214T0900Z.efi".to_owned(),
+                version: "20261214t0900z".to_owned(),
+                name: "atomos_20261214t0900z.efi".to_owned(),
                 loader: b"MZ, systemd-boot".to_vec(),
             })
         );
@@ -1028,8 +1053,8 @@ mod tests {
             "runner.atomos.yaml",
             "runner",
             "target: vm\npools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
-             mirrored: false\n    datasets: [{ name: work, path: /srv/work }]\n  - name: \
-             cache\n    capacity: 1GiB\n    disks: 1\n    mirrored: false\n    datasets: [{ \
+             datasets: [{ name: work, path: /srv/work }]\n  - name: \
+             cache\n    capacity: 1GiB\n    disks: 1\n    datasets: [{ \
              name: cache, path: /var/cache/runner }]\n",
         )
         .expect("the machine reads");
@@ -1094,7 +1119,7 @@ mod tests {
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let updated = [atomos_image::fat::File {
-            path: "EFI/Linux/atomos_20261215T0900Z+3-0.efi",
+            path: "EFI/Linux/atomos_20261215t0900z+3-0.efi",
             contents: b"MZ, the update's UKI",
         }];
         let disk = temporary.path().join("prober.qcow2");
@@ -1128,7 +1153,7 @@ mod tests {
         // The UKI systemd-boot 257 starts: one that counts no boots above
         // one that does, whatever their versions (decision 0078) -- an
         // update put beside a version not yet ranked below it is not.
-        assert_eq!(started.name, "atomos_20261214T0900Z.efi");
+        assert_eq!(started.name, "atomos_20261214t0900z.efi");
         assert_eq!(
             started.loader, b"MZ, systemd-boot",
             "the loader at the fallback path"
@@ -1428,7 +1453,8 @@ mod tests {
             std::fs::metadata(at).expect("there").permissions().mode() & 0o777
         };
         assert_eq!(mode(&keys), 0o700, "the builder's alone");
-        let (key, certificate) = crate::material::secure_boot(&keys).expect("a db key");
+        let (key, certificate) =
+            crate::material::secure_boot(&keys, String::new).expect("a db key");
         atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
             .expect("one a build signs with");
         // Named for what it is, the word atomos once.
@@ -1489,6 +1515,25 @@ mod tests {
         );
     }
 
+    /// The prober's system, as its build wrote it beside its UKI in `at`.
+    fn a_prober_s_system(at: &Path) -> crate::slot::Slot {
+        let root = vec![7; atomos_image::verity::BLOCK];
+        let written = atomos_image::verity::write(&root, [1; 32]).expect("held");
+        std::fs::write(at.join("prober.root.raw"), &root).expect("written");
+        std::fs::write(at.join("prober.root-verity.raw"), &written.partition).expect("written");
+        crate::slot::tests::booted_beside(at, "prober", (b"MZ uki", &written.verity));
+        crate::slot::Slot::beside(&at.join("prober.efi"), &written.verity.cmdline())
+            .expect("its system")
+    }
+
+    /// A prober built in `at`: [`a_prober_s_system`], started from a test image
+    /// signed by the run's key, under keys of its own.
+    pub(crate) fn a_prober(at: &Path) -> super::Prober {
+        let keys = super::own_keys(&at.join("prober").join("prober.atomos.yaml")).expect("made");
+        let image = crate::testing::enrolling::tests::an_image();
+        super::under_its_own(a_prober_s_system(at), &image, &keys).expect("enrolled")
+    }
+
     #[test]
     fn the_prober_starts_on_firmware_enrolling_its_own_certificate_and_the_run_s_key() {
         // Stage 3 of 46a2735c: the prober was started on firmware enrolling
@@ -1503,32 +1548,12 @@ mod tests {
             .expect("a directory of the test's own");
         let config = temporary.path().join("prober").join("prober.atomos.yaml");
         let keys = super::own_keys(&config).expect("made");
-        // Its system, as its build wrote it beside its UKI.
-        let system = || {
-            let root = vec![7; atomos_image::verity::BLOCK];
-            let written = atomos_image::verity::write(&root, [1; 32]).expect("held");
-            std::fs::write(temporary.path().join("prober.root.raw"), &root).expect("written");
-            std::fs::write(
-                temporary.path().join("prober.root-verity.raw"),
-                &written.partition,
-            )
-            .expect("written");
-            crate::slot::tests::booted_beside(
-                temporary.path(),
-                "prober",
-                (b"MZ uki", &written.verity),
-            );
-            crate::slot::Slot::beside(
-                &temporary.path().join("prober.efi"),
-                &written.verity.cmdline(),
-            )
-            .expect("its system")
-        };
         let image = crate::testing::enrolling::tests::an_image();
+        let system = || a_prober_s_system(temporary.path());
         let prober = super::under_its_own(system(), &image, &keys).expect("enrolled");
         assert_eq!(prober.system.loader(), b"MZ, systemd-boot");
         assert!(prober.uki.len() > image.len(), "a signature hangs from it");
-        let (_, certificate) = crate::material::secure_boot(&keys).expect("a db key");
+        let (_, certificate) = crate::material::secure_boot(&keys, String::new).expect("a db key");
         let own = atomos_cryptography::certificate::Certificate::read_pem(certificate.as_bytes())
             .and_then(|certificate| certificate.der())
             .expect("a certificate in DER");
@@ -1581,7 +1606,7 @@ mod tests {
         .expect("written");
         assert_eq!(super::own_keys(&config).expect("made"), keys);
         assert!(!partial.exists(), "nothing left beside them");
-        crate::material::secure_boot(&keys).expect("the db key and its certificate");
+        crate::material::secure_boot(&keys, String::new).expect("the db key and its certificate");
         crate::material::pcr_policy_key(&keys).expect("the PCR policy key");
         // Each one missing from a set in place: named, with the directory to
         // remove, and nothing made in its place.
@@ -1660,46 +1685,23 @@ mod tests {
 
         use crate::program::Where;
 
-        let (project, named, cache, keys, init, time, setup, power, other) = (
+        let (project, named, cache, keys, programs, other) = (
             PathBuf::from("/project/keys"),
             PathBuf::from("/cache/prober/prober"),
             PathBuf::from("/cache/prober/cache"),
             PathBuf::from("/cache/prober/prober.atomos.keys"),
-            PathBuf::from("/bin/init"),
-            PathBuf::from("/bin/time"),
-            PathBuf::from("/bin/setup"),
-            PathBuf::from("/bin/power"),
+            PathBuf::from("/release"),
             PathBuf::from("/project/elsewhere"),
         );
-        // Every program elsewhere, the init, the time service, atomos Setup's
-        // install program and the power service where each is.
-        let programs: Vec<_> = crate::program::every_program_at(&other)
-            .into_iter()
-            .map(|mut given| {
-                if given.program == &atomos_programs::INIT {
-                    given.path.clone_from(&init);
-                } else if given.program == &atomos_programs::TIME {
-                    given.path.clone_from(&time);
-                } else if given.program == &atomos_programs::SETUP {
-                    given.path.clone_from(&setup);
-                } else if given.program == &atomos_programs::POWER {
-                    given.path.clone_from(&power);
-                }
-                given
-            })
-            .collect();
         let building = Where {
             output: Some(&other),
-            programs: crate::program::Given(&programs),
-            manual: Some(&other),
-            desktop: Some(&other),
+            programs: crate::shipped::Directory::named(&programs),
             cache: Some(&other),
             cache_size: Some(7),
             keys: Some(&project),
             settings: Some(&other),
         };
-        let carried = building.programs.only(&every_image());
-        let prober = super::prober_where(&building, (&carried, &named), &cache, &keys);
+        let prober = super::prober_where(&building, &named, &cache, &keys);
         assert_eq!(
             prober.keys,
             Some(&keys),
@@ -1707,31 +1709,13 @@ mod tests {
         );
         assert_eq!(prober.cache, Some(&cache));
         assert_eq!(prober.output, Some(&named));
+        // atomos's programs where the test takes them from: the prober's
+        // configuration asks for the init and the time service alone.
         assert_eq!(
-            (
-                prober.program(atomos_programs::INIT.name),
-                prober.program(atomos_programs::TIME.name),
-                prober.program(atomos_programs::SETUP.name),
-                prober.program(atomos_programs::POWER.name),
-                prober.cache_size
-            ),
-            (
-                Some(&init),
-                Some(&time),
-                Some(&setup),
-                Some(&power),
-                Some(7)
-            )
+            (prober.programs, prober.cache_size),
+            (crate::shipped::Directory::named(&programs), Some(7))
         );
-        for program in atomos_programs::beside() {
-            if !every_image().contains(&program) {
-                assert_eq!(prober.program(program.name), None, "{}", program.name);
-            }
-        }
-        assert_eq!(
-            (prober.manual, prober.desktop, prober.settings),
-            (None, None, None)
-        );
+        assert_eq!(prober.settings, None);
     }
 
     #[test]
@@ -1770,7 +1754,7 @@ mod tests {
             move |place: &crate::reading::Place,
                   (_, command): (&crate::program::Where<'_>, &crate::cache::Commanding),
                   inputs: crate::program::Inputs<'_>,
-                  wanted: crate::program::Wanted<'_>,
+                  wanted: crate::program::Wanted,
                   _: (&atomos_output::Output, &crate::vault::Asking),
                   afterwards: crate::build::Afterwards| {
                 assert_eq!(place.file(), named);
@@ -1845,7 +1829,7 @@ mod tests {
         // another one. Oracle: the owner's rule of 2026-12-09 (a build is
         // reproducible from a lock list): the prober's lock list, beside
         // its configuration, is taken by every build of the same prober,
-        // and raised only by another prober (docs/cli.md, `atomos test`).
+        // and raised only by another prober (the manual's "How a machine is tested", "The prober").
         let temporary = tempfile::tempdir().expect("a directory");
         let config = temporary.path().join("prober.atomos.yaml");
         let lock = crate::lock::kept_beside(&config);
@@ -2070,7 +2054,7 @@ mod tests {
             version: "1".to_owned(),
             architecture: "amd64".to_owned(),
             sha256: None,
-            url: None,
+            path: None,
             built_from: None,
             source: None,
             built_using: Vec::new(),
@@ -2145,7 +2129,7 @@ mod tests {
         recorded_keeping(&image, &KEEPING, &[]);
         let (shipped, testd) = (&b"the UKI that ships"[..], &b"the daemon"[..]);
         // Named as the engine names a test image, sealed as it seals one.
-        let name = atomos_test_image::kept_as(shipped, testd, false);
+        let name = atomos_test_image::kept_as(shipped, testd, None);
         std::fs::create_dir_all(root.join("tests")).expect("a place");
         std::fs::write(
             root.join("tests").join(&name),
@@ -2157,23 +2141,34 @@ mod tests {
                 root,
                 (&image, shipped),
                 super::Daemon::of(testd, &[]),
-                false
+                (None, None)
             )
             .expect("kept"),
             b"made before"
         );
         // One that stands in for atomos Setup is another image, kept under
-        // a name of its own (decision 0258).
-        let stood_in = atomos_test_image::kept_as(shipped, testd, true);
+        // a name of its own, and a newer stand-in under another again
+        // (decision 0258 as amended 2026-12-23).
+        let setup = &b"the stand-in"[..];
+        let stood_in = atomos_test_image::kept_as(shipped, testd, Some(setup));
         assert_ne!(stood_in, name);
+        assert_ne!(
+            atomos_test_image::kept_as(shipped, testd, Some(b"a newer stand-in")),
+            stood_in
+        );
         std::fs::write(
             root.join("tests").join(&stood_in),
             atomos_engine::store::sealed_test_image(&stood_in, b"made with Setup's stand-in"),
         )
         .expect("kept");
         assert_eq!(
-            super::fitted_for_a_test(root, (&image, shipped), super::Daemon::of(testd, &[]), true)
-                .expect("kept"),
+            super::fitted_for_a_test(
+                root,
+                (&image, shipped),
+                super::Daemon::of(testd, &[]),
+                (Some(setup), None)
+            )
+            .expect("kept"),
             b"made with Setup's stand-in"
         );
         // One made anew from what is no image that ships: refused, and
@@ -2182,7 +2177,7 @@ mod tests {
             root,
             (&image, b"#!/bin/sh"),
             super::Daemon::of(testd, &[]),
-            true,
+            (Some(setup), None),
         )
         .expect_err("no UKI");
         assert!(
@@ -2197,11 +2192,11 @@ mod tests {
         assert_eq!(kept.len(), 2, "{kept:?}");
         // Another daemon, or the image of another UKI, is another name.
         assert_ne!(
-            atomos_test_image::kept_as(shipped, b"a newer daemon", false),
+            atomos_test_image::kept_as(shipped, b"a newer daemon", None),
             name
         );
         assert_ne!(
-            atomos_test_image::kept_as(b"another UKI", testd, false),
+            atomos_test_image::kept_as(b"another UKI", testd, None),
             name
         );
     }
@@ -2242,12 +2237,13 @@ mod tests {
         recorded_keeping(&image, &KEEPING, &[]);
         let shipped = a_uki_to_fit();
         let testd = super::Daemon::of(b"the daemon", &[]);
-        let made = super::fitted_for_a_test(root, (&image, &shipped), testd, false).expect("made");
+        let made =
+            super::fitted_for_a_test(root, (&image, &shipped), testd, (None, None)).expect("made");
         assert_eq!(
             made,
             atomos_test_image::tested(&shipped, &testd.fitting()).expect("fitted")
         );
-        let name = atomos_test_image::kept_as(&shipped, testd.fitting().daemon, false);
+        let name = atomos_test_image::kept_as(&shipped, testd.fitting().daemon, None);
         let kept = std::fs::read(root.join("tests").join(&name)).expect("kept in the cache");
         assert_eq!(kept, atomos_engine::store::sealed_test_image(&name, &made));
         let left: Vec<_> = std::fs::read_dir(root.join("tests"))
@@ -2260,11 +2256,12 @@ mod tests {
             "no partial file left"
         );
         assert_eq!(
-            super::fitted_for_a_test(root, (&image, &shipped), testd, false).expect("served"),
+            super::fitted_for_a_test(root, (&image, &shipped), testd, (None, None))
+                .expect("served"),
             made
         );
         // An image that is no UKI is refused, and nothing is kept for it.
-        let refused = super::fitted_for_a_test(root, (&image, b"#!/bin/sh"), testd, false)
+        let refused = super::fitted_for_a_test(root, (&image, b"#!/bin/sh"), testd, (None, None))
             .expect_err("no UKI");
         assert!(
             atomos_error::said(refused.as_ref())
@@ -2278,7 +2275,7 @@ mod tests {
                 .join(atomos_test_image::kept_as(
                     b"#!/bin/sh",
                     testd.fitting().daemon,
-                    false
+                    None
                 ))
                 .exists()
         );
@@ -2311,21 +2308,21 @@ mod tests {
         let making = "making the image a test boots from the one that ships";
         // With the stand-in for atomos Setup or without (decision 0258): a
         // test image of files a test places is the run's own either way.
-        for setup in [false, true] {
+        for setup in [None, Some(&b"the stand-in"[..])] {
             let placing = super::fitted_for_a_test(
                 root,
                 (&image, shipped),
                 super::Daemon::of(testd, &laid),
-                setup,
+                (setup, None),
             )
             .expect_err("no UKI to make it of");
             assert!(
                 atomos_error::said(placing.as_ref()).starts_with(making),
-                "{setup}: {placing:?}"
+                "{setup:?}: {placing:?}"
             );
             assert!(
                 !root.join("tests").exists(),
-                "{setup}: nothing of it in the cache"
+                "{setup:?}: nothing of it in the cache"
             );
         }
         // Without files to place, the cache is where it is looked for.
@@ -2333,7 +2330,7 @@ mod tests {
             root,
             (&image, shipped),
             super::Daemon::of(testd, &[]),
-            false,
+            (None, None),
         )
         .expect_err("no UKI to make it of");
         assert!(

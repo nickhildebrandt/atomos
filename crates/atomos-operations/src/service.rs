@@ -200,16 +200,7 @@ impl Store {
 
     /// `message`, with `descriptors`, said to the service manager.
     fn said(&self, message: &str, descriptors: &[BorrowedFd<'_>]) -> Result<(), io::Error> {
-        let Some(socket) = &self.socket else {
-            return Ok(());
-        };
-        let address = match socket.strip_prefix('@') {
-            Some(name) => atomos_syscall::net::SocketAddrUnix::new_abstract_name(name.as_bytes())?,
-            None => atomos_syscall::net::SocketAddrUnix::new(socket)?,
-        };
-        let sender = std::os::unix::net::UnixDatagram::unbound()?;
-        atomos_syscall::net::sendmsg_to(&sender, message.as_bytes(), descriptors, &address)?;
-        Ok(())
+        atomos_journal::notify::notify_with(self.socket.as_deref(), message, descriptors)
     }
 
     /// Work `id`'s `files` kept, each under its name: each folder opened
@@ -297,7 +288,7 @@ fn again(folder: &OwnedFd) -> Result<OwnedFd, io::Error> {
     Ok(atomos_syscall::fs::openat(
         folder,
         ".",
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::DIRECTORY,
         Mode::empty(),
     )?)
 }

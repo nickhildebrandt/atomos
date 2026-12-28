@@ -681,7 +681,7 @@ impl Measured {
             std::thread::yield_now();
         }
         child.kill().expect("killed");
-        let ended = child.wait().expect("reaped");
+        let ended = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("reaped");
         assert_eq!(
             std::os::unix::process::ExitStatusExt::signal(&ended),
             Some(9)

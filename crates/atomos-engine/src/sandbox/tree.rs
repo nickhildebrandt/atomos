@@ -15,10 +15,11 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+
+pub(super) use atomos_cache::content::tree::given_mode;
 
 /// What the builder could not put on the files it wrote.
 ///
@@ -192,11 +193,7 @@ pub fn materialise(image: &Rootfs, root: &Path) -> Result<Manifest, io::Error> {
     // gives it a mode: an image's root is 0755, whatever the builder's umask
     // made it. Under 077 it was 0700, and a maintainer script that dropped to
     // its own account -- mandb, as `man` -- could not reach its own library.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "an image's root directory is 0755, whatever the builder's umask"
-    )]
-    fs::set_permissions(root, fs::Permissions::from_mode(0o755))?;
+    given_mode(root, 0o755)?;
     let mut manifest = Manifest::default();
     // A hard link is another name for a file that has to exist already, and
     // the file is not always earlier in path order -- `usr/bin/other` sorts
@@ -371,19 +368,6 @@ pub(super) fn belong(root: &Path, belongs: &Belongs) -> Result<(), io::Error> {
             .map_err(|error| at(io::Error::from(error)))?;
     }
     Ok(())
-}
-
-/// What is at `path` given `mode`, the one its manifest records -- or a
-/// recipe's place, or a kept tree, records -- a link followed: the one
-/// place the sandbox sets a mode.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the sandbox's trees -- the image's, a recipe's place, a kept tree -- take the modes \
-              their packages and recipes record, their programs among them, for the sandbox's \
-              programs to run"
-)]
-pub(super) fn given_mode(path: &Path, mode: u32) -> Result<(), io::Error> {
-    fs::set_permissions(path, fs::Permissions::from_mode(mode))
 }
 
 /// What the programs changed, read off the upper layer of the overlay they

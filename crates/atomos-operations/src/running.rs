@@ -33,10 +33,10 @@ use atomos_confinement::launch::{self, Helper, Program};
 use atomos_confinement::layers::{self, Beneath, Confinement, Limits};
 use atomos_confinement::system_calls::{AllowList, Condition, Restriction};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::io::{Access, COUNTED, Inheritance};
 use atomos_syscall::landlock::AccessFs;
 use atomos_syscall::seccomp::{Argument, SystemCall};
 use atomos_syscall::time::Timespec;
-use atomos_syscall_process::Errno;
 
 use crate::copying::{self, Control, End, Progress, Settings, Task};
 use crate::journal::{self, Boot, Outcome};
@@ -493,7 +493,10 @@ impl Helpers {
     /// The helper started, asked, followed and ended.
     fn ran(&self, handed: &Handed<'_>, request: &Request, control: &Control) -> Result<Ran, Error> {
         let (mut channel, theirs) = UnixStream::pair().map_err(Error::Channel)?;
-        let environment = launch::environment();
+        // Its descriptors from 3 on counted for it: the journal, the
+        // channel, the destination and each source folder.
+        let mut environment = launch::environment();
+        environment.push(format!("{}={}", COUNTED, 3 + handed.folders.len()).into());
         let environment: Vec<&std::ffi::OsStr> = environment
             .iter()
             .map(std::ffi::OsString::as_os_str)
@@ -605,22 +608,33 @@ pub struct Given {
     pub files: Vec<OwnedFd>,
 }
 
-/// The helper's descriptors taken from 3 on: its journal, its channel and
-/// `count` files, as its argument says.
+/// The helper's descriptors taken from 3 on, as its parent counted them
+/// ([`atomos_syscall::io::COUNTED`]), each of the kind it must be: its
+/// journal, a file open for reading and writing; its channel, a socket;
+/// and `count` folders opened to be read, as its argument says.
 ///
 /// # Errors
 ///
-/// What the kernel said where one could not be taken; [`Errno::INVAL`]
-/// for a count no descriptor number reaches.
-pub fn given(count: usize) -> Result<Given, io::Error> {
-    let all = count.checked_add(2).ok_or(Errno::INVAL)?;
-    let mut files = atomos_syscall::io::take_inherited(all)?;
-    let rest = files.split_off(2);
-    let [journal, channel] = <[OwnedFd; 2]>::try_from(files).map_err(|_| Errno::INVAL)?;
+/// [`Inheritance`]: why nothing was taken -- another count than the
+/// parent's, or a descriptor of another kind.
+pub fn given(count: usize) -> Result<Given, Inheritance> {
+    let kinds: Vec<atomos_syscall::io::Kind> = [
+        atomos_syscall::io::Kind::File(Access::ReadWrite),
+        atomos_syscall::io::Kind::Socket,
+    ]
+    .into_iter()
+    .chain(std::iter::repeat_n(atomos_syscall::io::Kind::Folder, count))
+    .collect();
+    // One for each kind, in their order.
+    let mut taken = atomos_syscall::io::take_counted(&kinds)?.into_iter();
+    let (journal, channel) = taken.next().zip(taken.next()).ok_or(Inheritance::Count {
+        count: 0,
+        kinds: kinds.len(),
+    })?;
     Ok(Given {
         journal,
         channel: UnixStream::from(channel),
-        files: rest,
+        files: taken.collect(),
     })
 }
 

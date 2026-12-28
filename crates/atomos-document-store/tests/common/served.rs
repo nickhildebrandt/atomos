@@ -86,7 +86,7 @@ pub(crate) fn serve(app: &str, device: &File, documents: &Mutex<Documents>, stop
             // Nothing now, or a request the kernel took back.
             Err(error)
                 if matches!(
-                    error.raw_os_error().map(Errno::from_raw_os_error),
+                    Errno::from_io_error(&error),
                     Some(Errno::AGAIN | Errno::NOENT)
                 ) =>
             {

@@ -9,6 +9,8 @@
 
 use std::collections::BTreeMap;
 
+use proc_macro2::TokenStream;
+
 use super::dependencies::ROOT;
 use super::{
     ALPHA_MANIFEST, BEGIN, CLIPPY, DENY, END, EVASIONS, FUZZ_MANIFEST, Fixed, GRANTED, GROUP_LIFTS,
@@ -16,7 +18,8 @@ use super::{
     LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_SPAWNED, MACHINE_STARTS, OTHER_COLUMNS,
     PASSING_CLIPPY, PASSING_DENY, PASSING_TABLE, PAUSES, REDIRECTING_BUILD, ROOT_MANIFEST, RULE,
     STARTING_CLIPPY, STARTING_TABLE, SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE,
-    UNHARNESSED, WAITING, clippy_entries, deny_entries, fixed, products, read, written,
+    TEST_CODE, UNHARNESSED, WAITING, beyond_place, clippy_entries, deny_entries, expanded, fixed,
+    products, read, written,
 };
 use crate::Tree;
 
@@ -317,46 +320,47 @@ fn the_fix_writes_the_table_s_entries_and_nothing_else() {
     );
 }
 
-/// Verifies: REQ-CI-625. Technique: state transition: a format table
-/// put beside the owner table, the fix run, then an entry changed by
-/// hand. Oracle: specification (deny.toml's entries are what the two
-/// tables generate, the format table's after the owner table's). Beside
-/// a format whose library is `png`, deny.toml as the owner table alone
-/// writes it is found where the format's entry belongs; the fix writes
-/// that entry, its wrappers the format's owner and its debt's crate;
-/// once fixed the rule finds nothing; and the entry with a wrapper taken
-/// out by hand is found at its line.
+/// Verifies: REQ-CI-625. Technique: state transition: a technology
+/// table put beside the owner table, the fix run, then an entry changed
+/// by hand. Oracle: specification (deny.toml's entries are what the two
+/// tables generate, the technology table's after the owner table's).
+/// Beside a format whose library is `png`, deny.toml as the owner table
+/// alone writes it is found where the format's entry belongs; the fix
+/// writes that entry, its wrappers the format's owner and its debt's
+/// crate; once fixed the rule finds nothing; and the entry with a
+/// wrapper taken out by hand is found at its line.
 #[test]
-fn deny_toml_holds_the_format_table_s_libraries_beside_the_owner_table_s_crates() {
-    let formats = "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\nPNG's pixels\tatomos-alpha\treads\tpng\tdecode_png\tthe decode helper\n";
-    let debts = "# kind: exceptions\n# columns:\tlibrary\tdependent\twhy\npng\tatomos-beta\tuntil: 2027-01-31\trow: M0.317\tits pages\n";
+fn deny_toml_holds_the_technology_table_s_packages_beside_the_owner_table_s_crates() {
+    let technologies = "# kind: data\n# columns:\ttechnology\towner\taccess\tlibraries\tfuzz\t[kind:]\t[layer:]\t[replaced:]\t[foreign:]\t[users:]\t[tests:]\t[primitives:]\t[review:]\t[standard:]\t[versions:]\twhy\nPNG's pixels\tatomos-alpha\treads\tpng\tdecode_png\tthe decode helper\n";
+    let debts = "# kind: exceptions\n# columns:\tpackage\tdependent\twhy\npng\tatomos-beta\tuntil: 2027-01-31\trow: M0.317\tits pages\n";
     let said_with = |deny: &str| {
         said(&[
             (TABLE, PASSING_TABLE),
             (CLIPPY, PASSING_CLIPPY),
             (DENY, deny),
             ("crates/atomos-alpha/src/run.rs", GRANTED),
-            (crate::formats::TABLE, formats),
-            (crate::formats::DEPENDENTS, debts),
+            (crate::technologies::TABLE, technologies),
+            (crate::technologies::DEPENDENTS, debts),
         ])
     };
     let departed = |line: usize| {
         vec![format!(
-            "deny.toml:{line}: is not what ci/owners.tsv and ci/formats.tsv generate: change \
-             the tables, never the entries, and run cargo xtask ci --fix"
+            "deny.toml:{line}: is not what ci/owners.tsv and ci/technologies.tsv generate: \
+             change the tables, never the entries, and run cargo xtask ci --fix"
         )]
     };
     assert_eq!(said_with(PASSING_DENY), departed(7));
-    let (refused, unread) = crate::formats::refusals(formats, debts);
+    let (refused, unread) = crate::technologies::refusals(technologies, debts, None);
     assert_eq!(unread, []);
     let mended = fixed(PASSING_TABLE, &refused, &[(DENY, PASSING_DENY)]);
-    let entry = "    # One owner per data format (CONTRIBUTING.md \u{a7}4, C-FORMATS-1):\n    \
-                 # each library of ci/formats.tsv is refused to every crate but\n    # its \
-                 format's owner, the crates the row names and the debts of\n    # \
-                 ci/format-dependents.tsv.\n    { crate = \"png\", wrappers = \
-                 [\"atomos-alpha\", \"atomos-beta\"], reason = \"PNG's pixels: read by its \
-                 one owner, atomos-alpha (the decode helper); owed by atomos-beta until each \
-                 debt is paid (ci/format-dependents.tsv) (C-FORMATS-1)\" },\n";
+    let entry = "    # One owner per core technology (CONTRIBUTING.md \u{a7}4, C-TECHNOLOGIES-1):\n    \
+                 # each library and each replaced package of ci/technologies.tsv is\n    # \
+                 refused to every crate but its technology's owner, the crates the\n    # \
+                 row names and the debts of ci/technology-dependents.tsv.\n    { crate = \
+                 \"png\", wrappers = [\"atomos-alpha\", \"atomos-beta\"], reason = \"PNG's \
+                 pixels: read by its one owner, atomos-alpha (the decode helper); owed by \
+                 atomos-beta until each debt is paid (ci/technology-dependents.tsv) \
+                 (C-TECHNOLOGIES-1)\" },\n";
     assert_eq!(
         mended,
         Fixed {
@@ -388,7 +392,7 @@ fn a_file_that_is_not_the_table_s_is_found_where_it_departs() {
             ("crates/atomos-alpha/src/run.rs", GRANTED),
         ]),
         [format!(
-            "deny.toml:5: is not what {TABLE} and ci/formats.tsv generate: change the \
+            "deny.toml:5: is not what {TABLE} and ci/technologies.tsv generate: change the \
              tables, never the entries, and run cargo xtask ci --fix"
         )]
     );
@@ -498,6 +502,114 @@ fn a_lift_stands_where_its_kind_grants_it_and_is_found_elsewhere() {
 }
 
 /// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
+/// A row that grants test code by place lets a lift stand in a test's
+/// file -- a crate's tests/, the fuzz project -- and in an item a test's
+/// attribute makes a test's, below that attribute; one in a crate's
+/// code outside its tests is found, and a place is held to no lift.
+#[test]
+fn a_lift_in_test_code_stands_by_place_and_the_product_s_is_found() {
+    let by_place = PASSING_TABLE.replace("macro\tlog::warn\t-\t", "macro\tlog::warn\ttest-code\t");
+    let with = |table: &str, path: &str, text: &str| {
+        said(&[
+            (TABLE, table),
+            (CLIPPY, PASSING_CLIPPY),
+            (DENY, PASSING_DENY),
+            ("crates/atomos-alpha/src/run.rs", GRANTED),
+            (path, text),
+        ])
+    };
+    let lift = "#[expect(clippy::disallowed_macros, reason = \"a test says what it saw\")]";
+    let in_tests = format!("{lift}\nfn helper() {{}}\n");
+    let in_module = format!(
+        "pub fn product() {{}}\n\n#[cfg(test)]\nmod tests {{\n    {lift}\n    fn helper() {{}}\n}}\n"
+    );
+    let in_test = format!("#[test]\n{lift}\nfn checks() {{}}\n");
+    let whole = format!("#![cfg(test)]\n\n{lift}\nfn helper() {{}}\n");
+    for (path, text) in [
+        ("crates/atomos-beta/tests/a.rs", in_tests.as_str()),
+        ("fuzz/src/lib.rs", in_tests.as_str()),
+        ("crates/atomos-beta/src/lib.rs", in_module.as_str()),
+        ("crates/atomos-beta/src/lib.rs", in_test.as_str()),
+        ("crates/atomos-beta/src/tests.rs", whole.as_str()),
+    ] {
+        assert_eq!(
+            with(&by_place, path, text),
+            Vec::<String>::new(),
+            "{path}: {text}"
+        );
+        assert_eq!(with(PASSING_TABLE, path, text).len(), 1, "{path}: {text}");
+    }
+    // The product's code, and a lift above the test's attribute, which
+    // stands on the item before the attribute makes it a test's.
+    for text in [
+        in_tests.clone(),
+        format!("{lift}\n#[test]\nfn checks() {{}}\n"),
+    ] {
+        assert_eq!(
+            with(&by_place, "crates/atomos-beta/src/lib.rs", &text),
+            [
+                "crates/atomos-beta/src/lib.rs:1: lifts clippy::disallowed_macros, which no row \
+                 of ci/owners.tsv grants this file: call the owner the row names, or add the \
+                 file to the row's owners with the reason"
+            ]
+        );
+    }
+    // A lift the place grants covers what its item invokes, so the file
+    // invokes no macro of a row that grants no test code: found where
+    // it is invoked, whatever path names it; the place's own rows'
+    // macros, and a `!=`, are no such invocation.
+    let (placed, unread) = read(&format!(
+        "{PASSING_TABLE}macro\tstd::eprintln\ttest-code\teverywhere\tthe one say\n"
+    ));
+    assert_eq!(unread, []);
+    let tokens: TokenStream =
+        "fn helper() {\n    eprintln!(\"seen\");\n    tracing::warn!(\"x\");\n    let _ = 1 != 2;\n}\n"
+            .parse()
+            .expect("Rust");
+    let found = beyond_place("crates/atomos-beta/tests/a.rs", tokens, &placed);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!((found[0].line, found[0].column), (3, 14));
+    assert!(
+        found[0]
+            .message
+            .starts_with("invokes warn!, which ci/owners.tsv's row 7 refuses"),
+        "{found:?}"
+    );
+    // Only a macro's row grants the place.
+    let (_, unread) = read(&PASSING_TABLE.replace(
+        "\tcrates/atomos-alpha/src/run.rs\teverywhere",
+        "\ttest-code\teverywhere",
+    ));
+    assert_eq!(unread.len(), 1);
+    assert!(
+        unread[0].message.contains("a macro's row alone may"),
+        "{unread:?}"
+    );
+    // A place of another lint grants nothing of this one's.
+    let types = "#[expect(clippy::disallowed_types, reason = \"x\")]\nfn helper() {}\n";
+    assert_eq!(
+        with(&by_place, "crates/atomos-beta/tests/a.rs", types).len(),
+        1
+    );
+    // A crate's code no rule can read, nested past the bound, is the
+    // product's whole.
+    let deep = format!(
+        "fn product() {{ {}{} }}\n\n#[cfg(test)]\nmod tests {{\n    {lift}\n    fn helper() {{}}\n}}\n",
+        "(".repeat(crate::syntax::DEEPEST),
+        ")".repeat(crate::syntax::DEEPEST)
+    );
+    assert!(
+        with(&by_place, "crates/atomos-beta/src/lib.rs", &deep)
+            .iter()
+            .any(|said| said.contains("lifts clippy::disallowed_macros"))
+    );
+    // The place is read as an owner of Clippy's kinds, never as a file.
+    let (table, unread) = read(&by_place);
+    assert_eq!(unread, []);
+    assert!(table.rows.iter().any(|row| row.owners == [TEST_CODE]));
+}
+
+/// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
 /// A grant is held to the code: one whose file lifts nothing of its
 /// lint, and one whose file is not there, are each said at the row that
 /// grants it.
@@ -544,6 +656,34 @@ fn a_grant_the_code_does_not_use_is_said_at_its_row() {
             "ci/pauses.tsv:3: grants crates/atomos-alpha/src/wait.rs std::thread::sleep, and its \
           lifts of clippy::disallowed_methods name it nowhere: take the grant off"
         ]
+    );
+}
+
+/// Verifies: REQ-CI-57. Technique: example of a file a row names twice,
+/// by its path and through its ledger's column. Oracle: specification
+/// (§7a rule 17: a ledger's column stands for the files its rows name).
+/// The file is one owner of the row, and its grant is the ledger's row.
+#[test]
+fn a_file_a_row_names_and_its_ledger_names_is_one_owner() {
+    let twice = LEDGER_TABLE.replace(
+        "\tci/pauses.tsv:path\t",
+        &format!("\t{WAITING},ci/pauses.tsv:path\t"),
+    );
+    let (table, unread) = read(&twice);
+    assert_eq!(unread, []);
+    let mut tree = Tree::new();
+    tree.insert(LEDGER, PAUSES.as_bytes());
+    let (rows, origins, findings) = expanded(&tree, &table);
+    assert_eq!(findings, []);
+    let sleep = rows
+        .rows
+        .iter()
+        .find(|row| row.item == "std::thread::sleep")
+        .expect("the pause's row");
+    assert_eq!(sleep.owners, [WAITING]);
+    assert_eq!(
+        origins.into_iter().collect::<Vec<_>>(),
+        [((sleep.line, WAITING.to_owned()), (LEDGER, 3))]
     );
 }
 
@@ -995,21 +1135,30 @@ fn the_cache_builders_step_is_held_to_the_engine_s_stage() {
     );
 }
 
-/// Verifies: REQ-CI-57. Technique: specification-based. Oracle:
-/// specification (CONTRIBUTING §14). GLib and each binding built on it,
-/// every one of which gives its dependents GLib's main context, are rows
-/// of the repository's table, and no row lets a crate outside the
-/// desktop depend on one.
+/// Verifies: REQ-CI-57, REQ-CI-625. Technique: specification-based.
+/// Oracle: specification (CONTRIBUTING §4 and §14, decision 0393). GLib
+/// and each binding built on it, every one of which gives its
+/// dependents GLib's main context, are packages the repository's
+/// technology table refuses -- replaced by atomos's own user-interface
+/// library --, and no refusal lets a crate outside the desktop depend on
+/// one, even with every foreign crate of the row let in to each of its
+/// packages, as where the lock is not read.
 #[test]
 fn glib_and_its_bindings_are_refused_outside_the_desktop() {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
-        .expect("the table read");
-    let (table, unread) = read(&text);
+    let table = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../ci/technologies.tsv"
+    ))
+    .expect("the table read");
+    let debts = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../ci/technology-dependents.tsv"
+    ))
+    .expect("the debts read");
+    let (refusals, unread) = crate::technologies::refusals(&table, &debts, None);
     assert_eq!(unread, []);
-    let refused: BTreeMap<&str, &Vec<String>> = table
-        .rows
+    let refused: BTreeMap<&str, &Vec<String>> = refusals
         .iter()
-        .filter(|row| row.kind == Kind::Crate)
         .map(|row| (row.item.as_str(), &row.owners))
         .collect();
     for binding in [
@@ -1047,6 +1196,7 @@ fn glib_and_its_bindings_are_refused_outside_the_desktop() {
         }
     }
 }
+
 /// Verifies: REQ-CI-609, C-FUZZ-1. Technique: equivalence classes of a
 /// target's `main`. Oracle: the rule -- a main that is one call of
 /// `atomos_fuzz::run`, `run_with` or `run_on` passes; one that reads its

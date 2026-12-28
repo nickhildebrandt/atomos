@@ -30,13 +30,15 @@ use std::io::IsTerminal as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_config::edit::Replacement;
 use atomos_cryptography::password::Cost;
 use atomos_output::{Output, Summary};
-use atomos_secret::SecretBox;
-use atomos_vault::administrator::PrivateKey;
+use atomos_secret::{Buffer, SecretBox};
+use atomos_vault::administrator::{PrivateKey, PublicKey};
 use atomos_vault::compartment::{Body, Compartment};
 use atomos_vault::{Vault, project};
+use atomos_yaml_edit::Replacement;
+
+use crate::command_line::arguments::Rehearsal;
 
 /// How a vault command has the answers it needs: asked on the terminal, or
 /// read from standard input when nobody is there.
@@ -83,22 +85,14 @@ impl Asking {
     }
 
     /// Before the first step: whether every answer the command needs can be
-    /// had. Under `--yes` nobody is asked, so they come from standard input --
-    /// which, when it is the terminal, is a person after all.
+    /// had ([`answerable`]).
     pub(crate) fn ready(&self, answers: &[&str]) -> Result<(), Error> {
         self.ready_on(std::io::stdin().is_terminal(), answers)
     }
 
     /// [`Self::ready`], standard input a terminal or not as `terminal` says.
     fn ready_on(&self, terminal: bool, answers: &[&str]) -> Result<(), Error> {
-        if self.yes && terminal {
-            anyhow::bail!(
-                "--yes says nobody is there to ask, so {} come(s) from standard input, a line \
-                 each, in that order -- and standard input is this terminal. Pipe them in",
-                answers.join(", then ")
-            );
-        }
-        Ok(())
+        answerable(self.yes, terminal, answers)
     }
 
     /// One answer, nobody watching it being typed.
@@ -140,6 +134,94 @@ impl Asking {
         *kept = Some(SecretBox::new(Box::from(asked.expose_secret())));
         Ok(asked)
     }
+}
+
+/// Whether every answer a command needs, `answers`, can be had, before its
+/// first step: under `--yes`, `yes`, nobody is asked, so they come from
+/// standard input -- which, when it is the terminal, `terminal`, is a person
+/// after all.
+///
+/// # Errors
+///
+/// `--yes` with standard input a terminal.
+fn answerable(yes: bool, terminal: bool, answers: &[&str]) -> Result<(), Error> {
+    if yes && terminal {
+        anyhow::bail!(
+            "--yes says nobody is there to ask, so {} come(s) from standard input, a line each, \
+             in that order -- and standard input is this terminal. Pipe them in",
+            answers.join(", then ")
+        );
+    }
+    Ok(())
+}
+
+/// Whether a changing command is rehearsed or performed (CLI-060), and how
+/// a performed one asks: decided once, from `-n/--dry-run`, where the
+/// command is read ([`Performance::of`]). A rehearsal holds no [`Asking`],
+/// so that nothing in it can ask for a passphrase, open the administrator's
+/// key or sign: what would be signed is said by the key's public half
+/// ([`public_key`]).
+pub(crate) enum Performance {
+    /// `-n/--dry-run`: every check made and what would be done said --
+    /// nothing written, nothing signed, nobody asked -- under `--yes` or
+    /// not, `yes`, which decides whether the run could be answered.
+    Rehearsed {
+        /// Whether `--yes` says nobody is there to ask.
+        yes: bool,
+    },
+    /// The act done, asking what it needs by this.
+    Performed(Asking),
+}
+
+impl Performance {
+    /// The performance `rehearsal` says, under `--yes` or not.
+    pub(crate) fn of(rehearsal: Rehearsal, yes: bool) -> Self {
+        if rehearsal.dry_run {
+            Self::Rehearsed { yes }
+        } else {
+            Self::Performed(Asking::new(yes))
+        }
+    }
+
+    /// Whether it is a rehearsal.
+    pub(crate) fn rehearsed(&self) -> bool {
+        matches!(self, Self::Rehearsed { .. })
+    }
+
+    /// Before the first step: whether every answer the act needs when it
+    /// runs, `answers`, can be had ([`answerable`]) -- in a rehearsal as
+    /// well, which asks none of them, so that it refuses where its run
+    /// would.
+    ///
+    /// # Errors
+    ///
+    /// `--yes` with standard input a terminal.
+    pub(crate) fn ready(&self, answers: &[&str]) -> Result<(), Error> {
+        match self {
+            Self::Rehearsed { yes } => answerable(*yes, std::io::stdin().is_terminal(), answers),
+            Self::Performed(asking) => asking.ready(answers),
+        }
+    }
+}
+
+/// The public half of the administrator's key -- beside it, `<key>.pub`,
+/// as every key atomos makes keeps it: who would sign in a rehearsal, known
+/// without the passphrase.
+///
+/// # Errors
+///
+/// No public half where the key is, or one that does not read.
+pub(crate) fn public_key() -> Result<PublicKey, Error> {
+    let file = crate::admin::public_file(&key_file()?);
+    let written = std::fs::read_to_string(&file).with_context(|| {
+        format!(
+            "reading {}, the public half of your administrator key, which tells a rehearsal who \
+             acts without its passphrase",
+            file.display()
+        )
+    })?;
+    PublicKey::read(written.trim())
+        .with_context(|| format!("{} holds no administrator's public key", file.display()))
 }
 
 /// Where the administrator's key is: `ATOMOS_ADMIN_KEY` where it names a
@@ -244,7 +326,7 @@ const OPENING: &str = "Open the vault with your administrator key";
 /// write without the lock cannot be written.
 ///
 /// What the vault held when the lock was taken is what every write through
-/// the guard is held to (`atomos_config::edit::replaced`): a vault changed
+/// the guard is held to (`atomos_yaml_edit::replaced`): a vault changed
 /// by anything that takes no lock -- a checkout, an edit by hand -- is
 /// refused, never written over.
 pub(crate) struct Guard {
@@ -416,7 +498,7 @@ impl Guard {
     /// `replacement` of the guarded vault put in place alone, and from then
     /// what the guard holds the vault to.
     fn put_in_place(&mut self, replacement: &Replacement) -> Result<(), Error> {
-        atomos_config::edit::replaced(std::slice::from_ref(replacement))
+        atomos_yaml_edit::replaced(std::slice::from_ref(replacement))
             .with_context(|| format!("writing the vault at {}", self.path.display()))?;
         self.wrote(replacement);
         Ok(())
@@ -455,7 +537,7 @@ impl Guard {
             after: None,
             mode: PRIVATE,
         };
-        atomos_config::edit::replaced(&[taking])
+        atomos_yaml_edit::replaced(&[taking])
             .with_context(|| format!("taking back the vault at {}", path.display()))?;
         // What cannot be taken away is left as a crash leaves a lock's file:
         // the next command takes it again.
@@ -492,7 +574,7 @@ impl Prepared<'_> {
 
     /// The vault's file to hold the text, for its owner alone, held to what
     /// it held when the lock was taken -- or to none, made anew: one of the
-    /// files a write puts in place together (`atomos_config::edit::replaced`).
+    /// files a write puts in place together (`atomos_yaml_edit::replaced`).
     pub(crate) fn replacement(&self) -> Replacement {
         Replacement {
             path: self.guard.path.clone(),
@@ -684,6 +766,46 @@ pub(crate) fn beside(configuration: &Path) -> PathBuf {
     crate::program::beside(configuration, "vault")
 }
 
+/// The step that makes the vault of what `place` reads, said as the next
+/// step of whoever lacks it: [`made_for`] its project, and `atomos vault
+/// init` for a file of its own.
+///
+/// # Errors
+///
+/// As [`made_for`].
+pub(crate) fn made_by(place: &crate::reading::Place) -> Result<String, Error> {
+    match place {
+        crate::reading::Place::File(file) => Ok(initialised(file)),
+        crate::reading::Place::Machine { project, .. } => made_for(project),
+    }
+}
+
+/// The step that makes the vault of the project whose file is `project`:
+/// `atomos vault init`, where it has an owner to encrypt the vault to; and
+/// where it lists none yet -- a project checked out as its files alone, an
+/// example among them -- `atomos admin init`, which admits the first and
+/// makes the vault, since `atomos vault init` refuses such a project.
+///
+/// # Errors
+///
+/// Where the project's administrators cannot be read.
+pub(crate) fn made_for(project: &Path) -> Result<String, Error> {
+    if crate::admin::owners(project)?.is_empty() {
+        Ok(format!(
+            "{0} lists no administrator yet: `atomos admin init {0} <your name> --mail \
+             <address>` admits you as its first and makes the vault",
+            project.display()
+        ))
+    } else {
+        Ok(initialised(project))
+    }
+}
+
+/// `atomos vault init` of `config`, said as what makes its vault.
+fn initialised(config: &Path) -> String {
+    format!("`atomos vault init {}` makes one", config.display())
+}
+
 /// The vault an image carries, read from beside its configuration: for one
 /// whose vault opens at boot by `way` (Q-115).
 ///
@@ -717,9 +839,12 @@ pub(crate) fn carried(configuration: &Path, way: &str) -> Result<String, Error> 
 /// and never one without the other.
 ///
 /// Kept there rather than drawn anew: the key the device vault on its pool
-/// is wrapped with and its pools' keys are derived from this
-/// vault's master key, which a new vault would change -- a machine that
-/// cannot open what it kept -- and sealing draws fresh randomness, so that
+/// is wrapped with and its pools' keys are derived from the unlock key this
+/// vault is opened with (D-20261224-0120) -- its passphrase under its
+/// header's salt, or the device's own key, under which the device keeps
+/// this vault's master key wrapped -- which a new vault, a new salt and a
+/// new master key, would change -- a machine that cannot open what it kept
+/// -- and sealing draws fresh randomness, so that
 /// an image built twice from one project's vault carries the same bytes only
 /// because they are kept. So the project's vault alone gives the machine's
 /// vault and every key derived from it (keys-review F-04).
@@ -730,8 +855,8 @@ pub(crate) struct MachineVault {
     pub(crate) written: String,
     /// What it opens with, which a test of the image opens a copy of it by.
     pub(crate) passphrase: SecretBox<str>,
-    /// The entries it holds, each with what refers to it: the field, and
-    /// its line.
+    /// The entries it holds, each with what refers to it: the field and
+    /// its place, as [`Reason::place`] says it.
     pub(crate) holds: Vec<(String, Vec<String>)>,
     /// What this build did with it.
     pub(crate) kept: Kept,
@@ -834,8 +959,9 @@ fn is_witnessed(witnessed: &Path) -> Result<bool, Error> {
 /// it, and the floor that field holds the secret to, where it has one
 /// ([`atomos_config::schema::secret_floor`]).
 pub(crate) struct Reason {
-    /// The field, and its line: `networks.wifi.passphrase, line 9`.
-    pub(crate) place: String,
+    /// Where the field refers to it: its file, field, line and column, said
+    /// `networks.wifi.passphrase:9:19`.
+    pub(crate) place: atomos_config::expectations::Origin,
     /// The least the secret must be there.
     pub(crate) floor: Option<&'static atomos_config::schema::secret_floor::Floor>,
 }
@@ -923,7 +1049,10 @@ pub(crate) fn of_the_machine(
             .map(|(entry, reasons)| {
                 (
                     entry.clone(),
-                    reasons.iter().map(|reason| reason.place.clone()).collect(),
+                    reasons
+                        .iter()
+                        .map(|reason| reason.place.to_string())
+                        .collect(),
                 )
             })
             .collect(),
@@ -1143,10 +1272,9 @@ fn brought_up_to_date(
             format!("{} holds no entry called {wanted:?}", vault_path.display())
         })?;
         for reason in reasons {
-            if let Some(why) = reason
-                .floor
-                .and_then(|floor| floor.refused(wanted, &reason.place, secret.expose_secret()))
-            {
+            if let Some(why) = reason.floor.and_then(|floor| {
+                floor.refused(wanted, &reason.place.to_string(), secret.expose_secret())
+            }) {
                 anyhow::bail!(why);
             }
         }
@@ -1299,9 +1427,13 @@ pub(crate) fn set(
          -- --file <FILE>"
     );
     let read = match given {
-        Given::File(file) => Some(std::fs::read(file).with_context(|| {
-            format!("reading the secret for {entry:?} from {}", file.display())
-        })?),
+        Given::File(file) => Some(
+            std::fs::File::open(file)
+                .and_then(|mut opened| read_secret(&mut opened))
+                .with_context(|| {
+                    format!("reading the secret for {entry:?} from {}", file.display())
+                })?,
+        ),
         Given::Generated(length) => {
             anyhow::ensure!(
                 atomos_vault::SECRET_LENGTHS.contains(&length),
@@ -1315,21 +1447,21 @@ pub(crate) fn set(
     };
     asking.ready(&opening_asks(config))?;
     asked_for_opening(config, asking)?;
-    let secret: SecretBox<Vec<u8>> = match (given, read) {
-        (_, Some(bytes)) => SecretBox::new(Box::new(bytes)),
+    let secret: Buffer = match (given, read) {
+        (_, Some(buffer)) => buffer,
         (Given::Input, None) => {
-            let mut bytes = Vec::new();
-            std::io::Read::read_to_end(&mut std::io::stdin().lock(), &mut bytes)
-                .context("reading the secret from standard input")?;
-            SecretBox::new(Box::new(bytes))
+            // Its descriptor read itself, with no buffer in ordinary memory.
+            atomos_secret::standard_input()
+                .and_then(|mut input| read_secret(&mut input))
+                .context("reading the secret from standard input")?
         }
         (Given::Generated(length), None) => {
             let made = atomos_vault::random_secret(length).context("making the secret")?;
-            SecretBox::new(Box::new(made.expose_secret().as_bytes().to_vec()))
+            Buffer::from(made.expose_secret().as_bytes())
         }
         (_, None) => {
             let typed = Asking::secret(&format!("the secret for {entry:?}"))?;
-            SecretBox::new(Box::new(typed.expose_secret().as_bytes().to_vec()))
+            Buffer::from(typed.expose_secret().as_bytes())
         }
     };
     // Nothing given, or standard input that ended: an empty entry would be
@@ -1367,6 +1499,20 @@ pub(crate) fn set(
     summary.row(["Entries", &names(path)?.len().to_string()]);
     output.summary(&summary);
     Ok(())
+}
+
+/// Everything `reader` gives to its end, read straight into secret memory
+/// by the one reader of a secret ([`atomos_secret::whole`]): `reader` is
+/// handed nothing but the buffer's own room, so that the secret lies in no
+/// ordinary memory on its way -- no vector, no text. Unbounded as a file
+/// or a pipe is: the memory-lock limit secret memory counts against ends
+/// a secret too long to keep, saying so.
+///
+/// # Errors
+///
+/// What `reader` failed with.
+fn read_secret(reader: &mut impl std::io::Read) -> Result<Buffer, std::io::Error> {
+    atomos_secret::whole(reader, usize::MAX).map(Buffer::from)
 }
 
 /// An entry a person may name: a name as every name of the configuration is
@@ -1622,12 +1768,12 @@ fn secret_of(
     vault: &project::Vault,
     entry: &str,
     in_one: Option<(Compartment, &str)>,
-) -> Result<SecretBox<Vec<u8>>, Error> {
+) -> Result<Buffer, Error> {
     match in_one {
         Some((compartment, name)) => {
             let body = vault.compartment(&compartment)?;
             let value = body.get(name)?;
-            Ok(SecretBox::new(Box::new(value.expose_secret().clone())))
+            Ok(Buffer::from(value.expose_secret()))
         }
         None => Ok(vault.get(entry)?),
     }
@@ -1925,10 +2071,9 @@ pub(crate) fn existing(config: &Path) -> Result<PathBuf, Error> {
     let path = beside(config);
     if !path.exists() {
         anyhow::bail!(
-            "there is no vault at {}; `atomos vault init {}` makes one, encrypted to the \
-             project's administrators",
+            "there is no vault at {}; {}, encrypted to the project's administrators",
             path.display(),
-            config.display()
+            made_for(config)?
         );
     }
     Ok(path)

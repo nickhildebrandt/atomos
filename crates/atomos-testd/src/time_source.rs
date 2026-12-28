@@ -52,7 +52,9 @@ fn answered(name: &str, status: Result<Synchronisation, String>) -> Answer {
     };
     let listed = status.sources.iter().find(|source| source.name == name);
     match listed.map(|source| source.state) {
-        Some(State::Agreeing | State::Outvoted | State::Unsynchronised) => Answer::Ok,
+        Some(state @ (State::Agreeing | State::Outvoted | State::Unsynchronised)) => {
+            Answer::Ok(crate::answer::value(state.word()))
+        }
         Some(State::Unreached) | None => Answer::Failed(format!(
             "{name} is not answering, as the time service says: {}",
             status.written().trim_end().replace('\n', "; ")

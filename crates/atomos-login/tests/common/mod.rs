@@ -22,7 +22,6 @@ use atomos_login::server::{self, Daemon};
 use atomos_login::session::Sessions;
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::Throttle;
-use atomos_peer::InSession;
 use atomos_syscall_process::locked::{Locked, opened};
 use atomos_systemd_client::Error;
 use atomos_testkit::timeout::Timeout;
@@ -124,9 +123,9 @@ impl Sessions for Shared {
 /// listing, as the daemon judges it: the greeter, a process of the login
 /// screen's unit, where the listing names its account's uid
 /// (`server::identified`); a person's lock screen as `caller::of` judges
-/// the leader of its logind session, by being one of the persons; root and
-/// anybody else as they are. The uid a process runs as is the kernel's,
-/// here the test's accounts' (`accounts`).
+/// the leader of a desktop session (`caller::DESKTOP_RULE`), by being one
+/// of the persons; root and anybody else as they are. The uid a process
+/// runs as is the kernel's, here the test's accounts' (`accounts`).
 fn judged(caller: Caller, listed: &dyn Fn() -> Listed) -> Caller {
     match &caller {
         Caller::Greeter => {
@@ -141,13 +140,7 @@ fn judged(caller: Caller, listed: &dyn Fn() -> Listed) -> Caller {
             let Some(uid) = uid_of(account) else {
                 return Caller::Other;
             };
-            let found = InSession {
-                kind: 0,
-                id: "c1".to_owned(),
-                leader: true,
-                foreground: true,
-            };
-            caller::of(&found, uid, listed)
+            caller::of(caller::DESKTOP_RULE, uid, listed)
         }
         Caller::Root | Caller::Other => caller,
     }
