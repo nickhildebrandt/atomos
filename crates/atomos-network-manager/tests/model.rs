@@ -16,9 +16,9 @@ use std::collections::{BTreeMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_json::json;
-use atomos_netlink::OperationalState;
 use atomos_netlink::route::{
-    InetSetting, KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, UNICAST,
+    InetSetting, KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, OperationalState,
+    UNICAST,
 };
 use atomos_network_manager::hosting::reply::{Neighbour, NeighbourKey};
 use atomos_network_manager::intended::{Facts, Hardware, LeaseRoute, Served, intended};
@@ -432,6 +432,9 @@ fn foreign(index: u32, name: &str, kind: KernelKind, master: Option<u32>) -> Ker
         medium: atomos_netlink::route::Medium::Shared,
         inet: None,
         port: None,
+        address: None,
+        permanent_address: None,
+        bond_address: None,
     }
 }
 
