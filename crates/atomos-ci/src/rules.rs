@@ -825,6 +825,11 @@ mod tests {
             "ci/bench-accepted.tsv",
             "# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n",
         );
+        staged(
+            root,
+            "ci/bench-base.tsv",
+            "# kind: data\n# columns:\tbase\twhy\tdecision\n",
+        );
         for (path, text) in linted() {
             staged(root, &path, &text);
         }
@@ -870,9 +875,10 @@ mod tests {
                  change's base's: 0 finding(s)",
                 atomos_conformance::of(Set::Lint).len(),
                 // The records, the lock and the list it is pinned from, the
-                // accuracy statement's list, the lists, the registry of
-                // generated files, what the rules lint, and stage 1's bound.
-                RECORDS.len() + 6 + linted().len() + 1
+                // accuracy statement's list, the lists -- the bench's two
+                // among them --, the registry of generated files, what the
+                // rules lint, and stage 1's bound.
+                RECORDS.len() + 7 + linted().len() + 1
             )),
             "{said}"
         );
@@ -1520,6 +1526,11 @@ mod tests {
             "ci/bench-accepted.tsv",
             "# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n",
         );
+        staged(
+            root,
+            "ci/bench-base.tsv",
+            "# kind: data\n# columns:\tbase\twhy\tdecision\n",
+        );
         for (path, text) in linted() {
             staged(root, &path, &text);
         }
@@ -2025,6 +2036,12 @@ mod tests {
             root,
             "ci/generated.tsv",
             "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
+        // The bench's pinned base, which C-BENCH-2 reads: none pinned.
+        staged(
+            root,
+            "ci/bench-base.tsv",
+            "# kind: data\n# columns:\tbase\twhy\tdecision\n",
         );
         // The accuracy statement's list, which its rule reads: it holds no crate.
         staged(

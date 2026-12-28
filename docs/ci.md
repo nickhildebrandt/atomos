@@ -878,8 +878,42 @@ the instrument every block that makes atomos faster measures itself with,
 before and after (CONTRIBUTING §13, "Performance is a standing job"; roadmap
 M15.49, research performance-2026-12 §10). In the release tier it is the
 `bench` stage: the candidate this checkout, its programs built as the effect
-stage builds them, and the version before `main`, the last release, which
-every release moves -- and nothing else: no variable names another base.
+stage builds them, and the version before the **base** -- and nothing else:
+no variable names another base. The driver chooses it and says why in the
+stage's log (`cargo xtask bench base <checkout>`, `atomos_ci::bench::base`):
+
+- the release before, the newest commit `main` names, which every release
+  moves: the checkout's own `main`, and where the checkout has none -- the
+  release lane's is cloned from a bundle of `develop` -- `main` of the
+  repository it was cloned from (`origin`), fetched into
+  `refs/remotes/origin/main` and from nowhere else;
+- where no release is, the commit `ci/bench-base.tsv` pins, with why and the
+  owner's decision it rests on: where `main` names no commit there either,
+  and where `main` is from before this gate -- a release is a `main` that
+  holds `ci/release-flags.sh`, the script it is built by and the stage
+  builds the version before with. `main` stood on 2026-12-08 at a commit
+  from before this gate, which no release tier made, so that a bench
+  against it could compare nothing; the pin is develop as the bench began
+  to measure in the release tier (D-20261228-0320-5). Once a release is
+  `main`, `main` is the base whatever the list pins -- no pin moved by hand
+  outweighs a release -- and the pin is spent: the stage says so. Taking
+  its line out is to be the release step's, 02-releasepointer, the act
+  that moves `main`, which is also to bundle `refs/heads/main` for the
+  release lane beside `develop`; neither is done yet (roadmap M15.49,
+  "Left"). The list holds one line at most, as its head says (C-BENCH-2,
+  §10, `atomos-conformance`'s `bench_base`), and commit by commit a pin is
+  written or moved only by the owner's grant -- its decision a question
+  settled on the change's base that names the list and that the list cited
+  on no line before -- its line goes freely, the list never, and the list
+  came in once without a grant (C-BENCH-3), so that no later commit pins a
+  base past a slowdown it would hide; a pin the candidate was not made
+  from, or one the checkout does not hold, is refused; where `main` is
+  from before this gate and nothing is pinned, `main` is the base and the
+  stage says it cannot be built as a release (the skip below);
+- neither: the stage fails, "main names no commit, and the release before
+  is what the candidate is compared with", and the places it looked.
+
+The stage's last line names both commits, the candidate's and the base's.
 The version before is cloned beside the tree, on its disk, sharing its
 objects -- outside it, as cargo reads the configuration of every directory
 above the one it runs in, and the candidate's must not build the version
@@ -891,6 +925,7 @@ own base by running the bench itself:
 cargo xtask bench --before ../atomos-base --candidate . --into /srv/work/bench/myblock
 cargo xtask bench --list                     # the scenarios
 cargo xtask bench ... --scenario office-cold # one alone
+cargo xtask bench base .                     # the base the release tier compares with, and why
 ```
 
 Each version is a checkout whose `target/release` holds the programs a
@@ -1057,13 +1092,13 @@ noise it measured.
 
 **A slowdown on purpose** -- an example grown, a feature that costs time --
 is accepted by a line of `ci/bench-accepted.tsv`: the scenario, the factor of
-processor time accepted, the commit of `main` the line is written against,
+processor time accepted, the commit of the base the line is written against,
 why, and the roadmap row that makes it slower -- a row of its milestones,
 not one only the table of what was dropped or changed names. Where the interval does not
 lie wholly above that factor beyond the least change, the scenario is
-accepted and said, and fails nothing. A line holds for its release before
-alone: once `main` moves, the bench refuses to run until it is taken out --
-nothing is accepted for good, and no base but `main` is compared with. The
+accepted and said, and fails nothing. A line holds for its base
+alone: once the base moves, the bench refuses to run until it is taken out --
+nothing is accepted for good, and no base but the stage's is compared with. The
 repository's rules hold each line's form (C-BENCH-1, §10, `atomos-conformance`'s
 `accepted`, in the lint stage's `lint/rules`), with the reading the bench
 shares.
@@ -1079,8 +1114,8 @@ allows holds `main`, and each row is the owner's to consent to (Q-322):
 
 | The bench stage's skip | When |
 | --- | --- |
-| `bench: not compared: the last release, main, has no ci/release-flags.sh to be built as it was released by` | `main` from before this gate |
-| `bench: not compared: the last release, main, could not be built as it was released` | its build failed |
+| `bench: not compared: the base, <commit>, has no ci/release-flags.sh to be built as it was released by` | a base from before this gate |
+| `bench: not compared: the base, <commit>, could not be built as it was released` | its build failed |
 | `bench: <scenario> not compared: the version before could not run it` | its example, seed or run failed |
 | `bench: <scenario> not compared: neither version could be seeded for it` | both seeds failed |
 | `bench: <scenario> not compared: the archive moved between the two versions' seeds` | their lock lists pin unlike states |
@@ -1258,8 +1293,8 @@ and why:
   §14, CONTRIBUTING §7a rule 17). A renamed import, a glob, a macro's
   expansion and a function pointer are all the same call to Clippy.
 - **A change, commit by commit, from its base.** The rules over a change
-  (CONTRIBUTING §10, C-LISTS-1, C-LISTS-2 and C-QUARANTINE-1, and §13,
-  C-TECHNOLOGY-2) read from
+  (CONTRIBUTING §10, C-LISTS-1, C-LISTS-2, C-QUARANTINE-1 and C-BENCH-3,
+  and §13, C-TECHNOLOGY-2) read from
   Git's objects the base's commit -- `ATOMOS_AFFECTED_BASE`, else where the
   branch parts from `develop` (a block's commits, or QA's stack), else
   `HEAD` where the tree has changes, else `HEAD~1` -- each commit after it
@@ -1271,7 +1306,10 @@ and why:
   list's named introduction, and so does one without the quarantine's
   ledger. A row of the register of technology choices a step adds or
   changes with a look older than 60 days, or after the day of the run,
-  fails (C-TECHNOLOGY-2). Beside its steps, the change's last tree is judged against the
+  fails (C-TECHNOLOGY-2); so does a pin of the bench's base,
+  `ci/bench-base.tsv`, written or moved but by the owner's grant, and the
+  list taken out (C-BENCH-3). Beside its steps, the change's last tree is
+  judged against the
   base as one commit, so that no way through a weakened tree in between
   leaves more than one commit could. The verdict names the base and every
   step.

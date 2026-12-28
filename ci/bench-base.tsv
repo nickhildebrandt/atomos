@@ -1,0 +1,20 @@
+# The base the bench stage compares the candidate with where no release is
+# (roadmap M15.49, docs/ci.md): the release before is the newest commit main
+# names, and where main names none -- in the checkout, or in the repository it
+# was cloned from -- or one from before this gate, without ci/release-flags.sh,
+# the bench compares with the commit pinned here instead. One line at most:
+# <base> (the commit, in full), <why>, and <decision> (the owner's decision it
+# rests on: Q-<n>, or D-<YYYYMMDD>-<HHMM> as registered), a tab apart. Once
+# a release is main, main is the base whatever this line says, and the line
+# is spent: taking it out is to be the release step's (02-releasepointer,
+# the act that moves main, which is also to bundle main for the release
+# lane; roadmap M15.49, not yet done). A commit writes or moves the line only
+# by the owner's grant: its decision a question settled before the change
+# that names this list and that the list cited on no line before. The line
+# goes freely; the list stays. Held by the repository's rules §10
+# (atomos-conformance's bench_base: C-BENCH-2, its form, and C-BENCH-3,
+# commit by commit, the lint stage's lint/rules job) and by the bench itself
+# (cargo xtask bench base).
+# kind: data
+# columns:	base	why	decision
+8e9f68344f17bf9045b5397537f20d42dc0d240e	no release has been made, and main (2026-12-08) is from before the gate and cannot be built as a release: develop as the bench began to measure in the release tier, the base from which no slowdown passes unseen	D-20261228-0320-5

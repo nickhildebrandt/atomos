@@ -5,21 +5,23 @@
 //!
 //! A candidate that is to be slower on purpose -- an example grown, a
 //! feature that costs time -- names in the list the scenario, the factor of
-//! processor time it accepts, the commit of `main` the line is written
-//! against, why, and the roadmap row that makes it slower: five fields, a
-//! tab apart; a line that is blank or begins with `#` says nothing. This
-//! module reads that form once ([`lines`], by the workspace's one reader of
-//! a table, `atomos_tsv`), for this rule and for the bench
-//! (`atomos_ci::bench::accepted`), and the rule holds the list to it over
-//! the tree a commit holds: its head declaring the form's columns
-//! (`# columns:`), every line as the form says, its scenario one
-//! of the bench's -- a `name` of `crates/atomos-ci/src/bench/scenario.rs`,
-//! read as the compiler reads it -- and its row one of the roadmap's
-//! milestones', as `crate::roadmap` reads them.
+//! processor time it accepts, the commit of the bench's base the line is
+//! written against -- `main`'s, or the one `ci/bench-base.tsv` pins
+//! ([`crate::bench_base`]) -- why, and the roadmap row that makes it
+//! slower: five fields, a tab apart; a line that is blank or begins with
+//! `#` says nothing. This module reads that form once ([`lines`], by the
+//! workspace's one reader of a table, `atomos_tsv`), for this rule and for
+//! the bench (`atomos_ci::bench::accepted`), and the rule holds the list to
+//! it over the tree a commit holds: its head declaring the form's columns
+//! (`# columns:`), every line as the form says, its scenario one of the
+//! bench's -- a `name` of `crates/atomos-ci/src/bench/scenario.rs`, read as
+//! the compiler reads it -- and its row one of the roadmap's milestones', as
+//! `crate::roadmap` reads them.
 //!
-//! What it cannot see, said: whether a line's base is still `main`. That
-//! needs the repository's history, not the tree; the bench knows `main`, and
-//! refuses to run while a line written against another is in the list.
+//! What it cannot see, said: whether a line's base is still the bench's.
+//! That needs the repository's history, not the tree; the bench knows its
+//! base, and refuses to run while a line written against another is in the
+//! list.
 
 use std::collections::BTreeSet;
 
@@ -52,7 +54,7 @@ pub struct Line<'a> {
     pub scenario: &'a str,
     /// The factor of its processor time accepted: above 1.
     pub factor: f64,
-    /// The commit of `main` it is written against, in full.
+    /// The commit of the bench's base it is written against, in full.
     pub base: &'a str,
     /// Why.
     pub reason: &'a str,
@@ -132,8 +134,8 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "§10",
     holds: "every slowdown the bench accepts is a line of ci/bench-accepted.tsv as its head \
-            says: a scenario of the bench's, a factor above 1, the commit of main in full, why, \
-            and a row of the roadmap's milestones",
+            says: a scenario of the bench's, a factor above 1, the commit of its base in full, \
+            why, and a row of the roadmap's milestones",
     // A table matched to the tree: each line's scenario and row are the
     // tree's own.
     class: Class::Positive,

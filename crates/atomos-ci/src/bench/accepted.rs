@@ -3,11 +3,12 @@
 //! The slowdowns the bench accepts: `ci/bench-accepted.tsv` (roadmap
 //! M15.49, docs/ci.md). A candidate that is to be slower on purpose -- an
 //! example grown, a feature that costs time -- names the scenario, the
-//! factor of processor time it accepts, the commit of `main` the line is
-//! written against, why, and the roadmap row that makes it slower. The
-//! line holds for that release before alone: once `main` moves, it is
-//! spent, and the bench refuses to run until it is taken out, so that
-//! nothing is accepted for good.
+//! factor of processor time it accepts, the commit of the base the line
+//! is written against -- the release before, `main`, or where no release
+//! is the base `ci/bench-base.tsv` pins ([`super::base`]) -- why, and the
+//! roadmap row that makes it slower. The line holds for that base alone:
+//! once the base moves, it is spent, and the bench refuses to run until it
+//! is taken out, so that nothing is accepted for good.
 
 use std::path::{Path, PathBuf};
 
@@ -44,10 +45,10 @@ pub enum Error {
         /// What is wrong with it.
         why: String,
     },
-    /// A line written against a release before that is no longer `main`.
+    /// A line written against a base that is no longer the bench's.
     #[error(
-        "{}:{line} accepts a slowdown against {written}, and the release before is now {base}: \
-         it was for that release alone, and is spent -- take it out",
+        "{}:{line} accepts a slowdown against {written}, and the base is now {base}: it was for \
+         that base alone, and is spent -- take it out",
         path.display()
     )]
     Spent {
@@ -62,8 +63,8 @@ pub enum Error {
     },
 }
 
-/// The accepted slowdowns of the file at `path`, for the release before
-/// `base`, a commit in full: its lines read as the repository's rule reads
+/// The accepted slowdowns of the file at `path`, for the base `base`, a
+/// commit in full: its lines read as the repository's rule reads
 /// them (`atomos_conformance::accepted`), each then held to `base`.
 ///
 /// # Errors

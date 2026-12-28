@@ -4450,10 +4450,13 @@ feature_gated_steps() {
 # in turn on this machine (roadmap M15.49, decision 0059's stage 3): `cargo
 # xtask bench` over every scenario, the candidate this checkout -- its
 # programs built as the effect stage builds them -- and the version before
-# `main`, the last release, and nothing else: a slowdown the candidate means
-# to make is accepted by a row of ci/bench-accepted.tsv, written against this
-# release and spent when the next one moves main, never by comparing with
-# another version. The version before is cloned beside this tree, on its
+# the base the driver chooses and says why (`bench base`,
+# atomos_ci::bench::base): `main`, the last release -- the checkout's, else
+# fetched from the repository it was cloned from -- or, where no release is,
+# the commit ci/bench-base.tsv pins, and nothing else: a slowdown the
+# candidate means to make is accepted by a row of ci/bench-accepted.tsv,
+# written against this base and spent when it moves, never by comparing
+# with another version. The version before is cloned beside this tree, on its
 # disk, sharing its objects -- outside it, as cargo reads the configuration
 # of every directory above the one it runs in, and this tree's must not
 # build the version before -- and its programs built there by its own
@@ -4468,11 +4471,12 @@ feature_gated_steps() {
 # and each row is the owner's to consent to (Q-322).
 stage_bench() {
     if ! have_workspace; then skip "bench: no workspace yet"; return; fi
-    local commit before run="$REPO_ROOT/target/bench/run" status=0 scenario cause
-    if ! commit="$(git -C "$REPO_ROOT" rev-parse --verify --quiet "main^{commit}")"; then
-        fail "bench: main names no commit, and the release before is what the candidate is compared with"
+    local commit candidate before run="$REPO_ROOT/target/bench/run" status=0 scenario cause
+    if ! commit="$("$ATOMOS_CI_DRIVER" bench base "$REPO_ROOT")"; then
+        fail "bench: no base to compare the candidate with (the driver said why above)"
         return
     fi
+    candidate="$(git -C "$REPO_ROOT" rev-parse --verify HEAD)"
     release_built "bench" || return
     if ! before="$(mktemp -d "$(dirname "$REPO_ROOT")/.atomos-bench-before.XXXXXX")"; then
         fail "bench: no directory for the version before could be made beside $REPO_ROOT"
@@ -4480,12 +4484,12 @@ stage_bench() {
     fi
     if ! git clone --quiet --shared --no-checkout "$REPO_ROOT" "$before/checkout" \
        || ! git -C "$before/checkout" checkout --quiet --detach "$commit"; then
-        fail "bench: the version before, main at $commit, could not be checked out in $before"
+        fail "bench: the version before, the base $commit, could not be checked out in $before"
         rm -rf "$before"
         return
     fi
     if [ ! -f "$before/checkout/ci/release-flags.sh" ]; then
-        skip "bench: not compared: the last release, main, has no ci/release-flags.sh to be built as it was released by"
+        skip "bench: not compared: the base, $commit, has no ci/release-flags.sh to be built as it was released by"
         rm -rf "$before"
         return
     fi
@@ -4493,8 +4497,8 @@ stage_bench() {
     # of its ci/release-flags.sh, its checkout their REPO_ROOT, its own
     # target.
     if ! ( REPO_ROOT="$before/checkout"; unset CARGO_TARGET_DIR; cd "$REPO_ROOT" \
-           && release_built "bench: the version before, main" ); then
-        skip "bench: not compared: the last release, main, could not be built as it was released"
+           && release_built "bench: the version before, the base $commit" ); then
+        skip "bench: not compared: the base, $commit, could not be built as it was released"
         rm -rf "$before"
         return
     fi
@@ -4515,8 +4519,8 @@ stage_bench() {
         done < <(tail -n +2 "$run/outstanding.tsv")
     fi
     case "$status" in
-        0|2) ;;
-        *) fail "bench: the candidate is slower than main in processor time, measured twice, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
+        0|2) note "bench: the candidate $candidate compared with the base $commit (status $status; $(rel "$run") holds every run)" ;;
+        *) fail "bench: the candidate $candidate is slower than the base $commit in processor time, measured twice, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
     esac
 }
 

@@ -1306,6 +1306,22 @@ fn every_place_is_made_whole_against_the_bench_s_own_directory() {
 }
 
 #[test]
+fn base_reads_one_checkout_and_nothing_beside_it() {
+    // Technique: equivalence classes of `base`'s grammar -- one checkout,
+    // none, two, an option after it. Oracle: USAGE, `base <checkout>`, and
+    // a usage error otherwise.
+    let words =
+        |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
+    assert_eq!(
+        read(&words("base /c")),
+        Ok(Command::Base(PathBuf::from("/c")))
+    );
+    for misused in ["base", "base /c /d", "base /c --list"] {
+        assert_eq!(read(&words(misused)), Err(Misused::Checkout), "{misused}");
+    }
+}
+
+#[test]
 fn the_command_line_reads_as_its_usage_says() {
     // Technique: equivalence classes of the grammar, and boundary
     // values of the counts, odd and even. Oracle: USAGE -- an even

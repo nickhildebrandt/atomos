@@ -13,7 +13,9 @@
 //! It is the instrument every block that makes atomos faster measures
 //! itself with, before and after, and the stage-3 gate that holds what they
 //! gained: the `bench` stage of the release tier runs it with the release
-//! before (`main`) as the one version and the tree under test as the other.
+//! before (`main`) as the one version and the tree under test as the other
+//! -- or, where no release is, with the base `ci/bench-base.tsv` pins
+//! ([`base`], which chooses it and says why: `cargo xtask bench base`).
 //!
 //! - **What is measured**: the [scenarios](scenario), each a project of
 //!   `examples/` and a state of the cache, with the network taken out of
@@ -72,6 +74,7 @@
 
 pub mod accepted;
 pub mod archive;
+pub mod base;
 pub mod host;
 pub mod operator;
 pub mod readings;
@@ -96,6 +99,7 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
                          [--rounds <n>] [--warm-rounds <n>] [--scenario <name>]...
                          [--accepted <file> --base <commit>] [--seed-room <GiB>]
        cargo xtask bench --list
+       cargo xtask bench base <checkout>
 
   --before <checkout>     the version compared with: a checkout whose target/release holds
                           the programs a release ships, built as a release builds them
@@ -108,14 +112,20 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
   --warm-rounds <n>       runs a version of each scenario of seconds, likewise (default 12)
   --scenario <name>       this scenario alone; named again, these alone (default: all)
   --accepted <file>       the slowdowns accepted, ci/bench-accepted.tsv's lines, for the
-                          release before whose commit --base names in full
+                          base whose commit --base names in full: the release before, or
+                          where no release is the base ci/bench-base.tsv pins
   --seed-room <GiB>       the room a seed is counted as, a project's cache with everything
                           fetched and its images: the bench refuses a directory whose file
                           system cannot hold each seed and a run's copy (default 6)
   --list                  the scenarios, what each measures, and what any waits for
+  base <checkout>         the commit the release tier's bench compares <checkout> with, and
+                          why: the release before, main -- the checkout's, else fetched
+                          from the repository it was cloned from -- or, where no release
+                          is, the base ci/bench-base.tsv pins; written alone on its line
 
 exit: 0 none slower, 1 slower in processor time twice or a candidate's run failed,
-2 none slower and a scenario not compared (left-out.tsv says why), 3 usage
+2 none slower and a scenario not compared (left-out.tsv says why), 3 usage;
+base: 0 a base said, 1 none, and why
 ";
 
 /// The confidence of every interval.
@@ -158,6 +168,8 @@ pub enum Command {
     List,
     /// A comparison.
     Run(Asked),
+    /// The base the release tier compares a checkout with.
+    Base(PathBuf),
 }
 
 /// What a comparison was asked for.
@@ -177,8 +189,8 @@ pub struct Asked {
     pub warm_rounds: usize,
     /// The scenarios named, by their names; none for every one.
     pub scenarios: Vec<String>,
-    /// The list of accepted slowdowns, and the commit of the release
-    /// before it is read for.
+    /// The list of accepted slowdowns, and the commit of the base it is
+    /// read for.
     pub accepted: Option<(PathBuf, String)>,
     /// The room a seed is counted as, in bytes.
     pub seed_room: u64,
@@ -211,6 +223,9 @@ pub enum Misused {
     /// release without its list.
     #[error("--accepted and --base are named together, or neither")]
     Unpaired,
+    /// `base` without its one checkout.
+    #[error("base names one checkout, and nothing else")]
+    Checkout,
     /// A room that is no whole number of gibibytes up to a tebibyte.
     #[error("--seed-room takes a whole number of gibibytes from 0 to 1024, not {0}")]
     Room(String),
@@ -222,6 +237,14 @@ pub enum Misused {
 ///
 /// A usage error, named.
 pub fn read(arguments: &[String]) -> Result<Command, Misused> {
+    if let [first, rest @ ..] = arguments
+        && first == "base"
+    {
+        return match rest {
+            [checkout] => Ok(Command::Base(PathBuf::from(checkout))),
+            _ => Err(Misused::Checkout),
+        };
+    }
     let (mut before, mut candidate, mut into) = (None, None, None);
     let (mut accepted, mut base) = (None, None);
     let (mut rounds, mut warm_rounds) = (DEFAULT_ROUNDS, DEFAULT_WARM_ROUNDS);
@@ -320,6 +343,17 @@ pub fn main(arguments: &[String]) -> ExitCode {
             atomos_output::answer(&listed());
             ExitCode::SUCCESS
         }
+        Ok(Command::Base(checkout)) => match base::chosen(&checkout) {
+            Ok(base) => {
+                output.note(&base.to_string());
+                atomos_output::answer(&format!("{}\n", base.commit));
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                output.error(&atomos_error::said(&error));
+                ExitCode::FAILURE
+            }
+        },
         Ok(Command::Run(asked)) => {
             // Noted, as the driver notes them, so that a run asked to end
             // ends its runs' groups first; where the kernel would not take
