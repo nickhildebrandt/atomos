@@ -52,7 +52,7 @@ pub struct Manifest {
     pub packages: BTreeMap<String, String>,
     /// `[workspace]`'s `members` as written, each a directory or a pattern
     /// of them: the crates the workspace builds, whose manifests cargo
-    /// resolves features across ([`crate::resolved`]), found as Cargo finds
+    /// resolves features across ([`atomos_cargo::resolved`]), found as Cargo finds
     /// them by [`crate::members::found`]. The root manifest's alone has
     /// them.
     pub members: Vec<String>,
@@ -248,8 +248,10 @@ fn headers(table: &DeTable<'_>, path: &[&str], refusals: &mut Refusals<'_>) {
         if has_header(refusals.text, value) {
             let array = matches!(value.get_ref(), DeValue::Array(_));
             let form = match (array, names.as_slice()) {
-                (false, ["package", "metadata", "atomos"])
-                | (false, ["package", "metadata", "atomos", "origin"])
+                (
+                    false,
+                    ["package", "metadata", "atomos"] | ["package", "metadata", "atomos", "origin"],
+                )
                 | (true, ["package", "metadata", "atomos", "origin", "upstream"]) => None,
                 (_, ["package", "metadata", "atomos", ..]) => Some(FACTS_ELSEWHERE),
                 (_, ["patch" | "replace", ..]) => Some(REPLACED),
@@ -351,11 +353,20 @@ fn program(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<
     else {
         return;
     };
-    let Some((key, _)) = entry(metadata, FACTS[2]) else {
+    let Some((key, atomos)) = entry(metadata, FACTS[2]) else {
         return;
     };
     let Some((facts, _)) = facts(text, root) else {
-        refusals.refuse(key.span().start, FACTS_ELSEWHERE);
+        // The crate's origin declared alone, without a fact beside it.
+        let origin_alone = match atomos.get_ref() {
+            DeValue::Table(within) => within
+                .iter()
+                .all(|(name, value)| name.get_ref() == "origin" && has_header(text, value)),
+            _ => false,
+        };
+        if !origin_alone {
+            refusals.refuse(key.span().start, FACTS_ELSEWHERE);
+        }
         return;
     };
     for (key, value) in facts {

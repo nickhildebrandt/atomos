@@ -307,7 +307,6 @@ dependencies = [
  "atomos-json",
  "atomos-tsv",
  "thiserror",
- "toml",
 ]
 
 [[package]]

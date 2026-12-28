@@ -5,12 +5,13 @@
 //! each read strictly, and every other line refused by its number.
 //!
 //! It reads the file line by line, in the one spelling the repository
-//! writes each line, and so is a second reading of TOML in this crate,
-//! beside the one beneath [`crate::manifest`] and [`crate::lock`]. That is
-//! a step, not the form intended: one format has one reader. Roadmap
-//! M0.369 (block cargoleaf) ends it, putting every refusal here -- by
-//! meaning and by spelling, each with the cause it names -- on the one
-//! reading of TOML's document, after which this line reader goes.
+//! writes each line, and so is a second reading of TOML, beside the
+//! `toml` crate's document beneath `atomos-cargo-workspace`'s manifest and
+//! lock. That is a step, not the form intended: one format has one reader.
+//! The image programs' build reads the configuration, and a shipped
+//! program links no reading of TOML for code it does not run, so this
+//! reader stays here until roadmap M0.369 says how the configuration comes
+//! onto the document without that.
 //!
 //! cargo reads a `.cargo/config.toml` -- or `.cargo/config` -- from the
 //! folder it runs in and every folder above it, and such a file can say far

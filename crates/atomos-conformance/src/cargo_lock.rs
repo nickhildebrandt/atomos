@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `Cargo.lock` as a graph: the edges between the packages that the
-//! workspace's one reader of a lock, [`atomos_cargo::lock`], reads and
+//! workspace's one reader of a lock, [`atomos_cargo_workspace::lock`], reads and
 //! resolves -- the versions a lock pins (§5d rule 1's fuzz lock), and what
 //! a direct dependency resolves to and brings (C-DEPS-1).
 //!
@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use atomos_cargo::lock::{self, Lock};
+use atomos_cargo_workspace::lock::{self, Lock};
 
 use crate::manifests;
 
@@ -47,9 +47,9 @@ impl Graph {
     ///
     /// # Errors
     ///
-    /// What [`atomos_cargo::lock::read`] refuses: a line it cannot place, a
+    /// What [`atomos_cargo_workspace::lock::read`] refuses: a line it cannot place, a
     /// table other than a package, a package without its name or version.
-    pub(crate) fn read(text: &str) -> Result<Self, atomos_cargo::Error> {
+    pub(crate) fn read(text: &str) -> Result<Self, atomos_cargo_workspace::Error> {
         let lock = lock::read(text)?;
         let edges = lock
             .packages
@@ -78,7 +78,7 @@ impl Graph {
             Err(_) => Err((0, format!("{path} is no UTF-8"))),
             Ok(text) => Self::read(text).map_err(|refused| {
                 (
-                    refused.line,
+                    refused.line().unwrap_or(0),
                     format!(
                         "{path} is no lock Cargo writes: {}",
                         atomos_error::said(&refused)

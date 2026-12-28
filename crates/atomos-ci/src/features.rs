@@ -620,8 +620,8 @@ mod tests {
                 .current_dir(root.path())
                 .output(super::WITHIN)
                 .expect("cargo asked");
-            let read = atomos_cargo::manifest::read(&manifest).expect("read");
-            let found = atomos_cargo::members::found(root.path(), &read);
+            let read = atomos_cargo_workspace::manifest::read(&manifest).expect("read");
+            let found = atomos_cargo_workspace::members::found(root.path(), &read);
             if said.exit.success() {
                 let cargo_s =
                     members(&crate::deps::metadata::read_members(&said.output).expect("read"))
