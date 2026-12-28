@@ -4,7 +4,12 @@
 //! 2026-12-25): the session's target is begun once each monitor on has
 //! presented the first frame after the mode set.
 
-use super::{Screen, Session};
+use atomos_journal::message::compositor::{
+    COMPOSITOR_FRAMES_TIMED_BY_COMMITS, COMPOSITOR_FRAMES_TIMED_BY_FENCES,
+};
+use atomos_journal::{Priority, Said};
+
+use super::{Drawing, Screen, Session};
 
 /// What waits for the first frame each monitor presents: the monitors, by
 /// serial, that have presented none yet, and what is done once none is
@@ -57,6 +62,30 @@ impl<S: Screen> Session<S> {
         }) {
             (first.then)();
         }
+    }
+}
+
+/// The line said of the head `name` at its first frame shown: what its
+/// frames are timed by, as its first flip's `drawing` says -- the fences
+/// of their buffers, or, where those cannot be read, their commits alone,
+/// which leaves a GPU's drawing out of the frame clock's estimate, a
+/// fallback said rather than kept silent.
+pub(super) fn timing_said(name: &str, drawing: Drawing) -> Said {
+    if drawing == Drawing::Unknown {
+        (
+            Priority::Warning,
+            &COMPOSITOR_FRAMES_TIMED_BY_COMMITS,
+            format!(
+                "the frames of {name} are timed by their commits alone: their buffers' \
+                 fences cannot be read, so the time a GPU takes to draw them is not counted"
+            ),
+        )
+    } else {
+        (
+            Priority::Notice,
+            &COMPOSITOR_FRAMES_TIMED_BY_FENCES,
+            format!("the frames of {name} are timed by the fences of their buffers"),
+        )
     }
 }
 

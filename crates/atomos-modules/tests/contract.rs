@@ -672,8 +672,11 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "journal",
-        claims: Claimed::Ids(&["journal:"]),
-        oracle: Tests(&["journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them"]),
+        claims: Claimed::Ids(&["journal:", "diagnostics:"]),
+        oracle: Tests(&[
+            "journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them",
+            "each_level_is_read_back_from_the_journal_it_belongs_in",
+        ]),
         scenario: Tests(EVERY_IMAGE),
         // Its power lost while it writes to the pool it is kept on, and
         // asked again whether it is kept there and read whole.

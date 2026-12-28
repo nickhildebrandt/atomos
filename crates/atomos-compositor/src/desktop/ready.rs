@@ -104,25 +104,28 @@
 //!   move, a key still down named to whoever takes it as Wayland names it;
 //!   and the modifiers the keyboard ended at are told anew to whoever
 //!   takes it. Nothing held is said or printed, not even how much
-//!   -- only whether anything was, where it went, and why it was dropped
-//!   (`compositor-overview-held`).
+//!   -- only whether anything was, where it went ([`OVERVIEW_HANDED_ON`]),
+//!   and why it was dropped (`compositor-overview-held`).
 //! - **Said.** While the compositor's debug detail is on, the component's
-//!   first picture drawn unseen is said (`compositor-overview-ready`) --
-//!   the time from its connection to it is its start's cost --, and each
+//!   first picture drawn unseen is said ([`OVERVIEW_HELD_READY`]) -- the
+//!   time from its connection to it is its start's cost --, and each
 //!   opening says whether its component's picture was ready or how long it
-//!   was awaited (`compositor-overview-opened`): what the claims of the
-//!   first overview after each start judge; and what was held is said as
-//!   it is handed on -- whether keys went to the component, to the input
-//!   method's grab, presses to its surface or where it had none -- or as
-//!   it is dropped, and why (`compositor-overview-held`), never how much.
+//!   was awaited ([`OVERVIEW_OPENED`]), and what was held is said as it
+//!   is handed on ([`OVERVIEW_HANDED_ON`]) -- whether keys went to the
+//!   component, to the input method's grab, presses to its surface or
+//!   where it had none --, never how much: debug lines of no catalogue's
+//!   message, their texts constants and their facts fields
+//!   ([`OverviewSaid`], decision 0352), what the claims of the first
+//!   overview after each start judge. What was held and dropped is said
+//!   as a notice or a warning, and why (`compositor-overview-held`).
 
 use std::fmt;
+use std::time::Duration;
 
 use atomos_journal::Priority;
-use atomos_journal::message::compositor::{
-    COMPOSITOR_OVERVIEW_HELD, COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED,
-    COMPOSITOR_OVERVIEW_READY,
-};
+use atomos_journal::entry::FieldName;
+use atomos_journal::field::{Field, Technical};
+use atomos_journal::message::compositor::{COMPOSITOR_OVERVIEW_HELD, COMPOSITOR_OVERVIEW_LATE};
 use atomos_secret::Zeroize;
 use atomos_wayland::access;
 use atomos_wayland::compositor::surface_tree;
@@ -145,6 +148,145 @@ use crate::time::callback_time;
 /// content ([`REVEAL_DEADLINE_US`]), within which a part of the shell that
 /// starts at all shows its first picture, as the bar's (`bar`).
 pub const OVERVIEW_AWAITED_US: i64 = REVEAL_DEADLINE_US;
+
+/// What the compositor says at debug as the overview's component draws
+/// its first picture unseen, held ready: the text a reader of the
+/// diagnostic record finds it by (`MESSAGE=`, decision 0352).
+pub const OVERVIEW_HELD_READY: &str =
+    "the overview's component is held ready: its first picture drawn unseen";
+
+/// What it says at debug of each opening of the overview, how it found
+/// its component in its fields ([`OVERVIEW_COMPONENT`],
+/// [`OVERVIEW_AWAITED`], [`OVERVIEW_TYPED`]).
+pub const OVERVIEW_OPENED: &str = "the overview opened";
+
+/// The field of an opening ([`OVERVIEW_OPENED`]) that says how it found
+/// its component: `ready`, `awaited` or `unconnected` ([`Found::word`]).
+pub const OVERVIEW_COMPONENT: FieldName = FieldName::new("ATOMOS_OVERVIEW_COMPONENT");
+
+/// The field of an awaited opening that says how long it awaited its
+/// component's first picture, in microseconds.
+pub const OVERVIEW_AWAITED: FieldName = FieldName::new("ATOMOS_OVERVIEW_AWAITED_USEC");
+
+/// The field of an awaited opening that says whether anything typed or
+/// pressed meanwhile was held for the component -- never how much, which
+/// could tell a password's length.
+pub const OVERVIEW_TYPED: FieldName = FieldName::new("ATOMOS_OVERVIEW_TYPED_HELD");
+
+/// What it says at debug as what was given for the overview's component,
+/// before a frame read its picture, is handed on to it: where it went in
+/// its fields ([`OVERVIEW_KEYS_TO_COMPONENT`],
+/// [`OVERVIEW_KEYS_TO_INPUT_METHOD`], [`OVERVIEW_PRESSES_TO_SURFACE`],
+/// [`OVERVIEW_PRESSES_UNREACHED`]), never what nor how much.
+pub const OVERVIEW_HANDED_ON: &str = "what was given as the overview opened, before a frame read \
+                                      its component's picture, is handed on";
+
+/// The field of a hand-on ([`OVERVIEW_HANDED_ON`]) that says whether keys
+/// or modifiers went to the component.
+pub const OVERVIEW_KEYS_TO_COMPONENT: FieldName =
+    FieldName::new("ATOMOS_OVERVIEW_KEYS_TO_COMPONENT");
+
+/// The field of a hand-on that says whether keys went to the input
+/// method's grab, for the component's text.
+pub const OVERVIEW_KEYS_TO_INPUT_METHOD: FieldName =
+    FieldName::new("ATOMOS_OVERVIEW_KEYS_TO_INPUT_METHOD");
+
+/// The field of a hand-on that says whether presses went to the
+/// component's surface under their points.
+pub const OVERVIEW_PRESSES_TO_SURFACE: FieldName =
+    FieldName::new("ATOMOS_OVERVIEW_PRESSES_TO_SURFACE");
+
+/// The field of a hand-on that says whether presses were made where the
+/// component had no surface, which reached no one.
+pub const OVERVIEW_PRESSES_UNREACHED: FieldName =
+    FieldName::new("ATOMOS_OVERVIEW_PRESSES_UNREACHED");
+
+/// What the compositor says at debug of the overview's component held
+/// ready, of each opening and of what was held for it handed on (decision
+/// 0352): kept until the session takes it
+/// ([`Desktop::take_overview_said`]) and says it through
+/// `atomos_journal::debug_to`, at the session's detail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverviewSaid {
+    /// Its first picture drawn unseen while the overview is left
+    /// ([`OVERVIEW_HELD_READY`]).
+    HeldReady,
+    /// The overview opened, its component found as it says ([`OVERVIEW_OPENED`]).
+    Opened(Found),
+    /// What was given for it before a frame read its picture was handed
+    /// on, where as it says ([`OVERVIEW_HANDED_ON`]).
+    HandedOn(Handed),
+}
+
+/// How an opening of the overview found its component, as it is said at
+/// debug ([`OverviewSaid::Opened`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Found {
+    /// Its picture was there as the overview was asked for.
+    Ready,
+    /// Its first picture was awaited for so many microseconds, and
+    /// whether anything typed or pressed meanwhile was held for it.
+    Awaited {
+        /// How long, in microseconds.
+        waited_us: u64,
+        /// Whether key events, modifier changes or presses were held for
+        /// it.
+        typed: bool,
+    },
+    /// No component was connected to wait for.
+    Unconnected,
+}
+
+impl Found {
+    /// The word its [`OVERVIEW_COMPONENT`] field says.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Awaited { .. } => "awaited",
+            Self::Unconnected => "unconnected",
+        }
+    }
+}
+
+impl OverviewSaid {
+    /// Its text: a constant, which a reader finds it by.
+    #[must_use]
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::HeldReady => OVERVIEW_HELD_READY,
+            Self::Opened(_) => OVERVIEW_OPENED,
+            Self::HandedOn(_) => OVERVIEW_HANDED_ON,
+        }
+    }
+
+    /// Its fields, each technical: how an opening found its component,
+    /// and how long an awaited one waited and whether it held anything;
+    /// where what was held went as it was handed on.
+    #[must_use]
+    pub fn fields(self) -> Vec<Field> {
+        match self {
+            Self::HeldReady => Vec::new(),
+            Self::Opened(found) => {
+                let mut fields = vec![Field::new(OVERVIEW_COMPONENT, &Technical(found.word()))];
+                if let Found::Awaited { waited_us, typed } = found {
+                    fields.push(Field::new(
+                        OVERVIEW_AWAITED,
+                        &Duration::from_micros(waited_us),
+                    ));
+                    fields.push(Field::new(OVERVIEW_TYPED, &typed));
+                }
+                fields
+            }
+            Self::HandedOn(handed) => vec![
+                Field::new(OVERVIEW_KEYS_TO_COMPONENT, &handed.to_component),
+                Field::new(OVERVIEW_KEYS_TO_INPUT_METHOD, &handed.to_input_method),
+                Field::new(OVERVIEW_PRESSES_TO_SURFACE, &handed.presses),
+                Field::new(OVERVIEW_PRESSES_UNREACHED, &handed.unreached),
+            ],
+        }
+    }
+}
 
 /// An opening of the overview that awaits its component's first picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -401,46 +543,27 @@ impl Dropped {
 }
 
 /// Where what was held for the overview's component went as it was handed
-/// on: whether anything went each way, never how much, which could tell a
-/// password's length.
+/// on, as it is said at debug ([`OverviewSaid::HandedOn`]): whether
+/// anything went each way, never how much, which could tell a password's
+/// length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "four answers of yes or no, said together; no state machine hides in them"
 )]
-struct Handed {
-    /// Keys or modifiers went to the component.
-    to_component: bool,
-    /// Keys went to the input method's grab, for the component's text.
-    to_input_method: bool,
-    /// Presses went to the component's surface at their points.
-    presses: bool,
+pub struct Handed {
+    /// Keys or modifiers went to the component
+    /// ([`OVERVIEW_KEYS_TO_COMPONENT`]).
+    pub to_component: bool,
+    /// Keys went to the input method's grab, for the component's text
+    /// ([`OVERVIEW_KEYS_TO_INPUT_METHOD`]).
+    pub to_input_method: bool,
+    /// Presses went to the component's surface at their points
+    /// ([`OVERVIEW_PRESSES_TO_SURFACE`]).
+    pub presses: bool,
     /// Presses were made where none of its surfaces was: they reached no
-    /// one.
-    unreached: bool,
-}
-
-impl Handed {
-    /// What went where, as the journal says it.
-    fn said(self) -> String {
-        let parts: Vec<&str> = [
-            (self.to_component, "keys to it"),
-            (self.to_input_method, "keys to the input method's grab"),
-            (self.presses, "presses to its surface under them"),
-            (
-                self.unreached,
-                "presses where it had no surface, which reached no one",
-            ),
-        ]
-        .into_iter()
-        .filter_map(|(went, said)| went.then_some(said))
-        .collect();
-        if parts.is_empty() {
-            "nothing".to_owned()
-        } else {
-            parts.join(", ")
-        }
-    }
+    /// one ([`OVERVIEW_PRESSES_UNREACHED`]).
+    pub unreached: bool,
 }
 
 impl Desktop {
@@ -508,12 +631,14 @@ impl Desktop {
             // The areas it told as it first laid out are the slots'.
             self.lay_out_overview();
         } else if !self.management.overview.shown && self.is_attributing() {
-            self.said.push((
-                Priority::Debug,
-                &COMPOSITOR_OVERVIEW_READY,
-                "the overview's component is held ready: its first picture drawn unseen".to_owned(),
-            ));
+            self.management.overview.said.push(OverviewSaid::HeldReady);
         }
+    }
+
+    /// What is to be said at debug of the overview's component since the
+    /// last call, taken ([`OverviewSaid`]).
+    pub fn take_overview_said(&mut self) -> Vec<OverviewSaid> {
+        std::mem::take(&mut self.management.overview.said)
     }
 
     /// Whether an opening awaits its component's first picture: the
@@ -748,15 +873,10 @@ impl Desktop {
         // Let go of meanwhile, the grab of a press handed on ends.
         self.released_all(callback_time(self.dispatched_us));
         if self.is_attributing() && !held.0.is_empty() {
-            self.said.push((
-                Priority::Debug,
-                &COMPOSITOR_OVERVIEW_HELD,
-                format!(
-                    "what was given as the overview opened, before a frame read its \
-                     component's picture, is handed on: {}",
-                    handed.said()
-                ),
-            ));
+            self.management
+                .overview
+                .said
+                .push(OverviewSaid::HandedOn(handed));
         }
     }
 
@@ -914,49 +1034,36 @@ impl Desktop {
     }
 
     /// The overview opens, its component found as `opening` says: its
-    /// passage starts, and the opening is said -- at debug priority while
-    /// the debug detail is on, as a warning where it opens without the
-    /// component.
+    /// passage starts, and the opening is said -- at debug while the debug
+    /// detail is on ([`OverviewSaid::Opened`], decision 0352), as a
+    /// warning where it opens without the component.
     fn opened(&mut self, opening: Opening) {
         self.start_passage(true);
-        let said = match opening {
-            Opening::Late => Some((
-                Priority::Warning,
-                &COMPOSITOR_OVERVIEW_LATE,
-                format!(
-                    "the overview's component showed no picture within {} ms: the overview \
-                     opens without its search and dock",
-                    OVERVIEW_AWAITED_US / 1000
-                ),
-            )),
-            _ if !self.is_attributing() => None,
-            Opening::Ready => Some((
-                Priority::Debug,
-                &COMPOSITOR_OVERVIEW_OPENED,
-                "the overview opened with its component's picture ready".to_owned(),
-            )),
-            Opening::Awaited(waited_us, typed) => Some((
-                Priority::Debug,
-                &COMPOSITOR_OVERVIEW_OPENED,
-                format!(
-                    "the overview opened after its component's first picture was awaited \
-                     {waited_us} us, {} held for it meanwhile",
-                    if typed {
-                        "key events, modifier changes or presses"
-                    } else {
-                        "nothing"
-                    }
-                ),
-            )),
-            Opening::Unconnected => Some((
-                Priority::Debug,
-                &COMPOSITOR_OVERVIEW_OPENED,
-                "the overview opened with no component connected".to_owned(),
-            )),
+        let found = match opening {
+            Opening::Late => {
+                self.said.push((
+                    Priority::Warning,
+                    &COMPOSITOR_OVERVIEW_LATE,
+                    format!(
+                        "the overview's component showed no picture within {} ms: the overview \
+                         opens without its search and dock",
+                        OVERVIEW_AWAITED_US / 1000
+                    ),
+                ));
+                return;
+            }
+            _ if !self.is_attributing() => return,
+            Opening::Ready => Found::Ready,
+            Opening::Awaited(waited_us, typed) => Found::Awaited {
+                waited_us: u64::try_from(waited_us).unwrap_or(0),
+                typed,
+            },
+            Opening::Unconnected => Found::Unconnected,
         };
-        if let Some(said) = said {
-            self.said.push(said);
-        }
+        self.management
+            .overview
+            .said
+            .push(OverviewSaid::Opened(found));
     }
 
     /// The passage starts towards `shown` with the next frame drawn, from

@@ -65,10 +65,10 @@ use crate::acceptance::booted::{
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
-    CHECK_EVERY_FRAME, DesktopMachine, FRAME_RECORDS, a_desktop_built, a_desktop_built_choosing,
+    CHECK_EVERY_FRAME, DesktopMachine, a_desktop_built, a_desktop_built_choosing,
     a_desktop_built_in, a_desktop_machine, a_desktop_machine_asking, a_desktop_machine_attacked,
-    a_desktop_machine_on, a_desktop_machine_showing, a_desktop_machine_showing_asking,
-    a_desktop_started, a_session_that_cannot_start_gives_the_screen_to_the_consoles,
+    a_desktop_machine_on, a_desktop_machine_raised, a_desktop_machine_showing, a_desktop_started,
+    a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, as_ada, every_app_draws, from_power_on,
     handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, spread,
     the_compositor_s_cost, until_logged_in,
@@ -1341,7 +1341,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // environment, so that a run that blesses its pictures draws what one
     // that does not draws (CONTRIBUTING.md §5d rule 32).
     let at = workspace();
-    let powered_on = a_desktop_machine_asking(&at, &[FRAME_RECORDS]);
+    let powered_on = a_desktop_machine_raised(&at, Display::Vga);
     its_start_said(&powered_on, &at);
     // Nothing of the session is acted on before the machine's claims are
     // told: one of them stops the session and starts it anew.
@@ -1369,11 +1369,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         port,
         &at.join("keys/ssh-root"),
     );
-    acceptance::desktop::the_compositor_is_told_its_session_by_systemd(
-        port,
-        &root,
-        &[FRAME_RECORDS],
-    );
+    acceptance::desktop::the_compositor_is_told_its_session_by_systemd(port, &root, &[]);
     let shell = the_shell_of_her_first_session(&machine, port, (&key, &root));
     // A logout (M0.200): ada opens every app and logs out with them open,
     // the compositor ends cleanly and leaves nothing, and she is logged in
@@ -1602,20 +1598,10 @@ fn its_first_boot_holds_what_it_claims(said: &Said, port: u16, root: &Path) {
         assert!(claim_held(said, claim), "{claim} failed");
     }
     the_manual_and_its_browser_answered(said.transcript());
-    // This machine's test image asks the compositor for its frame records by
-    // a drop-in, so the claim that its unit starts it as it ships is false
-    // here by the test's own asking, and that one claim alone is excused; a
-    // machine with no drop-in holds it, as
-    // `a_desktop_machine_carries_the_applications_its_configuration_chooses`'s
-    // do.
-    every_claim_it_makes_about_itself(
-        said,
-        &[(
-            "desktop:compositor/as-shipped",
-            "the test image's drop-in asks the compositor for its frame records",
-        )],
-        30,
-    );
+    // This machine's image raises the desktop's detail for its frame records
+    // (decision 0352): no drop-in asks the compositor anything, so every
+    // claim holds, its unit starting it as it ships among them.
+    every_claim_it_makes_about_itself(said, &[], 30);
     nothing_failed_to_start(said);
 }
 
@@ -1886,7 +1872,7 @@ fn the_desktop_with_every_app_open_draws_nothing_it_need_not_at_rest() {
         port,
         key,
         ..
-    } = a_desktop_machine_showing_asking(&at, Display::VirtioVga, &[FRAME_RECORDS]).session();
+    } = a_desktop_machine_raised(&at, Display::VirtioVga).session();
     acceptance::desktop_rest::the_desktop_draws_nothing_it_need_not_at_rest(
         &machine,
         port,

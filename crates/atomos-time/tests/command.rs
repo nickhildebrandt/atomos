@@ -55,6 +55,22 @@ fn a_call_that_names_no_role_is_refused_with_its_usage() {
         &["retain-journal", "90", "sometimes", "/var/log/journal"],
         &["vouched", "now"],
         &["vouched", "forget", "now"],
+        // A namespace beside the journal named without its days, or with
+        // none (decision 0352).
+        &[
+            "retain-journal",
+            "90",
+            "unsettable",
+            "/var/log/journal",
+            "atomos-record=ninety",
+        ],
+        &[
+            "retain-journal",
+            "90",
+            "unsettable",
+            "/var/log/journal",
+            "=90",
+        ],
     ] {
         let output = called(words);
         assert_eq!(output.status.code(), Some(2), "{words:?}");

@@ -407,22 +407,21 @@ fn app_openable(
     })
 }
 
-/// What starts the compositor with the debug detail a test asks for --
-/// each frame's record, the diagnosis of ends and frames, the attribution
-/// of frames: its argument `--frame-records`, one of the words a test
-/// gives it first.
-const DETAIL: &str = "--frame-records";
+/// What starts the compositor with what a test asks of it: its argument
+/// `--check-every-frame`, the one word a test gives it first. Its debug
+/// detail -- each frame's record, the diagnosis of ends and frames, the
+/// attribution of frames -- is no argument: it follows the image's
+/// `diagnostics` block (decision 0352).
+const ASKED: &str = "--check-every-frame";
 
 /// `unit`, which starts the compositor, starts it as it ships: with no
-/// `--frame-records` -- the compositor's debug detail, the attribution of
-/// frames among it, which only a test image's drop-in asks for, so that a
-/// machine in use says none of it (the
-/// coordinator's ruling Q1, 2026-12-27: no signal, and no argument but a
-/// test's, changes what a shipped program does). The image's own units are
-/// held to none of a test's words at its build
-/// (`atomos-modules`' desktop tests).
+/// `--check-every-frame` -- the check of every frame, which only a test
+/// image's drop-in asks for (the coordinator's ruling Q1, 2026-12-27: no
+/// signal, and no argument but a test's, changes what a shipped program
+/// does). The image's own units are held to none of a test's words at its
+/// build (`atomos-modules`' desktop tests).
 /// Claimed as `<module>:compositor/as-shipped`, from `origin`. Broken by a
-/// drop-in that asks for the detail, which systemd reads as it is laid
+/// drop-in that asks for the check, which systemd reads as it is laid
 /// ([`super::dropped_in`]): what systemd starts next changes, the running
 /// compositor does not.
 pub(super) fn compositor_as_shipped(unit: &str, module: &str, origin: Origin) -> Expectation {
@@ -431,7 +430,7 @@ pub(super) fn compositor_as_shipped(unit: &str, module: &str, origin: Origin) ->
             unit,
             Section::Service,
             &format!(
-                "ExecStart=\nExecStart={} {DETAIL}",
+                "ExecStart=\nExecStart={} {ASKED}",
                 atomos_programs::COMPOSITOR.path
             ),
         ),
@@ -445,7 +444,7 @@ pub(super) fn compositor_as_shipped(unit: &str, module: &str, origin: Origin) ->
                 "--property=ExecStart".to_owned(),
                 unit.to_owned(),
             ],
-            needle: DETAIL.to_owned(),
+            needle: ASKED.to_owned(),
         },
     }
 }

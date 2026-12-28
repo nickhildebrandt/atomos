@@ -22,6 +22,7 @@ mod bus;
 mod cryptography;
 mod delivery;
 mod desktop;
+mod diagnostics;
 mod dns;
 pub(crate) mod dyndns;
 mod engines;
@@ -2606,6 +2607,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(sockets::derive(config));
     out.extend(mounts::derive(config));
     out.extend(journal::derive(config));
+    out.extend(diagnostics::derive(config));
     out.extend(delivery::derive(config));
     out.extend(updates::derive(config));
     out.extend(hardening::derive(config));
