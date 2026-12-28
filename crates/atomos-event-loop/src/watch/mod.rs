@@ -13,7 +13,10 @@
 //!   once, a file renamed over the watched one told as replaced, and the
 //!   kernel's queue overflowing told as changes lost, never passed over;
 //! - [`MountWatch`]: the mount table, `proc_pid_mountinfo(5)`, told whole
-//!   as the kernel says it changed.
+//!   as the kernel says it changed;
+//! - [`GroupWatch`]: a control group's `cgroup.events` -- whether it holds
+//!   a process, whether it is frozen --, told whole as the kernel says it
+//!   changed.
 //!
 //! Nothing here polls: each source waits on its descriptor in the loop's
 //! epoll set, and is told only what the kernel says. A thread's file
@@ -21,8 +24,10 @@
 //! user only some, across all of the user's programs.
 
 mod files;
+mod groups;
 mod instance;
 mod mounts;
 
 pub use files::{FileChange, FileWatch, Unread};
+pub use groups::GroupWatch;
 pub use mounts::MountWatch;

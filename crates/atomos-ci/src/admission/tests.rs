@@ -147,7 +147,7 @@ fn emptied(scope: &Path, test: &str, killed: u64) {
             format!("low 0\nhigh 0\nmax 0\noom {killed}\noom_kill {killed}\noom_group_kill 0\n"),
         )
         .expect("written");
-        std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
+        std::fs::write(at.join("cgroup.events"), "populated 0\nfrozen 0\n").expect("written");
         // The files the kernel gives every group, which ending it writes.
         std::fs::write(at.join("cgroup.kill"), "").expect("written");
         std::fs::write(at.join("cgroup.procs"), "").expect("written");
@@ -758,7 +758,7 @@ fn held(scope: &Path, test: &str, killed: (u64, u64)) {
             format!("low 0\nhigh 0\nmax 0\noom {killed}\noom_kill {killed}\noom_group_kill 0\n"),
         )
         .expect("written");
-        std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
+        std::fs::write(at.join("cgroup.events"), "populated 0\nfrozen 0\n").expect("written");
         // The files the kernel gives every group, which ending it writes.
         std::fs::write(at.join("cgroup.kill"), "").expect("written");
         std::fs::write(at.join("cgroup.procs"), "").expect("written");

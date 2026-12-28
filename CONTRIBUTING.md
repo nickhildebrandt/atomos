@@ -2968,7 +2968,7 @@ can test.
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin; and the release key the tree's programs trust, its one file docs/release-key.pem read as the program is compiled (decision 0429) |
 | `atomos-release-record` | What a release's one build attests and its signature covers (decision 0115 as amended 2026-12-24, 2026-12-28 and 2026-12-30, roadmap M2.14): the build's list of sums, its in-toto statement of SLSA provenance checked against the commit and recording the claims its tested run answered, the table of those claims, CHECKS.txt written from the list and the statement, and the request and answer the owner carries between the publishing builder and his own computer, where he signs; what the CI's driver and the release signer share, every SHA-256 of it atomos-cryptography's; never shipped |
 | `atomos-release-signer` | The release signer (decision 0115 as amended 2026-12-28 and 2026-12-30, roadmap M2.14): the owner's command, the one program that opens the release key, the owner's own file, opened as his own account and refused where it is anyone else's or open to anyone else; it takes the one typed request he copied from the builder, checks the one build's statement against its commit and list and the claims its tested run held itself, writes CHECKS.txt, signs the list and CHECKS.txt with Q-410's composite in process and writes the answer beside the request, or says why not; and checks an answer as the lane does before the release is laid out; never shipped |
-| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83); what a display says it is, read from its EDID by the one reader the monitors' decisions and the hardware test harness share; and which drivers of an image's tables would take a device, and the devices a machine uses that it has no driver for (decision 0310, M8.46) |
+| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83); what a display says it is, read from its EDID by the one reader the monitors' decisions and the hardware test harness share; and which drivers of an image's tables would take a device, and the devices a machine uses that it has no driver for (decision 0310, M8.46); and what work on the machine waits for -- pressure and its triggers, threads by state and control group, a group's limit events, reclaim, listen queues, block devices' waits -- which the node's collector reads (roadmap M7.93) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, the refusals of every enforcer -- the kernel's audit record with AppArmor's, a system-call filter's and Landlock's in it --, the long run's resources judged by their slope with the line each judgement is said in, and the record of what each copied file was copied from: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-test-handed` | What a test hands a machine through QEMU's firmware configuration, packed by Zstandard on the host and unpacked in the machine within its bounds: the packed file's name and the bounds both sides read from one place |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the serial line the harness reads, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- and the root hash's word on the kernel's command line with its one reading, PID 1's, each written once, for the build, atomos-init, the test fitting and the test daemon alike |
@@ -4341,9 +4341,11 @@ inherited from the workspace, each by the crate it is:
   steerer's caller (decision 0216), on `atomos-secret`, the one reader of
   the credentials its server's certificate and key are handed in (decision
   0156), on `atomos-time-record`, its status record's one definition, on
-  `jiff`, which writes a saved time as RFC 3339 says it, on
-  `atomos-version` and on `atomos-yaml`, which reads the file the build
-  writes for it (decision 0207). It runs on the target,
+  `atomos-event-loop`, whose one wait the steerer waits for its socket by
+  until its watchdog's next beat (decision 0149), on `jiff`, which
+  writes a saved time as RFC 3339 says it, on `atomos-version` and on
+  `atomos-yaml`, which reads the file the build writes for it (decision
+  0207). It runs on the target,
   as the units of the `time` module ask it, and depends on nothing above it -- not the
   keyring, not the vault, nothing from the build side: a clock is what
   every certificate and signature beneath them is judged by.
@@ -5296,14 +5298,19 @@ inherited from the workspace, each by the crate it is:
   the leaf every crate may reach, by which a file of the hardware's
   throttling that does not read is said whole (§5d rule 39),
   `atomos-cyclonedx-form`, CycloneDX's form on serde and atomos-json, which
-  a machine's hardware bill is written in (roadmap M4.242),
-  `atomos-syscall-process`, whose one readers of `/proc/meminfo` and of a
-  control group's bound and what it holds say the memory a machine has
-  free (roadmap M0.146), `atomos-hexadecimal`, a leaf in which its record
-  writes identifiers and digests, `atomos-uefi-variables`, the one reader
-  of the firmware's variables, by which it reads Secure Boot's state and
-  the signature databases (roadmap M8.67) -- `atomos-syscall` beneath it
-  --, `atomos-device-place`, a leaf by whose one fact a battery is the
+  a machine's hardware bill is written in (roadmap M4.242), and the
+  foundation's leaves its readers need: `atomos-syscall-process`, whose one
+  readers of `/proc/meminfo` and of a control group's bound and what it
+  holds say the memory a machine has free (roadmap M0.146), and whose
+  `control_group` is the one reader of a control group's `cpu.stat`,
+  `memory.stat` and `memory.events` and of every pressure file, the
+  machine's too (roadmap M7.93), `atomos-syscall` for a file system's room,
+  `atomos-event-loop`, whose source a pressure trigger is waited on as,
+  `atomos-hexadecimal`, a leaf in which its record writes identifiers and
+  digests, `atomos-uefi-variables`, the one reader of the firmware's
+  variables, by which it reads Secure Boot's state and the signature
+  databases (roadmap M8.67) -- `atomos-syscall` beneath it --,
+  `atomos-device-place`, a leaf by whose one fact a battery is the
   machine's only where the firmware places it (the finding attack-r70-1),
   and `atomos-kernel-modules`, pure as it is, whose tables of an image's
   drivers it matches a device's `modalias` against: the one matcher, which

@@ -33,6 +33,7 @@ use atomos_arguments::Invocation;
 use atomos_cryptography::tls::NtsClient;
 use atomos_cryptography::tls::revocation::Checked;
 use atomos_error::said;
+use atomos_event_loop::{Interest, Readiness};
 use atomos_journal::message::time::{
     CLOCK_CHANGE_REFUSED, CLOCK_CHANGES_UNWATCHED, CLOCK_FLOOR_HELD, CLOCK_NOT_SYNCHRONISED,
     CLOCK_RAISED, CLOCK_STEP_REFUSED, CLOCK_SYNCHRONISED, JOURNAL_FILE_NOT_REMOVED,
@@ -44,9 +45,7 @@ use atomos_journal::notify::{Supervisor, Systemd, Watch};
 use atomos_journal::{Journal, Priority};
 use atomos_publicsuffix::SuffixList;
 use atomos_revocation::machine::Machine;
-use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{RecvFlags, accept, recv, send};
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_time_record::waiting::{self, Waited};
 use atomos_time_record::{BootMoment, Status};
@@ -1498,22 +1497,22 @@ impl<'a> Alive<'a> {
 
     /// Whether `descriptor` is to be read now -- a connection, a request,
     /// an end -- rather than waited on after the next beat, which is told
-    /// where it is due: waited for as long as nothing watches. A wait a
+    /// where it is due: waited for as long as nothing watches, on a loop of
+    /// the wait's own (`atomos_event_loop::ready_within`). A wait a
     /// signal's handler interrupts goes on with the time left to the beat
-    /// (`atomos_syscall::event::poll`) -- never the whole of it again,
-    /// which a run of signals would put the beat off by past the watchdog
-    /// (coretech-r23). A wait that fails is no reason of its own: the
-    /// descriptor is read, and its call says what is wrong with it, or
-    /// waits, where the watchdog then sees the loop hang.
+    /// -- never the whole of it again, which a run of signals would put the
+    /// beat off by past the watchdog (coretech-r23). A wait that fails is
+    /// no reason of its own: the descriptor is read, and its call says what
+    /// is wrong with it, or waits, where the watchdog then sees the loop
+    /// hang.
     fn readable(&mut self, descriptor: impl AsFd) -> bool {
         let now = Instant::now();
         let longest = self
             .watch
             .until(self.supervisor, now, None)
-            .map(|beat| Timespec::from(beat.saturating_duration_since(now)));
-        let mut watched = [PollFd::new(&descriptor, PollFlags::IN)];
-        let ready = atomos_syscall::event::poll(&mut watched, longest.as_ref())
-            .map_or(true, |ready| ready > 0);
+            .map(|beat| beat.saturating_duration_since(now));
+        let ready = atomos_event_loop::ready_within(descriptor, Interest::READ, longest)
+            .map_or(true, |ready| ready != Readiness::EMPTY);
         self.watch.alive(self.supervisor, Instant::now());
         ready
     }

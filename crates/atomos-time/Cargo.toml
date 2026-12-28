@@ -55,6 +55,10 @@ atomos-dns = { workspace = true }
 atomos-dns-exchange = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The steerer's wait for its socket until its watchdog's next beat, on a
+# loop of the wait's own, never a poll of its own (decision 0149, decision
+# 0279 §2).
+atomos-event-loop = { workspace = true }
 # The running boot named in hexadecimal, as journalctl names it (§5d rule
 # 28: the one place for bytes as hexadecimal).
 atomos-hexadecimal = { workspace = true }
