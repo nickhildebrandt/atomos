@@ -129,6 +129,7 @@ pub mod claims;
 pub mod contention;
 pub mod credentials;
 pub mod dbus_daemon;
+pub mod descriptors;
 pub mod disks;
 pub mod driver_run;
 pub mod dyndns2;

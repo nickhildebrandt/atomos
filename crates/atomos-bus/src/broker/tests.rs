@@ -18,7 +18,7 @@ use atomos_dbus::specified::{BUS, BUS_PATH, INTROSPECTABLE, MONITORING, PEER, PR
 use atomos_dbus::value::Value;
 use atomos_namespace::ReverseDomainName;
 use atomos_syscall::net::MAX_DESCRIPTORS;
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
+use atomos_testkit::descriptors::room_for;
 use proptest::prelude::*;
 
 use super::{Broker, Credentials, Ending, Limits, Monitoring, Options, PeerId, Violation};
@@ -568,97 +568,6 @@ fn a_message_its_sender_s_name_makes_too_long_is_refused_and_owes_nothing() {
             .iter()
             .all(|message| member(message) != "Long")
     );
-}
-
-/// The most descriptors the tests of this binary that pass many hold
-/// at once, side by side: three of them, each within [`PER_TEST`], and
-/// room for every other test's few.
-const BUDGET: u64 = 4096;
-
-/// The most descriptors one test that passes many holds at once.
-const PER_TEST: usize = 1024;
-
-/// `limit` with its soft limit raised to its hard one, for a test that
-/// holds `need` descriptors at once -- or why the budget cannot be
-/// kept.
-fn raised(limit: Rlimit, need: usize) -> Result<Rlimit, String> {
-    if need > PER_TEST {
-        return Err(format!(
-            "a test holds {need} descriptors at once, more than the {PER_TEST} the budget \
-             gives one"
-        ));
-    }
-    match limit.maximum {
-        Some(hard) if hard < BUDGET => Err(format!(
-            "the hard limit of open descriptors is {hard}, below the {BUDGET} the \
-             descriptor tests need side by side: raise it (ulimit -Hn)"
-        )),
-        hard => Ok(Rlimit {
-            current: hard,
-            maximum: hard,
-        }),
-    }
-}
-
-/// Room for a test that holds `need` descriptors at once, whatever the
-/// soft limit it was started with -- a gate over ssh runs with 1024 --
-/// and whatever other tests run beside it: the process's soft limit of
-/// open descriptors raised to its hard one.
-fn room_for(need: usize) {
-    let limit = getrlimit(Resource::Nofile).expect("the limit");
-    let wanted = raised(limit, need).unwrap_or_else(|why| panic!("{why}"));
-    setrlimit(Resource::Nofile, wanted).expect("the soft limit raised");
-}
-
-#[test]
-fn the_descriptor_budget_raises_the_soft_limit_or_says_why_it_cannot() {
-    let ssh = Rlimit {
-        current: Some(1024),
-        maximum: Some(524_288),
-    };
-    assert_eq!(
-        raised(ssh, 2 * MAX_DESCRIPTORS + 1),
-        Ok(Rlimit {
-            current: Some(524_288),
-            maximum: Some(524_288),
-        })
-    );
-    let unlimited = Rlimit {
-        current: Some(1024),
-        maximum: None,
-    };
-    assert_eq!(
-        raised(unlimited, 1),
-        Ok(Rlimit {
-            current: None,
-            maximum: None,
-        })
-    );
-    // A hard limit too low for the tests side by side, and a test over
-    // its share: each said, never a test that fails later as EMFILE.
-    let low = Rlimit {
-        current: Some(1024),
-        maximum: Some(2048),
-    };
-    assert_eq!(
-        raised(low, 1),
-        Err(
-            "the hard limit of open descriptors is 2048, below the 4096 the descriptor tests \
-             need side by side: raise it (ulimit -Hn)"
-                .to_owned()
-        )
-    );
-    assert_eq!(
-        raised(ssh, PER_TEST + 1),
-        Err(
-            "a test holds 1025 descriptors at once, more than the 1024 the budget gives one"
-                .to_owned()
-        )
-    );
-    // And the process's own: raised, kept so.
-    room_for(1);
-    let now = getrlimit(Resource::Nofile).expect("the limit");
-    assert_eq!(now.current, now.maximum);
 }
 
 /// `count` descriptors, each of `/dev/null`.

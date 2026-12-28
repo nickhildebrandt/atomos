@@ -49,7 +49,9 @@ impl Driven {
                     limits,
                     ..super::bus::options(Monitoring::Permitted)
                 },
-                atomos_bus::program::descriptor_limit(),
+                // A broker of no socket: the number the product runs with,
+                // not this process's soft limit.
+                atomos_bus::program::DESCRIPTORS,
             ),
             clients: BTreeMap::new(),
         }
