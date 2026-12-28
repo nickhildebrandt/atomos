@@ -563,6 +563,10 @@ mod tests {
             // are timed by (the inputlatency block, 2026-12-22).
             "get_cap",
             "crtc_get_sequence",
+            // And a blob of bytes, which a CRTC's colour tables and matrix
+            // are set to (the screencolour block, 2026-12-28, decision
+            // 0430).
+            "create_blob",
         ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the
