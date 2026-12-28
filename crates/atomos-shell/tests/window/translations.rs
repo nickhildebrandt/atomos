@@ -13,7 +13,7 @@ use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::translations;
 use atomos_shell::close_dialog::CloseDialog;
-use atomos_shell::messages::DOMAIN;
+use atomos_shell::messages::{self, DOMAIN};
 use atomos_shell::overview::Overview;
 use atomos_shell_model::desktop::{Client, Event};
 
@@ -62,26 +62,7 @@ fn the_shell_in_german() {
     until_undrained("no results", || state.no_results());
     assert!(texts(&overview).contains(&"Keine Ergebnisse".to_owned()));
     overview.destroy();
-    // The close dialog in gnome-shell's German.
-    let (dialog_state, _) = crate::state();
-    let dialog = CloseDialog::new(&registered(), &dialog_state);
-    told(
-        &dialog_state,
-        &mut Client::new(),
-        vec![
-            window(1, "test.atomos.Files", "", 0),
-            Event::CloseDialog { window: 1 },
-        ],
-    );
-    let shown = texts(&dialog);
-    for text in [
-        "\u{bb}Files\u{ab} antwortet nicht",
-        "Warten",
-        "Beenden erzwingen",
-    ] {
-        assert!(shown.contains(&text.to_owned()), "{text:?} in {shown:?}");
-    }
-    dialog.destroy();
+    the_close_dialog_in_german();
     // The clock in German's format: the day before the month.
     let clock = clock();
     clock.set_format(atomos_shell_model::clock::Format {
@@ -106,7 +87,20 @@ fn the_shell_in_german() {
         menu.submenu_of(atomos_shell_model::quick_settings::Item::System)
             .is_some_and(|(_, power)| power.is_child_revealed())
     });
-    assert!(texts(&menu).contains(&"Bereitschaft".to_owned()));
+    let shown = texts(&menu);
+    // The session's acts in gnome-shell's German, the ellipsis gnome-shell
+    // wrote ("Neustart \u{2026}") dropped with the English one.
+    for (label, german) in [
+        (messages::SUSPEND, "Bereitschaft"),
+        (messages::RESTART, "Neustart"),
+        (messages::POWER_OFF, "Ausschalten"),
+        (messages::LOG_OUT, "Abmelden"),
+    ] {
+        assert_eq!(messages::text(&label.message()), german);
+        assert!(shown.contains(&german.to_owned()), "{german} in {shown:?}");
+    }
+    // The menu's one name, in gnome-shell's German.
+    assert_eq!(messages::text(&messages::SYSTEM), "System");
     // The charge in German's percent pattern, as Settings' Power page
     // writes the same battery: the one writer of a share (§5d rule 55).
     assert_eq!(model.percentage(), "57\u{a0}%");
@@ -138,6 +132,30 @@ fn the_shell_in_german() {
         atomos_shell::messages::DOMAIN,
         Path::new(LOCALE_DIRECTORY),
     );
+}
+
+/// The close dialog in gnome-shell's German, bound as
+/// [`the_shell_in_german`] binds it.
+fn the_close_dialog_in_german() {
+    let (dialog_state, _) = crate::state();
+    let dialog = CloseDialog::new(&registered(), &dialog_state);
+    told(
+        &dialog_state,
+        &mut Client::new(),
+        vec![
+            window(1, "test.atomos.Files", "", 0),
+            Event::CloseDialog { window: 1 },
+        ],
+    );
+    let shown = texts(&dialog);
+    for text in [
+        "\u{bb}Files\u{ab} antwortet nicht",
+        "Warten",
+        "Beenden erzwingen",
+    ] {
+        assert!(shown.contains(&text.to_owned()), "{text:?} in {shown:?}");
+    }
+    dialog.destroy();
 }
 
 /// The search's placeholder in the language bound now.

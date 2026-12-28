@@ -66,6 +66,20 @@ Dialog AdwDialog [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+Q" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Toggle Text Wrapping" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Alt+W" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Fullscreen" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "F11" [named]
                       Group AdwPreferencesGroup
                         Generic GtkBox
                           Generic GtkBox
@@ -76,56 +90,49 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "New window" [named]
+                                    Label GtkLabel "New Window" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+N" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Move document to new window" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Shift+Ctrl+N" [named]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "Move to next tab" [named]
+                                    Label GtkLabel "Next Tab" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+Page Down" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Move to previous tab" [named]
+                                    Label GtkLabel "Previous Tab" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+Page Up" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Move to tab by its number" [named]
+                                    Label GtkLabel "Move to Tab by Its Number" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Alt+1" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Reorder after next tab" [named]
+                                    Label GtkLabel "Reorder After Next Tab" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+Page Down" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Reorder before previous tab" [named]
+                                    Label GtkLabel "Reorder Before Previous Tab" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+Page Up" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Restore previously closed tab" [named]
+                                    Label GtkLabel "Reopen Closed Tab" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+T" [named]
@@ -171,35 +178,35 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "New document" [named]
+                                    Label GtkLabel "New Tab" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+T" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Browse to open document" [named]
+                                    Label GtkLabel "Open" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+O" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Browse to open folder" [named]
+                                    Label GtkLabel "Open Folder" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+O" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Toggle folder pane" [named]
+                                    Label GtkLabel "Toggle Folder Pane" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "F9" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Find document by name" [named]
+                                    Label GtkLabel "Find Document by Name" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+K" [named]
@@ -227,14 +234,7 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Find/Replace" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Ctrl+F" [named]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "Open document properties" [named]
+                                    Label GtkLabel "Properties" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Alt+Return" [named]
@@ -248,35 +248,35 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Copy selected text to clipboard" [named]
+                                    Label GtkLabel "Copy" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+C" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Cut selected text to clipboard" [named]
+                                    Label GtkLabel "Cut" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+X" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Paste text from clipboard" [named]
+                                    Label GtkLabel "Paste" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+V" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Copy all to clipboard" [named]
+                                    Label GtkLabel "Copy All to Clipboard" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+C" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Duplicate current or selected lines" [named]
+                                    Label GtkLabel "Duplicate Current or Selected Lines" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+D" [named]
@@ -291,14 +291,14 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Undo previous command" [named]
+                                    Label GtkLabel "Undo" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+Z" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Redo previous command" [named]
+                                    Label GtkLabel "Redo" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+Z" [named]
@@ -312,21 +312,21 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Insert emoji into document" [named]
+                                    Label GtkLabel "Insert Emoji" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+." [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Search within the document" [named]
+                                    Label GtkLabel "Find" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+F" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Search and replace within the document" [named]
+                                    Label GtkLabel "Find and Replace" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+H" [named]
@@ -354,28 +354,28 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Increment number at cursor" [named]
+                                    Label GtkLabel "Increment Number at Cursor" [named]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Shift+Ctrl+A" [named]
+                                      Label GtkLabel "Ctrl+Alt+A" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Decrement number at cursor" [named]
+                                    Label GtkLabel "Decrement Number at Cursor" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+X" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Toggle overwrite" [named]
+                                    Label GtkLabel "Toggle Overwrite" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Insert" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Toggle visibility of insertion caret" [named]
+                                    Label GtkLabel "Toggle Visibility of Insertion Caret" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "F7" [named]
@@ -389,17 +389,24 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Select all" [named]
+                                    Label GtkLabel "Select All" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+A" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Select current line" [named]
+                                    Label GtkLabel "Select None" [named]
                                   Generic GtkBox
                                     Generic GtkBox
-                                      Label GtkLabel "Ctrl+L" [named]
+                                      Label GtkLabel "Shift+Ctrl+A" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Select Current Line" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Shift+Ctrl+L" [named]
                       Group AdwPreferencesGroup
                         Generic GtkBox
                           Generic GtkBox
@@ -410,49 +417,49 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Move to beginning of document" [named]
+                                    Label GtkLabel "Move to Beginning of Document" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+Home" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Move to end of document" [named]
+                                    Label GtkLabel "Move to End of Document" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+End" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Move to start of previous paragraph" [named]
+                                    Label GtkLabel "Move to Start of Previous Paragraph" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+Up" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Move to end of next paragraph" [named]
+                                    Label GtkLabel "Move to End of Next Paragraph" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+Down" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Move current or selected lines up" [named]
+                                    Label GtkLabel "Move Current or Selected Lines Up" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Alt+Up" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Move current or selected lines down" [named]
+                                    Label GtkLabel "Move Current or Selected Lines Down" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Alt+Down" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Go to line" [named]
+                                    Label GtkLabel "Go to Line" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+I" [named]
@@ -466,59 +473,38 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Delete from cursor to word start" [named]
+                                    Label GtkLabel "Delete From Cursor to Word Start" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+BackSpace" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Delete from cursor to word end" [named]
+                                    Label GtkLabel "Delete From Cursor to Word End" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+Delete" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Delete from cursor to paragraph start" [named]
+                                    Label GtkLabel "Delete From Cursor to Paragraph Start" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+BackSpace" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Delete from cursor to paragraph end" [named]
+                                    Label GtkLabel "Delete From Cursor to Paragraph End" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Shift+Ctrl+Delete" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
-                                    Label GtkLabel "Delete the current line" [named]
+                                    Label GtkLabel "Delete the Current Line" [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+D" [named]
-                      Group AdwPreferencesGroup
-                        Generic GtkBox
-                          Generic GtkBox
-                            Generic GtkBox
-                              Label GtkLabel "General" [named]
-                          Generic GtkBox
-                            List GtkListBox [named] [described]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "Toggle text wrapping" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Alt+W" [named]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "Fullscreen" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "F11" [named]
                 Scrollbar GtkScrollbar
                   Generic GtkRange
                     None GtkGizmo

@@ -29,7 +29,7 @@ pub struct Window {
     /// The list of people.
     #[template_child]
     pub(super) people: TemplateChild<gtk::ListBox>,
-    /// "Not listed?".
+    /// "Not Listed?".
     #[template_child]
     pub(super) not_listed: TemplateChild<gtk::Button>,
     /// The prompt.

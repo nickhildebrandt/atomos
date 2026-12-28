@@ -14,7 +14,7 @@
 //! selected tab's place beside it; folders opened together each open in a
 //! tab of their own; a tab closed keeps its history in the window, the
 //! newest [`MOST_CLOSED_TABS`] of them by the kit's one policy for every
-//! tabbed app, for Restore Closed Tab; a tab moves into a window of its
+//! tabbed app, for Reopen Closed Tab; a tab moves into a window of its
 //! own from its menu or by dragging it out; and the window closes with its
 //! last tab. The tabs are this window's, and kept no longer than it lives,
 //! as upstream keeps them.

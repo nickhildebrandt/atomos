@@ -50,9 +50,6 @@ msgstr "Risultati di ricerca delle applicazioni"
 msgid "No results"
 msgstr "Nessun risultato"
 
-msgid "Dash"
-msgstr "Dash"
-
 msgid "Top Bar"
 msgstr "Barra superiore"
 
@@ -79,18 +76,6 @@ msgstr "Menù spegnimento"
 msgctxt "title"
 msgid "Power Off"
 msgstr "Spegni"
-
-msgid "Suspend"
-msgstr "Sospendi"
-
-msgid "Restart…"
-msgstr "Riavvia…"
-
-msgid "Power Off…"
-msgstr "Spegni…"
-
-msgid "Log Out…"
-msgstr "Termina sessione…"
 
 msgid "Volume"
 msgstr "Volume"
@@ -303,14 +288,17 @@ msgctxt "Why an app could not be started"
 msgid "The app did not start"
 msgstr ""
 
+msgid "Dock"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "«%s» non risponde"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Keep awake turned on in the quick settings"
-msgstr "«Mantieni attivo» abilitato nelle impostazioni rapide"
+#. Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, "System" in the top bar.
+msgid "Keep awake turned on in the %s menu"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
@@ -321,6 +309,18 @@ msgstr "Non consentito su questo computer"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Il computer non ha risposto"
+
+msgid "_Suspend"
+msgstr "Sospendi"
+
+msgid "_Restart"
+msgstr "Riavvia"
+
+msgid "_Power Off"
+msgstr "Spegni"
+
+msgid "_Log Out"
+msgstr "Termina sessione"
 
 # Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
 msgid "Output Device"

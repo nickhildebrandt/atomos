@@ -46,6 +46,12 @@ pub struct Window {
     /// The pages, or the empty state.
     #[template_child]
     pub(super) stack: TemplateChild<adw::ViewStack>,
+    /// The page shown where no document is open.
+    #[template_child]
+    pub(super) empty: TemplateChild<adw::StatusPage>,
+    /// The empty page's button, which opens a new tab.
+    #[template_child]
+    pub(super) new_tab_button: TemplateChild<gtk::Button>,
     /// The tab view and the status bar.
     #[template_child]
     pub(super) pages_box: TemplateChild<gtk::Box>,

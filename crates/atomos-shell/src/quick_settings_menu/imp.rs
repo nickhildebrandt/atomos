@@ -4,12 +4,14 @@
 
 use std::cell::{Cell, RefCell};
 
+use atomos_desktop_kit::label;
 use atomos_shell_model::quick_settings::{Action, Direction, Item};
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
+use crate::messages;
 use crate::quick_menu_toggle::QuickMenuToggle;
 use crate::quick_settings::QuickSettings;
 use crate::state::State;
@@ -117,6 +119,18 @@ pub struct QuickSettingsMenu {
     /// The input's devices, an item each.
     #[template_child]
     pub(super) input_devices: gtk::TemplateChild<gtk::Box>,
+    /// The power menu's Suspend, its label the session act's.
+    #[template_child]
+    pub(super) suspend_label: gtk::TemplateChild<gtk::Label>,
+    /// The power menu's Restart.
+    #[template_child]
+    pub(super) restart_label: gtk::TemplateChild<gtk::Label>,
+    /// The power menu's Power Off.
+    #[template_child]
+    pub(super) power_off_label: gtk::TemplateChild<gtk::Label>,
+    /// The power menu's Log Out.
+    #[template_child]
+    pub(super) log_out_label: gtk::TemplateChild<gtk::Label>,
     /// The brightness slider's row.
     #[template_child]
     pub(super) brightness: gtk::TemplateChild<gtk::Box>,
@@ -198,6 +212,7 @@ impl ObjectSubclass for QuickSettingsMenu {
 impl ObjectImpl for QuickSettingsMenu {
     fn constructed(&self) {
         self.parent_constructed();
+        self.command_labels();
         let obj = self.obj();
         let model = obj.quick_settings();
         // The devices' headings are the desktop's nouns, the Settings' own
@@ -301,6 +316,19 @@ impl ObjectImpl for QuickSettingsMenu {
 }
 
 impl QuickSettingsMenu {
+    /// The session's acts are the desktop's words, as a command's label (no
+    /// ellipsis: each asks first where it is final, R23.8).
+    fn command_labels(&self) {
+        for (text, label) in [
+            (&*self.suspend_label, messages::SUSPEND),
+            (&*self.restart_label, messages::RESTART),
+            (&*self.power_off_label, messages::POWER_OFF),
+            (&*self.log_out_label, messages::LOG_OUT),
+        ] {
+            label::set_text(text, label, |message| messages::text(&message));
+        }
+    }
+
     /// The person asks for keeping awake `on`: the `ViewModel` holds it or
     /// lets it go, and the menu shows what it then holds.
     fn set_keep_awake(&self, on: bool) {

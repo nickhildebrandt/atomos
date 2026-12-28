@@ -46,7 +46,7 @@
 use std::path::Path;
 
 use atomos_desktop_kit::program::{LOCALE_DIRECTORY, Program};
-use atomos_desktop_kit::{shortcuts, translation};
+use atomos_desktop_kit::translation;
 use atomos_layout::{Breakpoint, MINIMUM_SIZE};
 use gtk::prelude::*;
 
@@ -80,15 +80,10 @@ pub fn violations<W: IsA<gtk::Window>>(
     });
     let window = made();
     let window = &window;
-    let whole = shortcuts::table(program);
-    let table: Vec<keys::Row<'_>> = whole
-        .iter()
-        .map(|row| (row.accelerated(), row.keys))
-        .collect();
     found.extend(menu::violations(window));
     found.extend(label::declared(&crate_directory.join("data/ui")));
     found.extend(label::violations(window));
-    found.extend(keys::violations(application, &table));
+    found.extend(keys::violations(application, program));
     found.extend(layout::conditions(
         &crate_directory.join("data/ui"),
         &Breakpoint::ALL,

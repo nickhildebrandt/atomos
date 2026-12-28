@@ -4,7 +4,9 @@
 //! (the rulebook, R9.3); the templates' own are gnome-shell's, in
 //! `data/ui/`.
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
+use atomos_desktop_vocabulary::{acts, nouns};
 use atomos_gettext::Message;
 use atomos_shell_model::quick_settings::Hindrance;
 
@@ -58,18 +60,36 @@ pub const fn launch_failure(error: &crate::launch::Error) -> Message {
 
 /// The system area's menu button's accessible name, gnome-shell's
 /// (`QuickSettings` in `js/ui/panel.js`): told to the toggle a
-/// `GtkMenuButton` holds, which its own label does not reach.
-pub const SYSTEM: Message = Message::in_context("System menu in the top bar", "System");
+/// `GtkMenuButton` holds, which its own label does not reach. The desktop's
+/// one noun of the menu, which the manual and [`KEPT_AWAKE`] say too.
+pub const SYSTEM: Message = nouns::SYSTEM;
+
+/// The dock's accessible name: the desktop's one noun of it, for
+/// gnome-shell's "Dash".
+pub const DOCK: Message = nouns::DOCK;
 
 /// The close dialog's title, the app that does not answer by its name:
 /// gnome-shell's own message (`js/ui/closeDialog.js`), translated in its
 /// catalogue.
 pub const NOT_RESPONDING: Message = Message::new("“%s” Is Not Responding");
 
-/// Why the shell holds the screen on and the machine awake while the quick
-/// settings' keep-awake toggle is on (roadmap M12.41): new in the port,
-/// what the session lists the shell's inhibition with.
-pub const KEPT_AWAKE: Message = Message::new("Keep awake turned on in the quick settings");
+/// Why the shell holds the screen on and the machine awake while the system
+/// menu's keep-awake toggle is on (roadmap M12.41): new in the port, what
+/// the session lists the shell's inhibition with; `%s` is the menu's one
+/// noun, [`SYSTEM`].
+pub const KEPT_AWAKE: Message = Message::new("Keep awake turned on in the %s menu");
+
+/// The power menu's Suspend: the desktop's session act.
+pub const SUSPEND: Label = Label::command_of(acts::SUSPEND);
+/// Restart, asked first (R23.8).
+pub const RESTART: Label = Label::command_of(acts::RESTART);
+/// Power Off, asked first.
+pub const POWER_OFF: Label = Label::command_of(acts::POWER_OFF);
+/// Log Out, asked first.
+pub const LOG_OUT: Label = Label::command_of(acts::LOG_OUT);
+
+/// Every command's label the program's code sets, for the translations.
+pub const LABELS: [Label; 4] = [SUSPEND, RESTART, POWER_OFF, LOG_OUT];
 
 /// Why the power menu shows an action it cannot take: the session manager
 /// was refused the question -- logind's refusal, passed on: new in the
@@ -98,7 +118,7 @@ pub const fn hindrance(hindrance: Hindrance) -> Message {
 
 /// Every message the program's code says; the templates' own are in
 /// `data/ui/`.
-pub const ALL: [Message; 11] = [
+pub const ALL: [Message; 12] = [
     WORKSPACE,
     LAUNCH_FAILED,
     LAUNCH_NO_ENTRY,
@@ -106,6 +126,7 @@ pub const ALL: [Message; 11] = [
     LAUNCH_NO_BUS,
     LAUNCH_NOT_STARTED,
     SYSTEM,
+    DOCK,
     NOT_RESPONDING,
     KEPT_AWAKE,
     REFUSED,
@@ -114,7 +135,7 @@ pub const ALL: [Message; 11] = [
 
 /// The port's comments to translators, by message: what a placeholder
 /// stands for -- upstream's own where it has one.
-const NOTES: [(Message, &str); 3] = [
+const NOTES: [(Message, &str); 4] = [
     (
         WORKSPACE,
         "Translators: A workspace's name; %d is its number, counted from 1.",
@@ -124,6 +145,10 @@ const NOTES: [(Message, &str); 3] = [
         "Translators: Said in the overview when an app could not be started; %s is the app's name.",
     ),
     (NOT_RESPONDING, "Translators: %s is an application name"),
+    (
+        KEPT_AWAKE,
+        "Translators: Why the machine is kept awake, as the session lists it; %s is the system menu's name, \"System\" in the top bar.",
+    ),
 ];
 
 /// Upstream's comment to translators of `message`, or the port's.
