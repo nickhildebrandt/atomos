@@ -63,13 +63,13 @@ use super::vm::changed_in_its_project;
 use crate::common::administrator::atomos_typed_as;
 use crate::common::copied;
 use crate::common::fixtures;
-
-pub(crate) use chosen::started_into_once_the_version_before_was_chosen;
-pub(crate) use unlike::spoiled_past_its_parity;
 use tpm_record::{
     minimum_counted_to, minimum_kept, minimum_taken_away, record_in, record_taken_away,
     record_written_elsewhere, seeded, why_no_record,
 };
+
+pub(crate) use chosen::started_into_once_the_version_before_was_chosen;
+pub(crate) use unlike::spoiled_past_its_parity;
 
 mod tpm_record;
 

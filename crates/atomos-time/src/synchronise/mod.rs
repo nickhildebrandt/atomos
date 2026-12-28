@@ -2290,7 +2290,7 @@ mod tests {
         // A local route says no way: the wait stands.
         atomos_syscall::net::send(
             &announcing,
-            &super::routes::tests::announced(super::routes::tests::made(
+            &super::routes::tests::announced(&super::routes::tests::made(
                 super::routes::tests::LOCAL,
             )),
         )
@@ -2310,7 +2310,7 @@ mod tests {
         synchroniser.servers[0].standing = Standing::Waiting(begun + LAST_RETRY);
         atomos_syscall::net::send(
             &announcing,
-            &super::routes::tests::announced(super::routes::tests::made(
+            &super::routes::tests::announced(&super::routes::tests::made(
                 atomos_netlink::route::UNICAST,
             )),
         )
@@ -2341,7 +2341,7 @@ mod tests {
         let first = synchroniser.routed;
         atomos_syscall::net::send(
             &announcing,
-            &super::routes::tests::announced(super::routes::tests::made(
+            &super::routes::tests::announced(&super::routes::tests::made(
                 atomos_netlink::route::UNICAST,
             )),
         )
@@ -2360,7 +2360,7 @@ mod tests {
         synchroniser.servers[0].standing = Standing::Waiting(Instant::now() + LAST_RETRY);
         atomos_syscall::net::send(
             &announcing,
-            &super::routes::tests::announced(super::routes::tests::made(
+            &super::routes::tests::announced(&super::routes::tests::made(
                 atomos_netlink::route::UNICAST,
             )),
         )
@@ -2382,7 +2382,7 @@ mod tests {
         };
         atomos_syscall::net::send(
             &announcing,
-            &super::routes::tests::announced(super::routes::tests::made(
+            &super::routes::tests::announced(&super::routes::tests::made(
                 atomos_netlink::route::UNICAST,
             )),
         )

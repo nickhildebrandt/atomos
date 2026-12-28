@@ -13,17 +13,14 @@ use std::os::fd::OwnedFd;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use atomos_netlink::OperationalState;
-use atomos_netlink::route::KernelKind;
+use atomos_netlink::attributes::Writer;
+use atomos_netlink::route::{KernelKind, OperationalState, macvlan, vlan};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketAddrLink, SocketType, eth};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::card::{self, Error};
 use atomos_testkit::network_namespace::Test;
 use atomos_testkit::timeout::Timeout;
-use netlink_packet_route::link::{
-    InfoData, InfoKind, InfoMacVlan, InfoVlan, LinkInfo, MacVlanMode,
-};
 
 fn main() -> ExitCode {
     if let Some(named) = std::env::var_os(PART) {
@@ -130,8 +127,8 @@ fn a_wire_s_end_brought_up_first_transmits_once_waited_for_and_its_frame_arrives
 /// `WireGuard` card are such links, and transmit at once.
 fn a_dummy_and_a_wireguard_card_transmit_in_the_unknown_state_they_keep() {
     for (name, kind, read) in [
-        ("dummy0", InfoKind::Dummy, KernelKind::Dummy),
-        ("wireguard0", InfoKind::Wireguard, KernelKind::Wireguard),
+        ("dummy0", "dummy", KernelKind::Dummy),
+        ("wireguard0", "wireguard", KernelKind::Wireguard),
     ] {
         card::made(name, kind)
             .and_then(|()| card::up(name))
@@ -168,7 +165,7 @@ fn every_kind_the_rule_names_comes_to_transmit_in_the_state_its_driver_keeps() {
     };
     // The lower cards, transmitting before anything is made over them.
     fine(card::wire("lowerw0", "lowerw1"));
-    fine(card::made("lowerd0", InfoKind::Dummy));
+    fine(card::made("lowerd0", "dummy"));
     let lowers = ["lowerw0", "lowerw1", "lowerd0"];
     for lower in lowers {
         fine(card::up(lower));
@@ -178,8 +175,8 @@ fn every_kind_the_rule_names_comes_to_transmit_in_the_state_its_driver_keeps() {
     }
     // A bridge's port and a bond's member: a wire's end each, joined down.
     for (controller, kind, member, peer) in [
-        ("bridge0", InfoKind::Bridge, "port0", "port1"),
-        ("bond0", InfoKind::Bond, "member0", "member1"),
+        ("bridge0", "bridge", "port0", "port1"),
+        ("bond0", "bond", "member0", "member1"),
     ] {
         fine(card::made(controller, kind));
         fine(card::wire(member, peer));
@@ -188,27 +185,20 @@ fn every_kind_the_rule_names_comes_to_transmit_in_the_state_its_driver_keeps() {
             fine(card::up(each));
         }
     }
-    let vlan = || {
-        vec![
-            LinkInfo::Kind(InfoKind::Vlan),
-            LinkInfo::Data(InfoData::Vlan(vec![InfoVlan::Id(5)])),
-        ]
-    };
-    let macvlan = || {
-        vec![
-            LinkInfo::Kind(InfoKind::MacVlan),
-            LinkInfo::Data(InfoData::MacVlan(vec![InfoMacVlan::Mode(
-                MacVlanMode::Bridge,
-            )])),
-        ]
-    };
-    for (name, lower, information) in [
-        ("vlanw0", "lowerw0", vlan()),
-        ("vland0", "lowerd0", vlan()),
-        ("macw0", "lowerw0", macvlan()),
-        ("macd0", "lowerd0", macvlan()),
+    // A VLAN device of id 5, and a macvlan link in bridge mode.
+    let mut vlan_data = Writer::new();
+    vlan_data.u16(vlan::ID, 5);
+    let vlan_data = vlan_data.bytes().expect("written");
+    let mut macvlan_data = Writer::new();
+    macvlan_data.u32(macvlan::MODE, macvlan::BRIDGE);
+    let macvlan_data = macvlan_data.bytes().expect("written");
+    for (name, lower, kind, data) in [
+        ("vlanw0", "lowerw0", "vlan", &vlan_data),
+        ("vland0", "lowerd0", "vlan", &vlan_data),
+        ("macw0", "lowerw0", "macvlan", &macvlan_data),
+        ("macd0", "lowerd0", "macvlan", &macvlan_data),
     ] {
-        fine(card::made_over(name, lower, information));
+        fine(card::made_over(name, lower, kind, data));
         fine(card::up(name));
     }
     let mut seen = Vec::new();
@@ -242,7 +232,7 @@ fn every_kind_the_rule_names_comes_to_transmit_in_the_state_its_driver_keeps() {
 fn a_card_whose_peer_is_down_never_transmits_and_the_wait_says_what_it_saw() {
     // A wire made with no peer named: the kernel names the peer itself and
     // leaves it down.
-    card::made("lonely0", InfoKind::Veth)
+    card::made("lonely0", "veth")
         .and_then(|()| card::up("lonely0"))
         .expect("a wire's end, its peer down");
     let waited = card::transmitting_within("lonely0", Duration::ZERO).expect_err("never transmits");
@@ -317,9 +307,9 @@ fn a_card_not_there_a_name_taken_and_a_kind_unknown_are_refused() {
             "{refused:?}"
         );
     }
-    card::made("taken0", InfoKind::Dummy).expect("a dummy card");
+    card::made("taken0", "dummy").expect("a dummy card");
     for refused in [
-        card::made("taken0", InfoKind::Dummy),
+        card::made("taken0", "dummy"),
         card::wire("taken0", "taken1"),
     ] {
         assert!(
@@ -328,8 +318,7 @@ fn a_card_not_there_a_name_taken_and_a_kind_unknown_are_refused() {
             "{refused:?}"
         );
     }
-    let unknown =
-        card::made("odd0", InfoKind::Other("atomos-none".to_owned())).expect_err("no such kind");
+    let unknown = card::made("odd0", "atomos-none").expect_err("no such kind");
     assert!(unknown.why.contains("os error 95"), "{unknown:?}");
 }
 
@@ -341,7 +330,7 @@ fn a_card_not_there_a_name_taken_and_a_kind_unknown_are_refused() {
 /// cannot be started is refused. The scripts are this test program, run
 /// again in a part of its own ([`script`]).
 fn a_script_s_cards_are_waited_for_where_it_asks_and_it_is_answered() {
-    card::made("script0", InfoKind::Dummy)
+    card::made("script0", "dummy")
         .and_then(|()| card::up("script0"))
         .expect("a card of the script's");
     let ran = card::scripted(&mut scripting(Part::Asks)).expect("the script ran");
