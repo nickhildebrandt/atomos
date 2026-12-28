@@ -1668,8 +1668,8 @@ profile "unbound" {
   /dev/urandom r,
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-unbound-reload mr,
   /usr/sbin/unbound mr,
-  /usr/sbin/unbound-control mr,
   # RuntimeDirectory=unbound
   /run/unbound/ rwkl,
   /run/unbound/** rwkl,
