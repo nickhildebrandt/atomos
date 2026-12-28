@@ -141,10 +141,13 @@ fn unit(word: &str, unit: &str, description: &str) -> Service {
     .wanted_by("multi-user.target");
     // Once the networks it provides are up with their addresses, which
     // it binds and joins by: a card not there yet is left out, and its
-    // arrival starts the instance again.
+    // arrival starts the instance again. Waited for by no target, which
+    // would wait for `network-online.target` with it: a network that never
+    // answers -- the uplink's, whose lease `NetworkManager` waits for as it
+    // starts -- would hold the boot.
     service.after = vec!["network-online.target".to_owned()];
     service.wants = vec!["network-online.target".to_owned()];
-    service
+    service.waited_for_by_no_target()
 }
 
 /// The table [`reflection`] derives for `config`, in the program's own

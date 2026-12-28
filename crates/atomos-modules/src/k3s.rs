@@ -506,7 +506,11 @@ fn server(founder: bool, others: &[&str]) -> systemd::Service {
         "nftables.service".to_owned(),
     ];
     service.wants = vec![authorities, "network-online.target".to_owned()];
-    service
+    // Waited for by no target: none of systemd's default dependencies,
+    // which would order `multi-user.target` after it and so after
+    // `network-online.target` (systemd.target(5)). Its place under
+    // `multi-user.target` is the brief k3sordered's, which carries this.
+    service.waited_for_by_no_target()
 }
 
 /// How many files k3s may hold open, soft and hard alike: k3s's own unit's

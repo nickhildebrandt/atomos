@@ -31,11 +31,11 @@ use std::time::{Duration, Instant};
 use atomos_journal::notify::Supervisor;
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{
-    KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, ObservedRule,
+    KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, ObservedRule, UNICAST,
 };
 use atomos_network_manager::control::INTERFACE;
 use atomos_network_manager::intended::{Card, Facts, Intended, Lease, intended};
-use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, UNICAST};
+use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made};
 use atomos_network_manager::model::Kind;
 use atomos_network_manager::netlink::netfilter::protection;
 use atomos_network_manager::netlink::{DEVICES, Error, Rtnetlink, Socket};

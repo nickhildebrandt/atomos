@@ -740,15 +740,16 @@ fn the_synchronising_process_reaches_the_internet_with_no_capability_at_all() {
         "Type=exec",
         &format!("User={ACCOUNT}"),
         "Restart=on-failure",
-        "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6",
+        // The servers, and the kernel's announcements of its routes.
+        "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK",
         "CapabilityBoundingSet=",
         "SystemCallFilter=@clock",
         "RuntimeDirectory=atomos-time",
         "RuntimeDirectoryPreserve=yes",
         "ReadOnlyPaths=/etc/atomos/time.yaml /usr/share/publicsuffix/public_suffix_list.dat",
         "ReadWritePaths=-/var/lib/systemd/timesync",
-        "Wants=network-online.target",
-        "After=network-online.target nss-lookup.target",
+        // Never after the network, which the boot would wait for with it.
+        "After=nss-lookup.target",
         "WantedBy=multi-user.target",
     ] {
         assert!(
@@ -877,8 +878,8 @@ fn a_virtual_machine_s_time_service_reads_its_hypervisor_s_clock_where_that_is_k
         let synchronising = text(&image, &unit(SYNCHRONISER_UNIT));
         for line in [
             "DeviceAllow=char-ptp r",
-            "Wants=network-online.target modprobe@ptp_kvm.service",
-            "After=network-online.target nss-lookup.target modprobe@ptp_kvm.service",
+            "Wants=modprobe@ptp_kvm.service",
+            "After=nss-lookup.target modprobe@ptp_kvm.service",
         ] {
             assert!(
                 synchronising.contains(&format!("\n{line}\n")),

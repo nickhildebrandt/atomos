@@ -39,6 +39,7 @@ mod console;
 mod container_host;
 mod drop_ins;
 mod mounts;
+pub(crate) mod online;
 pub mod person;
 pub mod presets;
 mod record;
@@ -1092,10 +1093,13 @@ fn enable_own(
 /// moment that would leave something behind it -- one that reaches ZFS or
 /// may write a path beside its own directories and does not say why it
 /// leaves nothing there, or runs a command that makes a pool or a dataset;
+/// for one a target the boot's assessment waits for would wait for until
+/// the network is online (`online::holds_the_boot_on_the_network`);
 /// and [`Error::Tree`], naming the unit.
 pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Result<(), Error> {
     if let Some(problem) = unsayable(service)
         .or_else(|| serving::unsayable_serving(service))
+        .or_else(|| online::holds_the_boot_on_the_network(service))
         .or_else(|| left_behind(rootfs, service))
     {
         return Err(Error::Unsupported {

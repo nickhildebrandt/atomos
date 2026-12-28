@@ -19,10 +19,10 @@ mod common;
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 
-use atomos_netlink::route::{KernelKind, KernelRoute, ObservedRule};
+use atomos_netlink::route::{KernelKind, KernelRoute, ObservedRule, UNICAST};
 use atomos_network_manager::departure::{Departure, Ending, Held, Planned, Waiting};
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
-use atomos_network_manager::kernel::{Action, MAIN, UNICAST};
+use atomos_network_manager::kernel::{Action, MAIN};
 use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::reconciler::{Holding, Pass, Reconciler, compare};
 use atomos_network_plan::Family;

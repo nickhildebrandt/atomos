@@ -47,7 +47,18 @@ step that first sets the clock takes the whole offset the estimate is
 sure of, under a second too, and the clock is marked synchronised only
 after it, with what is left within the estimate's uncertainty; the floor
 of a second goes from the step and stays for the raise to the time saved.
-Written in *The first setting*. · **Amended 2026-12-22** by [decision
+Written in *The first setting*. **Amended 2026-12-27** (the brief
+trialnetwork; the coordinator's ruling of 2026-12-26 17:36 on the brief
+trialoffline's decision 2, under the owner's rule D-20261226-1701, no
+stopgaps): `atomos-time.service` starts without the network -- no
+`After=` or `Wants=network-online.target`, which `multi-user.target`
+would wait for with it, so that a network that never answers held the
+boot and failed a version's trial -- and acts when the network comes: it
+hears the kernel's announcements of its routes over netlink, and a route
+made has every server waiting after a failed key exchange asked again
+without its wait -- 4 s after its last exchange began at the latest --,
+its waits started over. Written in *A network that comes late*. ·
+**Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
 as the steerer's records say it was set.
@@ -325,6 +336,34 @@ that only moves forward from then on. The maximum error is RFC 5905's
 root distance (the dispersion and half the round trip) and the offset
 still to be slewed away, so that nothing waits on a clock as set while it
 is still that far off.
+
+**A network that comes late** (amended 2026-12-27, the brief
+trialnetwork). The synchronising process starts with the machine, after
+`nss-lookup.target` -- the machine's own resolver up, where it runs one --
+and never after `network-online.target`: `multi-user.target` waits for it,
+and on a socket with a link and no DHCP server, or a Wi-Fi not joined yet,
+the network is never online, `NetworkManager-wait-online.service` fails
+after its minute, and the boot's assessment marks a version on trial bad
+for the world's doing (measured on the version before, decision 0078's
+amendment of 2026-12-26). Started without a way out, each key exchange
+fails and is asked again after 4 s, doubling to 1024 s; the process
+therefore hears the kernel too: a socket of route netlink in the groups of
+IPv4's and IPv6's routes, made before its first key exchange and waited on
+with the servers' sockets (`atomos_time::synchronise::routes`; its unit
+given `AF_NETLINK` for it). A unicast route made -- the route of a network
+an address was given on, a default route -- has every server waiting after
+a failure asked again without its wait, its count of failures started
+over, and an exchange under way as the route came asked again so as it
+fails -- each no sooner than 4 s after its last exchange began, so that
+routes made one after the other ask no server faster than its first wait
+would; a server that refused the client keeps its hour. A route taken
+away, the kernel's local and broadcast routes of an address, and the
+route to a link's own link-local addresses, which the kernel makes on
+every link it brings up, change nothing, and announcements lost to an overrun are taken
+for a route made. The machine's resolvers are read anew at every key
+exchange, as before, so that a lease that names them is followed. The
+clock is still set by the one signal, the kernel's mark; the route only
+says when to ask.
 
 **No listener.** What the service knows is a record written whole after
 every poll into `/run/atomos-time/status` (beside it, then renamed over

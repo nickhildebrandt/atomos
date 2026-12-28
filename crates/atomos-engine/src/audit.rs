@@ -9,7 +9,7 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Sixteen rules
+//! ## Seventeen rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the package
@@ -167,6 +167,15 @@
 //! password, a weaker cipher. atomos writes nothing there, and every file
 //! the finished image has there is refused, the package that ships it
 //! named.
+//!
+//! **A boot that waits for the network** (decision 0061; the brief
+//! trialnetwork). A target the boot's assessment waits for --
+//! `multi-user.target`, `graphical.target`, `boot-complete.target` -- that
+//! waits, through any chain of units, for `network-online.target` holds the
+//! boot until a network answers, and fails a version's trial where none
+//! does. The unit module refuses the direct form as it writes a unit; here
+//! the chain is followed through every writer's units, a package's and a
+//! drop-in's among them, as systemd orders them (systemd.target(5)).
 //!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
@@ -472,6 +481,22 @@ pub enum Carries {
         other: String,
     },
 
+    /// A chain of waits from a target the boot's assessment waits for to
+    /// `network-online.target`.
+    #[error(
+        "the boot waits for the network in the finished image: {chain} -- each waits for the \
+         next, so a network that never answers (a link with no DHCP server, a Wi-Fi not \
+         joined) holds the boot and fails a version's trial (decision 0061; the brief \
+         trialnetwork). Start the unit that waits for the network without it and have it act \
+         when the network comes, or let no target wait for it (DefaultDependencies=no, after \
+         basic.target)"
+    )]
+    WaitsForTheNetwork {
+        /// The chain, from the boot's target to `network-online.target`,
+        /// each name joined to the next by an arrow.
+        chain: String,
+    },
+
     /// A unit given a credential by a keyring that is not ordered after it.
     #[error(
         "{unit:?} in the finished image loads {credential:?} from {socket}, and is not ordered \
@@ -676,7 +701,28 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     the_kiosk_logs_in_alone(image)?;
     every_console_is_declared(image)?;
     every_state_is_classified(image)?;
-    every_credential_after_its_giver(image)
+    every_credential_after_its_giver(image)?;
+    no_boot_target_waits_for_the_network(image)
+}
+
+/// The seventeenth rule, alone: no target the boot's assessment waits for
+/// waits for `network-online.target`, directly or through any chain of the
+/// image's units -- of any writer's, with every drop-in over them
+/// (`units::waited`) -- but a unit whose wait a block of its own
+/// carries (`units::waited::CARRIED`). What [`fit_to_ship`] asks
+/// of the finished image.
+///
+/// # Errors
+///
+/// [`Carries::WaitsForTheNetwork`], naming the first chain found, the
+/// shortest from a target of the boot.
+pub fn no_boot_target_waits_for_the_network(image: &Rootfs) -> Result<(), Carries> {
+    match crate::units::waited::the_boot_waits_for_the_network(image) {
+        Some(chain) => Err(Carries::WaitsForTheNetwork {
+            chain: chain.join(" -> "),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// OpenSSH's own directory of `sshd`'s configuration, as the image keys

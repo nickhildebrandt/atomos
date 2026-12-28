@@ -295,7 +295,7 @@ mod tests {
     use crate::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request};
     use crate::synchronise::tests::{
         Ahead, EPOCH, NANOSECONDS, Prepared, agreed, answered_over, client, configuration, context,
-        due, responder, said, steering, steering_marked, stopped, synchroniser,
+        due, responder, said, steering, steering_marked, stopped, synchroniser, unrouted,
     };
     use crate::synchronise::{LAST_RETRY, Outcome, synchronise};
 
@@ -924,7 +924,7 @@ mod tests {
         let (code, changes, _) = steering(directory.path(), (&behind, EPOCH), || {
             synchronise(
                 &context,
-                (Ok(client()), stopped()),
+                (Ok(client()), stopped(), unrouted()),
                 &mut Prepared(VecDeque::new()),
                 &mut journal,
             )
@@ -1106,7 +1106,7 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                (Ok(client()), Err(Errno::MFILE)),
+                (Ok(client()), Err(Errno::MFILE), unrouted()),
                 &mut Prepared(VecDeque::new()),
                 &mut journal,
             ),

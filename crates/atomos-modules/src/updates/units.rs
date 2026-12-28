@@ -15,9 +15,10 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
     ADMISSION, ADMISSION_STANDING, BRAKE_CLOCK, ETCD_CREDENTIALS, FALLBACK, FALLBACK_TIMER, FLOOR,
-    HARDWARE, PROGRAM, QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT,
-    RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN, REJOIN_STANDING, RENEWAL,
-    REPORTED_AT, REPORTER, RESTART, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_WINDOW, pushed_at, writer,
+    HARDWARE, NETWORKS, NETWORKS_ACCOUNT, PROGRAM, QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT,
+    RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN,
+    REJOIN_STANDING, RENEWAL, REPORTED_AT, REPORTER, RESTART, SLOTS, SOCKETS, TAKE_REFUSED,
+    TRIAL_WINDOW, pushed_at, writer,
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
@@ -745,6 +746,48 @@ fn hardware() -> Service {
         .wanted_by("multi-user.target");
     service.after = vec![FLOOR.to_owned()];
     service.starts = Starts::Unlimited;
+    service
+}
+
+/// The unit that checks at every start that the version's own
+/// administration and update networks come up, as NetworkManager says it
+/// (`atomos-update networks held <networks>`, REQ-UPDATE-247): `networks`
+/// each `<network>:<uuid>` of its profile, apart by commas. Its own account
+/// ([`NETWORKS_ACCOUNT`]: Debian's system bus refuses a user of the
+/// moment), with no capability, local sockets alone -- the system bus, over
+/// which it asks NetworkManager and nothing else -- and nothing to write.
+/// After NetworkManager, never after `network-online.target`: what it
+/// judges is NetworkManager's word of each network, not the network's
+/// answer, and a network that never answers holds no boot (REQ-UPDATE-242).
+/// No default dependencies, so that `multi-user.target`, which wants it,
+/// waits not for it, and after `basic.target`: only `boot-complete.target`,
+/// which a version on trial waits for, waits for its verdict -- up to its
+/// bound where a cable is out or a card away
+/// (`atomos_update::networks::PATIENCE`, 20 s), with room for its
+/// questions. A oneshot that stays active: its failure is the boot's.
+pub(super) fn networks(networks: &str) -> Service {
+    let mut program = ProgramManifest::new(
+        name_of(NETWORKS, ".service"),
+        "Check that this version's administration and update networks come up",
+    )
+    .running(&[PROGRAM, "networks", "held", networks])
+    .reaching(Network::Unix);
+    program.kind = Kind::Standing;
+    program.user = User::Fixed(NETWORKS_ACCOUNT.to_owned());
+    program.restart = Restart::Never;
+    program.limits.memory = Some("64M".to_owned());
+    program.limits.tasks = Some(4);
+    program.limits.time = Some("2min".to_owned());
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Agent)
+        .wanted_by("multi-user.target");
+    service.early = true;
+    service.after = vec![
+        "basic.target".to_owned(),
+        "dbus.service".to_owned(),
+        "NetworkManager.service".to_owned(),
+    ];
+    service.requires = vec!["basic.target".to_owned()];
     service
 }
 
@@ -2578,8 +2621,8 @@ mod tests {
     /// mode is left that nothing starts, and no unit starts one the program
     /// does not have. Technique: the closure of the two sets over every file
     /// the step writes, on a machine pushed to, one taken by stick alone and
-    /// a server of a cluster, and the units of the telemetry module's
-    /// providers that start it.
+    /// a server of a cluster, the check of the version's own networks, and
+    /// the units of the telemetry module's providers that start it.
     /// Oracle: the program's own list of its modes, by which it dispatches
     /// (`atomos_update::program::MODES`), and who it says starts each -- a
     /// udev rule (`*.rules`) or a unit, as the file that starts it is one.
@@ -2587,10 +2630,20 @@ mod tests {
     fn every_mode_of_the_program_is_started_by_a_unit_a_rule_or_a_person_and_none_else() {
         use atomos_update::program::{MODES, Starter};
         let mut started: Vec<(String, Vec<String>)> = Vec::new();
+        // And the check of the version's own networks, which a step of its
+        // own writes where the machine binds one to a card.
+        let mut checking = Rootfs::new();
+        crate::systemd::install(
+            &mut checking,
+            crate::updates::ID,
+            &units::networks("lan:a-uuid"),
+        )
+        .expect("the check written");
         for rootfs in [
             written(true, true),
             written(true, false),
             written_of(&clustered()),
+            checking,
         ] {
             for (path, entry) in rootfs.entries() {
                 let Content::File(bytes) = &entry.content else {

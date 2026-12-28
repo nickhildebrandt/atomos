@@ -306,9 +306,9 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     // different from one another. This is the shape of the most demanding
     // caller we can foresee.
     let service = Service {
-        after: vec!["network-online.target".to_owned()],
+        after: vec!["nss-lookup.target".to_owned()],
         before: vec!["unbound.service".to_owned()],
-        wants: vec!["network-online.target".to_owned()],
+        wants: vec!["nss-lookup.target".to_owned()],
         requires: vec!["nginx.service".to_owned()],
         part_of: vec!["nginx.service".to_owned()],
         conditions: vec![("ConditionVirtualization".to_owned(), "kvm".to_owned())],
@@ -367,7 +367,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["LimitNOFILE"], "65536");
     assert_eq!(rendered["MemorySwapMax"], "0");
     assert_eq!(rendered["MemoryZSwapMax"], "0");
-    assert_eq!(rendered["After"], "network-online.target");
+    assert_eq!(rendered["After"], "nss-lookup.target");
     assert_eq!(rendered["Before"], "unbound.service");
     assert_eq!(rendered["ConditionVirtualization"], "kvm");
     assert_eq!(rendered["Requires"], "nginx.service");
@@ -445,6 +445,35 @@ fn a_unit_nothing_pulls_in_has_no_install_section() {
     // would make it start on its own as well.
     assert!(!unit_of(&plain_service()).contains("[Install]"));
     assert!(unit_of(&plain_service().wanted_by("multi-user.target")).contains("[Install]"));
+}
+
+/// Verifies: REQ-UPDATE-242. Technique: scenario. Oracle: specification.
+///
+/// No unit `multi-user.target` or `graphical.target` waits for may wait for
+/// the network: the refused form beside the form that mends it -- the unit
+/// module's refusal, naming the service and the target, nothing written;
+/// the mended unit written.
+#[test]
+fn a_service_the_boot_waits_for_and_ordered_after_the_network_is_refused() {
+    let mut waiting = plain_service().wanted_by("graphical.target");
+    waiting.after = vec!["network-online.target".to_owned()];
+    let mut rootfs = Rootfs::new();
+    let refused = systemd::install(&mut rootfs, systemd::ID, &waiting).expect_err("refused");
+    assert!(
+        atomos_error::said(&refused).contains(
+            "the thing service: it is wanted by graphical.target, which waits for it, and \
+             ordered after network-online.target"
+        ),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    assert!(rootfs.read("/etc/systemd/system/thing.service").is_none());
+    let unit = unit_of(&waiting.waited_for_by_no_target());
+    assert!(unit.contains("\nDefaultDependencies=no\n"), "{unit}");
+    assert!(
+        unit.contains("\nAfter=basic.target network-online.target\n"),
+        "{unit}"
+    );
 }
 
 #[test]
@@ -1328,8 +1357,8 @@ fn every_shape() -> Vec<Service> {
         |name: &str| ProgramManifest::new(name, "One shape").running(&["/usr/bin/true", "-x"]);
     let mut shapes = vec![
         Service {
-            after: vec!["network-online.target".to_owned()],
-            wants: vec!["network-online.target".to_owned()],
+            after: vec!["nss-lookup.target".to_owned()],
+            wants: vec!["nss-lookup.target".to_owned()],
             requires: vec!["dbus.socket".to_owned()],
             ..Service::declared(ProgramManifest {
                 kind: Kind::Notify,

@@ -420,3 +420,62 @@ fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
         ("bonds.sockets".to_owned(), Some(8))
     );
 }
+
+/// Verifies: REQ-UPDATE-247. Technique: decision-table. Oracle: specification.
+#[test]
+fn the_networks_checked_at_boot_are_those_updated_on_that_the_machine_binds_to_a_card() {
+    // `lan` and `dmz` bound to their cards, `external` a PPPoE session on
+    // its own, `guests` bound to nothing; versions pushed from all but
+    // `dmz`: `lan` alone is checked -- a session no card carries under its
+    // name, a network bound to no card, one no administrator reaches the
+    // machine on, each left out.
+    let blocks = "networks:\n  - name: external\n    internet: exposed\n  - name: lan\n    \
+                  internet: none\n  - name: dmz\n    internet: none\n  - name: guests\n    \
+                  internet: none\n";
+    let source = "networks:\n  - network: external\n    pppoe:\n      username: isp\n      \
+                  password: vault:isp\n    socket: a4:bb:6d:00:1f:09\n    tagged: false\n  - \
+                  network: lan\n    socket: pci-0000:00:11.0\n    tagged: false\n  - network: \
+                  dmz\n    socket: pci-0000:00:12.0\n    tagged: false\n  - network: guests\n\
+                  vault:\n  unlock: passphrase\n";
+    let mut config = wired_on(blocks, source);
+    let hostname = config.host_name().to_owned();
+    let card = |network: &str, socket: &str| (network.to_owned(), socket.to_owned());
+    config
+        .bind(Machine {
+            hostname,
+            profiles: Vec::new(),
+            bound: vec!["external".to_owned(), "lan".to_owned(), "dmz".to_owned()],
+            tagged: Vec::new(),
+            bonds: Vec::new(),
+            sockets: vec![
+                card("external", "a4:bb:6d:00:1f:09"),
+                card("lan", "pci-0000:00:11.0"),
+                card("dmz", "pci-0000:00:12.0"),
+            ],
+        })
+        .expect("bound");
+    assert_eq!(
+        config.checked_at_boot(),
+        Vec::<&str>::new(),
+        "none updated on"
+    );
+    config.updates = atomos_config::project::image(
+        "gw.atomos.yaml",
+        "updates: { reachable_from: [external, lan, guests] }\n",
+    )
+    .expect("it reads")
+    .updates;
+    assert_eq!(config.checked_at_boot(), ["lan"]);
+    // And `dmz`, which an administrator reaches the machine on, though no
+    // version is pushed over it.
+    config.ssh = atomos_config::project::image(
+        "gw.atomos.yaml",
+        "ssh:\n  reachable_from: [dmz]\n  users:\n    - user: root\n      keys: [generate]\n",
+    )
+    .expect("it reads")
+    .ssh;
+    assert_eq!(config.checked_at_boot(), ["lan", "dmz"]);
+    // Unbound, nothing: an image an installer binds.
+    config.machine = None;
+    assert_eq!(config.checked_at_boot(), Vec::<&str>::new());
+}

@@ -24,6 +24,10 @@ kind = "own"
 atomos-brake = { workspace = true }
 # The manifest's hashes: the policy's SHA-256 (§4, decision 0074).
 atomos-cryptography = { workspace = true }
+# NetworkManager asked over the system bus, through atomos's own client
+# (decision 0150), for the boot's check of the version's own networks: a
+# profile loaded, a device's state and the reason it is in it.
+atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # A server of a cluster restarted into a version only while the other
 # voters of its etcd keep the quorum without it, the cluster's turn held:
@@ -75,6 +79,8 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# NetworkManager's name, which the test's stand-in of it holds.
+atomos-namespace = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
 # A reader's calls of `brake metrics`, as atomos-node makes them.

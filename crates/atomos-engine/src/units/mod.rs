@@ -6,6 +6,7 @@
 //! image reads them ([`crate::audit`]).
 
 pub(crate) mod reader;
+pub(crate) mod waited;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -418,6 +419,12 @@ fn drop_in_directories(name: &str, kind: &str) -> Vec<String> {
 /// in the order of their names.
 pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
     loaded(image, "service", "Service")
+}
+
+/// Every target unit of the image as systemd loads it, as [`services`]
+/// reads a service, its `[Install]` unread.
+pub(crate) fn targets(image: &Rootfs) -> Vec<Loaded> {
+    loaded(image, "target", "Install")
 }
 
 /// Every unit of the type `kind` of the image as systemd loads it, as

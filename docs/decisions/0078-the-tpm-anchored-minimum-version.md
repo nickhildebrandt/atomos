@@ -850,8 +850,11 @@ day. A network that is plugged in and never answers is another matter:
 `multi-user.target` waits for it through the time service's
 `After=network-online.target`, and `systemd-boot-check-no-failures` then
 marks the boot bad -- measured on the version before this amendment; the
-owner decided on 2026-12-26 that no unit `multi-user.target` or
-`graphical.target` waits for may wait for the network, a block of its own.
+coordinator ruled on 2026-12-26 at 17:36 (the brief trialoffline's
+decision 2, option (b)), under the owner's rule D-20261226-1701 (no
+stopgaps), that no unit `multi-user.target` or `graphical.target` waits
+for may wait for the network, a block of its own (the brief trialnetwork;
+corrected 2026-12-27: this text first named the ruling the owner's).
 
 ### The boot assessment by what the machine runs
 

@@ -43,6 +43,7 @@ pub mod floor;
 pub mod judged;
 pub mod machine;
 pub mod manifest;
+pub mod networks;
 pub mod program;
 pub mod push;
 pub mod quorum;

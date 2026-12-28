@@ -160,7 +160,7 @@ the port the sender is on prevents that, not the reflector.
 | --- | --- |
 | `what_the_build_writes_is_the_table_the_reflector_reads` (oracle): the table the build writes, read by the program's own reader, holds the route's pair one way, its ports, the router's addresses and the search port | What the build writes is what the program does |
 | Within a network kept apart, the table reaches the server's address and its opening alone | Never the whole network, never more than the server opens |
-| Each unit: notify, watchdog, restart after two seconds with no start limit, a user of the moment, no capability, no device, `AF_UNIX AF_INET` (IPv4 alone, Q-570), 64 MiB, four tasks, its table read-only, started at boot | The hardening above, as systemd reads it |
+| Each unit: notify, watchdog, restart after two seconds with no start limit, a user of the moment, no capability, no device, `AF_UNIX AF_INET` (IPv4 alone, Q-570), 64 MiB, four tasks, its table read-only, started at boot once the networks are up (`network-online.target`) and waited for by no target, which would hold the boot with it (no default dependencies, after `basic.target`) | The hardening above, as systemd reads it |
 | Nothing is written, and no reflector port opened, with one provided network or two with no route between them | Nothing where nothing is reflected |
 | The firewall opens 5353 and 1900 on both networks of a pair, and the search port on the announcer alone | The listener is never searched |
 | A step with no table is refused | Nothing the planner does not produce |

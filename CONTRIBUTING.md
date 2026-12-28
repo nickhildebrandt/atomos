@@ -1917,8 +1917,11 @@ inherited from the workspace, each by the crate it is:
   (decision 0078, as amended 2026-12-26) -- never on `atomos-time`, a
   program (§5d rule 4) -- on `atomos-etcd`, the one reader of a cluster's
   etcd, which a server of a cluster's restart into a version is admitted by
-  (roadmap M5.244), and on `atomos-journal`. It runs on the target,
-  as the units of the `updates` module ask it (decision 0067).
+  (roadmap M5.244), on `atomos-dbus`, over which the boot's check of the
+  version's own administration and update networks asks NetworkManager
+  whether each profile is loaded and what became of its device
+  (REQ-UPDATE-247, decision 0150), and on `atomos-journal`. It runs on
+  the target, as the units of the `updates` module ask it (decision 0067).
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
   signatures checks an approval, on `atomos-cryptography`, whose SHA-256
   chains the ledger and names a statement, on `atomos-error`, and on

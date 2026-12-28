@@ -912,3 +912,96 @@ fn the_examples_plans_are_held_to_their_goldens() {
         }
     }
 }
+
+/// The uuid of [`pushed_to`]'s profile of `lan`, as its keyfile has it.
+const LAN_UUID: &str = "6f1d2c3b-4a59-5e6f-8a7b-9c0d1e2f3a4b";
+
+/// [`pushed_to`] bound to its machine, `lan` on the card in the PCI slot
+/// `0000:00:11.0`, with its profile as the build writes it for the machine:
+/// its name, its uuid and its interface.
+fn pushed_to_on_its_card(bound: bool) -> atomos_config::schema::Config {
+    let mut config = pushed_to();
+    config
+        .bind(atomos_config::machine::Machine {
+            hostname: "gw".to_owned(),
+            profiles: vec![atomos_config::machine::Profile {
+                path: "etc/NetworkManager/system-connections/lan.nmconnection".to_owned(),
+                mode: 0o600,
+                contents: format!(
+                    "[connection]\nid=lan\nuuid={LAN_UUID}\ntype=vlan\ninterface-name=lan\n"
+                ),
+            }],
+            bound: if bound {
+                vec!["lan".to_owned()]
+            } else {
+                Vec::new()
+            },
+            tagged: Vec::new(),
+            bonds: Vec::new(),
+            sockets: if bound {
+                vec![("lan".to_owned(), "pci-0000:00:11.0".to_owned())]
+            } else {
+                Vec::new()
+            },
+        })
+        .expect("bound");
+    config
+}
+
+/// Verifies: REQ-UPDATE-247. Technique: partition. Oracle: specification.
+#[test]
+fn updates_checks_at_every_start_that_the_network_versions_are_pushed_from_comes_up() {
+    let built = built_assembled(pushed_to_on_its_card(true));
+    built.golden("updates", "updates/checks-networks");
+    let unit = built.text(&format!(
+        "/etc/systemd/system/{}",
+        atomos_config::schema::update::NETWORKS
+    ));
+    assert!(
+        unit.contains(&format!(
+            "ExecStart=/usr/lib/atomos/atomos-update networks held lan:{LAN_UUID}\n"
+        )),
+        "{unit}"
+    );
+    // After NetworkManager, whose word it judges, and never after the
+    // network: a network that never answers holds no boot.
+    let after: Vec<&str> = unit
+        .lines()
+        .filter_map(|line| line.strip_prefix("After="))
+        .flat_map(str::split_whitespace)
+        .collect();
+    assert!(after.contains(&"NetworkManager.service"), "{unit}");
+    assert!(!after.contains(&"network-online.target"), "{unit}");
+    assert!(unit.contains("RestrictAddressFamilies=AF_UNIX\n"), "{unit}");
+    // Its own account, which the system bus lets in: never a user of the
+    // moment, whose connection Debian's bus closes as it opens.
+    let user = format!("User={}", atomos_config::schema::update::NETWORKS_ACCOUNT);
+    assert!(unit.lines().any(|line| line == user), "{unit}");
+    assert!(!unit.contains("DynamicUser=yes"), "{unit}");
+    // A check of the boot's assessment: required by, and before,
+    // `boot-complete.target`.
+    let requires = format!(
+        "/etc/systemd/system/boot-complete.target.requires/{}",
+        atomos_config::schema::update::NETWORKS
+    );
+    assert!(
+        built.written_by("updates").contains(&requires),
+        "{requires}"
+    );
+    // Its first verdict stands: never restarted, which would hold the
+    // version on trial for good where it fails.
+    let check = built.text(&format!(
+        "/etc/systemd/system/{}.d/{}",
+        atomos_config::schema::update::NETWORKS,
+        atomos_modules::systemd::BOOT_CHECK
+    ));
+    assert!(check.contains("OnFailure="), "{check}");
+    assert!(!check.contains("Restart=on-failure"), "{check}");
+    // A machine that binds the network to no card has none to check: an
+    // image an installer binds has no profile of it yet.
+    let unbound = built_assembled(pushed_to_on_its_card(false)).written_by("updates");
+    assert!(
+        !unbound.contains(atomos_config::schema::update::NETWORKS),
+        "{unbound}"
+    );
+}

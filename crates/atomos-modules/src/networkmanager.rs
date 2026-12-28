@@ -86,9 +86,16 @@ pub(crate) const UNIT: &str = "NetworkManager.service";
 /// What makes `network-online.target` mean something: it waits until
 /// `NetworkManager` has brought up the networks it was given. Debian's preset
 /// enables it with the package; an image built rather than installed says so
-/// here. Without it the target is reached at once, and a daemon ordered after
-/// it -- Kea, whose unit asks for it -- starts before the socket it serves has
-/// its network's name.
+/// here. Without it the target is reached at once, and a service that cannot
+/// start before its network is up -- the reflectors, which bind and join by
+/// their networks' addresses; k3s; a restore order's fetch; a backup's fetch
+/// and pull -- would start before it is. Each of those is waited for by no
+/// target the boot's assessment waits for (`systemd::online`, and the audit
+/// of the finished image): the wait holds them alone, never the boot, and
+/// runs only where one of them pulls the target in. Where none answers it
+/// fails after its minute; a failure after the boot's assessment is no
+/// part of it, and how far the assessment comes before that minute is
+/// measured (roadmap M9.98).
 pub(crate) const ONLINE: &str = "NetworkManager-wait-online.service";
 
 /// What NetworkManager can live with (Q-091). Debian's unit keeps it from

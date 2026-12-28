@@ -412,7 +412,7 @@ module under its baseline (Q-091, decision 0207), and measured by
 | Unit | What it keeps | Scores | Ceiling |
 | --- | --- | --- | --- |
 | `atomos-time-steer.service` | `CAP_SYS_TIME` alone, and `@clock` with `ProtectClock` lifted by name -- setting the clock is what it is for -- the real-time clock's device closed to it; no network (`PrivateNetwork`, `AF_UNIX` alone); the time service's file to read; its own account, `atomos-time-steer`, whose number dates the journal's records (a user of the moment until 2026-12-26: the score is the same, 1.1 measured that day before and after, the only line changed `User=`), 32 MiB and two tasks at most; started by its socket once a boot (`StartLimitBurst=1`, `StartLimitIntervalSec=infinity`, `Restart=no`), never restarted, as a steerer started again would grant a step anew | 1.1 (2026-12-26) | 1.6 |
-| `atomos-time.service` | No capability, an empty bounding set; the account `atomos-time`; `AF_INET`, `AF_INET6`, `AF_UNIX`; `@clock` to read the kernel's discipline, which `ProtectClock` refuses, with no capability to change it; its file and the Public Suffix List to read, the saved time's directory to write where it is there (`ReadWritePaths=-`); on a virtual machine the PTP clocks to read (`char-ptp r`); its runtime directory kept when it stops, as the steerer's socket is in it | 1.7, 2.0 on a virtual machine | 2.3 |
+| `atomos-time.service` | No capability, an empty bounding set; the account `atomos-time`; `AF_INET`, `AF_INET6`, `AF_UNIX`, and `AF_NETLINK` for the kernel's announcements of its routes; started with the machine, never after `network-online.target` (decision 0207, amended 2026-12-27); `@clock` to read the kernel's discipline, which `ProtectClock` refuses, with no capability to change it; its file and the Public Suffix List to read, the saved time's directory to write where it is there (`ReadWritePaths=-`); on a virtual machine the PTP clocks to read (`char-ptp r`); its runtime directory kept when it stops, as the steerer's socket is in it | 1.7, 2.0 on a virtual machine | 2.3 |
 | `atomos-time-wait.service` | No capability and no network (`RestrictAddressFamilies=none`): the kernel's state of the clock read, and nothing else | 1.0 | 1.3 |
 | `atomos-time-serve.service` | No capability, an empty bounding set; the account `atomos-time-serve`; no network of its own (`PrivateNetwork=yes`, `AF_UNIX` alone) -- its sockets systemd's, bound in the machine's namespace and handed over -- the served networks alone allowed to send; `ProtectClock=yes`; the status record read, as everyone may, the file system otherwise read-only (`ProtectSystem=strict`); its certificate and key as credentials; started again after a failure (`Restart=on-failure`), as it keeps nothing whose loss grants anything | 0.7, on a real and a virtual machine alike | 1.0 |
 | `atomos-time-retain-journal.service` | Root, as journald's directories are, with no capability (an empty bounding set) and no network (`PrivateNetwork`, no address family): those directories the one place it writes, measured 2026-12-23 (decision 0295) | 1.2 | 1.5 |
@@ -621,6 +621,18 @@ with no network up reaches no server. Where its networks are bound, the
 time service asks its servers through them -- on a machine that provides a
 network, by names its own Unbound resolves, with checking disabled
 (decision 0207).
+
+**A network that comes late is asked without a wait.** The time service
+waits for no network as the machine starts: a socket whose DHCP server never answers,
+or a Wi-Fi not joined yet, holds no boot and fails no version's trial. Its
+servers' key exchanges fail until there is a way out, each asked again
+after a wait that doubles to 1024 s; the moment the kernel announces a
+route -- a lease taken, a cable plugged in -- every one of them is asked
+again without its wait, 4 s after its last exchange began at the latest,
+and the journal says `a route was made: N server(s) asked again without
+their waits` (decision 0207, amended 2026-12-27). The route a link's own
+link-local addresses take, which the kernel makes on every link it brings
+up, is no route for it; a server that refused the client keeps its hour.
 
 **The clock is never stepped to before the image's date.** The time
 service refuses a step that would land before `epoch`, the day of the

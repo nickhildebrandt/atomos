@@ -59,8 +59,7 @@ atomos-ingress:!:::::::
 [Unit]
 Description=Ship the machine's journal to the project's telemetry receiver
 StartLimitIntervalSec=0
-Wants=network-online.target
-After=systemd-journal-flush.service network-online.target nss-lookup.target atomos-keyring.service
+After=systemd-journal-flush.service nss-lookup.target atomos-keyring.service
 
 [Service]
 Type=notify

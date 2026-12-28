@@ -2038,14 +2038,64 @@ mod tests {
             let refused = machine.run("restore-a-pool", &["data"], None);
             assert_eq!(refused.status.code(), Some(1));
             assert!(
-                told(&refused)
-                    .contains("is not what the check read whole for the restore 20261216T100000Z"),
+                told(&refused).contains(
+                    "<3>data/atomos-restore/srv is not what the check read whole for the restore \
+                     20261216T100000Z: nothing is put in place"
+                ),
                 "{}",
                 told(&refused)
             );
             assert!(
                 machine.holds("data/srv") && !machine.holds("data/atomos-replaced/srv"),
                 "nothing put in place"
+            );
+        }
+
+        /// Verifies: REQ-BACKUP-192. Technique: fault-injection. Oracle: specification.
+        ///
+        /// A restore order is carried out after the version that runs is
+        /// marked good (the coordinator, 2026-12-28: a version is judged by
+        /// what it is, never by whether a hub answers): where its fetch
+        /// cannot reach the hub, the fetch fails, said at the error's
+        /// priority, and the pool stays as it was -- nothing replaced, the
+        /// restore waiting for a fetch, said.
+        #[test]
+        fn a_restore_order_whose_hub_is_not_reached_fails_said_and_leaves_the_pool_as_it_was() {
+            let (machine, _hub) = backed_up();
+            machine.write(
+                "etc/restore/data",
+                "restore 20261216T100000Z 20261215T020000Z\n",
+            );
+            let live = machine.property("data/srv", "guid");
+            std::fs::remove_file(machine.at().join("far/10.9.0.2")).expect("the hub unreached");
+            let fetch = machine.run("fetch-a-restore", &["data", "ordered"], None);
+            assert!(!fetch.status.success(), "{}", told(&fetch));
+            assert!(
+                told(&fetch).contains("No route to host"),
+                "{}",
+                told(&fetch)
+            );
+            let check = machine.run("check-a-restore", &["data", "ordered"], None);
+            assert!(!check.status.success(), "{}", told(&check));
+            assert!(
+                told(&check).contains("<3>nothing of data was fetched"),
+                "{}",
+                told(&check)
+            );
+            let restore = machine.run("restore-a-pool", &["data"], None);
+            assert!(
+                told(&restore).contains("<5>the restore 20261216T100000Z of data waits"),
+                "{}",
+                told(&restore)
+            );
+            assert_eq!(
+                machine.property("data/srv", "guid"),
+                live,
+                "the pool as it was"
+            );
+            assert!(
+                !machine.holds("data/atomos-replaced/srv"),
+                "nothing replaced"
             );
         }
 

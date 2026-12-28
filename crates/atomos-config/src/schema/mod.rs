@@ -876,6 +876,38 @@ impl Config {
         })
     }
 
+    /// The networks the boot's check of a version's own networks asks
+    /// NetworkManager about (REQ-UPDATE-247, `atomos-update networks
+    /// held`): each network an administrator reaches the machine on --
+    /// `ssh.reachable_from` -- or pushes its versions over --
+    /// [`Config::pushed_from`] -- that the machine binds to a card, in the
+    /// networks' order; never a `PPPoE` session or a `WireGuard` network,
+    /// which no card carries under its name (as the ingress program's
+    /// attachments leave them out). A version that cannot bring these up
+    /// could be neither administered nor updated again.
+    #[must_use]
+    pub fn checked_at_boot(&self) -> Vec<&str> {
+        let administered: Vec<&str> = self.ssh.as_ref().map_or_else(Vec::new, |ssh| {
+            ssh.reachable_from
+                .value
+                .iter()
+                .map(|network| network.value.as_str())
+                .collect()
+        });
+        let pushed = self.pushed_from();
+        self.networks
+            .iter()
+            .filter(|network| network.pppoe.is_none() && !self.is_tunnel(network))
+            .map(|network| network.name.value.as_str())
+            .filter(|name| administered.contains(name) || pushed.contains(name))
+            .filter(|name| {
+                self.machine.as_ref().is_some_and(|machine| {
+                    machine.binds(name) && !machine.hardware_of(name).is_empty()
+                })
+            })
+            .collect()
+    }
+
     /// Whether versions reach this single machine by an installer stick
     /// alone (decision 0098): its project admits an administrator, and no
     /// network reaches its receiver -- its file says none, or it is on no

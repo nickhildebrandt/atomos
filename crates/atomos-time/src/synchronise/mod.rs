@@ -10,19 +10,22 @@
 //! exchange runs on a thread of its own, its name asked of the resolver
 //! with checking disabled first ([`crate::lookup`]), and comes back over a
 //! channel. A server whose key exchange fails is asked again after 4 s,
-//! then 8 s, doubling to 1024 s; one that refused this client with an
-//! authenticated answer is left for an hour. As it starts and after every
-//! round the status record is written anew, beside itself and then renamed
-//! over it.
+//! then 8 s, doubling to 1024 s -- at once, and the waits started over,
+//! where the kernel announces a route made meanwhile ([`routes`]); one that
+//! refused this client with an authenticated answer is left for an hour.
+//! As it starts and after every round the status record is written anew,
+//! beside itself and then renamed over it.
 //!
 //! Its parts: `clock`, the controller's word handed to the steerer, the
 //! clock found set or raised at the start, the time saved and the word to
 //! stop; `guest`, the hypervisor's clock as a source; `recorded`, the
-//! status record filled and written.
+//! status record filled and written; [`routes`], the kernel's word that a
+//! route came.
 
 mod clock;
 mod guest;
 mod recorded;
+pub mod routes;
 
 use std::collections::HashMap;
 use std::fmt;
@@ -158,13 +161,19 @@ pub fn retry_after(failures: u32) -> Duration {
         .min(LAST_RETRY)
 }
 
+/// The soonest a server whose last key exchange began at `begun` is asked
+/// again for a route made, at `now`: [`FIRST_RETRY`] after it began.
+fn soonest_again(begun: Option<Instant>, now: Instant) -> Instant {
+    begun.map_or(now, |begun| (begun + FIRST_RETRY).max(now))
+}
+
 /// Where a server stands.
 #[derive(Debug)]
 enum Standing {
     /// Its key exchange is due at the moment.
     Waiting(Instant),
-    /// Its key exchange is under way.
-    Exchanging,
+    /// Its key exchange is under way, begun at this moment.
+    Exchanging(Instant),
     /// It is asked the time.
     Asking(Box<Asked>),
 }
@@ -204,6 +213,10 @@ struct Server {
     standing: Standing,
     /// Its key exchanges failed in a row.
     failures: u32,
+    /// When its last key exchange began: a route made asks it again no
+    /// sooner than [`FIRST_RETRY`] after, so that routes made one after the
+    /// other ask no server faster than its first wait would.
+    begun: Option<Instant>,
     /// What went wrong last, for the status record.
     reason: Option<String>,
 }
@@ -269,6 +282,14 @@ pub struct Synchroniser {
     /// servers' sockets, so that the word to stop ends a round's wait at
     /// once ([`Synchroniser::stop_on`]).
     stop: Option<OwnedFd>,
+    /// What the kernel announces the routes made on -- on the machine
+    /// [`routes::announcements`] -- waited on with the servers' sockets
+    /// ([`Synchroniser::routes_on`]).
+    routes: Option<OwnedFd>,
+    /// When a route was last made, as the kernel announced it: a key
+    /// exchange begun before then that fails is asked again without its
+    /// wait.
+    routed: Option<Instant>,
 }
 
 /// The resolvers a server's name is asked of, as they stand when it is
@@ -339,6 +360,7 @@ impl Synchroniser {
                     counted,
                     standing: Standing::Waiting(started),
                     failures: 0,
+                    begun: None,
                     reason: None,
                 }
             })
@@ -375,6 +397,8 @@ impl Synchroniser {
             done,
             finished,
             stop: None,
+            routes: None,
+            routed: None,
         }
     }
 
@@ -399,31 +423,112 @@ impl Synchroniser {
         let now = Instant::now();
         for index in 0..self.servers.len() {
             if matches!(self.servers[index].standing, Standing::Waiting(at) if at <= now) {
-                self.servers[index].standing = Standing::Exchanging;
+                self.servers[index].standing = Standing::Exchanging(now);
+                self.servers[index].begun = Some(now);
                 self.exchange(index);
             }
         }
         while let Ok((index, result)) = self.finished.try_recv() {
             match result {
                 Ok((agreed, address)) => self.asking(index, agreed, address, journal),
-                Err(error) => {
-                    let server = &mut self.servers[index];
-                    server.failures = server.failures.saturating_add(1);
-                    let wait = retry_after(server.failures);
-                    say(
-                        journal,
-                        Priority::Warning,
-                        format_args!(
-                            "no keys agreed with {}, asked again in {} s: {}",
-                            server.name,
-                            wait.as_secs(),
-                            said(&error)
-                        ),
-                    );
-                    server.reason = Some(said(&error));
-                    server.standing = Standing::Waiting(Instant::now() + wait);
-                }
+                Err(error) => self.unexchanged(index, &error, journal),
             }
+        }
+    }
+
+    /// Server `index`'s key exchange failed with `error`: asked again after
+    /// its wait -- or without it, [`FIRST_RETRY`] after the exchange began
+    /// at the latest and its waits started over, where a route was made
+    /// since the exchange began, which it may have lacked.
+    fn unexchanged(&mut self, index: usize, error: &Unexchanged, journal: &mut dyn Write) {
+        let routed = self.routed;
+        let server = &mut self.servers[index];
+        let begun_before_a_route = matches!(server.standing,
+            Standing::Exchanging(begun) if routed.is_some_and(|routed| begun <= routed));
+        if begun_before_a_route {
+            server.failures = 0;
+            say(
+                journal,
+                Priority::Warning,
+                format_args!(
+                    "no keys agreed with {}, asked again without its wait, as a route was made \
+                     since: {}",
+                    server.name,
+                    said(error)
+                ),
+            );
+            server.reason = Some(said(error));
+            server.standing = Standing::Waiting(soonest_again(server.begun, Instant::now()));
+            return;
+        }
+        server.failures = server.failures.saturating_add(1);
+        let wait = retry_after(server.failures);
+        say(
+            journal,
+            Priority::Warning,
+            format_args!(
+                "no keys agreed with {}, asked again in {} s: {}",
+                server.name,
+                wait.as_secs(),
+                said(error)
+            ),
+        );
+        server.reason = Some(said(error));
+        server.standing = Standing::Waiting(Instant::now() + wait);
+    }
+
+    /// The routes the kernel announces on `routes` waited on with the
+    /// servers' sockets from now on ([`routes::announcements`]).
+    pub fn routes_on(&mut self, routes: OwnedFd) {
+        self.routes = Some(routes);
+    }
+
+    /// What the announcements waiting on the socket
+    /// [`Synchroniser::routes_on`] took said, `came`, done: where a route
+    /// was made, every server waiting after a failed key exchange is asked
+    /// again without its wait -- [`FIRST_RETRY`] after its last exchange
+    /// began at the latest --, its waits started over, and one whose
+    /// exchange is under way is when it fails.
+    fn announced(&mut self, came: Result<bool, Errno>, journal: &mut dyn Write) {
+        let came = match came {
+            Ok(came) => came,
+            Err(error) => {
+                // Let go: a socket that cannot be read stays readable, and
+                // would end every round's wait at once.
+                say(
+                    journal,
+                    Priority::Warning,
+                    format_args!(
+                        "the kernel's routes could not be read, and are heard no more: a \
+                         server is asked again after its wait alone: {}",
+                        said(&error)
+                    ),
+                );
+                self.routes = None;
+                return;
+            }
+        };
+        if !came {
+            return;
+        }
+        let now = Instant::now();
+        self.routed = Some(now);
+        let mut asked = 0_usize;
+        for server in &mut self.servers {
+            if let Standing::Waiting(at) = server.standing
+                && server.failures > 0
+            {
+                server.failures = 0;
+                server.standing = Standing::Waiting(soonest_again(server.begun, now).min(at));
+                asked += 1;
+            }
+        }
+        if asked > 0 {
+            say(
+                journal,
+                Priority::Info,
+                format_args!("a route was made: {asked} server(s) asked again without their waits"),
+            );
         }
     }
 
@@ -586,6 +691,9 @@ impl Synchroniser {
                         ),
                     );
                     server.reason = Some("it refused this client".to_owned());
+                    // No failure: a route made in the hour does not cut it
+                    // short.
+                    server.failures = 0;
                     server.standing = Standing::Waiting(Instant::now() + REFUSED_FOR);
                 }
             }
@@ -710,7 +818,9 @@ impl Synchroniser {
     }
 
     /// The sockets waited on until the next timer, or `longest`, or the word
-    /// to stop ([`Synchroniser::stop_on`]), and what came on them read.
+    /// to stop ([`Synchroniser::stop_on`]), and what came on them read --
+    /// the servers' and the kernel's announcements of its routes
+    /// ([`Synchroniser::routes_on`]).
     fn waited(&mut self, longest: Duration, journal: &mut dyn Write) {
         let now = Instant::now();
         let mut until = now + longest;
@@ -718,7 +828,7 @@ impl Synchroniser {
             match &server.standing {
                 Standing::Asking(asked) => until = until.min(asked.timer.unwrap_or(until)),
                 Standing::Waiting(at) => until = until.min(*at),
-                Standing::Exchanging => until = until.min(now + EXCHANGES_LOOKED_AT_EVERY),
+                Standing::Exchanging(_) => until = until.min(now + EXCHANGES_LOOKED_AT_EVERY),
             }
         }
         if let Some(timer) = self.system_timer {
@@ -739,7 +849,11 @@ impl Synchroniser {
                     _ => None,
                 })
                 .unzip();
-            // The word to stop last: `read` takes the servers' alone.
+            // The routes' after the servers', and the word to stop last:
+            // `read` takes the servers' and the routes' alone.
+            if let Some(routes) = &self.routes {
+                descriptors.push(PollFd::new(routes, PollFlags::IN));
+            }
             if let Some(stop) = &self.stop {
                 descriptors.push(PollFd::new(stop, PollFlags::IN));
             }
@@ -760,8 +874,9 @@ impl Synchroniser {
     }
 
     /// What came on the sockets of the servers `asking` that `ready` says
-    /// have something, read -- nothing where `poll(2)` failed, which it
-    /// does only when a signal came or the kernel had no memory for it: the
+    /// have something, read, and then the routes announced where the next
+    /// of `ready` says so -- nothing where `poll(2)` failed, which it does
+    /// only when a signal came or the kernel had no memory for it: the
     /// next round waits again.
     fn read(&mut self, asking: &[usize], ready: Result<Vec<bool>, Errno>, journal: &mut dyn Write) {
         let ready = match ready {
@@ -778,10 +893,17 @@ impl Synchroniser {
                 return;
             }
         };
-        for (index, ready) in asking.iter().zip(ready) {
-            if ready {
+        for (index, ready) in asking.iter().zip(&ready) {
+            if *ready {
                 self.received(*index, journal);
             }
+        }
+        let came = match (&self.routes, ready.get(asking.len())) {
+            (Some(routes), Some(true)) => Some(routes::came(routes)),
+            _ => None,
+        };
+        if let Some(came) = came {
+            self.announced(came, journal);
         }
     }
 
@@ -915,12 +1037,15 @@ pub fn frequency() -> f64 {
 /// `stop` is readable -- on the machine the signalfd of `SIGTERM`
 /// ([`stop_signal`]), systemd's word to stop -- over `client`, the key
 /// exchange's TLS client as the machine's store made it
-/// ([`NtsClient::machine`]), the hypervisor's clock read through
+/// ([`NtsClient::machine`]), the servers asked again as `routes` announces
+/// a route made -- on the machine the kernel's announcements
+/// ([`routes::announcements`]) --, the hypervisor's clock read through
 /// `hypervisor` where the configuration says there is one.
 pub fn synchronise(
     context: &Context,
-    (client, stop): (
+    (client, stop, routes): (
         Result<NtsClient, atomos_cryptography::tls::Error>,
+        Result<OwnedFd, Errno>,
         Result<OwnedFd, Errno>,
     ),
     hypervisor: &mut dyn Reads,
@@ -954,6 +1079,17 @@ pub fn synchronise(
                 journal,
                 Priority::Error,
                 format_args!("no word to stop can be waited for: {}", said(&error)),
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    let routes = match routes {
+        Ok(routes) => routes,
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format_args!("no route made can be waited for: {}", said(&error)),
             );
             return ExitCode::FAILURE;
         }
@@ -1002,6 +1138,7 @@ pub fn synchronise(
         Bounds::of_the_image(configuration.epoch),
     );
     synchroniser.stop_on(stop);
+    synchroniser.routes_on(routes);
     synchroniser.kept(
         hypervisor,
         &mut saver,
@@ -1036,7 +1173,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
     use std::sync::{Arc, Mutex};
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     use atomos_cryptography::nts::{Algorithm, Key};
     use atomos_cryptography::tls::{
@@ -1060,11 +1197,12 @@ mod tests {
 
     use super::{
         EXCHANGES_LOOKED_AT_EVERY, FIRST_RETRY, LAST_RETRY, REFUSED_FOR, Standing, Synchroniser,
-        UNSET_AGAIN, nanoseconds, retry_after, seconds, synchronise, timestamp,
+        UNSET_AGAIN, Unexchanged, nanoseconds, retry_after, seconds, synchronise, timestamp,
     };
     use crate::configuration::{Configuration, Hypervisor, Server};
     use crate::hypervisor::{Reads, Unread};
     use crate::key_exchange::Agreed;
+    use crate::lookup;
     use crate::program::{self, Context};
     use crate::steering::{Bounds, Change, Kernel, Moment, Steerer};
 
@@ -1263,6 +1401,21 @@ mod tests {
     pub(super) fn stopped() -> Result<std::os::fd::OwnedFd, Errno> {
         let (stop, _) = std::io::pipe().expect("a pipe");
         Ok(stop.into())
+    }
+
+    /// A socket of route netlink in no group: no route is ever announced on
+    /// it, whatever the machine the test runs on does.
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the program's routes are a result, and so are the tests'"
+    )]
+    pub(super) fn unrouted() -> Result<std::os::fd::OwnedFd, Errno> {
+        let socket = atomos_syscall::net::netlink::socket(
+            atomos_syscall::net::netlink::ROUTE,
+            atomos_syscall::net::Waiting::Returns,
+        )
+        .expect("a socket of route netlink");
+        Ok(socket)
     }
 
     /// The hypervisor's clock as a test has it, which says the word to
@@ -1855,6 +2008,244 @@ mod tests {
         assert_eq!(mode & 0o777, 0o644);
     }
 
+    /// A synchroniser of one server it cannot reach, its first key
+    /// exchange failed and waited after, hearing the routes on the second of
+    /// a pair of sockets whose first is handed back.
+    fn failed_once(directory: &Path) -> (Synchroniser, std::os::fd::OwnedFd, Vec<u8>) {
+        let mut synchroniser = synchroniser(&["unresolvable.example"], false, directory);
+        let mut journal = Vec::new();
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        while synchroniser.servers[0].failures == 0 {
+            assert!(Instant::now() < deadline, "{}", said(&journal));
+            synchroniser.round(
+                &mut Prepared(VecDeque::new()),
+                EXCHANGES_LOOKED_AT_EVERY,
+                &mut journal,
+            );
+        }
+        let (announcing, heard) = super::routes::tests::pair();
+        synchroniser.routes_on(heard);
+        (synchroniser, announcing, journal)
+    }
+
+    /// Verifies: REQ-UPDATE-243. Technique: state-transition. Oracle: specification.
+    ///
+    /// The time service acts when the network comes: a route made has a
+    /// server waiting after a failure asked again without its wait, no
+    /// sooner than [`FIRST_RETRY`] after its last exchange began, its waits
+    /// started over; the kernel's announcements written as it writes them.
+    #[test]
+    fn a_route_made_has_a_server_waiting_after_a_failure_asked_without_its_wait() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (mut synchroniser, announcing, _) = failed_once(directory.path());
+        let Standing::Waiting(before) = synchroniser.servers[0].standing else {
+            unreachable!("waiting after its failure");
+        };
+        assert!(before > Instant::now(), "a wait after the failure");
+        // A local route says no way: the wait stands.
+        atomos_syscall::net::send(
+            &announcing,
+            &super::routes::tests::announced(super::routes::tests::made(
+                super::routes::tests::LOCAL,
+            )),
+        )
+        .expect("announced");
+        let mut journal = Vec::new();
+        synchroniser.waited(Duration::ZERO, &mut journal);
+        assert!(matches!(synchroniser.servers[0].standing, Standing::Waiting(at) if at == before));
+        assert_eq!(synchroniser.servers[0].failures, 1);
+        assert_eq!(synchroniser.routed, None);
+        assert_eq!(said(&journal), "");
+        // A unicast route: the round's longest wait ended by it, and the
+        // server, whose exchange began a moment ago and which waits the
+        // longest wait, due its first wait after that exchange began -- or
+        // now, where the test was held past it.
+        let begun = Instant::now();
+        synchroniser.servers[0].begun = Some(begun);
+        synchroniser.servers[0].standing = Standing::Waiting(begun + LAST_RETRY);
+        atomos_syscall::net::send(
+            &announcing,
+            &super::routes::tests::announced(super::routes::tests::made(
+                atomos_netlink::route::UNICAST,
+            )),
+        )
+        .expect("announced");
+        let started = Instant::now();
+        synchroniser.waited(LAST_RETRY, &mut journal);
+        assert!(started.elapsed() < Timeout::Answer.duration());
+        let Standing::Waiting(at) = synchroniser.servers[0].standing else {
+            unreachable!("waiting after the route");
+        };
+        assert!(
+            at >= begun + FIRST_RETRY,
+            "asked no sooner than its first wait"
+        );
+        assert!(at <= (begun + FIRST_RETRY).max(Instant::now()));
+        assert_eq!(synchroniser.servers[0].failures, 0);
+        assert!(synchroniser.routed.is_some());
+        assert_eq!(
+            said(&journal),
+            "<6>atomos-time: a route was made: 1 server(s) asked again without their waits\n"
+        );
+        // Another route, with no server waiting after a failure: its moment
+        // kept, nothing said.
+        let first = synchroniser.routed;
+        atomos_syscall::net::send(
+            &announcing,
+            &super::routes::tests::announced(super::routes::tests::made(
+                atomos_netlink::route::UNICAST,
+            )),
+        )
+        .expect("announced");
+        let mut journal = Vec::new();
+        synchroniser.waited(LAST_RETRY, &mut journal);
+        assert!(synchroniser.routed > first);
+        assert_eq!(said(&journal), "");
+        // A server failed again whose last exchange began longer ago than
+        // the first wait: due now.
+        let long_ago = Instant::now()
+            .checked_sub(FIRST_RETRY)
+            .expect("a moment the first wait ago");
+        synchroniser.servers[0].begun = Some(long_ago);
+        synchroniser.servers[0].failures = 3;
+        synchroniser.servers[0].standing = Standing::Waiting(Instant::now() + LAST_RETRY);
+        atomos_syscall::net::send(
+            &announcing,
+            &super::routes::tests::announced(super::routes::tests::made(
+                atomos_netlink::route::UNICAST,
+            )),
+        )
+        .expect("announced");
+        synchroniser.waited(LAST_RETRY, &mut journal);
+        assert!(
+            matches!(synchroniser.servers[0].standing, Standing::Waiting(at) if at <= Instant::now())
+        );
+        assert_eq!(synchroniser.servers[0].failures, 0);
+        // A server that refused this client keeps its hour.
+        synchroniser.servers[0].failures = 2;
+        let mut journal = Vec::new();
+        let (_responder, address) = responder();
+        synchroniser.asking(0, agreed(8).0, address, &mut journal);
+        synchroniser.source_actions(0, vec![NtpSourceAction::Demobilise], &mut journal);
+        assert_eq!(synchroniser.servers[0].failures, 0);
+        let Standing::Waiting(refused) = synchroniser.servers[0].standing else {
+            unreachable!("waiting after the refusal");
+        };
+        atomos_syscall::net::send(
+            &announcing,
+            &super::routes::tests::announced(super::routes::tests::made(
+                atomos_netlink::route::UNICAST,
+            )),
+        )
+        .expect("announced");
+        synchroniser.waited(LAST_RETRY, &mut journal);
+        assert!(matches!(synchroniser.servers[0].standing, Standing::Waiting(at) if at == refused));
+    }
+
+    /// Verifies: REQ-UPDATE-243. Technique: state-transition. Oracle: specification.
+    ///
+    /// A route made while a key exchange is under way is not lost to its
+    /// failure: the server is asked again without its wait, no sooner than
+    /// [`FIRST_RETRY`] after the exchange began, and one begun after the
+    /// route waits as before.
+    #[test]
+    fn a_key_exchange_begun_before_a_route_was_made_is_asked_again_without_its_wait() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (mut synchroniser, _announcing, _) = failed_once(directory.path());
+        // Begun at the very moment of the route: before it, as a route
+        // and an exchange begun in the same instant are taken.
+        let begun = Instant::now();
+        synchroniser.servers[0].standing = Standing::Exchanging(begun);
+        synchroniser.servers[0].begun = Some(begun);
+        synchroniser.routed = Some(begun);
+        let failure = Unexchanged::Unresolved {
+            name: "unresolvable.example".to_owned(),
+            source: lookup::Error::Addressless {
+                name: "unresolvable.example".to_owned(),
+            },
+        };
+        let mut journal = Vec::new();
+        synchroniser.unexchanged(0, &failure, &mut journal);
+        assert!(matches!(synchroniser.servers[0].standing,
+            Standing::Waiting(at) if at >= begun + FIRST_RETRY
+                && at <= (begun + FIRST_RETRY).max(Instant::now())));
+        assert_eq!(synchroniser.servers[0].failures, 0);
+        assert!(
+            said(&journal).starts_with(
+                "<4>atomos-time: no keys agreed with unresolvable.example, asked again without its \
+                 wait, as a route was made since: unresolvable.example could not be resolved"
+            ),
+            "{}",
+            said(&journal)
+        );
+        // Begun after the last route -- the first wait after it, any moment
+        // after does --: its wait doubles from the first.
+        synchroniser.servers[0].standing = Standing::Exchanging(begun + FIRST_RETRY);
+        let mut journal = Vec::new();
+        synchroniser.unexchanged(0, &failure, &mut journal);
+        assert!(
+            matches!(synchroniser.servers[0].standing, Standing::Waiting(at) if at > Instant::now())
+        );
+        assert_eq!(synchroniser.servers[0].failures, 1);
+        assert!(
+            said(&journal).contains("asked again in 4 s"),
+            "{}",
+            said(&journal)
+        );
+    }
+
+    /// Verifies: REQ-UPDATE-243. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A socket of routes that cannot be read -- a pipe in its place -- ends
+    /// no round's wait for ever: the routes are heard no more, said, and
+    /// the server's wait is unchanged.
+    #[test]
+    fn routes_that_cannot_be_read_are_let_go_and_said() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (mut synchroniser, _announcing, _) = failed_once(directory.path());
+        let (pipe, writer) = std::io::pipe().expect("a pipe");
+        drop(writer);
+        synchroniser.routes_on(pipe.into());
+        let mut journal = Vec::new();
+        synchroniser.waited(Duration::ZERO, &mut journal);
+        assert!(synchroniser.routes.is_none());
+        assert_eq!(synchroniser.servers[0].failures, 1);
+        assert_eq!(
+            said(&journal),
+            "<4>atomos-time: the kernel's routes could not be read, and are heard no more: a \
+             server is asked again after its wait alone: Socket operation on non-socket (os \
+             error 88)\n"
+        );
+    }
+
+    /// Verifies: REQ-UPDATE-243. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A process that may open no socket of routes ends, said: a version
+    /// whose time service cannot hear the network come fails its trial
+    /// rather than wait out a server's doubled waits unsaid.
+    #[test]
+    fn the_program_ends_where_no_route_can_be_waited_for() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let context = context(directory.path());
+        std::fs::write(&context.configuration, configuration(&[], false).written())
+            .expect("written");
+        let mut journal = Vec::new();
+        assert_eq!(
+            synchronise(
+                &context,
+                (NtsClient::machine(), stopped(), Err(Errno::PERM)),
+                &mut Prepared(VecDeque::new()),
+                &mut journal,
+            ),
+            ExitCode::FAILURE
+        );
+        assert!(
+            said(&journal).contains("<3>atomos-time: no route made can be waited for: "),
+            "{}",
+            said(&journal)
+        );
+    }
+
     #[test]
     fn the_resolvers_are_read_again_each_time_they_are_asked_for() {
         // A machine that joins another network asks its resolvers: the file
@@ -1889,7 +2280,11 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                (Err(atomos_cryptography::tls::Error::Rootless), stopped()),
+                (
+                    Err(atomos_cryptography::tls::Error::Rootless),
+                    stopped(),
+                    unrouted()
+                ),
                 &mut Prepared(VecDeque::new()),
                 &mut journal,
             ),
@@ -1912,7 +2307,7 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                (NtsClient::machine(), stopped()),
+                (NtsClient::machine(), stopped(), unrouted()),
                 &mut hypervisor,
                 &mut journal,
             ),
@@ -1928,7 +2323,7 @@ mod tests {
         assert_eq!(
             synchronise(
                 &listless,
-                (NtsClient::machine(), stopped()),
+                (NtsClient::machine(), stopped(), unrouted()),
                 &mut hypervisor,
                 &mut journal,
             ),
@@ -1950,7 +2345,7 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                (NtsClient::machine(), stopped()),
+                (NtsClient::machine(), stopped(), unrouted()),
                 &mut hypervisor,
                 &mut journal,
             ),
@@ -1985,7 +2380,7 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                (NtsClient::machine(), Ok(stop.into())),
+                (NtsClient::machine(), Ok(stop.into()), unrouted()),
                 &mut hypervisor,
                 &mut journal,
             ),
@@ -2015,7 +2410,7 @@ mod tests {
         assert_eq!(
             synchronise(
                 &context,
-                (NtsClient::machine(), stopped()),
+                (NtsClient::machine(), stopped(), unrouted()),
                 &mut Prepared(VecDeque::new()),
                 &mut journal,
             ),

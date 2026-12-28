@@ -3,9 +3,13 @@
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Reflect multicast DNS one way between the networks the firewall lets reach each other
+DefaultDependencies=no
 StartLimitIntervalSec=0
+Requires=basic.target
+Conflicts=shutdown.target
 Wants=network-online.target
-After=network-online.target
+After=basic.target network-online.target
+Before=shutdown.target
 
 [Service]
 Type=notify
@@ -58,9 +62,13 @@ WantedBy=multi-user.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Reflect SSDP one way between the networks the firewall lets reach each other
+DefaultDependencies=no
 StartLimitIntervalSec=0
+Requires=basic.target
+Conflicts=shutdown.target
 Wants=network-online.target
-After=network-online.target
+After=basic.target network-online.target
+Before=shutdown.target
 
 [Service]
 Type=notify

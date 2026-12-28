@@ -514,16 +514,18 @@ fn steerer(places: &Context) -> Service {
 /// last time it knew the clock in, never waited for. Its status record under
 /// `/run`, kept when it stops: the steerer's socket lies beside it, and a
 /// directory taken away with the synchronising process would take the
-/// socket with it. Once the network is up and names can be asked: it reads
-/// the machine's resolvers as it starts. On a virtual machine whose
-/// hypervisor is KVM, the hypervisor's clock too, to read -- once its
-/// driver is loaded.
+/// socket with it. Once names can be asked of the machine's own resolver,
+/// where it runs one; never after the network (`network-online.target`):
+/// `multi-user.target` waits for it, and a network that never answers
+/// would hold the boot, and the assessment of a version on trial, for the
+/// world's doing -- it asks its servers again the moment the kernel
+/// announces a route, which it hears over netlink
+/// (`atomos_time::synchronise::routes`), and reads the machine's resolvers
+/// anew at every key exchange. On a virtual machine whose hypervisor is
+/// KVM, the hypervisor's clock too, to read -- once its driver is loaded.
 fn synchroniser(places: &Context, guest: bool) -> Service {
-    let mut after = vec![
-        "network-online.target".to_owned(),
-        "nss-lookup.target".to_owned(),
-    ];
-    let mut wants = vec!["network-online.target".to_owned()];
+    let mut after = vec!["nss-lookup.target".to_owned()];
+    let mut wants = Vec::new();
     if guest {
         after.push(PTP_KVM.to_owned());
         wants.push(PTP_KVM.to_owned());
@@ -550,6 +552,8 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
             Vec::new()
         },
         private_devices: !guest,
+        // The kernel's announcements of its routes, heard over netlink.
+        netlink: true,
         ..ProgramManifest::new(
             SYNCHRONISER_UNIT.trim_end_matches(".service"),
             "Keep the clock over NTS from servers that prove who they are",

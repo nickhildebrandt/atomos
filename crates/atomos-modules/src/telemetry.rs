@@ -130,17 +130,19 @@ fn table() -> String {
 /// The shipper's unit, reading the journal in `journal`: the account that
 /// owns its cursor, in the journal's group, the directory read-only, the
 /// internet, and the credential the keyring gives it -- once journald moved
-/// what it kept in memory to the pool, once there is a way out and a name
-/// can be asked, and once the keyring answers.
+/// what it kept in memory to the pool, once a name can be asked, and once
+/// the keyring answers; never after the network (`network-online.target`),
+/// which `multi-user.target`, waiting for it, would wait for too. Without a
+/// way out the receiver takes no batch, and the shipper asks it again after
+/// its backoff, five minutes at most (`atomos_node::shipping`), the entries
+/// waiting in the journal meanwhile.
 fn unit(journal: &str) -> Service {
     let mut service = Service::declared(manifest(journal)).in_layer(Layer::Agent);
     service.after = vec![
         "systemd-journal-flush.service".to_owned(),
-        "network-online.target".to_owned(),
         "nss-lookup.target".to_owned(),
         atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
     ];
-    service.wants = vec!["network-online.target".to_owned()];
     service.wanted_by("multi-user.target")
 }
 
@@ -179,16 +181,16 @@ fn manifest(journal: &str) -> ProgramManifest {
 /// account, the internet -- and the providers' sockets, which it connects
 /// to as the account each socket is given to --, its state directory for
 /// the readings the receiver has not taken, and the same credential --
-/// once there is a way out and the keyring answers. It reads the power
-/// supplies, which the baseline lets every unit read.
+/// once a name can be asked and the keyring answers. It reads the power
+/// supplies, which the baseline lets every unit read. Never after the
+/// network, as the journal's shipper ([`unit`]): the readings the receiver
+/// has not taken wait in its state directory until a way out is there.
 fn metrics_unit() -> Service {
     let mut service = Service::declared(metrics_manifest());
     service.after = vec![
-        "network-online.target".to_owned(),
         "nss-lookup.target".to_owned(),
         "atomos-keyring.service".to_owned(),
     ];
-    service.wants = vec!["network-online.target".to_owned()];
     service.wanted_by("multi-user.target")
 }
 

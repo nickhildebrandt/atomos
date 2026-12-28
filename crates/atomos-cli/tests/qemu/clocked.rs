@@ -66,8 +66,8 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, tail};
 use crate::acceptance::building::{
-    built, built_answering, built_with_its_desktop, enrolled_firmware, signing_keys, started_from,
-    wire,
+    built, built_answering, built_with_its_desktop, enrolled_firmware, on_what_it_needs,
+    signing_keys, started_from, wire,
 };
 use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
 use crate::acceptance::login::written_as;
@@ -1742,6 +1742,10 @@ fn a_machine_whose_saved_time_is_a_day_ahead_is_raised_to_it_and_stepped_back_on
     started_again_with_its_battery_dead(Off::Ahead(Duration::from_hours(24)));
 }
 
+/// What the time service says as the kernel announces a route made while
+/// servers wait after a failure (`atomos_time::synchronise::routes`).
+const ROUTE_MADE: &str = "atomos-time: a route was made: ";
+
 /// What systemd says as the raise of the minimum ran to its end: a pass its
 /// condition let through, not one it skipped.
 const RAISE_RAN: &str = "Finished atomos-update-raise.service";
@@ -1750,20 +1754,24 @@ const RAISE_RAN: &str = "Finished atomos-update-raise.service";
 /// last read at, as `od` prints it: the counter's day.
 const COUNTED: &str = "od -An -tu8 --endian=big /run/atomos-update-floor/count | tr -d ' '";
 
+/// Verifies: REQ-UPDATE-243. Technique: state-transition. Oracle: observation.
 #[test]
 fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_start() {
-    // Requirement: the brief raiseunsaid, "clock late: raised, sentence
-    // gone", and the review of 2026-12-26 (1) -- a machine that takes
-    // updates, whose clock its world's time servers alone set, started with
-    // its cable to them pulled: its raise's five minutes for the clock run
-    // out and the raise is said outstanding; the cable plugged in, the
-    // servers answer, the time service marks the clock synchronised, its
-    // target starts the raise again in the same start, and the minimum is
-    // raised to the version's day, nothing said outstanding after it.
-    // Technique: state transition of the clock under PID 1 of the image --
-    // what measurement 0415 measured in a user's manager. Oracles: the
-    // console's lines, systemd's of the raise among them, the TPM's counter
-    // as the raise last read it, and the raise's unit's journal.
+    // The brief raiseunsaid, "clock late: raised, sentence gone", and the
+    // review of 2026-12-26 (1) -- a machine that takes updates, whose clock
+    // its world's time servers alone set, started with its cable to them
+    // pulled: its raise's five minutes for the clock run out and the raise
+    // is said outstanding; the cable plugged in, the servers answer, the
+    // time service marks the clock synchronised, its target starts the
+    // raise again in the same start, and the minimum is raised to the
+    // version's day, nothing said outstanding after it. And the brief
+    // trialnetwork, item 2: the time service, started without the network,
+    // asks its servers again as the kernel announces a route -- not when
+    // its wait after its last failure ends, up to 1024 s. The clock's
+    // transitions under PID 1 of the image -- what measurement 0415
+    // measured in a user's manager --, observed in the console's lines,
+    // systemd's of the raise among them, the TPM's counter as the raise
+    // last read it, and the raise's unit's journal.
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| fixture);
@@ -1810,16 +1818,24 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     );
     let skipped = said.len();
     machine.cable(0, true).expect("the cable plugged in again");
-    // The servers asked again as the time service's pause ends -- at most
-    // its longest after its last refusal, 1024 s
-    // (`atomos_time::synchronise::LAST_RETRY`), under twice a scenario's
-    // patience -- the clock set and marked, and the raise run.
+    // The servers asked again as the kernel announces the route the lease
+    // brings (`atomos_time::synchronise::routes`), the clock set and
+    // marked, and the raise run.
     let raised = plain(
-        &machine.waiting_for(RAISE_RAN, Timeout::Scenario.duration() * 2, |said| {
+        &machine.waiting_for(RAISE_RAN, Timeout::Scenario.duration(), |said| {
             plain(said)
                 .get(skipped..)
                 .is_some_and(|later| later.contains(RAISE_RAN))
         }),
+    );
+    let later = raised.get(skipped..).unwrap_or_default();
+    let routed = later
+        .find(ROUTE_MADE)
+        .unwrap_or_else(|| panic!("no route said to the time service:\n{}", tail(later)));
+    assert!(
+        later[routed..].contains(KEYS_AGREED),
+        "no keys agreed after the route was made:\n{}",
+        tail(later)
     );
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
@@ -1930,8 +1946,19 @@ fn built_on_trial(at: &Path, configuration: &Path, (desktop, before): (bool, boo
 /// and the desktop's memory and processors where `desktop`. The machine,
 /// and that port.
 fn started_offline(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -> (Machine, u16) {
+    let (machine, port) = started_held(at, wire_at, (hidden, desktop));
+    machine.cable(0, false).expect("the cable pulled");
+    let_run(&machine);
+    (machine, port)
+}
+
+/// The machine built in `at` as [`started_offline`] starts it, held before
+/// its first instruction, on what its image needs ([`on_what_it_needs`]: the
+/// floor of one that runs the Management Plane): the machine, and the port
+/// to its SSH.
+fn started_held(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -> (Machine, u16) {
     let own = vault_secret(at, "passphrase_saved");
-    let (machine, port) = with_ssh_forwarded(|network| {
+    with_ssh_forwarded(|network| {
         let mut started = machine::Machine {
             memory: machine::mebibytes(2048),
             identity: if hidden {
@@ -1955,14 +1982,67 @@ fn started_offline(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -
             started.display = machine::Display::for_screen(true);
             started.sound = machine::Sound::Hda;
         }
-        Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &started)
-    });
-    machine.cable(0, false).expect("the cable pulled");
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), at),
+            at,
+            &on_what_it_needs(at, started),
+        )
+    })
+}
+
+/// `machine`, held before its first instruction, let run.
+fn let_run(machine: &Machine) {
     machine
         .monitor()
         .and_then(|mut monitor| monitor.execute(r#"{"execute":"cont"}"#))
         .expect("the machine let run");
-    (machine, port)
+}
+
+/// The other end of `at`'s `wire<wire_at>`, held by the test: a link with a
+/// peer that hears every frame and answers none -- a socket in a hotel's
+/// wall whose DHCP server never answers. Its frames are read and let go,
+/// so that the machine's are never held up, until the machine ends.
+fn a_silent_peer(at: &Path, wire_at: usize) -> std::thread::JoinHandle<()> {
+    use std::io::Read as _;
+    let machine::Network::Stream { socket, .. } = wire(at, wire_at, true) else {
+        unreachable!("a wire is a stream");
+    };
+    let mut peer = std::os::unix::net::UnixStream::connect(&socket)
+        .unwrap_or_else(|error| panic!("{}: {}", socket.display(), atomos_error::said(&error)));
+    std::thread::spawn(move || {
+        let mut frames = [0_u8; 4096];
+        while peer.read(&mut frames).is_ok_and(|read| read > 0) {}
+    })
+}
+
+/// The machine built in `at` ([`built_on_trial`]), started as
+/// [`started_offline`] starts it but for its cable to its time servers,
+/// plugged in on `at`'s `wire<wire_at>` to [`a_silent_peer`]: a link that
+/// never answers. The machine, the port to its SSH, and the peer.
+fn started_unanswered(
+    at: &Path,
+    wire_at: usize,
+    desktop: bool,
+) -> (Machine, u16, std::thread::JoinHandle<()>) {
+    let (machine, port) = started_held(at, wire_at, (true, desktop));
+    let peer = a_silent_peer(at, wire_at);
+    let_run(&machine);
+    (machine, port, peer)
+}
+
+/// What `uplink`, the card of [`SAVED_CONFIGURATION`]'s network its time
+/// servers are behind, says of itself, asked as root through `port` by the
+/// key `root`: its carrier (`1` where it has a link) and its IPv4
+/// addresses, none where no DHCP server answered it.
+fn the_uplink_s_link(port: u16, root: &Path) -> Vec<String> {
+    as_root(
+        port,
+        root,
+        "cat /sys/class/net/uplink/carrier; ip -4 -o address show dev uplink | wc -l",
+    )
+    .split_whitespace()
+    .map(str::to_owned)
+    .collect()
 }
 
 /// What a start of the machine says of itself, asked as root through `port`
@@ -2503,6 +2583,10 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
     );
     crate::never_said_outstanding(&said);
 }
+
+// A version on trial and the networks it starts on (roadmap M9.98).
+#[path = "clocked/networks.rs"]
+mod networks;
 
 #[cfg(test)]
 mod tests {

@@ -235,8 +235,14 @@ fn the_authorities_are_given_to_a_unit_with_no_network_and_k3s_is_given_nothing(
         );
     }
     // A failed laying down of the authorities does not fail k3s's start
-    // once and for all: it is not required, only wanted.
-    assert!(!k3s.contains_key("Requires"), "{server}");
+    // once and for all: it is not required, only wanted. What it requires
+    // is `basic.target` alone, as a unit waited for by no target does
+    // (`Service::waited_for_by_no_target`).
+    assert_eq!(
+        k3s.get("Requires").map(String::as_str),
+        Some("basic.target"),
+        "{server}"
+    );
     // The exception it is run under is written where it is, granted, and
     // what it lifts is not there: `NoNewPrivileges` among it, which every
     // container would inherit and KubeVirt's components cannot run under.

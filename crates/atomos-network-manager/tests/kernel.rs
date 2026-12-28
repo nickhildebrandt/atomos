@@ -18,10 +18,10 @@ use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
 use atomos_netlink::OperationalState;
-use atomos_netlink::route::{KernelKind, KernelLink, KernelRoute, Observed};
+use atomos_netlink::route::{KernelKind, KernelLink, KernelRoute, Observed, UNICAST};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
-use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subject, UNICAST};
+use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subject};
 use atomos_network_manager::model::{
     CauseKind, Delta, Kind as ObjectKind, LinkState, Model, Object,
 };

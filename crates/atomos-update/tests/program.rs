@@ -1171,6 +1171,14 @@ fn the_program_on_a_machine_that_is_no_slot_s_says_so_and_exits_as_its_units_exp
     let (status, said) = started(program, &["slot-of", "vda"]);
     assert_eq!(status, Some(0));
     assert!(said.starts_with("<6>atomos-update: "), "{said}");
+    // The boot's check of the version's own networks, asked for none:
+    // refused before the bus is asked.
+    let (status, said) = started(program, &["networks", "held", ""]);
+    assert_eq!(status, Some(2));
+    assert!(
+        said.starts_with("<3>atomos-update: no network to check"),
+        "{said}"
+    );
 }
 
 /// `machine` running `version`: so said by its image's `os-release`, its

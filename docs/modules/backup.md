@@ -87,7 +87,7 @@ restore:
 | `atomos-restore-fetch-<pool>.service` | `atomos-restore` | `fetch-a-restore <pool> newest`: what an earlier fetch left taken away, then every dataset of the pool's key received whole from the hub as of **one moment** -- the newest at which the hub holds every one -- below `<pool>/atomos-restore` | `create,destroy,mount,receive:append,userprop` there |
 | `atomos-restore-check-<pool>.service` | root, `Root::Storage`, no network, a mount namespace of its own | `check-a-restore <pool> asked`: each dataset fetched held to being sealed, to being a snapshot this machine took, and read whole | -- |
 | `atomos-restore-release-<pool>.service`, as the machine starts | `atomos-restore`, no network | `release-a-restore <pool>`: what a fetch left taken away, but what is kept for a restore order not carried out | as the fetch |
-| `atomos-restore-order-fetch-<pool>.service`, `-order-check-`, `-order-restart-`, as the machine starts, where its image carries a restore order | as the fetch and the check; the restart no command at all, started on the check's mark (`ConditionPathExists=`) | the order's fetch and check, the check's mark, and a restart (`SuccessAction=reboot`) once both are done | -- |
+| `atomos-restore-order-fetch-<pool>.service`, `-order-check-`, `-order-restart-`, as the machine starts, where its image carries a restore order -- waited for by no target, as the fetch waits for the network and a hub out of reach would hold the boot | as the fetch and the check; the restart no command at all, started on the check's mark (`ConditionPathExists=`) | the order's fetch and check, the check's mark, and a restart (`SuccessAction=reboot`) once both are done | -- |
 | `atomos-restore-<pool>.service`, early, after the pool is imported and before its key is loaded | root, `Root::Storage`, no network | `restore-a-pool <pool>`: the order carried out, below | -- |
 
 `send:encrypted` is the kernel's: a stream in the clear is refused whatever
@@ -187,6 +187,18 @@ way into a machine is opened for it. As the machine starts with it:
    never mounted (`canmount=off`), and the fetched one into its place. A
    start cut short is taken up where it was left. It is refused while an
    earlier restore's replaced datasets are kept unconfirmed.
+
+**A restore order is carried out after the version is marked good**
+(the coordinator's ruling of 2026-12-28, on the review of the brief
+trialnetwork): its fetch, check and restart are waited for by no target,
+since the fetch waits for the network and a hub out of reach would hold
+the boot and fail the version's trial. A version is judged by what it is,
+not by whether a hub answers. So the order runs after the boot's
+assessment: where its fetch cannot reach the hub, or its check or the
+restore in the next start refuses what was fetched, that step fails, said
+at the error's priority, and the pool stays as it was -- nothing replaced,
+the order waiting for its next try (REQ-BACKUP-192). Until 2026-12-27 the
+three came before `boot-complete.target`, inside the trial.
 
 **What a restore replaced is kept** until
 **`atomos restore <machine> --confirm`** orders it destroyed, in the next

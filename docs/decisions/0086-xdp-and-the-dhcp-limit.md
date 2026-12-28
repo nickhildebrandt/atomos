@@ -80,6 +80,24 @@ atomos-coordination `research/atomos-as-a-switch.md` §3, §7,
 > level (Q-497). When the reconciler attaches (roadmap M21.20), the wait
 > goes with it.
 
+> **Amended 2026-12-28** (the archreview-r78 addendum; the coordinator's
+> ruling Q1 (a) on the brief trialnetwork): **a version's own networks
+> are a check of the boot, and a card away stays the hardware's.**
+> `atomos-update-networks.service` asks NetworkManager, at every start and
+> before `boot-complete.target`, of each administration and update network
+> the machine binds to a card: its profile loaded, its device brought up
+> or coming up, never failed for a reason of the configuration's
+> (`NMDeviceStateReason` 4, 9, 12, 15, 50, 65, 66, 68) -- a version on
+> trial whose network configuration is broken falls back. A network that
+> never answers, a cable out and a WLAN with no access point fail nothing;
+> a card NetworkManager knows no device of is the hardware's, as above:
+> said at the journal's critical level, never failing the version. It waits
+> on NetworkManager's signals alone, bounded by 20 s from its start, above
+> NetworkManager's own six seconds for a card's link and the 1.6 to 2.0 s
+> a virtual card took from NetworkManager's start to activated (measured
+> 2026-12-28 in QEMU); what the bound ends is
+> judged by NetworkManager's word then (REQ-UPDATE-247; `docs/modules/updates.md`).
+
 ## Context
 
 CONTRIBUTING §12 says everything has a rate limit, and that one client

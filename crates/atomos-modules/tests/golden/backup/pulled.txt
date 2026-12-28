@@ -184,8 +184,7 @@ WantedBy=multi-user.target
 [Unit]
 Description=Answer the backup's hub, or a machine fetching its backups back
 Requires=atomos-backup-delegation.service
-Wants=network-online.target
-After=network-online.target atomos-keyring.service atomos-backup-delegation.service
+After=atomos-keyring.service atomos-backup-delegation.service
 
 [Service]
 Type=simple

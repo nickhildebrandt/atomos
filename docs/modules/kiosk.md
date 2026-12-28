@@ -376,6 +376,7 @@ What was decided:
 | Security | `EnableMediaRouter: false` | A Cast request put a dialog on the screen and sent the machine looking for screens on its network. STIG SV-221594 |
 | Privacy | `--disable-features=NetworkTimeServiceQuerying`; `ComponentUpdatesEnabled: false` | The time from Google and a component download, both made despite the switches that were there |
 | Privacy | `UrlKeyedAnonymizedDataCollectionEnabled`, `DomainReliabilityAllowed`, `UserFeedbackAllowed`, `WebRtcEventLogCollectionAllowed`, `WebRtcTextLogCollectionAllowed`: false | Reports to Google that a page or a key combination could start. STIG SV-221597 and SV-221598 |
+| Availability | `--enable-auto-reload`; the kiosk started without waiting for the network | A page that could not be loaded is loaded again by Chromium as the network comes; the kiosk waits for no network as the machine starts, which the boot would wait for with it, so that a network that never answers holds no boot and fails no version's trial (the brief trialnetwork) |
 | Speed | Nothing to change | The page loads and the browser holds what it did |
 
 What was left, and why:

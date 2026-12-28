@@ -128,6 +128,14 @@ pub const UPDATE_QUORUM: Own = Own {
     module: "updates",
 };
 
+/// What asks NetworkManager at every start whether the version's own
+/// networks come up (REQ-UPDATE-247), over the system bus, which refuses a
+/// user of the moment.
+pub const UPDATE_NETWORKS: Own = Own {
+    name: crate::schema::update::NETWORKS_ACCOUNT,
+    module: "updates",
+};
+
 /// A graphical kiosk's compositor.
 pub const KIOSK_SCREEN: Own = Own {
     name: crate::schema::kiosk::SCREEN_ACCOUNT,
@@ -242,6 +250,7 @@ pub const ATOMOS: &[Own] = &[
     BACKUP_RESTORE,
     UPDATE_RECEIVER,
     UPDATE_QUORUM,
+    UPDATE_NETWORKS,
     KIOSK_SCREEN,
     FEEDS_FETCHER,
     FEEDS_SETS,

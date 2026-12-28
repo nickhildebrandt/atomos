@@ -184,10 +184,7 @@ fn a_machine_that_forwards_for_nobody_drops_by_no_feed() {
             .is_some()
     );
     let fetcher = text(&image, "/etc/systemd/system/atomos-feeds.service");
-    assert!(
-        fetcher.contains("After=network-online.target nss-lookup.target\n"),
-        "{fetcher}"
-    );
+    assert!(fetcher.contains("\nAfter=nss-lookup.target\n"), "{fetcher}");
 }
 
 #[test]

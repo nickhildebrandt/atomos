@@ -31,7 +31,9 @@ use netlink_packet_route::link::{
 use netlink_packet_route::neighbour::{
     NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
 };
-use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteMessage};
+use netlink_packet_route::route::{
+    RouteAddress, RouteAttribute, RouteMessage, RouteProtocol, RouteScope, RouteType,
+};
 use netlink_packet_route::rule::{RuleAction, RuleAttribute, RuleFlags, RuleMessage};
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
@@ -42,6 +44,17 @@ use crate::attributes::Malformed;
 /// a link made, removed, brought up or down, and each state the link watch
 /// writes.
 pub const LINK_ANNOUNCEMENTS: u32 = 1;
+
+/// The multicast groups the kernel announces every change of a route to,
+/// of IPv4 and of IPv6 (`RTMGRP_IPV4_ROUTE` and `RTMGRP_IPV6_ROUTE`, the
+/// bits of `RTNLGRP_IPV4_ROUTE`, 7, and `RTNLGRP_IPV6_ROUTE`, 11): a socket
+/// bound to them hears each route made and taken away, in every table.
+pub const ROUTE_ANNOUNCEMENTS: u32 = (1 << (7 - 1)) | (1 << (11 - 1));
+
+/// The type of a route that forwards (`RTN_UNICAST`, a
+/// [`KernelRoute::kind`]): a way somewhere, as against the kernel's local
+/// and broadcast routes of an address, a blackhole, an unreachable one.
+pub const UNICAST: u8 = 1;
 
 /// What the kernel has, at one moment.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -835,6 +848,97 @@ pub fn route(message: &RouteMessage) -> Option<KernelRoute> {
     })
 }
 
+/// `route` written as the kernel is asked to make it, and announces it
+/// made -- the one writer of what [`route`] reads: of its type and its
+/// maker's protocol, through its router, or on its link alone where it has
+/// none. A table past the header's byte is said by its attribute alone.
+#[must_use]
+pub fn route_message(route: &KernelRoute) -> RouteMessage {
+    let mut message = RouteMessage::default();
+    message.header.address_family = address_family(route.destination.family());
+    message.header.destination_prefix_length = route.destination.length();
+    message.header.table = header_table(route.table);
+    message.header.protocol = RouteProtocol::from(route.protocol);
+    message.header.scope = if route.gateway.is_some() {
+        RouteScope::Universe
+    } else {
+        RouteScope::Link
+    };
+    message.header.kind = RouteType::from(route.kind);
+    if route.destination.length() > 0 {
+        message
+            .attributes
+            .push(RouteAttribute::Destination(written_address(
+                route.destination.address(),
+            )));
+    }
+    if let Some(gateway) = route.gateway {
+        message
+            .attributes
+            .push(RouteAttribute::Gateway(written_address(gateway)));
+    }
+    if let Some(link) = route.link {
+        message.attributes.push(RouteAttribute::Oif(link));
+    }
+    message
+        .attributes
+        .push(RouteAttribute::Priority(route.metric));
+    message.attributes.push(RouteAttribute::Table(route.table));
+    message
+}
+
+/// `rule` written as the kernel is asked to make it -- the one writer of
+/// what [`rule`] reads as [`ObservedRule::Marked`]: a rule that asks its
+/// table, by its whole mark where it has one, of its maker's protocol.
+#[must_use]
+pub fn rule_message(rule: &KernelRule) -> RuleMessage {
+    let mut message = RuleMessage::default();
+    message.header.family = address_family(rule.family);
+    message.header.table = header_table(rule.table);
+    message.header.action = RuleAction::ToTable;
+    message
+        .attributes
+        .push(RuleAttribute::Priority(rule.priority));
+    message.attributes.push(RuleAttribute::Table(rule.table));
+    if let Some(mark) = rule.mark {
+        message.attributes.push(RuleAttribute::FwMark(mark));
+        message.attributes.push(RuleAttribute::FwMask(u32::MAX));
+    }
+    if let Some(length) = rule.suppress_prefix_length {
+        message
+            .attributes
+            .push(RuleAttribute::SuppressPrefixLen(u32::from(length)));
+    }
+    message
+        .attributes
+        .push(RuleAttribute::Protocol(RouteProtocol::from(rule.protocol)));
+    message
+}
+
+/// The number netlink gives an IP family (`AF_INET`, `AF_INET6`): the
+/// inverse of what a message read is mapped by.
+#[must_use]
+pub fn address_family(family: Family) -> AddressFamily {
+    match family {
+        Family::Ipv4 => AddressFamily::Inet,
+        Family::Ipv6 => AddressFamily::Inet6,
+    }
+}
+
+/// The table a header holds where the table is larger than a byte: the
+/// table then said by its attribute alone (`RT_TABLE_UNSPEC`).
+fn header_table(table: u32) -> u8 {
+    u8::try_from(table).unwrap_or(0)
+}
+
+/// An address as a route attribute holds it.
+fn written_address(address: IpAddr) -> RouteAddress {
+    match address {
+        IpAddr::V4(address) => RouteAddress::Inet(address),
+        IpAddr::V6(address) => RouteAddress::Inet6(address),
+    }
+}
+
 /// A routing rule of either IP family, every one: read with its selectors
 /// where it asks a table by its whole mark at most, not inverted
 /// ([`ObservedRule::Marked`]); said to select by more where it selects by
@@ -980,9 +1084,9 @@ mod tests {
     };
 
     use super::{
-        BridgePort, KernelKind, KernelLink, KernelNeighbour, KernelRule, ObservedRule,
-        VlanMembership, WiderRule, add_vlan, address, bridge_vlans, link, link_in, neighbour,
-        observed, port_vlans, remove_vlan, route, rule, set_bridge_port,
+        BridgePort, KernelKind, KernelLink, KernelNeighbour, KernelRoute, KernelRule, ObservedRule,
+        UNICAST, VlanMembership, WiderRule, add_vlan, address, bridge_vlans, link, link_in,
+        neighbour, observed, port_vlans, remove_vlan, route, route_message, rule, set_bridge_port,
     };
     use crate::attributes::Malformed;
     use crate::{Heard, Requests};
@@ -1505,6 +1609,88 @@ mod tests {
         );
         message.header.address_family = AddressFamily::Mpls;
         assert_eq!(route(&message), None, "a family that is no IP family");
+    }
+
+    /// A route of either family -- a default route among them --, through
+    /// a router or on a link, of any type, table, metric and maker.
+    fn written_routes() -> impl Strategy<Value = KernelRoute> {
+        (
+            prop_oneof![
+                any::<u32>().prop_map(|bits| IpAddr::V4(Ipv4Addr::from(bits))),
+                any::<u128>().prop_map(|bits| IpAddr::V6(Ipv6Addr::from(bits))),
+            ],
+            0_u8..=128,
+            any::<bool>(),
+            any::<Option<u32>>(),
+            any::<(u32, u32, u8, u8)>(),
+        )
+            .prop_filter_map(
+                "a prefix of its family",
+                |(address, length, routed, link, (table, metric, protocol, kind))| {
+                    let family = atomos_network_plan::Family::of(address);
+                    // A default route says no destination, and is read as
+                    // every address of its family.
+                    let destination = if length == 0 {
+                        atomos_network_plan::Prefix::every(family)
+                    } else {
+                        atomos_network_plan::Prefix::new(address, length).ok()?
+                    };
+                    Some(KernelRoute {
+                        table,
+                        destination,
+                        gateway: routed.then_some(address),
+                        link,
+                        metric,
+                        protocol,
+                        kind,
+                    })
+                },
+            )
+    }
+
+    /// A rule of either family that asks a table, by a whole mark or none,
+    /// passing over a prefix length or not, of any priority and maker.
+    fn written_rules() -> impl Strategy<Value = KernelRule> {
+        (
+            any::<bool>(),
+            any::<(u32, u32, u8)>(),
+            any::<Option<u32>>(),
+            any::<Option<u8>>(),
+        )
+            .prop_map(
+                |(inet, (priority, table, protocol), mark, suppress)| KernelRule {
+                    family: if inet { Family::Ipv4 } else { Family::Ipv6 },
+                    priority,
+                    table,
+                    mark,
+                    suppress_prefix_length: suppress,
+                    protocol,
+                },
+            )
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-NETLINK-6. Technique: property. Oracle: relation.
+        /// A rule written is read back as it was, of the kind that asks a
+        /// table by a whole mark at most: the writer and the reader are
+        /// each other's inverse.
+        #[test]
+        fn a_rule_written_is_read_back_as_it_was(written in written_rules()) {
+            prop_assert_eq!(
+                rule(&super::rule_message(&written)),
+                Some(ObservedRule::Marked(written))
+            );
+        }
+
+        /// Verifies: REQ-NETLINK-6. Technique: property. Oracle: relation.
+        /// A route written is read back as it was: the writer and the
+        /// reader are each other's inverse.
+        #[test]
+        fn a_route_written_is_read_back_as_it_was(written in written_routes()) {
+            prop_assert_eq!(u8::from(RouteType::Unicast), UNICAST);
+            prop_assert_eq!(route(&route_message(&written)), Some(written));
+        }
     }
 
     /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.

@@ -189,8 +189,8 @@ WantedBy=multi-user.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Keep the clock over NTS from servers that prove who they are
-Wants=network-online.target modprobe@ptp_kvm.service
-After=network-online.target nss-lookup.target modprobe@ptp_kvm.service
+Wants=modprobe@ptp_kvm.service
+After=nss-lookup.target modprobe@ptp_kvm.service
 
 [Service]
 Type=exec
@@ -205,7 +205,7 @@ ReadWritePaths=-/var/lib/systemd/timesync
 ReadOnlyPaths=/etc/atomos/time.yaml /usr/share/publicsuffix/public_suffix_list.dat
 
 # Decided by atomos, not by the service (§12).
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 CapabilityBoundingSet=
 DeviceAllow=char-ptp r
 NoNewPrivileges=yes

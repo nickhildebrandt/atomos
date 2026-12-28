@@ -78,12 +78,14 @@ fn main() -> ExitCode {
         }
         // Until systemd's word to stop, SIGTERM, read from a signalfd -- its
         // mask set first, before any thread is started -- so that the clock's
-        // time is saved as it stops.
+        // time is saved as it stops; the kernel's routes heard from before
+        // the first key exchange, so that none made after it is missed.
         ["synchronise"] => {
             let stop = atomos_time::synchronise::stop_signal();
+            let routes = atomos_time::synchronise::routes::announcements();
             atomos_time::synchronise::synchronise(
                 &context,
-                (atomos_cryptography::tls::NtsClient::machine(), stop),
+                (atomos_cryptography::tls::NtsClient::machine(), stop, routes),
                 &mut Device::at(Path::new(hypervisor::DEVICE)),
                 journal,
             )

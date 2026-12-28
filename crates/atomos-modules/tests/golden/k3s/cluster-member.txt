@@ -286,10 +286,14 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Run k3s, a server of the site's cluster
+DefaultDependencies=no
 StartLimitIntervalSec=0
+Requires=basic.target
+Conflicts=shutdown.target
 PartOf=atomos-k3s-authorities.service
 Wants=atomos-k3s-authorities.service network-online.target
-After=atomos-k3s-authorities.service network-online.target nftables.service
+After=basic.target atomos-k3s-authorities.service network-online.target nftables.service
+Before=shutdown.target
 RequiresMountsFor=/var/lib/rancher/k3s
 
 [Service]

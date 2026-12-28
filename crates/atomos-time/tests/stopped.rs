@@ -20,7 +20,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_time::configuration::Configuration;
 use atomos_time::hypervisor::Device;
 use atomos_time::program::Context;
-use atomos_time::synchronise::{stop_signal, synchronise};
+use atomos_time::synchronise::{routes, stop_signal, synchronise};
 use libtest_mimic::{Arguments, Failed, Trial};
 
 fn main() {
@@ -67,7 +67,7 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
     let mut journal = Vec::new();
     let code = synchronise(
         &context,
-        (Ok(client), stop_signal()),
+        (Ok(client), stop_signal(), routes::announcements()),
         &mut Device::at(Path::new("/nonexistent/ptp_kvm")),
         &mut journal,
     );

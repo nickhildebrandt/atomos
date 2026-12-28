@@ -494,12 +494,13 @@ fn protected_of(step: &Step, feeds: &[Feed]) -> Result<Protected, Error> {
 /// service's waiter gave up on it, and never a target of the boot held for
 /// it.
 fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) -> Result<(), Error> {
-    // Once there is a way out, and the feeds' hosts can be asked of the
-    // machine's own resolver.
-    let mut after = vec![
-        "network-online.target".to_owned(),
-        "nss-lookup.target".to_owned(),
-    ];
+    // Once the feeds' hosts can be asked of the machine's own resolver;
+    // never after the network (`network-online.target`), which would pull
+    // `NetworkManager-wait-online.service` into every boot it starts with,
+    // and whose failure on a network that never answers is counted against
+    // the version that runs: a publisher not reached is asked again by the
+    // fetcher's own backoff.
+    let mut after = vec!["nss-lookup.target".to_owned()];
     if resolving {
         after.push(unbound::UNIT.to_owned());
     }
@@ -562,7 +563,6 @@ fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) ->
     })
     .in_layer(Layer::Agent);
     fetcher.after = after;
-    fetcher.wants = vec!["network-online.target".to_owned()];
     systemd::timer(
         build.image,
         ID,

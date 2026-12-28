@@ -165,9 +165,7 @@ fn the_unit_reads_the_journal_ships_it_and_keeps_its_cursor_beside_it() {
             format!("StateDirectory={}", CURSOR.directory()),
             format!("ReadOnlyPaths={journal}"),
             "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6".to_owned(),
-            "Wants=network-online.target".to_owned(),
-            "After=systemd-journal-flush.service network-online.target nss-lookup.target \
-             atomos-keyring.service"
+            "After=systemd-journal-flush.service nss-lookup.target atomos-keyring.service"
                 .to_owned(),
             "ProtectSystem=strict".to_owned(),
             "CapabilityBoundingSet=".to_owned(),
@@ -288,7 +286,7 @@ fn a_machine_with_a_provider_ships_its_metrics_by_a_unit_of_their_own() {
         format!("User={}", BUFFER.user),
         format!("StateDirectory={}", BUFFER.directory()),
         "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6".to_owned(),
-        "After=network-online.target nss-lookup.target atomos-keyring.service".to_owned(),
+        "After=nss-lookup.target atomos-keyring.service".to_owned(),
         "ProtectSystem=strict".to_owned(),
         "CapabilityBoundingSet=".to_owned(),
     ] {

@@ -161,8 +161,9 @@ fn the_unit_is_given_the_secret_and_reaches_what_it_needs_to() {
         // The provider, and the kernel's announcements of the interface.
         "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK".to_owned(),
         // Once the provider's name can be asked, found in a booted machine
-        // whose first update failed for a resolver that was not up yet.
-        "After=network-online.target nss-lookup.target atomos-keyring.service".to_owned(),
+        // whose first update failed for a resolver that was not up yet;
+        // never after the network, which the boot would wait for with it.
+        "After=nss-lookup.target atomos-keyring.service".to_owned(),
         "ProtectSystem=strict".to_owned(),
     ] {
         assert!(

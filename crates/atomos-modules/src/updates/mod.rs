@@ -56,9 +56,9 @@
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    ADMINISTRATORS, BRAKE, ENTRIES, FLOOR, ON_TRIAL, PROGRAM, Published, QUORUM_ACCOUNT, RECEIVER,
-    RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_RULES,
-    TRIAL_GENERATOR, TRIAL_WINDOW,
+    ADMINISTRATORS, BRAKE, ENTRIES, FLOOR, NETWORKS, NETWORKS_ACCOUNT, ON_TRIAL, PROGRAM,
+    Published, QUORUM_ACCOUNT, RECEIVER, RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL,
+    SETTINGS, SLOT_RULES, TRIAL_GENERATOR, TRIAL_WINDOW,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
@@ -222,14 +222,30 @@ impl Legacy for Updates {
                 step = step.with("quorum", QUORUM_ACCOUNT);
             }
         }
+        // The account the check of the version's own networks runs as,
+        // made with the others, where the check is written.
+        let checked = published.and_then(|_| networks_step(config));
+        if checked.is_some() {
+            step = step.with(CHECKER, NETWORKS_ACCOUNT);
+        }
         let mut steps = vec![Failed::carried(step, config)];
         if let Some(published) = published {
             steps.push(units_step(config, published));
+            steps.extend(checked);
         }
         Ok(steps)
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if let Some(networks) = step.inputs.get(CHECKED) {
+            systemd::install(build.image, ID, &units::networks(networks))?;
+            // Its first verdict stands: it waits for NetworkManager within
+            // its own bound, and a profile that is none for its card stays
+            // none -- restarted, each run of up to 20 s, five seconds apart,
+            // would never meet the start limit, and the version would wait
+            // on trial for good (seen in QEMU on 2026-12-28).
+            return systemd::boot_verdict(build.image, ID, NETWORKS, Failed::declared(step)?);
+        }
         if let Some(pushed) = step.inputs.get(PUSHED) {
             return units_written(step, build, pushed == "pushed");
         }
@@ -288,6 +304,12 @@ impl Legacy for Updates {
                 &Account::service(&atomos_config::accounts::UPDATE_QUORUM),
             )?;
         }
+        if step.inputs.contains_key(CHECKER) {
+            account::install(
+                build.image,
+                &Account::service(&atomos_config::accounts::UPDATE_NETWORKS),
+            )?;
+        }
         for (path, contents, because) in files.into_iter().chain(recovery) {
             systemfile::install(
                 build.image,
@@ -300,6 +322,63 @@ impl Legacy for Updates {
         }
         Ok(())
     }
+}
+
+/// The input of the step that writes the check of the version's own
+/// networks: each network it checks and its profile's uuid,
+/// `<network>:<uuid>`, apart by commas.
+const CHECKED: &str = "networks";
+
+/// The input of the module's first step, which makes its accounts, where
+/// the check of the version's own networks is written: the account it runs
+/// as ([`NETWORKS_ACCOUNT`]).
+const CHECKER: &str = "checker";
+
+/// The step that writes the check of the version's own networks
+/// (REQ-UPDATE-247): each administration and update network the machine
+/// binds to a card ([`Config::checked_at_boot`]) named with its profile's
+/// uuid, as the profile the build wrote for the machine has it, and the
+/// unit made a check of the boot's assessment whose first verdict stands
+/// (`systemd::boot_verdict`): its failure falls back at once. None where no such network is, or
+/// the build binds no machine: an image an installer binds has no profile
+/// yet to name.
+fn networks_step(config: &Config) -> Option<Step> {
+    let machine = config.machine.as_ref()?;
+    let named: Vec<String> = config
+        .checked_at_boot()
+        .into_iter()
+        .filter_map(|network| {
+            let keyfile = format!("/{network}.nmconnection");
+            let profile = machine
+                .profiles
+                .iter()
+                .find(|profile| profile.path.ends_with(&keyfile))?;
+            let uuid = profile
+                .contents
+                .lines()
+                .find_map(|line| line.strip_prefix("uuid="))?;
+            Some(format!("{network}:{uuid}"))
+        })
+        .collect();
+    if named.is_empty() {
+        return None;
+    }
+    let networks = named.join(",");
+    let step = Failed::carried(
+        Step::new(
+            ID,
+            "Check at every start that this version's administration and update networks come up",
+            crate::limits::WRITES,
+        ),
+        config,
+    )
+    .with(CHECKED, networks.clone());
+    Some(
+        systemd::written_by(&units::networks(&networks))
+            .into_iter()
+            .chain(systemd::made_a_boot_check(NETWORKS))
+            .fold(step, Step::writes),
+    )
 }
 
 /// The input of the step that writes the updater's units: `pushed` where
