@@ -47,7 +47,7 @@ use std::time::{Duration, Instant};
 
 use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_confinement::layers::{self, Confinement};
-use atomos_dhcp::message::HardwareAddress;
+use atomos_hardware_address::HardwareAddress;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::intrusion_detection::{
