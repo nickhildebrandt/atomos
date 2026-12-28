@@ -524,6 +524,7 @@ at the rates that measurement assumes.
 | crates/atomos-cli/src/admin/recovery.rs | critical | REQ-VAULT-209; REQ-VAULT-214; REQ-VAULT-216; REQ-VAULT-217 | makes, uses and replaces the recovery key |
 | crates/atomos-cli/src/admin/renew.rs | critical | REQ-VAULT-202; REQ-VAULT-203; REQ-VAULT-204 | renews an administrator's key and the vault with it |
 | crates/atomos-cli/src/approve.rs | critical | [0097](../decisions/0097-the-velocity-brake.md); REQ-SIGN-219; REQ-UPDATE-114 | signs an approval releasing what the velocity brake holds; a wrong statement releases acts nobody approved |
+| crates/atomos-cli/src/assignment.rs | major | Q-119; Q-273; REQ-CONFIG-712 | gives each `--settings` file to the machine its `hostname` names, before anything is built; a fault binds a machine to the sockets another's settings name, as `machine.rs` binds them, or refuses the command, visibly |
 | crates/atomos-cli/src/brake.rs | critical | [0097](../decisions/0097-the-velocity-brake.md); REQ-UPDATE-113; REQ-FLEET-14 | the project's view of the brake's counts and alerts; each machine judges on its own; it implements critical requirements |
 | crates/atomos-cli/src/build/ | major | [0102](../decisions/0102-the-image-s-own-command-line.md) | atomos build's route and what the operator keeps; a fault fails the build, visibly |
 | crates/atomos-cli/src/cache.rs | major | [0091](../decisions/0091-the-cache-kept-by-reachability.md) | atomos cache's state, collection and roots; a fault costs a rebuild |
