@@ -2559,6 +2559,7 @@ dependencies = [
 name = "atomos-layout"
 version = "0.1.0"
 dependencies = [
+ "atomos-motion",
  "atomos-testkit",
  "proptest",
 ]
