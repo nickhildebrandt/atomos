@@ -1,0 +1,50 @@
+[package]
+name = "atomos-intrusion-protocols"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The own intrusion detection engine's application layer (roadmap M5.258): a flow's protocol found by its first bytes on any port, HTTP/1 read as an observer through atomos-http with its bodies decoded, DNS through atomos-dns over UDP and TCP, TLS's records and handshake with JA3's and JA4's fingerprints and its certificates read by atomos-cryptography, every ambiguity a typed event, every flow's memory and work within its budget, and the buffers the carried rules inspect"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# HTTP bodies decoded -- gzip, zlib's deflate and raw deflate -- within a
+# bound of what they expand to (roadmap M4.80).
+atomos-archive-decoder = { workspace = true }
+# Every flow's memory reserved before it is taken and its work counted, so
+# that a flood finds its flow's bound, never another flow's memory
+# (decision 0254).
+atomos-budget = { workspace = true }
+# A certificate read by OpenSSL's X.509 reader, and JA4's truncated
+# SHA-256, an identifier, not a protection (decisions 0040, 0074).
+atomos-cryptography = { workspace = true }
+# DNS's one reader of its wire format (decision 0271).
+atomos-dns = { workspace = true }
+# HTTP/1's one reader, its observer's reading (decisions 0336, 0395).
+atomos-http = { workspace = true }
+# A certificate's serial and JA4's hashes written as hexadecimal by the one
+# place (decision 0053).
+hex = { workspace = true }
+# Every refusal an error of the one form (section 5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The archive encoder writes the compressed bodies the decoding is tested
+# against.
+atomos-archive-encoder = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (section 5d rule 51).
+atomos-testkit = { workspace = true }
+# Any bytes read without a panic, a reading split anywhere the same
+# (section 7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
