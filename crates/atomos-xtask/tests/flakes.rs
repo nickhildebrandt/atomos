@@ -9,7 +9,9 @@
 //! it, one without `main` and `develop` among them, as the release VM's
 //! is. Technique: scenario tests with fault injection, one cause a
 //! fixture; the oracle is the specification -- which round each fixture
-//! fails in, and how it is named.
+//! fails in, and how it is named. Beside them, the budgets stage's start
+//! of a budget's program, which takes the flakes stage's recording of how
+//! cargo starts it.
 
 mod common;
 
@@ -1145,6 +1147,93 @@ fn each_program_is_given_what_cargo_gives_it() {
             "round 2 of 2 (row 2: one thread, Pacific/Kiritimati (UTC+14), umask 002): 0 failure(s)"
         ),
         "{log}"
+    );
+}
+
+/// Verifies: REQ-CI-6086. Technique: scenario through the budgets stage's
+/// work on a workspace of the test's own, cargo's runner the driver's own
+/// program, the machine said quiet: a configuration whose `[env]` gives a
+/// relative value and a plain one, and a table whose one absolute budget's
+/// test reads them. Oracle: cargo's own rules for what it gives a test
+/// program it runs (The Cargo Book, "Configuration", `[env]`) -- the
+/// budget's test holds that it was given both, and the machine said
+/// reserved over them, and the stage passes.
+#[test]
+fn a_budget_s_program_is_given_what_cargo_gives_it() {
+    let directory = planted_workspace();
+    let root = directory.path();
+    let row = format!(
+        "planted\tthe work's processor time\tprocessor-seconds\t\
+         test:atomos-alpha/test/speed/the_work\tcpu-gate\t<= 0.01\t\
+         the runs alone on their core\t{}\t0427\tSTD-PERF-03\t\
+         crates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n",
+        atomos_conformance::budgets::ABSOLUTE
+    );
+    for (path, text) in [
+        (
+            ".cargo/config.toml".to_owned(),
+            "[env]\n\
+             PLANTED_RELATIVE = { value = \"data\", relative = true }\n\
+             PLANTED_PLAIN = \"plain\"\n"
+                .to_owned(),
+        ),
+        (
+            "crates/atomos-alpha/tests/speed.rs".to_owned(),
+            "//! S.\nuse std::path::Path;\n\
+             #[test]\nfn the_work() {\n    \
+             let root = Path::new(env!(\"CARGO_MANIFEST_DIR\")).parent().and_then(Path::parent).expect(\"the root\");\n    \
+             assert_eq!(std::env::var_os(\"PLANTED_RELATIVE\"), Some(root.join(\"data\").into_os_string()));\n    \
+             assert_eq!(std::env::var(\"PLANTED_PLAIN\").as_deref(), Ok(\"plain\"));\n    \
+             assert_eq!(std::env::var(\"ATOMOS_RESERVED_MACHINE\").as_deref(), Ok(\"1\"));\n\
+             }\n"
+                .to_owned(),
+        ),
+        (
+            atomos_conformance::budgets::LIST.to_owned(),
+            format!(
+                "# The budgets.\n# kind: data\n# columns:\t{}\n{row}",
+                atomos_conformance::budgets::COLUMNS.join("\t")
+            ),
+        ),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
+    let recording = tempfile::tempdir().expect("a directory of the recording's own");
+    let file = recording.path().join("recorded");
+    let cargo =
+        atomos_ci::process::Program::new(CARGO).env("CARGO_TARGET_DIR", root.join("target"));
+    let mut said = Vec::new();
+    let outcome = atomos_ci::budgets::ran(
+        root,
+        &cargo,
+        std::time::Instant::now() + Timeout::Build.duration(),
+        &mut |line| said.push(line.to_owned()),
+        &mut |_, _| {
+            Ok(atomos_ci::budgets::quiet::Window {
+                busy: 0,
+                busiest: Vec::new(),
+            })
+        },
+        &mut |root, cargo, until, say| {
+            atomos_ci::budgets::built(
+                root,
+                cargo,
+                until,
+                Some(atomos_ci::flakes::Recorder {
+                    driver: Path::new(PROGRAM),
+                    file: &file,
+                }),
+                say,
+            )
+        },
+    );
+    assert_eq!(outcome, atomos_ci::run::Outcome::Passed, "{said:#?}");
+    assert!(
+        said.iter().any(|line| line
+            .starts_with("== atomos-alpha test/speed the_work on a machine reserved for it")),
+        "{said:#?}"
     );
 }
 
