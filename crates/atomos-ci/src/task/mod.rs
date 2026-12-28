@@ -2119,6 +2119,19 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             jiff::Timestamp::now(),
         )
     };
+    // A build in `directory` below the candidate's home in a run under one,
+    // below the checkout's root otherwise.
+    let below_candidate = |directory: &str| crate::replay::Setting {
+        root: root.to_owned(),
+        build: crate::candidate::builds(
+            root,
+            std::env::var_os(crate::candidate::BUILD_BASE).as_deref(),
+        )
+        .join(directory),
+        environment: Vec::new(),
+        jobserver: None,
+        stop: unset(),
+    };
     let base = within.base.as_deref();
     match work {
         Work::Rules(set) => crate::rules::run(
@@ -2135,17 +2148,7 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         // Its builds below the candidate's home in a run under one, below
         // the checkout's root otherwise.
         Work::Replay => crate::replay::run(
-            &crate::replay::Setting {
-                root: root.to_owned(),
-                build: crate::candidate::builds(
-                    root,
-                    std::env::var_os(crate::candidate::BUILD_BASE).as_deref(),
-                )
-                .join(crate::replay::BUILD),
-                environment: Vec::new(),
-                jobserver: None,
-                stop: unset(),
-            },
+            &below_candidate(crate::replay::BUILD),
             log,
             crate::replay::BOUNDS,
         ),
@@ -2191,6 +2194,10 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             },
             log,
         ),
+        // The models built with the jobserver the run handed on, into
+        // their own directory below the root, or below the candidate's
+        // home in a run under a candidate, as the replay's are.
+        Work::Loom => crate::loom::run(&below_candidate(crate::plan::LOOM_BUILD), log),
         // The list judged against the base the run was given, or Git's.
         Work::Obsolete => crate::obsolete::run(root, log, base),
         // The flakes stage's rounds, in the scope the run started it in.

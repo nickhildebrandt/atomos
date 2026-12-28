@@ -154,6 +154,49 @@ fn the_real_cargo_deny_refuses_regex_in_what_ships_but_beneath_tss_esapi() {
     );
 }
 
+/// Verifies: REQ-DEP-277. Technique: equivalence partitioning over how a
+/// crate takes loom -- plainly, by a library a shipped program links --
+/// against the one way it may: a development dependency under
+/// `cfg(loom)`, as the loom models take it. Oracle: specification
+/// (decision 0435), judged by the pinned cargo-deny itself over the
+/// repository's own ci/deny-shipped.toml; cargo-deny builds the graph
+/// without `cfg(loom)`, so only a plain dependency is in it to refuse.
+#[test]
+fn the_real_cargo_deny_refuses_loom_taken_plainly_by_what_ships() {
+    let cargo = Program::new(toolchain_cargo());
+    let alpha = "atomos-alpha = { workspace = true }";
+    let loom = "loom = { workspace = true }";
+    let repository = Repository::standing_in(alpha, "", loom, "", true);
+    let shipped = judged(&repository, |root, log| deps::shipped(root, &cargo, log));
+    assert_eq!(
+        shipped.failed,
+        [
+            "atomos-cli, a program a release ships, has loom in its graph as a release builds it, \
+          build scripts' dependencies too, and ci/deny-shipped.toml refuses it there (its entry \
+          says why): cargo tree -e no-dev -i loom -p atomos-cli names what brings it in"
+        ],
+        "{}",
+        shipped.log
+    );
+    assert!(
+        shipped
+            .log
+            .contains("error[banned]: crate 'loom = 0.7.3' is explicitly banned"),
+        "{}",
+        shipped.log
+    );
+    // loom as the models take it: under `cfg(loom)`, for the tests alone.
+    let repository = Repository::standing_in(
+        alpha,
+        "",
+        &format!("\n[target.'cfg(loom)'.dev-dependencies]\n{loom}"),
+        "",
+        true,
+    );
+    let shipped = judged(&repository, |root, log| deps::shipped(root, &cargo, log));
+    assert_eq!(shipped.outcome, Outcome::Passed, "{}", shipped.log);
+}
+
 /// Git's libraries standing in, each a crate of the name a registry gives
 /// it: gitoxide's umbrella, its object id, and a crate of its that reads a
 /// repository by that id, and the umbrella under the name gitoxide had
