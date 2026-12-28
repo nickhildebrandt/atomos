@@ -145,11 +145,16 @@ pub enum DecodeEvent {
     /// A datagram's fragments given up before they were whole: its time
     /// ran out, or the memory bound took it.
     FragmentTimeout,
+    /// A datagram discarded whole by Linux's rules, as its target
+    /// discards it: a fragment overlapped it, its ends disagreed, a
+    /// fragment held no byte, or, whole, it was too long or its ECN marks
+    /// mixed (`crate::defragment`'s "Linux's own rules").
+    FragmentDiscarded,
 }
 
 impl DecodeEvent {
     /// Every event, in the order of their bits.
-    pub const ALL: [Self; 50] = [
+    pub const ALL: [Self; 51] = [
         Self::EthernetTooSmall,
         Self::VlanHeaderTooSmall,
         Self::VlanTooManyLayers,
@@ -200,6 +205,7 @@ impl DecodeEvent {
         Self::FragmentTiny,
         Self::FragmentAfterLast,
         Self::FragmentTimeout,
+        Self::FragmentDiscarded,
     ];
 
     /// The word a rule's `decode-event` names it by: the layer, a dot, the
@@ -257,6 +263,7 @@ impl DecodeEvent {
             Self::FragmentTiny => "defrag.tiny",
             Self::FragmentAfterLast => "defrag.after_last",
             Self::FragmentTimeout => "defrag.timeout",
+            Self::FragmentDiscarded => "defrag.discarded",
         }
     }
 
@@ -431,9 +438,10 @@ mod tests {
     #[test]
     fn an_event_suricata_has_is_said_by_suricata_s_word_and_only_its_own_by_the_block_s() {
         use DecodeEvent::{
-            FragmentAfterLast, FragmentNotAligned, FragmentOverlapSame, FragmentTimeout,
-            FragmentTiny, Ipv4ChecksumInvalid, Ipv4OptionSourceRoute, Ipv6ExtensionChainTooLong,
-            Ipv6HopByHopNotFirst, TcpWindowScaleTooLarge, TunnelNotFollowed,
+            FragmentAfterLast, FragmentDiscarded, FragmentNotAligned, FragmentOverlapSame,
+            FragmentTimeout, FragmentTiny, Ipv4ChecksumInvalid, Ipv4OptionSourceRoute,
+            Ipv6ExtensionChainTooLong, Ipv6HopByHopNotFirst, TcpWindowScaleTooLarge,
+            TunnelNotFollowed,
         };
         // The events Suricata 8 does not have.
         let own = [
@@ -448,6 +456,7 @@ mod tests {
             FragmentTiny,
             FragmentAfterLast,
             FragmentTimeout,
+            FragmentDiscarded,
         ];
         for event in DecodeEvent::ALL {
             assert_eq!(

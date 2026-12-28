@@ -21,6 +21,14 @@
 //! to the bytes Suricata expects. Suricata has no `bsd-right`; its rule is
 //! Snort's (`frag3`'s, for HP's Jetdirect printers), the newer winning
 //! where it ends after the original.
+//!
+//! Linux is the exception: since 4.19 it joins no overlap at all, but
+//! discards the datagram whole, as RFC 5722 asks of IPv6 -- the
+//! defragmenter joins a destination of [`Policy::Linux`] by the kernel's
+//! own rules (`crate::defragment`'s "Linux's own rules"), not by
+//! [`Policy::newer_wins`]. Novak measured Linux before then; her rule stays
+//! its [`Policy::newer_wins`] for what is not a fragment, the stream's
+//! segments (03-idsstream), which hold it to Linux's TCP themselves.
 
 use std::fmt;
 use std::str::FromStr;
@@ -36,9 +44,11 @@ pub enum Policy {
     Bsd,
     /// The newer wins where it ends after the original (`bsd-right`).
     BsdRight,
-    /// The newer wins where it begins at or before the original
-    /// (`linux`): the default, since a router knows its networks' hosts
-    /// only by class.
+    /// Linux (`linux`): a datagram with overlapping fragments discarded
+    /// whole; for segments, the newer winning where it begins at or before
+    /// the original, as Novak measured it. The default, since a router
+    /// knows its networks' hosts only by class, and Linux is the router's
+    /// own.
     #[default]
     Linux,
     /// The newer wins where it begins before the original and ends after

@@ -29,6 +29,31 @@
 //! IPv4's checksum computed again --, so that [`crate::decode::datagram`]
 //! reads it whole.
 //!
+//! **Linux's own rules.** A destination joined by [`Policy::Linux`] is
+//! joined by the rules of the kernel atomos boots, not by a rule over two
+//! pieces: Linux discards a datagram whole once a fragment overlaps it --
+//! since 4.19 for IPv4, as RFC 5722 asks of IPv6 --, ignores a fragment
+//! that lies within bytes it holds in one run (an exact duplicate among
+//! them), and discards a datagram whose ends disagree, whose fragment holds
+//! no byte, or, for IPv6, whose fragment that is not its last is not a
+//! multiple of eight bytes long or reaches past 65,535 (Linux 7.3.10's
+//! `inet_frag_queue_insert` in `net/ipv4/inet_fragment.c`, `ip_frag_queue`
+//! in `net/ipv4/ip_fragment.c` and `ip6_frag_queue` in
+//! `net/ipv6/reassembly.c`); whole, it discards one too long under its
+//! first fragment's header, or whose fragments' ECN marks mix
+//! "not ECN-capable" with another (`ip_frag_ecn_table`). A run is Linux's:
+//! the fragments that came one after the other, each beginning where the
+//! one before it ended at the far end of the datagram; a fragment that comes
+//! inside the places held is a run of its own. An IPv4 fragment that is
+//! not the last is cut to a multiple of eight bytes, as Linux cuts it. Each
+//! datagram discarded is said by an event of its own,
+//! [`DecodeEvent::FragmentDiscarded`], at most
+//! [`DefragmentLimits::discards_said`] a second of one source -- the rest
+//! counted, never said, so that one source's flood is not the others'
+//! silence --, and every one counted; the overlap that discarded it is said
+//! as for every policy. A fragment of the same datagram that comes after
+//! begins it anew, as Linux begins a new queue.
+//!
 //! **Bounds.** Every byte a datagram holds -- its pieces' bytes and
 //! records, its runs, its header and a fixed cost of its own -- is reserved
 //! from the defragmenter's account ([`atomos_budget`]) before it is held. A
@@ -44,7 +69,7 @@ use std::net::IpAddr;
 
 use atomos_budget::{Budget, Limits, Reservation, Resource};
 
-use crate::decode::{Family, Ip, internet_checksum, transport_at};
+use crate::decode::{Family, Fragment, Ip, internet_checksum, transport_at};
 use crate::event::{DecodeEvent, Events};
 use crate::network::NetworkId;
 use crate::policy::Policy;
@@ -64,6 +89,15 @@ pub struct DefragmentLimits {
     /// The most fragments one datagram is laid from: past them its
     /// datagram is given up, as refused.
     pub most_fragments: u16,
+    /// The most datagrams discarded by Linux's rules that one source's
+    /// events say in one second: past them each is counted
+    /// ([`DefragmentCounters::discards_unsaid`]), not said.
+    pub discards_said: u32,
+    /// The most sources whose discards in the current second are kept,
+    /// so that the count of them is bounded too: a discard of a source
+    /// past them, while every one kept discarded in this second, is
+    /// counted, not said.
+    pub discarding_sources: u16,
 }
 
 impl DefragmentLimits {
@@ -82,13 +116,16 @@ impl Default for DefragmentLimits {
     /// for IPv4 (`net.ipv4.ipfrag_time`), sixty for IPv6
     /// (`net.ipv6.ip6frag_time`, RFC 8200 section 4.5) --, so that bytes it
     /// no longer joins with a resent datagram are not joined here either;
-    /// and 256 fragments.
+    /// 256 fragments; and eight discards said a second of each of at most
+    /// 1,024 sources.
     fn default() -> Self {
         Self {
             memory: 16 << 20,
             ipv4_timeout: 30 * SECOND,
             ipv6_timeout: 60 * SECOND,
             most_fragments: 256,
+            discards_said: 8,
+            discarding_sources: 1024,
         }
     }
 }
@@ -109,6 +146,13 @@ pub struct DefragmentCounters {
     /// Fragments refused: of a datagram too large, or past the most
     /// fragments of one (whose datagram is then given up).
     pub refused: u64,
+    /// Datagrams discarded whole by Linux's rules.
+    pub discarded: u64,
+    /// Of those, the ones past their source's discards said in a second
+    /// ([`DefragmentLimits::discards_said`]): counted, not said.
+    pub discards_unsaid: u64,
+    /// Fragments Linux's rules ignore: each within bytes a run holds.
+    pub duplicates: u64,
     /// The bytes its datagrams hold now.
     pub held_bytes: u64,
     /// The datagrams it holds now.
@@ -127,6 +171,23 @@ struct Key {
     destination: IpAddr,
     identification: u32,
     protocol: u8,
+}
+
+impl Key {
+    /// The key of `fragment` of `ip` on `network`.
+    const fn of(network: NetworkId, ip: &Ip<'_>, fragment: Fragment) -> Self {
+        Self {
+            network,
+            family: ip.family,
+            source: ip.source,
+            destination: ip.destination,
+            identification: fragment.identification,
+            protocol: match ip.family {
+                Family::V4 => fragment.protocol,
+                Family::V6 => 0,
+            },
+        }
+    }
 }
 
 /// A fragment as it came: the range it reaches, from its offset to the
@@ -176,8 +237,101 @@ struct Datagram {
     /// lies that names the fragment header ([`crate::decode::Fragment::protocol_at`]),
     /// and the protocol it carries.
     header: Option<(Vec<u8>, u16, u8)>,
+    /// Where joined by Linux's rules: its runs as Linux keeps them.
+    linux: LinuxRuns,
     /// The bytes reserved for all of the above.
     reservation: Reservation,
+}
+
+/// A datagram's runs as Linux keeps them (`inet_frag_queue_insert`): each
+/// run's first place and the place past its last, the place past its last
+/// fragment's last byte (`fragments_tail`), and the ECN marks its fragments
+/// carried, one bit each as `ip4_frag_ecn` and `ip6_frag_ecn` make them.
+#[derive(Debug, Default)]
+struct LinuxRuns {
+    runs: BTreeMap<u32, u32>,
+    tail: Option<u32>,
+    marks: u8,
+}
+
+/// Where Linux lays a fragment of the places `offset` to `end`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Placed {
+    /// Past the last fragment, beginning where it ended: its run grows.
+    Appended,
+    /// A run of its own.
+    Run,
+    /// Within one run: ignored, its datagram kept.
+    Duplicate,
+    /// Over places held, not within one run: its datagram discarded.
+    Overlap,
+}
+
+impl LinuxRuns {
+    /// Where a fragment of the places `offset` to `end` goes
+    /// (`inet_frag_queue_insert`'s cases).
+    fn place(&self, offset: u32, end: u32) -> Placed {
+        let Some(tail) = self.tail else {
+            return Placed::Run;
+        };
+        if tail < end {
+            return match offset.cmp(&tail) {
+                std::cmp::Ordering::Less => Placed::Overlap,
+                std::cmp::Ordering::Equal => Placed::Appended,
+                std::cmp::Ordering::Greater => Placed::Run,
+            };
+        }
+        // The runs are apart, so at most the last one that begins before
+        // `end` holds a place before it; a fragment over two runs meets
+        // that one beginning past its start.
+        match self.runs.range(..end).next_back() {
+            Some((&start, &past)) if past > offset => {
+                if offset >= start && end <= past {
+                    Placed::Duplicate
+                } else {
+                    Placed::Overlap
+                }
+            }
+            _ => Placed::Run,
+        }
+    }
+
+    /// The fragment of the places `offset` to `end` laid where `placed`.
+    fn lay(&mut self, offset: u32, end: u32, placed: Placed) {
+        match placed {
+            Placed::Appended => {
+                if let Some(mut last) = self.runs.last_entry() {
+                    *last.get_mut() = end;
+                }
+                self.tail = Some(end);
+            }
+            Placed::Run => {
+                self.runs.insert(offset, end);
+                if self.tail.is_none_or(|tail| tail < end) {
+                    self.tail = Some(end);
+                }
+            }
+            Placed::Duplicate | Placed::Overlap => {}
+        }
+    }
+}
+
+/// The ECN mark of a fragment's header, a bit each as Linux ORs them
+/// (`IPFRAG_ECN_*`): not ECN-capable, ECT(1), ECT(0), congestion; none
+/// where the header is too short to hold it.
+fn mark(family: Family, header: &[u8]) -> u8 {
+    let field = match family {
+        Family::V4 => header.get(1).map(|tos| tos & 3),
+        Family::V6 => header.get(1).map(|byte| (byte >> 4) & 3),
+    };
+    field.map_or(0, |ecn| 1 << ecn)
+}
+
+/// Whether the marks Linux ORs of a datagram's fragments make it drop the
+/// datagram (`ip_frag_ecn_table`'s `0xff`): "not ECN-capable" beside any
+/// other mark.
+const fn marks_refused(marks: u8) -> bool {
+    marks & 1 != 0 && marks & !1 != 0
 }
 
 /// An entry of the runs: a run's first place and the run.
@@ -196,11 +350,22 @@ const RUNS_A_FRAGMENT: u64 = 2;
 
 /// The fixed bytes a datagram costs beside what it holds: itself, its key
 /// in the table and in the order, the tables' own room for them, and the
-/// first node of its runs -- eleven entries and its links --, which even
-/// one run takes whole.
-const OVERHEAD: u64 =
-    (std::mem::size_of::<Datagram>() + 2 * std::mem::size_of::<Key>() + 64 + 11 * ENTRY + 96)
-        as u64;
+/// first node of its runs and of Linux's runs -- eleven entries and its
+/// links each --, which even one run takes whole. A fragment laid by
+/// Linux's rules adds one entry to each, within the two runs reserved for
+/// it ([`RUNS_A_FRAGMENT`]): an entry of Linux's runs is two places, under
+/// one of the runs.
+const OVERHEAD: u64 = (std::mem::size_of::<Datagram>()
+    + 2 * std::mem::size_of::<Key>()
+    + 64
+    + 11 * ENTRY
+    + 96
+    + 11 * LINUX_ENTRY
+    + 96) as u64;
+
+/// An entry of Linux's runs: a run's first place and the place past it.
+const LINUX_ENTRY: usize = 2 * std::mem::size_of::<u32>();
+const _: () = assert!(LINUX_ENTRY <= ENTRY);
 
 /// The fewest bytes a first fragment must hold of its transport's header
 /// (RFC 1858 section 3, RFC 7112): TCP's twenty, and eight of UDP's and
@@ -242,6 +407,10 @@ pub struct Defragmenter {
     order: BTreeMap<(Moment, u64), Key>,
     next: u64,
     counters: DefragmentCounters,
+    /// The sources whose datagrams were discarded by Linux's rules, each
+    /// with its second and the discards said in it: at most
+    /// [`DefragmentLimits::discarding_sources`], its room taken at the start.
+    discards: HashMap<(NetworkId, IpAddr), (u64, u32)>,
 }
 
 impl Defragmenter {
@@ -259,6 +428,7 @@ impl Defragmenter {
             order: BTreeMap::new(),
             next: 0,
             counters: DefragmentCounters::default(),
+            discards: HashMap::with_capacity(usize::from(limits.discarding_sources)),
         }
     }
 
@@ -287,6 +457,9 @@ impl Defragmenter {
     ) -> Option<Vec<u8>> {
         let fragment = ip.fragment?;
         self.counters.fragments += 1;
+        if policy == Policy::Linux {
+            return self.insert_as_linux(network, ip, fragment, now, events);
+        }
         let offset = u32::from(fragment.offset);
         let length = u32::try_from(ip.payload.len()).unwrap_or(u32::MAX);
         let reach = offset.saturating_add(length);
@@ -307,17 +480,7 @@ impl Defragmenter {
         if tiny(ip.family, offset, fragment.protocol, ip.payload) {
             events.insert(DecodeEvent::FragmentTiny);
         }
-        let key = Key {
-            network,
-            family: ip.family,
-            source: ip.source,
-            destination: ip.destination,
-            identification: fragment.identification,
-            protocol: match ip.family {
-                Family::V4 => fragment.protocol,
-                Family::V6 => 0,
-            },
-        };
+        let key = Key::of(network, ip, fragment);
         let mut datagram = self.take(&key, now, events)?;
         if datagram.pieces.len() >= usize::from(self.limits.most_fragments) {
             self.counters.refused += 1;
@@ -375,6 +538,152 @@ impl Defragmenter {
         None
     }
 
+    /// [`Defragmenter::insert`] of `fragment` of `ip` for a destination
+    /// that joins as Linux joins ([`Policy::Linux`]; the module's "Linux's
+    /// own rules").
+    fn insert_as_linux(
+        &mut self,
+        network: NetworkId,
+        ip: &Ip<'_>,
+        fragment: Fragment,
+        now: Moment,
+        events: &mut Events,
+    ) -> Option<Vec<u8>> {
+        let offset = u32::from(fragment.offset);
+        let length = u32::try_from(ip.payload.len()).unwrap_or(u32::MAX);
+        let mut end = offset.saturating_add(length);
+        if tiny(ip.family, offset, fragment.protocol, ip.payload) {
+            events.insert(DecodeEvent::FragmentTiny);
+        }
+        let key = Key::of(network, ip, fragment);
+        let mut datagram = self.take(&key, now, events)?;
+        if datagram.pieces.len() >= usize::from(self.limits.most_fragments) {
+            self.counters.refused += 1;
+            self.forget(&datagram);
+            return None;
+        }
+        if !linux_ends(
+            &mut datagram,
+            ip.family,
+            (offset, &mut end),
+            fragment.more,
+            events,
+        ) {
+            self.discard(&key, &datagram, now, events);
+            return None;
+        }
+        // The fragment's bytes up to its end, cut where Linux cut it.
+        let laid = ip
+            .payload
+            .get(..usize::try_from(end - offset).unwrap_or(usize::MAX))
+            .unwrap_or(ip.payload);
+        let placed = datagram.linux.place(offset, end);
+        if matches!(placed, Placed::Duplicate | Placed::Overlap) {
+            events.insert(match ip.family {
+                Family::V4 => DecodeEvent::Ipv4FragmentOverlap,
+                Family::V6 => DecodeEvent::Ipv6FragmentOverlap,
+            });
+            if agrees(&datagram, offset, laid) {
+                events.insert(DecodeEvent::FragmentOverlapSame);
+            }
+            self.counters.overlaps += 1;
+            if placed == Placed::Overlap {
+                self.discard(&key, &datagram, now, events);
+                return None;
+            }
+            self.counters.duplicates += 1;
+            self.datagrams.insert(key, datagram);
+            return None;
+        }
+        let header = if offset == 0 && datagram.header.is_none() {
+            ip.header.len()
+        } else {
+            0
+        };
+        if !self.room(&key, &mut datagram, end - offset, header, now, events) {
+            self.counters.given_up_for_memory += 1;
+            events.insert(DecodeEvent::FragmentTimeout);
+            self.forget(&datagram);
+            return None;
+        }
+        let piece = u16::try_from(datagram.pieces.len()).unwrap_or(u16::MAX);
+        datagram.linux.lay(offset, end, placed);
+        datagram.linux.marks |= mark(ip.family, ip.header);
+        datagram.runs.insert(offset, Run { past: end, piece });
+        datagram.filled += end - offset;
+        datagram.pieces.push(Piece {
+            range: (offset, end),
+            bytes: laid.to_vec(),
+        });
+        if header > 0 {
+            datagram.header = Some((ip.header.to_vec(), fragment.protocol_at, fragment.protocol));
+        }
+        if datagram.end != Some(datagram.filled) || datagram.header.is_none() {
+            self.datagrams.insert(key, datagram);
+            return None;
+        }
+        // Whole: Linux's own last refusals, in its order (`ip_frag_reasm`,
+        // `ip6_frag_reasm`): the marks, then the length.
+        if marks_refused(datagram.linux.marks) {
+            self.discard(&key, &datagram, now, events);
+            return None;
+        }
+        if too_long(&datagram, ip.family) {
+            events.insert(match ip.family {
+                Family::V4 => DecodeEvent::Ipv4FragmentTooLarge,
+                Family::V6 => DecodeEvent::Ipv6FragmentTooLarge,
+            });
+            self.discard(&key, &datagram, now, events);
+            return None;
+        }
+        let Some(joined) = joined(&datagram, ip.family) else {
+            self.datagrams.insert(key, datagram);
+            return None;
+        };
+        self.counters.joined += 1;
+        self.forget(&datagram);
+        Some(joined)
+    }
+
+    /// `datagram` of `key` discarded whole by Linux's rules at `now`:
+    /// forgotten, counted, and said where its source's discards said in
+    /// this second are fewer than the bound -- and where its source is kept
+    /// or finds room among those kept.
+    fn discard(&mut self, key: &Key, datagram: &Datagram, now: Moment, events: &mut Events) {
+        self.forget(datagram);
+        self.counters.discarded += 1;
+        let second = now.0 / SECOND;
+        let source = (key.network, key.source);
+        if !self.discards.contains_key(&source)
+            && self.discards.len() >= usize::from(self.limits.discarding_sources)
+        {
+            self.discards.retain(|_, (kept, _)| *kept == second);
+        }
+        let said = if let Some((kept, said)) = self.discards.get_mut(&source) {
+            if *kept != second {
+                *kept = second;
+                *said = 0;
+            }
+            let within = *said < self.limits.discards_said;
+            if within {
+                *said += 1;
+            }
+            within
+        } else if self.discards.len() < usize::from(self.limits.discarding_sources)
+            && self.limits.discards_said > 0
+        {
+            self.discards.insert(source, (second, 1));
+            true
+        } else {
+            false
+        };
+        if said {
+            events.insert(DecodeEvent::FragmentDiscarded);
+        } else {
+            self.counters.discards_unsaid += 1;
+        }
+    }
+
     /// Gives up every datagram whose wait had passed by `now`: how many.
     pub fn expire(&mut self, now: Moment) -> usize {
         let mut given_up = 0;
@@ -417,6 +726,7 @@ impl Defragmenter {
             reach: 0,
             end: None,
             header: None,
+            linux: LinuxRuns::default(),
             reservation: self.budget.nothing(),
         };
         self.order.insert(deadline, *key);
@@ -500,6 +810,81 @@ impl Defragmenter {
     fn forget(&mut self, datagram: &Datagram) {
         self.order.remove(&datagram.deadline);
     }
+}
+
+/// Linux's checks of a fragment's ends against its datagram's
+/// (`ip_frag_queue`, `ip6_frag_queue`), the fragment of the places
+/// `offset` to `end` of `family`, the last where not `more`: whether it may
+/// be laid -- else its datagram is discarded --, its end cut to a multiple
+/// of eight where Linux cuts an IPv4 fragment that is not the last, the
+/// datagram's end and reach set as Linux sets them, each oddity said.
+fn linux_ends(
+    datagram: &mut Datagram,
+    family: Family,
+    (offset, end): (u32, &mut u32),
+    more: bool,
+    events: &mut Events,
+) -> bool {
+    if family == Family::V6 && *end > u32::from(u16::MAX) {
+        events.insert(DecodeEvent::Ipv6FragmentTooLarge);
+        return false;
+    }
+    if more {
+        if *end % 8 != 0 {
+            match family {
+                Family::V4 => {
+                    events.insert(DecodeEvent::FragmentNotAligned);
+                    *end &= !7;
+                }
+                Family::V6 => {
+                    events.insert(DecodeEvent::Ipv6FragmentInvalidLength);
+                    return false;
+                }
+            }
+        }
+        if *end > datagram.reach {
+            if datagram.end.is_some() {
+                events.insert(DecodeEvent::FragmentAfterLast);
+                return false;
+            }
+            datagram.reach = *end;
+        }
+    } else {
+        if *end < datagram.reach || datagram.end.is_some_and(|known| known != *end) {
+            events.insert(DecodeEvent::FragmentAfterLast);
+            return false;
+        }
+        datagram.end = Some(*end);
+        datagram.reach = *end;
+    }
+    *end > offset
+}
+
+/// Whether `bytes`, laid from `offset`, agree with a byte `datagram` holds
+/// at a place both hold.
+fn agrees(datagram: &Datagram, offset: u32, bytes: &[u8]) -> bool {
+    let past = offset.saturating_add(u32::try_from(bytes.len()).unwrap_or(u32::MAX));
+    datagram
+        .runs
+        .range(..past)
+        .rev()
+        .take_while(|(_, run)| run.past > offset)
+        .any(|(start, run)| {
+            let (from, to) = ((*start).max(offset), run.past.min(past));
+            datagram
+                .pieces
+                .get(usize::from(run.piece))
+                .is_some_and(|held| {
+                    held.at((from, to))
+                        .iter()
+                        .zip(
+                            bytes
+                                .get(usize::try_from(from - offset).unwrap_or(usize::MAX)..)
+                                .unwrap_or_default(),
+                        )
+                        .any(|(one, other)| one == other)
+                })
+        })
 }
 
 /// Whether a fragment reaching `reach` makes a datagram longer than

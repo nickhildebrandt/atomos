@@ -3,8 +3,10 @@
 //! The defragmenter held to its policies' definition over any cut of any
 //! datagram: fragments overlapping, reordered, sent twice and sent again
 //! with other bytes are joined, byte by byte, as a naive model of the
-//! policy's definition joins them in the order they came; its memory never
-//! passes its bound; and no fragment, however it is made, panics it.
+//! policy's definition joins them in the order they came -- Linux's by a
+//! model of the kernel's own rules, its runs, its ends and its discards --;
+//! its memory never passes its bound; and no fragment, however it is made,
+//! panics it.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -126,6 +128,111 @@ fn model(data: &[u8], cuts: &[Cut], policy: Policy) -> Option<(usize, Vec<u8>)> 
 }
 
 /// A place as the policies take it.
+/// The model of Linux's rules (Linux 7.3.10's `ip_frag_queue`,
+/// `ip6_frag_queue` and `inet_frag_queue_insert`, restated over a list of
+/// runs): each fragment of `cuts`, in their order, over a datagram of
+/// `data`'s length of `family` -- an IPv4 fragment that is not the last
+/// cut to a multiple of eight, an IPv6 one not a multiple discarding; ends
+/// that disagree, a fragment of no byte and one over places held but
+/// within no one run discarding; one within a run ignored --, a discard
+/// beginning the datagram anew: its bytes and the fragment after which it
+/// was whole, or `None`.
+fn linux_model(data: &[u8], cuts: &[Cut], family: Family) -> Option<(usize, Vec<u8>)> {
+    /// A datagram as Linux holds it.
+    #[derive(Default)]
+    struct Queue {
+        runs: Vec<(usize, usize)>,
+        last_run: Option<usize>,
+        tail: Option<usize>,
+        length: usize,
+        last_in: bool,
+        first_in: bool,
+        meat: usize,
+        bytes: Vec<u8>,
+    }
+    let mut queue = Queue::default();
+    for (step, &(offset, past, other)) in cuts.iter().enumerate() {
+        let more = past != data.len();
+        let mut end = past;
+        let fresh = || Queue::default();
+        if more {
+            if end % 8 != 0 {
+                if family == Family::V6 {
+                    queue = fresh();
+                    continue;
+                }
+                end -= end % 8;
+            }
+            if end > queue.length {
+                if queue.last_in {
+                    queue = fresh();
+                    continue;
+                }
+                queue.length = end;
+            }
+        } else {
+            if end < queue.length || (queue.last_in && end != queue.length) {
+                queue = fresh();
+                continue;
+            }
+            queue.last_in = true;
+            queue.length = end;
+        }
+        if end <= offset {
+            queue = fresh();
+            continue;
+        }
+        match queue.tail {
+            None => {
+                queue.runs.push((offset, end));
+                queue.last_run = Some(queue.runs.len() - 1);
+                queue.tail = Some(end);
+            }
+            Some(tail) if tail < end => {
+                if offset < tail {
+                    queue = fresh();
+                    continue;
+                }
+                if offset == tail {
+                    let last = queue.last_run.expect("a run at the tail");
+                    queue.runs[last].1 = end;
+                } else {
+                    queue.runs.push((offset, end));
+                    queue.last_run = Some(queue.runs.len() - 1);
+                }
+                queue.tail = Some(end);
+            }
+            Some(_) => {
+                let met = queue
+                    .runs
+                    .iter()
+                    .find(|(start, run_end)| *start < end && *run_end > offset);
+                match met {
+                    Some(&(start, run_end)) if offset >= start && end <= run_end => continue,
+                    Some(_) => {
+                        queue = fresh();
+                        continue;
+                    }
+                    None => queue.runs.push((offset, end)),
+                }
+            }
+        }
+        if queue.bytes.len() < end {
+            queue.bytes.resize(end, 0);
+        }
+        for place in offset..end {
+            queue.bytes[place] = data[place] ^ if other { 0x5a } else { 0 };
+        }
+        queue.meat += end - offset;
+        queue.first_in |= offset == 0;
+        if queue.first_in && queue.last_in && queue.meat == queue.length {
+            queue.bytes.truncate(queue.length);
+            return Some((step, queue.bytes));
+        }
+    }
+    None
+}
+
 fn to_u32(place: usize) -> u32 {
     u32::try_from(place).expect("a datagram's place")
 }
@@ -168,7 +275,11 @@ proptest! {
         policy in select(Policy::ALL.to_vec()),
         family in select(vec![Family::V4, Family::V6]),
     ) {
-        let expected = model(&data, &cuts, policy);
+        let expected = if policy == Policy::Linux {
+            linux_model(&data, &cuts, family)
+        } else {
+            model(&data, &cuts, policy)
+        };
         let mut defragmenter = Defragmenter::new(
             DefragmentLimits::default(),
             &Budget::new(Limits::UNLIMITED),
@@ -188,8 +299,12 @@ proptest! {
         }
         let header = if family == Family::V4 { 20 } else { 40 };
         let joined = joined.map(|(step, out)| (step, out[header..].to_vec()));
+        // A datagram joined is forgotten; Linux's discard may leave the
+        // fragments after it a datagram that never becomes whole.
+        if joined.is_some() || policy != Policy::Linux {
+            prop_assert_eq!(defragmenter.counters().held_bytes, 0);
+        }
         prop_assert_eq!(joined, expected);
-        prop_assert_eq!(defragmenter.counters().held_bytes, 0);
     }
 
     /// Verifies: REQ-IDS-17. Technique: property. Oracle: relation.

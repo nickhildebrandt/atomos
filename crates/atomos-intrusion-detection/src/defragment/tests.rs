@@ -251,9 +251,9 @@ const SHAPES: [(u16, u16); 8] = [
     (24, 40),
 ];
 
-/// For each policy, whether the newer fragment's bytes are read in each of
-/// [`SHAPES`] (the decision table of `policy::tests`).
-const WINS: [(Policy, [bool; 8]); 7] = [
+/// For each policy but Linux's, whether the newer fragment's bytes are
+/// read in each of [`SHAPES`] (the decision table of `policy::tests`).
+const WINS: [(Policy, [bool; 8]); 6] = [
     (Policy::First, [false; 8]),
     (Policy::Last, [true; 8]),
     (
@@ -263,10 +263,6 @@ const WINS: [(Policy, [bool; 8]); 7] = [
     (
         Policy::BsdRight,
         [false, false, true, false, false, true, false, true],
-    ),
-    (
-        Policy::Linux,
-        [true, true, true, true, true, true, false, false],
     ),
     (
         Policy::Windows,
@@ -371,7 +367,7 @@ fn a_fragment_s_shape_is_said_unaligned_tiny_or_too_large() {
     let mut defragmenter = defragmenter();
     let said = |piece: Piece, defragmenter: &mut Defragmenter| {
         piece
-            .lay(defragmenter, Policy::Linux, Moment(0))
+            .lay(defragmenter, Policy::Bsd, Moment(0))
             .1
             .iter()
             .collect::<Vec<_>>()
@@ -465,17 +461,17 @@ fn a_datagram_too_long_under_its_first_fragment_s_header_is_said_and_given_up() 
             let mut defragmenter = defragmenter();
             let said = if first_first {
                 assert_eq!(
-                    first.lay_under(&long_header, &mut defragmenter, Policy::Linux, Moment(0)),
+                    first.lay_under(&long_header, &mut defragmenter, Policy::Bsd, Moment(0)),
                     (None, Events::NONE)
                 );
-                far.lay(&mut defragmenter, Policy::Linux, Moment(0)).1
+                far.lay(&mut defragmenter, Policy::Bsd, Moment(0)).1
             } else {
                 assert_eq!(
-                    far.lay(&mut defragmenter, Policy::Linux, Moment(0)).1,
+                    far.lay(&mut defragmenter, Policy::Bsd, Moment(0)).1,
                     Events::NONE
                 );
                 first
-                    .lay_under(&long_header, &mut defragmenter, Policy::Linux, Moment(0))
+                    .lay_under(&long_header, &mut defragmenter, Policy::Bsd, Moment(0))
                     .1
             };
             assert_eq!(
@@ -543,12 +539,12 @@ fn a_last_fragment_without_data_makes_its_datagram_whole() {
     let whole = udp(&[5; 8]);
     assert_eq!(
         Piece::v4(0, true, &whole)
-            .lay(&mut defragmenter, Policy::Linux, Moment(0))
+            .lay(&mut defragmenter, Policy::Bsd, Moment(0))
             .0,
         None
     );
     let joined = Piece::v4(16, false, &[])
-        .lay(&mut defragmenter, Policy::Linux, Moment(0))
+        .lay(&mut defragmenter, Policy::Bsd, Moment(0))
         .0
         .expect("whole");
     assert_eq!(read_whole(&joined, Family::V4), whole);
@@ -685,7 +681,6 @@ const NOVAK: [(u8, u16, usize); 17] = [
 fn novak_s_pattern_is_joined_as_suricata_joins_it_for_each_target() {
     let expected = [
         (Policy::Bsd, "AAAJJBCCCLLLMMMFFFGGHHIQ"),
-        (Policy::Linux, "AAAJJBKKKLLLMMMFFFGGPHQQ"),
         (Policy::Windows, "AAAJBBCCCLLLMEEFFFGGHHIQ"),
         (Policy::Solaris, "AAAJBBCCCLLLMMMFFFGGHHIQ"),
         (Policy::First, "AAAJBBCCCLDLMEEFFFGGHHIQ"),
@@ -986,5 +981,427 @@ fn ipv6_joins_fragments_of_any_protocol_by_the_first_s_and_ipv4_keeps_them_apart
                 assert_eq!(defragmenter.counters().datagrams, 2);
             }
         }
+    }
+}
+
+/// `piece` laid on `defragmenter` by Linux's rules at `now`: what it gave
+/// out and the events it said, in their order.
+fn as_linux(
+    piece: &Piece,
+    defragmenter: &mut Defragmenter,
+    now: Moment,
+) -> (Option<Vec<u8>>, Vec<DecodeEvent>) {
+    let (joined, said) = piece.lay(defragmenter, Policy::Linux, now);
+    (joined, said.iter().collect())
+}
+
+/// A piece of `family`'s datagram 7 of UDP.
+fn of(family: Family, offset: u16, more: bool, data: &[u8]) -> Piece {
+    match family {
+        Family::V4 => Piece::v4(offset, more, data),
+        Family::V6 => Piece::v6(offset, more, data),
+    }
+}
+
+/// The overlap event of `family`.
+const fn overlap(family: Family) -> DecodeEvent {
+    match family {
+        Family::V4 => DecodeEvent::Ipv4FragmentOverlap,
+        Family::V6 => DecodeEvent::Ipv6FragmentOverlap,
+    }
+}
+
+/// Verifies: REQ-IDS-17. Technique: decision-table. Oracle: reference
+/// implementation (Linux 7.3.10's `inet_frag_queue_insert`).
+/// Against an original of the places 16 to 40, a newer fragment of each
+/// shape of [`SHAPES`], its places multiples of eight as Linux lays them:
+/// within the original's run it is ignored and the original's bytes stay;
+/// over it otherwise the datagram is discarded whole, said, and a resent
+/// datagram joins anew. In both versions.
+#[test]
+fn linux_discards_a_datagram_at_an_overlap_and_ignores_a_fragment_within_one_run() {
+    // Before, at or inside the original; before its end, at it or after.
+    let shapes: [((u16, u16), bool); 8] = [
+        ((8, 24), false),
+        ((8, 40), false),
+        ((8, 48), false),
+        ((16, 24), true),
+        ((16, 40), true),
+        ((16, 48), false),
+        ((24, 32), true),
+        ((24, 48), false),
+    ];
+    for family in [Family::V4, Family::V6] {
+        for ((first, past), within) in shapes {
+            let make = |offset: u16, past: u16, byte: u8| {
+                of(
+                    family,
+                    offset,
+                    past != 56,
+                    &vec![byte; usize::from(past - offset)],
+                )
+            };
+            let mut defragmenter = defragmenter();
+            assert_eq!(
+                as_linux(&make(16, 40, b'o'), &mut defragmenter, Moment(0)),
+                (None, vec![])
+            );
+            let (joined, said) = as_linux(&make(first, past, b'n'), &mut defragmenter, Moment(0));
+            assert_eq!(joined, None);
+            let counters = defragmenter.counters();
+            if within {
+                assert_eq!(said, [overlap(family)], "{family:?} {first}..{past}");
+                assert_eq!((counters.duplicates, counters.discarded), (1, 0));
+                // The rest joins it, the original's bytes kept.
+                as_linux(&make(0, 16, b'f'), &mut defragmenter, Moment(0));
+                let (joined, _) = as_linux(&make(40, 56, b'f'), &mut defragmenter, Moment(0));
+                let joined = joined.expect("whole");
+                let header = if family == Family::V4 { 20 } else { 40 };
+                assert_eq!(&joined[header + 16..header + 40], &[b'o'; 24]);
+            } else {
+                assert_eq!(
+                    said,
+                    [overlap(family), DecodeEvent::FragmentDiscarded],
+                    "{family:?} {first}..{past}"
+                );
+                assert_eq!(
+                    (
+                        counters.discarded,
+                        counters.datagrams,
+                        counters.held_bytes,
+                        counters.overlaps
+                    ),
+                    (1, 0, 0, 1)
+                );
+                // A fragment after the discard begins the datagram anew.
+                for (offset, past) in [(0, 16), (16, 40)] {
+                    assert_eq!(
+                        as_linux(&make(offset, past, b'f'), &mut defragmenter, Moment(0)).0,
+                        None
+                    );
+                }
+                assert!(
+                    as_linux(&make(40, 56, b'f'), &mut defragmenter, Moment(0))
+                        .0
+                        .is_some()
+                );
+            }
+        }
+    }
+}
+
+/// Verifies: REQ-IDS-17. Technique: scenario. Oracle: reference
+/// implementation (Linux 7.3.10's `inet_frag_queue_insert`).
+/// A run is the fragments that came one after the other at the far end:
+/// an exact duplicate is ignored whatever came between, a fragment with
+/// other bytes within one run is ignored and the first bytes stay, and one
+/// over two runs -- places two fragments hold that came apart -- discards
+/// its datagram though every place it lays is held.
+#[test]
+fn linux_s_runs_are_the_fragments_that_came_one_after_the_other() {
+    for family in [Family::V4, Family::V6] {
+        // 0..16 then 16..32: one run. 8..24 within it is ignored.
+        let mut defragmenter = defragmenter();
+        as_linux(&of(family, 0, true, &[1; 16]), &mut defragmenter, Moment(0));
+        as_linux(
+            &of(family, 16, true, &[2; 16]),
+            &mut defragmenter,
+            Moment(0),
+        );
+        let (_, said) = as_linux(&of(family, 8, true, &[3; 16]), &mut defragmenter, Moment(0));
+        assert_eq!(said, [overlap(family)]);
+        let (_, said) = as_linux(&of(family, 0, true, &[1; 16]), &mut defragmenter, Moment(0));
+        assert_eq!(said, [overlap(family), DecodeEvent::FragmentOverlapSame]);
+        let (joined, said) = as_linux(
+            &of(family, 32, false, &[4; 8]),
+            &mut defragmenter,
+            Moment(0),
+        );
+        assert_eq!(said, []);
+        let header = if family == Family::V4 { 20 } else { 40 };
+        assert_eq!(
+            joined.expect("whole")[header..],
+            [&[1; 16][..], &[2; 16], &[4; 8]].concat()[..]
+        );
+        assert_eq!(defragmenter.counters().duplicates, 2);
+        // 16..32 then 0..16: two runs, the second before the first. 8..24
+        // lies over both and discards the datagram.
+        let mut defragmenter = self::defragmenter();
+        as_linux(
+            &of(family, 16, true, &[2; 16]),
+            &mut defragmenter,
+            Moment(0),
+        );
+        as_linux(&of(family, 0, true, &[1; 16]), &mut defragmenter, Moment(0));
+        let (_, said) = as_linux(&of(family, 8, true, &[1; 16]), &mut defragmenter, Moment(0));
+        assert_eq!(
+            said,
+            [
+                overlap(family),
+                DecodeEvent::FragmentOverlapSame,
+                DecodeEvent::FragmentDiscarded
+            ]
+        );
+        assert_eq!(defragmenter.counters().discarded, 1);
+    }
+}
+
+/// Verifies: REQ-IDS-17. Technique: partition. Oracle: reference
+/// implementation (Linux 7.3.10's `ip_frag_queue` and `ip6_frag_queue`).
+/// The ends: a second last fragment of another end, a last one short of
+/// bytes held, a fragment past the end said, and a fragment of no byte
+/// each discard the datagram; a second last fragment of the same end is a
+/// duplicate.
+#[test]
+fn linux_discards_a_datagram_whose_ends_disagree_or_whose_fragment_holds_nothing() {
+    for family in [Family::V4, Family::V6] {
+        let discarded_by = |earlier: &[Piece], piece: Piece| {
+            let mut defragmenter = defragmenter();
+            for laid in earlier {
+                assert_eq!(as_linux(laid, &mut defragmenter, Moment(0)).0, None);
+            }
+            let said = as_linux(&piece, &mut defragmenter, Moment(0)).1;
+            (said, defragmenter.counters().discarded)
+        };
+        let after = vec![
+            DecodeEvent::FragmentAfterLast,
+            DecodeEvent::FragmentDiscarded,
+        ];
+        let last = of(family, 16, false, &[2; 16]);
+        assert_eq!(
+            discarded_by(std::slice::from_ref(&last), of(family, 16, false, &[2; 8])),
+            (after.clone(), 1)
+        );
+        assert_eq!(
+            discarded_by(std::slice::from_ref(&last), of(family, 32, true, &[3; 8])),
+            (after.clone(), 1)
+        );
+        assert_eq!(
+            discarded_by(
+                &[of(family, 16, true, &[2; 16])],
+                of(family, 0, false, &[1; 8])
+            ),
+            (after, 1)
+        );
+        assert_eq!(
+            discarded_by(std::slice::from_ref(&last), last.clone()),
+            (vec![overlap(family), DecodeEvent::FragmentOverlapSame], 0)
+        );
+        assert_eq!(
+            discarded_by(&[of(family, 0, true, &[1; 16])], of(family, 16, false, &[])),
+            (vec![DecodeEvent::FragmentDiscarded], 1)
+        );
+    }
+}
+
+/// Verifies: REQ-IDS-17. Technique: boundary. Oracle: reference
+/// implementation (Linux 7.3.10's `ip_frag_queue` and `ip6_frag_queue`).
+/// A fragment that is not the last and not a multiple of eight bytes:
+/// IPv4's is cut to one, and a first fragment of four bytes cut to none
+/// discards its datagram; IPv6's discards it; and an IPv6 fragment past
+/// 65,535 bytes discards it.
+#[test]
+fn linux_cuts_an_unaligned_ipv4_fragment_and_discards_an_unaligned_ipv6_one() {
+    let mut defragmenter = defragmenter();
+    let (_, said) = as_linux(&Piece::v4(0, true, &[1; 20]), &mut defragmenter, Moment(0));
+    assert_eq!(said, [DecodeEvent::FragmentNotAligned]);
+    let (joined, _) = as_linux(&Piece::v4(16, false, &[2; 8]), &mut defragmenter, Moment(0));
+    assert_eq!(
+        joined.expect("whole")[20..],
+        [&[1; 16][..], &[2; 8]].concat()[..]
+    );
+    let (_, said) = as_linux(&Piece::v4(0, true, &[0; 4]), &mut defragmenter, Moment(0));
+    assert_eq!(
+        said,
+        [
+            DecodeEvent::FragmentNotAligned,
+            DecodeEvent::FragmentTiny,
+            DecodeEvent::FragmentDiscarded
+        ]
+    );
+    let (_, said) = as_linux(&Piece::v6(0, true, &[1; 20]), &mut defragmenter, Moment(0));
+    assert_eq!(
+        said,
+        [
+            DecodeEvent::Ipv6FragmentInvalidLength,
+            DecodeEvent::FragmentDiscarded
+        ]
+    );
+    let (_, said) = as_linux(
+        &Piece::v6(65_528, false, &[0; 16]),
+        &mut defragmenter,
+        Moment(0),
+    );
+    assert_eq!(
+        said,
+        [
+            DecodeEvent::Ipv6FragmentTooLarge,
+            DecodeEvent::FragmentDiscarded
+        ]
+    );
+    assert_eq!(defragmenter.counters().discarded, 3);
+}
+
+/// Verifies: REQ-IDS-17. Technique: boundary. Oracle: reference
+/// implementation (Linux 7.3.10's `ip_frag_reasm` and `ip6_frag_reasm`).
+/// Linux takes every fragment of a datagram too long under its first
+/// fragment's header, and discards it once whole; and one whose
+/// fragments' ECN marks mix "not ECN-capable" with another, where marks
+/// of ECN-capable fragments and congestion join.
+#[test]
+fn linux_discards_a_whole_datagram_too_long_or_of_mixed_ecn_marks() {
+    for (family, event) in [
+        (Family::V4, DecodeEvent::Ipv4FragmentTooLarge),
+        (Family::V6, DecodeEvent::Ipv6FragmentTooLarge),
+    ] {
+        let first = of(family, 0, true, &[1; 8]);
+        let mut long_header = first.header();
+        if family == Family::V4 {
+            long_header[0] = 0x4f;
+        }
+        long_header.resize(long_header.len() + 40, 1);
+        let mut defragmenter = defragmenter();
+        assert_eq!(
+            first.lay_under(&long_header, &mut defragmenter, Policy::Linux, Moment(0)),
+            (None, Events::NONE)
+        );
+        for offset in (8..65_504).step_by(8_192) {
+            let length = (65_504 - offset).min(8_192);
+            let piece = of(family, offset, true, &vec![2; usize::from(length)]);
+            assert_eq!(
+                as_linux(&piece, &mut defragmenter, Moment(0)),
+                (None, vec![])
+            );
+        }
+        let (joined, said) = as_linux(
+            &of(family, 65_504, false, &[3; 8]),
+            &mut defragmenter,
+            Moment(0),
+        );
+        assert_eq!(joined, None);
+        assert_eq!(said, [event, DecodeEvent::FragmentDiscarded], "{family:?}");
+        let counters = defragmenter.counters();
+        assert_eq!((counters.discarded, counters.held_bytes), (1, 0));
+    }
+    // ECN in IPv4's second byte, IPv6's traffic class.
+    for family in [Family::V4, Family::V6] {
+        let marked = |piece: &Piece, ecn: u8| {
+            let mut header = piece.header();
+            match family {
+                Family::V4 => header[1] = ecn,
+                Family::V6 => header[1] = ecn << 4,
+            }
+            header
+        };
+        for (marks, joins) in [
+            ([0, 0], true),
+            ([2, 3], true),
+            ([1, 2], true),
+            ([0, 3], false),
+            ([0, 2], false),
+        ] {
+            let mut defragmenter = defragmenter();
+            let whole = udp(&[5; 8]);
+            let first = of(family, 0, true, &whole[..8]);
+            let last = of(family, 8, false, &whole[8..]);
+            first.lay_under(
+                &marked(&first, marks[0]),
+                &mut defragmenter,
+                Policy::Linux,
+                Moment(0),
+            );
+            let (joined, said) = last.lay_under(
+                &marked(&last, marks[1]),
+                &mut defragmenter,
+                Policy::Linux,
+                Moment(0),
+            );
+            assert_eq!(joined.is_some(), joins, "{family:?} {marks:?}");
+            let discarded: Events = [DecodeEvent::FragmentDiscarded].into_iter().collect();
+            assert_eq!(said == discarded, !joins, "{family:?} {marks:?}");
+        }
+    }
+}
+
+/// Verifies: REQ-IDS-17. Technique: boundary. Oracle: specification.
+/// A source's discards are said at most [`DefragmentLimits::discards_said`]
+/// a second, the rest counted; a source past the kept ones is counted
+/// while every one kept discarded in this second, and said once one kept
+/// has not.
+#[test]
+fn a_source_s_discards_are_said_within_its_bound_and_every_one_counted() {
+    let limits = DefragmentLimits {
+        discards_said: 2,
+        discarding_sources: 1,
+        ..DefragmentLimits::default()
+    };
+    let mut defragmenter = Defragmenter::new(limits, &ample());
+    // A datagram of `source` discarded at `now` -- its last fragment holds
+    // no byte --: whether that was said.
+    let discard = |defragmenter: &mut Defragmenter, source: u8, now: Moment| {
+        let first = Piece::v4(0, true, &[1; 16]);
+        let header = first.header();
+        let mut said = Events::NONE;
+        for (offset, more, payload) in [(0, true, &[1_u8; 16][..]), (16, false, &[][..])] {
+            let ip = Ip {
+                family: Family::V4,
+                source: IpAddr::V4(Ipv4Addr::new(198, 51, 100, source)),
+                destination: IpAddr::V4(Ipv4Addr::new(192, 0, 2, 2)),
+                protocol: 17,
+                hop_limit: 64,
+                header: &header,
+                payload,
+                fragment: Some(Fragment {
+                    identification: 7,
+                    offset,
+                    more,
+                    protocol: 17,
+                    protocol_at: 9,
+                }),
+            };
+            defragmenter.insert(NetworkId(0), &ip, Policy::Linux, now, &mut said);
+        }
+        said.contains(DecodeEvent::FragmentDiscarded)
+    };
+    let said: Vec<bool> = (0..3)
+        .map(|_| discard(&mut defragmenter, 1, Moment(0)))
+        .collect();
+    assert_eq!(said, [true, true, false]);
+    assert!(!discard(&mut defragmenter, 2, Moment(0)));
+    assert!(discard(&mut defragmenter, 2, Moment(SECOND)));
+    assert!(!discard(&mut defragmenter, 1, Moment(SECOND)));
+    let counters = defragmenter.counters();
+    assert_eq!((counters.discarded, counters.discards_unsaid), (6, 3));
+}
+
+/// Verifies: REQ-IDS-17. Technique: scenario. Oracle: reference
+/// implementation (Linux 7.3.10's `inet_frag_queue_insert`).
+/// Novak's pattern, which every other target joins its own way, is
+/// discarded by Linux at its tenth fragment, the first over places held;
+/// the seven after it begin the datagram anew, which never becomes whole.
+#[test]
+fn novak_s_pattern_is_discarded_by_linux_at_its_first_overlap() {
+    for family in [Family::V4, Family::V6] {
+        let mut defragmenter = defragmenter();
+        for (index, (letter, offset, length)) in NOVAK.into_iter().enumerate() {
+            let more = index + 1 < NOVAK.len();
+            let (joined, said) = as_linux(
+                &of(family, offset, more, &vec![letter; length]),
+                &mut defragmenter,
+                Moment(0),
+            );
+            assert_eq!(joined, None);
+            assert_eq!(
+                said.contains(&DecodeEvent::FragmentDiscarded),
+                index == 9,
+                "{family:?} {index}"
+            );
+        }
+        let counters = defragmenter.counters();
+        assert_eq!(
+            (counters.discarded, counters.datagrams),
+            (1, 1),
+            "{family:?}"
+        );
     }
 }
