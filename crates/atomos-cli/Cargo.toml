@@ -432,6 +432,10 @@ atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # variants, a test each, made from their rows as it runs (decision 0104,
 # roadmap M3.224): a development dependency only (§5d rule 3).
 atomos-test-harness = { workspace = true }
+# The test daemon's command line's tree, which the words the QEMU tests
+# start the daemon with are read by, as the daemon reads them
+# (D-20261223-0659-4).
+atomos-testd = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants; and each command a page of the manual shows, run
 # within a deadline, what it says held to the page (`run` and `transcript`,

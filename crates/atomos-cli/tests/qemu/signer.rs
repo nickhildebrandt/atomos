@@ -446,3 +446,29 @@ fn callers() -> [(&'static str, String, &'static str); 4] {
         ),
     ]
 }
+
+/// Verifies: REQ-ARG-17. Technique: partition -- each caller's unit, in the
+/// moment, after it and admitted to nothing. Oracle: specification
+/// (atomos-testd's tree, `atomos_testd::command_line::COMMAND_LINE`).
+#[test]
+fn each_caller_s_unit_starts_the_daemon_as_its_tree_reads_it() {
+    let started: Vec<(Vec<&str>, Vec<String>)> = callers()
+        .iter()
+        .flat_map(|(_, unit, _)| {
+            atomos_testkit::command_line::unit_commands(unit, "ExecStart")
+                .unwrap_or_else(|why| panic!("{why}"))
+        })
+        .filter(|(_, words)| {
+            words.first().map(String::as_str) == Some(atomos_config::expectations::reading::TESTD)
+        })
+        .map(|(_, words)| crate::testd_reads(&words))
+        .collect();
+    assert_eq!(
+        started,
+        [
+            (vec!["ask-signer", "early"], vec![KEPT_KEY.to_owned()]),
+            (vec!["ask-signer", "late"], vec![KEPT_KEY.to_owned()]),
+            (vec!["ask-signer", "stranger"], vec![]),
+        ]
+    );
+}
