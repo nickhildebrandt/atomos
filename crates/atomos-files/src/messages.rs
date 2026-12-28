@@ -35,14 +35,49 @@ pub const COULD_NOT_RUN: Message = Message::new("Could not run “%s”");
 pub const EARLIER_VERSIONS: Message = Message::new("Earlier Versions");
 /// The dialog's page where no earlier version is shown.
 pub const NO_EARLIER_VERSIONS: Message = Message::new("No Earlier Versions");
-/// Since when versions are kept, `%s` the day and time of the oldest
-/// snapshot.
-pub const KEPT_FROM: Message = Message::new("Earlier versions are kept from %s.");
-/// A dataset that has no snapshot: said so, and nothing promised -- a
-/// machine whose backup goes to no hub takes none (Q-697).
-pub const NONE_KEPT: Message = Message::new("No earlier versions have been kept here so far.");
-/// A place on a file system or a dataset whose snapshots are not kept.
-pub const NOT_KEPT_HERE: Message = Message::new("Earlier versions are not kept here.");
+/// When the oldest version of the dataset was kept, `%s` its day and time.
+pub const OLDEST: Message = Message::new("The oldest was kept on %s.");
+/// A dataset the backup takes that has no snapshot yet.
+pub const NONE_YET: Message = Message::new("No version has been kept here yet.");
+/// How often the backup takes a dataset's versions: every day.
+pub const KEPT_DAILY: Message = Message::new("A version is kept once a day.");
+/// How often the backup takes a dataset's versions: every week.
+pub const KEPT_WEEKLY: Message = Message::new("A version is kept once a week.");
+/// How often the backup takes a dataset's versions, `%d` the days between
+/// two.
+pub const KEPT_EVERY: Message = Message::counted(
+    "A version is kept every %d day.",
+    "A version is kept every %d days.",
+);
+/// How long the backup keeps each version at the least, `%d` its days: it
+/// removes a version once it is so old, at its next run.
+pub const STAYS_FOR: Message = Message::counted(
+    "Each stays at least %d day.",
+    "Each stays at least %d days.",
+);
+/// A machine without a backup, which takes no version of any place: where
+/// they would come from, whatever the machine is (Q-697).
+pub const NO_BACKUP: Message = Message::new(
+    "This computer keeps earlier versions only where a backup is set up, and it has none.",
+);
+/// A machine without a backup now that kept versions before: no new one
+/// is kept, and none is removed.
+pub const NO_BACKUP_NOW: Message = Message::new(
+    "This computer has no backup set up now: no new version is kept, and these are not removed.",
+);
+/// A dataset the machine's backup does not include.
+pub const UNTAKEN: Message =
+    Message::new("The backup does not include this place, so it keeps no versions of it.");
+/// A dataset the machine's backup does not include now that has versions
+/// from before: no new one is kept, and none is removed.
+pub const UNTAKEN_NOW: Message = Message::new(
+    "The backup does not include this place now: no new version is kept, and these are not removed.",
+);
+/// A place on a file system or a dataset whose snapshots are not shown
+/// beneath it: where versions are kept instead.
+pub const NOT_KEPT_HERE: Message = Message::new(
+    "Earlier versions are not kept here: they are kept only of the folders this computer's backup includes.",
+);
 /// A place on a dataset that is not the person's own.
 pub const NOT_YOURS: Message = Message::new("Earlier versions are shown only of your own files.");
 /// A place that is an earlier version itself.
@@ -56,18 +91,36 @@ pub const WITHHELD: Message = Message::counted(
 );
 /// The versions could not be read.
 pub const VERSIONS_UNREAD: Message = Message::new("The earlier versions could not be read.");
-/// A version's button that copies it beside the file now: no access key,
-/// which every row would repeat.
+/// A version's button that puts the file now in the trash and the version
+/// in its place, as Windows's Previous Versions and Time Machine name it:
+/// no access key, which every row would repeat.
 pub const RESTORE: Label = Label::new("Restore");
 /// [`RESTORE`]'s name for assistive technology, `%s` the day and time the
 /// version was kept.
 pub const RESTORE_VERSION: Message = Message::new("Restore the version of %s");
-/// A version's button that puts the file now in the trash and the version
-/// in its place: no access key, which every row would repeat.
-pub const REPLACE: Label = Label::new("Replace");
-/// [`REPLACE`]'s name for assistive technology, `%s` the day and time the
-/// version was kept.
-pub const REPLACE_VERSION: Message = Message::new("Replace the file now with the version of %s");
+/// A version's button that copies it beside the file now, named by the
+/// moment it was kept at where its own name is taken: no access key, which
+/// every row would repeat.
+pub const SAVE_COPY: Label = Label::new("Save a Copy");
+/// [`SAVE_COPY`]'s name for assistive technology, `%s` the day and time
+/// the version was kept.
+pub const SAVE_COPY_VERSION: Message = Message::new("Save a copy of the version of %s");
+/// Why a file's versions offer no Restore where the file is there: the
+/// home trash, which keeps the file now first, takes nothing of another
+/// file system.
+pub const TRASH_REFUSES: Message =
+    Message::new("The Trash takes no files from this location, so only a copy can be saved.");
+/// A file's version's row: when it was kept, `%s` the time of day.
+pub const KEPT_AT: Message = Message::new("Kept at %s");
+/// A folder's version's row, which shows it as it was when activated, `%s`
+/// the time of day it was kept.
+pub const SHOW_AS_IT_WAS: Message = Message::new("Show Folder as It Was at %s");
+/// When a file's version was last changed, `%s` its date.
+pub const CHANGED: Message = Message::new("Changed %s");
+/// A version of a dataset's root, which is shown and never copied back
+/// whole.
+pub const SHOWN_WHOLE: Message =
+    Message::new("Shown whole, never copied back: save copies of what you need from it");
 /// How many entries a folder's version held, `%d` their count.
 pub const ITEMS: Message = Message::counted("%d item", "%d items");
 /// The banner over an earlier version of a folder, `%s` the day and time
@@ -75,8 +128,18 @@ pub const ITEMS: Message = Message::counted("%d item", "%d items");
 pub const AS_IT_WAS: Message =
     Message::new("This folder as it was on %s. Its files are read-only.");
 /// What putting the file now in the trash and a version in its place is
-/// called while it runs, `%s` the file's name.
-pub const REPLACING: Message = Message::new("Replacing “%s” with an earlier version");
+/// called while it runs, `%s` the file's name, then the day and time the
+/// version was kept.
+pub const RESTORING_VERSION: Message = Message::new("Restoring “%s” as it was on %s");
+/// What saving a copy of one version is called while it runs, `%s` its
+/// name, then the day and time it was kept.
+pub const SAVING_COPY: Message = Message::new("Saving a copy of “%s” as it was on %s");
+/// What saving copies of what a folder's version holds is called while it
+/// runs, `%d` their count, then `%s` the day and time they were kept.
+pub const SAVING_COPIES: Message = Message::counted(
+    "Saving a copy of %'d item as it was on %s",
+    "Saving copies of %'d items as they were on %s",
+);
 
 /// The context of the shortcuts dialog's titles, as upstream gives them.
 const SHORTCUTS: &str = "shortcuts dialog";
@@ -191,9 +254,78 @@ pub const PERMANENTLY_DELETE_COUNTED: Message = Message::counted(
     "Permanently Delete %'d Selected Item?",
     "Permanently Delete %'d Selected Items?",
 );
-/// What the question before a deletion says under it.
-pub const CANNOT_BE_RESTORED: Message =
-    Message::new("Permanently deleted items can not be restored");
+/// What the question before deleting one item says under it where no
+/// version keeps it.
+pub const CANNOT_BE_RESTORED: Message = Message::new("It cannot be restored.");
+/// What the question before deleting several says under it where no
+/// version keeps any.
+pub const NONE_CAN_BE_RESTORED: Message = Message::new("They cannot be restored.");
+/// What the question before deleting one item says under it where its
+/// folder's versions keep it as it is now, `%s` the day before the newest
+/// of them may be removed.
+pub const STAYS_UNTIL: Message =
+    Message::new("It stays in its folder's earlier versions at least until %s.");
+/// What the question before deleting one item says under it where its
+/// folder's versions keep it as it is now and the backup does not remove
+/// them.
+pub const STAYS: Message = Message::new("It stays in its folder's earlier versions.");
+/// What the question before deleting one item says under it where its
+/// folder's versions keep it only as it was -- a file changed since, or a
+/// folder --, the first `%s` the moment it was last kept at, the second
+/// the day before that version may be removed.
+pub const STAYS_AS_OF_UNTIL: Message = Message::new(
+    "It stays in its folder's earlier versions only as it was on %s, at least until %s: what \
+     changed since cannot be restored.",
+);
+/// What the question before deleting one item says under it where its
+/// folder's versions keep it only as it was and the backup does not remove
+/// them, `%s` the moment it was last kept at.
+pub const STAYS_AS_OF: Message = Message::new(
+    "It stays in its folder's earlier versions only as it was on %s: what changed since cannot \
+     be restored.",
+);
+/// What the question before deleting several says under it where their
+/// folders' versions keep every one as it is now, `%s` the day before the
+/// first one of them may be removed.
+pub const ALL_STAY_UNTIL: Message =
+    Message::new("They stay in their folders' earlier versions at least until %s.");
+/// What the question before deleting several says under it where their
+/// folders' versions keep every one and the backup removes none.
+pub const ALL_STAY: Message = Message::new("They stay in their folders' earlier versions.");
+/// What the question before deleting several says under it where their
+/// folders' versions keep some as they are now, `%d` how many, `%s` the
+/// day before the first one of them may be removed.
+pub const SOME_STAY_UNTIL: Message = Message::counted(
+    "%d of them stays in its folder's earlier versions at least until %s.",
+    "%d of them stay in their folders' earlier versions at least until %s.",
+);
+/// What the question before deleting several says under it where their
+/// folders' versions keep some and the backup does not remove them, `%d`
+/// how many.
+pub const SOME_STAY: Message = Message::counted(
+    "%d of them stays in its folder's earlier versions.",
+    "%d of them stay in their folders' earlier versions.",
+);
+/// What the question before deleting several says under it where their
+/// folders' versions keep some only as they were, `%d` how many, `%s` the
+/// day before the first one of those versions may be removed.
+pub const SOME_STAY_AS_OF_UNTIL: Message = Message::counted(
+    "%d of them stays in its folder's earlier versions only as it was when last kept, at least \
+     until %s: what changed since cannot be restored.",
+    "%d of them stay in their folders' earlier versions only as they were when last kept, at \
+     least until %s: what changed since cannot be restored.",
+);
+/// What the question before deleting several says under it where their
+/// folders' versions keep some only as they were and the backup does not
+/// remove them, `%d` how many.
+pub const SOME_STAY_AS_OF: Message = Message::counted(
+    "%d of them stays in its folder's earlier versions only as it was when last kept: what \
+     changed since cannot be restored.",
+    "%d of them stay in their folders' earlier versions only as they were when last kept: what \
+     changed since cannot be restored.",
+);
+/// What it says last where the versions keep only some.
+pub const OTHERS_CANNOT: Message = Message::new("The others cannot be restored.");
 /// The answer that deletes.
 pub const DELETE: Label = Label::new("_Delete");
 /// The answer that declines.
@@ -331,7 +463,7 @@ pub const LABELS: [Label; 10] = [
     DELETE,
     EMPTY_TRASH_RESPONSE,
     RESTORE,
-    REPLACE,
+    SAVE_COPY,
     OPEN_ALL,
 ];
 
@@ -405,6 +537,18 @@ fn work() -> Vec<Message> {
         PERMANENTLY_DELETE,
         PERMANENTLY_DELETE_COUNTED,
         CANNOT_BE_RESTORED,
+        NONE_CAN_BE_RESTORED,
+        STAYS_UNTIL,
+        STAYS,
+        ALL_STAY_UNTIL,
+        ALL_STAY,
+        STAYS_AS_OF_UNTIL,
+        STAYS_AS_OF,
+        SOME_STAY_UNTIL,
+        SOME_STAY,
+        SOME_STAY_AS_OF_UNTIL,
+        SOME_STAY_AS_OF,
+        OTHERS_CANNOT,
         DELETE.message(),
         CANCEL.message(),
         EMPTY_TRASH_HEADING,
@@ -434,8 +578,16 @@ fn versions() -> Vec<Message> {
     vec![
         EARLIER_VERSIONS,
         NO_EARLIER_VERSIONS,
-        KEPT_FROM,
-        NONE_KEPT,
+        OLDEST,
+        NONE_YET,
+        KEPT_DAILY,
+        KEPT_WEEKLY,
+        KEPT_EVERY,
+        STAYS_FOR,
+        NO_BACKUP,
+        NO_BACKUP_NOW,
+        UNTAKEN,
+        UNTAKEN_NOW,
         NOT_KEPT_HERE,
         NOT_YOURS,
         A_VERSION_ITSELF,
@@ -443,11 +595,18 @@ fn versions() -> Vec<Message> {
         VERSIONS_UNREAD,
         RESTORE.message(),
         RESTORE_VERSION,
-        REPLACE.message(),
-        REPLACE_VERSION,
+        SAVE_COPY.message(),
+        SAVE_COPY_VERSION,
+        TRASH_REFUSES,
+        KEPT_AT,
+        SHOW_AS_IT_WAS,
+        CHANGED,
+        SHOWN_WHOLE,
         ITEMS,
         AS_IT_WAS,
-        REPLACING,
+        RESTORING_VERSION,
+        SAVING_COPY,
+        SAVING_COPIES,
     ]
 }
 
@@ -552,9 +711,28 @@ pub fn note(message: Message) -> Option<&'static str> {
             Some("Translators: %d is a number of files, %s the name of the folder they go to.")
         }
         TRASHING | RESTORING | DELETING | PERMANENTLY_DELETE | COULD_NOT_OPEN
-        | UNABLE_TO_ACCESS | REPLACING => Some("Translators: %s is the name of a file or folder."),
+        | UNABLE_TO_ACCESS => Some("Translators: %s is the name of a file or folder."),
+        RESTORING_VERSION | SAVING_COPY => Some(
+            "Translators: the first %s is the name of a file or folder, the second a day and a time, such as Thursday, 24 December 2026, 02:00.",
+        ),
+        SAVING_COPIES => Some(
+            "Translators: %d is a number of files and folders, %s a day and a time, such as Thursday, 24 December 2026, 02:00.",
+        ),
+        KEPT_AT | SHOW_AS_IT_WAS => Some("Translators: %s is a time of day, such as 02:00."),
+        CHANGED => Some("Translators: %s is a date or a time, such as 25 Dec or 14:05."),
+        STAYS_UNTIL | ALL_STAY_UNTIL => {
+            Some("Translators: %s is a day, such as Saturday, 9 January 2027.")
+        }
+        SOME_STAY_UNTIL | SOME_STAY_AS_OF_UNTIL => Some(
+            "Translators: %d is a number of files and folders, %s a day, such as Saturday, 9 January 2027.",
+        ),
+        SOME_STAY | SOME_STAY_AS_OF => Some("Translators: %d is a number of files and folders."),
+        STAYS_AS_OF_UNTIL => Some(
+            "Translators: the first %s is a day and a time, such as Thursday, 24 December 2026, 02:00, the second a day, such as Saturday, 9 January 2027.",
+        ),
+        KEPT_EVERY | STAYS_FOR => Some("Translators: %d is a number of days."),
         NO_APP => Some("Translators: %s is a type of file, such as PNG image."),
-        KEPT_FROM | AS_IT_WAS | RESTORE_VERSION | REPLACE_VERSION => {
+        OLDEST | AS_IT_WAS | RESTORE_VERSION | SAVE_COPY_VERSION | STAYS_AS_OF => {
             Some("Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.")
         }
         WITHHELD => Some("Translators: %d is a number of earlier versions of a file."),

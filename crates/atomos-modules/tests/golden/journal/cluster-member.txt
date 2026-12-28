@@ -2150,6 +2150,14 @@ Files shows in its Trash the files trashed on every file system mounted. The tra
 
 What to do: See whether the file system the entry names is still mounted and its trash directory may be read.
 
+-- 37e067a35e5b4335bd79c664d99bbf38
+Subject: What the backup keeps of earlier versions could not be read
+Defined-By: atomos
+
+Files says beside a file's earlier versions what the backup does on the machine -- that it has no backup, that the backup does not take the dataset, or how often it takes a snapshot and how long it keeps one -- read from the backup's own settings and its list of datasets (atomos_backup_moment::keeping). They could not be read, for the reason the entry says: the versions are shown without what the backup keeps.
+
+What to do: See whether /etc/atomos/backup/settings and the pool's list in /etc/atomos/backup/datasets are there and readable, and what the image's backup settings say (`atomos validate`).
+
 -- 7a64f7094a224093ac10fad28e78cc86
 Subject: The forecasts service could not start
 Defined-By: atomos

@@ -134,8 +134,8 @@ msgstr "Von Favoriten _entfernen"
 msgid "_Earlier Versions"
 msgstr "Frühere _Versionen"
 
-msgid "Restore to Current _Folder"
-msgstr "In den aktuellen _Ordner wiederherstellen"
+msgid "Save a Copy in This _Folder"
+msgstr "Eine Kopie in diesem _Ordner speichern"
 
 msgid "New _Folder"
 msgstr "Neuer _Ordner"
@@ -536,8 +536,60 @@ msgid_plural "Permanently Delete %'d Selected Items?"
 msgstr[0] "%'d gewähltes Objekt dauerhaft löschen?"
 msgstr[1] "%'d gewählte Objekte dauerhaft löschen?"
 
-msgid "Permanently deleted items can not be restored"
-msgstr "Dauerhaft gelöschte Objekte können nicht wiederhergestellt werden"
+msgid "It cannot be restored."
+msgstr "Es kann nicht wiederhergestellt werden."
+
+msgid "They cannot be restored."
+msgstr "Sie können nicht wiederhergestellt werden."
+
+#. Translators: %s is a day, such as Saturday, 9 January 2027.
+msgid "It stays in its folder's earlier versions at least until %s."
+msgstr "Es bleibt mindestens bis %s in den früheren Versionen seines Ordners."
+
+msgid "It stays in its folder's earlier versions."
+msgstr "Es bleibt in den früheren Versionen seines Ordners."
+
+#. Translators: %s is a day, such as Saturday, 9 January 2027.
+msgid "They stay in their folders' earlier versions at least until %s."
+msgstr "Sie bleiben mindestens bis %s in den früheren Versionen ihrer Ordner."
+
+msgid "They stay in their folders' earlier versions."
+msgstr "Sie bleiben in den früheren Versionen ihrer Ordner."
+
+#. Translators: the first %s is a day and a time, such as Thursday, 24 December 2026, 02:00, the second a day, such as Saturday, 9 January 2027.
+msgid "It stays in its folder's earlier versions only as it was on %s, at least until %s: what changed since cannot be restored."
+msgstr "Es bleibt in den früheren Versionen seines Ordners nur so, wie es am %s war, und mindestens bis %s: Was sich seither geändert hat, kann nicht wiederhergestellt werden."
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "It stays in its folder's earlier versions only as it was on %s: what changed since cannot be restored."
+msgstr "Es bleibt in den früheren Versionen seines Ordners, aber nur so, wie es am %s war: Was sich seither geändert hat, kann nicht wiederhergestellt werden."
+
+#. Translators: %d is a number of files and folders, %s a day, such as Saturday, 9 January 2027.
+msgid "%d of them stays in its folder's earlier versions at least until %s."
+msgid_plural "%d of them stay in their folders' earlier versions at least until %s."
+msgstr[0] "%d davon bleibt mindestens bis %s in den früheren Versionen seines Ordners."
+msgstr[1] "%d davon bleiben mindestens bis %s in den früheren Versionen ihrer Ordner."
+
+#. Translators: %d is a number of files and folders.
+msgid "%d of them stays in its folder's earlier versions."
+msgid_plural "%d of them stay in their folders' earlier versions."
+msgstr[0] "%d davon bleibt in den früheren Versionen seines Ordners."
+msgstr[1] "%d davon bleiben in den früheren Versionen ihrer Ordner."
+
+#. Translators: %d is a number of files and folders, %s a day, such as Saturday, 9 January 2027.
+msgid "%d of them stays in its folder's earlier versions only as it was when last kept, at least until %s: what changed since cannot be restored."
+msgid_plural "%d of them stay in their folders' earlier versions only as they were when last kept, at least until %s: what changed since cannot be restored."
+msgstr[0] "%d davon bleibt mindestens bis %s in den früheren Versionen seines Ordners, aber nur so, wie es zuletzt aufbewahrt wurde: Was sich seither geändert hat, kann nicht wiederhergestellt werden."
+msgstr[1] "%d davon bleiben mindestens bis %s in den früheren Versionen ihrer Ordner, aber nur so, wie sie zuletzt aufbewahrt wurden: Was sich seither geändert hat, kann nicht wiederhergestellt werden."
+
+#. Translators: %d is a number of files and folders.
+msgid "%d of them stays in its folder's earlier versions only as it was when last kept: what changed since cannot be restored."
+msgid_plural "%d of them stay in their folders' earlier versions only as they were when last kept: what changed since cannot be restored."
+msgstr[0] "%d davon bleibt in den früheren Versionen seines Ordners, aber nur so, wie es zuletzt aufbewahrt wurde: Was sich seither geändert hat, kann nicht wiederhergestellt werden."
+msgstr[1] "%d davon bleiben in den früheren Versionen ihrer Ordner, aber nur so, wie sie zuletzt aufbewahrt wurden: Was sich seither geändert hat, kann nicht wiederhergestellt werden."
+
+msgid "The others cannot be restored."
+msgstr "Die anderen können nicht wiederhergestellt werden."
 
 msgid "_Delete"
 msgstr "_Löschen"
@@ -602,14 +654,44 @@ msgid "No Earlier Versions"
 msgstr "Keine früheren Versionen"
 
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
-msgid "Earlier versions are kept from %s."
-msgstr "Frühere Versionen werden seit %s aufbewahrt."
+msgid "The oldest was kept on %s."
+msgstr "Die älteste wurde am %s aufbewahrt."
 
-msgid "No earlier versions have been kept here so far."
-msgstr "Hier wurden bisher keine früheren Versionen aufbewahrt."
+msgid "No version has been kept here yet."
+msgstr "Hier wurde noch keine Version aufbewahrt."
 
-msgid "Earlier versions are not kept here."
-msgstr "Hier werden keine früheren Versionen aufbewahrt."
+msgid "A version is kept once a day."
+msgstr "Einmal täglich wird eine Version aufbewahrt."
+
+msgid "A version is kept once a week."
+msgstr "Einmal wöchentlich wird eine Version aufbewahrt."
+
+#. Translators: %d is a number of days.
+msgid "A version is kept every %d day."
+msgid_plural "A version is kept every %d days."
+msgstr[0] "Jeden %d. Tag wird eine Version aufbewahrt."
+msgstr[1] "Alle %d Tage wird eine Version aufbewahrt."
+
+#. Translators: %d is a number of days.
+msgid "Each stays at least %d day."
+msgid_plural "Each stays at least %d days."
+msgstr[0] "Jede bleibt mindestens %d Tag."
+msgstr[1] "Jede bleibt mindestens %d Tage."
+
+msgid "This computer keeps earlier versions only where a backup is set up, and it has none."
+msgstr "Dieser Computer bewahrt frühere Versionen nur auf, wo eine Datensicherung eingerichtet ist, und er hat keine."
+
+msgid "This computer has no backup set up now: no new version is kept, and these are not removed."
+msgstr "Auf diesem Computer ist jetzt keine Datensicherung eingerichtet: Es wird keine neue Version aufbewahrt, und diese werden nicht entfernt."
+
+msgid "The backup does not include this place, so it keeps no versions of it."
+msgstr "Die Datensicherung erfasst diesen Ort nicht und bewahrt daher keine Versionen davon auf."
+
+msgid "The backup does not include this place now: no new version is kept, and these are not removed."
+msgstr "Die Datensicherung erfasst diesen Ort jetzt nicht: Es wird keine neue Version aufbewahrt, und diese werden nicht entfernt."
+
+msgid "Earlier versions are not kept here: they are kept only of the folders this computer's backup includes."
+msgstr "Hier werden keine früheren Versionen aufbewahrt: Sie werden nur von den Ordnern aufbewahrt, die die Datensicherung dieses Computers erfasst."
 
 msgid "Earlier versions are shown only of your own files."
 msgstr "Frühere Versionen werden nur von Ihren eigenen Dateien angezeigt."
@@ -633,12 +715,30 @@ msgstr "Wiederherstellen"
 msgid "Restore the version of %s"
 msgstr "Die Version von %s wiederherstellen"
 
-msgid "Replace"
-msgstr "Ersetzen"
+msgid "Save a Copy"
+msgstr "Eine Kopie speichern"
 
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
-msgid "Replace the file now with the version of %s"
-msgstr "Die jetzige Datei durch die Version von %s ersetzen"
+msgid "Save a copy of the version of %s"
+msgstr "Eine Kopie der Version von %s speichern"
+
+msgid "The Trash takes no files from this location, so only a copy can be saved."
+msgstr "Der Papierkorb nimmt keine Dateien von diesem Ort auf, daher kann nur eine Kopie gespeichert werden."
+
+#. Translators: %s is a time of day, such as 02:00.
+msgid "Kept at %s"
+msgstr "Aufbewahrt um %s"
+
+#. Translators: %s is a time of day, such as 02:00.
+msgid "Show Folder as It Was at %s"
+msgstr "Ordner zeigen, wie er um %s war"
+
+#. Translators: %s is a date or a time, such as 25 Dec or 14:05.
+msgid "Changed %s"
+msgstr "Geändert: %s"
+
+msgid "Shown whole, never copied back: save copies of what you need from it"
+msgstr "Nur als Ganzes gezeigt, nie zurückkopiert: Speichern Sie Kopien dessen, was Sie daraus brauchen"
 
 #. Translators: %d is a number of files and folders in a folder.
 msgid "%d item"
@@ -650,9 +750,19 @@ msgstr[1] "%d Objekte"
 msgid "This folder as it was on %s. Its files are read-only."
 msgstr "Dieser Ordner, wie er am %s war. Seine Dateien sind schreibgeschützt."
 
-#. Translators: %s is the name of a file or folder.
-msgid "Replacing “%s” with an earlier version"
-msgstr "»%s« wird durch eine frühere Version ersetzt"
+#. Translators: the first %s is the name of a file or folder, the second a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restoring “%s” as it was on %s"
+msgstr "»%s« wird wiederhergestellt, wie es am %s war"
+
+#. Translators: the first %s is the name of a file or folder, the second a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Saving a copy of “%s” as it was on %s"
+msgstr "Eine Kopie von »%s«, wie es am %s war, wird gespeichert"
+
+#. Translators: %d is a number of files and folders, %s a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Saving a copy of %'d item as it was on %s"
+msgid_plural "Saving copies of %'d items as they were on %s"
+msgstr[0] "Eine Kopie von %'d Objekt, wie es am %s war, wird gespeichert"
+msgstr[1] "Kopien von %'d Objekten, wie sie am %s waren, werden gespeichert"
 
 msgctxt "shortcuts dialog"
 msgid "Actions"
@@ -1006,6 +1116,12 @@ msgstr "Verschieben in den Papierkorb _rückgängig machen"
 
 msgid "_Redo Trash"
 msgstr "Verschieben in den Papierkorb _wiederholen"
+
+msgid "_Undo Restore"
+msgstr "Wiederherstellen _rückgängig machen"
+
+msgid "_Redo Restore"
+msgstr "Wiederherstellen _wiederholen"
 
 msgid "_Undo Create Folder"
 msgstr "Anlegen eines neuen Ordners _rückgängig machen"

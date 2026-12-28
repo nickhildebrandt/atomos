@@ -77,6 +77,11 @@ fn main() -> ExitCode {
     // opens is made with.
     tests.extend(actions::action_tests());
     Harness::new(tests)
+        // One zone for every test, in which a test writes out the times it
+        // expects (review finding 6 of versionwording): what the window
+        // writes of a moment is compared with words, never with GLib's own
+        // writing of it.
+        .environment("TZ", "Europe/Berlin")
         .language(|directory| atomos_files::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
@@ -120,12 +125,14 @@ fn thumbnailer_path() -> PathBuf {
 /// program, a mount table of the tests' own, in which one drive is
 /// mounted, `/media/stick`, the same on every machine, beside one put
 /// where a dot hides it, `/media/.hidden`, which the sidebar leaves out;
-/// and the apps of the tests' own installed, which offer actions on files.
+/// and the apps of the tests' own installed, which offer actions on files;
+/// and no backup.
 fn machine() -> Machine {
     Machine {
         thumbnailer: thumbnailer_path(),
         mount_table: fixture("mounts").join("mountinfo"),
         installed: fixture("file-actions"),
+        backup: fixture("no-backup"),
     }
 }
 
