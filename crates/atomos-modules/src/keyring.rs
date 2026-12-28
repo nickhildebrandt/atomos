@@ -65,7 +65,7 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit};
 use atomos_config::schema::vault::{
-    DECIDED, DEVICE_VAULT_MOUNT, DEVICE_VAULT_REFUSED, EARLY_UNIT, GIVE, KEPT_UNIT,
+    DECIDED, DEVICE_VAULT_MOUNT, DEVICE_VAULT_REFUSED, EARLY_UNIT, GIVE, IMPORTED, KEPT_UNIT,
     KEYBOARD_OPTION, KEYRING_UNIT, MEASURED_STATE_CHANGED, OPENED_UNIT, RECORD_UNIT, Unlock,
 };
 use atomos_config::schema::{Config, at};
@@ -332,11 +332,6 @@ const NOT_KEPT: &str = "none";
 /// The input the pool whose early key the early unit opens is under
 /// (Q-399), where the first pool is encrypted.
 const EARLY_POOL: &str = "early key of";
-
-/// The credential a hypervisor hands the passphrase over as (Q-120),
-/// which systemd imports from it at boot (SMBIOS type 11) and hands the
-/// keyring alone.
-const IMPORTED: &str = "atomos.vault";
 
 /// The input the keyboard layout is under, where a person types the
 /// passphrase: the configuration's `keyboard`.
