@@ -266,7 +266,9 @@ impl Origin {
     /// and a network's line in a machine of a project's own file by the
     /// field that file writes there, `network`, the project's network it is
     /// on (round 15), where a configuration of a single file writes the
-    /// `name` of a network of its own. One way for a claim and an opening.
+    /// `name` of a network of its own; and `way_out` (Q-272), where it
+    /// writes whether the internet is behind it. One way for a claim and an
+    /// opening.
     pub fn attribute(&mut self, config: &Config) {
         if let Some(at) = self.at
             && let Some(written) = config.written_in_the_project(&self.field, at)
@@ -274,9 +276,15 @@ impl Origin {
             self.field = written;
             self.in_project = true;
         }
-        if of_a_project(config) && !self.in_project && self.field == "networks.name" {
-            "networks.network".clone_into(&mut self.field);
+        if !of_a_project(config) || self.in_project {
+            return;
         }
+        let written = match self.field.as_str() {
+            "networks.name" => "networks.network",
+            "networks.internet" => "networks.way_out",
+            _ => return,
+        };
+        written.clone_into(&mut self.field);
     }
 
     /// The file its line is in, said before it where that is not the

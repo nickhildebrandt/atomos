@@ -1637,7 +1637,11 @@ fn resolver_walled(config: &Config) -> Option<Expectation> {
         breaker: without_rules("output", &format!("counter name \"{ASKED_IN_THE_CLEAR}\"")),
         id: "firewall:resolver_walled".to_owned(),
         level: Level::Four,
-        origin: Origin::placed("dns.upstream", block),
+        // The block has no line of its own; the list it holds does.
+        origin: Origin::written(
+            "dns.upstream",
+            block.value.upstream.first().map(crate::schema::at),
+        ),
         check: Check::CommandSucceeds {
             // Bounded as a whole, a name at a time by `dig`'s own wait: the
             // daemon gives the command what its `timeout` gives it.
