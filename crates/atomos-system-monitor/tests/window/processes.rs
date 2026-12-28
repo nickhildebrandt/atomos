@@ -63,9 +63,10 @@ fn show_whose(window: &Window, word: &str) {
     drained();
 }
 
-/// Ada's processes, the busiest first, each column written as upstream
-/// writes it: the share of all four processors, the memory beyond what is
-/// shared, the disks a second, an em dash for nought.
+/// Ada's processes, the busiest first, each column written by the one
+/// writer of its kind (§5d rule 55): the share of all four processors, the
+/// memory beyond what is shared in binary units, the disks a second in
+/// decimal bytes, a measured nought as nought.
 fn own() {
     let window = scripted();
     assert_eq!(names(&window), ["firefox", "gnome-shell", "cargo"]);
@@ -73,14 +74,15 @@ fn own() {
     let firefox = &rows[0];
     assert_eq!(firefox.pid(), 1290);
     assert_eq!(firefox.text(Column::Pid), "1290");
-    assert_eq!(firefox.text(Column::Cpu), "15.0 %");
-    assert_eq!(firefox.text(Column::Memory), "1.1\u{a0}GB");
-    assert_eq!(firefox.text(Column::DiskRead), "\u{2014}");
-    assert_eq!(firefox.text(Column::DiskWrite), "\u{2014}");
-    assert_eq!(rows[1].text(Column::DiskRead), "2.0\u{a0}MB/s");
-    assert_eq!(rows[2].text(Column::DiskWrite), "250.0\u{a0}kB/s");
+    assert_eq!(firefox.text(Column::Cpu), "15.0%");
+    assert_eq!(firefox.text(Column::Memory), "1\u{a0}GiB");
+    assert_eq!(firefox.text(Column::DiskRead), "0\u{a0}B/s");
+    assert_eq!(firefox.text(Column::DiskWrite), "0\u{a0}B/s");
+    assert_eq!(rows[1].text(Column::DiskRead), "2\u{a0}MB/s");
+    assert_eq!(rows[2].text(Column::DiskWrite), "250\u{a0}kB/s");
     assert_eq!(firefox.arguments(), "/usr/bin/firefox --scripted");
-    assert_eq!(rows[2].text(Column::Cpu), "1.2 %");
+    // 1.25 %, rounded half up as the one writer rounds (§5d rule 55).
+    assert_eq!(rows[2].text(Column::Cpu), "1.3%");
     window.destroy();
 }
 

@@ -42,6 +42,9 @@ atomos-installer = { workspace = true }
 atomos-mounts = { workspace = true }
 # How every atomos program shows what it does (§6b).
 atomos-output = { workspace = true }
+# The system and the memory free, written for a person by the one writer
+# of a quantity, in binary units (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # The credentials directory systemd hands its unit, where the kernel's
 # command line its ProcSubset=pid hides is handed to it.
 atomos-secret = { workspace = true }

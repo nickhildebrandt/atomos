@@ -46,21 +46,6 @@ msgstr "_Интервал на обновяване в секунди"
 msgid "_Chart Data Points"
 msgstr "Из_чертаване на графики с данните"
 
-msgid "Memory and Swap"
-msgstr "Физическа/виртуална памет"
-
-msgid "Show Memory and Swap in IEC"
-msgstr "Двоични представки за физическата/виртуална памет"
-
-msgid "Network"
-msgstr "Мрежа"
-
-msgid "_Show Network Speed in Bits"
-msgstr "_Извеждане на скоростта на мрежата в битове"
-
-msgid "Show Network _Totals in Bits"
-msgstr "Извеждане на общо пренесените данни по мрежата в _битове"
-
 msgid "Processes"
 msgstr "Процеси"
 
@@ -72,9 +57,6 @@ msgstr "_Предупреждаване при прекратяване/прин
 
 msgid "_Divide CPU Usage by CPU Count"
 msgstr "_Разделяне на използването на процесорите на броя им"
-
-msgid "Show Memory in IEC"
-msgstr "Двоични представки за памет (IEC)"
 
 msgid "File Systems"
 msgstr "Файлови системи"
@@ -167,8 +149,14 @@ msgstr "_Прекратяване на процес"
 msgid "More Actions"
 msgstr "Още действия"
 
+msgid "Memory and Swap"
+msgstr "Физическа/виртуална памет"
+
 msgid "Swap"
 msgstr "Виртуална памет"
+
+msgid "Network"
+msgstr "Мрежа"
 
 msgid "Receiving"
 msgstr "Получаване"
@@ -656,10 +644,6 @@ msgstr "Обект"
 msgid "CPU%d"
 msgstr "Процесор № %d"
 
-#. xgettext: rate, 10MiB/s or 10Mbit/s
-msgid "%s/s"
-msgstr "%s/s"
-
 #. Translators: %s is the size of the memory's cache.
 msgid "Cache %s"
 msgstr "Кеширани %s"
@@ -668,9 +652,9 @@ msgid "not available"
 msgstr "няма"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
-msgid "%1$s (%2$s%%) of %3$s"
-msgstr "%1$s (%2$s%%) от %3$s"
+#. Translators: %1$s is the size of the memory used, %2$s its share of the whole with its percent sign, such as 37.5%, %3$s the whole.
+msgid "%1$s (%2$s) of %3$s"
+msgstr "%1$s (%2$s) от %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -825,13 +809,6 @@ msgstr "Режим на Solaris за процентите на процесор�
 msgid "If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “Irix mode”."
 msgstr "Ако е истина, system-monitor работи в режим на Solaris, в който използването на процесора от задача се дели на общия брой процесори. В противен случай се работи в режим на Irix."
 
-msgid "Show memory in IEC"
-msgstr "Двоични представки за количеството памет (IEC)"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Дали паметта на процесите да се изписва в двоични единици (KiB, MiB, GiB) вместо в десетични (kB, MB, GB)."
-
 msgid "Enable/Disable smooth refresh"
 msgstr "Включване/изключване на гладкото опресняване"
 
@@ -892,33 +869,12 @@ msgstr "Показване на площна графика с наслагва�
 msgid "If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart."
 msgstr "Ако е отбелязано, „Наблюдение на системата“ ще показва площна графика с наслагване за процесорите."
 
-msgid "Show memory and swap in IEC"
-msgstr "Двоични представки за единиците за физическа/виртуална памет"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr "Дали страницата „Ресурси“ да изписва физическата и виртуалната памет в двоични единици (KiB, MiB, GiB) вместо в десетични (kB, MB, GB)."
-
 msgid "Show memory in logarithmic scale"
 msgstr "Извеждане на паметта в логаритмична ска̀ла"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
 msgstr "Дали графиката на физическата и виртуалната памет да се чертае в логаритмична ска̀ла, така че малкото използване да се вижда до голямото цяло."
-
-msgid "Show network traffic in bits"
-msgstr "Извеждане на пренесените данни по мрежата в битове"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr "Дали скоростите на мрежата да се изписват в битове в секунда вместо в байтове."
-
-msgid "Show network totals in bits"
-msgstr "Извеждане на общо пренесените данни по мрежата в битове"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr "Дали общо получените и изпратените данни по мрежата да се изписват в битове вместо в байтове."
 
 msgid "CPU colors"
 msgstr "Цветове на процесорите"

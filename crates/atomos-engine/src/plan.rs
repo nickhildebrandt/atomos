@@ -28,6 +28,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
+use atomos_gettext::Message;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::instances::Instances;
 use atomos_modulekit::material::Generated;
@@ -541,6 +542,9 @@ fn roomed(module: &dyn atomos_modulekit::module::Module, step: &Step) -> Result<
     Ok(())
 }
 
+/// A count of the plan's steps.
+const STEPS: Message = Message::counted("%s step", "%s steps");
+
 /// Work out everything the build of `config` will do: every module asked
 /// for its steps ([`Answers::of`]), planned against what `aux` holds as
 /// generated, and the plan derived of the answers ([`Answers::derive`]) --
@@ -659,7 +663,8 @@ impl Answers {
         atomos_journal::event!(
             Info,
             &atomos_journal::message::build::PLAN_COUNTED,
-            "the plan: {count} step(s), {programs} of them running a program"
+            "the plan: {}, {programs} of them running a program",
+            STEPS.english_counted(count as u64)
         );
         Ok(Plan { steps })
     }

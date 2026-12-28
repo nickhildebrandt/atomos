@@ -48,9 +48,6 @@ pub struct ProcessesPage {
     /// Whether the processes are listed as the tree of their parents.
     #[property(get, set = Self::set_dependencies)]
     pub(super) dependencies: Cell<bool>,
-    /// Whether the processes' memory is written in binary units.
-    #[property(get, set = Self::set_memory_in_iec)]
-    pub(super) memory_in_iec: Cell<bool>,
     /// Whether a signal may be sent to the selection: something is
     /// selected, and all of it is the person's own.
     #[property(get)]
@@ -104,7 +101,6 @@ impl Default for ProcessesPage {
             search_mode: Cell::default(),
             narrow: Cell::default(),
             dependencies: Cell::default(),
-            memory_in_iec: Cell::default(),
             signallable: Cell::default(),
             single: Cell::default(),
             single_own: Cell::default(),
@@ -163,13 +159,6 @@ impl ProcessesPage {
                 item.collapsed_once().set(false);
             }
             self.obj().relaid();
-        }
-    }
-
-    /// Writes the processes' memory in binary units where `iec`.
-    fn set_memory_in_iec(&self, iec: bool) {
-        if self.memory_in_iec.replace(iec) != iec {
-            self.obj().rewritten();
         }
     }
 }

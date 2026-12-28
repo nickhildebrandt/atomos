@@ -7,14 +7,17 @@
 //! The engine translates nothing. A message is the desktop's one
 //! [`Message`] (CONTRIBUTING §5d rule 28): the `msgid` its upstream hands
 //! `gettext(3)`, byte for byte, with its plural form where it is a plural.
-//! Three catalogues hold them ([`Domain`]): the app's own, which takes GNOME
+//! Four catalogues hold them ([`Domain`]): the app's own, which takes GNOME
 //! Weather 50.0's messages and their translations; libgweather's, whose
-//! condition, temperature, wind, humidity and pressure texts GNOME Weather
-//! shows and whose translations apply where the text says exactly what is
-//! meant (rules R9.5); and libgweather's places, where a place's name is
-//! looked up. A [`Text`] is a message with its domain, its count and the
-//! values that fill its `printf` placeholders, each a text itself; a
-//! literal; or a time of day, written as the desktop's clock is set. The
+//! condition, wind and pressure texts GNOME Weather shows and whose
+//! translations apply where the text says exactly what is meant (rules
+//! R9.5); libgweather's places, where a place's name is looked up; and
+//! that of atomos's one writer of a quantity, whose patterns and units'
+//! symbols write a temperature and a share (CONTRIBUTING §5d rule 55). A
+//! [`Text`] is a message with its domain, its count and the values that
+//! fill its `printf` placeholders, each a text itself; a literal; a
+//! quantity ([`Quantity`]); or a time of day, written as the desktop's
+//! clock is set. The
 //! program looks every message up in its domain and fills it with
 //! [`Text::translated`]; [`Text`]'s `Display` fills the English original,
 //! which is what a test or a person without a catalogue reads.
@@ -27,13 +30,15 @@
 //! declared in, with where it comes from.
 //!
 //! The placeholders a message holds are its upstream's. Some of them carry
-//! a precision -- GNOME Weather's `Feels like %.0f°`, libgweather's
-//! `%.1f km/h` -- which the engine honours when it writes the value: the
-//! value arrives written, in the locale's radix, as a `%s` value does.
+//! a precision -- libgweather's `%.1f km/h`, `%.2f hPa` -- which the
+//! engine does not follow: the value arrives written as a `%s` value does,
+//! to the precision of atomos's rule for a quantity (CONTRIBUTING §5d rule
+//! 54) in the locale's numbers.
 
 use std::fmt;
 
-use atomos_gettext::Message;
+use atomos_gettext::{Message, Translation};
+use atomos_quantity_notation::{Measurement, Notation, Numbers, Precision, Share, Temperature};
 use jiff::civil::Time;
 
 /// A catalogue a message is looked up in.
@@ -46,6 +51,10 @@ pub enum Domain {
     /// libgweather's places, where a place's name is looked up
     /// (`atomos_places::DOMAIN`).
     Places,
+    /// atomos's one writer of a quantity's: the patterns of a number with
+    /// its unit and of a share, and the units' symbols
+    /// (`atomos_quantity_notation::DOMAIN`).
+    Quantities,
 }
 
 impl Domain {
@@ -56,6 +65,7 @@ impl Domain {
             Self::Weather => "atomos-weather",
             Self::Libgweather => "libgweather-4.0",
             Self::Places => atomos_places::DOMAIN,
+            Self::Quantities => atomos_quantity_notation::DOMAIN,
         }
     }
 }
@@ -77,8 +87,80 @@ pub enum Clock {
     },
 }
 
-/// A text to show: a message with what fills it, a literal, or a time.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A quantity of the forecast that atomos's one writer of a quantity
+/// writes (CONTRIBUTING §5d rule 55), in the reader's language, which
+/// [`Text::translated`] looks its patterns and symbols up in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Quantity {
+    /// A temperature in whole degrees of the measurement system, with its
+    /// unit: "2 °C".
+    Temperature {
+        /// The temperature, in degrees Celsius.
+        celsius: f64,
+        /// The measurement system whose degrees it is written in.
+        measurement: Measurement,
+        /// The locale's numbers.
+        numbers: Numbers,
+    },
+    /// A share in whole percent: a humidity, a cloud cover, a probability.
+    Share {
+        /// The share, in percent.
+        percent: f64,
+        /// The locale's numbers.
+        numbers: Numbers,
+    },
+}
+
+impl Quantity {
+    /// The quantity in the language `translation` holds the one writer's
+    /// messages in.
+    fn written(self, translation: &dyn Translation) -> String {
+        match self {
+            Self::Temperature {
+                celsius,
+                measurement,
+                numbers,
+            } => Temperature {
+                celsius,
+                precision: Precision::Whole,
+            }
+            .written(
+                measurement,
+                &Notation {
+                    translation,
+                    numbers,
+                },
+            ),
+            Self::Share { percent, numbers } => Share::whole(percent).written(&Notation {
+                translation,
+                numbers,
+            }),
+        }
+    }
+}
+
+/// The messages of one domain looked up through a text's `lookup`, as a
+/// translation: the one adapter of the crate, its domain its parameter.
+struct LookedUp<'a> {
+    /// The text's lookup of a message in a domain.
+    lookup: &'a dyn Fn(Domain, &Message, Option<u64>) -> String,
+    /// The domain its messages are looked up in.
+    domain: Domain,
+}
+
+impl Translation for LookedUp<'_> {
+    fn text(&self, message: &Message) -> String {
+        (self.lookup)(self.domain, message, None)
+    }
+
+    fn counted(&self, message: &Message, count: u64) -> String {
+        (self.lookup)(self.domain, message, Some(count))
+    }
+}
+
+/// A text to show: a message with what fills it, a literal, a quantity, or
+/// a time.
+#[derive(Debug, Clone, PartialEq)]
 pub enum Text {
     /// Text that is shown as it is: a number written, an em dash for a
     /// value MET did not give.
@@ -96,6 +178,8 @@ pub enum Text {
         /// translated before it is filled in.
         values: Vec<Text>,
     },
+    /// A quantity, written by atomos's one writer of a quantity.
+    Quantity(Quantity),
     /// A time of day, written as the desktop's clock is set.
     Time {
         /// The time, in the place's zone.
@@ -166,7 +250,9 @@ impl Text {
     /// The text in the reader's language: `lookup` answers a message's
     /// translation in its domain for a count -- the plural form the count
     /// chooses -- and each value is translated the same way before the
-    /// desktop's one filler puts it in its placeholder.
+    /// desktop's one filler puts it in its placeholder; a quantity is
+    /// written by atomos's one writer of a quantity, its messages looked up
+    /// in [`Domain::Quantities`].
     #[must_use]
     pub fn translated(&self, lookup: &dyn Fn(Domain, &Message, Option<u64>) -> String) -> String {
         match self {
@@ -184,6 +270,10 @@ impl Text {
                     .collect();
                 atomos_gettext::filled(&template, &filling)
             }
+            Self::Quantity(quantity) => quantity.written(&LookedUp {
+                lookup,
+                domain: Domain::Quantities,
+            }),
             Self::Time { time, clock } => match clock {
                 Clock::TwentyFourHour => clock_time("%R", *time, "", ""),
                 Clock::TwelveHour { am, pm } => {
@@ -284,8 +374,9 @@ pub(crate) const UPDATED_WEEKS: Message =
 /// The update time in months (`src/app/city.ts:324-328`).
 pub(crate) const UPDATED_MONTHS: Message =
     Message::counted("Updated %d month ago.", "Updated %d months ago.");
-/// The apparent temperature, in whole degrees (`src/app/city.ts:259`).
-pub(crate) const FEELS_LIKE: Message = Message::new("Feels like %.0f\u{b0}");
+/// The apparent temperature, with its unit (new in the port: upstream's
+/// `Feels like %.0f°`, `src/app/city.ts:259`, wrote it without one).
+pub(crate) const FEELS_LIKE: Message = Message::new("Feels like %s");
 /// The first hour of the hourly view (`src/app/hourlyForecast.ts:139`).
 pub(crate) const NOW: Message = Message::new("Now");
 /// A time of day on a 12-hour clock, a format of GLib's
@@ -335,18 +426,12 @@ pub(crate) const FOG: Message = Message::new("Fog");
 /// A sky libgweather cannot name (`gweather_info_get_sky`): here a symbol
 /// of a symbol's form that is none of MET's 41 conditions, one MET added.
 pub(crate) const UNKNOWN: Message = Message::in_context("sky conditions", "Unknown");
-/// A temperature in whole degrees Celsius (`temperature_string`).
-pub(crate) const DEGREES_CELSIUS: Message = Message::new("%d\u{a0}\u{b0}C");
-/// A temperature in whole degrees Fahrenheit (`temperature_string`).
-pub(crate) const DEGREES_FAHRENHEIT: Message = Message::new("%d\u{a0}\u{b0}F");
 /// A wind speed in kilometres per hour (`windspeed_string`).
 pub const KILOMETRES_PER_HOUR: Message = Message::new("%.1f km/h");
 /// A wind speed in miles per hour (`windspeed_string`).
 pub(crate) const MILES_PER_HOUR: Message = Message::new("%.1f mph");
 /// No wind (`gweather_info_get_wind`).
 pub(crate) const CALM: Message = Message::new("Calm");
-/// A percentage, libgweather's humidity (`gweather_info_get_humidity`).
-pub(crate) const PERCENT: Message = Message::new("%.f%%");
 /// A pressure in hectopascals (`gweather_info_get_pressure`).
 pub(crate) const HECTOPASCALS: Message = Message::new("%.2f hPa");
 /// A pressure in inches of mercury (`gweather_info_get_pressure`).
@@ -466,10 +551,11 @@ pub const WIND_GUSTS_FROM: Message = Message::new("%1$s, gusts to %2$s, from the
 pub const WIND_GUSTS: Message = Message::new("%1$s, gusts to %2$s");
 /// The wind's speed and the point it blows from.
 pub const WIND_FROM: Message = Message::new("%1$s, from the %2$s");
-/// An amount of precipitation in millimetres.
-pub(crate) const MILLIMETRES: Message = Message::new("%s mm");
-/// An amount of precipitation in inches.
-pub(crate) const INCHES: Message = Message::new("%s in");
+/// An amount of precipitation in millimetres, a no-break space before the
+/// unit.
+pub(crate) const MILLIMETRES: Message = Message::new("%s\u{a0}mm");
+/// An amount of precipitation in inches, a no-break space before the unit.
+pub(crate) const INCHES: Message = Message::new("%s\u{a0}in");
 /// Rain beginning at a time within the next 12 hours.
 pub(crate) const RAIN_FROM: Message = Message::new("Rain expected from %s");
 /// Sleet beginning at a time within the next 12 hours.
@@ -519,7 +605,6 @@ const CATALOGUE: &[(Message, Origin, Option<&str>)] = &[
     (UPDATED_DAYS, Origin::GnomeWeather, None),
     (UPDATED_WEEKS, Origin::GnomeWeather, None),
     (UPDATED_MONTHS, Origin::GnomeWeather, None),
-    (FEELS_LIKE, Origin::GnomeWeather, None),
     (NOW, Origin::GnomeWeather, None),
     (
         TWELVE_HOUR_TIME,
@@ -568,24 +653,6 @@ const CATALOGUE: &[(Message, Origin, Option<&str>)] = &[
     (FOG, Origin::Libgweather, None),
     (UNKNOWN, Origin::Libgweather, None),
     (
-        DEGREES_CELSIUS,
-        Origin::Libgweather,
-        Some(
-            "TRANSLATOR: This is the temperature in degrees Celsius\n\
-             with a non-break space (U+00A0) between the digits and\n\
-             the degrees sign (U+00B0), followed by the letter C",
-        ),
-    ),
-    (
-        DEGREES_FAHRENHEIT,
-        Origin::Libgweather,
-        Some(
-            "TRANSLATOR: This is the temperature in degrees Fahrenheit\n\
-             with a non-break space (U+00A0) between the digits and the\n\
-             degrees sign (U+00B0), followed by the letter F",
-        ),
-    ),
-    (
         KILOMETRES_PER_HOUR,
         Origin::Libgweather,
         Some("TRANSLATOR: This is the wind speed in kilometers per hour"),
@@ -596,11 +663,6 @@ const CATALOGUE: &[(Message, Origin, Option<&str>)] = &[
         Some("TRANSLATOR: This is the wind speed in miles per hour"),
     ),
     (CALM, Origin::Libgweather, None),
-    (
-        PERCENT,
-        Origin::Libgweather,
-        Some("TRANSLATOR: This is the humidity in percent"),
-    ),
     (
         HECTOPASCALS,
         Origin::Libgweather,
@@ -687,6 +749,13 @@ const CATALOGUE: &[(Message, Origin, Option<&str>)] = &[
     (SNOW_AND_THUNDER, Origin::Port, Some(CONDITION_NOTE)),
     (HEAVY_SNOW_AND_THUNDER, Origin::Port, Some(CONDITION_NOTE)),
     (
+        FEELS_LIKE,
+        Origin::Port,
+        Some(
+            "Translators: %s is the apparent temperature with its unit, such as \"2\u{a0}\u{b0}C\"",
+        ),
+    ),
+    (
         WIND_GUSTS_FROM,
         Origin::Port,
         Some(
@@ -714,12 +783,18 @@ const CATALOGUE: &[(Message, Origin, Option<&str>)] = &[
     (
         MILLIMETRES,
         Origin::Port,
-        Some("Translators: An amount of rain or snow; %s is a number of millimetres"),
+        Some(
+            "Translators: An amount of rain or snow; %s is a number of millimetres, a no-break\n\
+             space (U+00A0) before the unit",
+        ),
     ),
     (
         INCHES,
         Origin::Port,
-        Some("Translators: An amount of rain or snow; %s is a number of inches"),
+        Some(
+            "Translators: An amount of rain or snow; %s is a number of inches, a no-break space\n\
+             (U+00A0) before the unit",
+        ),
     ),
     (RAIN_FROM, Origin::Port, Some(TIME_NOTE)),
     (SLEET_FROM, Origin::Port, Some(TIME_NOTE)),
@@ -730,17 +805,23 @@ const CATALOGUE: &[(Message, Origin, Option<&str>)] = &[
     (
         FROST_TONIGHT,
         Origin::Port,
-        Some("Translators: %s is the night's lowest temperature, such as \"\u{2212}3\u{b0}\""),
+        Some(
+            "Translators: %s is the night's lowest temperature with its unit, such as \"\u{2212}3\u{a0}\u{b0}C\"",
+        ),
     ),
     (
         WARMER_TOMORROW,
         Origin::Port,
-        Some("Translators: %s is tomorrow's highest temperature, such as \"14\u{b0}\""),
+        Some(
+            "Translators: %s is tomorrow's highest temperature with its unit, such as \"14\u{a0}\u{b0}C\"",
+        ),
     ),
     (
         COLDER_TOMORROW,
         Origin::Port,
-        Some("Translators: %s is tomorrow's highest temperature, such as \"4\u{b0}\""),
+        Some(
+            "Translators: %s is tomorrow's highest temperature with its unit, such as \"4\u{a0}\u{b0}C\"",
+        ),
     ),
     (
         HIGHS_RISING,
@@ -802,13 +883,36 @@ mod tests {
     use std::collections::HashSet;
 
     use atomos_gettext::Message;
+    use atomos_quantity_notation::{Measurement, Numbers};
     use jiff::civil::time;
 
     use super::{
-        CATALOGUE, CLEAR_SKY, Clock, DEGREES_CELSIUS, Domain, MISSING, NOW, Origin, SLEET, SUMMARY,
-        TWELVE_HOUR_TIME, Text, UPDATED_MINUTES, borrowed, clock_time, messages, new_in_the_port,
-        note,
+        CATALOGUE, CLEAR_SKY, Clock, Domain, LookedUp, MISSING, NOW, Origin, Quantity, SLEET,
+        SUMMARY, TWELVE_HOUR_TIME, Text, UPDATED_MINUTES, borrowed, clock_time, messages,
+        new_in_the_port, note,
     };
+
+    #[test]
+    fn the_adapter_looks_a_message_up_in_its_domain_with_its_count() {
+        use atomos_gettext::Translation;
+
+        let lookup = |domain: Domain, message: &Message, count: Option<u64>| {
+            format!("{}:{}:{count:?}", domain.word(), message.identifier)
+        };
+        let looked_up = LookedUp {
+            lookup: &lookup,
+            domain: Domain::Quantities,
+        };
+        let items = Message::counted("%s item", "%s items");
+        assert_eq!(
+            looked_up.counted(&items, 3),
+            "atomos-quantity-notation:%s item:Some(3)"
+        );
+        assert_eq!(
+            looked_up.text(&Message::new("GB")),
+            "atomos-quantity-notation:GB:None"
+        );
+    }
 
     #[test]
     fn a_message_is_written_in_english_without_a_catalogue() {
@@ -823,21 +927,36 @@ mod tests {
 
     #[test]
     fn each_message_is_looked_up_in_its_own_domain() {
+        let german = Numbers {
+            radix: ',',
+            group_separator: Some('.'),
+        };
         let text = Text::with(
             SUMMARY,
             vec![
                 Text::libgweather(CLEAR_SKY, Vec::new()),
-                Text::libgweather(DEGREES_CELSIUS, vec![Text::literal("14")]),
+                Text::Quantity(Quantity::Temperature {
+                    celsius: -14.2,
+                    measurement: Measurement::Metric,
+                    numbers: german,
+                }),
             ],
         );
         let lookup = |domain: Domain, message: &Message, _: Option<u64>| -> String {
             match (domain, message.identifier) {
                 (Domain::Libgweather, "Clear sky") => "Klar".to_owned(),
                 (Domain::Weather, "%s, %s") => "%s; %s".to_owned(),
+                (Domain::Quantities, "%s%%") => "%s\u{a0}%".to_owned(),
                 (_, other) => other.to_owned(),
             }
         };
-        assert_eq!(text.translated(&lookup), "Klar; 14\u{a0}\u{b0}C");
+        assert_eq!(text.translated(&lookup), "Klar; \u{2212}14\u{a0}\u{b0}C");
+        let share = Text::Quantity(Quantity::Share {
+            percent: 98.5,
+            numbers: german,
+        });
+        assert_eq!(share.translated(&lookup), "99\u{a0}%");
+        assert_eq!(share.to_string(), "99%");
     }
 
     #[test]
@@ -845,6 +964,7 @@ mod tests {
         assert_eq!(Domain::Weather.word(), "atomos-weather");
         assert_eq!(Domain::Libgweather.word(), "libgweather-4.0");
         assert_eq!(Domain::Places.word(), "libgweather-4.0-locations");
+        assert_eq!(Domain::Quantities.word(), "atomos-quantity-notation");
     }
 
     #[test]

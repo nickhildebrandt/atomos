@@ -52,6 +52,9 @@ atomos-gettext = { workspace = true }
 atomos-journal = { workspace = true }
 # The namespace its names are built from (decision 0319).
 atomos-namespace = { workspace = true }
+# Every size, rate and share the windows show, by the one writer of each
+# kind (§5d rule 55).
+atomos-quantity-notation = { workspace = true }
 # The model: the processes, the resources and the file systems, read from
 # the kernel and signalled, without a screen.
 atomos-system-monitor-model = { workspace = true }

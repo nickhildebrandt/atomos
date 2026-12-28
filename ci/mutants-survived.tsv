@@ -40,8 +40,6 @@ crates/atomos-cli/src/build/mod.rs	replace == with != in summary	2	751:42 756:34
 crates/atomos-cli/src/build/mod.rs	replace Leg<'_>::failed with ()	1	628:9	2026-12-09	d3e45266
 crates/atomos-cli/src/build/mod.rs	replace bound -> Result<()> with Ok(())	1	122:5	2026-12-09	d3e45266
 crates/atomos-cli/src/build/mod.rs	replace placed_with_record -> Result<()> with Ok(())	1	562:5	2026-12-09	d3e45266
-crates/atomos-cli/src/build/mod.rs	replace sized -> String with "xyzzy".into()	1	684:5	2026-12-09	d3e45266
-crates/atomos-cli/src/build/mod.rs	replace sized -> String with String::new()	1	684:5	2026-12-09	d3e45266
 crates/atomos-cli/src/build/mod.rs	replace told with ()	1	573:5	2026-12-09	d3e45266
 crates/atomos-cli/src/build/mod.rs	replace || with && in bound	1	141:32	2026-12-09	d3e45266
 crates/atomos-cli/src/build/mod.rs	replace || with && in ready	1	263:33	2026-12-09	d3e45266

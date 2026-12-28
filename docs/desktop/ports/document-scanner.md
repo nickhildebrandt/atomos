@@ -193,13 +193,14 @@ renamed over it:
 ```text
 atomos-document-scanner draft
 page page-1.png image/png 300 0
-page page-2.jpg image/jpeg 150 90 crop A4 12 20 1240 1754
+page page-2.jpg image/jpeg 150 90 crop iso_a4_210x297mm 12 20 1240 1754
 page page-3.jpg image/jpeg 150 0 crop custom 0 0 600 800
 ```
 
 A line is a page in the document's order: its file, its media type, its
 resolution in dots per inch, its turn clockwise in degrees, and its crop
-where it has one -- a paper size's word or `custom`, then the rectangle as
+where it has one -- a paper's PWG 5101.1 name, as the one catalogue of
+paper sizes keys it (`atomos_quantity_notation::paper`), or `custom`, then the rectangle as
 the page is shown, turned. The index is anyone's to write, so `draft::read`
 takes it whole or not at all: at most 64 KiB, UTF-8, the header first, at
 most 1,000 pages, a file named `page-<n>.png` or `page-<n>.jpg` (no path,
@@ -236,8 +237,10 @@ is touched.
   with **New Document** (`win.new-document`, Ctrl+N), **Rotate Left**
   (`win.rotate-left`, `[`), **Rotate Right** (`win.rotate-right`, `]`), the
   crop menu and **Delete Selected Page** (`win.delete-page`, Delete). The
-  crop menu (`win.crop`) is upstream's: None, A4, A5, A6, Letter, Legal,
-  4×6, A3, Custom, and **Rotate Crop** (`win.rotate-crop`). A crop is
+  crop menu (`win.crop`): None, the one catalogue's papers in its order
+  and by its names (A6, A5, A4, A3, US Letter, US Legal, 10 × 15 cm
+  (4 × 6 in); upstream's own list and order, A4 first and A3 last, left
+  for it, §5d rule 55), Custom, and **Rotate Crop** (`win.rotate-crop`). A crop is
   dragged on the page: from inside it moves, from an edge or a corner those
   edges move. `win.move-left` and `win.move-right` (`<`, `>`) move the page
   selected.
@@ -264,8 +267,8 @@ is touched.
   the name "Scanned Document" with the extension of `save-format`, the
   folder of `save-directory`; "Document Saved" as a toast.
 - **Preferences** (`data/ui/preferences.ui`, `AdwPreferencesDialog`):
-  **Scanning** -- Scan Sides (Front, Both), Page Size (Automatic, A6, A5,
-  A4, A3, Letter, Legal, 4×6), Delay in Seconds (0, 3, 6, 10, 15) -- and
+  **Scanning** -- Scan Sides (Front, Both), Page Size (Automatic, then the
+  one catalogue's papers by its names, their sizes upstream's), Delay in Seconds (0, 3, 6, 10, 15) -- and
   **Quality** -- Text Resolution and Image Resolution (75 to 2400 dpi,
   upstream's list and labels), and Compression, a scale from "Minimum size"
   to "Full detail". Upstream's toggle groups are combo rows here. The

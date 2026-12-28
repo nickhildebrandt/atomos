@@ -708,7 +708,7 @@ msgid "The document was printed, but its print settings could not be kept: %s"
 msgstr "Das Dokument wurde gedruckt, aber seine Druckeinstellungen konnten nicht gespeichert werden: %s"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
+#. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both in decimal units with a no-break space before the unit, the file's size rounded up, such as “401 MB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
 msgstr "Die Datei ist %s groß, mehr als die %s, die Texteditor öffnet"
 

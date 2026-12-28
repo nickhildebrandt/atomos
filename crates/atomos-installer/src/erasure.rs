@@ -407,7 +407,7 @@ pub fn confirmed(
 /// to be a member of, and what it holds -- `/dev/sda (sda: QEMU HARDDISK,
 /// 24.0 GiB, serial TEST-DISK-1), the disk TEST-DISK-1 of the pool data,
 /// which holds the atomos installation of box (version 20261229t1000z; the
-/// pool data, 23.7 GiB)`.
+/// pool data, 25.4 GB)`.
 impl std::fmt::Display for Erased {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
@@ -823,7 +823,7 @@ mod tests {
             erased.to_string(),
             "/dev/sda (sda: QEMU HARDDISK, 24.0 GiB, serial TEST-DISK-1), the disk TEST-DISK-1 of \
              the pool data, which holds the atomos installation of box (version 20261229t1000z; a \
-             pool's member of 1.0 GiB, no pool made on it)"
+             pool's member of 1.0\u{a0}GB, no pool made on it)"
         );
     }
 
@@ -881,7 +881,7 @@ mod tests {
         let (lines, asked, refused) = confirming(&own, Some(vec![Ok(super::Answer::Typed)]));
         let disk = "/dev/s1 (S1: QEMU HARDDISK, 24.0 GiB), the disk S1 of the pool data, which \
                     holds the atomos installation of box (version 20261229t1000z; a pool's member \
-                    of 1.0 GiB, no pool made on it)";
+                    of 1.0\u{a0}GB, no pool made on it)";
         assert_eq!(
             lines,
             [

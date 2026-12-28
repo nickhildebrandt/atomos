@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_image::sector::Size;
 use atomos_pools_model::Machine;
+use atomos_quantity_notation::{Notation, Rounding, Stored};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use proptest::prelude::*;
 
@@ -95,7 +96,7 @@ fn a_pool_s_disks_are_its_numbered_members_and_exactly_as_many_as_it_declares() 
     assert!(
         refused
             .to_string()
-            .contains("give the pool data 1 disk(s), and its configuration says 2"),
+            .contains("give the pool data 1 disk, and its configuration says 2"),
         "{}",
         atomos_error::said(&refused)
     );
@@ -135,14 +136,16 @@ fn pools_are_given_disks_each_declared_and_as_many_as_it_declares() {
         "the settings give disks to the pool cache, and the configuration declares no pool \
          called cache"
     );
-    for given in [&["data"][..], &["data", "data", "data"]] {
+    for (given, disks) in [
+        (&["data"][..], "1 disk"),
+        (&["data", "data", "data"], "3 disks"),
+    ] {
         let refused = pools_given(&declared, given).expect_err("refused");
         assert_eq!(
             refused.to_string(),
             format!(
-                "the settings give the pool data {} disk(s), and its configuration says 2: the \
-                 machine creates it on exactly those it is given",
-                given.len()
+                "the settings give the pool data {disks}, and its configuration says 2: the \
+                 machine creates it on exactly those it is given"
             )
         );
     }
@@ -306,8 +309,8 @@ fn an_installation_says_the_machine_its_id_and_each_pool_s_disk() {
     expected
         .row(["Machine", "gw"])
         .row(["Machine ID", "0123abcd"])
-        .row(["Pool data", "/dev/disk1 (S1), 8.0 GiB"])
-        .row(["Pool data", "/dev/disk2 (S2), 1.5 GiB"]);
+        .row(["Pool data", "/dev/disk1 (S1), 8.5\u{a0}GB"])
+        .row(["Pool data", "/dev/disk2 (S2), 1.6\u{a0}GB"]);
     // One entry by its disk's path, as the firmware's own Boot0005 names
     // the disk; one in the short form, and why.
     let mut written = expected.clone();
@@ -680,8 +683,8 @@ fn a_device_s_image_larger_than_the_room_where_it_is_laid_out_is_refused_before_
              writes what it lays out onto the disk itself (roadmap M8.44) -- nothing has been \
              written",
             directory.path().display(),
-            super::gibibytes(needed),
-            super::gibibytes(needed - 1)
+            Stored(needed).written_rounded(Rounding::Up, &Notation::ENGLISH),
+            Stored(needed - 1).written_rounded(Rounding::Down, &Notation::ENGLISH)
         )
     );
     super::fits(staging, needed, [(&device, &laid)].into_iter()).expect("exactly the room");
@@ -972,7 +975,7 @@ fn a_disk_no_serial_identifies_is_said_so_where_it_is_reported() {
         sector: Size::Bytes512,
         device: true,
         numbers: (254, 16 * member),
-        said: format!("vd{member}: 1.0 GiB"),
+        said: format!("vd{member}: 1.0\u{a0}GB"),
         holds: crate::contents::Holds::Nothing,
     };
     let targets = [
@@ -983,10 +986,10 @@ fn a_disk_no_serial_identifies_is_said_so_where_it_is_reported() {
     expected
         .row(["Machine", "box"])
         .row(["Machine ID", "0123abcd"])
-        .row(["Pool data", "/dev/vd1 (S1), 1.0 GiB"])
+        .row(["Pool data", "/dev/vd1 (S1), 1.0\u{a0}GB"])
         .row([
             "Pool data",
-            "/dev/vd2 (S2, named by --disk: no serial identifies it), 1.0 GiB",
+            "/dev/vd2 (S2, named by --disk: no serial identifies it), 1.0\u{a0}GB",
         ])
         .row([
             "Boot entries",

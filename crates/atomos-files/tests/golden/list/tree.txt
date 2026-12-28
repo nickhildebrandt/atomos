@@ -66,7 +66,7 @@ Window AtomosFilesWindow [named]
                                                 Generic GtkBox
                                                   Label GtkLabel "data.bin" [named]
                                             GridCell GtkColumnViewCellWidget
-                                              Label GtkLabel "3 bytes" [named]
+                                              Label GtkLabel "3\u{a0}B" [named]
                                             GridCell GtkColumnViewCellWidget
                                               Label GtkLabel "1 Mar 2024" [named]
                                           Row GtkColumnViewRowWidget
@@ -77,7 +77,7 @@ Window AtomosFilesWindow [named]
                                                 Generic GtkBox
                                                   Label GtkLabel "diagonal.png" [named]
                                             GridCell GtkColumnViewCellWidget
-                                              Label GtkLabel "386 bytes" [named]
+                                              Label GtkLabel "386\u{a0}B" [named]
                                             GridCell GtkColumnViewCellWidget
                                               Label GtkLabel "1 Mar 2024" [named]
                                           Row GtkColumnViewRowWidget
@@ -88,7 +88,7 @@ Window AtomosFilesWindow [named]
                                                 Generic GtkBox
                                                   Label GtkLabel "notes.txt" [named]
                                             GridCell GtkColumnViewCellWidget
-                                              Label GtkLabel "7 bytes" [named]
+                                              Label GtkLabel "7\u{a0}B" [named]
                                             GridCell GtkColumnViewCellWidget
                                               Label GtkLabel "1 Mar 2024" [named]
                                           Row GtkColumnViewRowWidget
@@ -99,7 +99,7 @@ Window AtomosFilesWindow [named]
                                                 Generic GtkBox
                                                   Label GtkLabel "Zebra.txt" [named]
                                             GridCell GtkColumnViewCellWidget
-                                              Label GtkLabel "41 bytes" [named]
+                                              Label GtkLabel "41\u{a0}B" [named]
                                             GridCell GtkColumnViewCellWidget
                                               Label GtkLabel "1 Mar 2024" [named]
                                   TabPanel AdwViewStackPage

@@ -42,6 +42,7 @@ use atomos_image::sparse::Extent;
 use atomos_init::direct::{self, Alignment};
 use atomos_mounts::Mount;
 use atomos_output::{Output, Route};
+use atomos_quantity_notation::{Notation, Rounding, Stored};
 use atomos_syscall::fs::{Mode, OFlags};
 
 use crate::admission::{Admitted, Disk, EspExclusive, WholeDiskExclusive, reopened};
@@ -774,10 +775,11 @@ impl Device {
             .len();
         if self.bytes < size {
             return Err(Error::new(format!(
-                "{} holds {} bytes and the disk laid out for it {size}: it does not fit, and \
-                 nothing has been written",
+                "{} holds {} and the disk laid out for it {}: it does not fit, and nothing has \
+                 been written",
                 self.path.display(),
-                self.bytes
+                Stored(self.bytes).exactly(&Notation::ENGLISH),
+                Stored(size).exactly(&Notation::ENGLISH)
             )));
         }
         let moved = Moved {
@@ -848,7 +850,7 @@ impl Admitted<Device> {
 
 /// The disk as it is confirmed by: its name as the kernel gives it, and what
 /// it is as a person recognises it ([`said`]) -- `sdc: SanDisk Cruzer
-/// Blade, 28.7 GiB, serial 4C530001`.
+/// Blade, 30.8 GB, serial 4C530001`.
 impl std::fmt::Display for Device {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(formatter, "{}: {}", self.name, self.said)
@@ -1096,8 +1098,8 @@ fn named(sys: &Path, device: &Path) -> String {
 /// its summary, `atomos installer write`'s, atomos Setup's list (roadmap
 /// M8.50): what it is called, its maker and its model in words
 /// ([`atomos_hardware::disk::Disk::product`]), how large it is, by the one
-/// size writer ([`atomos_output::size`]), and its serial as udev spells it
-/// -- `SEAGATE ST20000NM007D, 18.2 TiB, serial ZL2A3` -- each as the
+/// writer of a quantity ([`Stored`], rounded down), and its serial as udev
+/// spells it -- `SEAGATE ST20000NM007D, 20.0 TB, serial ZL2A3` -- each as the
 /// machine's hardware record has it, the serial with its label's beside it
 /// and the warning of roadmap M19.70 read of the disk under `sys`
 /// (`with_label`). What the record does not know is left out rather than
@@ -1106,7 +1108,9 @@ fn named(sys: &Path, device: &Path) -> String {
 pub fn said(disk: &atomos_hardware::disk::Disk, sys: &Path) -> String {
     let mut parts = Vec::new();
     parts.extend(disk.product());
-    parts.push(atomos_output::size(disk.bytes));
+    // What a disk holds rounds down, as every line of an install says it:
+    // never more room than it has.
+    parts.push(Stored(disk.bytes).written_rounded(Rounding::Down, &Notation::ENGLISH));
     if let atomos_hardware::disk::Identity::Serial(serial) = &disk.identity {
         parts.push(with_label(serial, sys));
     }
@@ -1419,7 +1423,7 @@ mod tests {
             bytes,
             sector,
             name: "sdx".to_owned(),
-            said: "a test's, 1 MiB, removable".to_owned(),
+            said: "a test's, 1.0\u{a0}MB, removable".to_owned(),
         }
     }
 
@@ -1500,9 +1504,9 @@ mod tests {
         let at = directory.path().join("device");
         let device = stood_in(&at, 4096, sector::Size::Bytes512);
         assert_eq!(device.name(), "sdx");
-        assert_eq!(device.said(), "a test's, 1 MiB, removable");
+        assert_eq!(device.said(), "a test's, 1.0\u{a0}MB, removable");
         assert_eq!(device.path(), at);
-        assert_eq!(device.to_string(), "sdx: a test's, 1 MiB, removable");
+        assert_eq!(device.to_string(), "sdx: a test's, 1.0\u{a0}MB, removable");
     }
 
     #[test]
@@ -1736,11 +1740,11 @@ mod tests {
             )
         };
         for (name, expected) in [
-            ("vda", "1.0 GiB, serial vd-serial-1"),
-            ("sda", "Samsung SSD 870, 1.0 GiB, serial S870"),
+            ("vda", "1.0\u{a0}GB, serial vd-serial-1"),
+            ("sda", "Samsung SSD 870, 1.0\u{a0}GB, serial S870"),
             (
                 "nvme0n1",
-                "Samsung SSD 980 PRO 1TB, 1.0 GiB, serial S5GXNF0R123456",
+                "Samsung SSD 980 PRO 1TB, 1.0\u{a0}GB, serial S5GXNF0R123456",
             ),
         ] {
             assert_eq!(described(name), expected);
@@ -1753,7 +1757,7 @@ mod tests {
         assert!(record.iter().all(|disk| disk.name != "sdb"));
         assert_eq!(
             described("sdb"),
-            "SanDisk Cruzer Blade, 1.0 GiB, serial 4C530001"
+            "SanDisk Cruzer Blade, 1.0\u{a0}GB, serial 4C530001"
         );
     }
 
@@ -2418,7 +2422,7 @@ mod tests {
             (
                 8 * 4096,
                 sector::Size::Bytes4096,
-                "sdx: a test's, 1 MiB, removable".to_owned()
+                "sdx: a test's, 1.0\u{a0}MB, removable".to_owned()
             )
         );
         // Its partitions within the first two blocks and its end from the
@@ -2463,7 +2467,14 @@ mod tests {
                 )
                 .expect_err("refused"),
         );
-        assert!(small.contains("it does not fit"), "{small}");
+        assert!(
+            small.contains(&format!(
+                "{} holds 8.2\u{a0}kB (8192 bytes) and the disk laid out for it 16.4\u{a0}kB \
+                 (16384 bytes): it does not fit",
+                device.display()
+            )),
+            "{small}"
+        );
         assert!(
             std::fs::read(&device)
                 .expect("there")

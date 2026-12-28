@@ -41,6 +41,7 @@ use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_quantity_notation::{ByteRate, Notation, Precision, Rounding, Share, Stored};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::random::Seeded;
@@ -117,10 +118,11 @@ pub fn per_gibibyte(taken: Duration, bytes: u64) -> i64 {
         .unwrap_or(i64::MAX)
 }
 
-/// The rate of `bytes` in `taken`, in whole mebibytes a second, scaled
-/// from the nanoseconds taken.
-fn rate(taken: Duration, bytes: u64) -> u128 {
-    u128::from(bytes) * NANOSECONDS_A_SECOND / u128::from(CHUNK as u64) / taken.as_nanos().max(1)
+/// The rate of `bytes` in `taken`, in whole bytes a second, scaled from
+/// the nanoseconds taken.
+fn rate(taken: Duration, bytes: u64) -> u64 {
+    u64::try_from(u128::from(bytes) * NANOSECONDS_A_SECOND / taken.as_nanos().max(1))
+        .unwrap_or(u64::MAX)
 }
 
 /// The mebibyte the file is written from, drawn from [`SEED`].
@@ -307,10 +309,12 @@ pub fn run(machine: &Machine, settings: &Settings) -> Record {
 /// `available` are free.
 #[must_use]
 pub fn measured(path: &Path, total: u64, available: u64, settings: &Settings) -> Record {
+    // What is free rounded down: never more room than there is.
     let mut evidence = vec![format!(
-        "{PLACE}: {} MiB free of {} MiB; {KEPT_FREE} % is kept free",
-        available >> 20,
-        total >> 20
+        "{PLACE}: {} free of {}; {} is kept free",
+        Stored(available).written_rounded(Rounding::Down, &Notation::ENGLISH),
+        Stored(total).written_rounded(Rounding::Down, &Notation::ENGLISH),
+        Share::of(KEPT_FREE, 100, Precision::Whole).written(&Notation::ENGLISH)
     )];
     if path.symlink_metadata().is_ok() {
         evidence.push(format!(
@@ -351,10 +355,10 @@ pub fn judged(outcome: Result<Timed, Fault>, mut evidence: Vec<String>) -> Recor
         }
         Ok(timed) => {
             evidence.push(format!(
-                "{} MiB written and synced at {} MiB/s, read back past the cache at {} MiB/s",
-                timed.bytes >> 20,
-                rate(timed.written, timed.bytes),
-                rate(timed.read, timed.bytes)
+                "{} written and synced at {}, read back past the cache at {}",
+                Stored(timed.bytes).written(&Notation::ENGLISH),
+                ByteRate(rate(timed.written, timed.bytes)).written(&Notation::ENGLISH),
+                ByteRate(rate(timed.read, timed.bytes)).written(&Notation::ENGLISH)
             ));
             let measures = vec![
                 Measure::new(
@@ -447,15 +451,16 @@ mod tests {
         /// rounding made). Technique: boundary, below and around a
         /// millisecond. Oracle: arithmetic, from the nanoseconds.
         /// A mebibyte read in 0.9 ms or 3.9 ms is said as the gibibyte's
-        /// 921 or 3,993 ms, and its rate as 1,111 or 256 MiB/s -- not as
-        /// nought, nor as the whole milliseconds' 3,072.
+        /// 921 or 3,993 ms, and its rate as 1,165,084,444 or 268,865,641
+        /// bytes a second -- not as nought, nor as the whole milliseconds'
+        /// 3,072.
         #[test]
         fn a_time_below_a_millisecond_is_scaled_from_its_nanoseconds() {
             assert_eq!(per_gibibyte(Duration::from_micros(900), MIB), 921);
             assert_eq!(per_gibibyte(Duration::from_micros(3_900), MIB), 3_993);
-            assert_eq!(rate(Duration::from_micros(900), MIB), 1_111);
-            assert_eq!(rate(Duration::from_micros(3_900), MIB), 256);
-            assert_eq!(rate(Duration::ZERO, MIB), 1_000_000_000);
+            assert_eq!(rate(Duration::from_micros(900), MIB), 1_165_084_444);
+            assert_eq!(rate(Duration::from_micros(3_900), MIB), 268_865_641);
+            assert_eq!(rate(Duration::ZERO, MIB), 1_048_576_000_000_000);
         }
     }
 
@@ -518,7 +523,7 @@ mod tests {
             assert_eq!(record.claim, "restore-rate");
             assert_eq!(
                 record.evidence[0],
-                "/srv/work: 1000 MiB free of 1000 MiB; 20 % is kept free"
+                "/srv/work: 1.0\u{a0}GB free of 1.0\u{a0}GB; 20% is kept free"
             );
             assert_eq!(
                 record.measures[0],
@@ -533,7 +538,7 @@ mod tests {
                 ["bytes", "write-per-gibibyte", "read-per-gibibyte"]
             );
             assert!(
-                record.evidence[1].starts_with("3 MiB written and synced at "),
+                record.evidence[1].starts_with("3.1\u{a0}MB written and synced at "),
                 "{record:?}"
             );
             assert!(!path.exists(), "the file is removed");
@@ -729,7 +734,10 @@ mod tests {
             );
             assert_eq!(
                 recorded.evidence,
-                ["1024 MiB written and synced at 256 MiB/s, read back past the cache at 512 MiB/s"]
+                [
+                    "1.1\u{a0}GB written and synced at 268\u{a0}MB/s, read back past the cache at \
+                     537\u{a0}MB/s"
+                ]
             );
         }
     }

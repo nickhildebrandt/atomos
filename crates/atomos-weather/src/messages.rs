@@ -202,7 +202,7 @@ pub fn note(message: Message) -> Option<&'static str> {
             "Translators: a button of the welcome page; %s is a city and its country, such as \"Berlin, Germany\".",
         ),
         DAY_DESCRIPTION => Some(
-            "Translators: what a screen reader says of a day of the daily forecast; %1$s is its date, such as \"Dec 21\", %2$s its weather, such as \"Cloudy\", %3$s and %4$s its lowest and highest temperature, such as \"2\u{b0}\".",
+            "Translators: what a screen reader says of a day of the daily forecast; %1$s is its date, such as \"Dec 21\", %2$s its weather, such as \"Cloudy\", %3$s and %4$s its lowest and highest temperature with its unit, such as \"2\u{a0}\u{b0}C\".",
         ),
         DAY_RANGE_DESCRIPTION => Some(
             "Translators: what a screen reader says of a day of the daily forecast without its weather; %1$s is its date, %2$s and %3$s its lowest and highest temperature.",

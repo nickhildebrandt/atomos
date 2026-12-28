@@ -458,21 +458,24 @@ pub fn lay(
 #[must_use]
 pub fn told(laid: &Result<Memory, Unlaid>) -> (bool, String) {
     match laid {
-        Ok(memory) => (
-            false,
+        Ok(memory) => (false, {
+            let said = |bytes| {
+                atomos_quantity_notation::Memory(bytes)
+                    .written(&atomos_quantity_notation::Notation::ENGLISH)
+            };
             format!(
-                "atomos-init: the base keeps {} bytes of memory, the slices beside it {}, the \
-                 machine holds {} of its own, and the workload is throttled at {} and stopped at \
-                 {} of {}, and holds at most {} tasks\n",
-                memory.floor,
-                memory.kept,
-                memory.own,
-                memory.high,
-                memory.most,
-                memory.total,
+                "atomos-init: the base keeps {} of memory, the slices beside it {}, the machine \
+                 holds {} of its own, and the workload is throttled at {} and stopped at {} of {}, \
+                 and holds at most {} tasks\n",
+                said(memory.floor),
+                said(memory.kept),
+                said(memory.own),
+                said(memory.high),
+                said(memory.most),
+                said(memory.total),
                 memory.tasks
-            ),
-        ),
+            )
+        }),
         Err(why) => (
             true,
             format!(
@@ -667,15 +670,31 @@ mod tests {
             read(WORKLOAD_MEMORY),
             format!("MemoryMax={}\nMemorySwapMax={}\n", memory.most, memory.swap)
         );
+        // Memory in binary units, as a module is sold (§5d rule 55).
+        let said = |bytes| {
+            atomos_quantity_notation::Memory(bytes)
+                .written(&atomos_quantity_notation::Notation::ENGLISH)
+        };
+        assert!(
+            told(&laid).1.contains(" of 4\u{a0}GiB, and holds at most "),
+            "{}",
+            told(&laid).1
+        );
         assert_eq!(
             told(&laid),
             (
                 false,
                 format!(
-                    "atomos-init: the base keeps {} bytes of memory, the slices beside it {}, the \
-                     machine holds 0 of its own, and the workload is throttled at {} and stopped \
+                    "atomos-init: the base keeps {} of memory, the slices beside it {}, the \
+                     machine holds {} of its own, and the workload is throttled at {} and stopped \
                      at {} of {}, and holds at most {} tasks\n",
-                    memory.floor, memory.kept, memory.high, memory.most, memory.total, memory.tasks
+                    said(memory.floor),
+                    said(memory.kept),
+                    said(0),
+                    said(memory.high),
+                    said(memory.most),
+                    said(memory.total),
+                    memory.tasks
                 )
             )
         );

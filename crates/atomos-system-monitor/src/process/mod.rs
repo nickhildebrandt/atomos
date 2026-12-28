@@ -16,6 +16,8 @@ mod imp;
 
 use std::cmp::Ordering;
 
+use atomos_desktop_kit::numbers;
+use atomos_quantity_notation::{NOT_KNOWN, Stored};
 use atomos_system_monitor_model::priority;
 use atomos_system_monitor_model::processes::{self, Column, Process as Value};
 use atomos_system_monitor_model::signal::Target;
@@ -23,7 +25,7 @@ use atomos_system_monitor_model::text;
 use glib::subclass::prelude::*;
 
 use crate::dates;
-use crate::messages::{self, Units};
+use crate::messages;
 
 glib::wrapper! {
     /// A process of the list.
@@ -31,22 +33,22 @@ glib::wrapper! {
 }
 
 impl Process {
-    /// The item of `value`, its sizes written in `units`, its start as seen
-    /// at `now`, where the clock could be read.
+    /// The item of `value`, its start as seen at `now`, where the clock
+    /// could be read.
     #[must_use]
-    pub fn new(value: Value, units: Units, now: Option<&glib::DateTime>) -> Self {
+    pub fn new(value: Value, now: Option<&glib::DateTime>) -> Self {
         let item: Self = glib::Object::new();
-        item.set_value(value, units, now);
+        item.set_value(value, now);
         item
     }
 
     /// Takes `value`, the same process as the next table has it, and
     /// changes the revision where any column's text changed.
-    pub fn set_value(&self, value: Value, units: Units, now: Option<&glib::DateTime>) {
+    pub fn set_value(&self, value: Value, now: Option<&glib::DateTime>) {
         let imp = self.imp();
         let texts: Vec<String> = Column::ALL
             .iter()
-            .map(|column| written(&value, *column, units, now))
+            .map(|column| written(&value, *column, now))
             .collect();
         imp.pid.set(value.pid);
         if *imp.arguments.borrow() != value.arguments {
@@ -58,15 +60,6 @@ impl Process {
             imp.texts.replace(texts);
             imp.revision.set(imp.revision.get().wrapping_add(1));
             self.notify_revision();
-        }
-    }
-
-    /// Writes its texts anew, in `units` and as seen at `now`: nothing
-    /// where it was made without its value, as GObject lets any be made.
-    pub fn rewritten(&self, units: Units, now: Option<&glib::DateTime>) {
-        let value = self.value();
-        if let Some(value) = value {
-            self.set_value(value, units, now);
         }
     }
 
@@ -124,69 +117,49 @@ impl Process {
     }
 }
 
-/// What `column` shows of `value`: sizes in `units`, the start as seen at
-/// `now` -- the dash where the clock could not be read -- and the dash for
-/// what is nought or not known (upstream's cell functions, `src/util.cpp`).
+/// What `column` shows of `value`: its memory in binary units, what its disks
+/// moved in decimal units, every quantity by the one writer of its kind
+/// (§5d rule 55), the start as seen at `now` -- the dash where the clock
+/// could not be read -- and the dash for what is not known (upstream's cell
+/// functions, `src/util.cpp`); a measured nought is nought.
 #[must_use]
-pub fn written(
-    value: &Value,
-    column: Column,
-    units: Units,
-    now: Option<&glib::DateTime>,
-) -> String {
-    let known =
-        |text: Option<&String>| text.map_or_else(|| messages::NONE.to_owned(), Clone::clone);
-    let size = |bytes: Option<u64>| {
+pub fn written(value: &Value, column: Column, now: Option<&glib::DateTime>) -> String {
+    let notation = numbers::notation();
+    let known = |text: Option<&String>| text.map_or_else(|| NOT_KNOWN.to_owned(), Clone::clone);
+    let memory = |bytes: u64| messages::memory(bytes, &notation);
+    let stored = |bytes: Option<u64>| {
         bytes.map_or_else(
-            || messages::NONE.to_owned(),
-            |bytes| messages::size(bytes, units),
+            || NOT_KNOWN.to_owned(),
+            |bytes| Stored(bytes).written(&notation),
         )
     };
     match column {
         Column::Name => value.name.clone(),
         Column::User => value.user.clone(),
         Column::Status => messages::translated(value.state.status()),
-        Column::VirtualMemory => messages::size(value.virtual_memory, units),
-        Column::ResidentMemory => messages::size(value.resident_memory, units),
-        Column::WritableMemory => size(value.writable_memory),
-        Column::SharedMemory => messages::size(value.shared_memory, units),
-        Column::Cpu => messages::percentage(value.cpu),
+        Column::VirtualMemory => memory(value.virtual_memory),
+        Column::ResidentMemory => memory(value.resident_memory),
+        Column::WritableMemory => value
+            .writable_memory
+            .map_or_else(|| NOT_KNOWN.to_owned(), memory),
+        Column::SharedMemory => memory(value.shared_memory),
+        Column::Cpu => messages::share(value.cpu, &notation),
         Column::CpuTime => messages::text(&text::duration(value.cpu_time)),
         Column::Started => now.map_or_else(
-            || messages::NONE.to_owned(),
+            || NOT_KNOWN.to_owned(),
             |now| dates::started(value.started, now),
         ),
         Column::Nice => value.nice.to_string(),
         Column::Pid => value.pid.to_string(),
         Column::SecurityContext => known(value.security_context.as_ref()),
         Column::CommandLine => value.arguments.clone(),
-        Column::Memory => messages::size(value.memory, units),
+        Column::Memory => memory(value.memory),
         Column::WaitingChannel => known(value.waiting_channel.as_ref()),
         Column::ControlGroup => known(value.control_group.as_ref()),
-        Column::DiskReadTotal => size(value.disk_read_total),
-        Column::DiskWriteTotal => size(value.disk_write_total),
-        Column::DiskRead => messages::rate(value.disk_read, units),
-        Column::DiskWrite => messages::rate(value.disk_write, units),
+        Column::DiskReadTotal => stored(value.disk_read_total),
+        Column::DiskWriteTotal => stored(value.disk_write_total),
+        Column::DiskRead => messages::disk_rate(value.disk_read, &notation),
+        Column::DiskWrite => messages::disk_rate(value.disk_write, &notation),
         Column::Priority => messages::translated(priority::level(value.nice)),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Column, Process, Units};
-
-    #[test]
-    fn an_item_made_without_its_value_writes_nothing_anew() {
-        let item: Process = glib::Object::new();
-        item.rewritten(
-            Units {
-                iec: true,
-                bits: false,
-            },
-            None,
-        );
-        assert_eq!(item.value(), None);
-        assert_eq!(item.text(Column::Name), "");
-        assert_eq!(item.revision(), 0);
     }
 }

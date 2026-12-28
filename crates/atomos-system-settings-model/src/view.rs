@@ -133,13 +133,12 @@ pub enum Kind {
     /// A notice, with its information icon: GNOME Settings'
     /// `CcPowerProfileInfoRow`.
     Notice,
-    /// A level, in percent, and its text: a battery's, as `CcBatteryRow`
-    /// shows it.
+    /// A level, in percent: a battery's, as `CcBatteryRow` shows it, its
+    /// percentage beside it written by the program through the one writer
+    /// of a share, as the top bar writes the same battery (§5d rule 55).
     Level {
         /// The level, from 0 to 100.
         level: u8,
-        /// The percentage said beside it.
-        text: Text,
     },
     /// A person's picture, `AdwAvatar` as upstream's user page shows it:
     /// the picture's file, where there is one; the initials of the row's

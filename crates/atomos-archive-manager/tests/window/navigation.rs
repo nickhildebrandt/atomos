@@ -44,6 +44,10 @@ pub(crate) fn navigation_tests() -> Vec<Test> {
         ),
         Test::new("the_views_and_the_search_s_states_crossfade", crossfaded),
         Test::new("the_view_options_sort_the_list", view_options_sort),
+        Test::new(
+            "folders_are_sorted_by_the_count_their_cells_show",
+            folders_sorted_by_count,
+        ),
         Test::new("hidden_files_are_listed_only_when_asked", hidden_files),
         Test::new(
             "the_narrow_list_shows_its_columns_under_each_name",
@@ -517,6 +521,35 @@ fn view_options_sort() {
     );
 }
 
+/// A folder's size cell shows how many members it holds, and the size
+/// column sorts folders by that count, not by their bytes, as GNOME Files
+/// does (CONTRIBUTING §5d rule 55): one large file before five small ones.
+fn folders_sorted_by_count() {
+    let root = scratch("counted-");
+    let project = root.path().join("counted");
+    let mut files = vec![("large/one.bin".to_owned(), "x".repeat(10_000))];
+    files.extend((1..=5).map(|number| (format!("many/{number}.txt"), "y".to_owned())));
+    for (path, text) in &files {
+        let file = project.join(path);
+        if let Some(parent) = file.parent() {
+            std::fs::create_dir_all(parent).unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+        std::fs::write(&file, text).unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    let paths: Vec<PathBuf> = ["large", "many"]
+        .iter()
+        .map(|name| project.join(name))
+        .collect();
+    let path = made_of(root.path(), "counted.tar.gz", &paths);
+    let window = window();
+    opened(&window, &path);
+    act(&window, "win.sort-by", Some(&"size".to_variant()));
+    assert_eq!(names(&window), ["large", "many"].map(String::from));
+    act(&window, "win.sort-reversed", None);
+    assert_eq!(names(&window), ["many", "large"].map(String::from));
+    window.destroy();
+}
+
 /// Files and folders whose names start with a dot are left out of the
 /// list, the sidebar and the search, unless Show Hidden Files is on; a
 /// hidden folder entered shows what it holds.
@@ -627,9 +660,19 @@ fn narrow_list() {
     for id in ["size", "type", "time", "path"] {
         assert!(!column(&window, id).is_visible(), "{id}");
     }
+    // A file's size, decimal; a folder's, its count of members directly
+    // in it -- docs holds guide and readme.txt (CONTRIBUTING §5d rule 55).
     let lines = details();
     assert!(
-        lines.iter().any(|line| line.starts_with("7 bytes \u{b7} ")),
+        lines
+            .iter()
+            .any(|line| line.starts_with("7\u{a0}B \u{b7} ")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("2 items \u{b7} Folder")),
         "{lines:?}"
     );
     act(&window, "win.list-mode", Some(&"all-files".to_variant()));

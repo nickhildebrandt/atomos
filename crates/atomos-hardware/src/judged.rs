@@ -36,15 +36,15 @@
 
 use std::collections::BTreeSet;
 
+use atomos_gettext::Message;
+use atomos_quantity_notation::{Memory, Notation, Rounding, Stored};
 use serde::Serialize;
 
 use crate::capability::Capability;
 use crate::fitness::{Effect, Finding, Image, NotJudged, RULES};
 use crate::graphics::{Card, drawn_on, none_drawn_on, unsupported};
 use crate::inventory::Inventory;
-use crate::requirements::{
-    Bound, Level, Requirements, gigabytes, gigabytes_down, mebibytes, mebibytes_down,
-};
+use crate::requirements::{Bound, Level, Requirements};
 
 /// A dimension of what an image needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -134,8 +134,8 @@ pub struct Shortfall {
     pub told: Option<String>,
 }
 
-/// As a sentence: `memory: 2048 MiB at the minimum, and the machine has
-/// 1024 MiB`, or the one it is told in its place.
+/// As a sentence: `memory: 2 GiB at the minimum, and the machine has
+/// 1.0 GiB`, or the one it is told in its place.
 impl std::fmt::Display for Shortfall {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if let Some(told) = &self.told {
@@ -573,8 +573,8 @@ fn short_of(
     if has.memory < level.memory {
         shortfalls.push(short(
             Dimension::Memory,
-            mebibytes(level.memory),
-            mebibytes_down(has.memory),
+            Memory(level.memory).written_rounded(Rounding::Up, &Notation::ENGLISH),
+            Memory(has.memory).written_rounded(Rounding::Down, &Notation::ENGLISH),
         ));
     }
     if has.cores < level.cores {
@@ -626,18 +626,21 @@ fn short_of(
             .all(|(needed, there)| there >= needed);
     let (mut needed, mut found) = (Vec::new(), Vec::new());
     if !fits {
-        needed.push(disks(&level.disks, gigabytes));
-        found.push(disks(&has.disks, gigabytes_down));
+        needed.push(disks(&level.disks, Rounding::Up));
+        found.push(disks(&has.disks, Rounding::Down));
     }
     if has.nvme < level.nvme {
         needed.push(format!(
             "an NVMe disk of at least {}",
-            gigabytes(level.nvme)
+            Stored(level.nvme).written_rounded(Rounding::Up, &Notation::ENGLISH)
         ));
         found.push(if has.nvme == 0 {
             "none on NVMe".to_owned()
         } else {
-            format!("an NVMe disk of {}", gigabytes_down(has.nvme))
+            format!(
+                "an NVMe disk of {}",
+                Stored(has.nvme).written_rounded(Rounding::Down, &Notation::ENGLISH)
+            )
         });
     }
     if !needed.is_empty() {
@@ -657,28 +660,32 @@ fn short_of(
     shortfalls
 }
 
+/// A count of processors.
+const PROCESSORS: Message = Message::counted("%s processor", "%s processors");
+
+/// A count of disks, and their sizes.
+const DISKS: Message = Message::counted("%s disk of %s", "%s disks of %s");
+
 /// A count of processors, as a person reads it.
 fn processors(count: u32) -> String {
-    match count {
-        1 => "1 processor".to_owned(),
-        count => format!("{count} processors"),
-    }
+    PROCESSORS.english_counted(count.into())
 }
 
-/// Disks by their sizes, as a person reads them, each said by `said`: what
-/// is asked rounded up, what is there rounded down.
-fn disks(sizes: &[u64], said: fn(u64) -> String) -> String {
+/// Disks by their sizes, as a person reads them, in decimal units as disks
+/// are sold, rounded `rounding`: what is asked up, what is there down.
+fn disks(sizes: &[u64], rounding: Rounding) -> String {
     match sizes {
         [] => "no disk".to_owned(),
-        sizes => format!(
-            "{} disk{} of {}",
-            sizes.len(),
-            if sizes.len() == 1 { "" } else { "s" },
-            sizes
-                .iter()
-                .map(|bytes| said(*bytes))
-                .collect::<Vec<_>>()
-                .join(", ")
+        sizes => atomos_gettext::filled(
+            DISKS.english(Some(sizes.len() as u64)),
+            &[
+                sizes.len().to_string(),
+                sizes
+                    .iter()
+                    .map(|bytes| Stored(*bytes).written_rounded(rounding, &Notation::ENGLISH))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ],
         ),
     }
 }
@@ -819,9 +826,10 @@ mod tests {
         assert!(judgement.refuses());
         assert_eq!(
             judgement.said(),
-            "memory: 2048 MiB at the minimum, and the machine has 1024 MiB; capabilities: TPM \
-             2.0 at the minimum, and the machine has none of them; disks: 2 disks of 30.0 GB, \
-             20.0 GB at the minimum, and the machine has 1 disk of 40.0 GB; network ports: 2 at \
+            "memory: 2\u{a0}GiB at the minimum, and the machine has 1.0\u{a0}GiB; capabilities: \
+             TPM 2.0 at the minimum, and the machine has none of them; disks: 2 disks of \
+             30\u{a0}GB, 20\u{a0}GB at the minimum, and the machine has 1 disk of 40\u{a0}GB; \
+             network ports: 2 at \
              the minimum, and the machine has 1; processors: 4 processors at the recommended, \
              and the machine has 1 processor"
         );
@@ -1040,8 +1048,8 @@ mod tests {
     #[test]
     fn an_nvme_disk_below_the_size_asked_is_refused_and_one_of_it_taken() {
         for (bytes, found) in [
-            (255 * GB, "an NVMe disk of 255.0 GB"),
-            (256 * GB - 1, "an NVMe disk of 255.9 GB"),
+            (255 * GB, "an NVMe disk of 255\u{a0}GB"),
+            (256 * GB - 1, "an NVMe disk of 255\u{a0}GB"),
         ] {
             let judgement = judged(&plane(0), None, &with_disks(&[(bytes, true)]));
             assert!(judgement.refuses(), "{bytes}");
@@ -1050,7 +1058,7 @@ mod tests {
                 [Shortfall {
                     dimension: Dimension::Disks,
                     bound: Bound::Minimum,
-                    needed: "an NVMe disk of at least 256.0 GB".to_owned(),
+                    needed: "an NVMe disk of at least 256\u{a0}GB".to_owned(),
                     found: found.to_owned(),
                     told: None,
                 }]
@@ -1076,13 +1084,13 @@ mod tests {
         let said = |disks: &[(u64, bool)]| judged(&plane(0), None, &with_disks(disks)).said();
         assert_eq!(
             said(&[(512 * GB, false)]),
-            "disks: an NVMe disk of at least 256.0 GB at the minimum, and the machine has none \
-             on NVMe"
+            "disks: an NVMe disk of at least 256\u{a0}GB at the minimum, and the machine has \
+             none on NVMe"
         );
         assert_eq!(
             said(&[(512 * GB, false), (128 * GB, true)]),
-            "disks: an NVMe disk of at least 256.0 GB at the minimum, and the machine has an \
-             NVMe disk of 128.0 GB"
+            "disks: an NVMe disk of at least 256\u{a0}GB at the minimum, and the machine has an \
+             NVMe disk of 128\u{a0}GB"
         );
         assert_eq!(said(&[(128 * GB, true), (256 * GB, true)]), "");
         // The disks listed and the NVMe disk both short: one shortfall,
@@ -1096,8 +1104,9 @@ mod tests {
                 .map(ToString::to_string)
                 .collect::<Vec<_>>(),
             [
-                "disks: 2 disks of 30.0 GB, 20.0 GB and an NVMe disk of at least 256.0 GB at \
-                 the minimum, and the machine has 1 disk of 40.0 GB and none on NVMe"
+                "disks: 2 disks of 30\u{a0}GB, 20\u{a0}GB and an NVMe disk of at least \
+                 256\u{a0}GB at the minimum, and the machine has 1 disk of 40\u{a0}GB and none on \
+                 NVMe"
             ]
         );
         // An NVMe disk the recommended level alone asks for is a warning.
@@ -1105,8 +1114,8 @@ mod tests {
         assert!(!judgement.refuses());
         assert_eq!(
             judgement.said(),
-            "disks: an NVMe disk of at least 512.0 GB at the recommended, and the machine has an \
-             NVMe disk of 256.0 GB"
+            "disks: an NVMe disk of at least 512\u{a0}GB at the recommended, and the machine has \
+             an NVMe disk of 256\u{a0}GB"
         );
     }
 

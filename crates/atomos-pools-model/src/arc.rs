@@ -18,6 +18,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_hardware::memory::{Share, Unshared};
+use atomos_quantity_notation::{Memory, Notation};
 
 /// Where the image carries the ARC's share: a line of comment or a number
 /// from 1 to 100, the one number the file holds.
@@ -53,10 +54,13 @@ impl Arc {
 
 impl std::fmt::Display for Arc {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let english = Notation::ENGLISH;
         write!(
             formatter,
-            "the ARC holds {} bytes at most, {} % of the {} bytes of memory",
-            self.most, self.share, self.memory
+            "the ARC holds {} at most, {} of the {} of memory",
+            Memory(self.most).written(&english),
+            atomos_quantity_notation::Share::whole(f64::from(self.share)).written(&english),
+            Memory(self.memory).written(&english)
         )
     }
 }
@@ -181,7 +185,7 @@ mod tests {
         );
         assert_eq!(
             arc.to_string(),
-            "the ARC holds 907613470 bytes at most, 44 % of the 2062757888 bytes of memory"
+            "the ARC holds 866\u{a0}MiB at most, 44% of the 1.9\u{a0}GiB of memory"
         );
     }
 
