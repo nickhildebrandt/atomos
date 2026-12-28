@@ -730,6 +730,9 @@ msgstr "Galvenā izvēlne"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr "Darblapā var būt ne vairāk kā %s funkcijas — vispirms izdzēsiet kādu"
@@ -768,6 +771,12 @@ msgstr "Avogadro skaitlis"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bars"
 msgstr "Bāri"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "Biti"
@@ -858,6 +867,12 @@ msgstr "Salīdzināšana (Kronekera delta)"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Complex"
 msgstr "Kompleksie skaitļi"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "Kubikmetri"
@@ -987,6 +1002,9 @@ msgstr "Grīda ir definēta tikai reāliem skaitļiem"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Foot-Pounds"
 msgstr "Pēdas-mārciņas"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "Biežums"
@@ -1587,6 +1605,9 @@ msgstr "Nultā sakne no skaitļa nav definēta"
 msgid "Thermodynamics"
 msgstr "Termodinamika"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "Tonnas"
 
@@ -1622,6 +1643,9 @@ msgstr "Nezināma mērvienība “%s”"
 
 msgid "Unknown variable “%s”"
 msgstr "Nezināms mainīgais “%s”"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "Tilpums"
@@ -2705,6 +2729,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

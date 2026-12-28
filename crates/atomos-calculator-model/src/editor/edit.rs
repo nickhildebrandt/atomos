@@ -188,20 +188,27 @@ impl Editor {
     }
 
     /// Shows a solve's answer in its representation base (`set_number` with
-    /// `history` true), as a decimal -- the form every result starts in,
-    /// whatever the last was shown in -- and says what the history view
+    /// `history` true), in the form the solve asks for -- the decimal every
+    /// result starts in, whatever the last was shown in, but for a call of
+    /// a function about another form -- and says what the history view
     /// adds.
-    pub(crate) fn set_result(&mut self, value: Number, representation_base: u32) -> HistoryEntry {
+    pub(crate) fn set_result(
+        &mut self,
+        value: Number,
+        representation_base: u32,
+        form: Form,
+    ) -> HistoryEntry {
         self.command(|editor| {
             let base = editor.settings.base;
             editor.serialiser.representation_base = representation_base;
-            let (shown, failure) = editor.shown(&value, Form::Decimal);
+            let (shown, failure) = editor.shown(&value, form);
             editor.solves = editor.solves.wrapping_add(1);
             let entry = HistoryEntry {
                 equation: editor.display().replace("\\cdot", "\u{d7}"),
                 answer: value.clone(),
                 base,
                 representation_base,
+                form: shown.form,
                 solve: editor.solves,
             };
             let answer_base = (representation_base != base).then_some(representation_base);
@@ -223,6 +230,20 @@ impl Editor {
         answer_base: Option<u32>,
     ) {
         self.set_text(&shown.text);
+        // The serialiser grouped the answer's digits itself: its text
+        // stands, where the regrouping of typed text would read the comma
+        // between a continued fraction's terms, `[3; 7, 16]`, as a group
+        // separator out of place and delete it.
+        let written: Vec<char> = shown.text.chars().collect();
+        if self.buffer.characters() != written.as_slice() {
+            let saved = self.flags;
+            self.flags.undo_operation = true;
+            self.flags.reformatting = true;
+            self.delete_range(0, self.buffer.length());
+            self.insert_text(0, &written);
+            self.flags.undo_operation = saved.undo_operation;
+            self.flags.reformatting = saved.reformatting;
+        }
         self.presentation = Presentation::of(shown);
         self.state.record.answer = value;
         self.state.record.solve = solve;
@@ -264,7 +285,9 @@ impl Editor {
     }
 
     /// The text to copy (`copy`): the selection, or all of it, without the
-    /// digits' group separators.
+    /// digits' group separators -- a separator between two digits alone, as
+    /// the equation is read, so that the comma between a continued
+    /// fraction's terms, `[1; 1, 3]`, stays where the separator is a comma.
     #[must_use]
     pub fn copy_text(&self) -> String {
         let (start, end) = if self.buffer.has_selection() {
@@ -273,9 +296,19 @@ impl Editor {
             (0, self.buffer.length())
         };
         let separator = self.serialiser.group_separator();
-        self.buffer.characters()[start..end]
-            .iter()
-            .filter(|character| **character != separator)
+        let characters = self.buffer.characters();
+        let digit = |offset: Option<usize>| {
+            offset
+                .and_then(|offset| characters.get(offset))
+                .is_some_and(|neighbour| self.is_digit(*neighbour))
+        };
+        (start..end)
+            .filter(|&index| {
+                characters[index] != separator
+                    || !digit(index.checked_sub(1))
+                    || !digit(Some(index + 1))
+            })
+            .map(|index| characters[index])
             .collect()
     }
 

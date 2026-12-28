@@ -581,6 +581,7 @@ impl Editor {
             equation: entry.equation,
             number: entry.answer,
             base: entry.representation_base,
+            form: entry.form,
             solve: entry.solve,
         });
         if job.is_none() {

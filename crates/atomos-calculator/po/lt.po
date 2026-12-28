@@ -674,6 +674,9 @@ msgstr "Pagrindinis meniu"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr "Didžiausias funkcijų skaičius darbo lape – %s: pirma ištrinkite vieną"
@@ -707,6 +710,12 @@ msgstr "Avogadro skaičius"
 
 msgid "Bars"
 msgstr "Barai"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "Bitai"
@@ -779,6 +788,12 @@ msgstr "Palyginimas (Kronekerio delta)"
 
 msgid "Complex"
 msgstr "Kompleksinis"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "Kubiniai metrai"
@@ -891,6 +906,9 @@ msgstr "Apatinis sveikasis apibrėžtas tik realiems skaičiams"
 
 msgid "Foot-Pounds"
 msgstr "Pėdų-svarai"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "Dažnis"
@@ -1416,6 +1434,9 @@ msgstr "Skaičiaus nulinio laipsnio šaknis yra neapibrėžta"
 msgid "Thermodynamics"
 msgstr "Termodinamika"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "Tonos"
 
@@ -1448,6 +1469,9 @@ msgstr "Nežinomas vienetas „%s“"
 
 msgid "Unknown variable “%s”"
 msgstr "Nežinomas kintamasis „%s“"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "Reikšmė"
@@ -2485,6 +2509,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

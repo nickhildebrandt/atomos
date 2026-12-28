@@ -21,7 +21,7 @@
 //! | `sources`, `targets` | the units the converter last converted from, and to, one of each category it was used in |
 //! | `variable` (repeated) | the name, then `exact`, the precision in bits and the fraction `p/q`; or `float`, the precision and the real and imaginary parts in hexadecimal, as MPFR writes them to be read back exactly |
 //! | `function` (repeated) | the name, the base, the parameters joined by `;`, the expression and the description |
-//! | `calculation` (repeated) | the equation; its answer as shown; the form the answer is shown in ([`Form::word`]: `decimal`, `improper-fraction` or `mixed-number`); `approximate` where the answer is marked "\u{2248}", its text not its value, else `exact`; and the exact value as the fraction `p/q` where the answer offers its fractions -- an exact rational that is no integer, within the display's digits -- else an empty field -- oldest first. A fraction's form is never `approximate` and always has its value |
+//! | `calculation` (repeated) | the equation; its answer as shown; the form the answer is shown in ([`Form::word`]: `decimal`, `recurring-decimal`, `improper-fraction`, `mixed-number` or `continued-fraction`); `approximate` where the answer is marked "\u{2248}", its text not its value, else `exact`; and the exact value as the fraction `p/q` where the answer offers its fractions -- an exact rational that is no integer, within the display's digits -- else an empty field -- oldest first. A fraction's and a recurring decimal's form is never `approximate` and always has its value |
 //!
 //! An entry left out takes its default ([`Worksheet::default`]). The file
 //! of kept windows starts with the line [`WINDOWS_HEADER`]; a `window`
@@ -416,7 +416,8 @@ fn calculation_line(text: &mut String, calculation: &Calculation) {
 
 /// A calculation from its entry's fields: its form one a result is shown
 /// in, its marker `exact` or `approximate`, its value a fraction or empty;
-/// a fraction's form exact and with its value, as only such is written.
+/// a fraction's and a recurring decimal's form exact and with its value,
+/// as only such is written.
 fn calculation_of(
     equation: &str,
     answer: &str,
@@ -435,7 +436,7 @@ fn calculation_of(
     } else {
         Some(Rational::read(value).ok()?)
     };
-    if form.is_fraction() && (approximate || value.is_none()) {
+    if form.is_exact() && (approximate || value.is_none()) {
         return None;
     }
     Some(Calculation::new(

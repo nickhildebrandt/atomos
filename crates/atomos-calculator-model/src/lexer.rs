@@ -6,7 +6,8 @@
 //! The pre-lexer sorts each character into a class -- a digit of any script,
 //! a hexadecimal letter, a superscript or subscript digit, a fraction, the
 //! fraction slash and the thin space of a fraction as Unicode writes one
-//! ([`crate::form`]), a sign of degrees, minutes or seconds, a letter, white
+//! and the overline of a recurring decimal's period ([`crate::form`]), a
+//! sign of degrees, minutes or seconds, a letter, white
 //! space, or an operator of its own -- and the lexer joins classes into tokens by
 //! maximal munch, rolling back where the longest run is no token: of `2e`,
 //! in base ten, the number is `2` and `e` a name. A name is a keyword, a
@@ -25,7 +26,7 @@ use atomos_gettext::Message;
 
 use crate::budget::Budget;
 use crate::error::{Error, Kind};
-use crate::form::{FRACTION_SLASH, WHOLE_SEPARATOR};
+use crate::form::{FRACTION_SLASH, OVERLINE, WHOLE_SEPARATOR};
 use crate::number::literal;
 use crate::text::{self, Text};
 
@@ -171,6 +172,7 @@ enum Class {
     Fraction,
     FractionSlash,
     WholeSeparator,
+    Overline,
     Degree,
     Minute,
     Second,
@@ -192,6 +194,7 @@ fn classify(character: char) -> Class {
         _ if literal::is_fraction(character) => Class::Fraction,
         FRACTION_SLASH => Class::FractionSlash,
         WHOLE_SEPARATOR => Class::WholeSeparator,
+        OVERLINE => Class::Overline,
         '\u{2da}' | '\u{b0}' => Class::Degree,
         '\'' | '\u{2032}' | '\u{2019}' => Class::Minute,
         '"' | '\u{2033}' | '\u{201d}' => Class::Second,
@@ -401,7 +404,8 @@ impl Lexer<'_> {
             | Class::Second
             | Class::Skip
             | Class::FractionSlash
-            | Class::WholeSeparator => Ok(self.fail(Error::new(
+            | Class::WholeSeparator
+            | Class::Overline => Ok(self.fail(Error::new(
                 Kind::Invalid,
                 Text::of(text::MALFORMED_EXPRESSION),
             ))),
@@ -548,10 +552,12 @@ impl Lexer<'_> {
         self.fail_back(text::MISSING_SECOND_SYMBOL)
     }
 
-    /// A token from a radix point on (`insert_decimal`).
+    /// A token from a radix point on (`insert_decimal`): its digits, a
+    /// recurring decimal's overlines among them, which the literal reader
+    /// judges.
     fn decimal(&mut self) -> Token {
         match self.next_class() {
-            Class::Digit => match self.skip_while(Class::Digit) {
+            Class::Digit => match self.skip_fraction_digits() {
                 Class::Degree => self.token(TokenKind::Number),
                 Class::Hex => self.decimal_hex(true),
                 Class::SubDigit => {
@@ -565,6 +571,18 @@ impl Lexer<'_> {
             },
             Class::Hex => self.decimal_hex(true),
             _ => self.fail_back(text::MISSING_DECIMAL_DIGITS),
+        }
+    }
+
+    /// Reads past the digits of a fraction and the overlines of a recurring
+    /// one; the first character of another class is read too, and
+    /// returned.
+    fn skip_fraction_digits(&mut self) -> Class {
+        loop {
+            let next = self.next_class();
+            if !matches!(next, Class::Digit | Class::Overline) {
+                return next;
+            }
         }
     }
 
@@ -630,7 +648,9 @@ impl Lexer<'_> {
         if !letter_read && !matches!(class, Class::Digit | Class::Hex) {
             return self.fail_back(text::MISSING_DECIMAL_DIGITS);
         }
-        while matches!(class, Class::Digit | Class::Hex) {
+        // A period's digits carry their line here as in decimal, so that
+        // the literal reader is given every digit it reads.
+        while matches!(class, Class::Digit | Class::Hex | Class::Overline) {
             class = self.next_class();
         }
         while class == Class::SubDigit {
