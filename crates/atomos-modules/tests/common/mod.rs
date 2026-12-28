@@ -200,10 +200,6 @@ const USER_DATABASE_FOR_SSHD: &str = "/usr/lib/systemd/sshd_config.d/20-systemd-
 
 /// The fragment for `sshd` of `systemd-userdbd`, where `packages` holds it,
 /// laid into `image` as dpkg would unpack it.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
-)]
 pub(crate) fn installed_into(image: &mut Rootfs, packages: &[String]) {
     if packages.iter().any(|name| name == "systemd-userdbd") {
         image

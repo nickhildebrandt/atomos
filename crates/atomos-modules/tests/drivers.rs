@@ -738,22 +738,6 @@ fn a_bluetooth_controller_s_firmware_is_left_out_and_every_wi_fi_card_s_stays() 
     }
 }
 
-/// `interface`, a name of the standard whose namespace it is within:
-/// BlueZ's, freedesktop.org's or MPRIS's, the ones `bluetoothd` calls.
-fn standard(interface: &'static str) -> atomos_namespace::ReverseDomainName {
-    use atomos_namespace::Standard;
-    let standard = [
-        Standard::BlueZ,
-        Standard::FreeDesktop,
-        Standard::Mpris,
-        Standard::WpaSupplicant,
-    ]
-    .into_iter()
-    .find(|standard| atomos_namespace::is_within(interface, standard.namespace()))
-    .unwrap_or_else(|| panic!("{interface} is no standard's the tests call"));
-    atomos_namespace::ReverseDomainName::standard(standard, interface)
-}
-
 // --- The system bus's policies, compiled ---------------------------------------
 
 /// The groups of the person a grant is not for: their own.
