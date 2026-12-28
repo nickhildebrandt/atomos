@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "A program's metrics as `io.systemd.Metrics` carries them (decision 0324): the family type, its names and labels checked by construction, the one writer and reader of `Describe` and `List` replies, bounded and fuzzed, a provider's server for one connection, the reader's client by one deadline, and the record a program keeps between its runs"
+description = "A program's metrics as `io.systemd.Metrics` carries them (decision 0324): the family type, a histogram declared with its bounds and what a family measures, its names and labels checked by construction, the one writer and reader of `Describe` and `List` replies, bounded and fuzzed, a provider's server for one connection, the reader's client by one deadline, the record a program keeps between its runs, and the one text writer of a program in a pod"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# What a family's numbers measure: the one base unit of a threshold, a
+# reading and a metric (`Measure`), with its UCUM spelling.
+atomos-catalogue = { workspace = true }
 # On whose side a connection's fault lies (`Sided`), by which the program
 # that serves it ends its instance (CONTRIBUTING §6), and a problem's words,
 # as the shipper says them.
