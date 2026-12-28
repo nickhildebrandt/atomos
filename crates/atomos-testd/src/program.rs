@@ -16,12 +16,12 @@ use atomos_testd::command_line::{self, Hexadecimal, Parsed};
 
 use crate::answer::Asking;
 use crate::{
-    alone, answer, asked, attacks, breaking, claim, confinement, devices, dhcp, dns, draft_writes,
-    early, endurance, evidence, fill, fixtures, full, horizon, ingress, io_uring, journal, manager,
-    mapping, measured, memory, network_state, nts, opened_beneath, opening, page, probe, profiles,
-    provider, quorum, radios, read_cost, reloaded, resolver, rest_trace, scanners, service_manager,
-    settling, signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, units,
-    unsynchronised, usurped, way, woken, written,
+    alone, answer, asked, attacks, breaking, claim, confinement, credentials, devices, dhcp, dns,
+    draft_writes, early, endurance, evidence, fill, fixtures, full, horizon, ingress, io_uring,
+    journal, manager, mapping, measured, memory, network_state, nts, opened_beneath, opening, page,
+    probe, profiles, provider, quorum, radios, read_cost, reloaded, resolver, rest_trace, scanners,
+    service_manager, settling, signer, sockets, ssh, systemd, taken, threads, tls, tracked,
+    transcript, units, unsynchronised, usurped, way, woken, written,
 };
 
 /// Where the build puts the claims.
@@ -803,6 +803,10 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // own client: a breaker's zone of a network's view set and taken
         // away, and what the claim that nothing leaves in the clear asks of
         // it (`dns:nothing_in_the_clear`, decision 0313).
+        // The credentials systemd handed the unit it runs in, read by their
+        // names and never said: what `updates:quorum_uncredentialed` starts
+        // in a unit made as the units that ask a cluster's etcd are.
+        credentials::VERB => credentials::read_credentials(&rest),
         "view-local-zone" | "view-local-zone-remove" | "flush-infra" | "list-auth-zones" => exited(
             verb,
             resolver::verb(
@@ -2028,6 +2032,7 @@ pub(crate) mod tests {
             &["view-local-zone"],
             &["view-local-zone-remove"],
             &["flush-infra"],
+            &["read-credentials"],
             // And one that takes nothing, given something.
             &["list-auth-zones", "all"],
             &["hold-key"],

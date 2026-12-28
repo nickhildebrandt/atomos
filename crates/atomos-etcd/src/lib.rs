@@ -115,6 +115,11 @@ pub enum Error {
         /// What the system said.
         why: String,
     },
+    /// Files of k3s's client of etcd that k3s has not made yet, each by
+    /// the path it was read at: each handed as
+    /// [`atomos_secret::credential::NOT_GIVEN`].
+    #[error("k3s has not made {} yet", .0.join(" and "))]
+    NotMadeYet(Vec<String>),
     /// The client's certificate and key make no client.
     #[error("etcd's client certificate: {0}")]
     Certificate(String),
