@@ -556,7 +556,9 @@ fn a_connection_ended_before_a_state_is_made_once_more_and_a_second_asks_no_more
     machine.journal.awaited(
         "the power service's subscription ended (it ended the connection) before it said its state: subscribed once more",
     );
-    assert_eq!(connections(&machine), 2);
+    // The line is said before the connect it names (`subscribe`), and no
+    // call to the daemon follows it here to wait that connect out.
+    awaited("the second subscription", || connections(&machine) == 2);
     let power = machine.power.as_ref().expect("the power service");
     power.order(Power::End);
     machine.journal.awaited(

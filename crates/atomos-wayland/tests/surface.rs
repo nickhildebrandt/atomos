@@ -13,12 +13,12 @@ use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size, Transfor
 use atomos_wayland::quota;
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+use atomos_wayland_server::ObjectId;
+use atomos_wayland_server::Resource;
 use wayland_client::Proxy;
 use wayland_client::backend::protocol::Argument;
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_output;
-use wayland_server::Resource;
-use wayland_server::backend::ObjectId;
 
 use common::World;
 use common::client::Event;

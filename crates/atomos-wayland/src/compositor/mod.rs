@@ -52,7 +52,6 @@ mod region;
 mod subsurface;
 mod surface;
 
-use std::ffi::CString;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -63,8 +62,8 @@ use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor;
 use atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DisplayHandle, GlobalDispatch, Resource};
+use atomos_wayland_server::{Client, DisplayHandle, GlobalDispatch, Resource};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::geometry::{Buffer, Logical, Point, Rectangle, Size, Transform};
 use crate::linux_dmabuf::Dmabuf;
@@ -769,7 +768,7 @@ pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
 pub(crate) const INVALID_METHOD: u32 = 1;
 
 /// `wl_display.error`'s `no_memory`, as wayland.xml numbers it:
-/// `wayland-server` hands out no type for the display object's errors.
+/// The server's side of the wire hands out no type for the display object's errors.
 pub(crate) const NO_MEMORY: u32 = 2;
 
 /// `wl_display.error`'s `implementation`, "implementation error in
@@ -804,8 +803,8 @@ pub(crate) fn implementation_error(client: &Client, handle: &DisplayHandle, why:
 pub(crate) fn post_display_error(client: &ClientId, handle: &DisplayHandle, code: u32, why: &str) {
     let backend = handle.backend_handle();
     // A client already gone has no display object left to be told on.
-    if let Ok(display) = backend.object_for_protocol_id(client.clone(), &WL_DISPLAY_INTERFACE, 1) {
-        backend.post_error(display, code, CString::new(why).unwrap_or_default());
+    if let Ok(display) = backend.object_for_protocol_id(client, &WL_DISPLAY_INTERFACE, 1) {
+        backend.post_error(&display, code, why);
     }
 }
 
@@ -949,14 +948,17 @@ pub(crate) fn is_ancestor_or_itself(candidate: &WlSurface, surface: &WlSurface) 
 #[macro_export]
 macro_rules! delegate_compositor {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_surface::WlSurface: $crate::compositor::SurfaceData] => $crate::compositor::CompositorState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_region::WlRegion: $crate::compositor::RegionData] => $crate::compositor::CompositorState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_callback::WlCallback: ()] => $crate::compositor::Inert);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subsurface::WlSubsurface: $crate::compositor::SubsurfaceData] => $crate::compositor::CompositorState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_surface::WlSurface: $crate::compositor::SurfaceData] => $crate::compositor::CompositorState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::wayland::server::wl_surface::WlSurface: $crate::compositor::SurfaceData] => $crate::compositor::CompositorState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_region::WlRegion: $crate::compositor::RegionData] => $crate::compositor::CompositorState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_callback::WlCallback: ()] => $crate::compositor::Inert);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subsurface::WlSubsurface: $crate::compositor::SubsurfaceData] => $crate::compositor::CompositorState);
     };
 }
 
@@ -969,8 +971,8 @@ mod tests {
     use atomos_wayland_protocols::wayland::interfaces::WL_DISPLAY_INTERFACE;
     use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
     use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-    use wayland_server::backend::ObjectId;
-    use wayland_server::{Display, Resource};
+    use atomos_wayland_server::ObjectId;
+    use atomos_wayland_server::{Display, Resource};
 
     use super::{Damage, Held, SurfaceState, add_damage, commit, exhausted, let_go};
     use crate::geometry::{Logical, Point, Rectangle, Size, Transform};
@@ -1003,7 +1005,7 @@ mod tests {
         assert!(
             handle
                 .backend_handle()
-                .object_for_protocol_id(client.id(), &WL_DISPLAY_INTERFACE, 1)
+                .object_for_protocol_id(&client.id(), &WL_DISPLAY_INTERFACE, 1)
                 .is_err()
         );
         exhausted(&client, &handle, "too much again");

@@ -16,13 +16,13 @@ use atomos_wayland::quota;
 use atomos_wayland::seat::{AxisFrame, AxisValue, CursorImage, Modifiers, SEAT_VERSION};
 use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
+use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
 use wayland_client::WEnum;
 use wayland_client::protocol::wl_keyboard::{self, WlKeyboard};
 use wayland_client::protocol::wl_pointer::Axis;
 use wayland_client::protocol::wl_pointer::{self, WlPointer};
 use wayland_client::protocol::wl_seat::{self, WlSeat};
-use wayland_server::Resource as _;
 
 use common::World;
 use common::client::Event;
