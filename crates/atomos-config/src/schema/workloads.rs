@@ -484,7 +484,7 @@ impl Described for Workload {
                         "`normal`, the baseline the standard protection is built for, unless \
                             what depends on it needs more",
                     ),
-                    "The protection need of its data's confidentiality (BSI 200-2 \u{a7}8.2.1).",
+                    "The protection need of its data's confidentiality (BSI 200-2, section 8.2.1).",
                 ),
                 Field::of(
                     integrity,
