@@ -527,3 +527,5 @@ the step's tree that the breach is over -- for `ci/generated.tsv`, that
 every file of the row carries the mark as C-GENERATED-1 reads it. The
 proof is the rule's function, never a word a row writes; a list without
 one holds a debt made data as section 5 says.
+
+Amended 2026-12-28 (the coordinator, D-20261228-1905): where no release exists, the version before is the pinned commit of ci/bench-base.tsv
