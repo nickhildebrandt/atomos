@@ -2756,12 +2756,12 @@ dependencies = [
 
 [[package]]
 name = "atomos-serving"
+version = "0.1.0"
+dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
  "atomos-peer",
-version = "0.1.0"
-dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
