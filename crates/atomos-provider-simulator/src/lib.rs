@@ -249,7 +249,7 @@ impl Concentrated {
     ) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
         let mut outs = match frame {
             Some(frame) if silent => {
-                self.provider.unheard(frame);
+                self.provider.unheard(frame, now);
                 Vec::new()
             }
             Some(frame) => self.provider.answer(frame, now),
@@ -293,7 +293,9 @@ impl Concentrated {
 /// comes up, and so what a wait for one is woken by.
 struct Shared {
     state: Mutex<Concentrated>,
-    /// Told under `state`'s lock by the thread that answers the machine.
+    /// Told under `state`'s lock by the thread that answers the machine,
+    /// each time it heard a frame of the machine's, the line dead or not:
+    /// what a wait for a session, a verdict or a look is woken by.
     changed: Condvar,
     /// The same word as a datagram, for a wait on descriptors
     /// ([`Concentrator::told`]): read there, sent here, neither blocking --
@@ -439,7 +441,13 @@ impl Concentrator {
                         }
                     }
                     // Answered on a line that is not dead: every waiter told.
-                    if !silent {
+                    // Heard on a dead one: the waiters on the condition
+                    // variable alone, since what the machine sent is kept
+                    // all the same (its looks for a provider), and no
+                    // session comes up there.
+                    if silent {
+                        shared.changed.notify_all();
+                    } else {
                         shared.tell();
                     }
                     state.provider.deadline()
@@ -517,6 +525,78 @@ impl Concentrator {
         for frame in ending {
             let _ = self.to_machine.send_to(&frame, &self.card);
         }
+    }
+
+    /// The provider refuses the account from now on, whatever its
+    /// password: what a machine meets where its password is wrong, the
+    /// provider's authentication server refuses it, or it locked the account
+    /// out. A machine is to wait longer before each new try (quirk Q-11).
+    pub fn refuse_the_account(&self) {
+        self.said("the account is refused");
+        self.shared.locked().provider.refuse(true);
+    }
+
+    /// The provider lets the account in again with its password.
+    pub fn take_the_account_again(&self) {
+        self.shared.locked().provider.refuse(false);
+        self.said("the account is taken again");
+    }
+
+    /// Its verdicts on the account, in the order it gave them: when each
+    /// was given, and whether it let the account in -- the times a test
+    /// counts a machine's tries by, at the provider.
+    #[must_use]
+    pub fn verdicts(&self) -> Vec<(Instant, bool)> {
+        self.shared.locked().provider.verdicts().to_vec()
+    }
+
+    /// Its verdict numbered `number` in the order it gave them, from
+    /// nought, as [`Concentrator::verdicts`] says it: waited for up to
+    /// `within`, woken each time the machine's wire was answered. None
+    /// where it gave none by then.
+    #[must_use]
+    pub fn verdict(&self, number: usize, within: Duration) -> Option<(Instant, bool)> {
+        self.waited(number, within, Provider::verdicts)
+    }
+
+    /// When the machine looked for a provider, in order: each PADI it sent,
+    /// answered or not, the line dead or not -- the times a test counts a
+    /// machine's dials by where no password is reached.
+    #[must_use]
+    pub fn looks(&self) -> Vec<Instant> {
+        self.shared.locked().provider.looked().to_vec()
+    }
+
+    /// Its look numbered `number` in the order they came, from nought, as
+    /// [`Concentrator::looks`] says it: waited for up to `within`, woken
+    /// each time the machine's wire was heard. None where none came by
+    /// then.
+    #[must_use]
+    pub fn look(&self, number: usize, within: Duration) -> Option<Instant> {
+        self.waited(number, within, Provider::looked)
+    }
+
+    /// The item numbered `number` of what `kept` reads of the provider,
+    /// waited for up to `within`, woken each time the machine's wire was
+    /// heard.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the concentrator's word of each frame it heard, within the bound its caller keeps"
+    )]
+    fn waited<T: Copy>(
+        &self,
+        number: usize,
+        within: Duration,
+        kept: impl Fn(&Provider) -> &[T],
+    ) -> Option<T> {
+        let (state, _) = self
+            .shared
+            .changed
+            .wait_timeout_while(self.shared.locked(), within, |state| {
+                kept(&state.provider).len() <= number
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        kept(&state.provider).get(number).copied()
     }
 
     /// The line goes dead: from now on nothing the machine sends is
