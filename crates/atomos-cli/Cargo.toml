@@ -407,6 +407,9 @@ atomos-peer = { workspace = true }
 # A Secure Boot signer's certificate and a receiver's pinned one, as their
 # profiles make them (decision 0346).
 atomos-pki = { workspace = true }
+# The waits after a refused session (quirk Q-11), which the vault's QEMU
+# test counts at the provider (decision 0032, amended 2026-12-27).
+atomos-pppoe = { workspace = true }
 # The reports `atomos test` writes held to their formats' own specifications
 # -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the unit
 # tests of each writer and by the QEMU test of a project's run: a check,
