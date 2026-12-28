@@ -21,8 +21,9 @@
 //!
 //! A writer writes nothing that depends on the clock, the machine or the
 //! order of a directory's listing: the same entries are the same bytes.
-//! Deflate, ZIP's method 8, is Debian's zlib through `flate2`, its encoder
-//! alone; the CRC-32 every entry is written with is `atomos-checksum`'s.
+//! Deflate, ZIP's method 8, is written by `atomos-archive-encoder`, the one
+//! encoder, which decodes nothing; the CRC-32 every entry is written with is
+//! `atomos-checksum`'s.
 //!
 //! A member's name read as a release's archive holds it, below its one top
 //! directory, and one that climbs out refused:

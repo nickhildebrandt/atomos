@@ -17,6 +17,7 @@ mod common;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
+use atomos_archive_decoder::{Brotli, Lzw};
 use atomos_budget::{Budget, Cancellation, Limits as BudgetLimits, Resource};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::diagnostic::Code;
@@ -437,6 +438,28 @@ fn a_code_past_the_table_breaks_the_data_after_the_codes_before() {
     }
 }
 
+/// Verifies: REQ-PDF-5. Technique: boundary value analysis (a code past
+/// the table right after the stream reaches its budget: the nine bytes of
+/// `A`, `B`, `AB`, `BA` and `ABB` under a document budget of the decoder's
+/// table, the list of its filters -- room for sixteen at first -- and nine
+/// bytes). Oracle: specification (section 7.4.4.2): the byte asked past
+/// the budget finds the broken code, which is said as what it is, every
+/// byte before standing.
+#[test]
+fn a_code_past_the_table_just_after_the_budget_breaks_the_data() {
+    let mut bits = Bits::default();
+    for code in [256, 65, 66, 258, 259, 260, 300] {
+        bits.put(code, 9);
+    }
+    let held = Lzw::PDF.memory()
+        + u64::try_from(16 * size_of::<(Filter, Dictionary<'_>)>()).expect("small");
+    let (context, _) = bounded(held + 9, 100_000);
+    let (decoded, codes) = decode_with(&context, "/Filter /LZWDecode", &bits.bytes, None);
+    assert_eq!(decoded.bytes(), b"ABABBAABB");
+    assert!(!decoded.is_complete());
+    assert_eq!(codes, [Code::FilterBroken]);
+}
+
 // ---------------------------------------------------------------------
 // FlateDecode (section 7.4.4)
 // ---------------------------------------------------------------------
@@ -505,6 +528,30 @@ fn data_that_is_no_deflate_breaks_with_nothing_decoded() {
         assert!(!decoded.is_complete());
         assert_eq!(codes, [Code::FilterBroken]);
     }
+}
+
+/// Verifies: REQ-PDF-5, REQ-PDF-7. Technique: fault injection (a block of
+/// the reserved type 3 after whole blocks). Oracle: reference
+/// implementation: Python 3's `zlib.compressobj(9)` of 200 lines `line <n>
+/// of a content stream that Flate compresses`, flushed with
+/// `Z_SYNC_FLUSH` and followed by the byte 0x07, a last block of type 3
+/// (fixture `flate-broken-after-blocks.bin`, produced for this test), whose
+/// blocks before the break `zlib.decompressobj().decompress` inflates to
+/// the whole text and whose break it refuses: what was inflated before the
+/// break stands.
+#[test]
+fn a_stream_broken_after_its_blocks_keeps_what_they_inflated() {
+    let text: Vec<u8> = (0..200)
+        .flat_map(|line| {
+            format!("line {line} of a content stream that Flate compresses\n").into_bytes()
+        })
+        .collect();
+    let broken =
+        std::fs::read("tests/fixtures/filters/flate-broken-after-blocks.bin").expect("the fixture");
+    let (decoded, codes) = decode("/Filter /FlateDecode", &broken);
+    assert_eq!(decoded.bytes(), text);
+    assert!(!decoded.is_complete());
+    assert_eq!(codes, [Code::FilterBroken]);
 }
 
 // ---------------------------------------------------------------------
@@ -952,22 +999,47 @@ fn a_document_budget_below_the_stream_limit_stops_the_stream_at_it() {
 
 /// Verifies: REQ-PDF-5. Technique: boundary value analysis (Brotli's
 /// 14 bytes of 200,000 zeros, [`BROTLI_ZEROS`], under a limit of
-/// 100,000; LZW's table and Brotli's tables under a document budget of
-/// 1,000 bytes; a stream with no filter under a budget smaller than
+/// 100,000, and under a document budget one byte short of the memory its
+/// window names; LZW's table and Brotli's tables under a document budget
+/// of 1,000 bytes; a stream with no filter under a budget smaller than
 /// itself). Oracle: invariant (no output and no table past the budget;
 /// the refusal said, a decoder's own memory as what it is).
 #[test]
 fn budgets_refuse_brotli_bombs_decoder_tables_and_copies() {
     let (context, _) = bounded(u64::MAX, 100_000);
     let (decoded, codes) = decode_with(&context, "/Filter /BrotliDecode", &BROTLI_ZEROS, None);
-    assert!(decoded.bytes().len() <= 100_000);
-    assert!(decoded.bytes().iter().all(|&byte| byte == 0));
-    assert!(!decoded.is_complete());
     assert_eq!(
-        codes,
-        [Code::DecoderMemoryRefused],
-        "the meta-block's ring buffer is past the stream's limit"
+        decoded.bytes(),
+        vec![0; 100_000],
+        "the output stops at the stream's limit"
     );
+    assert!(!decoded.is_complete());
+    assert_eq!(codes, [Code::BudgetExhausted]);
+    // The document's budget holds the list of the stream's filters and the
+    // decoder's memory, then the output: one byte short of the first two,
+    // the stream is refused before a byte is decoded; with room for all,
+    // it stops at the stream's limit as before.
+    let held = Brotli::memory(&BROTLI_ZEROS)
+        + u64::try_from(16 * size_of::<(Filter, Dictionary<'_>)>()).expect("small");
+    let (context, budget) = bounded(held - 1, 100_000);
+    let (decoded, codes) = decode_with(&context, "/Filter /BrotliDecode", &BROTLI_ZEROS, None);
+    assert_eq!(
+        decoded.bytes(),
+        b"",
+        "nothing is decoded before the window is reserved"
+    );
+    assert!(!decoded.is_complete());
+    assert_eq!(codes, [Code::DecoderMemoryRefused]);
+    drop(decoded);
+    assert_eq!(
+        budget.drawn(Resource::Bytes),
+        0,
+        "the refused reservation holds nothing"
+    );
+    let (context, _) = bounded(held + 100_000, 100_000);
+    let (decoded, codes) = decode_with(&context, "/Filter /BrotliDecode", &BROTLI_ZEROS, None);
+    assert_eq!(decoded.bytes(), vec![0; 100_000]);
+    assert_eq!(codes, [Code::BudgetExhausted]);
     let compressed =
         std::fs::read("tests/fixtures/filters/brotli-ukkonooa.compressed").expect("the fixture");
     for (dictionary, data, refused) in [
@@ -1307,8 +1379,8 @@ proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-PDF-7. Technique: property-based (metamorphic).
     /// Oracle: metamorphic relation (each encoder written here from its
-    /// section of ISO 32000-2, and zlib's through flate2, decodes back to
-    /// its input).
+    /// section of ISO 32000-2, and zlib's through atomos-archive-encoder,
+    /// decodes back to its input).
     #[test]
     fn every_encoding_decodes_back_to_its_input(
         data in prop::collection::vec(any::<u8>(), 0..2048),

@@ -28,7 +28,7 @@ name = "isolation"
 # A field journald compressed -- with Zstandard, its default, or with XZ --
 # unpacked by the one bounded decoder (roadmap M4.80), by Debian's libzstd
 # and liblzma (decision 0039).
-atomos-archive-decoder = { workspace = true }
+atomos-archive-decoder = { features = ["xz", "zstd"], workspace = true }
 # The certificate the machine shows the receiver, issued by the internal CA
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }
@@ -90,6 +90,9 @@ thiserror = { workspace = true }
 # The crashes of a power cut, injected at each step of the writers' one
 # replacement (CONTRIBUTING.md §5d rule 52).
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }
+# Fields compressed as journald compresses them, with XZ and Zstandard, by
+# the one encoder (C-FORMATS-1).
+atomos-archive-encoder = { features = ["xz", "zstd"], workspace = true }
 # The tests of the observer of isolation in a network namespace of their
 # own, entered before any thread is started (`tests/isolation.rs`): the
 # harness of decision 0104.
@@ -97,8 +100,6 @@ atomos-test-harness = { workspace = true }
 # Journal files journald wrote, the tests' timeouts, and a receiver of
 # OpenTelemetry's logs a test stands up.
 atomos-testkit = { workspace = true }
-# Fields compressed as journald compresses them, with XZ and Zstandard.
-liblzma = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
 # fuzz/targets/read_otlp_*.rs (read_otlp_request, read_otlp_metrics,
 # read_otlp_answer), fuzz/targets/read_journal_entries.rs and
@@ -107,7 +108,6 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
-zstd = { workspace = true }
 
 [lints]
 workspace = true

@@ -230,6 +230,7 @@ pub(crate) fn tarball(
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_archive_encoder::{Encoder, Encoding, Xz};
     use atomos_modulekit::rootfs::{Content, Entry};
 
     use super::{Unheld, Unpacked, held, tarball};
@@ -249,7 +250,7 @@ mod tests {
     /// `bytes`, compressed as xz.
     pub(super) fn xz(bytes: &[u8]) -> Vec<u8> {
         use std::io::Write as _;
-        let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 6);
+        let mut xz = Encoder::new(Encoding::Xz(Xz::preset(6)), Vec::new()).expect("an encoder");
         xz.write_all(bytes).expect("compressed");
         xz.finish().expect("finished")
     }

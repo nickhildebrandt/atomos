@@ -89,6 +89,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 
+use atomos_archive_encoder::{Check, Encoder, Encoding, Xz};
 use atomos_config::schema::Config;
 use atomos_config::schema::storage::ZED_RUNTIME;
 use atomos_error::said;
@@ -872,13 +873,12 @@ fn postinst(kernel: &str) -> String {
 /// decompressor reads.
 fn compressed(module: &[u8], name: &str) -> Result<Vec<u8>, Error> {
     let xz = || -> std::io::Result<Vec<u8>> {
-        let mut options = liblzma::stream::LzmaOptions::new_preset(6)?;
-        options.dict_size(1 << 20);
-        let mut filters = liblzma::stream::Filters::new();
-        filters.lzma2(&options);
-        let check = liblzma::stream::Check::Crc32;
-        let stream = liblzma::stream::Stream::new_stream_encoder(&filters, check)?;
-        let mut encoder = liblzma::write::XzEncoder::new_stream(Vec::new(), stream);
+        let settings = Xz {
+            preset: 6,
+            check: Check::Crc32,
+            dictionary_bytes: Some(1 << 20),
+        };
+        let mut encoder = Encoder::new(Encoding::Xz(settings), Vec::new())?;
         encoder.write_all(module)?;
         encoder.finish()
     };
@@ -900,9 +900,9 @@ fn unsupported(problem: String) -> Error {
 )]
 mod tests {
     use std::collections::BTreeMap;
-    use std::io::Read as _;
     use std::sync::{Mutex, PoisonError};
 
+    use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Xz, decode};
     use atomos_modulekit::build::Build;
     use atomos_modulekit::facility::{Facility, Lay, Made, Package, Pinned, Recipe, Source};
     use atomos_modulekit::material::Generated;
@@ -2215,6 +2215,15 @@ mod tests {
         assert_eq!(files, installed.len() - left + 2);
     }
 
+    /// The bounds a stream the test wrote itself is read back within: all
+    /// of it, in the formats' own memory.
+    fn everything() -> Bounds {
+        Bounds {
+            expanded_bytes: u64::MAX,
+            memory_bytes: PRESET_MEMORY,
+        }
+    }
+
     /// The zfs module in the package `deb`, decompressed.
     fn zfs_module_in(deb: &[u8]) -> Option<Vec<u8>> {
         let mut data = atomos_engine::deb::contents(deb).expect("its data");
@@ -2222,11 +2231,7 @@ mod tests {
         while let Some(member) = data.next_member().expect("a tar") {
             let contents = data.contents(1 << 20).expect("its contents");
             if member.name.ends_with(b"zfs.ko.xz") {
-                let mut decompressed = Vec::new();
-                liblzma::read::XzDecoder::new(contents.as_slice())
-                    .read_to_end(&mut decompressed)
-                    .expect("xz");
-                module = Some(decompressed);
+                module = Some(decode(Xz, &contents, everything()).expect("xz"));
             }
         }
         module
@@ -2248,10 +2253,7 @@ mod tests {
             xz[7], 0x01,
             "checked by CRC32, as the kernel's decompressor reads"
         );
-        let mut back = Vec::new();
-        liblzma::read::XzDecoder::new(xz.as_slice())
-            .read_to_end(&mut back)
-            .expect("decompressed");
+        let back = decode(Xz, &xz, everything()).expect("decompressed");
         assert_eq!(back, module);
         let script = postinst(KERNEL);
         assert!(script.starts_with("#!/bin/sh\n"));

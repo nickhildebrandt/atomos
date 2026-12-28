@@ -1296,6 +1296,24 @@ const TYPES_WORKER_FILE: &str = "#[expect(clippy::disallowed_types, reason = \"t
 /// The module granted `gtk4::Stack` naming its stack alone.
 const TYPES_ALPHA_OWN: &str = "//! The window's subclass.\n\n#![expect(clippy::disallowed_types, reason = \"the template's stack\")]\n\npub struct Window {\n    pub(super) stack: TemplateChild<gtk::Stack>,\n}\n";
 
+/// The compressions' owners: the encoder's file granted a library's encoder,
+/// and a decoder of the same library granted to no file (C-FORMATS-1,
+/// decision 0114).
+const CODECS_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\nmethod\tflate2::write::GzEncoder::new\tcrates/atomos-archive-encoder/src/lib.rs\twhere-depended\tencoded by the one encoder\nmethod\tliblzma::decode_all\t-\twhere-depended\tdecoded by the one decoder\n";
+
+/// What [`CODECS_TABLE`] generates in `clippy.toml`.
+const CODECS_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"flate2::write::GzEncoder::new\", reason = \"encoded by the one encoder\", allow-invalid = true },\n    { path = \"liblzma::decode_all\", reason = \"decoded by the one decoder\", allow-invalid = true },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
+
+/// The encoder's file.
+const CODECS_ENCODER: &str = "crates/atomos-archive-encoder/src/lib.rs";
+
+/// The encoder lifting the lint for the encoder it is granted.
+const CODECS_ENCODES: &str = "#[expect(clippy::disallowed_methods, reason = \"the encoder\")]\nfn gzip(into: Vec<u8>) -> flate2::write::GzEncoder<Vec<u8>> {\n    flate2::write::GzEncoder::new(into, flate2::Compression::default())\n}\n";
+
+/// The same lift naming a decoder entry point of the library besides,
+/// which no file is granted: the encoder reaching a decoder.
+const CODECS_DECODES: &str = "#[expect(clippy::disallowed_methods, reason = \"the encoder\")]\nfn gzip(into: Vec<u8>) -> flate2::write::GzEncoder<Vec<u8>> {\n    let _ = liblzma::decode_all(&[][..]);\n    flate2::write::GzEncoder::new(into, flate2::Compression::default())\n}\n";
+
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
@@ -1595,6 +1613,16 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a decoder entry point named inside the encoder's lift of its encoder",
+            files: &[
+                (TABLE, CODECS_TABLE),
+                (CLIPPY, CODECS_CLIPPY),
+                (DENY, TYPES_DENY),
+                (CODECS_ENCODER, CODECS_DECODES),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a program the tester's machine starts that is none of its three",
             files: &[
                 (TABLE, STARTING_TABLE),
@@ -1770,6 +1798,16 @@ pub(crate) const RULE: Rule = Rule {
                     "[build]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n",
                 ),
                 (THIS_FILE, "const VARIABLE: &str = \"CLIPPY_CONF_DIR\";\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the encoder's lift naming the encoder it is granted alone",
+            files: &[
+                (TABLE, CODECS_TABLE),
+                (CLIPPY, CODECS_CLIPPY),
+                (DENY, TYPES_DENY),
+                (CODECS_ENCODER, CODECS_ENCODES),
             ],
             links: &[],
         },

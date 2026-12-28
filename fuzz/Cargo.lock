@@ -92,8 +92,8 @@ dependencies = [
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-encoder",
  "atomos-checksum",
- "flate2",
  "thiserror",
 ]
 
@@ -101,6 +101,7 @@ dependencies = [
 name = "atomos-archive-decoder"
 version = "0.1.0"
 dependencies = [
+ "brotli-decompressor",
  "bzip2",
  "flate2",
  "liblzma",
@@ -753,8 +754,8 @@ dependencies = [
 name = "atomos-document-scanner-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-encoder",
  "atomos-gettext",
- "flate2",
  "hex",
  "png",
  "thiserror",
@@ -1460,6 +1461,7 @@ name = "atomos-image"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-checksum",
  "atomos-cryptography",
  "atomos-error",
@@ -1468,7 +1470,6 @@ dependencies = [
  "atomos-update-interface",
  "hex",
  "thiserror",
- "zstd",
 ]
 
 [[package]]
@@ -2220,10 +2221,10 @@ dependencies = [
 name = "atomos-pdf-font"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-budget",
  "atomos-pdf-syntax",
  "bitflags",
- "brotli-decompressor",
  "kurbo",
  "skrifa",
  "thiserror",
@@ -2264,9 +2265,8 @@ dependencies = [
 name = "atomos-pdf-syntax"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-budget",
- "brotli-decompressor",
- "flate2",
  "memchr",
  "thiserror",
 ]
@@ -2720,6 +2720,7 @@ name = "atomos-scan"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-read",
  "atomos-cache",
  "atomos-catalogue",
@@ -2736,7 +2737,6 @@ dependencies = [
  "atomos-json",
  "atomos-output",
  "atomos-security-documents",
- "flate2",
  "hex",
  "jiff",
  "serde",
@@ -3149,6 +3149,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-bus",
  "atomos-bus-policy",
  "atomos-checksum",
@@ -3179,7 +3180,6 @@ dependencies = [
  "atomos-test-harness",
  "atomos-test-world",
  "atomos-version",
- "flate2",
  "hex",
  "jiff",
  "netlink-packet-core",

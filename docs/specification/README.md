@@ -190,6 +190,10 @@ at the rates that measurement assumes.
 | crates/atomos-append/src/lib.rs | critical | CONTRIBUTING §5d rule 52 | frames, reads, appends and cuts every log of a program's state; a misread loses the records behind a torn tail or takes a corrupted one as whole |
 | crates/atomos-archive-decoder/ | major | M4.80; M4.171; REQ-SEC-12; REQ-SEC-13; REQ-SEC-14 | every decoder of a compressed stream, each held to a bound of what it yields and of the memory it takes |
 | crates/atomos-archive-decoder/src/lib.rs | critical | REQ-SEC-12; REQ-SEC-13; REQ-SEC-14 | decodes hostile streams from outside the machine for the build, the scan, the feeds and the archive reader; a bound missed or a stream handed on cut short lets a crafted file through as whole |
+| crates/atomos-archive-decoder/src/brotli.rs | critical | REQ-PDF-147; REQ-SEC-12; REQ-SEC-13; REQ-SEC-14 | decodes hostile Brotli streams, a PDF's and the website's, counting the decoder's memory against its bound; a cell miscounted lets a stream take more memory than it may |
+| crates/atomos-archive-decoder/src/library.rs | critical | REQ-SEC-12; REQ-SEC-13; REQ-SEC-14 | begins each format's library over its input, held to its memory; an input's failure told from the library's, so that no failure makes a stream look ended |
+| crates/atomos-archive-decoder/src/lzw.rs | critical | REQ-SEC-12; REQ-SEC-13; REQ-SEC-14 | decodes hostile LZW streams, a PDF's LZWDecode; a code past its table or a table past its memory refused, never read |
+| crates/atomos-archive-decoder/src/tests.rs | minor | M4.80; M0.317 | the decoder's tests, each built with the families it reads, compiled for no program |
 | crates/atomos-archive-encoder/ | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | each compression a stream is written in; a fault fails a write, visibly |
 | crates/atomos-archive-manager-model/ | major | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md); [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M12.29 | the Archive Manager's engine; listing, naming and bounds fail visibly |
 | crates/atomos-archive-manager-model/src/codec.rs | major | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md) | the compression streams around an archive, by Debian's libraries; a failure is an error said |
@@ -2109,7 +2113,6 @@ at the rates that measurement assumes.
 | crates/atomos-pdf-image/src/jpx.rs | critical | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); REQ-PDF-17; REQ-PDF-18; REQ-PDF-19; REQ-PDF-23 | `JPXDecode`: the planes reserved from the header and fuelled by the size decoded, never by the tiles the header claims |
 | crates/atomos-pdf-image/src/lib.rs | critical | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); REQ-PDF-17; REQ-PDF-18 | the image's attributes read from its dictionary and the fuel of every decode; a fault here frees each codec from its budget |
 | crates/atomos-pdf-syntax/ | major | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) | PDF's syntax read from bytes anybody may send, within the document's budget; a fault refuses or misreads a document, visibly |
-| crates/atomos-pdf-syntax/src/bit_reader.rs | major | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) | a module of a crate with critical code, at its crate's level |
 | crates/atomos-pdf-syntax/src/context.rs | critical | REQ-PDF-115; REQ-PDF-130; REQ-PDF-134 | it implements critical requirements |
 | crates/atomos-pdf-syntax/src/cross_reference/ | critical | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); REQ-PDF-182; REQ-PDF-184; REQ-PDF-199 | a module of a crate with critical code, at its crate's level; it implements critical requirements |
 | crates/atomos-pdf-syntax/src/cross_reference/repair.rs | critical | REQ-PDF-117; REQ-PDF-118; REQ-PDF-119 | it implements critical requirements |
@@ -2120,7 +2123,6 @@ at the rates that measurement assumes.
 | crates/atomos-pdf-syntax/src/document.rs | critical | REQ-PDF-130 | it implements critical requirements |
 | crates/atomos-pdf-syntax/src/error.rs | major | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) | a module of a crate with critical code, at its crate's level |
 | crates/atomos-pdf-syntax/src/filter/ | major | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) | a module of a crate with critical code, at its crate's level |
-| crates/atomos-pdf-syntax/src/filter/brotli.rs | critical | REQ-PDF-147 | it implements critical requirements |
 | crates/atomos-pdf-syntax/src/filter/mod.rs | critical | REQ-PDF-134 | it implements critical requirements |
 | crates/atomos-pdf-syntax/src/filter/output.rs | critical | REQ-PDF-135 | it implements critical requirements |
 | crates/atomos-pdf-syntax/src/held.rs | critical | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); REQ-PDF-187 | a module of a crate with critical code, at its crate's level; it implements critical requirements |

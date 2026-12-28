@@ -21,7 +21,10 @@ kind = "own"
 # NVD's and FIRST's feeds are gzip files, and Debian's tracker is served
 # gzip-encoded: unpacked by the one bounded decoder (roadmap M4.80),
 # Debian's zlib, as every other reader of a compressed file in atomos.
-atomos-archive-decoder = { workspace = true }
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# A feed's JSON packed with gzip before it is kept, by the one encoder,
+# which decodes nothing (C-FORMATS-1).
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # OSV's archive of an ecosystem's records, `all.zip`: read by atomos's own
 # ZIP reader (decision 0135).
 atomos-archive-read = { workspace = true }
@@ -63,11 +66,6 @@ atomos-output = { workspace = true }
 # The image's bill of materials, the package URLs it names its packages by
 # and OSV's records, each read by its one reader (decision 0281).
 atomos-security-documents = { workspace = true }
-# NVD's and FIRST's feeds are gzip files, and Debian's tracker is served
-# gzip-encoded: Debian's zlib, as every other reader of a compressed file in
-# atomos takes it.
-# A feed's JSON packed with gzip before it is kept, by Debian's zlib.
-flate2 = { workspace = true }
 # A digest written as hexadecimal (decision 0053).
 hex = { workspace = true }
 # The moment a feed's content is of, as each publisher writes it: RFC 3339
