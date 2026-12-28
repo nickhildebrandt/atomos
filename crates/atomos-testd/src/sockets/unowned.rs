@@ -12,17 +12,15 @@
 //!   that the control group the socket was made in is gone.
 //! - `unlink <name>`: the device taken away.
 
-use atomos_netlink::route::{add_vxlan, remove_link};
-use atomos_netlink::{Heard, Requests, RouteNetlinkMessage};
+use atomos_netlink::flags::{ACKNOWLEDGE, CREATE, EXCLUSIVE};
+use atomos_netlink::route::{RouteNetlinkMessage, add_vxlan, remove_link};
+use atomos_netlink::{Heard, Requests};
 use atomos_syscall::net::RecvFlags;
 use atomos_syscall::net::netlink::{ROUTE, SocketAddrNetlink};
 
-/// A request acknowledged (`NLM_F_ACK`).
-const ACKNOWLEDGED: u16 = 0x4;
-
 /// A request that makes what is not there, and nothing that is
 /// (`NLM_F_CREATE`, `NLM_F_EXCL`), acknowledged.
-const MADE: u16 = ACKNOWLEDGED | 0x400 | 0x200;
+const MADE: u16 = ACKNOWLEDGE | CREATE | EXCLUSIVE;
 
 /// `message` asked of the kernel with `flags`, and its acknowledgement
 /// read: route netlink answers a request before the call that sent it
@@ -35,7 +33,7 @@ const MADE: u16 = ACKNOWLEDGED | 0x400 | 0x200;
     clippy::disallowed_methods,
     reason = "the test daemon makes and takes away a VXLAN device over route netlink, a netlink request (ci/raw-datagram-senders.tsv)"
 )]
-fn asked(message: RouteNetlinkMessage, flags: u16) -> Result<(), std::io::Error> {
+fn asked(message: &RouteNetlinkMessage, flags: u16) -> Result<(), std::io::Error> {
     let socket = super::machine::netlink(ROUTE)?;
     let request = Requests::default().framed(message, flags);
     atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
@@ -65,22 +63,27 @@ fn asked(message: RouteNetlinkMessage, flags: u16) -> Result<(), std::io::Error>
 pub(crate) fn verb(verb: &str, arguments: &[String]) -> Result<(), String> {
     match (verb, arguments) {
         ("vxlan", [name, identifier, port]) => match (identifier.parse(), port.parse()) {
-            (Ok(identifier), Ok(port)) => asked(add_vxlan(name, identifier, port), MADE)
+            (Ok(identifier), Ok(port)) => add_vxlan(name, identifier, port)
+                .map_err(std::io::Error::other)
+                .and_then(|message| asked(&message, MADE))
                 .map_err(|error| atomos_error::said(&error)),
             _ => Err(format!("{identifier} {port}: no identifier and port")),
         },
-        ("unlink", [name]) => {
-            asked(remove_link(name), ACKNOWLEDGED).map_err(|error| atomos_error::said(&error))
-        }
+        ("unlink", [name]) => remove_link(name)
+            .map_err(std::io::Error::other)
+            .and_then(|message| asked(&message, ACKNOWLEDGE))
+            .map_err(|error| atomos_error::said(&error)),
         _ => Err("vxlan <name> <identifier> <port>, or unlink <name>".to_owned()),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use atomos_netlink::{LinkAttribute, LinkMessage, RouteNetlinkMessage};
+    use atomos_netlink::attributes::Writer;
+    use atomos_netlink::flags::ACKNOWLEDGE;
+    use atomos_netlink::route::{LinkMessage, RouteNetlinkMessage, link_attribute};
 
-    use super::{ACKNOWLEDGED, asked, verb};
+    use super::{asked, verb};
 
     fn words(said: &[&str]) -> Vec<String> {
         said.iter().map(|word| (*word).to_owned()).collect()
@@ -139,12 +142,14 @@ mod tests {
     /// once it answered it.
     #[test]
     fn a_request_the_kernel_answers_ends_at_its_acknowledgement() {
-        let mut loopback = LinkMessage::default();
-        loopback
-            .attributes
-            .push(LinkAttribute::IfName("lo".to_owned()));
+        let mut name = Writer::new();
+        name.string(link_attribute::NAME, "lo");
+        let loopback = LinkMessage {
+            attributes: name.bytes().expect("written").into_vec(),
+            ..LinkMessage::default()
+        };
         assert!(
-            asked(RouteNetlinkMessage::GetLink(loopback), ACKNOWLEDGED).is_ok(),
+            asked(&RouteNetlinkMessage::GetLink(loopback), ACKNOWLEDGE).is_ok(),
             "the loopback, asked for"
         );
     }

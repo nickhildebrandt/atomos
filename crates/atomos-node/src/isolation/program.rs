@@ -357,8 +357,8 @@ mod tests {
     use std::time::Duration;
 
     use atomos_journal::notify::Told;
-    use atomos_netlink::NeighbourState;
     use atomos_netlink::route::KernelNeighbour;
+    use atomos_netlink::route::NeighbourState;
     use atomos_syscall_process::Errno;
 
     use super::{Kernel, Machine, Observer, Started, observe_isolation, observed, said_of, serve};

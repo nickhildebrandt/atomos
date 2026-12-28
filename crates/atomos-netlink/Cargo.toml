@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Netlink, framed and read once (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them, with bridge ports' flags and VLANs; the generic families by the numbers their controller says, ethtool's, nl80211's and WireGuard's messages of them, and nf_tables' tables; every socket of a network namespace as the sockets' diagnostics say it; and the connection tracker's requests and its entries as its dump gives them"
+description = "Netlink, framed and read once, every message its own (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's messages as the kernel lays them out, every attribute kept, and its links, addresses, routes, rules and neighbours as the kernel says them, with bridge ports' flags and VLANs; the generic families by the numbers their controller says, ethtool's, nl80211's and WireGuard's messages of them, and nf_tables' tables; every socket of a network namespace as the sockets' diagnostics say it; and the connection tracker's requests and its entries as its dump gives them"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -24,17 +24,14 @@ atomos-network-plan = { workspace = true }
 # A WireGuard device's private key and a peer's preshared key, read and
 # written in the one secret type (decision 0156).
 atomos-secret = { workspace = true }
-# Netlink's messages and the route family's (decisions 0121, 0312).
-netlink-packet-core = { workspace = true }
-netlink-packet-route = { workspace = true }
-# The sockets' diagnostics of the internet's and the Unix family (decision
-# 0312 §4): every socket of a network namespace, read by `diagnostics`.
-netlink-packet-sock-diag = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # A refusal said whole, as every program says it.
 atomos-error = { workspace = true }
+# What iproute2's `ip -json` and `bridge -json` show of a namespace, which
+# the route family's readers are held to (`tests/kernel.rs`).
+atomos-json = { workspace = true }
 # The kernel's own answers, asked on a socket of its route family
 # (`tests/kernel.rs`): the socket is atomos-syscall's (decision 0125).
 atomos-syscall = { workspace = true }
