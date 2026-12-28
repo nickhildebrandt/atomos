@@ -14,8 +14,8 @@ mod common;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Service};
 use atomos_program_manifest::{
-    Backoff, Capability, Device, Exception, Kind, Mounting, Network, ProgramManifest, Recovery,
-    Restart, Root, Succeeding, SystemCalls, User,
+    Backoff, Capability, Device, Exception, Kind, Mounting, Network, Patience, ProgramManifest,
+    Recovery, Restart, Root, Succeeding, SystemCalls, Tries, User,
 };
 
 use common::units::{directives, plain, unit_of};
@@ -769,9 +769,15 @@ fn descriptors_kept_across_a_restart_are_told_by_the_main_process() {
     // Partition by kind: whatever the kind, the store comes with its main
     // process alone telling systemd, written out.
     for kind in [Kind::Simple, Kind::Exec, Kind::Notify] {
+        // The kind systemd waits for tried, as the desktop's session is.
+        let start_patience = (kind == Kind::Notify).then_some(Patience::Tried(Tries {
+            each: std::time::Duration::from_secs(30),
+            count: 5,
+        }));
         let rendered = directives(&unit_of(&Service::declared(ProgramManifest {
             kind,
             restart: Restart::Always,
+            start_patience,
             kept_descriptors: std::num::NonZeroU8::new(2),
             ..plain()
         })));
@@ -790,6 +796,12 @@ fn descriptors_kept_across_a_restart_are_told_by_the_main_process() {
 fn the_container_host_s_root_and_its_exception_come_together_or_not_at_all() {
     let host = || ProgramManifest {
         kind: Kind::Notify,
+        // Started again for as long as it fails, as k3s's member is.
+        restart: Restart::Recovering(Recovery {
+            first: "5s",
+            steps: 4,
+            last: "1min",
+        }),
         user: User::Root(Root::ContainerHost),
         ..plain().reaching(Network::Internet)
     };

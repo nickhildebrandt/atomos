@@ -132,8 +132,8 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    AddressFamily, Device, Kind, Limits, Network, Output, ProgramManifest, Restart, Root, Stopped,
-    User,
+    AddressFamily, Device, Kind, Limits, Network, Output, ProgramManifest, Recovery, Restart, Root,
+    Stopped, User,
 };
 
 use crate::apt::{self, Request};
@@ -174,6 +174,20 @@ const ED25519: &str = "ssh_host_ed25519_key";
 /// `sshd` serves, whose monitor keeps its connection to the agent for its
 /// whole life -- systemd's own 1024 would leave the thousandth unsigned.
 const AGENT_FILES: u32 = 65_536;
+
+/// The waits before each start of the host key agent, which is started
+/// again whatever ended it and never given up ([`Restart::Persisting`]):
+/// `sshd` signs nothing without it, and a machine without the agent is
+/// reached by nobody -- no console logs in (D-20261226-1715), so a start
+/// limit that gave it up would leave the machine unreachable until it
+/// starts again. One second first, growing in five steps to half a
+/// minute, so that an agent that ends at every start does not take the
+/// processor, and one whose start hung for a while is back soon after.
+const AGENT_RECOVERY: Recovery = Recovery {
+    first: "1s",
+    steps: 5,
+    last: "30s",
+};
 
 /// Where Debian's `sshd-keygen` makes it.
 const MADE: &str = "/etc/ssh/ssh_host_ed25519_key";
@@ -810,8 +824,9 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
                 &format!("exec /usr/bin/ssh-keygen -y -f {credential} > {SSH_HOST_KEY}.pub"),
             ]),
         ],
-        // Restarted however it ended: sshd signs nothing without it.
-        restart: Restart::Always,
+        // Restarted however it ended, and never given up: sshd signs
+        // nothing without it ([`AGENT_RECOVERY`]).
+        restart: Restart::Persisting(AGENT_RECOVERY),
         stopped: Stopped::AsAnSshAgent,
         environment: [(
             "SSH_AUTH_SOCK".to_owned(),

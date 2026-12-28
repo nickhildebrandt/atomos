@@ -85,6 +85,7 @@
 //! own (§11c).
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::COMPOSITOR_WATCHDOG;
@@ -687,7 +688,7 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
         // Chromium, whose own processes are, is waited for; a program alone
         // in its unit is killed at once (roadmap M24.79).
         manifest.pids = Pids::Own;
-        manifest.stopped = Stopped::WithinSeconds;
+        manifest.stopped = Stopped::Within(Duration::from_secs(5));
         environment.extend([
             ("XDG_RUNTIME_DIR".to_owned(), format!("/run/{STATE}")),
             ("WAYLAND_DISPLAY".to_owned(), SOCKET.to_owned()),
