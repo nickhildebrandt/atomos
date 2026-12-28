@@ -11,10 +11,13 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, ObjectId, Parsed, Permit, Resource,
+    ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
-use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
 use crate::wayland::interfaces::WL_BUFFER_INTERFACE;
 
@@ -30,7 +33,7 @@ pub const EVENT_RELEASE_SINCE: u32 = 1;
 /// This event's opcode on the wire.
 pub const EVENT_RELEASE_OPCODE: u16 = 0;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// destroy a buffer
@@ -53,6 +56,18 @@ impl Request {
         match self {
             Self::Destroy => 0,
         }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {}
+
+impl Making {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match *self {}
     }
 }
 
@@ -154,6 +169,8 @@ impl std::hash::Hash for WlBuffer {
 impl Resource for WlBuffer {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -176,7 +193,7 @@ impl Resource for WlBuffer {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -193,8 +210,8 @@ impl Resource for WlBuffer {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -210,15 +227,16 @@ impl Resource for WlBuffer {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        _permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
             return Err(malformed(sender_id, opcode));
         };
         let message = match opcode {
-            0 => Some(Request::Destroy),
+            0 => Some(Parsed::Request(Request::Destroy)),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -247,6 +265,20 @@ impl Resource for WlBuffer {
     }
 }
 
+impl<U, D> Served<U, D> for WlBuffer {
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        _resource: &Self,
+        making: Making,
+        _data: &U,
+        _display: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {}
+    }
+}
+
 impl WlBuffer {
     /// compositor releases buffer
     ///
@@ -272,8 +304,8 @@ impl WlBuffer {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: WL_BUFFER_INTERFACE.name,
         opcode,

@@ -56,8 +56,10 @@ use atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_feedback_v1
 };
 use atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_v1::{self, ZwpLinuxDmabufV1};
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::geometry::{Buffer, Size};
 
@@ -223,6 +225,7 @@ impl<D> GlobalDispatch<ZwpLinuxDmabufV1, Arc<Served>, D> for DmabufState
 where
     D: GlobalDispatch<ZwpLinuxDmabufV1, Arc<Served>>
         + Dispatch<ZwpLinuxDmabufV1, Arc<Served>>
+        + Make<ZwpLinuxDmabufV1, Arc<Served>>
         + 'static,
 {
     fn bind(
@@ -232,11 +235,11 @@ where
         resource: New<ZwpLinuxDmabufV1>,
         global_data: &Arc<Served>,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        let dmabuf = data_init.init(resource, Arc::clone(global_data));
+    ) -> Taken {
+        let (dmabuf, taken) = data_init.init(resource, Arc::clone(global_data));
         let version = dmabuf.version();
         if version >= zwp_linux_dmabuf_v1::REQUEST_GET_DEFAULT_FEEDBACK_SINCE {
-            return;
+            return taken;
         }
         let mut told = None;
         for format in global_data.table.formats() {
@@ -253,35 +256,59 @@ where
                 told = Some(format.fourcc);
             }
         }
+        taken
     }
 }
 
 impl<D> Dispatch<ZwpLinuxDmabufV1, Arc<Served>, D> for DmabufState
 where
-    D: Dispatch<ZwpLinuxDmabufV1, Arc<Served>>
-        + Dispatch<ZwpLinuxBufferParamsV1, ParamsData>
-        + Dispatch<ZwpLinuxDmabufFeedbackV1, ()>
-        + 'static,
+    D: Dispatch<ZwpLinuxDmabufV1, Arc<Served>> + 'static,
 {
     fn request(
         _state: &mut D,
         _client: &Client,
         _dmabuf: &ZwpLinuxDmabufV1,
         request: zwp_linux_dmabuf_v1::Request,
+        _data: &Arc<Served>,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        match request {
+            // Buffers made of the global stay.
+            zwp_linux_dmabuf_v1::Request::Destroy => {}
+        }
+    }
+}
+
+impl<D> Make<ZwpLinuxDmabufV1, Arc<Served>, D> for DmabufState
+where
+    D: Make<ZwpLinuxDmabufV1, Arc<Served>>
+        + Dispatch<ZwpLinuxBufferParamsV1, ParamsData>
+        + Make<ZwpLinuxBufferParamsV1, ParamsData>
+        + Dispatch<ZwpLinuxDmabufFeedbackV1, ()>
+        + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        _dmabuf: &ZwpLinuxDmabufV1,
+        making: zwp_linux_dmabuf_v1::Making,
         data: &Arc<Served>,
         _handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        match request {
-            zwp_linux_dmabuf_v1::Request::CreateParams { params_id } => {
-                data_init.init(params_id, ParamsData::new(Arc::clone(data)));
+    ) -> Taken {
+        match making {
+            zwp_linux_dmabuf_v1::Making::CreateParams { params_id } => {
+                data_init
+                    .init(params_id, ParamsData::new(Arc::clone(data)))
+                    .1
             }
-            zwp_linux_dmabuf_v1::Request::GetDefaultFeedback { id }
-            | zwp_linux_dmabuf_v1::Request::GetSurfaceFeedback { id, .. } => {
-                send_feedback(&data_init.init(id, ()), data);
+            zwp_linux_dmabuf_v1::Making::GetDefaultFeedback { id }
+            | zwp_linux_dmabuf_v1::Making::GetSurfaceFeedback { id, .. } => {
+                let (feedback, taken) = data_init.init(id, ());
+                send_feedback(&feedback, data);
+                taken
             }
-            // Destroy: buffers made of the global stay.
-            zwp_linux_dmabuf_v1::Request::Destroy => {}
         }
     }
 }
@@ -326,10 +353,12 @@ where
 #[macro_export]
 macro_rules! delegate_linux_dmabuf {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1: std::sync::Arc<$crate::linux_dmabuf::Served>] => $crate::linux_dmabuf::DmabufState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1: std::sync::Arc<$crate::linux_dmabuf::Served>] => $crate::linux_dmabuf::DmabufState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1: $crate::linux_dmabuf::ParamsData] => $crate::linux_dmabuf::DmabufState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1: ()] => $crate::compositor::Inert);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer: $crate::linux_dmabuf::Dmabuf] => $crate::linux_dmabuf::DmabufState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1: std::sync::Arc<$crate::linux_dmabuf::Served>] => $crate::linux_dmabuf::DmabufState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1: std::sync::Arc<$crate::linux_dmabuf::Served>] => $crate::linux_dmabuf::DmabufState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1: std::sync::Arc<$crate::linux_dmabuf::Served>] => $crate::linux_dmabuf::DmabufState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1: $crate::linux_dmabuf::ParamsData] => $crate::linux_dmabuf::DmabufState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1: $crate::linux_dmabuf::ParamsData] => $crate::linux_dmabuf::DmabufState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_feedback_v1::ZwpLinuxDmabufFeedbackV1: ()] => $crate::compositor::Inert);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer: $crate::linux_dmabuf::Dmabuf] => $crate::linux_dmabuf::DmabufState);
     };
 }

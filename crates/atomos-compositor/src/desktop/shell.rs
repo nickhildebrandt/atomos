@@ -32,8 +32,8 @@ use atomos_wayland::shell::{self as protocol, ShellHandler, ShellState, Switchin
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::Resource as _;
-use wayland_server::backend::ClientId;
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::Resource as _;
 
 use super::overview::REARRANGE_US;
 use super::{Changed, Desktop};
@@ -413,7 +413,7 @@ impl Desktop {
     }
 
     /// The window numbered `number`, by its surface, where it is shown.
-    pub(super) fn id_of(&self, number: WindowNumber) -> Option<wayland_server::backend::ObjectId> {
+    pub(super) fn id_of(&self, number: WindowNumber) -> Option<atomos_wayland_server::ObjectId> {
         self.windows
             .iter()
             .find(|window| window.number == number && window.location.is_some())
@@ -696,8 +696,8 @@ mod tests {
     use atomos_wayland::shell::{
         ShellState, TOLD_WINDOWS, TOLD_WINDOWS_PER_CLIENT, Untold, Window,
     };
-    use wayland_server::Display;
-    use wayland_server::backend::ClientId;
+    use atomos_wayland_server::ClientId;
+    use atomos_wayland_server::Display;
 
     use super::{Desktop, ShellChange, WindowNumber, WireString, next_number, tell};
 
