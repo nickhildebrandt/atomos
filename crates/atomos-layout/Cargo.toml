@@ -14,6 +14,11 @@ domain = "desktop/libraries"
 [package.metadata.atomos.origin]
 kind = "own"
 
+[dependencies]
+# The desktop's curve of what moves, libadwaita's ease-out cubic, along
+# which a clamp's child grows (decision 0257).
+atomos-motion = { workspace = true }
+
 [dev-dependencies]
 # The property tests' one configuration (§5d rule 51) and the floats they
 # draw (§5d rule 34).
