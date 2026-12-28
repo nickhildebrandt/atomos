@@ -34,7 +34,7 @@ use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 const MANIFESTS_ID: &str = "C-FORM-1";
 
 /// C-FORM-2's stable id, which CONTRIBUTING writes beside §5d rule 6.
-const ROOTS_ID: &str = "C-FORM-2";
+pub(crate) const ROOTS_ID: &str = "C-FORM-2";
 
 /// Where the members are.
 const PLACES: &[&str] = &["crates/"];
@@ -115,6 +115,18 @@ fn character_rank(byte: u8) -> (u8, u8) {
 
 /// A finding of a manifest at `at`, its byte offset in `text`.
 fn manifest_finding(path: &str, text: &str, at: usize, message: String) -> Finding {
+    finding_at(path, text, at, MANIFESTS_ID, message)
+}
+
+/// A finding of `rule` in the file at `path`, whose text is `text`, at the
+/// byte `at`: its line and its column, in characters, from one.
+pub(crate) fn finding_at(
+    path: &str,
+    text: &str,
+    at: usize,
+    rule: &'static str,
+    message: String,
+) -> Finding {
     let before = &text[..at.min(text.len())];
     let line = before.matches('\n').count() + 1;
     let column = before
@@ -127,23 +139,9 @@ fn manifest_finding(path: &str, text: &str, at: usize, message: String) -> Findi
         path: path.to_owned(),
         line,
         column,
-        rule: MANIFESTS_ID,
+        rule,
         message,
     }
-}
-
-/// A table of a manifest, for the rule: what it is called in a message,
-/// and whether it is `[package]`.
-struct Table<'a> {
-    /// Its name as a message says it: `package`, `dependencies.syn`,
-    /// `test[2]`.
-    name: String,
-    /// Its entries, each key with its place.
-    entries: &'a toml::de::DeTable<'a>,
-    /// Whether its keys are its own wherever they stand: an inline table
-    /// is written whole in one place; a table of a header is not, since a
-    /// later header (`[package.metadata.deb]`) adds a key to it from there.
-    inline: bool,
 }
 
 /// Whether the key at `at` of `text` is written in a header -- on a line
@@ -173,103 +171,202 @@ fn canonical<'a>(keys: &[&'a str], package: bool) -> Vec<&'a str> {
     sorted
 }
 
-/// The findings of `table` and every table inside it, of the manifest
-/// `path` whose text is `text`. `named` says whether its own keys are
-/// names another rule orders (a table of dependencies), whose values are
-/// read all the same.
-fn read_table(path: &str, text: &str, table: &Table<'_>, named: bool, found: &mut Vec<Finding>) {
-    let mut own: Vec<(usize, &str)> = table
-        .entries
-        .iter()
-        .map(|(key, _)| (key.span().start, key.get_ref().as_ref()))
-        .filter(|(at, _)| table.inline || !in_header(text, *at))
-        .collect();
-    own.sort_unstable();
-    let written: Vec<&str> = own.iter().map(|(_, key)| *key).collect();
-    let wanted = canonical(&written, table.name == "package");
-    if !named
-        && written != wanted
-        && let Some((at, _)) = own
+/// One key of a table, as it is written: where it starts, where its value
+/// ends -- its last nested value's end, for a dotted key -- and its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Key {
+    /// The byte its key starts at.
+    pub(crate) start: usize,
+    /// The byte after its value's last.
+    pub(crate) end: usize,
+    /// Its name.
+    pub(crate) name: String,
+}
+
+/// How a table of a manifest is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Written {
+    /// Under a header, `[...]` or `[[...]]`, which starts at this byte.
+    Header(usize),
+    /// Inline, `{ ... }`: whole in one place.
+    Inline,
+    /// By dotted keys in another table's body.
+    Dotted,
+}
+
+/// A table of a member manifest, as both the rules and the fixer read it:
+/// what it is called in a message, how it is written, whether its keys are
+/// names §5d rule 2's shape orders (a table of dependencies, C-MANIFEST-1)
+/// rather than keys this rule orders, and its own keys in the order they
+/// are written -- not those a later header adds from there
+/// (`[package.metadata.deb]` adds `metadata` to `[package]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Table {
+    /// Its name as a message says it: `package`, `dependencies.syn`,
+    /// `test[2]`.
+    pub(crate) name: String,
+    /// How it is written.
+    pub(crate) written: Written,
+    /// Whether its keys are the names of dependencies.
+    pub(crate) named: bool,
+    /// Its own keys, in the order written.
+    pub(crate) keys: Vec<Key>,
+}
+
+impl Table {
+    /// Its keys in the order wanted, each by its place among them as
+    /// written: a table of dependencies' in the order of their names
+    /// ([`crate::manifests::dependency_order`]), `[package]`'s and every
+    /// other's as [`canonical`] gives them.
+    pub(crate) fn order(&self) -> Vec<usize> {
+        let written: Vec<&str> = self.keys.iter().map(|key| key.name.as_str()).collect();
+        let wanted = if self.named {
+            let mut sorted = written.clone();
+            sorted.sort_by(|left, right| crate::manifests::dependency_order(left, right));
+            sorted
+        } else {
+            canonical(&written, self.name == "package")
+        };
+        // A table's keys are unique, so each name wanted is one key.
+        wanted
             .iter()
-            .zip(&wanted)
-            .find(|((_, key), want)| key != *want)
-            .map(|(entry, _)| *entry)
-    {
-        let sorting = if table.name == "package" {
-            "name and version first, description last, the rest version-sorted"
-        } else {
-            "version-sorted"
-        };
-        found.push(manifest_finding(
-            path,
-            text,
-            at,
-            format!(
-                "the keys of {} stand as {}; one source form writes them {} ({sorting}: the \
-                 Rust Style Guide's Cargo.toml conventions, §5d rule 2)",
-                table.name,
-                written.join(", "),
-                wanted.join(", ")
-            ),
-        ));
+            .filter_map(|name| written.iter().position(|each| each == name))
+            .collect()
     }
-    for (key, value) in table.entries {
-        let name = if table.name.is_empty() {
-            key.get_ref().to_string()
-        } else {
-            format!("{}.{}", table.name, key.get_ref())
-        };
-        let top = table.name.is_empty();
-        read_value(path, text, &name, value, top, found);
+
+    /// Its keys' names in the order wanted ([`Table::order`]).
+    pub(crate) fn wanted(&self) -> Vec<&str> {
+        self.order()
+            .into_iter()
+            .map(|at| self.keys[at].name.as_str())
+            .collect()
+    }
+
+    /// Whether its keys stand out of the order wanted.
+    pub(crate) fn disordered(&self) -> bool {
+        self.order().into_iter().ne(0..self.keys.len())
     }
 }
 
-/// The findings of the tables in `value`, named `name`; `top` where it is
-/// a section of the manifest itself.
-fn read_value(
-    path: &str,
+/// Where the last value of `value` ends: its own span's end, or a nested
+/// one's beyond it -- a dotted key's table is spanned by its key alone.
+fn end_of(value: &toml::Spanned<toml::de::DeValue<'_>>) -> usize {
+    let nested = match value.get_ref() {
+        toml::de::DeValue::Table(entries) => entries
+            .iter()
+            .map(|(key, value)| key.span().end.max(end_of(value)))
+            .max(),
+        toml::de::DeValue::Array(values) => values.iter().map(end_of).max(),
+        _ => None,
+    };
+    nested.map_or(value.span().end, |end| end.max(value.span().end))
+}
+
+/// Every table of the manifest whose text is `text` and whose document is
+/// `document`, outermost first, each with its own keys as written: the
+/// document's own keys, its sections, are no table of this rule's, but
+/// §5d rule 2's shape's (C-MANIFEST-1).
+pub(crate) fn tables(text: &str, document: &toml::de::DeTable<'_>) -> Vec<Table> {
+    let mut found = Vec::new();
+    for (key, value) in document {
+        let named = crate::manifests::DEPENDENCY_TABLES.contains(&key.get_ref().as_ref());
+        read_value(text, key.get_ref().to_string(), value, named, &mut found);
+    }
+    found
+}
+
+/// `table`, whose entries are `entries`, with its own keys, and every table
+/// inside it, pushed to `found`.
+fn read_table(
     text: &str,
-    name: &str,
+    mut table: Table,
+    entries: &toml::de::DeTable<'_>,
+    found: &mut Vec<Table>,
+) {
+    table.keys = entries
+        .iter()
+        .map(|(key, value)| Key {
+            start: key.span().start,
+            end: key.span().end.max(end_of(value)),
+            name: key.get_ref().to_string(),
+        })
+        .filter(|key| table.written == Written::Inline || !in_header(text, key.start))
+        .collect();
+    table.keys.sort_by_key(|key| key.start);
+    let name = table.name.clone();
+    found.push(table);
+    for (key, value) in entries {
+        read_value(
+            text,
+            format!("{name}.{}", key.get_ref()),
+            value,
+            false,
+            found,
+        );
+    }
+}
+
+/// The tables in `value`, named `name`, pushed to `found`; `named` where
+/// its keys are the names of dependencies.
+fn read_value(
+    text: &str,
+    name: String,
     value: &toml::Spanned<toml::de::DeValue<'_>>,
-    top: bool,
-    found: &mut Vec<Finding>,
+    named: bool,
+    found: &mut Vec<Table>,
 ) {
     match value.get_ref() {
         toml::de::DeValue::Table(entries) => {
-            let inline = text
-                .get(value.span().start..)
-                .is_some_and(|rest| rest.starts_with('{'));
-            let named = top
-                && matches!(
-                    name,
-                    "dependencies" | "dev-dependencies" | "build-dependencies"
-                );
-            read_table(
-                path,
-                text,
-                &Table {
-                    name: name.to_owned(),
-                    entries,
-                    inline,
-                },
+            let start = value.span().start;
+            let written = match text.as_bytes().get(start) {
+                Some(b'{') => Written::Inline,
+                Some(b'[') => Written::Header(start),
+                _ => Written::Dotted,
+            };
+            let table = Table {
+                name,
+                written,
                 named,
-                found,
-            );
+                keys: Vec::new(),
+            };
+            read_table(text, table, entries, found);
         }
         toml::de::DeValue::Array(values) => {
-            for (index, each) in values.into_iter().enumerate() {
-                read_value(
-                    path,
-                    text,
-                    &format!("{name}[{}]", index + 1),
-                    each,
-                    false,
-                    found,
-                );
+            for (index, each) in values.iter().enumerate() {
+                read_value(text, format!("{name}[{}]", index + 1), each, false, found);
             }
         }
         _ => {}
     }
+}
+
+/// The finding of `table`, a table whose keys this rule orders and that
+/// stand out of their order, of the manifest `path` whose text is `text`.
+fn disorder(path: &str, text: &str, table: &Table) -> Option<Finding> {
+    let wanted = table.wanted();
+    let (key, _) = table
+        .keys
+        .iter()
+        .zip(&wanted)
+        .find(|(key, want)| key.name != **want)?;
+    let written: Vec<&str> = table.keys.iter().map(|key| key.name.as_str()).collect();
+    let sorting = if table.name == "package" {
+        "name and version first, description last, the rest version-sorted"
+    } else {
+        "version-sorted"
+    };
+    Some(manifest_finding(
+        path,
+        text,
+        key.start,
+        format!(
+            "the keys of {} stand as {}; one source form writes them {} ({sorting}: the Rust \
+             Style Guide's Cargo.toml conventions, §5d rule 2)",
+            table.name,
+            written.join(", "),
+            wanted.join(", ")
+        ),
+    ))
 }
 
 /// C-FORM-1: every member manifest's keys in their canonical order.
@@ -279,39 +376,43 @@ fn manifests(tree: &Tree) -> Vec<Finding> {
         if !is_crate_manifest(path) {
             continue;
         }
-        let unread = |why: String| Finding {
-            path: path.to_owned(),
-            line: 0,
-            column: 0,
-            rule: MANIFESTS_ID,
-            message: format!("is no manifest the rule can read ({why}); Cargo refuses it too"),
-        };
-        let Ok(text) = std::str::from_utf8(bytes) else {
-            found.push(unread("no UTF-8".to_owned()));
-            continue;
-        };
-        match toml::de::DeTable::parse(text) {
-            Ok(document) => read_table(
-                path,
-                text,
-                &Table {
-                    name: String::new(),
-                    entries: document.get_ref(),
-                    inline: false,
-                },
-                true,
-                &mut found,
+        match read_manifest(path, bytes) {
+            Ok((text, document)) => found.extend(
+                tables(text, document.get_ref())
+                    .iter()
+                    .filter(|table| !table.named)
+                    .filter_map(|table| disorder(path, text, table)),
             ),
-            Err(error) => found.push(unread(error.message().to_owned())),
+            Err(finding) => found.push(finding),
         }
     }
     found
 }
 
+/// The member manifest at `path`, whose bytes are `bytes`, read as the rule
+/// reads it: its text and its document, each key with its place; or the
+/// finding that it is no manifest the rule can read.
+pub(crate) fn read_manifest<'a>(
+    path: &str,
+    bytes: &'a [u8],
+) -> Result<(&'a str, toml::Spanned<toml::de::DeTable<'a>>), Finding> {
+    let unread = |why: String| Finding {
+        path: path.to_owned(),
+        line: 0,
+        column: 0,
+        rule: MANIFESTS_ID,
+        message: format!("is no manifest the rule can read ({why}); Cargo refuses it too"),
+    };
+    let text = std::str::from_utf8(bytes).map_err(|_| unread("no UTF-8".to_owned()))?;
+    let document =
+        toml::de::DeTable::parse(text).map_err(|error| unread(error.message().to_owned()))?;
+    Ok((text, document))
+}
+
 /// What an inner attribute of a crate root is, in the order a root says
 /// them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Said {
+pub(crate) enum Said {
     /// Its `//!`.
     Documentation,
     /// §3's `unsafe_code` attribute.
@@ -361,11 +462,31 @@ fn level(meta: &syn::Meta) -> Option<bool> {
     Some(only_unsafe)
 }
 
+/// The bytes the attribute `attribute` stands on, from its `#` -- or its
+/// doc comment's first -- to the byte after its closing bracket's.
+pub(crate) fn bytes(attribute: &syn::Attribute) -> std::ops::Range<usize> {
+    attribute.pound_token.span.byte_range().start
+        ..attribute.bracket_token.span.close().byte_range().end
+}
+
+/// What the inner attribute `attribute` of a crate root is; none for a
+/// lint level a root may not set, any but §3's `unsafe_code`.
+pub(crate) fn said(attribute: &syn::Attribute) -> Option<Said> {
+    if attribute.path().is_ident("doc") {
+        return Some(Said::Documentation);
+    }
+    match level(&attribute.meta) {
+        Some(true) => Some(Said::Unsafe),
+        Some(false) => None,
+        None => Some(Said::Other),
+    }
+}
+
 /// Whether `path` is a crate root Cargo compiles: a library's or a
 /// program's, a build script, or a target Cargo finds by itself under
 /// `tests/`, `benches/`, `examples/` or `src/bin/` -- a file there, or a
 /// directory's `main.rs`.
-fn is_root(path: &str) -> bool {
+pub(crate) fn is_root(path: &str) -> bool {
     if !path.starts_with("crates/") {
         return false;
     }
@@ -387,41 +508,35 @@ fn is_root(path: &str) -> bool {
         })
 }
 
+/// What a lint level a crate root sets is said to be.
+pub(crate) const LEVEL: &str = "sets a lint level for the whole crate: levels are set in \
+                                [workspace.lints], the one place for them, and a lint is \
+                                suppressed on its item with #[expect(lint, reason = ...)] (§5d \
+                                rules 6 and 23); only §3's unsafe_code attribute stands at a \
+                                crate root";
+
 /// C-FORM-2: every crate root says its `//!`, its `unsafe_code`
 /// attribute and the rest in that order, and sets no other lint level.
 fn roots(tree: &Tree) -> Vec<Finding> {
     let mut found = Vec::new();
     for (path, file) in syntax::parsed(tree, PLACES, |_, path| is_root(path), ROOTS_ID, &mut found)
     {
-        let mut said = Vec::new();
+        let mut order = Vec::new();
         for attribute in &file.attrs {
             let (line, column) = syntax::place(attribute.pound_token.span);
-            let kind = if attribute.path().is_ident("doc") {
-                Said::Documentation
-            } else {
-                match level(&attribute.meta) {
-                    Some(true) => Said::Unsafe,
-                    Some(false) => {
-                        found.push(Finding {
-                            path: path.to_owned(),
-                            line,
-                            column,
-                            rule: ROOTS_ID,
-                            message: "sets a lint level for the whole crate: levels are set in \
-                                      [workspace.lints], the one place for them, and a lint is \
-                                      suppressed on its item with #[expect(lint, reason = ...)] \
-                                      (§5d rules 6 and 23); only §3's unsafe_code attribute \
-                                      stands at a crate root"
-                                .to_owned(),
-                        });
-                        continue;
-                    }
-                    None => Said::Other,
-                }
+            let Some(kind) = said(attribute) else {
+                found.push(Finding {
+                    path: path.to_owned(),
+                    line,
+                    column,
+                    rule: ROOTS_ID,
+                    message: LEVEL.to_owned(),
+                });
+                continue;
             };
-            said.push((kind, line, column));
+            order.push((kind, line, column));
         }
-        if let Some(window) = said.windows(2).find(|pair| pair[1].0 < pair[0].0) {
+        if let Some(window) = order.windows(2).find(|pair| pair[1].0 < pair[0].0) {
             let (_, line, column) = window[1];
             found.push(Finding {
                 path: path.to_owned(),

@@ -12,6 +12,9 @@
 //!   <index>/<count> effect`, one part of the effect stage
 //!   ([`crate::partition`]); `ci land-verdict <tree> <onto> <run>...`, whether
 //!   runs prove a tree for the landing's tier ([`crate::landing`]);
+//! - `cargo xtask fix [<path>...]` -- the mechanical form written into the
+//!   working tree, in the files the change touches or under the paths
+//!   named, and the tables the repository generates ([`crate::fix`]);
 //! - `cargo xtask parts select|verdict|times ...` -- a part's tests of a
 //!   target, the one verdict over the parts' runs, and the tests' times
 //!   written from a machine's history ([`crate::partition`]);
@@ -137,7 +140,6 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::Duration;
 
 use atomos_output::{Output, Summary};
-use atomos_syscall_process::file::{At, OpenHow};
 
 use crate::base;
 use crate::deadline;
@@ -250,6 +252,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
     match task.as_str() {
         "ci" => ci(rest, output),
         base::TASK => base::main(rest, output),
+        crate::fix::TASK => crate::fix::main(rest, output),
         "judge" => judge(rest, output),
         "rerun" => crate::verdict::rerun::main(rest, output),
         crate::verdict::program::TASK => crate::verdict::program::main(rest, output),
@@ -314,9 +317,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    a part's tests of a target, read from standard input; the one\n\
     \x20                    verdict over the parts' runs (0, 2 classified, 4 skipped, 1); the\n\
     \x20                    times' file written from a machine's history of the effect stage\n\
-    \x20 ci --fix [lint]    the lint stage's derive order and import groups mended, and the\n\
-    \x20                    width table generated from the Unicode Character Database, in\n\
-    \x20                    the working tree, then cargo fmt\n\
+    \x20 fix [<path>...]    the mechanical form written: derive order, import groups, a crate\n\
+    \x20                    root's attributes, a manifest's sections and keys, then rustfmt,\n\
+    \x20                    in the files the change touches or under the paths named; and the\n\
+    \x20                    tables generated from the Unicode Character Database and ci/owners.tsv\n\
     \x20 ci coverage --write-gaps\n\
     \x20                    the coverage stage, writing ci/coverage-gaps.tsv from what it\n\
     \x20                    measured, then holding the coverage to it: a person's command\n\
@@ -484,9 +488,6 @@ pub enum Command {
     Plan(Asked),
     /// The stages and their tiers.
     List,
-    /// The lint stage's order rules mended in the working tree, then
-    /// rustfmt run over it: `--fix`, alone or with the lint stage.
-    Fix,
     /// The coverage stage alone, in no tier, writing the list of gaps it
     /// judges by ([`plan::gaps_written`]): `coverage --write-gaps`, a
     /// person's command and no gate's -- run, or planned with `--plan`.
@@ -542,6 +543,31 @@ pub enum Error {
         /// Why.
         #[source]
         source: std::io::Error,
+    },
+    /// The change `cargo xtask fix` writes has no base to compare with.
+    #[error("the change has no base to compare with")]
+    Unbased(#[source] base::Baseless),
+    /// rustfmt could not format a file the fix put in order.
+    #[error("rustfmt could not format {path} as the fix put it in order: {why}")]
+    Unformatted {
+        /// The file.
+        path: String,
+        /// What rustfmt, or starting it, said.
+        why: String,
+    },
+    /// A path named to the fix names nothing in the working tree.
+    #[error("{path} names nothing in the working tree")]
+    Unnamed {
+        /// The path, as it was named.
+        path: String,
+    },
+    /// A path named to the fix lies outside the repository.
+    #[error("{path} lies outside the repository at {}", root.display())]
+    Outside {
+        /// The path, as it was named.
+        path: String,
+        /// The repository's root.
+        root: PathBuf,
     },
     /// Symbolic links stand among the working tree's Rust, which the fix
     /// writes nothing beside and starts no rustfmt over: each the
@@ -674,11 +700,6 @@ pub enum Misused {
          other stage and no tier: a gate never writes what it judges"
     )]
     WriteGaps,
-    /// `--fix` with what it does not take.
-    #[error(
-        "--fix mends the lint stage's order in the working tree, and takes no other stage, tier, --plan or --strict"
-    )]
-    Fix,
 }
 
 /// `ci`'s command line read, as `ci/run-all.sh` read it: the options, then
@@ -689,19 +710,6 @@ pub enum Misused {
 ///
 /// A usage error, named.
 pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
-    // `--fix` stands before the stage or after it: `--fix`, `--fix lint`,
-    // `lint --fix`.
-    if arguments.iter().any(|word| word == "--fix") {
-        let others: Vec<&str> = arguments
-            .iter()
-            .map(String::as_str)
-            .filter(|word| *word != "--fix")
-            .collect();
-        return match others.as_slice() {
-            [] | ["lint"] => Ok(Command::Fix),
-            _ => Err(Misused::Fix),
-        };
-    }
     // `--write-gaps` stands before the stage or after it too, and asks a
     // run or a plan of the coverage stage alone, in no tier: `coverage
     // --write-gaps`.
@@ -807,13 +815,6 @@ fn ci(arguments: &[String], output: &Output) -> ExitCode {
             output.answer(&plan::listed());
             ExitCode::SUCCESS
         }
-        Command::Fix => match std::env::current_dir()
-            .map_err(Error::Unplaced)
-            .and_then(|here| Ok(crate::repository::root(&here)?))
-        {
-            Ok(root) => fix(&root, output),
-            Err(error) => failed(output, &atomos_error::said(&error)),
-        },
         Command::Plan(asked) => said_plan(output, |machine, inputs| {
             plan::plan(&asked, machine, inputs)
         }),
@@ -883,276 +884,6 @@ fn run(
             None => failed(output, &atomos_error::said(&error)),
         },
     }
-}
-
-/// `--fix`: every Rust file of the working tree Git lists put in the order
-/// of §5d rules 24 and 25 (`atomos_conformance::order`), each file written
-/// again said, then `cargo fmt --all`, which sorts within the groups; a
-/// departure the fix cannot mend is said, and fails. Where a symbolic link
-/// stands among the working tree's Rust, nothing is written and rustfmt is
-/// not started: it follows a linked module, or a linked directory of them,
-/// and writes what they point at ([`fixed`]).
-fn fix(root: &Path, output: &Output) -> ExitCode {
-    match fixed(root) {
-        Ok((written, unmended)) => {
-            for path in &written {
-                output.relayed(format!("fixed {path}\n"));
-            }
-            for finding in &unmended {
-                output.error(&format!("{finding}: move it by hand"));
-            }
-            let formatted = Program::new("cargo")
-                .args(["fmt", "--all"])
-                .current_dir(root)
-                .output(Duration::from_mins(10));
-            match formatted {
-                Ok(said) if said.exit.success() && unmended.is_empty() => {
-                    output.relayed(format!(
-                        "{} file(s) put in order, then cargo fmt\n",
-                        written.len()
-                    ));
-                    ExitCode::SUCCESS
-                }
-                Ok(said) if said.exit.success() => ExitCode::FAILURE,
-                Ok(said) => failed(
-                    output,
-                    &format!(
-                        "cargo fmt failed: {}",
-                        String::from_utf8_lossy(&said.errors).trim()
-                    ),
-                ),
-                Err(error) => failed(output, &atomos_error::said(&error)),
-            }
-        }
-        Err(Error::Linked(findings)) => {
-            for finding in &findings {
-                output.error(&format!(
-                    "{finding}; nothing is written and rustfmt is not started while it is there"
-                ));
-            }
-            ExitCode::FAILURE
-        }
-        Err(error) => failed(output, &atomos_error::said(&error)),
-    }
-}
-
-/// The working tree's Rust files of the repository at `root` put in order,
-/// and the width table generated from the Unicode Character Database's
-/// files where the tree holds them (`atomos_conformance::character_database`):
-/// the paths written again, and the departures no fix mends. Nothing is
-/// written while a symbolic link stands among the working tree's Rust, as
-/// the `unsafe` rule finds it, nor before every file is read; and each
-/// file is opened beneath `root` through no link, to be read and again to
-/// be written, so that a link that comes after the look leads nowhere.
-///
-/// # Errors
-///
-/// Git could not list the files; a symbolic link among the Rust
-/// ([`Error::Linked`]); a directory could not be looked at; a file could
-/// not be opened, read or written; the database's files make no table.
-pub fn fixed(root: &Path) -> Result<(Vec<String>, Vec<atomos_conformance::Finding>), Error> {
-    let found = atomos_conformance::linked_sources(&linked(root)?);
-    if !found.is_empty() {
-        return Err(Error::Linked(found));
-    }
-    let listed = crate::repository::asked(
-        root,
-        &[
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "--",
-            "*.rs",
-        ],
-        None,
-    )?;
-    let directory = std::fs::File::open(root).map_err(unread(root))?;
-    // In the order of their paths, as Git lists the tracked apart from the
-    // rest.
-    let paths: std::collections::BTreeSet<String> =
-        crate::repository::names(&listed).into_iter().collect();
-    let mut mended_texts = Vec::new();
-    let mut unmended = Vec::new();
-    for path in paths {
-        let read = beneath(&directory, &path, OpenHow::READ_BENEATH).and_then(|mut file| {
-            let mut text = String::new();
-            std::io::Read::read_to_string(&mut file, &mut text).map(|_| text)
-        });
-        let text = match read {
-            Ok(text) => text,
-            // A file deleted and not yet staged is listed, and has nothing
-            // to mend.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(source) => return Err(unread(&root.join(&path))(source)),
-        };
-        let mended = atomos_conformance::order::fixed(&path, &text);
-        unmended.extend(mended.unmended);
-        if let Some(text) = mended.text {
-            mended_texts.push((path, text));
-        }
-    }
-    let mut written = Vec::new();
-    for (path, text) in mended_texts {
-        beneath(&directory, &path, OpenHow::WRITE_BENEATH)
-            .and_then(|mut file| std::io::Write::write_all(&mut file, text.as_bytes()))
-            .map_err(unmade(&root.join(&path)))?;
-        written.push(path);
-    }
-    // The width table: beneath the places of the Rust, which hold no
-    // symbolic link (above).
-    written.extend(tabled(root)?);
-    let owned = owned(root, &directory)?;
-    written.extend(owned.0);
-    unmended.extend(owned.1);
-    Ok((written, unmended))
-}
-
-/// The width table generated from the files of the Unicode Character
-/// Database in the working tree of the repository at `root`, and written
-/// where it differs from what is there: its path, where it was written. A
-/// tree without the database has no table to make.
-pub(crate) fn tabled(root: &Path) -> Result<Option<String>, Error> {
-    use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated};
-    let directory = root.join(DIRECTORY);
-    if !directory.is_dir() {
-        return Ok(None);
-    }
-    let mut texts = [const { String::new() }; FILES.len()];
-    for (text, file) in texts.iter_mut().zip(FILES) {
-        let path = directory.join(file);
-        *text = std::fs::read_to_string(&path).map_err(|source| Error::Unread { path, source })?;
-    }
-    let table = generated(texts.each_ref().map(String::as_str)).map_err(Error::Table)?;
-    let place = root.join(TABLE);
-    if std::fs::read(&place).is_ok_and(|held| held == table.as_bytes()) {
-        return Ok(None);
-    }
-    std::fs::write(&place, table).map_err(unmade(&place))?;
-    Ok(Some(TABLE.to_owned()))
-}
-
-/// The file at `path` below `directory`, opened as `how` says beneath it
-/// through no symbolic link (`openat2(2)` with `RESOLVE_BENEATH` and
-/// `RESOLVE_NO_SYMLINKS`): a name of the path that is a link, the file's
-/// own included, or one that leads above, is refused.
-fn beneath(
-    directory: &std::fs::File,
-    path: &str,
-    how: OpenHow,
-) -> Result<std::fs::File, std::io::Error> {
-    use std::os::fd::AsFd as _;
-    let path = std::ffi::CString::new(path)?;
-    atomos_syscall_process::file::openat2(At::Directory(directory.as_fd()), &path, how)
-        .map(std::fs::File::from)
-        .map_err(std::io::Error::from)
-}
-
-/// Every symbolic link of the working tree of the repository at `root`
-/// where its Rust is ([`atomos_conformance::RUST_SOURCES`]), whatever its
-/// name, and tracked, not yet tracked or ignored alike -- as the file
-/// system holds it now, not as the index does: each of those places and
-/// each directory above one, and everything beneath them, a link put in
-/// the tree by its path and never followed.
-///
-/// # Errors
-///
-/// A directory beneath could not be read.
-fn linked(root: &Path) -> Result<atomos_conformance::Tree, Error> {
-    let mut tree = atomos_conformance::Tree::new();
-    let mut directories = Vec::new();
-    for place in atomos_conformance::RUST_SOURCES {
-        let place = place.trim_end_matches('/');
-        let mut at = place;
-        loop {
-            if std::fs::symlink_metadata(root.join(at))
-                .is_ok_and(|found| found.file_type().is_symlink())
-            {
-                tree.insert_link(at);
-            }
-            match at.rsplit_once('/') {
-                Some((above, _)) => at = above,
-                None => break,
-            }
-        }
-        if std::fs::symlink_metadata(root.join(place)).is_ok_and(|found| found.is_dir()) {
-            directories.push(place.to_owned());
-        }
-    }
-    while let Some(directory) = directories.pop() {
-        let place = root.join(&directory);
-        for entry in std::fs::read_dir(&place).map_err(unread(&place))? {
-            let entry = entry.map_err(unread(&place))?;
-            let path = format!("{directory}/{}", entry.file_name().to_string_lossy());
-            let kind = entry.file_type().map_err(unread(&place))?;
-            if kind.is_symlink() {
-                tree.insert_link(path);
-            } else if kind.is_dir() {
-                directories.push(path);
-            }
-        }
-    }
-    Ok(tree)
-}
-
-/// The entries the owner table generates (§7a rule 17), with the format
-/// table's (C-FORMATS-1), written into `clippy.toml` and `deny.toml` of the
-/// working tree at `root`, where they are not the tables': the paths
-/// written, and what stops one. Each file is read and written beneath
-/// `directory`, the tree's root opened, through no symbolic link, as the
-/// Rust files are ([`beneath`]). A repository without the table has nothing
-/// of it to write.
-fn owned(
-    root: &Path,
-    directory: &std::fs::File,
-) -> Result<(Vec<String>, Vec<atomos_conformance::Finding>), Error> {
-    use atomos_conformance::owners;
-    let read = |path: &str| {
-        let read = beneath(directory, path, OpenHow::READ_BENEATH).and_then(|mut file| {
-            let mut text = String::new();
-            std::io::Read::read_to_string(&mut file, &mut text).map(|_| text)
-        });
-        match read {
-            Ok(text) => Ok(Some(text)),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(source) => Err(unread(&root.join(path))(source)),
-        }
-    };
-    let Some(table) = read(owners::TABLE)? else {
-        return Ok((Vec::new(), Vec::new()));
-    };
-    // The format table's libraries are refused in deny.toml beside the
-    // owner table's crates (C-FORMATS-1); a tree without it adds none. A row
-    // of it out of its form would drop its library's refusal: nothing is
-    // written while one is.
-    let (formats, unread) = atomos_conformance::formats::refusals(
-        &read(atomos_conformance::formats::TABLE)?.unwrap_or_default(),
-        &read(atomos_conformance::formats::DEPENDENTS)?.unwrap_or_default(),
-    );
-    if !unread.is_empty() {
-        return Ok((Vec::new(), unread));
-    }
-    let mut files = Vec::new();
-    for path in [owners::CLIPPY, owners::DENY] {
-        // A generated file that is not there is the rule's to say.
-        if let Some(text) = read(path)? {
-            files.push((path, text));
-        }
-    }
-    let borrowed: Vec<(&'static str, &str)> = files
-        .iter()
-        .map(|(path, text)| (*path, text.as_str()))
-        .collect();
-    let fixed = owners::fixed(&table, &formats, &borrowed);
-    let mut written = Vec::new();
-    for (path, text) in fixed.written {
-        beneath(directory, path, OpenHow::WRITE_BENEATH)
-            .and_then(|mut file| std::io::Write::write_all(&mut file, text.as_bytes()))
-            .map_err(unmade(&root.join(path)))?;
-        written.push(path.to_owned());
-    }
-    Ok((written, fixed.unmended))
 }
 
 /// The run's ending signals noted rather than ending the driver, so that
@@ -1503,7 +1234,7 @@ fn based(
 
 /// A file or directory of the repository at `path` that could not be
 /// read, as the error a run says.
-fn unread(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
+pub(crate) fn unread(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
     move |source| Error::Unread {
         path: path.to_owned(),
         source,
@@ -1511,7 +1242,7 @@ fn unread(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
 }
 
 /// The error of `path`, which could not be made.
-fn unmade(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
+pub(crate) fn unmade(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
     move |source| Error::Unmade {
         path: path.to_owned(),
         source,

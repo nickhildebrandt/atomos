@@ -145,6 +145,15 @@ fn judged_against(
         .iter()
         .map(|finding| format!("  FAIL  {finding}"))
         .collect();
+    // A rule the fixer writes away is red with the patch the fixer writes
+    // (decision 0279 rule 4): the lane applies it, or runs the fixer.
+    let fixable: BTreeSet<&str> = checked
+        .findings
+        .iter()
+        .filter(|finding| atomos_conformance::fix::RULES.contains(&finding.rule))
+        .map(|finding| finding.path.as_str())
+        .collect();
+    lines.extend(crate::fix::shown(root, &tree, &fixable));
     let reasons = match set {
         Set::Docs => atomos_conformance::documents::due_again(&tree, today),
         Set::Lint | Set::Unsafe | Set::Deps => Vec::new(),
@@ -737,39 +746,7 @@ mod tests {
     fn the_rules_pass_a_clean_index_and_fail_a_broken_one() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q"]);
-        // The records at their least, which the records' rule (\u{a7}8 records)
-        // reads and finds level, the lock the catalogue's rule reads and the
-        // list it is pinned from (C-ORACLES-1), and what the rules of errors
-        // and tests read.
-        for (path, text) in RECORDS {
-            staged(root, path, text);
-        }
-        staged(root, "ci/oracles/packages.lock", "# The lock.\n");
-        staged(root, "ci/oracles/packages", "# The packages.\n");
-        // The accuracy statement's list, which its rule reads: it holds no crate.
-        staged(
-            root,
-            "ci/accuracy.tsv",
-            "# No crate held.\n# kind: data\n# columns:\tcrate\ttypes\twhy\n",
-        );
-        // A list of `ci/`, which the rules over a change read.
-        staged(
-            root,
-            "ci/a.tsv",
-            "# kind: data\n# columns:\tpath\twhy\na.rs\ta fact\n",
-        );
-        // The table of budgets, a list of them, which C-BUDGETS-1 reads.
-        staged(root, "ci/budgets.tsv", BUDGETS);
-        for (path, text) in linted() {
-            staged(root, &path, &text);
-        }
-        // The registry of generated files, which C-GENERATED-1 reads.
-        staged(
-            root,
-            "ci/generated.tsv",
-            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
-        );
+        clean(root);
         let log = root.join("clean.log");
         let outcome = run(
             root,
@@ -823,6 +800,186 @@ mod tests {
                 "  FAIL  crates/atomos-ci/src/plan.rs:6:10: lifts clippy::disallowed_methods"
             ),
             "{said}"
+        );
+        assert!(
+            !said.contains("  FIX   "),
+            "no rule the fixer writes: {said}"
+        );
+    }
+
+    /// A repository of its own at `root` whose index every lint rule
+    /// passes: the records at their least, which the records' rule
+    /// (\u{a7}8 records) reads and finds level, the lock the catalogue's rule
+    /// reads and the list it is pinned from (C-ORACLES-1), the accuracy
+    /// statement's list, holding no crate, a list of `ci/`, which the rules
+    /// over a change read, the table of budgets, which C-BUDGETS-1 reads,
+    /// what the rules of errors and tests read ([`linted`]), and the
+    /// registry of generated files, which C-GENERATED-1 reads.
+    fn clean(root: &Path) {
+        git(root, &["init", "-q"]);
+        for (path, text) in RECORDS {
+            staged(root, path, text);
+        }
+        staged(root, "ci/oracles/packages.lock", "# The lock.\n");
+        staged(root, "ci/oracles/packages", "# The packages.\n");
+        staged(
+            root,
+            "ci/accuracy.tsv",
+            "# No crate held.\n# kind: data\n# columns:\tcrate\ttypes\twhy\n",
+        );
+        staged(
+            root,
+            "ci/a.tsv",
+            "# kind: data\n# columns:\tpath\twhy\na.rs\ta fact\n",
+        );
+        staged(root, "ci/budgets.tsv", BUDGETS);
+        for (path, text) in linted() {
+            staged(root, &path, &text);
+        }
+        staged(
+            root,
+            "ci/generated.tsv",
+            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
+        );
+    }
+
+    /// Verifies: REQ-CI-6138. Technique: scenario, a breaker of each rule
+    /// the fixer writes away -- the lint stage's C-FORM-1 to C-FORM-4, the
+    /// deps stage's C-MANIFEST-1, its sections and its dependencies --
+    /// shown by its stage's job, applied, and passed. Oracle: the file put
+    /// in order by hand, whose difference from the breaker is the patch the
+    /// job shows; Git, which applies it in the repository's root; and the
+    /// rule, which passes it, the fixer having nothing left to do.
+    #[test]
+    fn a_rule_the_fixer_writes_away_shows_the_patch_git_applies() {
+        // A member manifest's package, as the deps stage's rule asks it.
+        const HEAD: &str = "[package]\nname = \"atomos-secret\"\npublish.workspace = true\n";
+        let plan = "crates/atomos-ci/src/plan.rs";
+        let manifest = "crates/atomos-secret/Cargo.toml";
+        let cases = [
+            (
+                "C-FORM-1",
+                Set::Lint,
+                manifest,
+                "[package]\nversion = \"1\"\nname = \"atomos-secret\"\n".to_owned(),
+                "[package]\nname = \"atomos-secret\"\nversion = \"1\"\n".to_owned(),
+            ),
+            (
+                "C-FORM-2",
+                Set::Lint,
+                "crates/atomos-ci/src/main.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n\n#![forbid(unsafe_code)]\n//! A program.\n\n\
+                 fn main() {}\n"
+                    .to_owned(),
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! A program.\n\n#![forbid(unsafe_code)]\n\n\
+                 fn main() {}\n"
+                    .to_owned(),
+            ),
+            (
+                "C-FORM-3",
+                Set::Lint,
+                plan,
+                format!("{PLAN}\n#[derive(Clone, Debug)]\nstruct A;\n"),
+                format!("{PLAN}\n#[derive(Debug, Clone)]\nstruct A;\n"),
+            ),
+            (
+                "C-FORM-4",
+                Set::Lint,
+                plan,
+                format!("{PLAN}\nuse crate::a;\nuse std::fmt;\n"),
+                format!("{PLAN}\nuse std::fmt;\n\nuse crate::a;\n"),
+            ),
+            // The deps stage's: the sections, then a table of dependencies.
+            (
+                "C-MANIFEST-1",
+                Set::Deps,
+                manifest,
+                format!("{HEAD}\n[lints]\nworkspace = true\n\n[dependencies]\n"),
+                format!("{HEAD}\n[dependencies]\n\n[lints]\nworkspace = true\n"),
+            ),
+            (
+                "C-MANIFEST-1",
+                Set::Deps,
+                manifest,
+                format!(
+                    "{HEAD}\n[dependencies]\nzeta = {{ workspace = true }}\nalpha = {{ workspace = true }}\n"
+                ),
+                format!(
+                    "{HEAD}\n[dependencies]\nalpha = {{ workspace = true }}\nzeta = {{ workspace = true }}\n"
+                ),
+            ),
+        ];
+        for (rule, set, path, breaker, fixed) in cases {
+            shown_applied_and_passed(rule, set, path, &breaker, &fixed);
+        }
+    }
+
+    /// The breaker `breaker` of the rule `rule` of `set`, the file at
+    /// `path`, shown by the job with the patch to `fixed`; the patch applied
+    /// by Git; and the job's rule passing what it wrote, nothing left shown.
+    fn shown_applied_and_passed(rule: &str, set: Set, path: &str, breaker: &str, fixed: &str) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        clean(root);
+        staged(root, path, breaker);
+        let judged = |name: &str| {
+            let log = root.join(name);
+            let outcome = run(
+                root,
+                std::fs::File::create(&log).expect("made"),
+                set,
+                Tier::Feature,
+                true,
+                None,
+            );
+            (outcome, std::fs::read_to_string(&log).expect("written"))
+        };
+        let (outcome, said) = judged("breaker.log");
+        assert!(matches!(outcome, Outcome::Failed(_)), "{rule}: {said}");
+        assert!(said.contains(&format!("({rule}, ")), "{rule}: {said}");
+        let shown: Vec<&str> = said
+            .lines()
+            .skip_while(|line| !line.starts_with("  FIX   "))
+            .take_while(|line| *line != "  FIX   the patch ends here")
+            .collect();
+        assert_eq!(
+            shown.first().copied(),
+            Some(
+                format!(
+                    "  FIX   cargo xtask fix {path} writes what these rules ask; the patch it \
+                     writes, for git apply in the repository's root:"
+                )
+                .as_str()
+            ),
+            "{rule}: {said}"
+        );
+        let wanted = crate::fix::patch(path, breaker, fixed);
+        assert_eq!(shown[1..].join("\n") + "\n", wanted, "{rule}: {said}");
+        std::fs::write(root.join("fix.patch"), &wanted).expect("written");
+        git(root, &["apply", "--index", "fix.patch"]);
+        std::fs::remove_file(root.join("fix.patch")).expect("removed");
+        assert_eq!(
+            std::fs::read_to_string(root.join(path)).expect("read"),
+            fixed,
+            "{rule}"
+        );
+        let (outcome, said) = judged("passer.log");
+        // What the fix wrote holds the rule; the test's tree may break it
+        // elsewhere, in a file the test did not write.
+        assert!(
+            !said
+                .lines()
+                .any(|line| line.contains(&format!("{path}:"))
+                    && line.contains(&format!("({rule}, "))),
+            "{rule}: {said}"
+        );
+        assert!(!said.contains("  FIX   "), "{rule}: {said}");
+        // The test's tree holds every file the lint stage's other rules
+        // read, not the lock and the workspace the deps stage's read.
+        assert_eq!(
+            outcome == Outcome::Passed,
+            set == Set::Lint,
+            "{rule}: {said}"
         );
     }
 
