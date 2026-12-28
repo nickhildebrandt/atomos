@@ -698,10 +698,10 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // handles none would be stopped only by `SIGKILL`, once systemd's
         // patience ran out. A case among the machine's processes is no first
         // of one, and a case whose program handles `SIGTERM` ends at it
-        // (`Root::handles_its_stop`).
+        // (`Root::answers_its_stop`).
         User::Root(case)
             if case.shares_processes().is_none()
-                && !case.handles_its_stop()
+                && case.answers_its_stop().is_none()
                 && !matches!(
                     service.program.kind,
                     Kind::Oneshot | Kind::Standing | Kind::Held
