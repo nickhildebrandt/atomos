@@ -54,10 +54,10 @@
 //!
 //! Past either, the sender is refused `LimitsExceeded`, as `dbus-broker`
 //! refuses a message over its quota. The descriptors a waiting message
-//! carries are its sender's in the bus's count as long as it waits
-//! ([`Waiting::Message`]'s `held`, decision 0240's ledger): its sender's
-//! own, which bound how far the sender is read, its user's and the
-//! bus's.
+//! carries are held once in the bus's count, and charged to its sender's
+//! user by its own doing, as long as it waits ([`Waiting::Message`]'s
+//! `held`, decision 0240's ledger): beyond that user's part of what the
+//! users share, the message is refused `LimitsExceeded`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
@@ -99,8 +99,8 @@ pub(super) enum Waiting {
         message: Message,
         /// What it holds of the sender's budget.
         cost: Cost,
-        /// Its descriptors, counted as its sender's, its user's and the
-        /// bus's while it waits; none where it carries none.
+        /// Its descriptors, held once in the bus's count and charged to its
+        /// sender's user while it waits; none where it carries none.
         held: Option<Held>,
     },
     /// A `StartServiceByName` of it, from `sender`, answered by `reply`

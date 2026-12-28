@@ -31,9 +31,10 @@
 //! by user, then by unit within a user, then by connection within a unit,
 //! so that one user's many connections together hold one user's share
 //! ([`crate::broker::Outbox`]); each user may hold at most
-//! [`Limits::connections`] connections at once, and a fair share of the
-//! descriptors the bus may hold, the bus keeping a reserve of its own
-//! ([`crate::broker::RESERVED_DESCRIPTORS`]).
+//! [`Limits::connections`] connections at once, and a reserve of the
+//! descriptors the bus may hold for its reads and a fair share of the rest,
+//! the bus keeping a reserve of its own
+//! ([`crate::broker::RESERVED_DESCRIPTORS`], [`crate::broker::CONNECTION_DESCRIPTORS`]).
 //!
 //! **The numbers** sit high on purpose, so that nothing in ordinary use
 //! meets them, and each is said with its reason below. They were held to a
