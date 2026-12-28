@@ -185,26 +185,52 @@ pub fn serves(config: &super::Config) -> bool {
 /// a request from is a range of addresses, not an interface.
 #[must_use]
 pub fn served_networks(config: &super::Config) -> Vec<String> {
+    networks_serving(config, super::networks::Served::Ntp)
+}
+
+/// The networks this machine serves `service` on, as the subnets they are
+/// (`192.168.10.0/24`): every network it runs and serves `service` on
+/// ([`super::networks::Network::serves`]). The time service's
+/// ([`served_networks`]) and the resolver's over TLS
+/// ([`super::dns::served_networks`]).
+#[must_use]
+pub(crate) fn networks_serving(
+    config: &super::Config,
+    service: super::networks::Served,
+) -> Vec<String> {
     config
         .networks
         .iter()
-        .filter(|network| network.serves(super::networks::Served::Ntp))
+        .filter(|network| network.serves(service))
         .filter_map(|network| network.address.value.fixed())
         .map(super::networks::Fixed::subnet)
         .collect()
 }
 
 /// The addresses this machine serves time on, each once: on every network it
-/// runs, its own address there, and where it is a member of a router pair
-/// (decision 0128) the pair's virtual address there too -- the one its
-/// clients are told, which the member that holds it answers.
+/// runs and serves time on, its own address there, and where it is a member
+/// of a router pair (decision 0128) the pair's virtual address there too --
+/// the one its clients are told, which the member that holds it answers.
 #[must_use]
 pub fn served_addresses(config: &super::Config) -> Vec<String> {
+    addresses_serving(config, super::networks::Served::Ntp)
+}
+
+/// The addresses this machine serves `service` on, each once, as
+/// [`served_addresses`] says them for time: on every network it runs and
+/// serves `service` on, its own address there and a pair's virtual address
+/// there. The time service's and the resolver's over TLS
+/// ([`super::dns::served_addresses`]).
+#[must_use]
+pub(crate) fn addresses_serving(
+    config: &super::Config,
+    service: super::networks::Served,
+) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for network in config
         .networks
         .iter()
-        .filter(|network| network.serves(super::networks::Served::Ntp))
+        .filter(|network| network.serves(service))
     {
         // A member of a pair: its own address there, and the pair's.
         let shared = config
@@ -222,14 +248,29 @@ pub fn served_addresses(config: &super::Config) -> Vec<String> {
 }
 
 /// The names this machine's clock is certified under from the internal CA
-/// (Q-263), and serves NTS under: where it runs a network and the instance
-/// has a domain -- which the internal CA's certificates are for -- its own
-/// name under the domain, and under the subdomain of each network it runs
-/// that has one, as its resolver answers them. None elsewhere: a machine
-/// that runs no network serves no time, and one with no domain has no CA to
-/// vouch for it (Q-278), and serves plain NTP alone.
+/// (Q-263), and serves NTS under: where it runs a network it serves time on
+/// and the instance has a domain -- which the internal CA's certificates
+/// are for -- its own name under the domain, and under the subdomain of
+/// each such network that has one, as its resolver answers them. None
+/// elsewhere: a machine that serves time on no network serves no time, and
+/// one with no domain has no CA to vouch for it (Q-278), and serves plain
+/// NTP alone.
 #[must_use]
 pub fn certified_names(config: &super::Config) -> Option<Vec<String>> {
+    names_serving(config, super::networks::Served::Ntp)
+}
+
+/// The names this machine is certified under from the internal CA for
+/// `service`, as [`certified_names`] says them for time: its own name, and
+/// a pair's, under the domain or the subdomain of each network it runs and
+/// serves `service` on. None where it serves `service` on no network or
+/// the instance has no domain. The time service's and the resolver's over
+/// TLS ([`super::dns::served_names`]).
+#[must_use]
+pub(crate) fn names_serving(
+    config: &super::Config,
+    service: super::networks::Served,
+) -> Option<Vec<String>> {
     let domain = &config.domain.as_ref()?.value;
     // A member of a pair is asked by the pair's name, which the member that
     // holds the virtual address answers, and by its own.
@@ -240,7 +281,7 @@ pub fn certified_names(config: &super::Config) -> Option<Vec<String>> {
     let mut names = Vec::new();
     for host in hosts {
         for network in &config.networks {
-            if !network.serves(super::networks::Served::Ntp) {
+            if !network.serves(service) {
                 continue;
             }
             let name = match &network.subdomain {
@@ -568,6 +609,7 @@ mod tests {
         let named = |clock: Option<&str>| crate::project::NamedBy {
             address: "10.0.0.1".to_owned(),
             resolver: Some("10.0.0.1".to_owned()),
+            name: "gw.example.com".to_owned(),
             entered: crate::error::Location { line: 1, column: 1 },
             also: Vec::new(),
 
