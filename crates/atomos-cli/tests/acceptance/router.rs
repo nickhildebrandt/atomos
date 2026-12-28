@@ -222,7 +222,7 @@ pub(crate) fn the_router(
 /// the prober on their wires answers, and the test's verdict depends on no
 /// resolver, time server or feed outside it -- nor on how one judges the
 /// address a cloud hands the host it runs on (2026-12-21: Quad9 refused
-/// every query from one build machine's, plain and over TLS).
+/// every query from one build host's, plain and over TLS).
 pub(crate) fn on_wires_alone(machines: &[&machine::Machine]) {
     for described in machines {
         let outside: Vec<String> = described

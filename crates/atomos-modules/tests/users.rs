@@ -240,7 +240,7 @@ fn an_account_joins_the_group_of_one_declared_after_it() {
 /// The account files as shadow's own checkers read them (§7): `pwck` and
 /// `grpck`, the image's -- Debian's pinned (decision 0077) -- read-only, in a copy of the image's `/etc` -- inside it, `-R`,
 /// which a namespace of their own allows, so that a group's members are
-/// looked up among the image's accounts rather than the build machine's.
+/// looked up among the image's accounts rather than the build host's.
 /// A person, a service user, and the person in a group the image has: the
 /// checkers find nothing to say.
 #[test]

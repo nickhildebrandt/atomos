@@ -491,7 +491,7 @@ fn an_absent_mode_stays_absent_rather_than_defaulting() {
 #[test]
 fn an_absolute_source_without_a_mode_is_refused() {
     // Git's rule rests on Git holding the file, and Git holds nothing outside
-    // the project: a token kept at 0600 on the build machine would reach the
+    // the project: a token kept at 0600 on the build host would reach the
     // image as 0644 without a word.
     for recursive in ["", "    recursive: true\n    dot_files: false\n"] {
         let invalid = expect_invalid(&format!(

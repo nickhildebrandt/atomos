@@ -938,7 +938,7 @@ pub enum Check {
         /// Whether it is to answer.
         answered: bool,
     },
-    /// This class's device and another of its class on `network`, booted
+    /// This class's machine and another of its class on `network`, booted
     /// beside it, are answered there by the network's router as two: each
     /// address by a name, and not the same name (round 15, a class as a
     /// sample of two).

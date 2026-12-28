@@ -36,7 +36,7 @@ and OpenSSL `no-tls1` (`handshake.c`, 1).
   `algorithms.c` with the known answer of every algorithm atomos-openssl
   fetches by its name; `handshake.c` with TLS 1.0.
 - The libraries built from the recipes' pinned sources, each by its
-  plan's configure line and environment, natively on the build machine
+  plan's configure line and environment, natively on the build host
   (not in the line's sandbox), each into a destination of its own:
   - GMP 6.3.0 (SHA-256 `a3c2b802…`), by GCC 14.2.0, the plan's flags;
   - MPFR 4.2.2 (SHA-256 `b67ba038…`) three times: by GCC 14.2.0 (the
@@ -54,7 +54,7 @@ and OpenSSL `no-tls1` (`handshake.c`, 1).
   (`LLVM-23.1.8-Linux-X64.tar.zst`, SHA-256 `d14d3b1a…`, as the
   toolchain pins).
 - Each **system**: the glibc destination with the library's destinations
-  laid over it, the build machine's kernel headers (Linux 6.12) under
+  laid over it, the build host's kernel headers (Linux 6.12) under
   `/usr/include`, and the unwinder by its `libgcc_s.so.1` name (Debian's
   GCC's; the line lays LLVM's `libunwind` there). `glibc-cutf8` adds
   `/usr/lib/locale/C.utf8`, compiled inside the system by its own

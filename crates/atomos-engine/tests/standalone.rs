@@ -156,7 +156,7 @@ fn made_alone(
     )
     .expect("a sandbox of its own");
     let fetcher = atomos_oci::fetch::Fetcher::default();
-    // The build machine's mirror of the archive: the test archive.
+    // The build host's mirror of the archive: the test archive.
     let mirrors = Mirrors::network().named("debian", &served.root());
     let download = |url: &str, most: u64| {
         fetcher
@@ -275,7 +275,7 @@ fn refusals(work: &Path) {
     )
     .expect("a sandbox of its own");
     let fetcher = atomos_oci::fetch::Fetcher::default();
-    // The build machine's mirror of the archive: the test archive.
+    // The build host's mirror of the archive: the test archive.
     let mirrors = Mirrors::network().named("debian", &served.root());
     let download = |url: &str, most: u64| {
         fetcher

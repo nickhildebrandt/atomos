@@ -971,7 +971,7 @@ fn device_space(partition: u64) -> (u64, u64) {
 
 /// What a new pool of `devices` top-level devices, each on a partition of
 /// `partition` bytes, is: its normal class's space and its embedded log
-/// class's, every device's together.
+/// class's, every machine's together.
 fn pool_space(partition: u64, devices: u64) -> (u64, u64) {
     let (normal, embedded) = device_space(partition);
     (

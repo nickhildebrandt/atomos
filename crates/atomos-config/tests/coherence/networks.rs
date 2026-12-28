@@ -686,7 +686,7 @@ fn behind(home: &str, on_it: &str) -> (String, String) {
 
 #[test]
 fn a_fixed_address_on_a_way_out_nobody_tells_a_resolver_says_its_own() {
-    // Behind somebody else's router at a fixed address: no DHCP server and
+    // Behind somebody else's router at a static address: no DHCP server and
     // no provider of the project tells it a resolver, so it writes them.
     let home = "networks:\n  - name: home\n    internet: outbound\n";
     let fixed = "networks:\n  - network: home\n    address: 192.168.1.20/24\n    \
@@ -706,7 +706,7 @@ fn a_fixed_address_on_a_way_out_nobody_tells_a_resolver_says_its_own() {
         home,
         &format!("{fixed}dns:\n  upstream: [192.168.1.1, 9.9.9.9]\n  tls_name: none\n"),
     );
-    // A fixed address with no way out asks nothing beyond its network.
+    // A static address with no way out asks nothing beyond its network.
     accepts_on(
         "networks:\n  - name: storage\n    internet: none\n",
         "networks:\n  - network: storage\n    address: 10.0.0.2/24\n",

@@ -331,7 +331,7 @@ pub(crate) fn jobs(
                 (
                     format!("{} on a class", word.value.word()),
                     "a machine that builds or tests is enrolled and attested on its own, and a \
-                     class's devices are any number, told apart only by the installer: hold it \
+                     class's machines are any number, told apart only by the installer: hold it \
                      on a pool of a single machine",
                 )
             } else if entry.instances.value == Instances::Pair {

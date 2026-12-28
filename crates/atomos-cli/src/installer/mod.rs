@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos installer write`: the project's installer medium, onto a stick or
+//! `atomos installer write`: the project's installation medium, onto a stick or
 //! a disk, or into a file standing for one ([decision 0133], Q-324) -- or a
 //! virtual machine's disk, into a file as the one raw image every hypervisor
 //! imports ([`virtual_disk`], decision 0141, Q-427).
@@ -94,7 +94,7 @@ struct Read {
     settings: String,
 }
 
-/// The installer medium of the project `config` names, every machine of it
+/// The installation medium of the project `config` names, every machine of it
 /// installed from a medium, from the finished builds in `images`, written
 /// onto `destination` -- or, where `config` names a virtual machine, its
 /// disk ([`virtual_disk::write`]).
@@ -238,7 +238,7 @@ fn laid_out_and_written(
     Ok(())
 }
 
-/// When writing over a device is asked of the person there.
+/// When erasing a disk is asked of the person there.
 #[derive(Clone, Copy)]
 enum Asked {
     /// Before the first step that reads a build: a run that would stop to
@@ -250,7 +250,7 @@ enum Asked {
     BeforeWriting,
 }
 
-/// Writing over `device`, at `destination`, confirmed `when`: under `--yes`
+/// Erasing `device`, at `destination`, confirmed `when`: under `--yes`
 /// by the name it was given, and otherwise by the person there. A file is
 /// written without asking, and a name `--yes` was given for one refused.
 ///
@@ -264,23 +264,24 @@ fn asked(
     output: &Output,
 ) -> Result<(), Error> {
     match (device, yes, when) {
-        (Some(_), (false, _), Asked::BeforeReading) if !atomos_tui::attended() => Err(
-            atomos_tui::Error::Unattended(format!("writing over {}", destination.display())).into(),
-        ),
+        (Some(_), (false, _), Asked::BeforeReading) if !atomos_tui::attended() => {
+            Err(atomos_tui::Error::Unattended(format!("erasing {}", destination.display())).into())
+        }
         (Some(device), (true, _), Asked::BeforeReading)
         | (Some(device), (false, _), Asked::BeforeWriting) => {
             confirmed(device, yes, output, &atomos_tui::confirm)
         }
         (None, (_, Some(name)), Asked::BeforeReading) => anyhow::bail!(
-            "--yes={name} names a device to write over, and {} is a file: nothing has been \
-             written",
+            "--yes={name} names a {} to {}, and {} is a file: nothing has been written",
+            atomos_terms::DISK,
+            atomos_terms::ERASE,
             destination.display()
         ),
         _ => Ok(()),
     }
 }
 
-/// A device as writing over it is confirmed: where it was opened, its name
+/// A disk as erasing it is confirmed: where it was opened, its name
 /// as the kernel gives it, `sdc`, and what it is as a person recognises it
 /// ([`atomos_installer::device::Device`]).
 #[derive(Debug, Clone, Copy)]
@@ -306,7 +307,7 @@ impl<'a> Named<'a> {
     }
 }
 
-/// Writing over `device` confirmed by its name: given as `--yes`'s value
+/// Erasing `device` confirmed by its name: given as `--yes`'s value
 /// where `yes` says nobody is there to ask -- `named`, which has to be it --
 /// and otherwise typed, it said as a person recognises it, as `ask` asks it
 /// ([`atomos_tui::confirm`], at the terminal).
@@ -331,7 +332,7 @@ pub(crate) fn confirmed(
                 path.display()
             ),
             None => anyhow::bail!(
-                "writing over {} ({name}: {said}) is confirmed by its name, under --yes as well: \
+                "erasing {} ({name}: {said}) is confirmed by its name, under --yes as well: \
                  --yes={name} -- nothing has been written",
                 path.display()
             ),
@@ -340,7 +341,8 @@ pub(crate) fn confirmed(
     let confirmed = output.suspended(|| {
         ask(
             &format!(
-                "Everything on {} -- {name}: {said} -- will be overwritten.",
+                "Writing the {} erases everything on {} -- {name}: {said}.",
+                atomos_terms::INSTALLATION_MEDIUM,
                 path.display()
             ),
             name,
@@ -455,7 +457,7 @@ fn raw_or_none(destination: &Path) -> Result<(), Error> {
 
 /// What `atomos installer write` delivers.
 enum Delivered {
-    /// The installer medium of the project, its file, of the machines it
+    /// The installation medium of the project, its file, of the machines it
     /// installs from a medium, in its order.
     Medium(PathBuf, Vec<Installed>),
     /// A virtual machine's disk (decision 0141).
@@ -470,7 +472,7 @@ fn delivered(config: Option<&Path>) -> Result<Delivered, Error> {
     let named = reading::places(config)?;
     let Some(Place::Machine { project, .. }) = named.first() else {
         anyhow::bail!(
-            "{} is no machine of a project: an installer medium is a project's, carrying every \
+            "{} is no machine of a project: an installation medium is a project's, carrying every \
              machine it installs, and a virtual machine's disk a machine's of one",
             config.unwrap_or(Path::new(".")).display()
         );
@@ -616,7 +618,10 @@ fn written(
     (onto, sector, bytes, device): (&str, sector::Size, u64, bool),
     took: std::time::Duration,
 ) -> Summary {
-    let mut summary = Summary::new("Installer medium written");
+    let mut summary = Summary::new(format!(
+        "{} written",
+        atomos_terms::capitalised(atomos_terms::INSTALLATION_MEDIUM)
+    ));
     summary.row(["Project", project]);
     let machines: Vec<String> = carried
         .iter()
@@ -1177,11 +1182,17 @@ mod tests {
         if !atomos_tui::attended() {
             let said = refused(asked(on, Asked::BeforeReading, (false, None), &output));
             assert!(
-                said.contains(&format!("writing over {}", at.display())),
+                said.contains(&format!("erasing {}", at.display())),
                 "{said}"
             );
             let said = refused(asked(on, Asked::BeforeWriting, (false, None), &output));
-            assert!(said.contains("will be overwritten"), "{said}");
+            assert!(
+                said.contains(&format!(
+                    "Writing the installation medium erases everything on {}",
+                    at.display()
+                )),
+                "{said}"
+            );
         }
         // A file: never asked, and a name given for one refused at once.
         let file = (None, at.as_path());
@@ -1194,7 +1205,7 @@ mod tests {
             &output,
         ));
         assert!(
-            said.contains("--yes=sdx names a device to write over, and"),
+            said.contains("--yes=sdx names a disk to erase, and"),
             "{said}"
         );
     }
@@ -1333,7 +1344,7 @@ mod tests {
             &Output::new(false),
         ));
         assert!(
-            said.contains("is no machine of a project: an installer medium is a project's"),
+            said.contains("is no machine of a project: an installation medium is a project's"),
             "{said}"
         );
         // A project of virtual machines alone: nothing a medium carries, and
@@ -1510,8 +1521,7 @@ mod tests {
             &Output::new(false),
         ));
         assert!(
-            said.contains(&format!("writing over {}", device.display()))
-                || said.contains("needs root"),
+            said.contains(&format!("erasing {}", device.display())) || said.contains("needs root"),
             "{said}"
         );
     }
@@ -1535,8 +1545,7 @@ mod tests {
             &Output::new(false),
         ));
         assert!(
-            said.contains("--yes=sdc names a device to write over, and")
-                && said.contains("is a file"),
+            said.contains("--yes=sdc names a disk to erase, and") && said.contains("is a file"),
             "{said}"
         );
         assert!(!medium.exists(), "nothing written");
@@ -1627,7 +1636,7 @@ mod tests {
                 std::time::Duration::ZERO,
             )
         };
-        let mut expected = atomos_output::Summary::new("Installer medium written");
+        let mut expected = atomos_output::Summary::new("Installation medium written");
         expected.row(["Project", "/office/atomos.project.yaml"]);
         expected.row(["Machines", "gw 20261220t0900z, desk 20261220t0900z"]);
         expected.row([
@@ -1654,7 +1663,7 @@ mod tests {
             expected
         );
         // A file is laid out for a disk of exactly its size, which is said.
-        let mut expected = atomos_output::Summary::new("Installer medium written");
+        let mut expected = atomos_output::Summary::new("Installation medium written");
         expected.row(["Project", "/office/atomos.project.yaml"]);
         expected.row(["Machines", "gw 20261220t0900z, desk 20261220t0900z"]);
         expected.row(["Written to", "medium.img"]);

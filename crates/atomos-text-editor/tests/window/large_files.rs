@@ -155,7 +155,7 @@ pub(super) fn large_file_tests() -> Vec<Test> {
 
 /// A scratch directory under Cargo's temporary directory of the target
 /// (§5d rule 31): the large files the tests write are not put in the
-/// system's, a RAM disk on the build machines.
+/// system's, a RAM disk on the build hosts.
 fn large_scratch() -> tempfile::TempDir {
     tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .unwrap_or_else(|error| panic!("{}", said(&error)))

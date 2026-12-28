@@ -1,5 +1,5 @@
 # A site's cluster of one server behind somebody else's router (roadmap
-# M5.245): `node1`, at a fixed address on the office's network, which
+# M5.245): `node1`, at a static address on the office's network, which
 # nobody in the project runs, its way out the provider's router, and the
 # resolvers it asks named in its own `dns` block -- asked over TLS by a
 # resolver of its own, which the kubelet tells its pods of, on its address

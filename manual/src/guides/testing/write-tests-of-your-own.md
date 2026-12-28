@@ -89,7 +89,7 @@ machines have answered, where atomos's own claims are asked until they
 hold.
 
 A request's `body` and the `files` a test places are read from the build
-machine, relative to the file that names the test, before anything boots.
+host, relative to the file that names the test, before anything boots.
 Test the project rather than its image: an image tested on its own has no
 project to read them from. The test then does not ask a request with a
 body, and fails a test that places files.

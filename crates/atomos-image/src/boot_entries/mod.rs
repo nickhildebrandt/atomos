@@ -67,7 +67,7 @@ use crate::uki::{self, Section};
 pub const UNIFIED: &str = crate::disk::BOOT_IMAGES;
 
 /// Where systemd-boot finds the Type #1 entries, the `.conf` files: where
-/// an installer medium lays its menu's.
+/// an installation medium lays its menu's.
 pub const DESCRIBED: &str = crate::installer::ENTRIES;
 
 /// The most profiles systemd-boot reads of one UKI
@@ -510,8 +510,8 @@ impl Picked {
 /// The value the last line of `text` that assigns `key` gives it, `text`
 /// being a file of the Boot Loader Specification's form -- systemd-boot's
 /// settings or an entry of its first type -- read as systemd-boot reads
-/// one ([`assignments`]): the one reader of those lines, which an installer
-/// medium's `default` and its entry's `efi` are read by too.
+/// one ([`assignments`]): the one reader of those lines, which an
+/// installation medium's `default` and its entry's `efi` are read by too.
 pub(crate) fn value(text: &[u8], key: &str) -> Option<String> {
     last(&assignments(text, b" \t"), key).map(str::to_owned)
 }

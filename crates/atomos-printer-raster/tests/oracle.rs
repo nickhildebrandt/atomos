@@ -21,7 +21,7 @@
 //! `raster-stream.c`, and this is the check that the two did not share a
 //! mistake.
 //!
-//! `ippeveps` is a tool of the build machines (`cups-ipp-utils`, a row of
+//! `ippeveps` is a tool of the build hosts (`cups-ipp-utils`, a row of
 //! `ci/tools.tsv`), and the mechanism stage runs this; where it is
 //! missing, the test fails, as an oracle missing is no pass.
 
@@ -64,7 +64,7 @@ fn converted(directory: &std::path::Path, format: Format, stream: &[u8]) -> Conv
         .env("CONTENT_TYPE", format.word())
         .timeout(Timeout::Scenario)
         .output()
-        .expect("ippeveps runs: cups-ipp-utils is a tool of the build machines (ci/tools.tsv)");
+        .expect("ippeveps runs: cups-ipp-utils is a tool of the build hosts (ci/tools.tsv)");
     assert!(out.status.success(), "ippeveps ended {:?}", out.status);
     let said = String::from_utf8_lossy(&out.stderr);
     let headers = said

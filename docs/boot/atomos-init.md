@@ -43,8 +43,8 @@ finds this, and runs it. What it does is short and in one order:
    and stops no boot.
 6. Put the machine's ID into the new root's `/etc/machine-id`, from the ESP it
    booted from — or made there, where there is none
-   ([below](#the-machines-id)) — and, on a class's device, the host name
-   made of it ([below](#a-classs-devices-name)); and its host ID,
+   ([below](#the-machines-id)) — and, on a class's machine, the host name
+   made of it ([below](#a-classs-machines-name)); and its host ID,
    `/etc/hostid`, of the machine ID, before any pool is imported
    ([below](#the-machines-host-id)); where the image carries the text of
    the slices' memory, the base's floor and the workload's bounds of
@@ -432,7 +432,7 @@ slot 2.3 to 3.6 ms after the kernel's line that the disk is attached,
 which the test bounds at 50 ms, half the old poll's period
 (`atomos_init_finds_its_slot_on_a_usb_stick_as_soon_as_the_kernel_announces_its_disk`,
 `crates/atomos-testkit/tests/qemu/stick.rs`; measured 2026-12-23 on a build
-machine's guest).
+host's guest).
 
 ## The machine's ID
 
@@ -524,9 +524,9 @@ What it costs a boot is within what one boot differs from the next: systemd
 started 1.1 to 1.3 seconds after the kernel on a virtual machine with it, and
 1.3 without it.
 
-### A class's device's name
+### A class's machine's name
 
-A class's devices are one image, and each needs a name of its own
+A class's machines are one image, and each needs a name of its own
 ([Q-273](../QUESTIONS.md)): the build writes the class's name with a `?` for
 each digit a device adds, in `/etc/hostname` and in the hosts file's line
 ([hostname](../modules/hostname.md)), and `atomos-init` fills them, once the ID

@@ -15,7 +15,7 @@ checks of a machine.
 
 ## Four ways to deliver an image
 
-- **An installer medium**, written by `atomos installer write`: a USB
+- **An installation medium**, written by `atomos installer write`: a USB
   stick or a disk that carries every machine of the project whose target
   is an installation, each chosen from its boot menu.
 - **A virtual machine's disk**, written by the same command when you name
@@ -27,8 +27,8 @@ checks of a machine.
   machine without a pool, written onto a disk that holds another system.
 
 atomos Setup, the installer every image carries, installs a machine from
-the installer medium onto the disks that the machine's settings file names,
-as [The installer medium](#the-installer-medium) explains.
+the installation medium onto the disks that the machine's settings file names,
+as [The installation medium](#the-installation-medium) explains.
 
 ## Building and writing are two acts
 
@@ -57,7 +57,7 @@ the disks.
 ## One layout for every disk
 
 Every disk a machine runs from has the same layout, whether it is an
-installed machine's disk or a virtual machine's. The installer medium,
+installed machine's disk or a virtual machine's. The installation medium,
 which only carries machines, has a layout of its own, described in its
 section. A disk a machine runs from holds:
 
@@ -184,7 +184,7 @@ SATA disk in a USB enclosure; each as udev writes it:
 
 - Where the kernel shows the disk's own serial, that decides. Another
   serial than the one named is refused, and the message names the path,
-  both serials and udev's links: a typo in `--disk` never writes over
+  both serials and udev's links: a typo in `--disk` never erases
   another disk.
 - Where the kernel shows none of the disk's own -- nothing, or the USB
   bridge's serial of an enclosure -- a link of udev's that names the serial
@@ -221,7 +221,7 @@ nor a FIFO.
 
 ### Confirmed by its name
 
-Before a device is written over, the command shows what it is: its name as
+Before a disk is erased, the command shows what it is: its name as
 the kernel gives it, such as `sdb`, with the one description of a disk --
 its maker and model, its size and its serial, as the machine's hardware
 record reads them under `/sys`, the same words atomos Setup uses. The maker
@@ -232,8 +232,8 @@ out is not said yet: that waits for the word for how a disk is attached.
 `atomos install` shows every disk by its path, its serial and what it is:
 a device by its name, maker, model, size and serial, a file by its size.
 It reads what each device holds and asks the same questions as atomos
-Setup, through the same code, as [The installer
-medium](#the-installer-medium) describes them. A blank device is written
+Setup, through the same code, as [The installation
+medium](#the-installation-medium) describes them. A blank device is written
 without a question. Each device that holds anything is confirmed by its
 own word typed out: the name of the machine found on it, or the device's
 serial where no name can be read. So nobody erases another machine by the
@@ -272,9 +272,9 @@ Either way, the disk is read back through what it was written through: the
 boot loader where the firmware looks, and the unified kernel image of every
 machine where its entry starts it.
 
-## The installer medium
+## The installation medium
 
-The installer medium carries every machine of the project whose target is
+The installation medium carries every machine of the project whose target is
 an installation, in the project's order. Naming one machine names its
 project. A virtual machine is not on a medium, and a project of virtual
 machines alone has no medium: the command says to name one of them.
@@ -284,7 +284,7 @@ Each machine the medium carries is given its settings file with
 The settings name the disks that atomos Setup installs the machine onto,
 by their serials. Before anything is opened, each settings file is held to
 what of the machine's configuration Setup holds it to without its disks:
-a single machine's file names the machine, a class's device's file names
+a single machine's file names the machine, a class's machine's file names
 nothing, every socket carries what the machine's networks say, and each
 pool is given as many disks as it declares. Whether each disk is there and
 large enough, Setup sees on the machine. A machine given no settings file,
@@ -416,13 +416,13 @@ supported.
 A virtual machine's disk goes into a file only: a hypervisor imports a
 file, so a device is refused. Any other name -- `.qcow2`, `.vmdk`, `.vhd` or
 none -- is refused before anything is read, and the message names the
-name to use instead. An installer medium, which is a raw disk too, is
+name to use instead. An installation medium, which is a raw disk too, is
 refused a file named for another format, such as `.qcow2`, `.vmdk`,
 `.vhd`, `.vhdx` or `.vdi`, which a hypervisor would read as no such disk.
 
 The command writes the descriptor only where nothing is, where an empty
 file is, or over a descriptor that names this disk alone, one an earlier
-write left. It refuses to write over a descriptor of another disk -- a
+write left. It refuses to replace a descriptor of another disk -- a
 VMware machine's own `.vmdk` beside its `-flat.vmdk`, say, or the
 descriptor a `.img` file left where a `.raw` file of the same name would
 put its own -- a link, the disk's own file under a second name, or a file
@@ -479,7 +479,7 @@ you name another ([What a build delivers](what-a-build-delivers.md#programs-of-a
   installed disk to what its version keeps by it, as it holds a build's
   image to the record beside it.
 
-A device of a class is installed the same way, with a settings file
+A machine of a class is installed the same way, with a settings file
 without a `hostname`. It is named at its start by its class and the
 machine ID written here, as [Projects, machines and
 settings](projects-machines-and-settings.md) explains, and the installation
@@ -512,7 +512,7 @@ the image.
 ## A machine whose vault its TPM opens
 
 A machine whose vault its TPM opens is refused by `atomos install` and
-`atomos install --beside`, and on an installer medium by `atomos installer
+`atomos install --beside`, and on an installation medium by `atomos installer
 write`, before anything is built or written. Only atomos Setup seals the vault to the
 machine's TPM, as it installs the machine, and Setup does not seal yet, so
 it refuses such a machine too. Installed, the machine would find no seal at
@@ -573,18 +573,18 @@ names the entry that the other machine's firmware needs.
 
 Under Secure Boot, the firmware's signature database has to hold the
 project's db certificate, or the installation is refused with the remedy:
-enrol the certificate in the firmware's setup, or turn Secure Boot off.
+enrol the certificate in the firmware settings, or turn Secure Boot off.
 With Secure Boot off, the summary says so.
 
 ## What atomos doctor checks
 
 `atomos doctor` holds the computer it runs on to what it needs in each of
-three roles: as a build machine, as a test machine and as a target, a
+three roles: as a build host, as a test machine and as a target, a
 machine an image is installed on. `--for build`, `--for test` or `--for
 target` names one role alone, `--image` the target alone, and where
 neither is named, every role is held.
 
-As a build machine and as a test machine, the computer is held to every
+As a build host and as a test machine, the computer is held to every
 requirement of the one table that a build's start and `atomos test` judge
 too, each by its identifier, with when it is judged and what failing it
 does: [what the machine
@@ -598,7 +598,7 @@ first package step that the cache does not hold is refused before a package
 is fetched. The archive is asked as a build asks it, through the proxy the
 environment names, so `atomos doctor --for build`, and `atomos doctor` with
 no role, reach the network. A requirement that only warns is the warning
-`build-machine-short`.
+`build-host-short`.
 
 As a target, the computer's hardware is held to what an image
 needs, as the installer does before it writes and the machine's updater
@@ -619,7 +619,7 @@ Secure Boot is held whatever the image: a machine whose firmware has Secure
 Boot off, or is in setup mode, starts whatever it is given, and nothing
 holds it to the project's signed images. The doctor reports that as an
 error, `secure-boot-not-enforced`, with the remedy: turn Secure Boot on in
-the firmware's setup.
+the firmware settings.
 
 Each dimension below the recommended level is the warning
 `below-recommended-*` of its dimension, which holds the installer until the
@@ -644,7 +644,7 @@ exits with 1 where it could not read the hardware or the record, and with
 - [Updates and boot assessment](updates-and-boot-assessment.md)
 - [Trust and keys](trust-and-keys.md)
 - [How a PC starts](../foundations/boot/how-a-pc-starts.md)
-- [Write a boot medium](../guides/installing/write-a-boot-medium.md)
+- [Write an installation medium](../guides/installing/write-an-installation-medium.md)
 - [Install on a machine](../guides/installing/install-on-a-machine.md)
 - [Install beside another system](../guides/installing/install-beside-another-system.md)
 - [Deliver a virtual machine](../guides/installing/deliver-a-virtual-machine.md)

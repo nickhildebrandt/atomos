@@ -12,7 +12,7 @@
 //! build is handed its own file ([`Assigned`]) and no other, and never one
 //! value every machine of the command shares.
 //!
-//! A class's device's settings name no machine: its image names it at boot
+//! A class's machine's settings name no machine: its image names it at boot
 //! from its machine ID (Q-273), and a `hostname` in them is refused at its
 //! line (rule 4). Such a file goes to the one machine a command binds; where
 //! it binds several -- a project's test world, every machine of a project --
@@ -128,7 +128,7 @@ pub(crate) fn assigned<'a>(
                 [_] => 0,
                 _ => anyhow::bail!(
                     "{} names no machine -- it has no `hostname` -- and this command binds \
-                     several: {}. Name the machine in it by its `hostname`; a class's device's \
+                     several: {}. Name the machine in it by its `hostname`; a class's machine's \
                      settings name none (Q-273), and where several machines are bound a class \
                      is bound by the `socket:` its own file names (Q-119)",
                     path.display(),
@@ -409,7 +409,7 @@ mod tests {
             made(&places, std::slice::from_ref(&unnamed)),
             Err(format!(
                 "{} names no machine -- it has no `hostname` -- and this command binds several: \
-                 gw01, files. Name the machine in it by its `hostname`; a class's device's \
+                 gw01, files. Name the machine in it by its `hostname`; a class's machine's \
                  settings name none (Q-273), and where several machines are bound a class is \
                  bound by the `socket:` its own file names (Q-119)",
                 unnamed.display()

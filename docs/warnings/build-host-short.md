@@ -1,13 +1,13 @@
-# build-machine-short
+# build-host-short
 
-**The machine falls short of what a build needs.** · Category: the run ·
+**The build host falls short of what a build needs.** · Category: the run ·
 Kind: [operational](README.md#four-kinds) -- recorded and shown, never
 acknowledged: it is about the machine the command ran on, not about the
 configuration.
 
 ## What it says
 
-A requirement of a build machine that warns is short here: the room on the
+A requirement of a build host that warns is short here: the room on the
 cache's file system below a first build's, the memory available below a
 cold build's peak, the clock not synchronised -- at every build's start --
 or the archive not answering, which `atomos doctor --for build` asks. Each
@@ -15,7 +15,7 @@ is said with its id in the one requirements table, what was found and what
 to do:
 
 ```text
-warning[build-machine-short]: build.space: the cache at /home/ada/.cache/atomos has 6.4 GB free, and a first build of a project takes about 10 GB -- free room on the cache's file system, or put the cache on another with --cache or XDG_CACHE_HOME
+warning[build-host-short]: build.space: the cache at /home/ada/.cache/atomos has 6.4 GB free, and a first build of a project takes about 10 GB -- free room on the cache's file system, or put the cache on another with --cache or XDG_CACHE_HOME
 ```
 
 A requirement that refuses -- below 2 GiB of room, a sandbox that cannot be

@@ -544,7 +544,7 @@ fn an_address_pppoe_is_refused_and_the_pppoe_block_is_said() {
         ),
         (FILE, "networks.address", 3)
     );
-    assert_eq!(refused.expected, "dhcp, or the machine's fixed address");
+    assert_eq!(refused.expected, "dhcp, or the machine's static address");
     assert!(refused.remedy.contains("`pppoe:`"), "{}", refused.remedy);
 }
 

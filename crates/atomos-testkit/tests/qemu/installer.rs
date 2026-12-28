@@ -46,7 +46,7 @@ fn a_disk_with_something_stale(at: &Path) {
     }
 }
 
-/// What PID 1 does in the guest that writes the installer medium: the
+/// What PID 1 does in the guest that writes the installation medium: the
 /// shipped `atomos` as root, the finished builds of the project's two
 /// machines and each one's settings, onto two whole disks of its own --
 /// `/dev/vdb`, of 512-byte sectors, and `/dev/vdc`, of 4096 -- each in the
@@ -89,7 +89,7 @@ $B poweroff -f
     .to_owned()
 }
 
-/// The UKI of the guest that writes the installer medium: its script,
+/// The UKI of the guest that writes the installation medium: its script,
 /// busybox, the shipped `atomos` and the finished builds of
 /// [`two_machines`].
 fn medium_guest_image(parts: &Parts) -> Vec<u8> {

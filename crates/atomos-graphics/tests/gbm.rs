@@ -3,7 +3,7 @@
 //! A display on a GBM device and a surface on it, presented frame after
 //! frame: what the KMS backend does on the card logind hands it, measured
 //! here on the machine's render node, where the GPU's driver draws as it
-//! does on the card and no session's master is needed. No build machine
+//! does on the card and no session's master is needed. No build host
 //! has one, so it is a measurement run by hand: how long a present (swap
 //! and lock) takes, that a surface runs out of buffers while every one is
 //! held for scanout, and a cursor buffer's life. That a display with no

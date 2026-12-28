@@ -5,7 +5,7 @@
 //! name the product pins and the trust store the image ships (measurement
 //! 0176). Whether it holds depends on how Quad9 judges the address the host
 //! goes out by -- on 2026-12-21 Quad9 refused every query from one build
-//! machine's, plain and over TLS -- which no gate may: measured, never
+//! host's, plain and over TLS -- which no gate may: measured, never
 //! gating, behind the `real-world` feature no gating stage runs; stage 3's
 //! `measurements` stage runs it and records what it said.
 //!

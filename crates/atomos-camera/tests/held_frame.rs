@@ -6,7 +6,7 @@
 //! frame for half a second as the viewfinder starts. Measurement 0246
 //! saw `PipeWire`'s link refuse a producer a buffer the consumer still
 //! held, as busy; a camera's node that writes into such a buffer anyway
-//! would change a frame under the Camera. No build machine has a camera,
+//! would change a frame under the Camera. No build host has a camera,
 //! so it is a measurement run by hand, on the test laptop, in the
 //! person's session -- whose `PipeWire` serves the camera's own node
 //! (V4L2 or libcamera's) -- with one command, its exit the verdict:

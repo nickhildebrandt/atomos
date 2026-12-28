@@ -589,7 +589,7 @@ pub(crate) struct Made {
     /// whose vault opens at boot: where it is kept, and its passphrase, which
     /// a test opens a copy of it by rather than asking again.
     pub(crate) vault: Option<(PathBuf, atomos_secret::SecretBox<str>)>,
-    /// For a class's image, the class's name: each device it boots is named
+    /// For a class's image, the class's name: each machine it boots is named
     /// of it at boot (Q-273), and a test boots two.
     pub(crate) class: Option<String>,
     /// The project's lock list as the build left it, for a build that keeps
@@ -1562,14 +1562,14 @@ fn kept(
 /// What this machine needs of every build, judged before anything is
 /// fetched (M15.54, the one requirements table) by what it was `found` to
 /// be: refused where it falls short of a row that refuses, every other
-/// shortfall said as the catalogue's `build-machine-short`.
+/// shortfall said as the catalogue's `build-host-short`.
 ///
 /// # Errors
 ///
 /// The first row that refuses, said with its id.
 fn started(found: &atomos_engine::host::Found, output: &Output) -> Result<(), anyhow::Error> {
     for short in atomos_engine::host::build_start(found)? {
-        output.finding(&atomos_config::warnings::BUILD_MACHINE_SHORT, &short);
+        output.finding(&atomos_config::warnings::BUILD_HOST_SHORT, &short);
     }
     Ok(())
 }

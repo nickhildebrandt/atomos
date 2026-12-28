@@ -4,11 +4,11 @@
 //! its service runs once `atomos-setup.target` is reached (decision 0260).
 //! It installs the image the machine started from onto the disks the
 //! settings on its ESP name -- an installed disk's, or, on the project's
-//! installer medium, the settings of the machine whose entry started it
+//! installation medium, the settings of the machine whose entry started it
 //! ([`started::Origin`]), the choice of that entry in the medium's menu the
 //! consent to install it onto blank disks (decision 0133 as amended
 //! 2026-12-27 and 2026-12-30). Before anything is written it reads what
-//! each disk holds and names it (roadmap M8.50), and writes over nothing a
+//! each disk holds and names it (roadmap M8.50), and erases nothing a
 //! disk holds before its word -- the name of the machine found on it, or
 //! its serial -- is typed out at the console within half an hour
 //! (`atomos_installer::erasure`, realuse-r4-1): on a machine installed
@@ -170,7 +170,7 @@ enum Reached<'a> {
     /// Waiting for a disk not attached yet, its own entry the machine's
     /// next start ([`one_shot`]).
     Waiting,
-    /// Writing over the disks named, from its first write on.
+    /// Writing the disks named, which erases them, from its first write on.
     Writing(&'a [String]),
     /// Every disk written and read back, and the boot entries written where
     /// they were: the machine not started again yet.
@@ -224,7 +224,7 @@ fn stopped(error: &Error) -> String {
 type Ask<'a> = &'a dyn Fn(&str, &str) -> Result<bool, atomos_tui::Error>;
 
 /// atomos Setup as the installation's front end: the disks laid out in the
-/// memory it runs in, each disk it writes over named before anything is
+/// memory it runs in, each disk it erases named before anything is
 /// written and nothing a disk holds written over before a person confirmed
 /// it ([`Setup::confirmed`]), and its own entry the machine's next start
 /// while it waits for a disk ([`one_shot`]).
@@ -241,7 +241,7 @@ struct Setup<'o> {
     said: AtItsStop,
     /// How a person confirms an erasure.
     ask: Ask<'o>,
-    /// Each disk it writes over, named, once confirmed.
+    /// Each disk it erases, named, once confirmed.
     disks: Vec<String>,
 }
 
@@ -371,7 +371,7 @@ impl FrontEnd for Setup<'_> {
         self.erased(machine, targets)?;
         for target in targets {
             self.output.note(&format!(
-                "atomos Setup writes over {} ({}), the disk {} of the pool {}, which {}",
+                "atomos Setup erases {} ({}), the disk {} of the pool {}, which {}",
                 target.path.display(),
                 target.said,
                 target.serial,
@@ -789,11 +789,11 @@ mod tests {
         // Requirement: M8.29, Setup installs the image it started -- its UKI
         // beside the settings and the machine's ID on the disk's ESP -- onto
         // the disks the settings on its ESP name, by the installer's one
-        // installation. Technique: example, end to end, of a class's device
+        // installation. Technique: example, end to end, of a class's machine
         // laid out under a root of the test's, its one disk a file. Oracle:
         // the disk read back by the image crate's reader.
         let directory = tempfile::tempdir().expect("a directory");
-        // No hostname: a class's device, the machine the image declares.
+        // No hostname: a class's machine, the machine the image declares.
         let settings = "pools:\n  - pool: data\n    disks: [S1]\n";
         let (laid, named) = started(
             directory.path(),
@@ -1202,7 +1202,7 @@ mod tests {
                     "Installing box erases everything on these disks, which hold data:",
                     &disk,
                     "box is installed anew: everything on /dev/sdb is erased",
-                    &format!("atomos Setup writes over {disk}"),
+                    &format!("atomos Setup erases {disk}"),
                 ],
                 "{holds:?}"
             );
@@ -1216,7 +1216,7 @@ mod tests {
             .expect("blank");
         assert_eq!(
             kept.status().trim_end(),
-            "note: atomos Setup writes over /dev/sdb (QEMU HARDDISK, 24.0 GiB, serial S1), the \
+            "note: atomos Setup erases /dev/sdb (QEMU HARDDISK, 24.0 GiB, serial S1), the \
              disk S1 of the pool data, which holds no partition table"
         );
         // A console that cannot be read is said as it is, nothing written.
@@ -1313,7 +1313,7 @@ mod tests {
         // Requirement: roadmap M8.50 (the setupconsent review, finding 2) --
         // stopped before its first write, Setup says nothing was written;
         // from its first write on, that it ended as a power cut would, the
-        // disks it was writing over, and that the machine is not taken as
+        // disks it was erasing, and that the machine is not taken as
         // installed. Technique: state-transition, the front end's moments
         // in the installation's order -- an erasure not confirmed, the
         // disks confirmed, and where they are laid out asked, the last

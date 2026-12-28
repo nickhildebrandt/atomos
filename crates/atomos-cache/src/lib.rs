@@ -1007,7 +1007,7 @@ pub fn marked_used(file: &std::fs::File, path: &Path) -> Result<(), Error> {
 
 /// The filesystems whose locks are the kernel's own `flock(2)`, by the
 /// magic number `statfs(2)` names each with: the local ones a build
-/// machine keeps a cache on. Every other -- NFS, which emulates them
+/// host keeps a cache on. Every other -- NFS, which emulates them
 /// with locks of the process, a FUSE filesystem, SMB, 9P, Ceph -- is
 /// refused rather than guessed at.
 const LOCAL: [(u64, &str); 11] = [

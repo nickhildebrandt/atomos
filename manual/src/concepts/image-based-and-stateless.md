@@ -116,7 +116,7 @@ derived decision, and as the warning
 what its loss leaves unprotected. Like every finding about the
 configuration, it holds the build until the machine has a pool or
 acknowledges the warning with its reason -- a test machine, or a router whose clients
-all hold fixed addresses.
+all hold static addresses.
 
 ### Anchored in the TPM
 

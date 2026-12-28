@@ -11,7 +11,7 @@
 //! ([`crate::step::Step::bounded`]). A room of a gibibyte or more is
 //! a large room, and a large room carries the reason it is that large, so
 //! that each is justified where it is set and can be listed where it is read
-//! -- the memory and swap a build machine needs follow from the largest.
+//! -- the memory and swap a build host needs follow from the largest.
 
 use std::fmt;
 use std::num::NonZeroU64;

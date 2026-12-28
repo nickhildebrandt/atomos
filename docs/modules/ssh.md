@@ -642,7 +642,7 @@ asking, and refuses a key it did not certify where it is told to refuse
   /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub`. A fingerprint
   that is not the key's is refused, and so is a key the project revoked. The
   project file says it in `host_keys`, a single machine's or a router pair
-  member's -- never a class's, whose devices share one image.
+  member's -- never a class's, whose machines share one image.
 - **Every build certifies it**, for the machine's names -- where the
   project has a domain, its name below it and below each subdomain of a
   network it is on, and never the bare name, which any project may give a
@@ -723,7 +723,7 @@ one. The key recorded from the push's report (decision 0098) or handed back
 by atomos Setup (M8.24) is not built yet; until then the key is admitted
 by the fingerprint the console shows, an interim amendment of Q-485's
 fresh TPM quote ([decision 0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md)).
-A class's devices are not certified: they share one image, and their
+A class's machines are not certified: they share one image, and their
 per-device certificate through atomos Setup, kept outside it, is a row of
 its own. A project of classes alone, without a domain, names no machine a
 certificate is for, and trusts no authority.

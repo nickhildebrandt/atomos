@@ -1103,7 +1103,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         });
     }
 
-    // A generated pair means a private key existed on the build machine, and the
+    // A generated pair means a private key existed on the build host, and the
     // claim that none of it reached the image is `hardening:no_private_keys` --
     // asked of every image rather than only of this one, because a key in an
     // image is the same fault whoever put it there.

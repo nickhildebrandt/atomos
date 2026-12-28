@@ -438,7 +438,7 @@ mod tests {
         // flags read moved beneath beside it, their `unsafe` unchanged.
         "set_interface_flags",
         // whether the kernel holds its clock synchronised, `adjtimex(2)`
-        // asked with `modes` 0, which sets nothing: the build machine's
+        // asked with `modes` 0, which sets nothing: the build host's
         // requirement `build.clock` (M15.54).
         "adjtimex",
         // the processor a thread runs on, `sched_getcpu(3)`: the

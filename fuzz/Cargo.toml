@@ -295,7 +295,7 @@ atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 # What an image declares its installation lays out, which atomos Setup's
 # install program reads (`read_installation`, roadmap M8.29), and what a
-# disk holds before it is written over (`read_disk_holding`, roadmap M8.50).
+# disk holds before it is erased (`read_disk_holding`, roadmap M8.50).
 atomos-installer = { path = "../crates/atomos-installer" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
 # The desktop's one matching, which a search for a place is held to

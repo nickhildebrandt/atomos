@@ -9,7 +9,7 @@
 //!
 //! The kernel's own lines are read and printed, not judged: what a guest's
 //! kernel says at `err` is its virtual hardware's or its host's -- a stall
-//! a loaded build machine causes -- and none of the image's programs'.
+//! a loaded build host causes -- and none of the image's programs'.
 //! Where the image lays Bluetooth's plugin, WirePlumber's Bluetooth runs as
 //! upstream ships it, which the Bluetooth tests hold.
 //!

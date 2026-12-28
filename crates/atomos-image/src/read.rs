@@ -262,11 +262,11 @@ pub struct Image {
     pub format: Format,
     /// The UKI: the file itself, or what the disk holds where the firmware
     /// looks -- or, where that is systemd-boot, the newest version's it
-    /// starts, or on an installer medium the UKI of the entry its menu
+    /// starts, or on an installation medium the UKI of the entry its menu
     /// begins on, its `default`.
     pub uki: Vec<u8>,
     /// What starts that UKI where it is a version's under `EFI/Linux/`
-    /// (decision 0061), or a machine's on an installer medium: nothing for
+    /// (decision 0061), or a machine's on an installation medium: nothing for
     /// a UKI, a disk that holds it where the firmware looks, or one with no
     /// boot loader to start it by.
     pub started: Option<Started>,
@@ -298,7 +298,7 @@ pub struct Started {
     /// The UKI's name under `EFI/Linux/`, its boot counter with it where it
     /// has one -- `atomos_20261209t0130z+2-1.efi` -- as systemd-boot reads
     /// and renames it: the entry it starts first
-    /// ([`crate::boot_entries::started`]); on an installer medium its name
+    /// ([`crate::boot_entries::started`]); on an installation medium its name
     /// in its machine's directory, which counts nothing.
     pub name: String,
     /// The boot loader the firmware starts it by: systemd-boot under
@@ -437,7 +437,7 @@ fn started_of(
 /// The path of the UKI an ESP of `files` starts, as [`Image::uki`] is found:
 /// the one systemd-boot starts first of its menu ([`menu_of`],
 /// [`crate::boot_entries::started`]), or, where `EFI/Linux/` holds no UKI,
-/// the one of the entry an installer medium's menu begins on (`medium`),
+/// the one of the entry an installation medium's menu begins on (`medium`),
 /// and where there is none either, the file at the fallback path.
 ///
 /// # Errors
@@ -770,7 +770,7 @@ const LARGEST_TABLE: u64 = 32 << 20;
 /// Where the firmware looks, as the error says it is missing.
 const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
 
-/// The path of the UKI of the entry an installer medium's menu begins on
+/// The path of the UKI of the entry an installation medium's menu begins on
 /// ([`crate::installer`]), and the UKI, each file read by `file` -- none
 /// where it is not there: the one the entry systemd-boot's settings name as
 /// their `default` starts as its `efi`, where both are there and the UKI is
@@ -1297,7 +1297,7 @@ impl Fat<'_> {
     /// `loader/entries/` beside them; read whole, the one it starts, and
     /// two that rank alike where their bytes are to be held the same --
     /// with its name and that boot loader; where `EFI/Linux/` holds no UKI,
-    /// the UKI of the entry an installer medium's menu begins on
+    /// the UKI of the entry an installation medium's menu begins on
     /// ([`medium`]); and where there is none either, the file at the
     /// fallback path itself.
     fn boot_file(&self) -> Result<(Vec<u8>, Option<Started>), Unreadable> {

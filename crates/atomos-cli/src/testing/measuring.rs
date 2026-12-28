@@ -415,7 +415,7 @@ pub(crate) fn unmeasurable(display: &str) -> String {
 fn unnamed(display: &str, machine: Option<&str>, surveys: bool) -> Option<String> {
     (machine.is_none() && surveys).then(|| {
         format!(
-            "{display} is a class's device, which makes its name at boot: the coverage record \
+            "{display} is a class's machine, which makes its name at boot: the coverage record \
              holds none of its services, as `atomos coverage show` finds a machine there by its \
              name"
         )
@@ -427,7 +427,7 @@ fn unnamed(display: &str, machine: Option<&str>, surveys: bool) -> Option<String
 /// `left_out`, taken in by `recorder`: the services into
 /// the coverage record under `machine`, the machine's host name, and the
 /// code that ran into the LCOV and Cobertura reports -- and said in a
-/// summary of `display`'s. A class's device makes its name at boot: its
+/// summary of `display`'s. A class's machine makes its name at boot: its
 /// services are said and their code reported, and the coverage record,
 /// which names a machine by its host name, holds none of them, which is
 /// said.
@@ -835,7 +835,7 @@ mod tests {
     fn the_record_and_the_reports_take_each_machine_s_services_in_and_a_class_s_device_is_said() {
         // Technique: a run's recording asked for the coverage record, LCOV
         // and Cobertura, taking in a machine with a host name and a class's
-        // device without one. Oracle: the documented reports -- the
+        // machine without one. Oracle: the documented reports -- the
         // record's services by the machine's host name, none of a device
         // that makes its name at boot, and the code of both in LCOV and
         // Cobertura, each file by its path in the project.
@@ -902,7 +902,7 @@ mod tests {
                 .map(|service| (service.machine.as_str(), service.service.as_str()))
                 .collect::<Vec<_>>(),
             [("web", "greeter")],
-            "a class's device is no machine the record names"
+            "a class's machine is no machine the record names"
         );
         let code = atomos_code_coverage::lcov::read(
             &std::fs::read_to_string(file(ReportFormat::Lcov)).expect("written"),
@@ -1027,7 +1027,7 @@ mod tests {
         assert_eq!(
             unnamed("sensor.atomos.yaml", None, true).as_deref(),
             Some(
-                "sensor.atomos.yaml is a class's device, which makes its name at boot: the \
+                "sensor.atomos.yaml is a class's machine, which makes its name at boot: the \
                  coverage record holds none of its services, as `atomos coverage show` finds a \
                  machine there by its name"
             )
