@@ -1834,6 +1834,9 @@ pub(crate) fn failed(output: &Output, error: &anyhow::Error) {
                 output.finding(entry, &above.join(": "));
                 above.pop();
             }
+            for entry in refused.named() {
+                output.named(entry);
+            }
             return;
         }
         above.push(cause.to_string());

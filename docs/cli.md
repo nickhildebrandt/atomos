@@ -549,7 +549,7 @@ atomos), the three factors it is made of -- how it is reached, the traffic
 of others it carries, the data it keeps -- each with its reason, and what it
 recommends, never requires ([the rule](schema/rules.md)). Each finding's
 severity is that level against the scale of the machine's project, its
-people and machines ([the catalogue](warnings/README.md#severity)).
+people and machines ([the catalogue](findings.md#severity)).
 
 Where the machine's modules need others on it that its file does not ask
 for, the summary ends with **Pulled in** ([Q-464](QUESTIONS.md#settled)):
@@ -830,6 +830,7 @@ warning[instance-root-not-made]: every machine of the project is to trust the in
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
+note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for no-vault-to-check-against, clients-isolated-on-a-wire, data-without-backup, instance-root-not-made, unbuilt-network-sockets, unbuilt-tpm-staging, unbuilt-journal-sealing
 ```
 
 **Decisions** are everything the configuration implies without saying so — a
@@ -842,14 +843,15 @@ which Debian release the image's packages are, as `base-files` says it.
 
 **Warnings** come last, all of them together, each by its identifier in
 [the catalogue](warnings/README.md), whose page says why it warns and what to
-do. Among them are the parts of the file that are settled in the schema and
+do -- the manual shows it on the web, and one note after the last names each
+identifier said, once, with where its page is. Among them are the parts of the file that are settled in the schema and
 that nothing builds yet — the machine will lack what they say, and a file
 accepted and not acted on is a decision made silently unless it is said; one
 such finding goes when the part it names is built. `build` says the same and
 the image's own, and the manifest keeps them. A finding about the
 configuration holds `validate` and `build` until the configuration
 acknowledges it, with its reason and, where the finding is one of several,
-its subject ([acknowledging a finding](warnings/README.md#acknowledging-a-finding),
+its subject ([acknowledging a finding](findings.md#acknowledging-a-finding),
 decision 0154).
 
 The count of build steps is the point. Every declaration in the file is a claim about the
@@ -972,6 +974,7 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │                        (examples/studio/atomos.project.yaml, line 146)                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, M23)
+note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for no-vault-to-check-against, clients-isolated-on-a-wire, instance-root-not-made, unbuilt-network-sockets, unbuilt-tpm-staging, unbuilt-journal-sealing, backups-held-once, unbuilt-workloads
 ```
 
 The project's workloads and the entries that keep their data are said once,
@@ -1441,6 +1444,7 @@ warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald 
 │ Cache   /home/builder/.cache/atomos                                                              │
 │ Pruned  2.1 GiB freed: 14 entries nothing uses; 38.6 GiB kept                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
+note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for no-vault-to-check-against, clients-isolated-on-a-wire, data-without-backup, unbuilt-network-sockets, unbuilt-tpm-staging, unbuilt-journal-sealing
 ```
 
 The route is worked out before anything is fetched — the reading, the plan, and
@@ -3264,6 +3268,7 @@ error[choice-not-written]: docs/listings/refused/unnamed/atomos.project.yaml: `t
                               |
                               = every choice is written where it applies (rules.md, D7); nothing is recommended here: a project's title is a fact only the project knows: the title of the release document every version comes with (Q-504, decision 0314), which nothing derives
                               = or run, once the assistant is built (M3.61): atomos project set title=<title>
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/choice-not-written.html
 ```
 
 ## `atomos installer write <destination> [config]`
@@ -4017,6 +4022,7 @@ warning[below-recommended-processors] acknowledged: a household's traffic, measu
 error[secure-boot-not-enforced]: Secure Boot is off: the firmware starts whatever it is given, and nothing holds the machine to atomos's signed images -- turn it on in the firmware's setup
 error[below-image-minimum]: disks: 2 disks of 20.0 GB, 20.0 GB at the minimum, and the machine has 1 disk of 21.4 GB
 note: the machine falls short of the image's minimum, which the installer and every update refuse: it exits with 4
+note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for below-recommended-processors, secure-boot-not-enforced, below-image-minimum
 ```
 
 **It exits with 0 where the machine meets the image's minimum and its
@@ -4109,6 +4115,7 @@ both went with journald's sealing (decisions
 ```console
 $ atomos journal verify gw.atomos.yaml
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/unbuilt-journal-sealing.html
 $ atomos journal verify db.atomos.yaml
 note: the journal of db is kept in memory and lasts one boot: it is not sealed, so nothing about it can be verified
 ```
@@ -4249,7 +4256,7 @@ different country. A build that failed over that would be a build that refuses
 to produce an image for a network it was never on.
 
 So `validate` asks, says what it found as a note of the catalogue after its
-summary -- `note[<id>]`, whose page is `docs/warnings/<id>.md` -- and
+summary -- `note[<id>]`, whose page the manual shows -- and
 carries on:
 
 ```
@@ -4279,14 +4286,15 @@ error[value-refused]: docs/listings/refused/codeset/gw.atomos.yaml:4:9: locale: 
                         expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
                         found:    "de_DE"
                         a codeset is required, and it must be UTF-8
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html
 ```
 
 The step that failed says so in its place on the route, and the route stops
-there. Then the error: its identifier in the catalogue, whose page
-`docs/warnings/<id>.md` says more; file, line and column; the field by the
-name you wrote it under; what was expected against what was found; and what
-to do. That shape is required of every
+there. Then the error: its identifier in the catalogue; file, line and
+column; the field by the name you wrote it under; what was expected against
+what was found; and what to do. That shape is required of every
 error in the project (CONTRIBUTING.md §6), and the exit code is non-zero.
+Last, once, the note that names the command whose page says more.
 
 A key misspelling is answered with the set of keys that would have worked
 ([docs/listings/refused/misspelled](listings/refused/misspelled/gw.atomos.yaml)):
@@ -4298,6 +4306,7 @@ Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[schema-mismatch]: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/schema-mismatch.html
 ```
 
 The lines around a mistake are not quoted. Any of them could be a secret written
@@ -4322,12 +4331,13 @@ error[finding-not-acknowledged]: docs/listings/refused/public/web.atomos.yaml: w
                                    --> docs/listings/refused/public/web.atomos.yaml, line 20, services.speaks
                                     = the service "console" speaks to the internet what has no business there (services.speaks) -- administration/9090 on tcp/9090 (line 20): an administration interface, the first thing every scanner tries -- a WireGuard access keeps it off the internet altogether
                                     = severity: high -- what is at stake on the machine, against its project's scale
-                                    = mend it -- docs/warnings/reached-from-the-internet.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
+                                    = mend it, or acknowledge it in the machine's file, with why it is right anyway:
                                         acknowledge:
                                           - warning: reached-from-the-internet
                                             subject: service console
                                             digest: 359151ade0142cf68cb33729245e29753610f0297aba0bf6357a2f58499758aa
                                             because: <why it is right anyway>
+note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for finding-not-acknowledged, reached-from-the-internet
 ```
 
 ## Not yet implemented

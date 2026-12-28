@@ -300,9 +300,9 @@ impl Judged {
             entry,
             subject: subject.map(str::to_owned),
             verdict: entry
-                .check
+                .check()
                 .map_or(Verdict::Unknown, |check| check.judge(observed)),
-            remedy: entry.check.and_then(|check| check.remedy(observed)),
+            remedy: entry.check().and_then(|check| check.remedy(observed)),
         }
     }
 
@@ -313,7 +313,7 @@ impl Judged {
     /// a row was given no subject, or an empty one.
     #[must_use]
     pub fn item(&self) -> Option<String> {
-        let item = self.entry.check?.item;
+        let item = self.entry.check()?.item;
         match item.split_once(".<") {
             Some((row, _)) => {
                 let subject = self

@@ -168,8 +168,8 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
     ("manual/src/index.md", "# The manual\n"),
     // The documents the docs rules read, each in its form.
     (
-        "crates/atomos-config/src/warnings.rs",
-        "// SPDX-License-Identifier: Apache-2.0\n\n//! The warnings.\n\nentries! {\n    A = \"a\", S, H, C, None, \"t\";\n}\n\nfn f() {\n    A;\n}\n",
+        "crates/atomos-config/src/warnings/security.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The warnings.\n\nentries! {\n    S;\n    A = \"a\", S, H, C, None, \"t\", says: \"s\", matters: \"m\", remedy: \"r\";\n}\n\nfn f() {\n    A;\n}\n",
     ),
     ("docs/warnings/README.md", "- [a](a.md)\n"),
     ("docs/warnings/a.md", "# a\n"),

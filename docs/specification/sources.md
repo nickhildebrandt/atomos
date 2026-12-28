@@ -1836,7 +1836,7 @@ entered by the block that adds it.
 | M14.5 | - | in force | owed: DOCS |
 | M14.6 | - | in force | owed: DOCS, CLI |
 | M14.7 | amended 2026-12-22 | in force | owed: DOCS, CONFIG |
-| M14.8 | - | in force | owed: DOCS, CLI |
+| M14.8 | amended 2026-12-27 | in force | REQ-OBSERVE-376, REQ-OBSERVE-377, REQ-OBSERVE-378, REQ-OBSERVE-379; owed: DOCS, CLI |
 | M14.9 | amended 2026-12-20 | in force | owed: DOCS, TEST |
 | M14.10 | amended 2026-12-16 | in force | owed: DOCS |
 | M14.11 | - | in force | owed: DOCS |

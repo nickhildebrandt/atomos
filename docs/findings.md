@@ -1,0 +1,293 @@
+# Findings
+
+Every finding an atomos command raises is one entry of one catalogue
+(CONTRIBUTING §6a, the owner's rule of 2026-10-18;
+[decision 0154](decisions/0154-one-taxonomy-of-findings.md), which
+succeeds [decision 0042](decisions/0042-the-warnings-catalogue.md)): an
+identifier, a category, a kind, and its text: what a finding of it says,
+why it matters, an example where a run shows one, and what to do. Its page
+in [the catalogue](warnings/README.md) is written from the entry, never by
+hand -- the same page the manual's Reference shows on the web, which a
+finding said names (roadmap M14.8). A command says each
+with its identifier --
+
+```
+warning[clients-not-isolated]: the clients of "lan" reach each other unfiltered (networks.isolation, line 9): it carries every device it hands an address to, ...
+```
+
+-- all of them together at the end of what it says, and the build's record
+keeps them, each with its subject ([the record](build/manifest.md)), and
+after them the command names the identifiers it said once, with where
+each one's page is on the web. A finding is raised as an entry or not at all,
+and an entry nothing raises is a defect the `docs` stage refuses.
+
+## Four kinds
+
+Every finding is of exactly one kind (the owner, 2026-12-20, 22:38 to
+23:12):
+
+| Kind | Stops the command | Acknowledged | Said as |
+| --- | --- | --- | --- |
+| **Held until acknowledged** | `validate` and `build` -- and the installer, for the hardware -- until the configuration acknowledges it | in the configuration, with a reason, bound to its subject | `warning[<id>]`, grey once acknowledged |
+| **Operational** | never by itself | never: it is recorded with the run, signed where its record is, and shown | `warning[<id>]` |
+| **Information** | never | never | `note[<id>]` |
+| **Refused** | always: an error at its line | never | `error[<id>]` |
+
+1. **Held until acknowledged** -- a finding about the configuration's
+   described desired state: everything about security, everything unclear,
+   everything that does not work, everything that leaves the machine less
+   reliable or less correct than it could be. The command stops until the
+   file whose line raised it acknowledges it with a reason
+   ([below](#acknowledging-a-finding)). There is no tier of recommendations
+   that lets a security point pass: a security recommendation is a held
+   finding.
+2. **Operational** -- what the operation met rather than what the
+   configuration describes: one build's archive answer, the cache, a key's
+   days, the vault's entries, a use of the recovery key, a test that could
+   not run, a scan that could not assess. An acknowledgement is for the
+   described desired state alone, so none answers it: it is recorded with
+   the run -- the build's record, which the build signs with its image where
+   it signs one -- and shown by the command that met it; `atomos doctor`
+   and the monitoring show them once they read the records (roadmap
+   M3.113). Where two administrators confirm each other in operation -- a
+   use of the recovery key confirmed by another one admitted independently
+   of it -- they do so in the operation itself, never by an
+   acknowledgement; with one administrator, nothing blocks.
+3. **Information** -- what has no bearing on security, reliability or
+   correctness: a very small group, said as `note[<id>]`.
+4. **Refused** -- what cannot work: an error at its line, never
+   acknowledged, said as `error[<id>]`. The configuration's errors are
+   entries here, as every error of a command is to be (roadmap M3.114,
+   [decision 0282](decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)'s
+   E1): a file that does not fit the schema
+   ([`schema-mismatch`](warnings/schema-mismatch.md)), a value refused on its own
+   terms ([`value-refused`](warnings/value-refused.md)), declarations that
+   contradict each other ([`contradiction`](warnings/contradiction.md)), a choice
+   not written ([`choice-not-written`](warnings/choice-not-written.md)), a held
+   finding no acknowledgement answers
+   ([`finding-not-acknowledged`](warnings/finding-not-acknowledged.md)), an
+   acknowledgement that answers nothing
+   ([`acknowledged-but-not-raised`](warnings/acknowledged-but-not-raised.md)), and
+   the hardware's refusals that `atomos doctor` says one per shortfall
+   ([`below-image-minimum`](warnings/below-image-minimum.md),
+   [`secure-boot-not-enforced`](warnings/secure-boot-not-enforced.md)).
+
+Errors and information are entries of the catalogue as warnings are, each
+with its page, and said with its identifier -- `error[<id>]`,
+`note[<id>]` -- so that a person can look it up.
+
+**The risk analysis decides whether a finding exists and how it is worded,
+never that an existing one stops being held.** A weakening the file writes
+-- root over SSH, `dnssec: false`, `tls_name: none`, `external: true` -- is
+held on every machine that writes it. A finding about a circumstance exists
+where the analysis requires what it misses
+([the risk analysis](schema/rules.md)): a pool's redundancy where others
+depend on the machine (`pool-without-integrity`; a machine nobody else
+depends on needs no mirror, Q-337), a backup where it keeps data
+(`data-without-backup`), one owner where the project is large,
+250 people or machines or more (`sole-owner-at-organisation-scale`; for a
+household, a handful of people or an enterprise short of large, one owner
+is appropriate and nothing is said), the Management Plane off the
+perimeter where a machine of the project stands off it
+(`plane-on-the-perimeter`). The hardware is
+judged by the places that know it alone -- the installer and `atomos
+doctor` -- never by a build.
+
+Nothing is of two kinds, and one root cause is one finding. The catalogue
+was audited for findings that overlap or mean the same (2026-12-11, and
+2026-12-20 for the kinds): those the services and apps left with were
+removed with them, `service-on-the-internet` became
+`reached-from-the-internet` (M3.28), and of the ones that look alike each
+answers another situation with another remedy -- `archive-not-asked` (an
+earlier answer stood in), `archive-never-answered` (there was none),
+`packages-not-checked` (no module said where it installs from),
+`indexes-unread` (the indexes could not be read) and `lock-behind-archive`
+(the archive answered, with a state newer than the lock list's) are raised
+by exclusive states of one build; `account-id-displaced` (another declared
+account's name leads to the same id) and `account-id-held-by-the-image` (an
+account of the root or of a package holds it) by different holders;
+`not-tested` (no test could run) and `prober-doubts-itself` (a test ran, and
+the machine that asks did not hold its own claims) by a test that did not
+run and one that did; `pool-without-integrity` (one copy of a pool's
+blocks) and `data-without-backup` (no copy of its data elsewhere) by two
+missing copies, each with its own remedy; `data-without-backup` (a machine's
+pools with no hub that pulls them) and `not-backed-up` (an entry of the
+project its own line writes out of the backup) by a missing hub and a line
+that declines it.
+
+## The categories
+
+| Category | What it is about |
+| --- | --- |
+| security | The machine is less safe than it could be, or than it looks |
+| reliability | The machine or its data survives less than it could: a fault, a lost disk, a lost site |
+| configuration sense | The configuration says something it likely does not mean, or that the machine cannot keep |
+| not built yet | What the configuration says and nothing builds yet |
+| the run | What a command met on the machine it ran on, or did on its own: the archive, the cache, the files beside the configuration |
+| the hardware | A machine's hardware below what its image recommends: raised where the hardware is known -- by `atomos install`, `atomos doctor` and the machine before an update -- never by a build; `atomos install` writes nothing until it is acknowledged. Below the image's minimum, or with Secure Boot not enforced, it is refused |
+| the test | What a test could not show |
+| the scan | What a vulnerability scan could not show: a verdict it does not hold on all of an image |
+
+## Severity
+
+Every held finding carries a severity -- low, medium, high or critical,
+the qualitative words of CVSS v4.0 -- weighed by the risk analysis (Q-617,
+roadmap M4.83). It is a property of the finding, so that the order a
+person sees says what to mend first; three things make it, every one a
+known fact and none a role a machine is said to have (the owner's
+decisions of 2026-12-23, 08:28 and 08:52):
+
+- **Its own impact**: what the finding puts at stake on the machine by
+  itself, its entry's -- the last column of
+  [the catalogue](warnings/README.md#the-catalogue), in the steps of NIST SP 800-30
+  Rev. 1 (Appendix H: limited, serious, severe, catastrophic) -- so that an
+  SSH port the internet reaches stands above a resolver that checks no
+  signatures on the same machine.
+- **The machine's exposure**: how the internet reaches it, the traffic of
+  other machines it carries, the data it keeps
+  ([the risk analysis](schema/rules.md)). Where that comes to high or
+  more, it raises every finding of the machine one step, critical at most
+  -- the order of its findings stays theirs.
+- **The scale** of its project: the people of all its sites together and
+  its machines -- a pair's two members two, a class's devices counted as
+  its people -- the greater of the two in the tiers of the European
+  Commission's Recommendation 2003/361/EC: micro (fewer than 10), small
+  (fewer than 50), medium-sized (fewer than 250), large.
+
+The severity is the impact, so raised, against the tier, in one risk
+matrix after NIST SP 800-30 Rev. 1 (Appendix I, Table I-2):
+
+| Impact | Micro | Small | Medium-sized | Large |
+| --- | --- | --- | --- | --- |
+| low | low | low | medium | medium |
+| medium | low | medium | medium | high |
+| high | medium | medium | high | critical |
+| critical | high | high | critical | critical |
+
+A finding about the project as a whole is weighed by the project alone, so
+that every machine says it with one severity: one owner's impact against
+the project's tier, which no machine's exposure raises
+([`sole-owner-at-organisation-scale`](warnings/sole-owner-at-organisation-scale.md)).
+What an operation met -- an archive, a key's days, a test -- carries none;
+a vulnerability's own rating is mapped onto the same four words by one
+table ([the scan](build/scan.md)).
+
+**A severity never changes a finding's kind, nor whether it holds**
+([decision 0154](decisions/0154-one-taxonomy-of-findings.md), Q-479):
+a low held finding stops the command as a critical one does. The stop
+says it beside each finding (`= severity: high`), and `--json` carries it.
+
+Each held entry's own impact is the last column of [the catalogue](warnings/README.md#the-catalogue).
+
+## Acknowledging a finding
+
+A held finding is acknowledged in the configuration: by its identifier,
+only with a reason beside it (Q-225), and -- where its entry raises one for
+each of several things on a machine, a pool, a network, an account --
+naming the one it answers as its `subject`, the catalogue's fifth column.
+The acknowledgement is one for every producer of findings -- the
+configuration's, a conflict's, a vulnerability's statement (roadmap
+M3.114, M4.83) -- and may be bound to the facts it was given for and to a
+time:
+
+```yaml
+acknowledge:
+  - warning: clients-not-isolated
+    subject: lan
+    digest: dc5411759ef9840eecf76151abecea530c73a4544994635c4d2223b4185e42f3
+    because: the desk phones send their calls to each other directly
+    expires: 2027-06-30
+```
+
+- `digest`, required of every finding of the configuration: SHA-256 of the
+  finding named by its parts, in atomos's one framing of such a name
+  (CONTRIBUTING.md §13: each part length-prefixed, after the domain
+  `atomos finding facts`) -- its identifier, its subject and its facts,
+  what its producer names it raised for, the ports, the setting, the
+  accounts, never its wording or its line -- as 64 lower-case hexadecimal
+  digits, which the refusal
+  [`finding-not-acknowledged`](warnings/finding-not-acknowledged.md) prints to copy
+  as `digest: <hex>`. The acknowledgement answers those facts alone, and
+  lapses the day they change: a port added to a service, another owner,
+  another feed left out. One without a digest answers nothing, and the
+  stop names the digest to write (evening item 3.4 (a)). A finding of the
+  hardware is acknowledged for no facts: its record keeps the reason
+  alone, and a digest there is refused.
+- `expires`, optional: its last day, `YYYY-MM-DD`. From the day after,
+  the finding holds again.
+
+A lapsed acknowledgement answers nothing, and the command stops at the
+finding again, saying why: `its acknowledgement answers it no more: it
+names no digest of the facts it answers ...`, `... the facts it was given
+for have changed: ...`, or `... it expired on 2027-06-30`. A digest that is
+not 64 lower-case hexadecimal digits, and an `expires` that is no day, are
+refused at their line. Who signed an acknowledgement, and a supplier's
+signed statement that proposed one, are the project's ledger's to record,
+never written in a file.
+
+`because` is required, and is a sentence -- three words at the least; an
+acknowledgement without one is refused, and so is one of a finding that is
+not held, one of an identifier that is no finding at all, one without the
+subject its entry has, one with a subject its entry has not, and a second
+one of the same finding and subject. An acknowledgement answers its own
+subject's finding alone: one pool's reason never silences another pool's,
+nor one added later. An acknowledged finding is not said as a warning any
+more: the command says it grey, as acknowledged, with its reason --
+`warning[<id>] acknowledged: <because>` -- so that what is deliberate stays
+in sight without standing where what is not stands, and the record keeps
+both. One that nothing raises is refused,
+[`acknowledged-but-not-raised`](warnings/acknowledged-but-not-raised.md), by the
+first command that knows every finding of its entry: each entry says where
+its findings are first known -- the configuration, which `validate` and
+`build` read alike, so both refuse it on one path; the tree the build
+assembles, so only the build can (`account-id-held-by-the-image`); or the
+hardware, which only a place that knows the machine's hardware raises, and
+neither `validate` nor a build ever does.
+
+A held finding not acknowledged stops the command, every one at once, each
+with the acknowledgement to copy:
+
+```
+error[finding-not-acknowledged]: gw.atomos.yaml: warning[pool-without-integrity] holds the build until it is acknowledged
+  --> gw.atomos.yaml, line 12, pools.mirrored
+   = the pool "data" finds its checksum errors and does not repair them ...
+   = severity: high -- what is at stake on the machine, against its project's scale
+   = mend it, or acknowledge it in the machine's file, with why it is right anyway:
+       acknowledge:
+         - warning: pool-without-integrity
+           subject: data
+           digest: 3f9a...c1
+           because: <why it is right anyway>
+```
+
+`validate` and `build` stop at what the configuration raises by itself,
+before anything is built; the build stops again, before anything is packed,
+at what only its tree shows -- an account's id the image held -- and at an
+acknowledgement that answered nothing.
+
+**Each file acknowledges what is raised at its own lines.** The project's
+file has an `acknowledge` of its own, held to the same rules: it answers a
+finding raised at one of its lines -- `clients-not-isolated` at a
+network's `isolation`, for every machine that provides the network -- and
+nothing a machine's own lines raise, which that machine's file
+acknowledges. A machine's file may acknowledge for itself what the project's
+lines raise in its build. A machine's acknowledgement that answers nothing is
+refused by `validate` and the build alike, as the paragraph before says;
+the project's, by `atomos validate` of the whole project, which knows every
+machine's -- one machine of it cannot say what the others raise.
+
+A finding that went with what it was about is **raised no more**: its
+identifier is never given to another, its page stays, saying why, and an
+acknowledgement of it is refused saying why, so that the line is taken out
+rather than left to answer nothing ([the list](warnings/README.md#raised-no-more)).
+
+## What a running machine checks
+
+A running machine judges itself by entries of the same catalogue, each an
+operational finding with its check: the item of `atomos status` it belongs
+to, the bounds or states it is judged by, and what to do at each verdict
+(roadmap M7.18,
+[decision 0302](decisions/0302-what-a-machine-says-of-itself.md)). Their
+pages, generated from the catalogue with the one table of thresholds, are
+[the runtime checks](warnings/runtime/README.md); their identifiers share the one
+space of the identifiers here.

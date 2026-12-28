@@ -54,7 +54,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-tsv | yes | no -- one reader over a text, held by its unit and property tests and by its callers' integration tests: the rules' over the repository's lists, the driver's over its tables, the product's over theirs | yes | yes |
 | atomos-kiosk-options | no -- every function held through its public interface, by the tests of `tests/`, as the configuration and the compositor use it | yes | yes | yes |
 | atomos-cargo | yes | no -- it reads text it is handed and the files it is named; its unit tests read real manifests, locks, resolved features and the workspace's configuration of Cargo's, and atomos-epoch's, the driver's -- the deps stage holds a tree's configurations to it -- and the image programs' build's integration tests read the workspace's | yes | yes |
-| atomos-catalogue | yes | yes | yes | no -- reads nothing |
+| atomos-catalogue | yes | no -- its one writer's pages are held whole, every entry's, by atomos-config's `tests/pages.rs`, which sees the findings and the checks together, and its lookups by its callers' integration tests: the status's, the configuration's, the command line's | yes | no -- reads nothing |
 | atomos-ci | yes | yes | yes | yes |
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-clocks-model |
 | atomos-clocks-model | yes | yes | yes | yes |

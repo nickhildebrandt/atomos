@@ -393,7 +393,7 @@ fn a_finding_raised_with_a_subject_its_entry_has_not_is_a_fault() {
 
 #[test]
 fn a_held_entry_is_known_before_any_operation_and_an_operation_s_is_never_held() {
-    for entry in warnings::CATALOGUE {
+    for entry in warnings::catalogue() {
         // About the desired state: known by the configuration, the tree
         // built from it, or the hardware it is for.
         if matches!(
@@ -479,8 +479,13 @@ fn a_check_a_running_machine_judges_cannot_be_acknowledged() {
             "acknowledge:\n  - warning: {id}\n    because: the pool is meant to be full\n"
         )));
         assert!(said.contains("about the operation"), "{id}: {said}");
-        assert!(said.contains("docs/warnings/"), "{id}: {said}");
-        assert!(warnings::entry(id).is_some_and(|entry| entry.check.is_some()));
+        assert!(
+            said.contains(&format!(
+                "its page says how, https://atomos.ts13.de/manual/reference/warnings/{id}.html"
+            )),
+            "{id}: {said}"
+        );
+        assert!(warnings::entry(id).is_some_and(|entry| entry.check().is_some()));
     }
 }
 
@@ -624,7 +629,7 @@ fn an_acknowledgement_answers_its_own_subject_s_finding_and_no_other() {
         "gw.atomos.yaml: warning[pool-without-integrity] holds the build until it is acknowledged",
         "acknowledge it in the machine's file",
         copied.as_str(),
-        "docs/warnings/pool-without-integrity.md",
+        "mend it, or acknowledge it in the machine's file",
     ] {
         assert!(said.contains(part), "{part}: {said}");
     }
@@ -841,29 +846,6 @@ fn data_nothing_backs_up_and_backups_held_once_are_findings_of_their_own() {
         .find(|warning| warning.id() == "backups-held-once")
         .expect("raised");
     assert!(once.text.contains("(pools.holds, line 6)"), "{}", once.text);
-}
-
-#[test]
-fn the_catalogue_s_page_names_each_warning_s_category_as_atomos_does() {
-    // docs/warnings/README.md, a row for each finding: its identifier, its
-    // category by the name atomos says it with, its title, its kind, and
-    // the subject an acknowledgement of it names.
-    let page = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../docs/warnings/README.md"
-    ))
-    .expect("the catalogue's page");
-    for entry in warnings::CATALOGUE {
-        let row = format!(
-            "| [`{id}`]({id}.md) | {} | {} | {} | {} |",
-            entry.category,
-            entry.title,
-            entry.kind.word(),
-            entry.subject.unwrap_or("--"),
-            id = entry.id,
-        );
-        assert!(page.lines().any(|line| line == row), "no row {row}");
-    }
 }
 
 /// A project whose `lan` lets its clients reach each other, with

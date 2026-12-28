@@ -16,7 +16,8 @@ use mdbook_preprocessor::{Preprocessor, PreprocessorContext};
 use serde::de::IgnoredAny;
 
 use super::{
-    Error, commands, configuration, diagrams, pages, read, structure, terminology, terms, write,
+    Error, commands, configuration, diagrams, pages, read, structure, terminology, terms, warnings,
+    write,
 };
 
 /// The chapter the command reference is put under, one page a command.
@@ -27,6 +28,10 @@ const GLOSSARY: &str = "reference/glossary.md";
 
 /// The chapter the configuration reference is put under.
 const CONFIGURATION: &str = "reference/configuration.md";
+
+/// The chapter every identifier's page is put under, and that ends with
+/// the catalogue's tables.
+const WARNINGS: &str = "reference/warnings.md";
 
 /// The chapter that ends with what each part of a machine adds to what
 /// its image needs, as `docs/requirements.md` does.
@@ -91,6 +96,10 @@ impl Preprocessor for Atomos {
             let generated = match chapter.path.as_deref().and_then(Path::to_str) {
                 Some(COMMANDS) => commands::pages(&grammar),
                 Some(CONFIGURATION) => configuration::pages(),
+                Some(WARNINGS) => {
+                    chapter.content.push_str(&warnings::tables());
+                    warnings::pages()
+                }
                 Some(GLOSSARY) => {
                     chapter.content.push_str(&terminology::glossary(&terms));
                     BTreeMap::new()

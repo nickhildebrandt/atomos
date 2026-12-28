@@ -222,6 +222,7 @@ error[value-refused]: ./lab.atomos.yaml:20:13: pools.holds: builds in an image p
                         expected: builds and tests on a pool of a single machine of a managed project
                         found:    builds, on lab
                         an image project has no atomos Management Plane, and its images are built and tested on the administrator's computer: take it out, as a field that does nothing where it is written is refused (rules.md, §11b)
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html
 ```
 
 The words of `holds` are a set, written as one list: a word written
@@ -242,6 +243,7 @@ error[value-refused]: ./lab.atomos.yaml:23:20: pools.holds: the same word twice
                         expected: each word once
                         found:    "state"
                         delete one of them: naming it twice adds nothing, and a list with a repeat in it is usually two lists merged where the other said something else as well
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html
 ```
 
 ```yaml refused pools.holds
@@ -259,6 +261,7 @@ error[value-refused]: ./lab.atomos.yaml:23:12: pools.holds: a list of nothing
                         expected: one word at least: backups, state, builds or tests
                         found:    []
                         take it out: a pool that holds nothing but its datasets writes no `holds`
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html
 ```
 
 In a managed project, builds on a class are refused at the word -- here
@@ -275,6 +278,7 @@ error[value-refused]: ./desks.atomos.yaml:20:13: pools.holds: builds on a class
                         expected: builds and tests on a pool of a single machine of a managed project
                         found:    builds, on desks
                         a machine that builds or tests is enrolled and attested on its own, and a class's devices are any number, told apart only by the installer: hold it on a pool of a single machine
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html
 ```
 
 and so are builds on a router pair, `gw`, whose pool says it holds them:
@@ -290,6 +294,7 @@ error[value-refused]: ./gw.atomos.yaml:32:13: pools.holds: builds on a router pa
                         expected: builds and tests on a pool of a single machine of a managed project
                         found:    builds, on gw-a
                         a machine that builds or tests is one, enrolled and attested on its own, and a router pair is two machines built from one file, as the plane is never placed on one: hold it on a pool of a single machine
+note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html
 ```
 
 **The placement model** that places the plane recommends the machine

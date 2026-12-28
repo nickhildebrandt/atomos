@@ -105,6 +105,25 @@ impl Error {
         }
     }
 
+    /// The entries its diagnostics name beside the ones their labels name:
+    /// each held finding a stop says no acknowledgement answers, in the
+    /// order they are said -- whose page is what a reader of the stop reads
+    /// on to (roadmap M14.8).
+    #[must_use]
+    pub fn named(&self) -> Vec<&'static atomos_catalogue::Entry> {
+        match self {
+            Self::Unacknowledged(unacknowledged) => unacknowledged
+                .findings
+                .iter()
+                .map(|stopped| stopped.warning.entry)
+                .filter(|entry| entry.kind != atomos_catalogue::Kind::Refused)
+                .collect(),
+            Self::Parse { .. } | Self::Invalid(_) | Self::Contradiction(_) | Self::Unwritten(_) => {
+                Vec::new()
+            }
+        }
+    }
+
     /// The field the configuration is refused at: the one the error names
     /// first, `syntax` where the parser refused it -- what a page that shows
     /// a refused configuration names in its fence (`yaml refused syntax`).

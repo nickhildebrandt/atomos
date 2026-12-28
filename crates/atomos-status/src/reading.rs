@@ -217,7 +217,7 @@ impl Judged {
     /// none for what the machine cannot know, or an entry without a check.
     #[must_use]
     pub fn remedy(&self) -> Option<&'static str> {
-        let check = self.entry?.check?;
+        let check = self.entry?.check()?;
         let verdict = self.verdict()?;
         let mut said = check.rule.remedies().into_iter().filter(|remedy| {
             remedy.verdict == verdict
