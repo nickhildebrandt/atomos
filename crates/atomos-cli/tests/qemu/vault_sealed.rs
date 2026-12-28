@@ -235,11 +235,12 @@ fn on_trial(sealed: &Sealed) -> impl Fn(&str) -> String + '_ {
 fn another_secure_boot_state(at: &Path, sealed: &Sealed) {
     let named = on_trial(sealed);
     let Started { mut machine, .. } = sealed.started(at, &the_firmware(at, true));
-    // Every line asserted is waited for: the console writes the lines of
-    // several units in no order among each other, and the target can be
-    // reached before the line in which systemd said the keyring failed is
-    // handed on to it -- as in part 4 of QA's look at d13bb87ea43.
-    let said_all = [
+    let degraded = plain(&machine.waiting_for(
+        "TESTD summary",
+        Timeout::Boot.duration() * 2,
+        |said| plain(said).contains("TESTD summary"),
+    ));
+    for line in [
         "[keyring-vault-not-opened] the vault did not open at this start: this machine's Secure \
          Boot state is not the one the vault was sealed in",
         "the vault's seal was made for another Secure Boot state of this machine: PCR 7 was",
@@ -254,6 +255,21 @@ fn another_secure_boot_state(at: &Path, sealed: &Sealed) {
         RUNS_ON,
         "TESTD failed vault:held_open/tpm ",
         "TESTD ok updates:blessed ",
+    ] {
+        assert!(degraded.contains(line), "{line}:\n{}", tail(&degraded));
+    }
+    assert!(
+        degraded.contains(&starting(&sealed.second.version)),
+        "{}",
+        tail(&degraded)
+    );
+    for line in [
+        ON_TRIAL,
+        HALTED,
+        "atomos-ask-password-serial",
+        "Failed to start atomos-keyring.service",
+        "Failed to start atomos-vault-opened.service",
+        "Dependency failed",
     ] {
         assert!(!degraded.contains(line), "{line}:\n{}", tail(&degraded));
     }
@@ -336,30 +352,6 @@ fn a_seal_that_does_not_read(at: &Path, sealed: &Sealed) {
         "atomos-vault-opened.service: Triggering OnFailure= dependencies.",
         "Failed to start atomos-vault-opened.service",
     ] {
-        assert!(degraded.contains(line), "{line}:\n{}", tail(&degraded));
-    }
-    assert!(
-        degraded.contains(&starting(&sealed.second.version)),
-        "{}",
-        tail(&degraded)
-    );
-    for line in [
-        ON_TRIAL,
-        HALTED,
-        "atomos-ask-password-serial",
-        "Failed to start atomos-keyring.service",
-        "Failed to start atomos-vault-opened.service",
-        "Dependency failed",
-    ];
-    let refused = plain(&machine.waiting_for(
-        "the machine running on without its vault, every line of it said, or halted",
-        Timeout::Boot.duration(),
-        |said| {
-            let said = plain(said);
-            said.contains(HALTED) || said_all.iter().all(|line| said.contains(line))
-        },
-    ));
-    for line in said_all {
         assert!(refused.contains(line), "{line}:\n{}", tail(&refused));
     }
     for line in ["Finished systemd-bless-boot.service", HALTED] {
