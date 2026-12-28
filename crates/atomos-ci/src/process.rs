@@ -258,16 +258,15 @@ pub fn temporary() -> (PathBuf, String) {
 fn lying(directory: &Path) -> String {
     match file_system_of(directory) {
         Ok(magic) => format!("on {}", file_system_named(magic)),
-        Err(why) => format!("which could not be opened: {why}"),
+        Err(error) => format!("which could not be opened: {}", atomos_error::said(&error)),
     }
 }
 
 /// The magic number of the file system `directory` lies on (`statfs(2)`),
 /// or why it could not be read.
-fn file_system_of(directory: &Path) -> Result<i64, String> {
-    let opened = File::open(directory).map_err(|error| atomos_error::said(&error))?;
-    let status = fstatfs(opened.as_fd()).map_err(|errno| atomos_error::said(&errno))?;
-    Ok(status.f_type)
+fn file_system_of(directory: &Path) -> Result<i64, std::io::Error> {
+    let opened = File::open(directory)?;
+    Ok(fstatfs(opened.as_fd())?.f_type)
 }
 
 /// A program to start, and how.
