@@ -136,6 +136,7 @@ After=atomos-pool-import-data.service atomos-pool-key-data.service atomos-early-
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/delegate-the-backup machine data
 Restart=no
@@ -195,6 +196,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=simple
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/sbin/sshd -D -e -f /etc/atomos/backup/sshd_config
 Restart=on-failure
 User=atomos-backup
@@ -244,6 +246,7 @@ RequiresMountsFor=/srv
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/mark-a-pool data
 Restart=no
 User=atomos-snapshot
@@ -295,6 +298,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/snapshot-a-pool data
 Restart=no
 User=atomos-snapshot
@@ -359,6 +363,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/check-a-restore data asked
 Restart=no
 KillSignal=SIGKILL
@@ -416,6 +421,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/fetch-a-restore data newest
 Restart=no
 User=atomos-restore
@@ -462,6 +468,7 @@ After=atomos-backup-delegation.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/release-a-restore data
 Restart=no
 User=atomos-restore

@@ -29,6 +29,7 @@ After=atomos-pool-import-system.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-pools health system
 Restart=no
 DynamicUser=yes
@@ -93,6 +94,7 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 internal cachefile=none compatibility=openzfs-2.4
 Restart=no
@@ -159,6 +161,7 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-pools import system internal compression=lz4 atime=off xattr=sa acltype=posixacl mountpoint=legacy canmount=off system/srv system/atomos-feeds system/atomos-kea system/atomos-timers system/atomos-timesync system/atomos-journal system/atomos-keyring
 Restart=no
@@ -275,6 +278,7 @@ ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-pools reserve system 4294967296 100 134217728 536870912 177930240 system/atomos-journal journal system/atomos-keyring 67108864 system/atomos-kea 67108864 system/atomos-feeds 134217728 system/atomos-timesync 67108864 system/atomos-timers 67108864
 Restart=no
 DynamicUser=yes
@@ -326,6 +330,7 @@ After=atomos-pool-import-system.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-pools room system 90
 Restart=no
 DynamicUser=yes
@@ -385,6 +390,7 @@ After=atomos-pool-import-system.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-pools scrub system
 Restart=no
 DynamicUser=yes
@@ -445,6 +451,7 @@ After=atomos-pool-import-system.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-pools trim system
 Restart=no
 DynamicUser=yes
@@ -508,6 +515,7 @@ Before=atomos-pool-create-system.service atomos-pool-import-system.service shutd
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-pools arc
 Restart=no
@@ -722,6 +730,7 @@ After=systemd-modules-load.service
 # The unit is not atomos's -- a package's, or a generator's; this is the baseline
 # every unit of atomos's carries (§12), and what this daemon is granted on top of it.
 Slice=base-storage.slice
+OOMScoreAdjust=-999
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
