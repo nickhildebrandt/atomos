@@ -161,7 +161,8 @@ impl<T, E: Answered> InStep<T> for Result<T, E> {
 /// cannot map them, the tree's where it could not be written out or read
 /// back, the read-back's where what was read back does not hold -- the
 /// layer below changed, or a recipe's declaration refused -- and the
-/// start's for everything else: the sandbox's process not started, or not
+/// start's for everything else: a build machine below the floor, refused
+/// before anything is laid, and the sandbox's process not started, or not
 /// spoken to. A run that failed with its room said is
 /// where its failure was.
 pub(super) fn located(error: &Error) -> (Step, Option<i32>) {
@@ -176,7 +177,9 @@ pub(super) fn located(error: &Error) -> (Step, Option<i32>) {
         | Error::DeclaredLink { .. }
         | Error::Unmade { .. } => (Step::ReadBack, None),
         Error::Refused { .. } | Error::Programs { .. } => (Step::HandedBack, None),
-        Error::Unavailable { .. } | Error::FirstProcess { .. } => (Step::Started, None),
+        Error::Unavailable { .. } | Error::FirstProcess { .. } | Error::BelowTheFloor { .. } => {
+            (Step::Started, None)
+        }
     }
 }
 
@@ -250,6 +253,11 @@ mod tests {
             why: "not started".to_owned(),
         };
         assert_eq!(located(&started), (Step::Started, None));
+        let below = Error::BelowTheFloor {
+            release: "6.1.0".to_owned(),
+            floor: "6.6".to_owned(),
+        };
+        assert_eq!(located(&below), (Step::Started, None));
         // After the programs: the tree handed back, and read back.
         let refused = Error::Refused {
             program: "dpkg".to_owned(),

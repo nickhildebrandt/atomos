@@ -146,6 +146,9 @@ atomos-json = { workspace = true }
 # atomos-init reads the initramfs's by (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
 atomos-modulekit = { workspace = true }
+# The mount table a recipe's build sees, described by the one reader of it
+# (roadmap M24.72).
+atomos-mounts = { workspace = true }
 # The paths of a tree's files its edges are drawn on, in their one
 # spelling (decision 0275; roadmap M15.62).
 atomos-objects = { workspace = true }

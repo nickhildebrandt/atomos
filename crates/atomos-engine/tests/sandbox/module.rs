@@ -115,7 +115,7 @@ pub(super) fn a_recipe_is_built_behind_the_trait(work: &Path) {
         "/usr/bin/clang-19",
         Entry::file(
             "#!/bin/sh\nfor object; do :; done\n\
-             busybox cp source.c \"$object\" && echo \"$LC_ALL\" > /out/locale\n",
+             busybox cp source.c \"$object\" && echo \"$LC_ALL\" > /destination/locale\n",
             0o755,
         ),
     )
@@ -146,8 +146,8 @@ pub(super) fn a_recipe_is_built_behind_the_trait(work: &Path) {
     let under = "in the recipe's sandbox, under the build facility's grant (CONTRIBUTING ";
     assert!(
         heard.iter().any(|(_, line)| line.starts_with(under)
-            && line.contains(": env -C /build clang-19 ")
-            && line.ends_with(" source.c -o /out/object.o")),
+            && line.contains(": env -C /source clang-19 ")
+            && line.ends_with(" source.c -o /destination/object.o")),
         "the command is said under its grant: {heard:?}"
     );
     assert!(
