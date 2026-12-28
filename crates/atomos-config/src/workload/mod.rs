@@ -927,3 +927,31 @@ pub fn as_set(machines: &[Spanned<String>]) -> BTreeSet<String> {
         .map(|machine| machine.value.clone())
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Copies, Location};
+
+    /// Verifies: M5.272. Technique: partition. Oracle: specification.
+    /// Decision 0431: a workload's copies lie between its two bounds; one
+    /// that mounts a volume runs once, both bounds one; where either bound
+    /// is not written, neither is known.
+    #[test]
+    fn the_fewest_and_the_most_copies_are_each_kind_s_own() {
+        let at = Location { line: 1, column: 1 };
+        let bounded = Copies::Bounded {
+            least: (2, at),
+            most: (5, at),
+        };
+        let once = Copies::One {
+            volume: "data".to_owned(),
+            at,
+        };
+        assert_eq!((bounded.least(), bounded.most()), (Some(2), Some(5)));
+        assert_eq!((once.least(), once.most()), (Some(1), Some(1)));
+        assert_eq!(
+            (Copies::Unwritten.least(), Copies::Unwritten.most()),
+            (None, None)
+        );
+    }
+}
