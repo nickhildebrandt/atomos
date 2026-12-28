@@ -2,7 +2,7 @@
 
 atomos builds the systems people run their networks, servers and desktops
 on, so a weakness in it is a weakness in every machine it built. This page
-says how to report one, what happens after you have, which versions are
+says how to report one, what happens after you have, which version is
 supported, and how the weakness is disclosed.
 
 ## Reporting a vulnerability
@@ -45,22 +45,44 @@ data of anyone.
 2. **Assessment.** We reproduce the weakness, determine the versions and
    the machines it affects and how severe it is, and tell you what we
    found. If we judge that it is not a vulnerability of atomos, we say why.
-3. **A fix and an advisory.** The fix is made in the supported versions
-   below. With it, an advisory is published: what the weakness is, the
-   versions it affects, its impact and severity, and what to do about it.
+3. **A fix and an advisory.** The fix is made in the next version (see
+   the supported version below). With it, an advisory is published:
+   what the weakness is, the versions it affects, its impact and
+   severity, and what to do about it.
 4. **Credit.** The advisory credits you by the name you gave, if you wish
    to be credited, and names nobody if you do not.
 
 We keep you informed at every step until the advisory is published.
 
-## Supported versions
+## Supported version
 
-atomos has not reached 1.0. Until it does, the supported versions are the
-branches `develop` and `main`: a fix is made on `develop` and carried to
-`main`. An image built from an older commit receives no fix of its own;
-it is built again from a supported branch.
+atomos is a rolling release: the newest version is the one supported
+version. There are no fixed releases, no long-term version and no support
+period per version. A weakness is mended in the next version, which is
+published as every update is, and a machine is mended by updating to it;
+an older version receives no fix of its own. Machines take updates
+automatically by default. Until 1.0 the newest version is the newest
+commit of the branch `develop`, carried to `main`, and an image built
+from an older commit is built again from it.
 
-With atomos 1.0, this policy is revised.
+How far behind the newest version a machine is, and since when, is read
+from its own version beside the newest one:
+
+- the command line says its version and the commit it was built from,
+  `atomos --version`; a version is named for the day of its commit, such
+  as `0.1.0-nightly.20261213`;
+- an image says the moment it was built, which is its version, as
+  `IMAGE_VERSION` in its `/usr/lib/os-release`;
+- the newest version is the newest release published, where [the
+  releases page](docs/releases.md) says releases are published.
+
+The days between its version and the newest are how far behind the
+machine is; it has been behind since the first version after its own was
+published.
+
+What this means for a machine that stays behind, and how a release is
+made and kept, is in [the releases'
+runbook](docs/upkeep/releases.md#a-machine-that-stays-behind).
 
 ## Coordinated disclosure
 
