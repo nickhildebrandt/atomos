@@ -19,6 +19,11 @@
 //!   whatever shape its framing has; so is a row whose source computes
 //!   none, so that the list is what the code does, a row of another kind,
 //!   a source on two rows, and a list the tree does not hold.
+//! - The framing's own file is read by neither: it is where SHA-256 is
+//!   computed, and where a digest a format fixes is offered under the
+//!   format's name -- DNSSEC's Delegation Signer's digest of a key
+//!   (`digest::delegation_signer_digest`, RFC 4034) -- so that its caller
+//!   names the format and computes no SHA-256 itself.
 //!
 //! A Rust file is read by the compiler's lexer, as the rules of the
 //! helpers read theirs ([`crate::helpers`]). What the rule cannot see,

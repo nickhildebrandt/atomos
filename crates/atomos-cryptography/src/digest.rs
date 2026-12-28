@@ -12,8 +12,10 @@
 //! that says which: SHA-1 as an OpenPGP v4 key fingerprint
 //! ([`sha1_fingerprint`]) and as Git's name for an object
 //! ([`git_object_name`]), MD5 as dpkg's `md5sums` lists a file
-//! ([`md5_listed`]). [`Revoking`] names the two digests an OpenPGP
-//! revocation alone is honoured over. [`Checksum`] names the digests a
+//! ([`md5_listed`]). One SHA-256 a format fixes the input of is offered
+//! the same way, under its format's name: DNSSEC's Delegation Signer's
+//! digest of a key ([`delegation_signer_digest`]). [`Revoking`] names the
+//! two digests an OpenPGP revocation alone is honoured over. [`Checksum`] names the digests a
 //! protocol fixes over the bytes it carries -- S3's `ETag` and `Content-MD5`,
 //! its `x-amz-checksum-*` headers -- each compared with what the peer sent,
 //! none ever a signature's digest, at once or fed piece by piece
@@ -222,6 +224,21 @@ pub fn git_object_name(object: &[u8]) -> [u8; 20] {
     atomos_openssl::sha::sha1(object)
 }
 
+/// SHA-256 as DNSSEC's name for a key in its parent zone: the digest of a
+/// Delegation Signer record, digest type 2 (RFC 4034, 5.1.4; RFC 4509,
+/// 2.1) -- the SHA-256 of `owner`, the key's owner name in canonical wire
+/// form (RFC 4034, 6.2: lower case, uncompressed), and then `dnskey`, the
+/// DNSKEY record's RDATA: its flags, protocol, algorithm and public key.
+/// A validator trusts the key whose DNSKEY digests to what its anchor or
+/// the parent's DS says.
+#[must_use]
+pub fn delegation_signer_digest(owner: &[u8], dnskey: &[u8]) -> [u8; SHA256] {
+    let mut digest = Sha256::new();
+    digest.update(owner);
+    digest.update(dnskey);
+    digest.finish()
+}
+
 /// MD5 as dpkg's `md5sums` lists a file (phase 2, item 24): a list dpkg
 /// writes and `dpkg --verify` reads, which nothing atomos verifies by.
 ///
@@ -372,8 +389,8 @@ mod tests {
     use proptest::prelude::{any, prop, prop_assert_eq, prop_assert_ne, proptest};
 
     use super::{
-        Checksum, Checksummer, Framed, Revoking, Sha2, Sha256, framed, git_object_name, md5_listed,
-        sha1_fingerprint, sha256, sha512,
+        Checksum, Checksummer, Framed, Revoking, Sha2, Sha256, delegation_signer_digest, framed,
+        git_object_name, md5_listed, sha1_fingerprint, sha256, sha512,
     };
 
     /// FIPS 180-2's examples, B.1 and B.2, and the empty input's.
@@ -517,6 +534,30 @@ mod tests {
         assert_eq!(
             hex::encode(md5_listed(b"abc").expect("MD5")),
             "900150983cd24fb0d6963f7d28e17f72"
+        );
+    }
+
+    /// Verifies: RFC 4034, 5.1.4. Technique: known answer. Oracle: IANA's
+    /// published trust anchor of the root zone (`root-anchors.xml`).
+    /// The root's KSK-2017, flags 257, protocol 3, RSA/SHA-256 (algorithm
+    /// 8), digests under the root's name to the DS IANA publishes for it,
+    /// tag 20326: the owner's name first, then the key's RDATA.
+    #[test]
+    fn a_delegation_signer_s_digest_is_the_one_iana_publishes_for_the_root_s_key() {
+        let public = crate::base64::decode(
+            "AwEAAaz/tAm8yTn4Mfeh5eyI96WSVexTBAvkMgJzkKTOiW1vkIbzxeF3+/4RgWOq7HrxRixHlFlExOLAJr5emLvN7SWXgnLh4+B5xQlNVz8Og8kvArMtNROxVQuCaSnIDdD5LKyWbRd2n9WGe2R8PzgCmr3EgVLrjyBxWezF0jLHwVN8efS3rCj/EWgvIWgb9tarpVUDK/b58Da+sqqls3eNbuv7pr+eoZG+SrDK6nWeL3c6H5Apxz7LjVc1uTIdsIXxuOLYA4/ilBmSVIzuDWfdRUfhHdY6+cn8HFRm+2hM8AnXGXws9555KrUB5qihylGa8subX2Nn6UwNR1AkUTV74bU=",
+        )
+        .expect("base64");
+        let dnskey = [&[1u8, 1, 3, 8][..], &public].concat();
+        assert_eq!(
+            hex::encode(delegation_signer_digest(&[0], &dnskey)),
+            "e06d44b80b8f1d39a95c0b0d7c65d08458e880409bbc683457104237c7f8ec8d"
+        );
+        // The same bytes, wherever the owner ends and the key begins: the
+        // digest of the two read as one.
+        assert_eq!(
+            delegation_signer_digest(&[0, 1], &dnskey[1..]),
+            sha256(&[&[0u8][..], &dnskey].concat())
         );
     }
 

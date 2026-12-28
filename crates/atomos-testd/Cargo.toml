@@ -181,9 +181,6 @@ atomos-config = { features = ["recommended"], workspace = true }
 # The program that keeps a domain, whose own client asks the provider the
 # daemon stands for (tests/provider.rs, Q-135).
 atomos-dyndns = { workspace = true }
-# The world the prober is handed, signed as `atomos test` signs it, for the
-# tests of what it serves.
-atomos-engine = { workspace = true }
 # The one HTTPS client (Q-237): the provider's tests ask with it under
 # atomos-dyndns' policy, as the program that keeps a domain asks.
 atomos-https = { workspace = true }
@@ -194,8 +191,10 @@ atomos-modules = { workspace = true }
 # ports and flood budget checked against the reflector's, written apart so
 # that the oracle never agrees with a fault by sharing it.
 atomos-reflect = { workspace = true }
-# What a test image is told to trust of the world, laid as `atomos test`
-# lays it, for the resolver the oracles stand in it (RFC 7858).
+# The world the prober is handed, signed as `atomos test` signs it, for the
+# tests of what it serves; and what a test image is told to trust of it,
+# laid as `atomos test` lays it, for the resolver the oracles stand in it
+# (RFC 7858).
 atomos-test-image = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039),
 # Debian's programs the oracles ask, laid over the machine's (decision 0077),
