@@ -48,6 +48,9 @@ atomos-catalogue = { workspace = true }
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# A neighbour's hardware address, the provider's among them, held, read and
+# written by the one hardware address (roadmap M3.339).
+atomos-hardware-address = { workspace = true }
 # The coding each request is sent in, named by the one table of HTTP's
 # content codings, as the settings say it (roadmap M7.72).
 atomos-http = { workspace = true }

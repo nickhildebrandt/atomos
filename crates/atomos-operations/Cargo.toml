@@ -67,6 +67,9 @@ atomos-programs = { workspace = true }
 atomos-syscall = { workspace = true }
 # The stop signals, and the error number of a call (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The kernel's boot ID, read by the one reader of a UUID (roadmap
+# M3.339): a leaf.
+atomos-uuid = { workspace = true }
 # The version --version says (decision 0068).
 atomos-version = { workspace = true }
 thiserror = { workspace = true }

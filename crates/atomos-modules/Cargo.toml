@@ -151,6 +151,9 @@ atomos-feeds = { workspace = true }
 # Where the updater's units record the hardware the machine has, which its
 # writer holds a version to (decision 0099).
 atomos-hardware = { workspace = true }
+# The provider's hardware address a network kept apart answers with, read
+# for the observer of its isolation by the one reader (roadmap M3.339).
+atomos-hardware-address = { workspace = true }
 # The coding the shipper's settings name, by the one table of HTTP's
 # content codings: Zstandard to the project's own stores, gzip to a
 # receiver outside its domain (roadmap M7.72).

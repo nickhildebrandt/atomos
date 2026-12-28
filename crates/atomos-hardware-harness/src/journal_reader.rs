@@ -28,6 +28,7 @@ use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall::malformed::Unreadable;
 use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
 use atomos_syscall_process::Errno;
+use atomos_uuid::Uuid;
 
 use crate::machine::{self, Machine};
 
@@ -113,7 +114,10 @@ impl Journals {
     pub fn of(machine: &Machine) -> Result<Self, Error> {
         let machine_id = machine.text(MACHINE_ID)?;
         let boot = machine.text(BOOT_ID)?;
-        let boot = identity(&boot).ok_or_else(|| Error::NoBoot(boot.trim().to_owned()))?;
+        // The kernel writes the boot's id as a UUID's text, in lower case.
+        let boot = Uuid::read_lower_case(boot.trim())
+            .map_err(|_| Error::NoBoot(boot.trim().to_owned()))?
+            .bytes();
         let directories: Vec<(String, PathBuf, Journal, Cursor)> = JOURNALS
             .iter()
             .map(|journals| format!("{journals}/{}", machine_id.trim()))
@@ -289,16 +293,6 @@ fn told(watch: &OwnedFd, left: Duration) -> Result<bool, Error> {
     Ok(inotify::drained(watch, drop).map_err(Error::Unread)? > 0)
 }
 
-/// A boot's or a machine's id, as the kernel writes it -- 32 hexadecimal
-/// digits, in groups joined by `-` -- as its 16 bytes.
-#[must_use]
-pub fn identity(text: &str) -> Option<[u8; 16]> {
-    let digits: Vec<u8> = text.trim().bytes().filter(|byte| *byte != b'-').collect();
-    let mut bytes = [0u8; 16];
-    hex::decode_to_slice(digits, &mut bytes).ok()?;
-    Some(bytes)
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
@@ -308,6 +302,7 @@ mod tests {
     use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
     use atomos_syscall::malformed::Unreadable;
     use atomos_syscall_process::Errno;
+    use atomos_uuid::Uuid;
 
     use super::{BATCH, BATCHES, BOOT_ID, Error, JOURNALS, Journals, MACHINE_ID};
     use crate::machine::Machine;
@@ -320,18 +315,7 @@ mod tests {
     fn first_of(bytes: &[u8]) -> (String, u64) {
         let mut file = File::open(bytes).expect("a journal file");
         let entry = file.entry(0).expect("an entry");
-        let hex = hex::encode(entry.boot_id);
-        (
-            format!(
-                "{}-{}-{}-{}-{}",
-                &hex[..8],
-                &hex[8..12],
-                &hex[12..16],
-                &hex[16..20],
-                &hex[20..]
-            ),
-            entry.seqnum,
-        )
+        (Uuid::from_bytes(entry.boot_id).to_string(), entry.seqnum)
     }
 
     /// The machine under `root` in the boot `boot`, its storage's journal
@@ -461,6 +445,40 @@ mod tests {
             .expect("waited");
         writer.join().expect("written");
         assert_eq!(found.entry.map(|entry| entry.seqnum), Some(first));
+    }
+
+    /// The boot's identity is read as the kernel writes it alone -- a
+    /// UUID's text in lower case, the file's newline after it: the same
+    /// sixteen bytes without hyphens, in upper case or a character short
+    /// are no boot id, and are said as they stand.
+    ///
+    /// Verifies: decision 0263's amendment of 2026-12-26. Technique:
+    /// partition. Oracle: specification (the kernel's
+    /// `/proc/sys/kernel/random/boot_id`, `random(4)`, and the journal's
+    /// `_BOOT_ID` it is matched with).
+    #[test]
+    fn a_boot_id_is_read_as_the_kernel_writes_it_and_nothing_else() {
+        let boot = "fab35aa1-059f-4d78-8b8d-5abf2eddb9bc";
+        for (written, read) in [
+            (boot.to_owned(), true),
+            (boot.replace('-', ""), false),
+            (boot.to_ascii_uppercase(), false),
+            (boot[..35].to_owned(), false),
+            (format!("{{{boot}}}"), false),
+        ] {
+            let directory = tempfile::tempdir().expect("a directory");
+            let (machine, _) = laid_out(directory.path(), &written);
+            match Journals::of(&machine) {
+                Ok(journals) => {
+                    assert!(read, "{written:?} was read");
+                    assert_eq!(journals.boot, Uuid::read(boot).expect("a boot id").bytes());
+                }
+                Err(Error::NoBoot(said)) => {
+                    assert!(!read && said == written, "{written:?}: {said:?}");
+                }
+                Err(error) => panic!("{written:?}: {}", atomos_error::said(&error)),
+            }
+        }
     }
 
     /// A directory gone before it was watched -- the memory's, which

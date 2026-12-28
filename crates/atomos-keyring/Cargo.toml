@@ -78,6 +78,9 @@ atomos-systemd-client = { workspace = true }
 # The vault's seal on the ESP, held to the moment of this start and opened
 # in it (decision 0258 as amended 2026-12-23).
 atomos-tpm = { workspace = true }
+# A profile's uuid in the secrets' table read in the lower-case form the
+# profiles' maker writes, by the one UUID (coretech-r5).
+atomos-uuid = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).

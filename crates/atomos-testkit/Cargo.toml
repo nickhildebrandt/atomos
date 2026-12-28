@@ -92,6 +92,9 @@ atomos-error = { workspace = true }
 # The serial peer's relay keeps the line's pace by the loop's timer: each
 # byte held until the one before it could have crossed (decision 0149).
 atomos-event-loop = { workspace = true }
+# A test's card's hardware address, as a settings file binds a network to
+# it, read by the one reader of them (the qemu module's `card`).
+atomos-hardware-address = { workspace = true }
 # The heads of the requests the harness's one HTTP server reads and of the
 # answers it writes, by the one reader and writer of HTTP/1.1's heads in
 # atomos (decision 0336): what a test's server is held to is what the
@@ -274,6 +277,9 @@ atomos-network-manager = { workspace = true }
 atomos-network-plan = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
+# The vendors of the firmware's variables a QEMU test sets -- systemd-boot's,
+# a probe's own -- as the one UUID the variable store takes.
+atomos-uuid = { workspace = true }
 
 [features]
 # The parts the acceptance tests boot come from Debian's archive the first

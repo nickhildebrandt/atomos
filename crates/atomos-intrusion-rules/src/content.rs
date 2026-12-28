@@ -123,20 +123,22 @@ pub(crate) fn unquoted(text: &str, hex: bool) -> Result<Vec<u8>, Error> {
         .filter(|inside| !inside.ends_with('\\') || inside.ends_with("\\\\"))
         .ok_or_else(|| Error::Malformed(format!("{text} is no value in quotes")))?;
     let mut out = Vec::new();
-    let mut bytes = inside.bytes();
+    // Each byte with its place in the value, counted from 1: where a run
+    // of hexadecimal bytes opens is what its refusal names.
+    let mut bytes = inside.bytes().zip(1_usize..);
     let mut digits = String::new();
-    let mut in_hex = false;
-    while let Some(byte) = bytes.next() {
+    let mut opened = None;
+    while let Some((byte, at)) = bytes.next() {
         match byte {
-            b'|' if hex => {
-                if in_hex {
-                    hexadecimal(&digits, &mut out)?;
+            b'|' if hex => match opened.take() {
+                Some(opened) => {
+                    hexadecimal(&digits, opened, &mut out)?;
                     digits.clear();
                 }
-                in_hex = !in_hex;
-            }
-            _ if in_hex => digits.push(char::from(byte)),
-            b'\\' => match bytes.next() {
+                None => opened = Some(at),
+            },
+            _ if opened.is_some() => digits.push(char::from(byte)),
+            b'\\' => match bytes.next().map(|(escaped, _)| escaped) {
                 Some(escaped @ (b';' | b'"' | b'\\')) => out.push(escaped),
                 // `\:` is no escape the documentation names, and Suricata
                 // 8.0.9 reads it as the colon (ET Open writes it in six
@@ -167,22 +169,25 @@ pub(crate) fn unquoted(text: &str, hex: bool) -> Result<Vec<u8>, Error> {
             _ => out.push(byte),
         }
     }
-    if in_hex {
+    if let Some(opened) = opened {
         return Err(Error::Malformed(format!(
-            "{text}: a run of hexadecimal bytes is closed by |"
+            "the run of hexadecimal bytes opened at byte {opened} of the value is not closed by |"
         )));
     }
     Ok(out)
 }
 
-/// The bytes of a run of hexadecimal digits, spaces between pairs: the
-/// digits compacted and decoded by the one hexadecimal codec (decision
-/// 0053), which refuses an odd count and any other character.
-fn hexadecimal(digits: &str, out: &mut Vec<u8>) -> Result<(), Error> {
+/// The bytes of a run of hexadecimal digits, spaces between pairs, opened
+/// at the byte `opened` of its value: the digits compacted and decoded by
+/// the one hexadecimal codec (decision 0053), which refuses an odd count
+/// and any other character. The refusal names the run by its place, not
+/// by the digits it read.
+fn hexadecimal(digits: &str, opened: usize, out: &mut Vec<u8>) -> Result<(), Error> {
     let compact: Vec<u8> = digits.bytes().filter(|byte| *byte != b' ').collect();
     let bytes = hex::decode(compact).map_err(|_| {
         Error::Malformed(format!(
-            "|{digits}| is no run of bytes: two hexadecimal digits each"
+            "the run of hexadecimal bytes opened at byte {opened} of the value is no run of \
+             bytes: two hexadecimal digits each"
         ))
     })?;
     out.extend_from_slice(&bytes);
@@ -343,6 +348,38 @@ mod tests {
         }
         assert!(unquoted(r#""a\"#, false).is_err());
         assert_eq!(unquoted(r#""a|41|""#, false), Ok(b"a|41|".to_vec()));
+    }
+
+    /// Verifies: REQ-IDS-5. Technique: partition. Oracle: specification.
+    /// A run of hexadecimal bytes that is none, or is not closed, is
+    /// refused at the byte of the value it opens at, and the refusal says
+    /// neither the value nor the digits it read.
+    #[test]
+    fn a_run_that_is_none_is_refused_by_its_place_alone() {
+        for (text, opened) in [
+            (r#""|0G|""#, 1),
+            (r#""ab|41|c|4 1 2|""#, 8),
+            (r#""|0|""#, 1),
+        ] {
+            assert_eq!(
+                unquoted(text, true).map_err(|error| error.why().to_owned()),
+                Err(format!(
+                    "the run of hexadecimal bytes opened at byte {opened} of the value is no \
+                     run of bytes: two hexadecimal digits each"
+                )),
+                "{text}"
+            );
+        }
+        for (text, opened) in [(r#""|41""#, 1), (r#""ab|41|c|42""#, 8)] {
+            assert_eq!(
+                unquoted(text, true).map_err(|error| error.why().to_owned()),
+                Err(format!(
+                    "the run of hexadecimal bytes opened at byte {opened} of the value is not \
+                     closed by |"
+                )),
+                "{text}"
+            );
+        }
     }
 
     /// Verifies: REQ-IDS-8. Technique: partition. Oracle: relation.

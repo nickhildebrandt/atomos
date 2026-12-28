@@ -156,6 +156,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-multiprecision | yes | yes | yes | yes |
 | atomos-giac | yes | yes | yes | yes |
 | atomos-hardware | yes | yes | yes | yes |
+| atomos-hardware-address | yes | no -- one type, its reader and writer held through the public interface by its unit tests, and by the tests of DHCP's codec, the Network Manager and the configuration that read and write it | yes | yes |
 | atomos-http | yes | yes | yes | yes |
 | atomos-https | yes | yes | yes | yes |
 | atomos-etcd | yes | yes | yes | yes |
@@ -311,6 +312,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-scand | yes | yes | yes | yes |
 | atomos-reflect | yes | yes | yes | yes |
 | atomos-usb | yes | yes | yes | yes |
+| atomos-uuid | yes | no -- one type, its reader and writer held through the public interface by its unit tests, and by the tests of the GPT that stores it and of PID 1 that reads the machine's ID | yes | yes |
 | atomos-portal | yes | yes | yes | yes |
 | atomos-scanner-interface | no -- every module held through its public interface, by the tests of `tests/`: the client against the real scan service and the eSCL simulator, and each reply read | yes | yes | yes |
 | atomos-ipp | yes | yes | yes | yes |

@@ -16,7 +16,7 @@
 //! `atomos test`, under the ninth granted exception (§15.9), and the
 //! acceptance tests' harness, `atomos-testkit`. The product may not link the
 //! harness (§5d rule 3), so what both need is the product's, here, and the
-//! harness uses it. It depends on nothing of this project.
+//! harness uses it. It links nothing of the build side and not the harness.
 //!
 //! It starts nothing: the one file that starts QEMU and its TPM for `atomos
 //! test` is `atomos-cli`'s, and the harness's driver is the harness's. Both

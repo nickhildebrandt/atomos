@@ -236,11 +236,3 @@ pub fn write_tagged(
 pub fn individual(address: Address) -> bool {
     address[0] & 1 == 0
 }
-
-/// `address` as people write one: six pairs of lower-case hexadecimal
-/// digits, joined by colons.
-#[must_use]
-pub fn colons(address: Address) -> String {
-    let [first, second, third, fourth, fifth, sixth] = address;
-    format!("{first:02x}:{second:02x}:{third:02x}:{fourth:02x}:{fifth:02x}:{sixth:02x}")
-}

@@ -54,19 +54,14 @@ impl Boot {
     /// Where the kernel says which boot this is.
     pub const KERNEL: &str = "/proc/sys/kernel/random/boot_id";
 
-    /// The boot the kernel's `text` names: a UUID, its 32 hexadecimal
-    /// digits in groups; none where it is not one.
+    /// The boot the kernel's `text` names: a UUID, `8-4-4-4-12` hexadecimal
+    /// digits and the line's end, read by the one reader of a UUID (roadmap
+    /// M3.339); none where it is not one.
     #[must_use]
     pub fn read(text: &str) -> Option<Self> {
-        let digits: Vec<u8> = text.trim().bytes().filter(|byte| *byte != b'-').collect();
-        if digits.len() != 32 {
-            return None;
-        }
-        let mut bytes = [0; 16];
-        for (byte, pair) in bytes.iter_mut().zip(digits.chunks(2)) {
-            *byte = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
-        }
-        Some(Self(bytes))
+        atomos_uuid::Uuid::read(text.trim())
+            .ok()
+            .map(|uuid| Self(uuid.bytes()))
     }
 
     /// The boot the file at `path` names: [`Boot::KERNEL`] on a machine.
@@ -922,10 +917,18 @@ mod tests {
             Boot::read("0f000000-0000-0000-0000-0000000000a9\n"),
             Some(Boot(bytes))
         );
-        // Too short, a letter no digit, and a letter of two bytes split
-        // between two digits' pairs.
+        // Too short, a letter no digit, a letter of two bytes split between
+        // two digits' pairs, the digits without their hyphens, and a hyphen
+        // out of its place.
         let split = format!("{}\u{e9}0", "0".repeat(29));
-        for text in ["", "0f00", "0f000000-0000-0000-0000-0000000000ag", &split] {
+        for text in [
+            "",
+            "0f00",
+            "0f000000-0000-0000-0000-0000000000ag",
+            &split,
+            "0f0000000000000000000000000000a9",
+            "0f00000-00000-0000-0000-0000000000a9",
+        ] {
             assert_eq!(Boot::read(text), None, "{text}");
         }
         assert_eq!(Boot::KERNEL, "/proc/sys/kernel/random/boot_id");

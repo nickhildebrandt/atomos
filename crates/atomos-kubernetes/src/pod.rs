@@ -43,22 +43,14 @@ pub enum Error {
 pub struct Uid(String);
 
 impl Uid {
-    /// The length of one.
-    pub const LENGTH: usize = 36;
-
-    /// `text` as a uid: none where it is not one.
+    /// `text` as a uid: none where it is not one -- read by the one UUID's
+    /// reader of the lower-case form (`atomos_uuid`), the one the API
+    /// writes.
     #[must_use]
     pub fn read(text: &str) -> Option<Self> {
-        let bytes = text.as_bytes();
-        let shaped = bytes.len() == Self::LENGTH
-            && bytes.iter().enumerate().all(|(at, byte)| {
-                if [8, 13, 18, 23].contains(&at) {
-                    *byte == b'-'
-                } else {
-                    byte.is_ascii_digit() || (b'a'..=b'f').contains(byte)
-                }
-            });
-        shaped.then(|| Self(text.to_owned()))
+        atomos_uuid::Uuid::read_lower_case(text)
+            .is_ok()
+            .then(|| Self(text.to_owned()))
     }
 
     /// As the API writes it.

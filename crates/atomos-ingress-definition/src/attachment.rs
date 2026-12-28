@@ -281,6 +281,7 @@ fn named(name: &str) -> bool {
 mod tests {
     use std::collections::BTreeSet;
 
+    use atomos_hardware_address::HardwareAddress;
     use proptest::prelude::*;
 
     use super::{Attachment, Error, Protection, read};
@@ -515,9 +516,7 @@ mod tests {
                 .then_some(std::net::Ipv4Addr::from(first));
             let mut sockets: Vec<String> = cards
                 .iter()
-                .map(|card| {
-                    card.iter().map(|byte| hex::encode([*byte])).collect::<Vec<_>>().join(":")
-                })
+                .map(|card| HardwareAddress(*card).to_string())
                 .collect();
             sockets.extend(slot.map(|(domain, bus, device, function)| {
                 format!("pci-{domain:04x}:{bus:02x}:{device:02x}.{function}")

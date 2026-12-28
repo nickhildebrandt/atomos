@@ -263,6 +263,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
+ "atomos-uuid",
  "atomos-version",
  "bitflags",
  "thiserror",
@@ -399,6 +400,7 @@ dependencies = [
  "atomos-toolchain-file",
  "atomos-tsv",
  "atomos-uri",
+ "atomos-uuid",
  "hex",
  "jiff",
  "jobserver",
@@ -417,6 +419,7 @@ dependencies = [
  "atomos-palette",
  "atomos-places",
  "atomos-syscall-process",
+ "atomos-uuid",
  "jiff",
  "thiserror",
 ]
@@ -451,6 +454,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-oscal",
+ "atomos-uuid",
  "hex",
  "thiserror",
 ]
@@ -552,6 +556,7 @@ dependencies = [
  "atomos-grafana",
  "atomos-graph",
  "atomos-hardware",
+ "atomos-hardware-address",
  "atomos-http-agent",
  "atomos-image",
  "atomos-ingress-definition",
@@ -586,6 +591,7 @@ dependencies = [
  "atomos-tpm-model",
  "atomos-tsv",
  "atomos-uri",
+ "atomos-uuid",
  "atomos-vault",
  "atomos-yaml",
  "atomos-yaml-edit",
@@ -756,6 +762,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-dns",
  "atomos-error",
+ "atomos-hardware-address",
  "atomos-ip-address",
  "atomos-packet",
  "atomos-publicsuffix",
@@ -1048,6 +1055,7 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-unbound-control",
  "atomos-uri",
+ "atomos-uuid",
  "atomos-version",
  "hex",
  "jiff",
@@ -1090,6 +1098,7 @@ name = "atomos-firewall"
 version = "0.1.0"
 dependencies = [
  "atomos-firewall-interface",
+ "atomos-hardware-address",
  "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1255,6 +1264,7 @@ dependencies = [
  "atomos-graphics",
  "atomos-greeter-model",
  "atomos-hardware",
+ "atomos-hardware-address",
  "atomos-hardware-harness",
  "atomos-http",
  "atomos-http-agent",
@@ -1401,6 +1411,7 @@ dependencies = [
  "atomos-update-interface",
  "atomos-uri",
  "atomos-usb",
+ "atomos-uuid",
  "atomos-varlink",
  "atomos-vault",
  "atomos-wake-interface",
@@ -1483,8 +1494,17 @@ dependencies = [
  "atomos-cyclonedx-form",
  "atomos-error",
  "atomos-syscall-process",
+ "atomos-uuid",
  "hex",
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-hardware-address"
+version = "0.1.0"
+dependencies = [
+ "hex",
  "thiserror",
 ]
 
@@ -1515,6 +1535,7 @@ dependencies = [
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-uuid",
  "atomos-version",
  "hex",
  "memchr",
@@ -1576,6 +1597,7 @@ dependencies = [
  "atomos-init",
  "atomos-terms",
  "atomos-update-interface",
+ "atomos-uuid",
  "hex",
  "thiserror",
 ]
@@ -1600,6 +1622,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-elf",
  "atomos-error",
+ "atomos-hardware-address",
  "atomos-ingress-definition",
  "atomos-journal",
  "atomos-syscall",
@@ -1612,6 +1635,7 @@ dependencies = [
 name = "atomos-ingress-definition"
 version = "0.1.0"
 dependencies = [
+ "atomos-hardware-address",
  "atomos-network-plan",
  "atomos-programs",
  "thiserror",
@@ -1633,6 +1657,7 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-terminal-text",
  "atomos-terms",
+ "atomos-uuid",
  "atomos-version",
  "hex",
  "thiserror",
@@ -1655,6 +1680,7 @@ dependencies = [
  "atomos-settings",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-uuid",
  "hex",
  "thiserror",
 ]
@@ -1732,6 +1758,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-ip-address",
  "atomos-text-location",
+ "atomos-uuid",
  "hex",
  "thiserror",
 ]
@@ -1753,6 +1780,7 @@ dependencies = [
  "atomos-https",
  "atomos-mdns",
  "atomos-uri",
+ "atomos-uuid",
  "thiserror",
 ]
 
@@ -1845,6 +1873,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-tpm",
+ "atomos-uuid",
  "atomos-vault",
  "atomos-version",
  "atomos-yaml",
@@ -1879,6 +1908,7 @@ dependencies = [
  "atomos-https",
  "atomos-json",
  "atomos-secret",
+ "atomos-uuid",
  "jiff",
  "serde",
  "thiserror",
@@ -2109,6 +2139,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-dns",
  "atomos-error",
+ "atomos-hardware-address",
  "atomos-ip-address",
  "atomos-journal",
  "atomos-json",
@@ -2139,9 +2170,9 @@ name = "atomos-network-plan"
 version = "0.1.0"
 dependencies = [
  "atomos-graph",
+ "atomos-hardware-address",
  "atomos-ip-address",
  "atomos-json",
- "hex",
  "serde",
  "thiserror",
 ]
@@ -2170,6 +2201,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-hardware-address",
  "atomos-http",
  "atomos-http-agent",
  "atomos-https",
@@ -2311,6 +2343,7 @@ dependencies = [
  "atomos-programs",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-uuid",
  "atomos-version",
  "thiserror",
 ]
@@ -2574,6 +2607,7 @@ dependencies = [
  "atomos-mounts",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-uuid",
  "atomos-zfs-model",
  "thiserror",
 ]
@@ -2582,6 +2616,7 @@ dependencies = [
 name = "atomos-port-access"
 version = "0.1.0"
 dependencies = [
+ "atomos-hardware-address",
  "thiserror",
 ]
 
@@ -2651,8 +2686,8 @@ dependencies = [
  "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-uuid",
  "atomos-version",
- "hex",
  "thiserror",
 ]
 
@@ -2718,7 +2753,9 @@ name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-hardware-address",
  "atomos-namespace",
+ "atomos-uuid",
  "hex",
  "jiff",
  "thiserror",
@@ -2975,6 +3012,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-usb",
+ "atomos-uuid",
  "atomos-varlink",
  "atomos-version",
  "hex",
@@ -3078,6 +3116,7 @@ dependencies = [
  "atomos-error",
  "atomos-json",
  "atomos-uri",
+ "atomos-uuid",
  "hex",
  "jiff",
  "serde",
@@ -3110,10 +3149,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-hardware-address",
  "atomos-ip-address",
  "atomos-network-plan",
+ "atomos-uuid",
  "atomos-yaml",
- "hex",
  "serde",
  "thiserror",
 ]
@@ -3344,6 +3384,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-gettext",
  "atomos-hardware",
+ "atomos-hardware-address",
  "atomos-http",
  "atomos-http-agent",
  "atomos-https",
@@ -3377,6 +3418,7 @@ dependencies = [
  "atomos-test-world",
  "atomos-time-record",
  "atomos-uri",
+ "atomos-uuid",
  "atomos-varlink",
  "atomos-version",
  "hex",
@@ -3402,6 +3444,7 @@ dependencies = [
  "atomos-elf",
  "atomos-error",
  "atomos-event-loop",
+ "atomos-hardware-address",
  "atomos-http",
  "atomos-image",
  "atomos-image-names",
@@ -3441,6 +3484,7 @@ dependencies = [
  "atomos-json",
  "atomos-matching",
  "atomos-uri",
+ "atomos-uuid",
  "serde",
  "thiserror",
 ]
@@ -3626,6 +3670,14 @@ dependencies = [
  "atomos-monotonic",
  "atomos-syscall",
  "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-uuid"
+version = "0.1.0"
+dependencies = [
+ "hex",
  "thiserror",
 ]
 

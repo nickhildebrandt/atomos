@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	b89abc9ac5aff439
+inputs	46e02a768b31190b
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -133,6 +133,7 @@ workspace	atomos-greeter 0.1.0	-
 workspace	atomos-greeter-model 0.1.0	-
 workspace	atomos-gstreamer 0.1.0	-
 workspace	atomos-hardware 0.1.0	-
+workspace	atomos-hardware-address 0.1.0	-
 workspace	atomos-hardware-harness 0.1.0	-
 workspace	atomos-hotplug 0.1.0	-
 workspace	atomos-http 0.1.0	-
@@ -334,6 +335,7 @@ workspace	atomos-update 0.1.0	-
 workspace	atomos-update-interface 0.1.0	-
 workspace	atomos-uri 0.1.0	-
 workspace	atomos-usb 0.1.0	-
+workspace	atomos-uuid 0.1.0	-
 workspace	atomos-varlink 0.1.0	-
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
@@ -797,6 +799,7 @@ workspace-tests	atomos-greeter 0.1.0	-
 workspace-tests	atomos-greeter-model 0.1.0	-
 workspace-tests	atomos-gstreamer 0.1.0	-
 workspace-tests	atomos-hardware 0.1.0	-
+workspace-tests	atomos-hardware-address 0.1.0	-
 workspace-tests	atomos-hardware-harness 0.1.0	-
 workspace-tests	atomos-hotplug 0.1.0	-
 workspace-tests	atomos-http 0.1.0	-
@@ -998,6 +1001,7 @@ workspace-tests	atomos-update 0.1.0	-
 workspace-tests	atomos-update-interface 0.1.0	-
 workspace-tests	atomos-uri 0.1.0	-
 workspace-tests	atomos-usb 0.1.0	-
+workspace-tests	atomos-uuid 0.1.0	-
 workspace-tests	atomos-varlink 0.1.0	-
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
@@ -1438,6 +1442,7 @@ release	atomos-greeter 0.1.0	-
 release	atomos-greeter-model 0.1.0	-
 release	atomos-gstreamer 0.1.0	-
 release	atomos-hardware 0.1.0	-
+release	atomos-hardware-address 0.1.0	-
 release	atomos-http 0.1.0	-
 release	atomos-http-agent 0.1.0	-
 release	atomos-https 0.1.0	-
@@ -1587,6 +1592,7 @@ release	atomos-update 0.1.0	-
 release	atomos-update-interface 0.1.0	-
 release	atomos-uri 0.1.0	-
 release	atomos-usb 0.1.0	-
+release	atomos-uuid 0.1.0	-
 release	atomos-varlink 0.1.0	-
 release	atomos-vault 0.1.0	-
 release	atomos-version 0.1.0	-
@@ -1919,6 +1925,7 @@ atomos-cli	atomos-gettext 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
+atomos-cli	atomos-hardware-address 0.1.0	-
 atomos-cli	atomos-http 0.1.0	-
 atomos-cli	atomos-http-agent 0.1.0	-
 atomos-cli	atomos-https 0.1.0	-
@@ -2013,6 +2020,7 @@ atomos-cli	atomos-update 0.1.0	-
 atomos-cli	atomos-update-interface 0.1.0	-
 atomos-cli	atomos-uri 0.1.0	-
 atomos-cli	atomos-usb 0.1.0	-
+atomos-cli	atomos-uuid 0.1.0	-
 atomos-cli	atomos-varlink 0.1.0	-
 atomos-cli	atomos-vault 0.1.0	-
 atomos-cli	atomos-version 0.1.0	-
@@ -2174,6 +2182,7 @@ atomos-manual-build	atomos-gettext 0.1.0	-
 atomos-manual-build	atomos-grafana 0.1.0	-
 atomos-manual-build	atomos-graph 0.1.0	-
 atomos-manual-build	atomos-hardware 0.1.0	-
+atomos-manual-build	atomos-hardware-address 0.1.0	-
 atomos-manual-build	atomos-http 0.1.0	-
 atomos-manual-build	atomos-http-agent 0.1.0	-
 atomos-manual-build	atomos-https 0.1.0	-
@@ -2280,6 +2289,7 @@ atomos-manual-build	atomos-update 0.1.0	-
 atomos-manual-build	atomos-update-interface 0.1.0	-
 atomos-manual-build	atomos-uri 0.1.0	-
 atomos-manual-build	atomos-usb 0.1.0	-
+atomos-manual-build	atomos-uuid 0.1.0	-
 atomos-manual-build	atomos-varlink 0.1.0	-
 atomos-manual-build	atomos-vault 0.1.0	-
 atomos-manual-build	atomos-version 0.1.0	-
