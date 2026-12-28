@@ -262,7 +262,9 @@ fn judged(root: &Path) {
     .expect("written");
 }
 
-/// The record the resolved features' header cites, and its row in the
+/// The record the resolved features' header cites, and the decision whose
+/// table lists the crates the CI's driver links -- the fixture's entry,
+/// which links nothing (C-CRATES-5) -- each with its row in the
 /// repository's index at `root`: the records' rule resolves every citation
 /// (\u{a7}8 records).
 fn cited(root: &Path) {
@@ -273,6 +275,13 @@ fn cited(root: &Path) {
          **Status:** accepted\n\n## Context\n",
     )
     .expect("written");
+    std::fs::write(
+        decisions.join("0200-the-ci-in-rust.md"),
+        "# 0200 -- The CI in Rust\n\n**Date:** 2026-12-21 \u{b7} **Status:** accepted\n\n\
+         ## Decision\n\n| Crate | Holds | Links |\n| --- | --- | --- |\n\
+         | `atomos-xtask` | the tasks | nothing |\n",
+    )
+    .expect("written");
     let index = decisions.join("README.md");
     let mut text = std::fs::read_to_string(&index).expect("the index read");
     assert!(
@@ -280,7 +289,8 @@ fn cited(root: &Path) {
         "an index ending in its table: {text}"
     );
     text.push_str(
-        "| [0159](0159-the-dependency-model-s-engine.md) | One engine for every graph atomos reads |\n",
+        "| [0159](0159-the-dependency-model-s-engine.md) | One engine for every graph atomos reads |\n\
+         | [0200](0200-the-ci-in-rust.md) | The CI in Rust |\n",
     );
     std::fs::write(index, text).expect("written");
 }
