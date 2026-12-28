@@ -29,7 +29,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_ip_address::{Family, Prefix};
-use atomos_journal::notify::Supervisor;
 use atomos_json::{Map, Value};
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{
@@ -566,36 +565,6 @@ impl Kernel for Fake {
             return Ok(());
         }
         self.write(action)
-    }
-}
-
-/// systemd, as a test hears it: every state it is told, and the watchdog's
-/// time it gives.
-#[derive(Debug, Default)]
-pub(crate) struct Told {
-    /// What it was told, in order.
-    pub(crate) states: Vec<String>,
-    /// How long it waits to hear the service is alive, where it watches.
-    pub(crate) watchdog: Option<Duration>,
-}
-
-impl Told {
-    /// systemd watching with `watchdog`.
-    pub(crate) fn watched(watchdog: Duration) -> Self {
-        Self {
-            states: Vec::new(),
-            watchdog: Some(watchdog),
-        }
-    }
-}
-
-impl Supervisor for Told {
-    fn tell(&mut self, state: &str) {
-        self.states.push(state.to_owned());
-    }
-
-    fn watchdog(&self) -> Option<Duration> {
-        self.watchdog
     }
 }
 

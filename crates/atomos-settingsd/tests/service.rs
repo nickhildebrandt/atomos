@@ -21,30 +21,16 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::sync::mpsc;
 use std::time::Duration;
 
 use atomos_dbus::value::Value;
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::Told;
 use atomos_power::program::{Kernel, Pace, Places, serve};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 
 use common::awaited;
 use common::machine::{Machine, Setup, Socket};
-
-/// systemd, as the service tells it it is ready.
-struct Told(mpsc::Sender<String>);
-
-impl Supervisor for Told {
-    fn tell(&mut self, state: &str) {
-        let _ = self.0.send(state.to_owned());
-    }
-
-    fn watchdog(&self) -> Option<Duration> {
-        None
-    }
-}
 
 /// `text` written at `place` under `root`, whole at once, as the kernel's
 /// attributes are read.
@@ -118,7 +104,8 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
     // systemd's word to stop, never said: the service ends with the
     // kernel's announcements.
     let (_stopping, stop) = UnixStream::pair().expect("systemd's word to stop");
-    let (sender, told) = mpsc::channel();
+    let told = Told::default();
+    let mut telling = told.clone();
     // Looked at again every twentieth of a second on battery, not every
     // minute, so that the test sees the adapter plugged in.
     let pace = Pace {
@@ -135,17 +122,19 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
         let code = serve(
             &places,
             Ok(socket),
-            &mut Told(sender),
+            &mut telling,
             Ok(kernel),
             &mut journal,
             pace,
         );
         (code, String::from_utf8_lossy(&journal).into_owned())
     });
-    assert_eq!(
-        told.recv_timeout(Timeout::Start.duration()).as_deref(),
-        Ok("READY=1")
-    );
+    let first = told
+        .awaited_where("a first state", Timeout::Start.duration(), |states| {
+            !states.is_empty()
+        })
+        .expect("told");
+    assert_eq!(first[0], "READY=1");
     // The low battery: no power-saver to place, and none said.
     awaited("the low battery", || {
         machine
