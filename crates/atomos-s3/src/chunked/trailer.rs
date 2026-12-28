@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s-chunked`: `crates/s3s-chunked/src/trailer.rs`; a name given
+//! twice refused, and the signature taken out at most once.
+//!
 //! The trailer section of an `aws-chunked` body: the header lines after
 //! the completion chunk, each `name:value` and CRLF, up to the empty line
-//! that ends the body. Follows main 81dccd0's `s3s-chunked/src/trailer.rs`,
-//! rewritten: a name is an HTTP token, folded to lower case; a value is
-//! visible ASCII between optional spaces and tabs, which are not its own
+//! that ends the body: a name is an HTTP token, folded to lower case; a
+//! value is visible ASCII between optional spaces and tabs, which are not its own
 //! (RFC 9110 section 5.5); a name given twice is refused, a checksum given
 //! twice being two answers to one question; and `x-amz-trailer-signature`
 //! is taken out of the headers, at most once. The canonical form the

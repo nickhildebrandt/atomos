@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// Follows ntp-proto 1.9.0's src/nts/mod.rs and src/nts/messages.rs by the
-// ntpd-rs contributors (Trifecta Tech Foundation, Tweede Golf), under
-// Apache-2.0 OR MIT (ATTRIBUTION.md).
 
+//! Follows `ntp-proto`: `src/nts/mod.rs`, `src/nts/messages.rs`; changed by
+//! atomos as the crate's `ATTRIBUTION.md` says file by file.
+//!
 //! NTS's key exchange as a client makes it (RFC 8915 section 4), without
 //! the TLS around it: the request's bytes, whether what has come is the
 //! whole answer yet, the answer read, and what the keys are exported from

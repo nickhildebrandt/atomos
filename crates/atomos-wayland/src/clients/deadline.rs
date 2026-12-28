@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The deadline of one client's dispatch: a thread of its own that shuts
 //! the client's socket for reading once a dispatch has used
 //! [`crate::quota::DISPATCH_TIME`] of the processor.

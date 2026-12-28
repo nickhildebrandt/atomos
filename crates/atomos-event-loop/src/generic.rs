@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From calloop 0.14.5's `sources::generic` by Elinor Berger and the calloop
-// contributors, under the MIT licence (ATTRIBUTION.md); read interest or a
-// hang-up alone, level-triggered, and a pause that leaves the epoll set
-// rather than registering with no interest, are atomos's own.
 
+//! Follows `calloop`: `src/sources/generic.rs`; read interest or a hang-up
+//! alone, level-triggered, and a pause that leaves the epoll set rather than
+//! registering with no interest.
+//!
 //! A descriptor as a source: its readiness to be read handed to the
 //! callback.
 

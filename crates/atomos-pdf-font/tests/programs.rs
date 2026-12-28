@@ -83,7 +83,7 @@ fn bare_cff_fonts(subtype: &str) -> Document {
 /// specification (ISO 32000-2 sections 9.6.5.1 and 9.9: a Type 1 font of a
 /// `Type1C` program and no `/Encoding` takes the program's own encoding;
 /// `/Differences` name codes over it; a base encoding replaces it, a name
-/// the program lacks drawing `.notdef`; Technical Note #5176 section 12:
+/// the program lacks drawing `.notdef`; Technical Note 5176 section 12:
 /// an encoding of format 0 gives glyphs 1 on their codes in turn; a
 /// code's text is its glyph's name through the glyph list).
 #[test]
@@ -175,7 +175,8 @@ fn a_cid_keyed_cff_program_selects_each_glyph_by_the_cid_its_charset_gives_it() 
 }
 
 /// Verifies: REQ-PDF-35. Technique: partition. Oracle: reference (pdf.js
-/// PR 15563: Acrobat reads a `/CIDToGIDMap`, which ISO 32000-2 Table 115
+/// pull request 15563 (<https://github.com/mozilla/pdf.js/pull/15563>):
+/// Acrobat reads a `/CIDToGIDMap`, which ISO 32000-2 Table 115
 /// allows for TrueType outlines alone, of a CID-keyed CFF program the
 /// other way round -- the place of the CID in the stream is its glyph --
 /// so that the stream, not the charset, decides).
@@ -643,7 +644,7 @@ fn a_type1_font_of_an_opentype_program_follows_its_cff_table_s_encoding() {
 }
 
 /// Verifies: REQ-PDF-45, REQ-PDF-38. Technique: boundary. Oracle:
-/// specification (Technical Note #5176 sections 13 and 18: a CID-keyed
+/// specification (Technical Note 5176 sections 13 and 18: a CID-keyed
 /// program's charset gives its glyphs CIDs, not names, and its encoding
 /// is the standard one, `A` at 0x41 selecting the glyph of CID 34 -- the
 /// string identifier of `A`, Appendix A; so a Type 1 font over it draws

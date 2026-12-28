@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/packet_builder.rs), under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Without 0-RTT; a packet whose protection cannot be laid
-// ends its connection.
 
+//! Follows `quinn-proto`: `src/connection/packet_builder.rs`; without 0-RTT or
+//! tracing spans, a packet whose protection cannot be laid ending its
+//! connection.
+//!
 //! A packet as it is written: its header, its frames' room, and its
 //! protection once it is whole.
 

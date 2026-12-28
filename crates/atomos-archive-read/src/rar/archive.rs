@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rar-reader 0.1.0 by Josh Lambert, under the 2-clause BSD licence
-// (its notice is in this crate's ATTRIBUTION.md). Adopted and changed for
-// atomos as decision 0339 records.
 
+//! Follows `rar-reader`: `src/archive.rs`; no file opened here, the archive's
+//! bounds held at `read`, and a broken solid stream refused at once.
+//!
 //! An archive: its volumes read and their entries listed, each entry's
 //! parts across volumes joined, the whole held to its bounds; and one
 //! entry's data extracted, its size and its CRC-32 held to its header's.

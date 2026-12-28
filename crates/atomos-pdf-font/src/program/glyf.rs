@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A TrueType glyph's data walked as ISO/IEC 14496-22 section 5.3.3 lays
 //! it out, without drawing it: how many bytes the glyph takes, and whether
 //! it keeps the table's rules.

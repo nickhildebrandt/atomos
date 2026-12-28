@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `atomos_desktop_shell_v1`: atomos's private protocol between the compositor and
 //! the components of its shell, `atomos-wayland-protocols`'
 //! `protocols/atomos-desktop-shell-v1.xml`, whose code is generated and checked in

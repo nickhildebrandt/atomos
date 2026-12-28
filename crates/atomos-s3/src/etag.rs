@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `crates/s3s/src/dto/etag.rs`,
+//! `crates/s3s/src/dto/etag_condition.rs`; a tag held to RFC 9110's `etagc`.
+//!
 //! An entity tag (RFC 9110 section 8.8.3) and the conditions of
 //! `If-Match` and `If-None-Match` (sections 13.1.1 and 13.1.2), with S3's
-//! `x-amz-copy-source-if-match` and `-if-none-match` read the same way.
-//! Follows s3s 0.17.0's `src/dto/etag.rs` and s3s `main`'s (81dccd0)
-//! `src/dto/etag_condition.rs`, which reads a list of tags (#946).
+//! `x-amz-copy-source-if-match` and `-if-none-match` read the same way. A
+//! condition is a list of tags, as s3s pull request 946 reads one.
 //!
 //! What changed against upstream, and why:
 //!
@@ -316,8 +318,8 @@ mod tests {
         assert!(tag("x", true).is_weak());
     }
 
-    // Partition: `*`, one tag, a list with space and empty elements (#946;
-    // RFC 9110 section 5.6.1).
+    // Partition: `*`, one tag, a list with space and empty elements
+    // (s3s pull request 946; RFC 9110 section 5.6.1).
     #[test]
     fn a_condition_reads_as_any_or_as_its_list_of_tags() {
         assert_eq!(Condition::read(" * "), Ok(Condition::Any));

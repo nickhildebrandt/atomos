@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `tests/codestream.rs` at upstream commit
-// abc33a272 by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR
-// MIT (ATTRIBUTION.md); the names as sentences and the trace lines are
-// atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/tests/codestream.rs`; the names as
+//! sentences and the trace lines are atomos's own.
+//!
 //! Raw codestreams through the public API, each against upstream's
 //! reference picture: sizes and offsets, tiles, precisions and signed
 //! samples, subsampling, decomposition levels, code-block and precinct

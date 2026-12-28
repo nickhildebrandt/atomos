@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quick-xml 0.43.0's `src/events/attributes.rs` and the normalisation
-// of `src/escape.rs` by Johann Tuffe and the quick-xml contributors, under
-// the MIT licence (ATTRIBUTION.md); one pass over the value, its runs
-// copied whole, is atomos's own.
 
+//! Follows `quick-xml`: `src/escape.rs`, `src/events/attributes.rs`; one pass
+//! over the value, its runs copied whole, is atomos's own.
+//!
 //! An attribute's value as XML 1.0 normalises it (section 3.3.3), every
 //! attribute being of type CDATA where no document type declares one: each
 //! line end, a carriage return and a line feed together among them, and

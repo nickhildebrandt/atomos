@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/range_set/array_range_set.rs), under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/range_set/array_range_set.rs`; `subtract`,
+//! `contains`, `min` and `Clone` removed.
+//!
 //! The range set in an array: the form for the packet numbers of an
 //! acknowledgement, whose ranges are few unless packets are lost or
 //! reordered, held inline up to two and on the heap beyond.
