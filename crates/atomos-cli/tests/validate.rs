@@ -2621,6 +2621,8 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_file",
         body: a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_file,
+    },
+    Test {
         name: "formatting_a_project_changes_no_step_of_its_build_plan",
         body: formatting_a_project_changes_no_step_of_its_build_plan,
     },
