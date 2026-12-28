@@ -4,7 +4,7 @@
 //! RFC 3339 writes them at UTC (`2026-12-21T01:00:00Z`), and the HTTP dates
 //! of its `Expires`, `Date` and `Last-Modified` (RFC 9110, 5.6.7) -- each
 //! read to seconds since 1970, the HTTP dates by the one reader atomos has
-//! ([`atomos_http_agent::http_date`]), a date and its time counted by jiff's
+//! ([`atomos_http::http_date`]), a date and its time counted by jiff's
 //! calendar, atomos's one time home (decision 0107) -- and the moments of
 //! the machine's clock and of a file, in the same seconds.
 
@@ -90,7 +90,7 @@ pub fn moment(text: &str) -> Option<i64> {
 /// date, or anything else.
 #[must_use]
 pub fn http_date(text: &str, now: i64) -> Option<i64> {
-    atomos_http_agent::http_date(text, now.max(0).unsigned_abs()).map(u64::cast_signed)
+    atomos_http::http_date(text, now.max(0).unsigned_abs()).map(u64::cast_signed)
 }
 
 /// `moment` in seconds since 1970, a moment before it negative.

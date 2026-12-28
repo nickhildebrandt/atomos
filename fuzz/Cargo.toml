@@ -584,9 +584,9 @@ atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # (`read_proxy`), and the heads atomos exchanges with a proxy
 # (`judge_proxy_heads`).
 atomos-https = { path = "../crates/atomos-https" }
-# The one client's driver: a `Retry-After` (`reckon_retry_after`), where a
-# response over IPP over USB ends (`frame_link_response`, decision 0305),
-# and an answer's body read by the one bounded read (`check_bounded_body`).
+# The one client's driver: where a response over IPP over USB ends
+# (`frame_link_response`, decision 0305), and an answer's body read by the
+# one bounded read (`check_bounded_body`).
 atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # A head of HTTP/1.1's, a request's and a response's, as the one reader of
 # them reads it (`read_http_head`, decision 0336), a proxy's answer as the
@@ -594,8 +594,9 @@ atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # messages its state machines read (decision 0395): a request as a server
 # reads it (`read_http_request`), a response as a client reads it
 # (`read_http_response`), a chunked content (`read_http_chunks`) and its
-# trailers (`read_http_trailers`); and a registry's challenges, read and
-# written back (`read_names`).
+# trailers (`read_http_trailers`); a registry's challenges, read and
+# written back (`read_names`); and a `Retry-After` and the HTTP date in it
+# (`reckon_retry_after`, `read_threat_feeds`).
 atomos-http = { path = "../crates/atomos-http" }
 # A URI reference as the one reader of them reads it, written back and
 # resolved against a base (`read_uri_reference`, RFC 3986).
