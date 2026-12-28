@@ -284,6 +284,10 @@ mod judged;
 // (Q-125, amended 2026-12-24).
 #[path = "qemu/ids_kept.rs"]
 mod ids_kept;
+// A service's last words, said as systemd stops it, found under its unit
+// though journald reads them after it ended (decision 0256 §1, M0.206).
+#[path = "qemu/stop_words.rs"]
+mod stop_words;
 
 use std::path::Path;
 

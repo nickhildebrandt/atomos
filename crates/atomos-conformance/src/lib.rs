@@ -75,6 +75,7 @@ mod hardening;
 mod helpers;
 mod inventory;
 mod journal_readers;
+mod journal_stops;
 mod language;
 mod lengths;
 mod licence_headers;
@@ -557,6 +558,7 @@ pub const RULES: &[Rule] = &[
     float_ranges::RULE,
     window_waits::RULE,
     journal_readers::RULE,
+    journal_stops::RULE,
     lock::RULE,
     said_tests::RULE,
     written_ports::RULE,
@@ -915,6 +917,7 @@ mod tests {
         "C-TESTCODE-6",
         "C-WAITS-1",
         "C-JOURNAL-1",
+        "C-JOURNAL-2",
         "R22.61",
         "C-TESTCODE-7",
         "C-PORTS-1",
