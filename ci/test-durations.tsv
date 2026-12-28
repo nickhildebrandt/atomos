@@ -275,6 +275,7 @@ crates/atomos-testkit/src/budget/held.rs	Duration::from_millis(50)	the processor
 crates/atomos-testd/src/probe/standing.rs	Duration::from_secs(15)	how long one exchange of the prober's lease takes on the test's own clock: busybox's five tries, three seconds apart
 crates/atomos-testd/src/probe/standing.rs	Duration::from_secs(16)	how long one exchange of the prober's lease takes on the test's own clock where the eleventh ends 4 s short of the 180 s the machine has to arrive, and one more is asked
 crates/atomos-testkit/src/served.rs	Duration::from_millis(600)	the claim: a body took at least what its pace allows, 60,000 bytes at 100,000 a second: a least time, which no load can break
+crates/atomos-testkit/tests/console_race.rs	Duration::from_secs(1)	how far into the race the racer ends the processes its last word names, as block consolekept's racer ended the compositor a second in: the race beside them first, then without them; its test asserts a least time, which no load can break
 crates/atomos-testkit/tests/monitor.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: QEMU is quiet within it
 crates/atomos-update/src/push.rs	Duration::from_millis(50)	the writer's idle bound under test, which an administrator's command that holds its connection and says nothing outlasts
 crates/atomos-testkit/tests/openzfs_defects.rs	Duration::from_secs(2)	a load's length where ATOMOS_OPENZFS_DEFECTS_FOR says nothing, the control's; the verdict is the content read back, never the clock
