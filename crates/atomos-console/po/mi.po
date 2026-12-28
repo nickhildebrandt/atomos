@@ -107,7 +107,7 @@ msgid "_Close"
 msgstr "_Kati"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Ngā Pokatata Papapātuhi"
 
 msgid "translator-credits"
 msgstr ""
@@ -205,7 +205,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Whakakore"
 
 msgid "Finished"
 msgstr ""
@@ -388,15 +388,15 @@ msgid "Paste"
 msgstr "Whakapiri"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
+msgid "Zoom In"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
+msgid "Zoom Out"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
+msgid "Reset Zoom"
 msgstr ""
 
 msgctxt "shortcut window"

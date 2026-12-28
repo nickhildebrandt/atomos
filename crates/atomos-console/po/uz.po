@@ -107,7 +107,7 @@ msgid "_Close"
 msgstr "_Yopish"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klaviatura yorliqlari"
 
 msgid "translator-credits"
 msgstr "tarjimonlarga-minnatdorchilik"
@@ -203,7 +203,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Bekor qilish"
 
 msgid "Finished"
 msgstr ""
@@ -329,7 +329,7 @@ msgid "Process list"
 msgstr "Jarayonlar ro'yxati"
 
 msgid "C_lose"
-msgstr ""
+msgstr "_Yopish"
 
 msgid "No Font Set"
 msgstr "Shrift O'rnatilmagan"
@@ -390,16 +390,16 @@ msgid "Paste"
 msgstr "Qo'yish"
 
 msgctxt "shortcut window"
-msgid "Enlarge Text"
-msgstr "Mattni Kattalashtirish"
+msgid "Zoom In"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Shrink Text"
-msgstr "Matnni kichraytirish"
+msgid "Zoom Out"
+msgstr ""
 
 msgctxt "shortcut window"
-msgid "Reset Size"
-msgstr "Oʻlchamni tiklash"
+msgid "Reset Zoom"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Tabs"
@@ -466,7 +466,7 @@ msgid "The size of the terminal's text, as a factor of the font's, in steps of a
 msgstr ""
 
 msgid "Custom font"
-msgstr ""
+msgstr "Maxsus shrift"
 
 msgid "A Pango font description, family and size, used where use-system-font is off."
 msgstr ""
@@ -478,13 +478,13 @@ msgid "Whether the terminal uses the desktop's monospace font rather than custom
 msgstr ""
 
 msgid "Unlimited scrollback"
-msgstr ""
+msgstr "Cheksiz orqaga qaytish"
 
 msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
 msgstr ""
 
 msgid "Scrollback lines"
-msgstr ""
+msgstr "Orqaga aylantiruvchi chiziqlar"
 
 msgid "How many lines the terminal keeps above its screen."
 msgstr ""

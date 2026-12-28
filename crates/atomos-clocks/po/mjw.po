@@ -96,7 +96,7 @@ msgid "_Stop"
 msgstr "_Sang-thip"
 
 msgid "S_nooze"
-msgstr ""
+msgstr "S_nooze"
 
 msgid "No Stopwatches"
 msgstr ""
@@ -114,13 +114,13 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "_Kethan"
 
 msgid "Stopwatch Menu"
 msgstr ""
 
 msgid "Lap"
-msgstr ""
+msgstr "Lap"
 
 msgid "Reset"
 msgstr "Reset"
@@ -217,7 +217,7 @@ msgid "New Timer"
 msgstr "Timer Kimi"
 
 msgid "_Start"
-msgstr ""
+msgstr "St_art"
 
 msgid "Clocks"
 msgstr "Ghuri"
@@ -244,7 +244,7 @@ msgid "Clock"
 msgstr "Ghori"
 
 msgid "Stopwatch"
-msgstr ""
+msgstr "Stopwatch"
 
 msgid "Alarm Ringing"
 msgstr ""
@@ -623,7 +623,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Cancel"
 
 msgid "Finished"
 msgstr ""
@@ -680,7 +680,7 @@ msgid "Edit Timer"
 msgstr ""
 
 msgid "Timer"
-msgstr ""
+msgstr "Timer"
 
 msgid "Edit Alarm"
 msgstr ""
@@ -744,6 +744,12 @@ msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
 msgstr ""
 
 #. Translators: %s is how many were deleted, such as 3.
@@ -858,32 +864,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Pirthe ghori"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Pirthe ghori kethap"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Alarm"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Alarm kethap"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Stopwatch"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "Pasang"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -892,10 +878,6 @@ msgstr "Timer"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Pasang lap"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Kimi Timer"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

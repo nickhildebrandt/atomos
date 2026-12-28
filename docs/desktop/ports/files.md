@@ -326,11 +326,14 @@ app's action has no key of Files's: Files binds only its own.
   together, a folder's whole -- where upstream shows a popover at the item
   (D2). Rename is offered for one item, outside the trash.
 - **Permanently Delete** (upstream's `confirm_delete_directly`: "Permanently
-  Delete “%s”?" or "Permanently Delete %'d Selected Items?", "Permanently
-  deleted items can not be restored", "_Cancel" and a destructive
+  Delete “%s”?" or "Permanently Delete %'d Selected Items?", the desktop's
+  one sentence of a final act, "This cannot be undone." (in upstream's
+  place "Permanently deleted items can not be restored"; amended
+  2026-12-28, `atomos_desktop_vocabulary::finality`), "_Cancel" and a destructive
   "_Delete"): asked before Delete Permanently in the trash and before an
   undo of a copy, which deletes the copies.
-- **Empty Trash?** ("All items in the Trash will be permanently deleted",
+- **Empty Trash?** ("This cannot be undone.", in upstream's place "All
+  items in the Trash will be permanently deleted", amended 2026-12-28,
   "Empty _Trash"): asked by the trash's banner button, "_Empty Trash",
   and by the trash's background menu item, "Empty _Trash" -- no ellipsis
   says the question, which comes whatever the label (R23.6).
@@ -574,7 +577,7 @@ are the window's settings and apply to every tab.
 - **Closed**: Ctrl+W and the tab's close button close the tab, and the
   window with its last (R23.3; the kit's `Program::close` is
   `win.close-tab`, R7.1); the overview open, an emptied window stays for
-  a new tab. A tab closed keeps its history; Restore Closed Tab
+  a new tab. A tab closed keeps its history; Reopen Closed Tab
   (Shift+Ctrl+T) opens the last closed again,
   beside the tab shown, and shows it. The window keeps the 25 closed
   last, by the kit's one store and bound for every tabbed app

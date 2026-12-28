@@ -5,7 +5,8 @@
 //! `src/ui/delete.ui`). The selected entries are chosen where there are any,
 //! and the Delete button has the focus, not a radio button (upstream issue
 //! 130); where every entry is chosen, Cancel has it and Enter deletes
-//! nothing.
+//! nothing. Under the choice it says that the deletion cannot be undone,
+//! in the desktop's one sentence of a final act.
 
 mod imp;
 
@@ -13,6 +14,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 
 use crate::answer::{self, Chosen};
+use crate::messages;
 use crate::window::operations::Which;
 
 glib::wrapper! {
@@ -30,6 +32,8 @@ impl DeleteDialog {
     pub fn new(selected: bool) -> Self {
         let dialog: Self = glib::Object::new();
         let imp = dialog.imp();
+        imp.choice_group
+            .set_description(Some(&messages::translated(messages::CANNOT_BE_UNDONE)));
         imp.selected_row.set_sensitive(selected);
         imp.selected_check.set_active(selected);
         // Every file is chosen where nothing is selected: Enter must not
