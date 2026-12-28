@@ -1447,12 +1447,62 @@ fn a_test_of_a_record_is_run_again_by_its_run_and_its_name() {
         (asked.run.as_str(), asked.test.as_str(), asked.times),
         ("r1", "a::b", 3)
     );
+    assert_eq!((asked.condition, asked.seed), (None, None));
     // The record is test's: stage 1 and stage 3 take none.
     let (said, _) = refusal(&["validate", "--record", "r1", "--only", "a::b"]);
     assert!(
         said.starts_with("cargo xtask: unrecognized option '--record'"),
         "{said}"
     );
+}
+
+/// Verifies: REQ-CI-605, a test run again under a row of the flakes
+/// stage's. Technique: partition -- `--condition` without the record, a
+/// row that is no number, none or beyond the stage's, a seed without its
+/// row, and the last row with its seed. Oracle: specification (the
+/// relations the tree declares; the stage's rows).
+#[test]
+fn a_test_of_a_record_is_run_again_under_a_row_of_the_flakes_stage_s() {
+    fn again_under<'a>(more: &[&'a str]) -> Vec<&'a str> {
+        let mut words = vec!["test", "--record", "r1", "--only", "a::b"];
+        words.extend_from_slice(more);
+        words
+    }
+    // No row, a word for one, a seed without its row; a row without the record.
+    let beside = [
+        &["--condition", "0"][..],
+        &["--condition", "one"],
+        &["--seed", "s"],
+    ];
+    for words in
+        beside
+            .map(again_under)
+            .iter()
+            .map(Vec::as_slice)
+            .chain([&["test", "--condition", "1"][..]])
+    {
+        let (said, status) = refusal(words);
+        assert!(said.starts_with("cargo xtask: "), "{words:?}: {said}");
+        assert_eq!(status, super::USAGE, "{words:?}");
+    }
+    let rows = crate::flakes::conditions::ROWS.len();
+    let (last, beyond) = (rows.to_string(), (rows + 1).to_string());
+    let under = reading(&again_under(&[
+        "--condition",
+        &last,
+        "--seed",
+        "s/11.1/x test/a",
+    ]));
+    let asked = super::rerun_of(&under.expect("read"))
+        .expect("read as declared")
+        .expect("a test again");
+    assert_eq!(
+        (asked.condition, asked.seed.as_deref()),
+        (Some(rows), Some("s/11.1/x test/a"))
+    );
+    // A row beyond the stage's: refused by the verb.
+    let none = reading(&again_under(&["--condition", &beyond])).expect("read");
+    assert_eq!(super::rerun_of(&none), Ok(Err(Misused::Row)));
 }
 
 /// Verifies: M3.221, `doctor` and `setup` name what to set up for.
