@@ -1902,6 +1902,9 @@ dependencies = [
 [[package]]
 name = "atomos-layer-memory"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-lease-names"
