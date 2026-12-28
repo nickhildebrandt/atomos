@@ -9,6 +9,7 @@
 //! size by the one writer of a quantity (`atomos_quantity_notation`, §5d
 //! rule 55), a span of time by `atomos_output::span`.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use atomos_quantity_notation::{BitRate, Notation, Precision, Share, Stored};
@@ -39,8 +40,9 @@ pub enum Value {
     /// A moment: when a scrub ran, when a certificate expires.
     Moment(Timestamp),
     /// A state, one of a closed set its source names: `online`,
-    /// `degraded`, `synchronised`.
-    Word(&'static str),
+    /// `degraded`, `synchronised` -- the reader's own word, or one read back
+    /// from the agent's answer.
+    Word(Cow<'static, str>),
     /// A name or a text the machine holds -- a pool's, a unit's, a version
     /// -- which is shown escaped, never obeyed by a terminal.
     Name(String),
@@ -63,7 +65,7 @@ impl Value {
             Self::Ratio { part, whole } => percent(*part, *whole),
             Self::Duration(span) => atomos_output::span(*span),
             Self::Moment(moment) => moment_text(*moment),
-            Self::Word(word) => (*word).to_owned(),
+            Self::Word(word) => Foreign::from(word.as_ref()).escaped(),
             Self::Name(name) => Foreign::from(name.as_str()).escaped(),
             Self::Finding(kind) => kind.word().to_owned(),
         }
@@ -89,8 +91,9 @@ pub(crate) fn moment_text(moment: Timestamp) -> String {
 /// One fact: what a value is, and the value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fact {
-    /// What the value is, one or two words: `used`, `offset`, `state`.
-    pub term: &'static str,
+    /// What the value is, one or two words: `used`, `offset`, `state` --
+    /// the reader's own words, or ones read back from the agent's answer.
+    pub term: Cow<'static, str>,
     /// The value.
     pub value: Value,
 }
@@ -99,7 +102,14 @@ impl Fact {
     /// The fact as a person reads it: its term, then its value.
     #[must_use]
     pub fn text(&self) -> String {
-        format!("{} {}", self.term, self.value.text())
+        format!("{} {}", self.term_text(), self.value.text())
+    }
+
+    /// Its term as a person reads it: escaped as every text that may come
+    /// from the agent's answer is.
+    #[must_use]
+    pub fn term_text(&self) -> String {
+        Foreign::from(self.term.as_ref()).escaped()
     }
 }
 
@@ -179,7 +189,7 @@ mod tests {
             (Value::Ratio { part: 0, whole: 0 }, "0 of 0"),
             (Value::Duration(Duration::from_micros(400)), "0.4 ms"),
             (Value::Moment(moment), "2026-12-01 14:02 UTC"),
-            (Value::Word("degraded"), "degraded"),
+            (Value::Word("degraded".into()), "degraded"),
             (Value::Name("tank".to_owned()), "tank"),
             (
                 Value::Finding(atomos_catalogue::Kind::Held),
@@ -208,7 +218,7 @@ mod tests {
     #[test]
     fn a_fact_reads_as_its_term_and_its_value() {
         let facts = vec![Fact {
-            term: "used",
+            term: "used".into(),
             value: Value::Ratio {
                 part: 83,
                 whole: 100,
