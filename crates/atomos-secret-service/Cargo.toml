@@ -20,6 +20,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The secrets sealed at rest, the encrypted transfer of the API, the keys
 # and IVs made: atomos's one cryptography (decision 0074).
 atomos-cryptography = { workspace = true }
@@ -39,6 +42,10 @@ atomos-journal = { workspace = true }
 # Its name asked of the bus, the Secret Service specification's, named as
 # the standard's (decision 0319).
 atomos-namespace = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # Who asks: every caller told by the unit its pidfd's process runs in
 # (decisions 0216, 0227).
 atomos-peer = { workspace = true }
