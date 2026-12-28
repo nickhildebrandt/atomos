@@ -230,14 +230,11 @@ pub fn path(namespace: &Namespace, name: &Name) -> String {
     format!("{GROUP}/namespaces/{namespace}/leases/{name}")
 }
 
-/// `moment` as the API's `MicroTime`: RFC 3339 in UTC to the microsecond.
+/// `moment` as the API's `MicroTime`: RFC 3339 in UTC to the microsecond,
+/// as jiff writes an instant to six places of a second.
 #[must_use]
 pub fn micro_time(moment: jiff::Timestamp) -> String {
-    format!(
-        "{}.{:06}Z",
-        moment.strftime("%Y-%m-%dT%H:%M:%S"),
-        moment.subsec_microsecond().unsigned_abs()
-    )
+    format!("{moment:.6}")
 }
 
 #[cfg(test)]
@@ -380,8 +377,8 @@ mod tests {
         assert_eq!(Seconds::new(2_147_483_648), None);
     }
 
-    /// Verifies: REQ-KUBERNETES-4. Technique: boundary -- the epoch, the
-    /// earliest moment a `MicroTime` writes. Oracle: specification (the
+    /// Verifies: REQ-KUBERNETES-4. Technique: boundary -- the epoch.
+    /// Oracle: specification (the
     /// API's paths of a namespaced object, and `MicroTime`: RFC 3339 in UTC
     /// to the microsecond).
     #[test]
@@ -396,5 +393,31 @@ mod tests {
             micro_time(jiff::Timestamp::UNIX_EPOCH),
             "1970-01-01T00:00:00.000000Z"
         );
+    }
+
+    /// Verifies: REQ-KUBERNETES-4. Technique: boundary -- a whole second,
+    /// a fraction finer than a microsecond, the last microsecond of a
+    /// second, and one before 1970, whose second is the one before its
+    /// fraction. Oracle: specification (the API's `MicroTime`, a time
+    /// "with microsecond level precision", written by apimachinery's
+    /// layout `RFC3339Micro`, `2006-01-02T15:04:05.000000Z07:00` in Go's
+    /// notation: six places of a second always, and `Z` for UTC).
+    #[test]
+    fn a_moment_is_written_to_six_places_of_its_second() {
+        let at = |text: &str| text.parse::<jiff::Timestamp>().expect("a moment");
+        for (moment, text) in [
+            ("2026-12-27T19:30:00Z", "2026-12-27T19:30:00.000000Z"),
+            (
+                "2026-12-27T19:30:00.123456789Z",
+                "2026-12-27T19:30:00.123456Z",
+            ),
+            (
+                "2026-12-27T19:30:00.999999999Z",
+                "2026-12-27T19:30:00.999999Z",
+            ),
+            ("1969-12-31T23:59:59.75Z", "1969-12-31T23:59:59.750000Z"),
+        ] {
+            assert_eq!(micro_time(at(moment)), text, "{moment}");
+        }
     }
 }
