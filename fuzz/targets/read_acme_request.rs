@@ -15,7 +15,8 @@
 use std::sync::OnceLock;
 
 use atomos_acme::harness::Software;
-use atomos_acme::jws::{Signer as _, Unverified};
+use atomos_acme::jws::Unverified;
+use atomos_cryptography::jose::Signer as _;
 
 /// One key for the process: a key the input cannot have signed with.
 fn key() -> &'static Software {
