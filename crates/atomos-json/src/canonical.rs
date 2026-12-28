@@ -14,6 +14,17 @@
 //! exponent is refused, read or written, so that the form needs no
 //! ECMAScript number formatting and is exact by construction.
 //!
+//! Firefox writes its own canonical JSON (`CanonicalJSON` of its toolkit,
+//! with `jsesc`'s escapes), over which Mozilla's content signatures are
+//! taken -- its Remote Settings' changesets among them: RFC 8785's form for
+//! these values, but that every UTF-16 code unit of a string that is no
+//! printable ASCII character is written as `\u` and four lowercase
+//! hexadecimal digits, so that the text is ASCII. [`to_ascii_string`]
+//! writes that text; [`value_of`] reads the value of a JSON text in any
+//! form -- white space and order as they come -- held to the form's
+//! values, which is how a document signed over its canonical text is read
+//! before that text is written again.
+//!
 //! [`to_string`] gives the one canonical text of a value. [`from_slice`]
 //! takes exactly that text back, and nothing else: it reads the text with
 //! this crate's reader, holding it to the form's values -- no member named
@@ -27,6 +38,7 @@
 
 use std::cell::Cell;
 use std::fmt;
+use std::fmt::Write as _;
 
 use atomos_text_location::{Lines, Location};
 use serde::de::{self, DeserializeOwned, DeserializeSeed, MapAccess, SeqAccess, Visitor};
@@ -199,11 +211,48 @@ pub fn to_string<T>(value: &T) -> Result<String, Error>
 where
     T: ?Sized + Serialize,
 {
+    text_of(value, Strings::Unicode)
+}
+
+/// The canonical text of `value` as Firefox's `CanonicalJSON` writes it,
+/// the text Mozilla's content signatures are taken over: RFC 8785's, but
+/// that each UTF-16 code unit of a string -- a name or a value -- that is
+/// no printable ASCII character, U+0020 to U+007E, and not escaped by a
+/// letter (`\b`, `\t`, `\n`, `\f`, `\r`), is written `\u` and four
+/// lowercase hexadecimal digits: a character beyond the Basic Multilingual
+/// Plane as its two surrogates, DEL as `\u007f`. The text is ASCII.
+///
+/// # Errors
+///
+/// As [`to_string`].
+pub fn to_ascii_string<T>(value: &T) -> Result<String, Error>
+where
+    T: ?Sized + Serialize,
+{
+    text_of(value, Strings::Ascii)
+}
+
+/// How a canonical text writes a string's characters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Strings {
+    /// As RFC 8785 writes them: each as itself but the quotation mark, the
+    /// reverse solidus and the control characters.
+    Unicode,
+    /// As Firefox's `CanonicalJSON` writes them: what is no printable
+    /// ASCII character escaped too.
+    Ascii,
+}
+
+/// The canonical text of `value`, its strings written as `strings` says.
+fn text_of<T>(value: &T, strings: Strings) -> Result<String, Error>
+where
+    T: ?Sized + Serialize,
+{
     let value = value.serialize(crate::value::Serializer {
         form: crate::value::Form::Canonical,
     })?;
     let mut text = String::with_capacity(128);
-    written(&value, &mut text)?;
+    written(&value, &mut text, strings)?;
     Ok(text)
 }
 
@@ -219,8 +268,9 @@ where
     to_string(value).map(String::into_bytes)
 }
 
-/// Appends `value`'s canonical text to `text`.
-fn written(value: &Value, text: &mut String) -> Result<(), Error> {
+/// Appends `value`'s canonical text to `text`, its strings written as
+/// `strings` says.
+fn written(value: &Value, text: &mut String, strings: Strings) -> Result<(), Error> {
     match value {
         Value::Null => text.push_str("null"),
         Value::Bool(true) => text.push_str("true"),
@@ -235,14 +285,14 @@ fn written(value: &Value, text: &mut String) -> Result<(), Error> {
                 });
             }
         },
-        Value::String(string) => crate::ser::quoted(text, string),
+        Value::String(string) => quoted(text, string, strings),
         Value::Array(items) => {
             text.push('[');
             for (index, item) in items.iter().enumerate() {
                 if index > 0 {
                     text.push(',');
                 }
-                written(item, text)?;
+                written(item, text, strings)?;
             }
             text.push(']');
         }
@@ -258,14 +308,69 @@ fn written(value: &Value, text: &mut String) -> Result<(), Error> {
                 if index > 0 {
                     text.push(',');
                 }
-                crate::ser::quoted(text, name);
+                quoted(text, name, strings);
                 text.push(':');
-                written(member, text)?;
+                written(member, text, strings)?;
             }
             text.push('}');
         }
     }
     Ok(())
+}
+
+/// Appends `string` to `text`, quoted and escaped as `strings` says.
+fn quoted(text: &mut String, string: &str, strings: Strings) {
+    match strings {
+        Strings::Unicode => crate::ser::quoted(text, string),
+        Strings::Ascii => quoted_ascii(text, string),
+    }
+}
+
+/// Appends `string` to `text` as Firefox's `CanonicalJSON` quotes it, by
+/// `jsesc`'s escapes for JSON (`json: true`, `lowercaseHex: true`): the
+/// quotation mark and the reverse solidus after a reverse solidus; the
+/// backspace, the tab, the line feed, the form feed and the carriage return
+/// by their letters; every other code unit outside U+0020 to U+007E as
+/// `\u` and four lowercase hexadecimal digits.
+fn quoted_ascii(text: &mut String, string: &str) {
+    text.push('"');
+    for character in string.chars() {
+        match character {
+            '"' => text.push_str("\\\""),
+            '\\' => text.push_str("\\\\"),
+            '\u{8}' => text.push_str("\\b"),
+            '\t' => text.push_str("\\t"),
+            '\n' => text.push_str("\\n"),
+            '\u{c}' => text.push_str("\\f"),
+            '\r' => text.push_str("\\r"),
+            ' '..='~' => text.push(character),
+            _ => {
+                for unit in character.encode_utf16(&mut [0; 2]) {
+                    // A String takes whatever is written to it: no error.
+                    let _ = write!(text, "\\u{unit:04x}");
+                }
+            }
+        }
+    }
+    text.push('"');
+}
+
+/// The value a JSON text holds, in whatever form it is written -- white
+/// space between its tokens, its members in any order, any escape --, held
+/// to the canonical form's values: no member named twice, no nesting deeper
+/// than [`DEPTH`], integers within [`EXACT`] alone. What a document signed
+/// over its canonical text is read with before that text is written again
+/// ([`to_string`], [`to_ascii_string`]).
+///
+/// # Errors
+///
+/// [`Error::Json`] where `input` is no JSON; [`Error::Fraction`],
+/// [`Error::Inexact`], [`Error::Twice`] and [`Error::Deep`] where it is
+/// JSON of other values than the form's, each saying where; and
+/// [`Error::NotCanonical`] for a zero with a sign, which the form's
+/// integers hold none of.
+pub fn value_of(input: &[u8]) -> Result<Value, Error> {
+    read(input)
 }
 
 /// The value whose canonical text `input` is.
@@ -285,7 +390,7 @@ where
 {
     let value = read(input)?;
     let mut canonical = String::with_capacity(input.len());
-    written(&value, &mut canonical)?;
+    written(&value, &mut canonical, Strings::Unicode)?;
     if let Some(offset) = difference(canonical.as_bytes(), input) {
         let at = located(input, offset);
         return Err(match input.get(offset) {
