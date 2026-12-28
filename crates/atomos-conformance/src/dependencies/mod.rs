@@ -34,16 +34,23 @@ mod page;
 use std::collections::{BTreeMap, BTreeSet};
 
 use self::direct::Direct;
-use self::judgements::{DECLARED, Judgement, LIST, Recommendation};
+use self::judgements::{DECLARED, Judgement, Recommendation};
 use self::page::Line;
 use crate::cargo_lock::{self, Graph, Resolved};
-use crate::lists::BUILT_SHARE;
+use crate::lists::{BUILT_SHARE, Paying};
 use crate::manifests::{self, names};
 use crate::records::in_force;
 use crate::{Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id.
 const ID: &str = "C-DEPS-1";
+
+/// The list of the judgements, `ci/dependencies.tsv`.
+pub(crate) const LIST: &str = judgements::LIST;
+
+/// What the lists' rule over the change reads beside the list to prove a
+/// debt of it paid ([`paid`]): the decision records.
+pub(crate) const PAID_PLACE: &str = DECISIONS;
 
 /// The page `cargo xtask generate dependencies` writes.
 pub const PAGE: &str = page::PAGE;
@@ -206,6 +213,17 @@ fn read(tree: &Tree) -> Result<Read, Unread> {
     let judgements = tree
         .file(LIST)
         .map_or_default(|bytes| judgements::read(&String::from_utf8_lossy(bytes)));
+    Ok(Read {
+        direct,
+        fuzz,
+        resolved,
+        judgements,
+        records: records(tree),
+    })
+}
+
+/// The decision records of `tree`, by their numbers.
+fn records(tree: &Tree) -> Records {
     // Two records of one number are C-DOCS's to say; the first by its
     // file's name is the one cited, whatever order the tree is read in.
     let mut records = Records::new();
@@ -223,13 +241,75 @@ fn read(tree: &Tree) -> Result<Read, Unread> {
             .entry(number.to_owned())
             .or_insert_with(|| (file.to_owned(), String::from_utf8_lossy(bytes).into_owned()));
     }
-    Ok(Read {
-        direct,
-        fuzz,
-        resolved,
-        judgements,
-        records,
-    })
+    records
+}
+
+/// What the record `number` that a judgement of `name` cites is to it.
+enum Cited<'a> {
+    /// No record of `docs/decisions/` has the number.
+    Missing,
+    /// The record's file, which does not name the crate.
+    Unnamed(&'a str),
+    /// A record that names the crate: whether it is in force.
+    Naming(bool),
+}
+
+/// The record `number` of `records`, as a judgement of `name` cites it.
+fn citation<'a>(records: &'a Records, number: &str, name: &str) -> Cited<'a> {
+    match records.get(number) {
+        None => Cited::Missing,
+        Some((file, text)) if !names(text, name) => Cited::Unnamed(file),
+        Some((_, text)) => Cited::Naming(in_force(text)),
+    }
+}
+
+/// Whether a step pays the debt of a judgement, as this rule proves it
+/// from the records in force on the change's base, `paying.base` -- never
+/// from a record the change writes or settles itself: the judgement in the
+/// step, at `paying.now`, carries no debt's columns and every record it
+/// cites is there and names its crate, one of them in force; the same
+/// judgement before the step, at `paying.before`, was decided by none of
+/// them -- a debt kept beside a record in force is the owner's to drop,
+/// not a payment; and neither judges a double to be replaced, whose debt
+/// only the crate's leaving pays. The lists' rule over the change,
+/// C-LISTS-2, takes this as its proof that a debt of the list is paid
+/// rather than made data (the coordinator, 2026-12-27, dependencyrecords'
+/// review): read from the records, which no text of a row can claim.
+pub(crate) fn paid(paying: Paying<'_>) -> bool {
+    let judgement = |(text, line): (&str, usize)| {
+        judgements::read(text)
+            .into_iter()
+            .find(|judgement| judgement.line == line)
+    };
+    let (Some(was), Some(now)) = (judgement(paying.before), judgement(paying.now)) else {
+        return false;
+    };
+    let replaced = |judgement: &Judgement| {
+        matches!(
+            Recommendation::read(&judgement.recommendation),
+            Ok(Recommendation::Replace(_))
+        )
+    };
+    let records = records(paying.base);
+    !now.debt
+        && !replaced(&was)
+        && !replaced(&now)
+        && decided(&records, &now) == Some(true)
+        && decided(&records, &was) != Some(true)
+}
+
+/// Whether `records` decide `judgement`: none where a record it cites is
+/// not there or does not name its crate, else whether one is in force.
+fn decided(records: &Records, judgement: &Judgement) -> Option<bool> {
+    judgement
+        .decisions
+        .iter()
+        .try_fold(false, |decided, number| {
+            match citation(records, number, &judgement.name) {
+                Cited::Naming(in_force) => Some(decided || in_force),
+                Cited::Missing | Cited::Unnamed(_) => None,
+            }
+        })
 }
 
 /// The page of `read`.
@@ -396,18 +476,23 @@ fn judged(
         }
     }
     let (mut decided, cited) = (false, found.len());
-    for number in records.map_or(&[][..], |_| judgement.decisions.as_slice()) {
-        match records.and_then(|records| records.get(number)) {
-            None => found.push(at(format!(
+    for (records, number) in records.into_iter().flat_map(|records| {
+        judgement
+            .decisions
+            .iter()
+            .map(move |number| (records, number))
+    }) {
+        match citation(records, number, name) {
+            Cited::Missing => found.push(at(format!(
                 "{name} cites the decision `{number}`, which docs/decisions/ does not hold: cite \
                  a record by its four digits"
             ))),
-            Some((file, text)) if !names(text, name) => found.push(at(format!(
+            Cited::Unnamed(file) => found.push(at(format!(
                 "{name} cites docs/decisions/{file}, which does not name it: cite the record whose \
                  paragraph decides it -- what it does, why this one, the alternative, the cost to \
                  drop it"
             ))),
-            Some((_, text)) => decided |= in_force(text),
+            Cited::Naming(in_force) => decided |= in_force,
         }
     }
     // A proposed record decides nothing (the coordinator, 2026-12-24): a
@@ -529,9 +614,132 @@ mod tests {
     use super::cases::WRITTEN;
     use super::cases::{BREAKERS, PASSERS};
     use super::judgements::Judgement;
-    use super::{Licences, check, judged, page};
+    use super::{Licences, check, judged, page, paid};
     use crate::Tree;
     use crate::cargo_lock::Resolved;
+    use crate::lists::Paying;
+
+    /// The records of `x` and `y` the tests of a debt paid read: 0001 of
+    /// `x` accepted, 0002 of `x` proposed, 0003 of `y` accepted.
+    fn records_of_x() -> Tree {
+        let mut tree = Tree::new();
+        for (path, number, name, status) in [
+            ("0001-x.md", "0001", "x", "accepted"),
+            ("0002-x.md", "0002", "x", "proposed"),
+            ("0003-y.md", "0003", "y", "accepted"),
+        ] {
+            tree.insert(
+                format!("docs/decisions/{path}"),
+                format!(
+                    "# {number} -- {name}\n\n**Date:** 2026-12-24 \u{b7} **Status:** {status}\n"
+                ),
+            );
+        }
+        tree
+    }
+
+    /// Verifies: STD-DEP-09. Technique: decision table over a judgement
+    /// before a step and in it: its debt, its recommendation and the
+    /// records it cites. Oracle: specification -- CONTRIBUTING §10,
+    /// C-LISTS-2's proof of a debt of `ci/dependencies.tsv` paid: no debt
+    /// left on the row, every record cited on the base and naming the
+    /// crate, one of them in force there, the row before decided by none,
+    /// and no double judged to be replaced before or after.
+    #[test]
+    fn a_judgement_is_paid_where_the_base_s_records_decide_it_first_and_no_replacement_is_judged() {
+        let base = records_of_x();
+        // The step accepts a record of its own, which pays nothing.
+        let mut tree = base.clone();
+        tree.insert(
+            "docs/decisions/0004-x.md",
+            "# 0004 -- x\n\n**Date:** 2026-12-28 \u{b7} **Status:** accepted\n",
+        );
+        let list = |row: &str| {
+            format!(
+                "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\t\
+                 health\tpain\trecommendation\twhy\nx\t2\t{row}\n"
+            )
+        };
+        let pays = |was: &str, now: &str| {
+            let (was, now) = (list(was), list(now));
+            paid(Paying {
+                base: &base,
+                tree: &tree,
+                before: (&was, 3),
+                now: (&now, 3),
+            })
+        };
+        let debt = "0002\tuse\tnone\tlittle\tgood\t1\tkeep\tuntil: 2027-01-31\trow: M0.8\ta debt";
+        let decided_debt =
+            "0001\tuse\tnone\tlittle\tgood\t1\tkeep\tuntil: 2027-01-31\trow: M0.8\ta debt";
+        let replaced_debt = "0002\tuse\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-01-31\t\
+                             row: M0.8\ta double";
+        let table = [
+            (
+                debt,
+                "0001, 0002\tuse\tnone\tlittle\tgood\t1\tkeep\tdecided",
+                true,
+            ),
+            (
+                debt,
+                "0001\tuse\tnone\tlittle\tgood\t1\twatch\tdecided and watched",
+                true,
+            ),
+            (
+                debt,
+                "0002\tuse\tnone\tlittle\tgood\t1\tkeep\tproposed alone",
+                false,
+            ),
+            (debt, decided_debt, false),
+            (
+                debt,
+                "0001\tuse\tours\tlittle\tgood\t1\treplace M0.8\ta double",
+                false,
+            ),
+            (
+                debt,
+                "0001, 0009\tuse\tnone\tlittle\tgood\t1\tkeep\tnot there",
+                false,
+            ),
+            (
+                debt,
+                "0001, 0003\tuse\tnone\tlittle\tgood\t1\tkeep\tanother's",
+                false,
+            ),
+            (
+                debt,
+                "0004\tuse\tnone\tlittle\tgood\t1\tkeep\tthe step's own",
+                false,
+            ),
+            (
+                decided_debt,
+                "0001\tuse\tnone\tlittle\tgood\t1\tkeep\tdropped",
+                false,
+            ),
+            (
+                replaced_debt,
+                "0001\tuse\tnone\tlittle\tgood\t1\tkeep\tturned",
+                false,
+            ),
+            (debt, "x", false),
+        ];
+        for (was, now, paid) in table {
+            assert_eq!(pays(was, now), paid, "{was} -> {now}");
+        }
+        // A line that is no row of the list: the header's.
+        let (was, now) = (
+            list(debt),
+            list("0001\tuse\tnone\tlittle\tgood\t1\tkeep\tdecided"),
+        );
+        for (at_before, at_now) in [(2, 3), (3, 2)] {
+            assert!(!paid(Paying {
+                base: &base,
+                tree: &tree,
+                before: (&was, at_before),
+                now: (&now, at_now),
+            }));
+        }
+    }
 
     /// Verifies: REQ-DEP-20. Technique: boundary (a version of no
     /// `major.minor.patch` shape in a lock). Oracle: specification -- a
