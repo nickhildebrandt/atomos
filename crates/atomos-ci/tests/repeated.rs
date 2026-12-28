@@ -372,7 +372,7 @@ fn the_list_of_the_programs_not_asked_leaves_out_only_what_ships() {
     let misread = format!("{NONE_UNASKED}stand-in\n");
     let (_scratch, repeated) = job_of(&source(SAID, ""), &witnessed_by_copy, Some(&misread));
     assert!(
-        matches!(&repeated, Err(Error::Misread(refused)) if refused.line == 3),
+        matches!(&repeated, Err(Error::Misread(refused)) if refused.line() == 3),
         "{repeated:?}"
     );
 }

@@ -941,7 +941,7 @@ mod tests {
             ("x\ta\tb\n", 1),
         ] {
             assert!(
-                matches!(unasked(text), Err(Error::Misread(refused)) if refused.line == line),
+                matches!(unasked(text), Err(Error::Misread(refused)) if refused.line() == line),
                 "{text:?}"
             );
         }
