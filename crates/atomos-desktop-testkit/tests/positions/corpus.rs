@@ -125,7 +125,7 @@ pub(crate) fn unlisted() -> Vec<String> {
 
 /// The strings of one file of the corpus, `written`, each with its widths;
 /// `name` says which in a refusal.
-pub(crate) fn read(written: &str, name: &str) -> BTreeMap<String, BTreeSet<i32>> {
+pub(crate) fn strings_in(written: &str, name: &str) -> BTreeMap<String, BTreeSet<i32>> {
     written
         .lines()
         .enumerate()
@@ -165,7 +165,7 @@ pub(crate) fn fixed() -> Corpus {
             let written = std::fs::read_to_string(&path).unwrap_or_else(|error| {
                 panic!("{}: {}", path.display(), atomos_error::said(&error))
             });
-            let strings = read(&written, &name);
+            let strings = strings_in(&written, &name);
             (name, strings)
         })
         .collect()

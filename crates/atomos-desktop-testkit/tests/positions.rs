@@ -443,7 +443,7 @@ fn escapes() {
 fn corpus_read() {
     let written = "# a comment\n360,600\t\\u{20}Open\\tthe\\u{ad}file\\\\\n360\tSave\n";
     assert_eq!(
-        corpus::read(written, "test"),
+        corpus::strings_in(written, "test"),
         BTreeMap::from([
             (
                 " Open\tthe\u{ad}file\\".to_owned(),
