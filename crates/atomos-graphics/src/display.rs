@@ -28,6 +28,7 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::error::Error;
 use crate::gbm::{is_render_number, is_software};
+use crate::khronos;
 use crate::raw;
 
 /// An initialised EGL display, and what it can do. It is `!Send`: EGL's
@@ -51,6 +52,12 @@ pub(crate) struct Inner {
     pub(crate) version: (i32, i32),
     /// The dmabuf queries, where the display has them (GR-7).
     pub(crate) dmabuf: Option<raw::DmabufQueries>,
+    /// Whether the display makes contexts told of a reset of the graphics
+    /// unit (`EGL_EXT_create_context_robustness`).
+    pub(crate) robustness: bool,
+    /// Whether the display makes fences of the kernel's own, a descriptor
+    /// another process waits for (`EGL_ANDROID_native_fence_sync`).
+    pub(crate) native_fences: bool,
     /// The GBM device of a GBM display, which the EGL display is made on and
     /// must outlive it (GR-1); it terminates the display when it goes.
     pub(crate) device: Option<crate::gbm::Device>,
@@ -79,7 +86,7 @@ impl Display {
     /// lacks `EGL_KHR_no_config_context` or `EGL_KHR_surfaceless_context`.
     pub fn surfaceless() -> Result<Self, Error> {
         let native = raw::NativeDisplay {
-            platform: raw::EGL_PLATFORM_SURFACELESS_MESA,
+            platform: khronos::EGL_PLATFORM_SURFACELESS_MESA,
             pointer: std::ptr::null_mut(),
         };
         let mut learned = SURFACELESS_NODE
@@ -97,6 +104,8 @@ impl Display {
         Ok(Self {
             inner: Rc::new(Inner {
                 dmabuf: raw::dmabuf_queries(&extensions),
+                robustness: has(&extensions, ROBUSTNESS),
+                native_fences: has(&extensions, NATIVE_FENCES),
                 node,
                 files,
                 handle,
@@ -113,6 +122,20 @@ impl Display {
     pub fn version(&self) -> (i32, i32) {
         self.inner.version
     }
+}
+
+/// The extension of a display whose contexts are told of a reset of the
+/// graphics unit.
+pub(crate) const ROBUSTNESS: &str = "EGL_EXT_create_context_robustness";
+
+/// The extension of a display whose fences are the kernel's own.
+pub(crate) const NATIVE_FENCES: &str = "EGL_ANDROID_native_fence_sync";
+
+/// Whether the space-separated `extensions` name `name`.
+pub(crate) fn has(extensions: &str, name: &str) -> bool {
+    extensions
+        .split_ascii_whitespace()
+        .any(|extension| extension == name)
 }
 
 /// The render node of the process's surfaceless display, or why it names
@@ -199,9 +222,11 @@ fn device_files(handle: &raw::DisplayHandle) -> Result<(Vec<u8>, Option<Vec<u8>>
         .ok_or(Nodeless::Unqueried)?;
     let device = queries.device(handle);
     let device = device.map_err(|code| Nodeless::NoDevice { code })?;
-    let primary = queries.string(device, raw::EGL_DRM_DEVICE_FILE_EXT).ok();
+    let primary = queries
+        .string(device, khronos::EGL_DRM_DEVICE_FILE_EXT)
+        .ok();
     let render = queries
-        .string(device, raw::EGL_DRM_RENDER_NODE_FILE_EXT)
+        .string(device, khronos::EGL_DRM_RENDER_NODE_FILE_EXT)
         .map_err(|code| Nodeless::NoRenderNode { code });
     render.map(|render| (render, primary))
 }
@@ -268,17 +293,14 @@ pub(crate) fn checked(
     if (major, minor) < (1, 5) {
         return Err(Error::Version { major, minor });
     }
-    let extensions = raw::query_string(handle, raw::EGL_EXTENSIONS)?;
+    let extensions = raw::query_string(handle, khronos::EGL_EXTENSIONS)?;
     required(&extensions, "EGL_KHR_surfaceless_context")?;
     Ok(extensions)
 }
 
 /// Whether the space-separated `extensions` name `name`.
 pub(crate) fn required(extensions: &str, name: &'static str) -> Result<(), Error> {
-    if extensions
-        .split_ascii_whitespace()
-        .any(|extension| extension == name)
-    {
+    if has(extensions, name) {
         return Ok(());
     }
     Err(Error::EglExtension { name })
