@@ -78,14 +78,6 @@ msgstr "Cuenta atrás"
 msgid "Main Menu"
 msgstr "Menú principal"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "No hay portal de cámara"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Este sistema no tiene ningún servicio que dé a las aplicaciones acceso a las cámaras"
-
 msgid "Missing Camera Permission"
 msgstr "Faltan los permisos de la cámara"
 

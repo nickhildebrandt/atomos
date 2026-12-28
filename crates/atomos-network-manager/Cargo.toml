@@ -18,7 +18,7 @@ domain = "network"
 # and a program one carries waits for it, never needs it (C-SHIPPING-1).
 preview = { decision = "0338", until = "M21.27" }
 role = "service"
-serves = ["NetworkManager"]
+serves = ["de.ts13.atomos.NetworkManager"]
 
 [package.metadata.atomos.origin]
 kind = "own"

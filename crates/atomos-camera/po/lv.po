@@ -78,14 +78,6 @@ msgstr "Laika atskaite"
 msgid "Main Menu"
 msgstr "Galvenā izvēlne"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Nav kameras portāla"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "Šajā sistēmā nav pakalpojuma, kas lietotnēm dod piekļuvi kamerām"
-
 msgid "Missing Camera Permission"
 msgstr "Trūkst kameras atļaujas"
 

@@ -8,18 +8,25 @@
 //! starts its shells opened a tab saying its shell failed to start (roadmap
 //! M22.411).
 //!
-//! What a program asks is read from its code, not declared: every name in
-//! atomos's namespace that the production code of its crate and of every
-//! crate of the workspace it links spells -- in a string literal, plain,
-//! raw, byte or C, in code or in a macro's tokens, and in the namespace's
-//! macros, `name!`, `reverse_domain!` and `varlink_socket!`, whose parts the
-//! rule joins as they do. What a program serves is declared with its crate,
-//! in `[package.metadata.atomos]`: its `identifier`, the name an app and an
-//! activated service own on the session bus, and `serves`, every other name
-//! in the namespace it owns or listens as, each held to its own code -- a
-//! name declared served that the program's code does not spell is a
+//! What a program asks is read from its code, not declared: every name
+//! within atomos's namespace or a standard's -- the two kinds of name
+//! `atomos-namespace` makes (decision 0319): `de.ts13.atomos.Power`, and
+//! one freedesktop.org, GTK, GNOME or another [`Standard`] defines, such as
+//! the portal's `org.freedesktop.portal.Desktop` -- that the production code
+//! of its crate and of every crate of the workspace it links spells: in a
+//! string literal, plain, raw, byte or C, in code or in a macro's tokens,
+//! and in the namespace's macros, `name!`, `reverse_domain!` and
+//! `varlink_socket!`, whose parts the rule joins as they do. What a program
+//! serves is declared with its crate, in `[package.metadata.atomos]`: its
+//! `identifier`, the name an app and an activated service own on the
+//! session bus, and `serves`, every other name it owns or listens as, or
+//! whose interface it serves, each written whole and held to its own code
+//! -- a name declared served that the program's code does not spell is a
 //! finding. A name asked is the name served that it is or lies beneath
-//! (`SettingsDaemon.Power` is the settings daemon's), the longest such.
+//! (`de.ts13.atomos.SettingsDaemon.Power` is the settings daemon's), the
+//! longest such -- but a standard's namespace by itself, served, is that
+//! one name and spelled as it alone (BlueZ's `org.bluez`), never every
+//! name of the standard.
 //!
 //! The rule holds, for every program an image carries (no `carried =
 //! false`), that every name it asks which another program serves is served
@@ -35,8 +42,11 @@
 //! roadmap does not hold or holds built -- at 90 % or more, the share at
 //! which `ci/pauses.tsv`'s debts count their row as built -- so that the
 //! entry ends when the service is laid and never stands without the work
-//! that lays it. Two programs declaring one name served is a finding too.
-//! Each finding names both programs.
+//! that lays it. An app the Desktop root takes by its `set`, one a person
+//! chooses, never waits: it is carried with the programs whose names it
+//! asks or by no image (the owner, D-20261227-1526-22: an app whose service
+//! is missing enters the image only when it works). Two programs declaring
+//! one name served is a finding too. Each finding names both programs.
 //!
 //! A program only a test image's preview carries declares `preview`, the
 //! decision that makes the preview and the roadmap row that ends it
@@ -49,19 +59,29 @@
 //! records, and its row is held as a `waits` entry's is.
 //!
 //! What it cannot see, said: a name made at run time (`format!` of its
-//! parts) or handed in from outside (a command line's socket); a name of
-//! another namespace (`org.freedesktop.Notifications`, which no table of
-//! atomos's says who serves); a name read through the table of programs,
-//! which names every program and is not read ([`TABLE`]); a name in an
-//! attribute, in a data file the code includes (`include_str!`) or in an
-//! object path (`/de/ts13/atomos/...`); and a name a program serves without
-//! declaring it, whose askers are then not seen. A test module of its own
-//! file under `src/` (`#[cfg(test)] mod tests;`), a test's item within a
-//! macro's body and a test's expression are read as production code: what
-//! they spell is asked, never passed.
+//! parts) or handed in from outside (a command line's socket); a name of a
+//! standard's that no program of atomos's declares served -- the bus's own
+//! `org.freedesktop.DBus`, systemd's and logind's, served by the software
+//! atomos adopts rather than by a program of the table, and an interface
+//! every app serves for itself, `org.freedesktop.Application`, which has no
+//! one server; a name read through the table of programs, which names
+//! every program, or through `atomos-namespace`, which lists the GNOME
+//! names it lets be made, neither of which is read ([`LISTS`]); a name a
+//! message of the journal's catalogue says to a person, in its subject,
+//! explanation or remedy, which asks nothing -- `atomos-journal`'s
+//! `messages!` in the files of its `src/message/` alone, a macro of that
+//! name in another crate or file being read ([`CATALOGUE`]); a name in
+//! an attribute, in a data file the code includes (`include_str!`) or in
+//! an object path (`/de/ts13/atomos/...`); a name a toolkit asks on the
+//! program's behalf (GTK's own call of a portal); and a name a program
+//! serves without declaring it, whose askers are then not seen. A test
+//! module of its own file under `src/` (`#[cfg(test)] mod tests;`), a
+//! test's item within a macro's body and a test's expression are read as
+//! production code: what they spell is asked, never passed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_namespace::{REVERSE_DOMAIN, Standard, is_within};
 use atomos_roadmap::{PATH as ROADMAP, done, is_id};
 use proc_macro2::{TokenStream, TokenTree};
 use syn::visit::Visit;
@@ -77,13 +97,68 @@ const PARAGRAPH: &str = "\u{a7}5 shipping";
 /// The rule's id (decision 0279).
 const ID: &str = "C-SHIPPING-1";
 
-/// atomos's namespace, as a name in it begins (decision 0319).
-const NAMESPACE: &str = "de.ts13.atomos.";
+/// The namespaces whose names the rule reads: atomos's own (decision 0319)
+/// and every standard's whose names atomos serves, owns or asks for --
+/// every name `atomos-namespace` makes is within one of them.
+fn namespaces() -> impl Iterator<Item = &'static str> {
+    std::iter::once(REVERSE_DOMAIN).chain(Standard::EVERY.into_iter().map(Standard::namespace))
+}
 
-/// atomos's one table of programs, which names every program's identifier
-/// and asks none: a crate that links it to know a program's place or name
-/// asks nothing by that.
-const TABLE: &str = "atomos-programs";
+/// Whether `name` is a name of `namespace`'s as `atomos-namespace` makes
+/// one: a name within it, or a standard's namespace by itself, which the
+/// standard's service may own on a bus (BlueZ's `org.bluez`) -- atomos's
+/// own never is one.
+fn is_named_within(name: &str, namespace: &str) -> bool {
+    is_within(name, namespace) || (namespace != REVERSE_DOMAIN && name == namespace)
+}
+
+/// Whether `served`, a name a program declares it serves, answers for
+/// `name`: `name` is `served` or lies beneath it -- unless `served` is a
+/// standard's namespace by itself, which names the one service that owns
+/// it on a bus (BlueZ's `org.bluez`), never every name of the standard.
+fn answers(served: &str, name: &str) -> bool {
+    let namespace = Standard::EVERY
+        .into_iter()
+        .any(|standard| standard.namespace() == served);
+    name == served
+        || (!namespace
+            && name
+                .strip_prefix(served)
+                .is_some_and(|rest| rest.starts_with('.')))
+}
+
+/// Whether `name` is one a program may declare it serves, as
+/// `atomos-namespace` makes a name: within atomos's namespace, or a
+/// standard's name and, where the standard lists its names, one of them.
+fn is_servable(name: &str) -> bool {
+    is_within(name, REVERSE_DOMAIN)
+        || Standard::EVERY.into_iter().any(|standard| {
+            is_named_within(name, standard.namespace())
+                && standard.names().is_none_or(|names| names.contains(&name))
+        })
+}
+
+/// The crates that name what they list and ask none: atomos's one table
+/// of programs, which names every program's identifier, and atomos's
+/// namespace, which lists the names of GNOME's a program may make. A crate
+/// that links one to know a program's place or name, or to make a name,
+/// asks nothing by that: the name it makes it spells itself.
+const LISTS: [&str; 2] = ["atomos-programs", "atomos-namespace"];
+
+/// The macro of the journal's catalogue (`atomos-journal`'s `messages!`,
+/// in the files of its [`CATALOGUE_FILES`]): its messages' texts are said
+/// to a person reading the journal, and a name in them -- the portal's,
+/// the notification daemon's own -- is told, never asked, so none of its
+/// tokens is read there. A macro of that name in another crate, or in
+/// another file of the journal's, is read as any other.
+const CATALOGUE: &str = "messages";
+
+/// The crate whose catalogue [`CATALOGUE`] declares.
+const JOURNAL: &str = "atomos-journal";
+
+/// The directory of [`JOURNAL`]'s, from its root, whose files declare its
+/// catalogue.
+const CATALOGUE_FILES: &str = "src/message/";
 
 /// The decisions, a record each, whose numbers a `preview` names.
 const DECISIONS: &str = "docs/decisions/";
@@ -107,10 +182,13 @@ struct Program<'w> {
     /// Whether the Desktop root takes it whatever app is chosen, or as an
     /// app: `desktop`, or the role `app`.
     root: bool,
+    /// Whether it is an app the Desktop root takes by its `set`, one a
+    /// person chooses: the role `app` without `desktop`.
+    chosen: bool,
     /// The programs it needs, by name.
     needs: Vec<String>,
-    /// The names it serves, without the namespace: its identifier's and
-    /// those `serves` declares.
+    /// The names it serves, whole: its identifier and those `serves`
+    /// declares.
     serves: Vec<String>,
     /// Those `serves` declares.
     declared: Vec<String>,
@@ -144,8 +222,8 @@ fn program(member: &Member) -> Option<Program<'_>> {
     match facts.get("identifier") {
         None => {}
         Some(toml::Value::String(identifier)) => {
-            if let Some(name) = identifier.strip_prefix(NAMESPACE) {
-                serves.push(name.to_owned());
+            if is_within(identifier, REVERSE_DOMAIN) {
+                serves.push(identifier.clone());
             }
         }
         Some(_) => unread.push("`identifier`, which is a string".to_owned()),
@@ -155,12 +233,10 @@ fn program(member: &Member) -> Option<Program<'_>> {
         Some(toml::Value::Array(names)) => {
             for name in names {
                 match name.as_str() {
-                    Some(name) if is_name(name) && !name.starts_with(NAMESPACE) => {
-                        declared.push(name.to_owned());
-                    }
+                    Some(name) if is_servable(name) => declared.push(name.to_owned()),
                     _ => unread.push(format!(
-                        "`serves` {name}, which is a name in atomos's namespace without \
-                         {NAMESPACE}"
+                        "`serves` {name}, which is a name within atomos's namespace or a \
+                         standard's, written whole"
                     )),
                 }
             }
@@ -200,11 +276,11 @@ fn program(member: &Member) -> Option<Program<'_>> {
         }
         read
     });
-    let root = facts
+    let desktop = facts
         .get("desktop")
         .and_then(toml::Value::as_bool)
-        .unwrap_or_default()
-        || facts.get("role").and_then(toml::Value::as_str) == Some("app");
+        .unwrap_or_default();
+    let app = facts.get("role").and_then(toml::Value::as_str) == Some("app");
     let needs = facts
         .get("needs")
         .and_then(toml::Value::as_array)
@@ -216,7 +292,8 @@ fn program(member: &Member) -> Option<Program<'_>> {
     Some(Program {
         member,
         carried,
-        root,
+        root: desktop || app,
+        chosen: app && !desktop,
         needs,
         serves,
         declared,
@@ -234,22 +311,10 @@ impl Program<'_> {
     }
 }
 
-/// Whether `name` is a name in the namespace as a declaration writes it:
-/// dot-separated words of ASCII letters, digits and `_`, none empty.
-fn is_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.split('.').all(|word| {
-            !word.is_empty()
-                && word
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        })
-}
-
 /// A name a source spells, and where.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Spelled {
-    /// The name, without the namespace.
+    /// The name, whole.
     name: String,
     /// The file.
     path: String,
@@ -257,10 +322,13 @@ struct Spelled {
     line: usize,
 }
 
-/// The names in the namespace a file's production code spells.
+/// The names within the namespaces a file's production code spells.
 struct Spelling<'p> {
     /// The file.
     path: &'p str,
+    /// Whether the file is one of the journal's catalogue, whose
+    /// [`CATALOGUE`] macro is not read ([`is_catalogue`]).
+    catalogue: bool,
     /// What it found.
     found: Vec<Spelled>,
 }
@@ -273,19 +341,21 @@ impl Spelling<'_> {
         }
     }
 
-    /// `text`, a literal's value on `line`: each name in the namespace it
-    /// holds.
+    /// `text`, a literal's value on `line`: each name within one of the
+    /// namespaces it holds.
     fn literal(&mut self, text: &str, line: usize) {
-        for (at, _) in text.match_indices(NAMESPACE) {
-            let rest = &text[at + NAMESPACE.len()..];
-            let end = rest
-                .find(|character: char| {
-                    !(character.is_ascii_alphanumeric() || "._".contains(character))
-                })
-                .unwrap_or(rest.len());
-            let name = rest[..end].trim_end_matches('.');
-            if is_name(name) {
-                self.note(name.to_owned(), line);
+        for namespace in namespaces() {
+            for (at, _) in text.match_indices(namespace) {
+                let rest = &text[at..];
+                let end = rest
+                    .find(|character: char| {
+                        !(character.is_ascii_alphanumeric() || "._".contains(character))
+                    })
+                    .unwrap_or(rest.len());
+                let name = rest[..end].trim_end_matches('.');
+                if is_named_within(name, namespace) {
+                    self.note(name.to_owned(), line);
+                }
             }
         }
     }
@@ -355,8 +425,11 @@ impl Spelling<'_> {
                 _ => return,
             }
         }
-        let name = parts.get(*skipped..).unwrap_or_default().join(".");
-        if is_name(&name) {
+        let name = format!(
+            "{REVERSE_DOMAIN}.{}",
+            parts.get(*skipped..).unwrap_or_default().join(".")
+        );
+        if is_within(&name, REVERSE_DOMAIN) {
             self.note(name, syntax::place(span).0);
         }
     }
@@ -476,9 +549,22 @@ impl<'ast> Visit<'ast> for Spelling<'_> {
             .segments
             .last()
             .map_or_default(|last| syntax::unraw(&last.ident));
+        if self.catalogue && word == CATALOGUE {
+            return;
+        }
         self.made(&word, mac.tokens.clone(), mac.bang_token.span);
         self.tokens(mac.tokens.clone());
     }
+}
+
+/// Whether `path`, a file of `member`'s, is one of the journal's catalogue:
+/// `member` is [`JOURNAL`] and the file lies in its [`CATALOGUE_FILES`].
+fn is_catalogue(member: &Member, path: &str) -> bool {
+    member.name == JOURNAL
+        && path
+            .strip_prefix(member.directory.as_str())
+            .and_then(|within| within.strip_prefix('/'))
+            .is_some_and(|within| within.starts_with(CATALOGUE_FILES))
 }
 
 /// The names each member's production code spells, by its directory, and
@@ -505,6 +591,7 @@ fn spelled_by_crate(
         };
         let mut spelling = Spelling {
             path,
+            catalogue: is_catalogue(member, path),
             found: Vec::new(),
         };
         spelling.visit_file(&file);
@@ -517,13 +604,15 @@ fn spelled_by_crate(
 }
 
 /// The members `member`'s build links, itself first, each once: its
-/// normal dependencies within the workspace, and theirs -- the [`TABLE`]
+/// normal dependencies within the workspace, and theirs -- the [`LISTS`]
 /// aside.
 fn reached<'w>(workspace: &'w Workspace, member: &'w Member) -> Vec<&'w Member> {
     let mut reached: Vec<&Member> = Vec::new();
     let mut open = vec![member];
     while let Some(next) = open.pop() {
-        if next.name == TABLE || reached.iter().any(|known| known.name == next.name) {
+        if LISTS.contains(&next.name.as_str())
+            || reached.iter().any(|known| known.name == next.name)
+        {
             continue;
         }
         reached.push(next);
@@ -539,7 +628,7 @@ fn reached<'w>(workspace: &'w Workspace, member: &'w Member) -> Vec<&'w Member> 
 }
 
 /// The program that serves `name`, among `programs`: the one whose served
-/// name it is or lies beneath, the longest such.
+/// name answers for it, the longest such.
 fn server<'p, 'w>(programs: &'p [Program<'w>], name: &str) -> Option<(&'p Program<'w>, &'p str)> {
     programs
         .iter()
@@ -549,12 +638,7 @@ fn server<'p, 'w>(programs: &'p [Program<'w>], name: &str) -> Option<(&'p Progra
                 .iter()
                 .map(move |served| (program, served.as_str()))
         })
-        .filter(|(_, served)| {
-            name == *served
-                || name
-                    .strip_prefix(served)
-                    .is_some_and(|rest| rest.starts_with('.'))
-        })
+        .filter(|(_, served)| answers(served, name))
         .max_by_key(|(_, served)| served.len())
 }
 
@@ -603,7 +687,7 @@ fn served_twice(programs: &[Program<'_>]) -> Vec<Finding> {
                 findings.push(finding(
                     program,
                     format!(
-                        "{name} declares that it serves {NAMESPACE}{served}, which {other} \
+                        "{name} declares that it serves {served}, which {other} \
                          serves too: a name has one server"
                     ),
                 ));
@@ -611,6 +695,51 @@ fn served_twice(programs: &[Program<'_>]) -> Vec<Finding> {
         }
     }
     findings
+}
+
+/// What is wrong where `program`, which an image carries, asks `spelled`,
+/// a name `server` -- named `server_name` -- serves: an image that lays the
+/// one without the other, unless `program` waits for it; or none.
+fn unlaid(
+    program: &Program<'_>,
+    taken: &BTreeSet<&str>,
+    server_name: &str,
+    server: &Program<'_>,
+    spelled: &Spelled,
+) -> Option<String> {
+    let name = program.member.name.as_str();
+    let asked = format!("{} ({}:{})", spelled.name, spelled.path, spelled.line);
+    let waited = program
+        .waits
+        .iter()
+        .any(|(waited, _)| waited == server_name);
+    if let Some((decision, row)) = &server.preview
+        && !waited
+    {
+        Some(format!(
+            "{name}, which an image carries, asks {asked}, which {server_name} serves, and only \
+             a test image's preview carries {server_name} (decision {decision}): name in \
+             {name}'s `waits` the roadmap row that ends the preview, {row}"
+        ))
+    } else if !server.carried && !waited {
+        let otherwise = if program.chosen {
+            format!("or carry no {name} (`carried = false`) until an image carries it")
+        } else {
+            "or name in its `waits` the roadmap row that lays it".to_owned()
+        };
+        Some(format!(
+            "{name}, which an image carries, asks {asked}, which {server_name} serves, and no \
+             image carries {server_name}: take it into every image that carries {name} by \
+             `needs`, {otherwise}"
+        ))
+    } else if server.ordinary() && taken.contains(name) && !taken.contains(server_name) {
+        Some(format!(
+            "{name}, which the atomos Desktop root takes, asks {asked}, which {server_name} \
+             serves, and the root does not take {server_name}: name it in {name}'s `needs`"
+        ))
+    } else {
+        None
+    }
 }
 
 /// What the rule finds of `program`, among `programs`: its declarations
@@ -635,14 +764,12 @@ fn judged(
         })
         .collect();
     for served in &program.declared {
-        let spelt = asked.iter().any(|spelled| {
-            spelled.name == *served || spelled.name.starts_with(&format!("{served}."))
-        });
+        let spelt = asked.iter().any(|spelled| answers(served, &spelled.name));
         if !spelt {
             findings.push(finding(
                 program,
                 format!(
-                    "{name} declares that it serves {NAMESPACE}{served}, which no code it \
+                    "{name} declares that it serves {served}, which no code it \
                      builds spells: `serves` names what the program owns or listens as"
                 ),
             ));
@@ -659,40 +786,28 @@ fn judged(
         }
     }
     if program.carried {
-        findings.extend(servers.iter().filter_map(|(server_name, (server, spelled))| {
-            let waited = program.waits.iter().any(|(waited, _)| waited == server_name);
-            let message = if let Some((decision, row)) = &server.preview
-                && !waited
-            {
-                format!(
-                    "{name}, which an image carries, asks {NAMESPACE}{} ({}:{}), which \
-                     {server_name} serves, and only a test image's preview carries \
-                     {server_name} (decision {decision}): name in {name}'s `waits` the roadmap \
-                     row that ends the preview, {row}",
-                    spelled.name, spelled.path, spelled.line
-                )
-            } else if !server.carried && !waited {
-                format!(
-                    "{name}, which an image carries, asks {NAMESPACE}{} ({}:{}), which \
-                     {server_name} serves, and no image carries {server_name}: take it into \
-                     every image that carries {name} by `needs`, or name in its `waits` the \
-                     roadmap row that lays it",
-                    spelled.name, spelled.path, spelled.line
-                )
-            } else if server.ordinary() && taken.contains(name) && !taken.contains(server_name) {
-                format!(
-                    "{name}, which the atomos Desktop root takes, asks {NAMESPACE}{} ({}:{}), \
-                     which {server_name} serves, and the root does not take {server_name}: \
-                     name it in {name}'s `needs`",
-                    spelled.name, spelled.path, spelled.line
-                )
-            } else {
-                return None;
-            };
-            Some(finding(program, message))
-        }));
+        findings.extend(
+            servers
+                .iter()
+                .filter_map(|(server_name, (server, spelled))| {
+                    unlaid(program, taken, server_name, server, spelled)
+                        .map(|message| finding(program, message))
+                }),
+        );
     }
     for (waited, row) in &program.waits {
+        if program.carried && program.chosen {
+            findings.push(finding(
+                program,
+                format!(
+                    "{name}, an app the atomos Desktop root takes by its `set`, waits for \
+                     {waited}: an app is carried with the programs whose names it asks or by no \
+                     image (D-20261227-1526-22): take {waited} along by `needs`, or carry no \
+                     {name} (`carried = false`) until an image carries {waited}"
+                ),
+            ));
+            continue;
+        }
         let message = match programs.iter().find(|other| other.member.name == *waited) {
             None => Some(format!("{name} waits for {waited}, no program of atomos's")),
             Some(_) if !program.carried => Some(format!(
@@ -932,7 +1047,8 @@ const HOST_CARRIED: (&str, &str) = (
 const SERVICE: (&str, &str) = (
     "crates/atomos-beta/Cargo.toml",
     "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\ncarried = false\n\
-     role = \"service\"\nserves = [\"Beta\", \"Alpha.Beta\"]\n",
+     role = \"service\"\n\
+     serves = [\"de.ts13.atomos.Beta\", \"de.ts13.atomos.Alpha.Beta\"]\n",
 );
 
 /// The service's code, spelling what it serves.
@@ -988,7 +1104,7 @@ const PREVIEW: (&str, &str) = (
     "crates/atomos-beta/Cargo.toml",
     "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\n\
      preview = { decision = \"0338\", until = \"M22.72\" }\nrole = \"service\"\n\
-     serves = [\"Beta\", \"Alpha.Beta\"]\n",
+     serves = [\"de.ts13.atomos.Beta\", \"de.ts13.atomos.Alpha.Beta\"]\n",
 );
 
 /// The record of the decision that makes the preview.
@@ -997,15 +1113,61 @@ const RECORD: (&str, &str) = (
     "# 0338. The preview\n",
 );
 
+/// A portal of the session's, a standard's names its own -- the portal's
+/// bus name and a request's interface, beneath which its answer's signal
+/// lies -- which no image carries.
+const PORTAL: (&str, &str) = (
+    "crates/atomos-beta/Cargo.toml",
+    "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\ncarried = false\n\
+     role = \"service\"\n\
+     serves = [\"org.freedesktop.portal.Desktop\", \"org.freedesktop.portal.Request\"]\n",
+);
+
+/// The portal, carried.
+const PORTAL_CARRIED: (&str, &str) = (
+    "crates/atomos-beta/Cargo.toml",
+    "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\nrole = \"service\"\n\
+     serves = [\"org.freedesktop.portal.Desktop\", \"org.freedesktop.portal.Request\"]\n",
+);
+
+/// The portal's code, spelling what it serves.
+const PORTAL_CODE: (&str, &str) = (
+    "crates/atomos-beta/src/main.rs",
+    "const NAME: &str = \"org.freedesktop.portal.Desktop\";\n\
+     const REQUEST: &str = \"org.freedesktop.portal.Request\";\nfn main() {}\n",
+);
+
+/// A service an image carries declaring it serves freedesktop.org's
+/// namespace by itself, whose code (`PORTAL_CODE`) spells only names
+/// beneath it.
+const BARE: (&str, &str) = (
+    "crates/atomos-beta/Cargo.toml",
+    "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\nrole = \"service\"\n\
+     serves = [\"org.freedesktop\"]\n",
+);
+
+/// An app a person chooses, by its set, asking the portal by its bus name,
+/// a request's answer beneath the portal's interface, an interface no
+/// program of atomos's serves and the bus's own name, which the software
+/// atomos adopts serves.
+const CHOSEN_APP_CODE: (&str, &str) = (
+    "crates/atomos-alpha/src/main.rs",
+    "const PORTAL: &str = \"org.freedesktop.portal.Desktop\";\n\
+     const ANSWER: &str = \"org.freedesktop.portal.Request.Response\";\n\
+     const CAMERA: &str = \"org.freedesktop.portal.Camera\";\n\
+     const DRIVER: &str = \"org.freedesktop.DBus\";\nfn main() {}\n",
+);
+
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: PARAGRAPH,
     holds: "every program an image carries is carried with every program that serves a name \
-            in atomos's namespace its code asks, or waits for it until a roadmap row not yet \
-            built while no image carries it, a program only a test image's preview carries is \
-            waited for and never needed, and no ordinary image's set holds it, and every name a \
-            program declares it serves is one its code spells",
+            within atomos's namespace or a standard's its code asks, or -- unless it is an app a \
+            person chooses -- waits for it until a roadmap row not yet built while no image \
+            carries it, a program only a test image's preview carries is waited for and never \
+            needed, and no ordinary image's set holds it, and every name a program declares it \
+            serves is one its code spells",
     // Positive (decision 0279): what each program's code asks matched to
     // what the programs serve and carry, and the declarations of serving
     // and waiting matched to the code, both ways.
@@ -1097,7 +1259,8 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     "crates/atomos-beta/Cargo.toml",
                     "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\n\
-                     role = \"service\"\nserves = [\"Beta\", \"Epsilon\"]\n",
+                     role = \"service\"\n\
+                     serves = [\"de.ts13.atomos.Beta\", \"de.ts13.atomos.Epsilon\"]\n",
                 ),
                 SERVICE_CODE,
             ],
@@ -1111,7 +1274,7 @@ pub(crate) const RULE: Rule = Rule {
                     "crates/atomos-beta/Cargo.toml",
                     "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\n\
                      carried = \"no\"\nidentifier = 1\nrole = \"service\"\n\
-                     serves = [\"de.ts13.atomos.Beta\", 2]\nwaits = { atomos-alpha = 3 }\n",
+                     serves = [\"Beta\", 2]\nwaits = { atomos-alpha = 3 }\n",
                 ),
                 SERVICE_CODE,
             ],
@@ -1161,7 +1324,7 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     "crates/atomos-gamma/Cargo.toml",
                     "[package]\nname = \"atomos-gamma\"\n\n[package.metadata.atomos]\n\
-                     carried = false\nrole = \"service\"\nserves = [\"Beta\"]\n",
+                     carried = false\nrole = \"service\"\nserves = [\"de.ts13.atomos.Beta\"]\n",
                 ),
                 CLIENT_CODE,
             ],
@@ -1300,7 +1463,8 @@ pub(crate) const RULE: Rule = Rule {
                     "crates/atomos-beta/Cargo.toml",
                     "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\n\
                      desktop = true\npreview = { decision = \"0001\", until = \"M22.12\" }\n\
-                     role = \"service\"\nserves = [\"Beta\", \"Alpha.Beta\"]\n",
+                     role = \"service\"\n\
+                     serves = [\"de.ts13.atomos.Beta\", \"de.ts13.atomos.Alpha.Beta\"]\n",
                 ),
                 SERVICE_CODE,
                 ROWS,
@@ -1315,21 +1479,82 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     "crates/atomos-beta/Cargo.toml",
                     "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\n\
-                     preview = \"M22.72\"\nrole = \"service\"\nserves = [\"Beta\"]\n",
+                     preview = \"M22.72\"\nrole = \"service\"\n\
+                     serves = [\"de.ts13.atomos.Beta\"]\n",
                 ),
                 SERVICE_CODE,
             ],
             links: &[],
         },
+        Case {
+            name: "a carried app a person chooses asking a portal's name, a standard's, that a \
+                   service no image carries serves",
+            files: &[
+                ROOT,
+                (
+                    "crates/atomos-alpha/Cargo.toml",
+                    "[package]\nname = \"atomos-alpha\"\n\n[package.metadata.atomos]\n\
+                     identifier = \"de.ts13.atomos.Alpha\"\nrole = \"app\"\nset = \"utilities\"\n",
+                ),
+                CHOSEN_APP_CODE,
+                PORTAL,
+                PORTAL_CODE,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "an app a person chooses waiting for the service it asks, which no image \
+                   carries, until a row not built",
+            files: &[
+                ROOT,
+                (
+                    "crates/atomos-alpha/Cargo.toml",
+                    "[package]\nname = \"atomos-alpha\"\n\n[package.metadata.atomos]\n\
+                     identifier = \"de.ts13.atomos.Alpha\"\nrole = \"app\"\nset = \"utilities\"\n\
+                     waits = { atomos-beta = \"M22.72\" }\n",
+                ),
+                CHOSEN_APP_CODE,
+                PORTAL,
+                PORTAL_CODE,
+                ROWS,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a standard's namespace by itself declared served by a program whose code \
+                   spells only names beneath it",
+            files: &[ROOT, BARE, PORTAL_CODE],
+            links: &[],
+        },
     ],
     passers: &[
         Case {
-            name: "a carried program linking the table, which names every program",
+            name: "a carried program linking the table, which names every program, and the \
+                   namespace, which lists GNOME's names",
             files: &[
                 (
                     "Cargo.toml",
                     "[workspace]\nmembers = [\"crates/atomos-programs\", \"crates/atomos-gamma\", \
-                     \"crates/atomos-beta\", \"crates/atomos-xtask\"]\n",
+                     \"crates/atomos-beta\", \"crates/atomos-xtask\", \"crates/atomos-namespace\", \
+                     \"crates/atomos-alpha\"]\n",
+                ),
+                (
+                    "crates/atomos-namespace/Cargo.toml",
+                    "[package]\nname = \"atomos-namespace\"\n",
+                ),
+                (
+                    "crates/atomos-namespace/src/lib.rs",
+                    "const GNOME: [&str; 1] = [\"org.gnome.SessionManager\"];\n",
+                ),
+                (
+                    "crates/atomos-alpha/Cargo.toml",
+                    "[package]\nname = \"atomos-alpha\"\n\n[package.metadata.atomos]\n\
+                     carried = false\nrole = \"service\"\n\
+                     serves = [\"org.gnome.SessionManager\"]\n",
+                ),
+                (
+                    "crates/atomos-alpha/src/main.rs",
+                    "const NAME: &str = \"org.gnome.SessionManager\";\nfn main() {}\n",
                 ),
                 (
                     "crates/atomos-programs/Cargo.toml",
@@ -1345,6 +1570,7 @@ pub(crate) const RULE: Rule = Rule {
                     "crates/atomos-gamma/Cargo.toml",
                     "[package]\nname = \"atomos-gamma\"\n\n[package.metadata.atomos]\n\
                      identifier = \"org.example.Gamma\"\nrole = \"app\"\n\n[dependencies]\n\
+                     atomos-namespace = { path = \"../atomos-namespace\" }\n\
                      atomos-programs = { path = \"../atomos-programs\" }\n",
                 ),
                 ("crates/atomos-gamma/src/main.rs", "fn main() {}\n"),
@@ -1457,6 +1683,63 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "an app a person chooses carried with the portal it asks, and names of a \
+                   standard's no program of atomos's declares served",
+            files: &[
+                ROOT,
+                (
+                    "crates/atomos-alpha/Cargo.toml",
+                    "[package]\nname = \"atomos-alpha\"\n\n[package.metadata.atomos]\n\
+                     identifier = \"de.ts13.atomos.Alpha\"\nneeds = [\"atomos-beta\"]\n\
+                     role = \"app\"\nset = \"utilities\"\n",
+                ),
+                CHOSEN_APP_CODE,
+                PORTAL_CARRIED,
+                PORTAL_CODE,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "an app the Desktop root takes by `desktop`, whatever app is chosen, waiting \
+                   for a service no image carries until a row not built",
+            files: &[
+                ROOT,
+                (
+                    "crates/atomos-gamma/Cargo.toml",
+                    "[package]\nname = \"atomos-gamma\"\n\n[package.metadata.atomos]\n\
+                     desktop = true\nrole = \"app\"\nwaits = { atomos-beta = \"M22.72\" }\n",
+                ),
+                CLIENT_CODE,
+                SERVICE,
+                SERVICE_CODE,
+                ROWS,
+            ],
+            links: &[],
+        },
+        Case {
+            name: "an app a person chooses carried, asking names beneath a standard's namespace \
+                   that a program no image carries serves by itself",
+            files: &[
+                ROOT,
+                (
+                    "crates/atomos-alpha/Cargo.toml",
+                    "[package]\nname = \"atomos-alpha\"\n\n[package.metadata.atomos]\n\
+                     identifier = \"de.ts13.atomos.Alpha\"\nrole = \"app\"\nset = \"utilities\"\n",
+                ),
+                CHOSEN_APP_CODE,
+                (
+                    "crates/atomos-beta/Cargo.toml",
+                    "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\n\
+                     carried = false\nrole = \"service\"\nserves = [\"org.freedesktop\"]\n",
+                ),
+                (
+                    "crates/atomos-beta/src/main.rs",
+                    "const NAME: &str = \"org.freedesktop\";\nfn main() {}\n",
+                ),
+            ],
+            links: &[],
+        },
     ],
 };
 
@@ -1486,8 +1769,8 @@ mod tests {
                 "crates/atomos-alpha/Cargo.toml:0:0: atomos-alpha, which an image carries, asks \
                  de.ts13.atomos.AlphaHost (crates/atomos-alpha-model/src/lib.rs:1), which \
                  atomos-alpha-host serves, and no image carries atomos-alpha-host: take it into \
-                 every image that carries atomos-alpha by `needs`, or name in its `waits` the \
-                 roadmap row that lays it (C-SHIPPING-1, \u{a7}5 shipping)"
+                 every image that carries atomos-alpha by `needs`, or carry no atomos-alpha \
+                 (`carried = false`) until an image carries it (C-SHIPPING-1, \u{a7}5 shipping)"
             ]
         );
         assert_eq!(
@@ -1553,10 +1836,10 @@ mod tests {
                  [package.metadata.atomos]",
                 "atomos-beta declares `identifier`, which is a string, in \
                  [package.metadata.atomos]",
-                "atomos-beta declares `serves` \"de.ts13.atomos.Beta\", which is a name in \
-                 atomos's namespace without de.ts13.atomos., in [package.metadata.atomos]",
-                "atomos-beta declares `serves` 2, which is a name in atomos's namespace \
-                 without de.ts13.atomos., in [package.metadata.atomos]",
+                "atomos-beta declares `serves` \"Beta\", which is a name within atomos's \
+                 namespace or a standard's, written whole, in [package.metadata.atomos]",
+                "atomos-beta declares `serves` 2, which is a name within atomos's namespace or \
+                 a standard's, written whole, in [package.metadata.atomos]",
                 "atomos-beta declares `waits` atomos-alpha = 3, which is a roadmap row's id, in \
                  [package.metadata.atomos]",
             ]
@@ -1757,6 +2040,7 @@ mod tests {
         let file = syn::parse_file(source).expect("the source parses");
         let mut spelling = super::Spelling {
             path: "src/lib.rs",
+            catalogue: false,
             found: Vec::new(),
         };
         syn::visit::Visit::visit_file(&mut spelling, &file);
@@ -1778,7 +2062,248 @@ mod tests {
                 ("H", 8),
                 ("I.Open", 9),
             ]
-            .map(|(name, line)| (name.to_owned(), line))
+            .map(|(name, line)| (format!("de.ts13.atomos.{name}"), line))
         );
+    }
+
+    /// Verifies: REQ-CI-786. Technique: partition -- a name in a message of
+    /// the journal's catalogue, beside one the same file asks. Oracle:
+    /// specification (§5's "Shipping"): a text the journal says to a
+    /// person names a service and asks nothing of it.
+    #[test]
+    fn a_name_the_journal_s_catalogue_says_to_a_person_is_not_asked() {
+        let source = "messages! {\n\
+             /// de.ts13.atomos.Doc\n\
+             PORTAL_ENDED = Message {\n\
+             name: \"portal-ended\",\n\
+             explanation: \"org.freedesktop.portal.Desktop is held by another program\",\n\
+             remedy: \"see de.ts13.atomos.Portal\",\n\
+             finding: None,\n\
+             };\n\
+             }\n\
+             const ASKED: &str = \"org.freedesktop.Notifications\";\n";
+        let file = syn::parse_file(source).expect("the source parses");
+        let mut spelling = super::Spelling {
+            path: "crates/atomos-journal/src/message/portal.rs",
+            catalogue: true,
+            found: Vec::new(),
+        };
+        syn::visit::Visit::visit_file(&mut spelling, &file);
+        let found: Vec<(String, usize)> = spelling
+            .found
+            .into_iter()
+            .map(|spelled| (spelled.name, spelled.line))
+            .collect();
+        assert_eq!(found, [("org.freedesktop.Notifications".to_owned(), 10)]);
+    }
+
+    /// Verifies: REQ-CI-786. Technique: partition -- a macro named as the
+    /// journal's catalogue's, spelling a portal's name a service no image
+    /// carries serves: in atomos-journal's catalogue, in another file of
+    /// atomos-journal's, and in another crate's file at the catalogue's
+    /// path. Oracle: specification (§5's "Shipping"): only atomos-journal's
+    /// own catalogue is said to a person; a macro of its name elsewhere is
+    /// read, and what it spells is asked.
+    #[test]
+    fn a_macro_named_as_the_catalogue_s_in_another_crate_is_read_and_found() {
+        const MESSAGES: &str = "messages! {\n\
+             PORTAL_ENDED = Message {\n\
+             explanation: \"org.freedesktop.portal.Desktop is held by another program\",\n\
+             };\n\
+             }\n";
+        const NAMED: crate::Case = crate::Case {
+            name: "a carried service whose own macro named as the journal's catalogue's spells \
+                   a name a service no image carries serves",
+            files: &[
+                (
+                    "Cargo.toml",
+                    "[workspace]\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-beta\", \
+                     \"crates/atomos-journal\"]\n",
+                ),
+                (
+                    "crates/atomos-alpha/Cargo.toml",
+                    "[package]\nname = \"atomos-alpha\"\n\n[package.metadata.atomos]\n\
+                     role = \"service\"\n",
+                ),
+                ("crates/atomos-alpha/src/main.rs", "fn main() {}\n"),
+                ("crates/atomos-alpha/src/message/portal.rs", MESSAGES),
+                super::PORTAL,
+                super::PORTAL_CODE,
+                (
+                    "crates/atomos-journal/Cargo.toml",
+                    "[package]\nname = \"atomos-journal\"\n",
+                ),
+                ("crates/atomos-journal/src/lib.rs", MESSAGES),
+                ("crates/atomos-journal/src/message/portal.rs", MESSAGES),
+            ],
+            links: &[],
+        };
+        let tree = NAMED.tree();
+        let mut unread = Vec::new();
+        let mut spelled =
+            super::spelled_by_crate(&tree, &crate::workspace::read(&tree), &mut unread);
+        let read: Vec<(String, usize, String)> = ["crates/atomos-alpha", "crates/atomos-journal"]
+            .into_iter()
+            .flat_map(|directory| spelled.remove(directory).unwrap_or_default())
+            .map(|spelled| (spelled.path, spelled.line, spelled.name))
+            .collect();
+        assert_eq!(
+            unread.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            read,
+            [
+                ("crates/atomos-alpha/src/message/portal.rs", 3),
+                ("crates/atomos-journal/src/lib.rs", 3),
+            ]
+            .map(|(path, line)| {
+                (
+                    path.to_owned(),
+                    line,
+                    "org.freedesktop.portal.Desktop".to_owned(),
+                )
+            })
+        );
+        assert_eq!(
+            (RULE.check)(&tree)
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            [
+                "crates/atomos-alpha/Cargo.toml:0:0: atomos-alpha, which an image carries, asks \
+                 org.freedesktop.portal.Desktop (crates/atomos-alpha/src/message/portal.rs:3), \
+                 which atomos-beta serves, and no image carries atomos-beta: take it into every \
+                 image that carries atomos-alpha by `needs`, or name in its `waits` the roadmap \
+                 row that lays it (C-SHIPPING-1, \u{a7}5 shipping)"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-786. Technique: partition -- an app a person
+    /// chooses asking a standard's name served by a program no image
+    /// carries, beside names of the standard no program declares; and the
+    /// same app waiting for that program until a row not built. Oracle:
+    /// specification (§5's "Shipping"; the owner, D-20261227-1526-22):
+    /// an app is carried with the programs whose names it asks or by no
+    /// image, and never waits.
+    #[test]
+    fn an_app_a_person_chooses_is_carried_with_its_portal_or_by_no_image() {
+        assert_eq!(
+            said(&RULE, 22),
+            [
+                "crates/atomos-alpha/Cargo.toml:0:0: atomos-alpha, which an image carries, asks \
+                 org.freedesktop.portal.Desktop (crates/atomos-alpha/src/main.rs:1), which \
+                 atomos-beta serves, and no image carries atomos-beta: take it into every image \
+                 that carries atomos-alpha by `needs`, or carry no atomos-alpha (`carried = \
+                 false`) until an image carries it (C-SHIPPING-1, \u{a7}5 shipping)"
+            ]
+        );
+        assert_eq!(
+            said(&RULE, 23),
+            [
+                "crates/atomos-alpha/Cargo.toml:0:0: atomos-alpha, an app the atomos Desktop \
+                 root takes by its `set`, waits for atomos-beta: an app is carried with the \
+                 programs whose names it asks or by no image (D-20261227-1526-22): take \
+                 atomos-beta along by `needs`, or carry no atomos-alpha (`carried = false`) \
+                 until an image carries atomos-beta (C-SHIPPING-1, \u{a7}5 shipping)"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-786. Technique: boundary -- a standard's namespace
+    /// by itself declared served, against code that spells only names
+    /// beneath it, and against an app asking names beneath it. Oracle:
+    /// specification (§5's "Shipping"): a standard's namespace by
+    /// itself is one service's name (BlueZ's `org.bluez`), spelled and
+    /// served only as itself, never every name of the standard.
+    #[test]
+    fn a_standard_s_namespace_served_is_that_name_alone() {
+        assert_eq!(
+            said(&RULE, 24),
+            [
+                "crates/atomos-beta/Cargo.toml:0:0: atomos-beta declares that it serves \
+                 org.freedesktop, which no code it builds spells: `serves` names what the \
+                 program owns or listens as (C-SHIPPING-1, \u{a7}5 shipping)"
+            ]
+        );
+        assert!(
+            RULE.passers
+                .last()
+                .is_some_and(|case| (RULE.check)(&case.tree()).is_empty()),
+            "an app asking beneath org.freedesktop is not refused for the program serving it alone"
+        );
+        for (served, name, answers) in [
+            ("org.bluez", "org.bluez", true),
+            ("org.bluez", "org.bluez.Adapter1", false),
+            ("org.freedesktop", "org.freedesktop.portal.Camera", false),
+            ("org.gtk.Notifications", "org.gtk.Notifications", true),
+            ("org.gtk.Notifications", "org.gtk.Notifications.Get", true),
+            ("org.gtk.Notifications", "org.gtk.NotificationsX", false),
+            ("de.ts13.atomos.Alpha", "de.ts13.atomos.Alpha.Beta", true),
+        ] {
+            assert_eq!(super::answers(served, name), answers, "{served} {name}");
+        }
+    }
+
+    /// Verifies: REQ-CI-786. Technique: partition -- a name within atomos's
+    /// namespace, within a standard's whose names are any, within one whose
+    /// names are listed and listed or not, a standard's namespace alone and
+    /// atomos's, and a name written without its namespace. Oracle:
+    /// specification (`atomos-namespace`, decision 0319): what a program
+    /// declares served is a name `ReverseDomainName` makes.
+    #[test]
+    fn a_name_served_is_one_within_atomos_s_namespace_or_a_standard_s() {
+        for (name, servable) in [
+            ("de.ts13.atomos.Clocks.Alarms", true),
+            ("org.freedesktop.portal.Desktop", true),
+            ("org.gtk.Notifications", true),
+            ("org.gnome.SessionManager", true),
+            ("org.gnome.Shell.Extensions", false),
+            ("org.bluez", true),
+            ("org.gnome", false),
+            ("de.ts13.atomos", false),
+            ("Clocks.Alarms", false),
+            ("org.example.Gamma", false),
+        ] {
+            assert_eq!(super::is_servable(name), servable, "{name}");
+        }
+    }
+
+    /// Verifies: REQ-CI-786. Technique: partition -- a literal holding
+    /// names of each kind of namespace, one inside a path, one ending in a
+    /// dot, one of no namespace, a standard's namespace alone and atomos's.
+    /// Oracle: specification (§5's "Shipping"): every name of atomos's
+    /// namespace or a standard's a literal holds, as `atomos-namespace`
+    /// makes one, is read whole, and nothing else.
+    #[test]
+    fn a_literal_s_names_of_every_namespace_are_read_whole() {
+        let mut spelling = super::Spelling {
+            path: "src/lib.rs",
+            catalogue: false,
+            found: Vec::new(),
+        };
+        spelling.literal(
+            "/run/atomos-beta/de.ts13.atomos.Beta org.freedesktop.portal.Request.Response \
+             org.gnome.SessionManager. org.example.Gamma org.freedesktop io.systemd.Metrics \
+             de.ts13.atomos",
+            7,
+        );
+        let found: Vec<&str> = spelling
+            .found
+            .iter()
+            .map(|spelled| spelled.name.as_str())
+            .collect();
+        assert_eq!(
+            found,
+            [
+                "de.ts13.atomos.Beta",
+                "org.freedesktop.portal.Request.Response",
+                "org.freedesktop",
+                "org.gnome.SessionManager",
+                "io.systemd.Metrics",
+            ]
+        );
+        assert!(spelling.found.iter().all(|spelled| spelled.line == 7));
     }
 }

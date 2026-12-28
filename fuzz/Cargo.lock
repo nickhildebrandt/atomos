@@ -621,6 +621,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-lexical-path",
+ "atomos-namespace",
  "atomos-roadmap",
  "atomos-tree-digest",
  "atomos-tsv",

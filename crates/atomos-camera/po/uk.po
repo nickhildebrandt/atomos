@@ -78,14 +78,6 @@ msgstr "Зворотний відлік"
 msgid "Main Menu"
 msgstr "Головне меню"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Camera Portal"
-msgstr "Немає порталу камери"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "This system has no service that gives apps access to cameras"
-msgstr "У цій системі немає служби, яка надає програмам доступ до камер"
-
 msgid "Missing Camera Permission"
 msgstr "Немає прав доступу до камери"
 

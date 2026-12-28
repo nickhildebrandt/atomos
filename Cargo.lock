@@ -1161,6 +1161,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-lexical-path",
+ "atomos-namespace",
  "atomos-roadmap",
  "atomos-testkit",
  "atomos-tree-digest",
