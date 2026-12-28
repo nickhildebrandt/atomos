@@ -22,18 +22,18 @@ source = "git+https://gitlab.gnome.org/GNOME/simple-scan"
 version = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
 
 [dependencies]
-# A PDF page's pixels compressed as its FlateDecode filter reads them, zlib
-# by the one encoder, which decodes nothing (C-FORMATS-1).
-atomos-archive-encoder = { features = ["deflate"], workspace = true }
-# The compression methods' names, the one type of each, which the encoder
-# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
-atomos-archive-methods = { workspace = true }
+# The budget the fresh read of a saved PDF is held to.
+atomos-budget = { workspace = true }
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
 atomos-gettext = { workspace = true }
-# A PDF's identifier written in hexadecimal (§5d rule 28).
-hex = { workspace = true }
+# The date a PDF says it was made, as the one reader of PDF reads it.
+atomos-pdf-syntax = { workspace = true }
+# The document saved as one PDF by atomos's one PDF writer (decision 0254
+# §6): PDF/A-2b, its pages' images deflated or passed through, proven by a
+# fresh read. Apache-licensed and GTK-free.
+atomos-pdf-write = { workspace = true }
 # A scanned PNG decoded, and a page saved as PNG: the memory-safe decoder
 # and encoder glycin's loaders use (decision 0235).
 png = { workspace = true }
@@ -43,8 +43,12 @@ thiserror = { workspace = true }
 zune-jpeg = { workspace = true }
 
 [dev-dependencies]
-# A saved PDF page's pixels inflated again by the one decoder.
-atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# The PNGs of the decoder's tests framed by hand: their deflated data, zlib
+# by the one encoder, which decodes nothing (C-FORMATS-1).
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # A test's PNG chunks framed by the one writer of a PNG's framing, its
