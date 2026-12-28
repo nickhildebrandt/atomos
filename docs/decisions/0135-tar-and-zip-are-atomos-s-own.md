@@ -1,7 +1,9 @@
 # 0135 -- tar and ZIP are atomos's own
 
-**Date:** 2026-12-20 · **Status:** amended 2026-12-24 (the bounded
-decoder; the readers a crate of their own); accepted (the owner, 2026-12-20:
+**Date:** 2026-12-20 · **Status:** amended 2026-12-28 (a member of a
+kind with no data its header alone, a size readers part ways over
+refused); amended 2026-12-25 (a member described once); amended
+2026-12-24 (the bounded decoder; the readers a crate of their own); accepted (the owner, 2026-12-20:
 tar and
 ZIP written by atomos itself, replacing the `tar` and `zip` crates; deflate
 through Debian's zlib by `flate2`, as [decision 0039](0039-linked-against-debian.md)
@@ -14,7 +16,8 @@ by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: zlib and libbz2
 their Rust ports and libzstd atomos's build, not Debian's, in M24.18), and
 the coordinator's ruling of 2026-12-22 22:22, built 2026-12-24: the readers
 a crate of their own (below; roadmap M12.90), and block contentstrict (2026-12-25: §1, a
-member described once, M24.83)
+member described once, M24.83), and block tarbodyless (2026-12-28: §1, a
+member of a kind with no data its header alone, M4.269)
 
 > **Amended 2026-12-24** (roadmap M4.171, block boundeddecoder): the
 > compression around an archive, and a ZIP entry's deflate, bzip2 and
@@ -123,6 +126,47 @@ no rescue shell any more.)*
    the ones this reader read; an archive that extractors read differently
    is none to trust (`atomos-archive-read`'s `tests/tar.rs`, its oracle of
    both).
+   **Amended 2026-12-28** (block tarbodyless, roadmap M4.269,
+   REQ-SIGN-220, REQ-SIGN-221; archreview-r93 R93-13): a hard link, a
+   symbolic link, a device, a FIFO and a directory are their header alone
+   -- the next header is the block after it -- handed with no data and
+   their size nought, and a link's target is handed, and written, for a
+   link alone; this reader passed any size such a header stated over as
+   data. POSIX's ustar has writers store no data for them; a reader that
+   passes a size over takes for the next member what another takes for
+   data, and the other way round (CVE-2025-62518's class). So the size is
+   read as every reader reads it, or refused where they part ways, as
+   above. A directory's size is nought to GNU tar, Go's `archive/tar`
+   (`isHeaderOnlyType`), Python's `tarfile` and libarchive alike. Any other
+   size not nought such a member states is refused, in one sentence
+   naming the member, its kind and the size (`Error::SizedWithoutData`).
+   This departs from the brief that asked for every such size to be read
+   as nought, as POSIX and GNU tar's newest have it; the coordinator ruled
+   the refusal on 2026-12-28 (option (a) of the block's review). On that
+   day the 33 source archives the base line's recipes fetch were unpacked
+   by the builds' own `unpack` and read whole by this reader, and LLVM's
+   release the toolchain names was read whole too: none was refused.
+   The reasons: GNU tar 1.35, listing an archive, passes a
+   symbolic link's, a device's, a FIFO's and an old archive's directory's
+   size field over as data (`skim_member`), where its extraction, its
+   newest (`read_header` since 2026-06-20, `member_is_dir` since
+   2026-07-23, in no release), Go, Python and bsdtar 3.7.4 read the next
+   header; libarchive reads a hard link's as data in an archive it takes
+   for pax -- the pinned GNU tar and bsdtar list both apart
+   (`tests/tar.rs`'s oracle) -- and GNU tar applies a pax `size` record
+   after the header's field. A member of a kind with data whose name ends
+   in a slash, a directory to libarchive (and a regular or contiguous
+   file's to GNU tar) and a member with data to Go and Python, is refused
+   too (`Error::Slashed`), and a regular or contiguous one not written
+   (`atomos-archive`'s `Error::Slashed`) -- but GNU's dump directory
+   (`D`, which `tar -g` writes), a directory with its list of names as data
+   to every reader; and so is a pax sparse map on a
+   member that is no regular file, which GNU tar reads as a sparse file's
+   whatever the member's kind and Go refuses. A device's major and minor
+   numbers are handed, and written, for a device alone, as a link's target
+   for a link alone. `atomos-engine`'s `content`
+   leaves its own refusal of data on a member that is no file to the
+   reader.
 2. **The tar writer** writes ustar; where ustar cannot hold a member -- a
    name past its prefix and name, a link past a hundred bytes, an owner, a
    size or a time past its digits, an owner's name past thirty-one bytes --

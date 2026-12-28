@@ -721,6 +721,40 @@ fn one_entry_with_extras(raw: &[u8], local: &[u8], central: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Verifies: REQ-SEC-252. Technique: boundary. Oracle: specification.
+///
+/// The name handed on is held to [`Limits::name_bytes`] as the header's
+/// is, where it is longer than the header's: one a Unicode Path field
+/// gives in its place, and one of code page 437, whose letters past ASCII
+/// UTF-8 writes in two bytes or three -- each at the bound and past it.
+#[test]
+fn a_name_longer_than_its_header_s_is_held_to_the_bound_of_names() {
+    let limits = Limits {
+        name_bytes: 12,
+        ..Limits::default()
+    };
+    let unicode = |long: usize| {
+        let field = unicode_path(b"a", &"n".repeat(long));
+        listed_with(&one_entry_with_extras(b"a", &field, &field), &limits)
+    };
+    assert_eq!(
+        unicode(12).expect("at the bound").entries[0].name,
+        "n".repeat(12)
+    );
+    assert!(matches!(unicode(13), Err(Error::Name { limit: 12 })));
+    // Made on MS-DOS: the record's system, its version made by's high
+    // byte, nought. Code page 437's 0x82 is U+00E9, two bytes of UTF-8.
+    let dos = |raw: &[u8]| {
+        let bytes = one_entry_with_extras(raw, &[], &[]);
+        listed_with(&patched(&bytes, directory(&bytes) + 5, &[0]), &limits)
+    };
+    assert_eq!(
+        dos(&[0x82; 6]).expect("at the bound").entries[0].name,
+        "\u{e9}".repeat(6)
+    );
+    assert!(matches!(dos(&[0x82; 7]), Err(Error::Name { limit: 12 })));
+}
+
 #[test]
 fn a_local_unicode_path_field_says_the_directory_s_name_or_is_refused() {
     let named = |local: &[u8], central: &[u8]| {

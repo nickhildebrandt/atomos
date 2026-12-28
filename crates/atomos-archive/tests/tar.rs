@@ -112,6 +112,116 @@ fn every_kind_a_writer_writes_reads_back_as_that_kind_in_either_format() {
     }
 }
 
+/// Verifies: REQ-SIGN-220. Technique: partition. Oracle: specification.
+///
+/// Which kinds of member have data after their header, and which a link's
+/// target: the one rule the writer writes sizes and links by and
+/// `atomos-archive-read`'s reader reads them by.
+#[test]
+fn which_kinds_have_data_and_a_link_s_target_is_one_rule_for_writing_and_reading() {
+    // POSIX's ustar stores no data for a link, a device, a FIFO or a
+    // directory; GNU tar, Go's archive/tar and libarchive read the data of
+    // every other kind by its size.
+    let read: Vec<(Kind, bool, bool, bool)> = [
+        Kind::Regular,
+        Kind::HardLink,
+        Kind::Symlink,
+        Kind::CharacterDevice,
+        Kind::BlockDevice,
+        Kind::Directory,
+        Kind::Fifo,
+        Kind::Contiguous,
+        Kind::GlobalHeader,
+        Kind::Other(b'V'),
+    ]
+    .into_iter()
+    .map(|kind| (kind, kind.has_data(), kind.is_link(), kind.is_device()))
+    .collect();
+    assert_eq!(
+        read,
+        [
+            (Kind::Regular, true, false, false),
+            (Kind::HardLink, false, true, false),
+            (Kind::Symlink, false, true, false),
+            (Kind::CharacterDevice, false, false, true),
+            (Kind::BlockDevice, false, false, true),
+            (Kind::Directory, false, false, false),
+            (Kind::Fifo, false, false, false),
+            (Kind::Contiguous, true, false, false),
+            (Kind::GlobalHeader, true, false, false),
+            (Kind::Other(b'V'), true, false, false),
+        ]
+    );
+    // A writer writes the size of a kind that has data, and nought for
+    // one that has none, and a link's target for a link alone, whatever
+    // its header says.
+    for (kind, size, link) in [(Kind::Regular, 3, &b"\0"[..]), (Kind::Symlink, 0, b"t\0")] {
+        let header = Header {
+            kind,
+            link: b"t",
+            ..Header::file(b"f", 3)
+        };
+        let mut writer = Writer::new(Vec::new(), Format::Ustar);
+        writer.put(&header, &mut &b"abc"[..]).expect("written");
+        let bytes = writer.finish().expect("finished");
+        assert_eq!(&bytes[124..136], format!("{size:011o}\0").as_bytes());
+        assert_eq!(&bytes[157..157 + link.len()], link);
+    }
+}
+
+/// Verifies: REQ-SIGN-221. Technique: partition. Oracle: specification.
+///
+/// A device's major and minor numbers are written for a character or a
+/// block device alone, as its link's target for a link alone: another
+/// kind's are written as nought, whatever its header is handed -- even
+/// numbers no format holds -- and read back as nought.
+#[test]
+fn a_device_s_numbers_are_written_for_a_device_alone() {
+    for kind in [
+        Kind::Regular,
+        Kind::HardLink,
+        Kind::Symlink,
+        Kind::CharacterDevice,
+        Kind::BlockDevice,
+        Kind::Directory,
+        Kind::Fifo,
+        Kind::Contiguous,
+    ] {
+        let device = kind.is_device();
+        let written = |numbers: (u32, u32)| {
+            let header = Header {
+                kind,
+                device: numbers,
+                ..Header::file(b"m", 0)
+            };
+            let mut writer = Writer::new(Vec::new(), Format::Ustar);
+            writer.put(&header, &mut std::io::empty()).map(|()| writer)
+        };
+        let bytes = written((3, 4))
+            .expect("written")
+            .finish()
+            .expect("finished");
+        let (major, minor): (&[u8], &[u8]) = if device {
+            (b"0000003\0", b"0000004\0")
+        } else {
+            (b"0000000\0", b"0000000\0")
+        };
+        assert_eq!(
+            (&bytes[329..337], &bytes[337..345]),
+            (major, minor),
+            "{kind:?}"
+        );
+        assert_eq!(
+            read(&bytes)[0].0.device,
+            if device { (3, 4) } else { (0, 0) },
+            "{kind:?}"
+        );
+        // Numbers no format holds refuse a device, and are no matter for
+        // anything else.
+        assert_eq!(written((1 << 21, 0)).is_err(), device, "{kind:?}");
+    }
+}
+
 #[test]
 fn a_time_past_what_octal_holds_is_written_by_pax_and_refused_by_ustar() {
     for mtime in [-1000, 1 << 33] {
@@ -202,7 +312,18 @@ fn planned(wide: bool) -> impl Strategy<Value = Planned> {
         ),
     )
         .prop_map(
-            |((name, kind, mode, uid, gid), (user, group, mtime, link), (major, minor, data))| {
+            |(
+                (mut name, kind, mode, uid, gid),
+                (user, group, mtime, link),
+                (major, minor, data),
+            )| {
+                // A file's name never ends in a slash: the writer refuses
+                // one, which readers part ways over.
+                if kind.has_data()
+                    && let Some(last) = name.last_mut().filter(|last| **last == b'/')
+                {
+                    *last = b'f';
+                }
                 Planned {
                     name,
                     kind,
@@ -250,8 +371,12 @@ proptest! {
                 prop_assert_eq!((member.uid, member.gid), (planned.uid, planned.gid));
                 prop_assert_eq!((&member.user, &member.group), (&planned.user, &planned.group));
                 prop_assert_eq!(member.mtime, planned.mtime);
-                prop_assert_eq!(&member.link, &planned.link);
-                prop_assert_eq!(member.device, planned.device);
+                // A link's target, for a link alone.
+                let link: &[u8] = if planned.kind.is_link() { &planned.link } else { b"" };
+                prop_assert_eq!(member.link.as_slice(), link);
+                // A device's numbers, for a device alone.
+                let device = if planned.kind.is_device() { planned.device } else { (0, 0) };
+                prop_assert_eq!(member.device, device);
                 prop_assert_eq!(contents, &planned.data);
                 prop_assert_eq!(member.size, planned.data.len() as u64);
             }
