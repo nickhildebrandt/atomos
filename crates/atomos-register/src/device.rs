@@ -121,9 +121,13 @@ pub(crate) fn part(written: &str) -> Option<Vec<u8>> {
         .filter(|bytes| base64::encode(bytes) == written)
 }
 
-/// The machine's ID `written` says: 32 lowercase hexadecimal digits.
+/// The machine's ID `written` says: 32 lowercase hexadecimal digits, not
+/// all of them noughts, read by the one reader of a machine's ID (roadmap
+/// M3.339).
 pub(crate) fn machine_id(written: &str) -> Option<[u8; 16]> {
-    atomos_hexadecimal::decode(written).ok()
+    atomos_uuid::MachineId::read(written)
+        .ok()
+        .map(|id| id.uuid().bytes())
 }
 
 /// The storage root key's handle and public area `written` says: eight
