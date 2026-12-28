@@ -8,6 +8,10 @@ use atomos_journal::entry::Entry;
 use atomos_journal::{Journal as _, Priority, Process, keep_the_stream, record, say};
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the stream kept as the keyring keeps it, before the first entry, and refused after (decision 0256 §1)"
+)]
 fn the_stream_is_kept_only_where_it_is_asked_for_before_the_first_entry() {
     assert!(keep_the_stream(), "asked for first, the stream is kept");
     say(Priority::Info, "said on standard error, as text");
