@@ -1,7 +1,7 @@
 a whole run of the feature tier, its times kept under feature
 on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
 
-29 jobs, started in this order as they fit:
+30 jobs, started in this order as they fit:
    1  commit/messages        1 core, 0.50 GiB; the feature tier runs it
                              the block's commit messages, read with git, the driver's own program: cargo xtask job commit/messages
    2  format/rustfmt         1 core, 0.50 GiB; the feature tier runs it
@@ -60,6 +60,8 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                              bash ci/legacy.sh coverage
   29  flakes/rounds          1 core, 10 GiB, its tests admitted from the jobserver, builds in target/flakes; the feature tier runs it
                              the test programs of its scope run in rounds under the conditions, the driver's own program in a delegated scope: systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes -- cargo xtask job flakes/rounds
+  30  counts/suite           16 cores, 16 GiB, its tests on as many threads, builds in target; the feature tier runs it
+                             the counted scenarios of ci/budgets.tsv the change reaches, counted by valgrind on the tree and on its base, built in the profile counted, the driver's own program: cargo xtask job counts/suite
 
 left out, not in the feature tier:
   mechanism              run in: release
