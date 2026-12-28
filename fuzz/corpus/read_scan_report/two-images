@@ -1,0 +1,87 @@
+{
+  "result": {
+    "feeds": [
+      {
+        "feed": "cisa-kev",
+        "url": "https://www.cisa.gov/kev.json",
+        "sha256": "abababababababababababababababababababababababababababababababab",
+        "size": 3,
+        "fetched": "2026-12-13T21:00:00Z",
+        "entity_tag": "\"1\"",
+        "dated": "2026-12-11T20:18:40Z"
+      },
+      {
+        "feed": "osv-debian-13",
+        "url": "https://osv-vulnerabilities.storage.googleapis.com/Debian/all.zip",
+        "sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "size": 104857600,
+        "fetched": "2026-12-13T21:00:01Z",
+        "modified": "Sun, 13 Dec 2026 20:00:00 GMT"
+      }
+    ],
+    "images": [
+      {
+        "bill_of_materials": "gw.cdx.json",
+        "image": {
+          "name": "gw"
+        },
+        "release": "trixie",
+        "assessed": {
+          "source_packages": 1,
+          "crates": 2
+        },
+        "counts": {
+          "critical": 1,
+          "high": 0,
+          "medium": 0,
+          "low": 0,
+          "negligible": 0,
+          "unknown": 0,
+          "urgent": 1
+        },
+        "vulnerabilities": [],
+        "maintenance": [],
+        "unassessed": [
+          {
+            "component": "a-crate",
+            "reason": "no_feed"
+          }
+        ]
+      },
+      {
+        "bill_of_materials": "empty.cdx.json",
+        "assessed": {
+          "source_packages": 0,
+          "crates": 0
+        },
+        "counts": {
+          "critical": 0,
+          "high": 0,
+          "medium": 0,
+          "low": 0,
+          "negligible": 0,
+          "unknown": 0,
+          "urgent": 0
+        },
+        "vulnerabilities": [],
+        "maintenance": [],
+        "unassessed": []
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "not-assessed",
+      "kind": "operational",
+      "text": "gw: 1 component of `cargo`"
+    },
+    {
+      "id": "known-vulnerability",
+      "kind": "held until acknowledged",
+      "subject": "CVE-1 openssh",
+      "severity": "high",
+      "text": "gw: CVE-1",
+      "because": "the daemon is not started"
+    }
+  ]
+}

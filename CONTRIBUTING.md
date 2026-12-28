@@ -2406,7 +2406,7 @@ can test.
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83) |
-| `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
+| `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, every line the test daemons say -- their answers with their values, rounds, summaries, replies, the frames of their reports, what coming up took and the network's state, each a kind of `said::Said` with one writer and one reader (decision 0432) -- and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace: the daemon that writes, and `atomos test`, the tests and the CI's bench that read |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the serial line the harness reads, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- and the root hash's word on the kernel's command line with its one reading, PID 1's, each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-fat` | FAT12, FAT16 and FAT32, atomos's one implementation of them (D-20261223-0355): a volume written whole -- the ESP firmware reads, or what mkfs makes -- read, edited in place in an order a cut power leaves harmless, and checked, read-only and bounded, each finding typed with its class of damage |
 | `atomos-lexical-path` | A path made lexically normal, its `.` and `..` resolved by its words alone and never through the file system, one answer for each case, for the CI's driver, its rules and the command line tool alike |
@@ -2680,9 +2680,10 @@ inherited from the workspace, each by the crate it is:
   the record of the GUIDs, and on `atomos-journal` and `atomos-error`. It
   links no ZFS, so that `atomos-cli`, `atomos-engine` and `atomos-image`,
   which depend on it for the members' type, names and list, and the fuzz
-  workspace link none either. `atomos-modules` reads where it reads the
-  ARC's share (`arc::SHARE`) -- a constant, one name of the file the
-  storage module writes (decision 0367).
+  workspace link none either. Where it reads the ARC's share is
+  `atomos-hardware`'s `memory::ARC_SHARE`, one name beside the share's one
+  reader and writer, which the storage module writes by (decisions 0367,
+  0432).
 - `atomos-pools` depends on `atomos-pools-model`, which decides each act and
   works out the ARC's most, on `atomos-zfs`, which does each act through
   ZFS's libraries, and on `atomos-zfs-model`, `atomos-secret`, whose memory
@@ -3583,8 +3584,12 @@ inherited from the workspace, each by the crate it is:
   digest is written,
   `atomos-network-plan`, the plan it writes for the Network Manager,
   `atomos-ip-address`, the prefixes the plan's addresses are said in,
-  `atomos-error`, which says the plan's refusal whole, and `atomos-yaml`,
-  which reads it as the configuration is read. It is a
+  `atomos-error`, which says the plan's refusal whole, `atomos-yaml`,
+  which reads it as the configuration is read, and `atomos-vault`, whose
+  rule of an entry's name the table of the profiles' secrets holds each
+  entry it names to -- the table's one writer and one reader stand beside
+  the profiles that write it, and `atomos-keyring` reads it through them
+  (decision 0032). It is a
   file format, and both sides of the machine's life read it: whoever may
   read the settings may not inherit half the build through them.
 - `atomos-network-plan` depends on nothing of this project but
@@ -4317,8 +4322,12 @@ inherited from the workspace, each by the crate it is:
   line takes a kept version and a test's run away whole by it, and `cargo
   xtask` the oracles' tree: one rule of taking a directory away (§5d rule
   41) that no crate both may reach held (§5d rule 28).
-- `atomos-error`, `atomos-mounts` and `atomos-test-world` depend on nothing
-  of this project, and `atomos-journal` on `atomos-error` and on
+- `atomos-error` and `atomos-mounts` depend on nothing of this project,
+  `atomos-test-world` on the leaves `atomos-archive-decoder` and
+  `atomos-tsv` alone, whose one bounded decoder unpacks what a test hands
+  a machine and whose one reader of tables reads the networks and wires
+  files the test daemon is handed (decision 0432), and `atomos-journal` on
+  `atomos-error` and on
   `atomos-syscall` alone, whose socket call sends systemd's notification
   with the descriptors a service keeps in its store and whose taking of
   inherited descriptors reads them back by name. Both sides
