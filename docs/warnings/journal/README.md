@@ -162,6 +162,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-overview-late`](#compositor-overview-late) | `atomos-compositor` | The overview opened without its search and dock |
 | [`compositor-monitor-shown`](#compositor-monitor-shown) | `atomos-compositor` | A monitor is shown |
 | [`compositor-monitor-not-shown`](#compositor-monitor-not-shown) | `atomos-compositor` | A monitor connected is not shown |
+| [`compositor-monitor-colours-mapped`](#compositor-monitor-colours-mapped) | `atomos-compositor` | A monitor's colours are mapped onto its panel's gamut |
+| [`compositor-monitor-colours-as-drawn`](#compositor-monitor-colours-as-drawn) | `atomos-compositor` | A monitor's colours are shown as drawn |
+| [`compositor-monitor-colours-by-composition`](#compositor-monitor-colours-by-composition) | `atomos-compositor` | A monitor's colours are mapped by the composition, its CRTC refused |
 | [`compositor-first-frame-after-mode-set`](#compositor-first-frame-after-mode-set) | `atomos-compositor` | A monitor showed its first frame since its mode was set |
 | [`compositor-no-monitor-shown`](#compositor-no-monitor-shown) | `atomos-compositor` | No monitor can be shown |
 | [`compositor-edid-not-read`](#compositor-edid-not-read) | `atomos-compositor` | A monitor's EDID could not be read |
@@ -2725,6 +2728,42 @@ A monitor is connected and the compositor does not show it, for the reason the e
 ### What to do
 
 Connect the monitor to another port, or fewer monitors to the GPU. A monitor that lists no mode has a fault of its own or of its cable.
+
+## compositor-monitor-colours-mapped
+
+**A monitor's colours are mapped onto its panel's gamut.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=87669f4c0701e445932bb2a158dec41a`
+
+### What it says
+
+The monitor's EDID gives a gamut wider than sRGB's, so the compositor maps every surface's sRGB onto the panel's primaries -- by the CRTC's colour matrix and tables where it has them, else by a pass over each frame -- and colours look as they were drawn rather than oversaturated. The entry names the monitor, how it is mapped and the gamut's figures (decision 0430).
+
+### What to do
+
+Nothing, where colours look right. Where they look wrong, compare the gamut's figures with the panel's data sheet: an EDID that states another gamut than the panel's is a fault of the monitor's firmware.
+
+## compositor-monitor-colours-as-drawn
+
+**A monitor's colours are shown as drawn.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=428aac237cfa919d81d8f44f70126a85`
+
+### What it says
+
+The compositor shows the monitor's colours as they are drawn, unmapped, for the reason the entry gives: the panel's gamut is sRGB's, the monitor declares sRGB, or its EDID states no gamut that can be believed. Said as a warning where its EDID could not be read or contradicts itself (decision 0430).
+
+### What to do
+
+Nothing, where the reason is the panel's own. Where the entry is a warning, colours on a wide-gamut panel look oversaturated: report it with the monitor's make and model.
+
+## compositor-monitor-colours-by-composition
+
+**A monitor's colours are mapped by the composition, its CRTC refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4afb875539268b6610aac2af72499e53`
+
+### What it says
+
+The device refused the CRTC's colour matrix and tables in a test of the mode set, so the compositor maps the monitor's colours by a pass over each frame from then on: the monitor is shown, its colours right, at the cost of that pass on the GPU (decision 0430).
+
+### What to do
+
+Nothing: the colours are right. Report the entry with the GPU and its driver where the CRTC should have taken the tables.
 
 ## compositor-first-frame-after-mode-set
 
