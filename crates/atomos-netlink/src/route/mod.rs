@@ -2,9 +2,10 @@
 
 //! The route family (rtnetlink(7)), typed: the links, addresses, routes,
 //! rules and neighbours the kernel has, as it says them in a dump or an
-//! announcement -- the one reading of `netlink-packet-route`'s messages
-//! that the Network Manager compares with its plan and every other reader
-//! of the kernel's network shows (decision 0312).
+//! announcement -- the one reading of the route family's messages
+//! ([`RouteNetlinkMessage`]) that the Network Manager compares with its
+//! plan and every other reader of the kernel's network shows (decision
+//! 0312).
 //!
 //! What is read of each object is what a reader of atomos asks of it
 //! today; a reader that needs more widens the object here, never beside it.
@@ -15,31 +16,23 @@
 //! choice. A bond's or a macvlan link's mode is said in the plan's words,
 //! so that a mode the plan has no word for reads as unsaid.
 
+mod message;
+
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_ip_address::{Family, Prefix};
 use atomos_network_plan::{BondMode, MacvlanMode};
-use netlink_packet_route::address::{
-    AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
-};
-use netlink_packet_route::link::{
-    AfSpecBridge, AfSpecInet, AfSpecUnspec, BridgeFlag, BridgeVlanInfo, BridgeVlanInfoFlags,
-    InetDevConf, InfoBond, InfoBridge, InfoBridgePort, InfoData, InfoKind, InfoMacVlan,
-    InfoPortData, InfoPortKind, InfoVlan, InfoVxlan, LinkAttribute, LinkExtentMask, LinkFlags,
-    LinkInfo, LinkMessage, MacVlanMode, State,
-};
-use netlink_packet_route::neighbour::{
-    NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
-};
-use netlink_packet_route::route::{
-    RouteAddress, RouteAttribute, RouteMessage, RouteMetric, RouteProtocol, RouteScope, RouteType,
-    RouteVia,
-};
-use netlink_packet_route::rule::{RuleAction, RuleAttribute, RuleFlags, RuleMessage};
-use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
-use crate::attributes::Malformed;
+use crate::attributes::{self, Malformed, Overlong, Writer};
+use crate::family;
+
+pub use self::message::{
+    AddressMessage, LinkMessage, NeighbourMessage, RouteMessage, RouteNetlinkMessage, RuleMessage,
+    address_attribute, bond, bond_port, bridge, bridge_port, bridge_specific, inet, ip_address,
+    link_attribute, link_flags, link_information, macvlan, neighbour_attribute, route_attribute,
+    rule_attribute, veth, vlan, vxlan,
+};
 
 /// The multicast group the kernel announces every change of a link to
 /// (`RTMGRP_LINK`, the bit of `RTNLGRP_LINK`): a socket bound to it hears
@@ -56,7 +49,7 @@ pub const ROUTE_ANNOUNCEMENTS: u32 = (1 << (7 - 1)) | (1 << (11 - 1));
 /// The type of a route that forwards (`RTN_UNICAST`, a
 /// [`KernelRoute::kind`]): a way somewhere, as against the kernel's local
 /// and broadcast routes of an address, a blackhole, an unreachable one.
-pub const UNICAST: u8 = 1;
+pub const UNICAST: u8 = route_attribute::UNICAST;
 
 /// What the kernel has, at one moment.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -111,7 +104,7 @@ pub struct KernelLink {
     /// Its operational state (`IFLA_OPERSTATE`, RFC 2863's `ifOperStatus`),
     /// as the kernel's link watch last wrote it; unknown where the kernel
     /// said none.
-    pub state: State,
+    pub state: OperationalState,
     /// Whether it carries multicast to a network (`IFF_MULTICAST`): never
     /// a loopback (`IFF_LOOPBACK`), which reaches only this machine.
     pub multicast: bool,
@@ -124,18 +117,31 @@ pub struct KernelLink {
     pub inet: Option<InetConfiguration>,
     /// Its flags as a bridge's port, where it is one.
     pub port: Option<BridgePort>,
+    /// Its hardware address (`IFLA_ADDRESS`): six bytes of Ethernet, the
+    /// length of its link layer's otherwise; none where the kernel said
+    /// none, as of a link with no link layer's address.
+    pub address: Option<Vec<u8>>,
+    /// The hardware address it came with (`IFLA_PERM_ADDRESS`), which a
+    /// change of [`KernelLink::address`] leaves; none where its driver
+    /// says none.
+    pub permanent_address: Option<Vec<u8>>,
+    /// The hardware address a bond holds it by, the one it had when the
+    /// bond took it (`IFLA_BOND_SLAVE_PERM_HWADDR`, in its data as a bond's
+    /// port); none where no bond holds it.
+    pub bond_address: Option<Vec<u8>>,
 }
 
-/// What a link reaches ([`KernelLink::medium`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Medium {
-    /// A medium the hosts on it share: a wire, a radio, a bridge -- every
-    /// link the kernel does not say has two ends.
-    Shared,
-    /// A link of two ends (`IFF_POINTOPOINT`): a tunnel's, a PPP session's,
-    /// whose one far end is all it reaches -- no network of hosts beside
-    /// the machine on it.
-    PointToPoint,
+/// The most bytes a hardware address has (`MAX_ADDR_LEN`,
+/// `include/linux/netdevice.h`): one the kernel says longer, or empty, is
+/// no address.
+const HARDWARE_ADDRESS_MOST: usize = 32;
+
+/// `value` as a hardware address: one to [`HARDWARE_ADDRESS_MOST`] bytes.
+fn hardware_address(value: &[u8]) -> Result<Vec<u8>, Malformed> {
+    if value.is_empty() || value.len() > HARDWARE_ADDRESS_MOST {
+        return Err(Malformed);
+    }
+    Ok(value.to_vec())
 }
 
 /// A setting of a link's IPv4 configuration that atomos writes per link
@@ -186,18 +192,20 @@ impl InetSetting {
         Self::IgnoreRoutesWithLinkdown,
     ];
 
-    /// The number `IFLA_INET_CONF` holds it under (`IPV4_DEVCONF_*`).
+    /// The number `IFLA_INET_CONF` holds it under (`IPV4_DEVCONF_*`): the
+    /// attribute's type it is written by, and one more than its place in
+    /// the array it is read from.
     #[must_use]
     pub const fn number(self) -> u16 {
         match self {
-            Self::ProxyArp => 3,
-            Self::AcceptRedirects => 4,
-            Self::SecureRedirects => 5,
-            Self::SendRedirects => 6,
-            Self::RpFilter => 8,
-            Self::PromoteSecondaries => 20,
-            Self::ProxyArpPvlan => 25,
-            Self::IgnoreRoutesWithLinkdown => 29,
+            Self::ProxyArp => inet::PROXY_ARP,
+            Self::AcceptRedirects => inet::ACCEPT_REDIRECTS,
+            Self::SecureRedirects => inet::SECURE_REDIRECTS,
+            Self::SendRedirects => inet::SEND_REDIRECTS,
+            Self::RpFilter => inet::RP_FILTER,
+            Self::PromoteSecondaries => inet::PROMOTE_SECONDARIES,
+            Self::ProxyArpPvlan => inet::PROXY_ARP_PVLAN,
+            Self::IgnoreRoutesWithLinkdown => inet::IGNORE_ROUTES_WITH_LINKDOWN,
         }
     }
 
@@ -214,22 +222,6 @@ impl InetSetting {
             Self::ProxyArpPvlan => "proxy_arp_pvlan",
             Self::IgnoreRoutesWithLinkdown => "ignore_routes_with_linkdown",
         }
-    }
-
-    /// Its value in `conf`, as the kernel holds it: a word it never makes
-    /// negative.
-    fn of(self, conf: &InetDevConf) -> u32 {
-        let value = match self {
-            Self::ProxyArp => conf.proxy_arp,
-            Self::AcceptRedirects => conf.accept_redirects,
-            Self::SecureRedirects => conf.secure_redirects,
-            Self::SendRedirects => conf.send_redirects,
-            Self::RpFilter => conf.rp_filter,
-            Self::PromoteSecondaries => conf.promote_secondaries,
-            Self::ProxyArpPvlan => conf.proxy_arp_pvlan,
-            Self::IgnoreRoutesWithLinkdown => conf.ignore_routes_with_linkdown,
-        };
-        value.cast_unsigned()
     }
 }
 
@@ -280,45 +272,56 @@ pub struct BridgePort {
 }
 
 impl BridgePort {
-    /// What `infos` say of a port of a bridge.
-    fn of(infos: &[InfoBridgePort]) -> Self {
+    /// What `data` -- a bridge port's `IFLA_INFO_SLAVE_DATA` -- says.
+    fn read(data: &[u8]) -> Result<Self, Malformed> {
         let mut port = Self::default();
-        for info in infos {
-            match info {
-                InfoBridgePort::Learning(on) => port.learning = Some(*on),
-                InfoBridgePort::UnicastFlood(on) => port.unicast_flood = Some(*on),
-                InfoBridgePort::MulticastFlood(on) => port.multicast_flood = Some(*on),
-                InfoBridgePort::BroadcastFlood(on) => port.broadcast_flood = Some(*on),
-                InfoBridgePort::Isolated(on) => port.isolated = Some(*on),
-                InfoBridgePort::Locked(on) => port.locked = Some(*on),
-                InfoBridgePort::Mab(on) => port.mab = Some(*on),
-                InfoBridgePort::NeighSupress(on) => port.neighbour_suppression = Some(*on),
-                InfoBridgePort::MulticastMaxGroups(most) => {
-                    port.multicast_groups_most = Some(*most);
+        for attribute in attributes::read(data)? {
+            let flag = || attribute.u8().map(|on| Some(on != 0));
+            match attribute.kind {
+                bridge_port::LEARNING => port.learning = flag()?,
+                bridge_port::UNICAST_FLOOD => port.unicast_flood = flag()?,
+                bridge_port::MULTICAST_FLOOD => port.multicast_flood = flag()?,
+                bridge_port::BROADCAST_FLOOD => port.broadcast_flood = flag()?,
+                bridge_port::ISOLATED => port.isolated = flag()?,
+                bridge_port::LOCKED => port.locked = flag()?,
+                bridge_port::MAB => port.mab = flag()?,
+                bridge_port::NEIGHBOUR_SUPPRESSION => port.neighbour_suppression = flag()?,
+                bridge_port::MULTICAST_GROUPS_MOST => {
+                    port.multicast_groups_most = Some(attribute.u32()?);
                 }
-                InfoBridgePort::FastLeave(on) => port.fast_leave = Some(*on),
+                bridge_port::FAST_LEAVE => port.fast_leave = flag()?,
                 _ => {}
             }
         }
-        port
+        Ok(port)
     }
 
     /// The flags it says, as the kernel takes them.
-    fn infos(&self) -> Vec<InfoBridgePort> {
+    fn write(&self, writer: &mut Writer) {
         let flags = [
-            self.learning.map(InfoBridgePort::Learning),
-            self.unicast_flood.map(InfoBridgePort::UnicastFlood),
-            self.multicast_flood.map(InfoBridgePort::MulticastFlood),
-            self.broadcast_flood.map(InfoBridgePort::BroadcastFlood),
-            self.isolated.map(InfoBridgePort::Isolated),
-            self.locked.map(InfoBridgePort::Locked),
-            self.mab.map(InfoBridgePort::Mab),
-            self.neighbour_suppression.map(InfoBridgePort::NeighSupress),
-            self.multicast_groups_most
-                .map(InfoBridgePort::MulticastMaxGroups),
-            self.fast_leave.map(InfoBridgePort::FastLeave),
+            (bridge_port::LEARNING, self.learning),
+            (bridge_port::UNICAST_FLOOD, self.unicast_flood),
+            (bridge_port::MULTICAST_FLOOD, self.multicast_flood),
+            (bridge_port::BROADCAST_FLOOD, self.broadcast_flood),
+            (bridge_port::ISOLATED, self.isolated),
+            (bridge_port::LOCKED, self.locked),
+            (bridge_port::MAB, self.mab),
+            (
+                bridge_port::NEIGHBOUR_SUPPRESSION,
+                self.neighbour_suppression,
+            ),
         ];
-        flags.into_iter().flatten().collect()
+        for (kind, on) in flags {
+            if let Some(on) = on {
+                writer.u8(kind, u8::from(on));
+            }
+        }
+        if let Some(most) = self.multicast_groups_most {
+            writer.u32(bridge_port::MULTICAST_GROUPS_MOST, most);
+        }
+        if let Some(on) = self.fast_leave {
+            writer.u8(bridge_port::FAST_LEAVE, u8::from(on));
+        }
     }
 }
 
@@ -327,19 +330,23 @@ impl BridgePort {
 /// existing link with its port's data (`IFLA_INFO_SLAVE_DATA`), as `ip
 /// link set ... type bridge_slave` asks it -- `RTM_SETLINK` does not read
 /// a link's information. Sent without `NLM_F_CREATE`.
-#[must_use]
-pub fn set_bridge_port(index: u32, port: &BridgePort) -> RouteNetlinkMessage {
-    let mut message = LinkMessage::default();
-    message.header.index = index;
-    message.attributes.push(LinkAttribute::LinkInfo(vec![
-        LinkInfo::PortKind(InfoPortKind::Bridge),
-        LinkInfo::PortData(InfoPortData::BridgePort(port.infos())),
-    ]));
-    RouteNetlinkMessage::NewLink(message)
+///
+/// # Errors
+///
+/// None in practice: [`Overlong`] where the attributes could not be framed,
+/// which ten flags of a few bytes each never are.
+pub fn set_bridge_port(index: u32, port: &BridgePort) -> Result<RouteNetlinkMessage, Overlong> {
+    let mut writer = Writer::new();
+    writer.nest(link_attribute::INFORMATION, |information| {
+        information.string(link_information::PORT_KIND, "bridge");
+        information.nest(link_information::PORT_DATA, |data| port.write(data));
+    });
+    Ok(RouteNetlinkMessage::NewLink(LinkMessage {
+        index,
+        attributes: writer.bytes()?.into_vec(),
+        ..LinkMessage::default()
+    }))
 }
-
-/// `IFLA_INET_CONF`, within `IFLA_AF_SPEC`'s `AF_INET`.
-const INET_CONFIGURATION: u16 = 1;
 
 /// The request that sets `settings` of the IPv4 configuration of the link
 /// of index `index`, each to its value, leaving the rest as they are:
@@ -350,28 +357,27 @@ const INET_CONFIGURATION: u16 = 1;
 ///
 /// # Errors
 ///
-/// [`Overlong`](crate::attributes::Overlong) for more settings than an
-/// attribute can hold, which the eight there are never make.
+/// [`Overlong`] for more settings than an attribute can hold, which the
+/// eight there are never make.
 pub fn set_inet(
     index: u32,
     settings: &[(InetSetting, u32)],
-) -> Result<RouteNetlinkMessage, crate::attributes::Overlong> {
-    let mut writer = crate::attributes::Writer::new();
-    for (setting, value) in settings {
-        writer.u32(setting.number(), *value);
-    }
-    let nested = writer.bytes()?;
-    let mut message = LinkMessage::default();
-    message.header.index = index;
-    message
-        .attributes
-        .push(LinkAttribute::AfSpecUnspec(vec![AfSpecUnspec::Inet(vec![
-            AfSpecInet::Other(netlink_packet_core::DefaultNla::new(
-                INET_CONFIGURATION | crate::attributes::NESTED,
-                nested,
-            )),
-        ])]));
-    Ok(RouteNetlinkMessage::SetLink(message))
+) -> Result<RouteNetlinkMessage, Overlong> {
+    let mut writer = Writer::new();
+    writer.nest(link_attribute::FAMILY_SPECIFIC, |by_family| {
+        by_family.nest(u16::from(family::INET), |version_four| {
+            version_four.nest(inet::CONFIGURATION, |values| {
+                for (setting, value) in settings {
+                    values.u32(setting.number(), *value);
+                }
+            });
+        });
+    });
+    Ok(RouteNetlinkMessage::SetLink(LinkMessage {
+        index,
+        attributes: writer.bytes()?.into_vec(),
+        ..LinkMessage::default()
+    }))
 }
 
 /// How a port is a member of a VLAN.
@@ -400,16 +406,23 @@ pub struct PortVlans {
 /// (`RTEXT_FILTER_BRVLAN_COMPRESSED`), as `bridge vlan show` asks it.
 /// Linux 6.12 answers the membership whole this way; its VLAN dump
 /// (`RTM_GETVLAN`) adds the per-VLAN options -- spanning-tree state,
-/// multicast -- which no reader of atomos asks yet, and which
-/// `netlink-packet-route` 0.34 does not read.
-#[must_use]
-pub fn bridge_vlans() -> RouteNetlinkMessage {
-    let mut message = LinkMessage::default();
-    message.header.interface_family = AddressFamily::Bridge;
-    message.attributes.push(LinkAttribute::ExtMask(vec![
-        LinkExtentMask::BrvlanCompressed,
-    ]));
-    RouteNetlinkMessage::GetLink(message)
+/// multicast -- which no reader of atomos asks yet.
+///
+/// # Errors
+///
+/// None in practice: [`Overlong`] where the attributes could not be framed,
+/// which one number never is.
+pub fn bridge_vlans() -> Result<RouteNetlinkMessage, Overlong> {
+    let mut writer = Writer::new();
+    writer.u32(
+        link_attribute::EXTENSION_MASK,
+        bridge_specific::VLANS_IN_RANGES,
+    );
+    Ok(RouteNetlinkMessage::GetLink(LinkMessage {
+        family: family::BRIDGE,
+        attributes: writer.bytes()?.into_vec(),
+        ..LinkMessage::default()
+    }))
 }
 
 /// The VLANs `message` -- of the bridge family's dump -- says of its link;
@@ -418,43 +431,48 @@ pub fn bridge_vlans() -> RouteNetlinkMessage {
 ///
 /// # Errors
 ///
-/// [`Malformed`] for a range that does not close, closes before it
-/// opens, opens again before it closes or runs backwards: a port's VLANs
-/// are read whole or refused, never read as fewer (decision 0121).
+/// [`Malformed`] for a VLAN's information of another size than its
+/// `struct bridge_vlan_info`, and a range that does not close, closes
+/// before it opens, opens again before it closes or runs backwards: a
+/// port's VLANs are read whole or refused, never read as fewer (decision
+/// 0121).
 pub fn port_vlans(message: &LinkMessage) -> Result<Option<PortVlans>, Malformed> {
-    if message.header.interface_family != AddressFamily::Bridge {
+    if message.family != family::BRIDGE {
         return Ok(None);
     }
     let mut vlans = BTreeMap::new();
     let mut open: Option<(u16, VlanMembership)> = None;
-    for attribute in &message.attributes {
-        let LinkAttribute::AfSpecBridge(specs) = attribute else {
+    for attribute in attributes::read(&message.attributes)? {
+        if attribute.kind != link_attribute::FAMILY_SPECIFIC {
             continue;
-        };
-        for spec in specs {
-            let AfSpecBridge::VlanInfo(info) = spec else {
+        }
+        for spec in attributes::read(attribute.value)? {
+            if spec.kind != bridge_specific::VLAN_INFORMATION {
                 continue;
-            };
+            }
+            let [f0, f1, v0, v1] = <[u8; 4]>::try_from(spec.value).map_err(|_| Malformed)?;
+            let flags = u16::from_ne_bytes([f0, f1]);
+            let vid = u16::from_ne_bytes([v0, v1]);
             let membership = VlanMembership {
-                pvid: info.flags.contains(BridgeVlanInfoFlags::Pvid),
-                untagged: info.flags.contains(BridgeVlanInfoFlags::Untagged),
+                pvid: flags & bridge_specific::PVID != 0,
+                untagged: flags & bridge_specific::UNTAGGED != 0,
             };
-            if info.flags.contains(BridgeVlanInfoFlags::RangeBegin) {
+            if flags & bridge_specific::RANGE_BEGIN != 0 {
                 if open.is_some() {
                     return Err(Malformed);
                 }
-                open = Some((info.vid, membership));
-            } else if info.flags.contains(BridgeVlanInfoFlags::RangeEnd) {
+                open = Some((vid, membership));
+            } else if flags & bridge_specific::RANGE_END != 0 {
                 let (first, membership) = open.take().ok_or(Malformed)?;
-                if first > info.vid {
+                if first > vid {
                     return Err(Malformed);
                 }
-                vlans.extend((first..=info.vid).map(|vid| (vid, membership)));
+                vlans.extend((first..=vid).map(|vid| (vid, membership)));
             } else {
                 if open.is_some() {
                     return Err(Malformed);
                 }
-                vlans.insert(info.vid, membership);
+                vlans.insert(vid, membership);
             }
         }
     }
@@ -462,7 +480,7 @@ pub fn port_vlans(message: &LinkMessage) -> Result<Option<PortVlans>, Malformed>
         return Err(Malformed);
     }
     Ok(Some(PortVlans {
-        index: message.header.index,
+        index: message.index,
         vlans,
     }))
 }
@@ -472,24 +490,39 @@ pub fn port_vlans(message: &LinkMessage) -> Result<Option<PortVlans>, Malformed>
 /// `membership` says (`RTM_SETLINK` of the bridge family with
 /// `IFLA_BRIDGE_VLAN_INFO`, as `bridge vlan add` asks it); a member already
 /// is made one as said.
-#[must_use]
+///
+/// # Errors
+///
+/// None in practice: [`Overlong`] where the attributes could not be framed,
+/// which a VLAN's few bytes never are.
 pub fn add_vlan(
     index: u32,
     vid: u16,
     membership: VlanMembership,
     own: bool,
-) -> RouteNetlinkMessage {
-    let mut flags = BridgeVlanInfoFlags::empty();
-    flags.set(BridgeVlanInfoFlags::Pvid, membership.pvid);
-    flags.set(BridgeVlanInfoFlags::Untagged, membership.untagged);
-    RouteNetlinkMessage::SetLink(vlan_message(index, vid, flags, own))
+) -> Result<RouteNetlinkMessage, Overlong> {
+    let mut flags = 0;
+    if membership.pvid {
+        flags |= bridge_specific::PVID;
+    }
+    if membership.untagged {
+        flags |= bridge_specific::UNTAGGED;
+    }
+    Ok(RouteNetlinkMessage::SetLink(vlan_message(
+        index, vid, flags, own,
+    )?))
 }
 
 /// The request that takes the link of index `index` out of the VLAN `vid`
 /// (`RTM_DELLINK` of the bridge family, as `bridge vlan del` asks it).
-#[must_use]
-pub fn remove_vlan(index: u32, vid: u16, own: bool) -> RouteNetlinkMessage {
-    RouteNetlinkMessage::DelLink(vlan_message(index, vid, BridgeVlanInfoFlags::empty(), own))
+///
+/// # Errors
+///
+/// As [`add_vlan`].
+pub fn remove_vlan(index: u32, vid: u16, own: bool) -> Result<RouteNetlinkMessage, Overlong> {
+    Ok(RouteNetlinkMessage::DeleteLink(vlan_message(
+        index, vid, 0, own,
+    )?))
 }
 
 /// The request that makes the link `name`, a VXLAN device of network
@@ -498,50 +531,64 @@ pub fn remove_vlan(index: u32, vid: u16, own: bool) -> RouteNetlinkMessage {
 /// `IFLA_VXLAN_ID`, `IFLA_VXLAN_PORT`, `IFLA_VXLAN_LOCAL`), as `ip link add
 /// <name> up type vxlan id <identifier> dstport <port> local 127.0.0.1`
 /// asks it. Sent with `NLM_F_CREATE` and `NLM_F_EXCL`.
-#[must_use]
-pub fn add_vxlan(name: &str, identifier: u32, port: u16) -> RouteNetlinkMessage {
-    let mut message = LinkMessage::default();
-    message.header.flags = LinkFlags::Up;
-    message.header.change_mask = LinkFlags::Up;
-    message
-        .attributes
-        .push(LinkAttribute::IfName(name.to_owned()));
-    message.attributes.push(LinkAttribute::LinkInfo(vec![
-        LinkInfo::Kind(InfoKind::Vxlan),
-        LinkInfo::Data(InfoData::Vxlan(vec![
-            InfoVxlan::Id(identifier),
-            InfoVxlan::Port(port),
-            InfoVxlan::Local(Ipv4Addr::LOCALHOST),
-        ])),
-    ]));
-    RouteNetlinkMessage::NewLink(message)
+///
+/// # Errors
+///
+/// [`Overlong`] for a name longer than an attribute's length can say,
+/// which no link's name is.
+pub fn add_vxlan(name: &str, identifier: u32, port: u16) -> Result<RouteNetlinkMessage, Overlong> {
+    let mut writer = Writer::new();
+    writer.string(link_attribute::NAME, name);
+    writer.nest(link_attribute::INFORMATION, |information| {
+        information.string(link_information::KIND, "vxlan");
+        information.nest(link_information::DATA, |data| {
+            data.u32(vxlan::ID, identifier)
+                .put(vxlan::PORT, &port.to_be_bytes())
+                .put(vxlan::LOCAL, &Ipv4Addr::LOCALHOST.octets());
+        });
+    });
+    Ok(RouteNetlinkMessage::NewLink(LinkMessage {
+        flags: link_flags::UP,
+        change: link_flags::UP,
+        attributes: writer.bytes()?.into_vec(),
+        ..LinkMessage::default()
+    }))
 }
 
 /// The request that takes the link `name` away (`RTM_DELLINK` by its
 /// name, `IFLA_IFNAME`), as `ip link del <name>` asks it.
-#[must_use]
-pub fn remove_link(name: &str) -> RouteNetlinkMessage {
-    let mut message = LinkMessage::default();
-    message
-        .attributes
-        .push(LinkAttribute::IfName(name.to_owned()));
-    RouteNetlinkMessage::DelLink(message)
+///
+/// # Errors
+///
+/// As [`add_vxlan`].
+pub fn remove_link(name: &str) -> Result<RouteNetlinkMessage, Overlong> {
+    let mut writer = Writer::new();
+    writer.string(link_attribute::NAME, name);
+    Ok(RouteNetlinkMessage::DeleteLink(LinkMessage {
+        attributes: writer.bytes()?.into_vec(),
+        ..LinkMessage::default()
+    }))
 }
 
 /// A link message of the bridge family about one VLAN of a link: to the
 /// bridge's own VLANs where `own` (`BRIDGE_FLAGS_SELF`), else the port's,
 /// which its bridge keeps (`BRIDGE_FLAGS_MASTER`, the kernel's default).
-fn vlan_message(index: u32, vid: u16, flags: BridgeVlanInfoFlags, own: bool) -> LinkMessage {
-    let mut message = LinkMessage::default();
-    message.header.interface_family = AddressFamily::Bridge;
-    message.header.index = index;
-    let mut specs = Vec::new();
-    if own {
-        specs.push(AfSpecBridge::Flags(BridgeFlag::LowerDev));
-    }
-    specs.push(AfSpecBridge::VlanInfo(BridgeVlanInfo { flags, vid }));
-    message.attributes.push(LinkAttribute::AfSpecBridge(specs));
-    message
+fn vlan_message(index: u32, vid: u16, flags: u16, own: bool) -> Result<LinkMessage, Overlong> {
+    let mut writer = Writer::new();
+    writer.nest(link_attribute::FAMILY_SPECIFIC, |specific| {
+        if own {
+            specific.put(bridge_specific::FLAGS, &bridge_specific::SELF.to_ne_bytes());
+        }
+        let mut information = flags.to_ne_bytes().to_vec();
+        information.extend_from_slice(&vid.to_ne_bytes());
+        specific.put(bridge_specific::VLAN_INFORMATION, &information);
+    });
+    Ok(LinkMessage {
+        family: family::BRIDGE,
+        index,
+        attributes: writer.bytes()?.into_vec(),
+        ..LinkMessage::default()
+    })
 }
 
 impl KernelLink {
@@ -565,8 +612,8 @@ impl KernelLink {
         self.up
             && self.carrier
             && match self.state {
-                State::Up => true,
-                State::Unknown => !self.kind.states_its_operation(),
+                OperationalState::Up => true,
+                OperationalState::Unknown => !self.kind.states_its_operation(),
                 _ => false,
             }
     }
@@ -586,7 +633,9 @@ impl KernelLink {
             && !self.transmits()
             && matches!(
                 self.state,
-                State::Unknown | State::Down | State::LowerLayerDown
+                OperationalState::Unknown
+                    | OperationalState::Down
+                    | OperationalState::LowerLayerDown
             )
     }
 
@@ -607,6 +656,18 @@ impl KernelLink {
                 _ => false,
             }
     }
+}
+
+/// What a link reaches ([`KernelLink::medium`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Medium {
+    /// A medium the hosts on it share: a wire, a radio, a bridge -- every
+    /// link the kernel does not say has two ends.
+    Shared,
+    /// A link of two ends (`IFF_POINTOPOINT`): a tunnel's, a PPP session's,
+    /// whose one far end is all it reaches -- no network of hosts beside
+    /// the machine on it.
+    PointToPoint,
 }
 
 /// The kinds of link (`IFLA_INFO_KIND`) whose packets another protocol
@@ -791,7 +852,12 @@ impl Congestion {
     /// [`LONGEST_CONGESTION_NAME`] bytes.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
-        let bytes = name.as_bytes();
+        Self::of_bytes(name.as_bytes())
+    }
+
+    /// The congestion control whose name is `bytes`, as [`Self::named`]
+    /// takes a name.
+    fn of_bytes(bytes: &[u8]) -> Option<Self> {
         let length = u8::try_from(bytes.len())
             .ok()
             .filter(|length| (1..=LONGEST_CONGESTION_NAME).contains(&usize::from(*length)))?;
@@ -904,11 +970,123 @@ pub fn observed<'a>(messages: impl Iterator<Item = &'a RouteNetlinkMessage>) -> 
 }
 
 /// The family of an address family's number, where it is an IP family.
-fn family(family: AddressFamily) -> Option<Family> {
-    match family {
-        AddressFamily::Inet => Some(Family::Ipv4),
-        AddressFamily::Inet6 => Some(Family::Ipv6),
+fn ip_family(number: u8) -> Option<Family> {
+    match number {
+        family::INET => Some(Family::Ipv4),
+        family::INET6 => Some(Family::Ipv6),
         _ => None,
+    }
+}
+
+/// The router a route's `RTA_VIA` names (`struct rtvia`: its family in
+/// two bytes of the machine's order, then its address), where it is of an
+/// IP family; none where it is of another, a link layer's.
+///
+/// # Errors
+///
+/// [`Malformed`]: fewer than two bytes, or an address of an IP family
+/// whose length is not its family's.
+fn via(value: &[u8]) -> Result<Option<IpAddr>, Malformed> {
+    let Some((number, address)) = value.split_first_chunk::<2>() else {
+        return Err(Malformed);
+    };
+    match u8::try_from(u16::from_ne_bytes(*number)) {
+        Ok(number @ (family::INET | family::INET6)) => ip_address(number, address).map(Some),
+        _ => Ok(None),
+    }
+}
+
+/// A link's operational state (`IFLA_OPERSTATE`, `IF_OPER_*` of
+/// `linux/if.h`; RFC 2863's `ifOperStatus`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OperationalState {
+    /// `IF_OPER_UNKNOWN`: none set.
+    Unknown,
+    /// `IF_OPER_NOTPRESENT`: a component of it missing.
+    NotPresent,
+    /// `IF_OPER_DOWN`.
+    Down,
+    /// `IF_OPER_LOWERLAYERDOWN`: down for a link it is on.
+    LowerLayerDown,
+    /// `IF_OPER_TESTING`: under test.
+    Testing,
+    /// `IF_OPER_DORMANT`: waiting for an event, an authentication.
+    Dormant,
+    /// `IF_OPER_UP`.
+    Up,
+    /// A state a later kernel may add, by its number.
+    Other(u8),
+}
+
+impl From<u8> for OperationalState {
+    fn from(number: u8) -> Self {
+        match number {
+            0 => Self::Unknown,
+            1 => Self::NotPresent,
+            2 => Self::Down,
+            3 => Self::LowerLayerDown,
+            4 => Self::Testing,
+            5 => Self::Dormant,
+            6 => Self::Up,
+            other => Self::Other(other),
+        }
+    }
+}
+
+impl From<OperationalState> for u8 {
+    fn from(state: OperationalState) -> Self {
+        match state {
+            OperationalState::Unknown => 0,
+            OperationalState::NotPresent => 1,
+            OperationalState::Down => 2,
+            OperationalState::LowerLayerDown => 3,
+            OperationalState::Testing => 4,
+            OperationalState::Dormant => 5,
+            OperationalState::Up => 6,
+            OperationalState::Other(other) => other,
+        }
+    }
+}
+
+/// A neighbour's state (`ndm_state`, `NUD_*` of `linux/neighbour.h`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NeighbourState {
+    /// `NUD_NONE`: no state.
+    None,
+    /// `NUD_INCOMPLETE`: being resolved.
+    Incomplete,
+    /// `NUD_REACHABLE`: confirmed lately.
+    Reachable,
+    /// `NUD_STALE`: not confirmed lately.
+    Stale,
+    /// `NUD_DELAY`: waiting before it is probed.
+    Delay,
+    /// `NUD_PROBE`: being probed.
+    Probe,
+    /// `NUD_FAILED`: not resolved.
+    Failed,
+    /// `NUD_NOARP`: needs no resolution.
+    NoArp,
+    /// `NUD_PERMANENT`: set by hand.
+    Permanent,
+    /// Several bits, or one a later kernel may add, by its number.
+    Other(u16),
+}
+
+impl From<u16> for NeighbourState {
+    fn from(number: u16) -> Self {
+        match number {
+            0 => Self::None,
+            0x01 => Self::Incomplete,
+            0x02 => Self::Reachable,
+            0x04 => Self::Stale,
+            0x08 => Self::Delay,
+            0x10 => Self::Probe,
+            0x20 => Self::Failed,
+            0x40 => Self::NoArp,
+            0x80 => Self::Permanent,
+            other => Self::Other(other),
+        }
     }
 }
 
@@ -923,167 +1101,228 @@ pub fn link_in(message: &RouteNetlinkMessage) -> Option<KernelLink> {
     }
 }
 
-/// A link: every link the kernel has, named.
+/// A link: every link the kernel has, named. A message whose attributes
+/// cannot be read says none; one read from the kernel was refused already
+/// ([`RouteNetlinkMessage`]'s reading).
 #[must_use]
 pub fn link(message: &LinkMessage) -> Option<KernelLink> {
+    read_link(message).ok().flatten()
+}
+
+/// [`link`], or why the message is none.
+pub(crate) fn read_link(message: &LinkMessage) -> Result<Option<KernelLink>, Malformed> {
     let mut name = None;
     let mut master = None;
     let mut parent = None;
     let mut kind = KernelKind::Device;
     let mut inet = None;
-    let mut state = State::Unknown;
-    let mut port = None;
-    for attribute in &message.attributes {
-        match attribute {
-            LinkAttribute::IfName(found) => name = Some(found.clone()),
-            LinkAttribute::OperState(found) => state = *found,
-            LinkAttribute::Controller(index) => master = Some(*index),
-            LinkAttribute::Link(index) => parent = Some(*index),
-            LinkAttribute::LinkInfo(infos) => {
-                kind = kind_of(infos);
-                port = port_of(infos);
+    let mut state = OperationalState::Unknown;
+    let (mut port, mut bond_address) = (None, None);
+    let (mut address, mut permanent_address) = (None, None);
+    for attribute in attributes::read(&message.attributes)? {
+        match attribute.kind {
+            link_attribute::NAME => name = Some(attribute.string()?),
+            link_attribute::OPERATIONAL_STATE => state = attribute.u8()?.into(),
+            link_attribute::MASTER => master = Some(attribute.u32()?),
+            link_attribute::LINK => parent = Some(attribute.u32()?),
+            link_attribute::ADDRESS => address = Some(hardware_address(attribute.value)?),
+            link_attribute::PERMANENT_ADDRESS => {
+                permanent_address = Some(hardware_address(attribute.value)?);
             }
-            LinkAttribute::AfSpecUnspec(families) => {
-                inet = configuration(families).or(inet);
+            link_attribute::INFORMATION => {
+                Information {
+                    kind,
+                    port,
+                    bond_address,
+                } = information(attribute.value)?;
+            }
+            // The bridge family says its own there ([`port_vlans`]).
+            link_attribute::FAMILY_SPECIFIC if message.family != family::BRIDGE => {
+                inet = configuration(attribute.value)?.or(inet);
             }
             _ => {}
         }
     }
-    if message.header.flags.contains(LinkFlags::Loopback) {
+    if message.flags & link_flags::LOOPBACK != 0 {
         kind = KernelKind::Loopback;
     }
-    Some(KernelLink {
-        index: message.header.index,
-        name: name?,
+    let Some(name) = name else {
+        return Ok(None);
+    };
+    Ok(Some(KernelLink {
+        index: message.index,
+        name,
         kind,
         master: master.filter(|index| *index != 0),
-        parent: parent.filter(|index| *index != 0 && *index != message.header.index),
-        up: message.header.flags.contains(LinkFlags::Up),
-        carrier: message.header.flags.contains(LinkFlags::LowerUp),
+        parent: parent.filter(|index| *index != 0 && *index != message.index),
+        up: message.flags & link_flags::UP != 0,
+        carrier: message.flags & link_flags::LOWER_UP != 0,
         state,
-        multicast: message.header.flags.contains(LinkFlags::Multicast)
-            && !message.header.flags.contains(LinkFlags::Loopback),
-        medium: if message.header.flags.contains(LinkFlags::Pointopoint) {
+        multicast: message.flags & link_flags::MULTICAST != 0
+            && message.flags & link_flags::LOOPBACK == 0,
+        medium: if message.flags & link_flags::POINT_TO_POINT != 0 {
             Medium::PointToPoint
         } else {
             Medium::Shared
         },
         inet,
         port,
-    })
+        address,
+        permanent_address,
+        bond_address,
+    }))
 }
 
-/// A link's flags as a bridge's port, from its `IFLA_LINKINFO`, where its
-/// master is a bridge (`IFLA_INFO_SLAVE_KIND` `bridge`).
-fn port_of(infos: &[LinkInfo]) -> Option<BridgePort> {
-    let bridged = infos
-        .iter()
-        .any(|info| matches!(info, LinkInfo::PortKind(InfoPortKind::Bridge)));
-    let data = infos.iter().find_map(|info| match info {
-        LinkInfo::PortData(InfoPortData::BridgePort(data)) => Some(data),
-        _ => None,
-    });
-    bridged.then(|| data.map_or_else(BridgePort::default, |data| BridgePort::of(data)))
+/// What a link's `IFLA_LINKINFO` says of it ([`information`]).
+struct Information {
+    /// Its kind.
+    kind: KernelKind,
+    /// Its flags as a bridge's port.
+    port: Option<BridgePort>,
+    /// The address a bond holds it by.
+    bond_address: Option<Vec<u8>>,
 }
 
-/// A link's IPv4 configuration (`IFLA_INET_CONF`), the settings atomos
-/// writes per link of it, where the link has one.
-fn configuration(families: &[AfSpecUnspec]) -> Option<InetConfiguration> {
-    families.iter().find_map(|family| match family {
-        AfSpecUnspec::Inet(inet) => inet.iter().find_map(|found| match found {
-            AfSpecInet::DevConf(conf) => Some(
-                InetSetting::ALL
-                    .into_iter()
-                    .map(|setting| (setting, setting.of(conf)))
-                    .collect(),
-            ),
-            _ => None,
-        }),
-        _ => None,
-    })
-}
-
-/// A link's kind, from its `IFLA_LINKINFO`.
-fn kind_of(infos: &[LinkInfo]) -> KernelKind {
+/// A link's kind, its flags as a bridge's port and the address a bond
+/// holds it by, from its `IFLA_LINKINFO`: the port's data read by its
+/// master's kind (`IFLA_INFO_SLAVE_KIND`), a bridge's or a bond's, and
+/// refused where it does not hold together, whichever reader asks.
+fn information(value: &[u8]) -> Result<Information, Malformed> {
     let mut kind = None;
     let mut data = None;
-    for info in infos {
-        match info {
-            LinkInfo::Kind(found) => kind = Some(found),
-            LinkInfo::Data(found) => data = Some(found),
+    let mut port_kind = None;
+    let mut port_data = None;
+    for attribute in attributes::read(value)? {
+        match attribute.kind {
+            link_information::KIND => kind = Some(attribute.string()?),
+            link_information::DATA => data = Some(attribute.value),
+            link_information::PORT_KIND => port_kind = Some(attribute.string()?),
+            link_information::PORT_DATA => port_data = Some(attribute.value),
             _ => {}
         }
     }
-    match (kind, data) {
-        (None, _) => KernelKind::Device,
-        (Some(InfoKind::Bond), data) => KernelKind::Bond {
-            mode: match data {
-                Some(InfoData::Bond(bond)) => bond.iter().find_map(|info| match info {
-                    InfoBond::Mode(mode) => bond_mode(*mode),
-                    _ => None,
-                }),
-                _ => None,
-            },
-        },
-        (Some(InfoKind::Vlan), data) => KernelKind::Vlan {
-            id: match data {
-                Some(InfoData::Vlan(vlan)) => vlan
-                    .iter()
-                    .find_map(|info| match info {
-                        InfoVlan::Id(id) => Some(*id),
-                        _ => None,
-                    })
-                    .unwrap_or_default(),
-                _ => 0,
-            },
-        },
-        (Some(InfoKind::Bridge), data) => KernelKind::Bridge {
-            vlan_filtering: match data {
-                Some(InfoData::Bridge(bridge)) => bridge.iter().find_map(|info| match info {
-                    InfoBridge::VlanFiltering(filtering) => Some(*filtering),
-                    _ => None,
-                }),
-                _ => None,
-            },
-        },
-        (Some(InfoKind::Dummy), _) => KernelKind::Dummy,
-        (Some(InfoKind::MacVlan), data) => KernelKind::Macvlan {
-            mode: match data {
-                Some(InfoData::MacVlan(macvlan)) => macvlan.iter().find_map(|info| match info {
-                    InfoMacVlan::Mode(mode) => macvlan_mode(*mode),
-                    _ => None,
-                }),
-                _ => None,
-            },
-        },
-        (Some(InfoKind::Wireguard), _) => KernelKind::Wireguard,
-        (Some(InfoKind::Veth), _) => KernelKind::Veth,
-        (Some(other), _) => KernelKind::Other(other.to_string()),
+    let (port, bond_address) = match port_kind.as_deref() {
+        Some("bridge") => (
+            Some(port_data.map_or(Ok(BridgePort::default()), BridgePort::read)?),
+            None,
+        ),
+        Some("bond") => (None, port_data.map(bond_held).transpose()?.flatten()),
+        _ => (None, None),
+    };
+    Ok(Information {
+        kind: kind_of(kind.as_deref(), data)?,
+        port,
+        bond_address,
+    })
+}
+
+/// The address a bond holds its port by, from the port's data, `data`
+/// (`IFLA_INFO_SLAVE_DATA` of a bond's port).
+fn bond_held(data: &[u8]) -> Result<Option<Vec<u8>>, Malformed> {
+    let mut held = None;
+    for attribute in attributes::read(data)? {
+        if attribute.kind == bond_port::PERMANENT_ADDRESS {
+            held = Some(hardware_address(attribute.value)?);
+        }
     }
+    Ok(held)
+}
+
+/// A link's IPv4 configuration (`IFLA_INET_CONF`, in its `IFLA_AF_SPEC`
+/// under `AF_INET`), the settings atomos writes per link of it, where the
+/// link has one: the configuration is an array of four-byte values, the
+/// first `IPV4_DEVCONF_FORWARDING`'s, each setting's at its number less
+/// one. An array too short to hold every setting is refused, never read as
+/// fewer.
+fn configuration(specific: &[u8]) -> Result<Option<InetConfiguration>, Malformed> {
+    let mut configuration = None;
+    for by_family in attributes::read(specific)? {
+        if by_family.kind != u16::from(family::INET) {
+            continue;
+        }
+        for attribute in attributes::read(by_family.value)? {
+            if attribute.kind != inet::CONFIGURATION {
+                continue;
+            }
+            let mut read = InetConfiguration::new();
+            for setting in InetSetting::ALL {
+                let at = usize::from(setting.number() - 1) * 4;
+                let value = attribute.value.get(at..at + 4).ok_or(Malformed)?;
+                read.insert(setting, attributes::u32_of(value)?);
+            }
+            configuration = Some(read);
+        }
+    }
+    Ok(configuration)
+}
+
+/// The first attribute of `kind` in `data`, where there is one.
+fn first(data: Option<&[u8]>, kind: u16) -> Result<Option<&[u8]>, Malformed> {
+    let Some(data) = data else {
+        return Ok(None);
+    };
+    Ok(attributes::read(data)?
+        .into_iter()
+        .find(|attribute| attribute.kind == kind)
+        .map(|attribute| attribute.value))
+}
+
+/// A link's kind, from its `IFLA_INFO_KIND` and `IFLA_INFO_DATA`.
+fn kind_of(kind: Option<&str>, data: Option<&[u8]>) -> Result<KernelKind, Malformed> {
+    Ok(match kind {
+        None => KernelKind::Device,
+        Some("bond") => KernelKind::Bond {
+            mode: first(data, bond::MODE)?
+                .map(attributes::u8_of)
+                .transpose()?
+                .and_then(bond_mode),
+        },
+        Some("vlan") => KernelKind::Vlan {
+            id: first(data, vlan::ID)?
+                .map(attributes::u16_of)
+                .transpose()?
+                .unwrap_or_default(),
+        },
+        Some("bridge") => KernelKind::Bridge {
+            vlan_filtering: first(data, bridge::VLAN_FILTERING)?
+                .map(attributes::u8_of)
+                .transpose()?
+                .map(|on| on != 0),
+        },
+        Some("dummy") => KernelKind::Dummy,
+        Some("macvlan") => KernelKind::Macvlan {
+            mode: first(data, macvlan::MODE)?
+                .map(attributes::u32_of)
+                .transpose()?
+                .and_then(macvlan_mode),
+        },
+        Some("wireguard") => KernelKind::Wireguard,
+        Some("veth") => KernelKind::Veth,
+        Some(other) => KernelKind::Other(other.to_owned()),
+    })
 }
 
 /// A bond's mode, in the plan's words: none for one the plan has no word
 /// for.
-fn bond_mode(mode: netlink_packet_route::link::BondMode) -> Option<BondMode> {
-    use netlink_packet_route::link::BondMode as Kernel;
+fn bond_mode(mode: u8) -> Option<BondMode> {
     match mode {
-        Kernel::Ieee8023Ad => Some(BondMode::Lacp),
-        Kernel::ActiveBackup => Some(BondMode::ActiveBackup),
-        Kernel::BalanceRr => Some(BondMode::BalanceRr),
-        Kernel::BalanceXor => Some(BondMode::BalanceXor),
-        Kernel::BalanceTlb => Some(BondMode::BalanceTlb),
-        Kernel::BalanceAlb => Some(BondMode::BalanceAlb),
+        bond::LACP => Some(BondMode::Lacp),
+        bond::ACTIVE_BACKUP => Some(BondMode::ActiveBackup),
+        bond::ROUND_ROBIN => Some(BondMode::BalanceRr),
+        bond::XOR => Some(BondMode::BalanceXor),
+        bond::TRANSMIT_BALANCE => Some(BondMode::BalanceTlb),
+        bond::ADAPTIVE_BALANCE => Some(BondMode::BalanceAlb),
         _ => None,
     }
 }
 
 /// A macvlan link's mode, in the plan's words: none for one the plan has
 /// no word for.
-fn macvlan_mode(mode: MacVlanMode) -> Option<MacvlanMode> {
+fn macvlan_mode(mode: u32) -> Option<MacvlanMode> {
     match mode {
-        MacVlanMode::Private => Some(MacvlanMode::Private),
-        MacVlanMode::Vepa => Some(MacvlanMode::Vepa),
-        MacVlanMode::Bridge => Some(MacvlanMode::Bridge),
+        macvlan::PRIVATE => Some(MacvlanMode::Private),
+        macvlan::VEPA => Some(MacvlanMode::Vepa),
+        macvlan::BRIDGE => Some(MacvlanMode::Bridge),
         _ => None,
     }
 }
@@ -1092,49 +1331,46 @@ fn macvlan_mode(mode: MacVlanMode) -> Option<MacvlanMode> {
 /// address.
 #[must_use]
 pub fn address(message: &AddressMessage) -> Option<KernelAddress> {
-    family(message.header.family)?;
+    read_address(message).ok().flatten()
+}
+
+/// [`address`], or why the message is none.
+pub(crate) fn read_address(message: &AddressMessage) -> Result<Option<KernelAddress>, Malformed> {
+    if ip_family(message.family).is_none() {
+        return Ok(None);
+    }
     let mut address = None;
     let mut local = None;
     let mut protocol = 0;
     // The header's eight bits of flags, which `IFA_FLAGS` says whole where
     // the kernel sends it.
-    let mut failed = message.header.flags.contains(AddressHeaderFlags::Dadfailed);
-    for attribute in &message.attributes {
-        match attribute {
-            AddressAttribute::Address(found) => address = Some(*found),
-            AddressAttribute::Local(found) => local = Some(*found),
-            AddressAttribute::Protocol(found) => protocol = u8::from(*found),
-            AddressAttribute::Flags(flags) => failed = flags.contains(AddressFlags::Dadfailed),
+    let mut failed = u32::from(message.flags) & address_attribute::DAD_FAILED != 0;
+    for attribute in attributes::read(&message.attributes)? {
+        match attribute.kind {
+            address_attribute::ADDRESS => {
+                address = Some(ip_address(message.family, attribute.value)?);
+            }
+            address_attribute::LOCAL => local = Some(ip_address(message.family, attribute.value)?),
+            address_attribute::PROTOCOL => protocol = attribute.u8()?,
+            address_attribute::FLAGS => {
+                failed = attribute.u32()? & address_attribute::DAD_FAILED != 0;
+            }
             _ => {}
         }
     }
     // `IFA_LOCAL` is the machine's own end where the link has another
     // (`IFA_ADDRESS` the peer's); IPv6 says `IFA_ADDRESS` alone.
-    let own = local.or(address)?;
-    Some(KernelAddress {
-        link: message.header.index,
-        local: Prefix::new(own, message.header.prefix_len).ok()?,
-        protocol,
-        failed,
-    })
-}
-
-/// An address a route attribute holds, where it is one of an IP family.
-fn route_address(address: &RouteAddress) -> Option<IpAddr> {
-    match address {
-        RouteAddress::Inet(address) => Some(IpAddr::V4(*address)),
-        RouteAddress::Inet6(address) => Some(IpAddr::V6(*address)),
-        _ => None,
-    }
-}
-
-/// The router a route's `RTA_VIA` names, where it is of an IP family.
-fn via_address(via: &RouteVia) -> Option<IpAddr> {
-    match via {
-        RouteVia::Inet(address) => Some(IpAddr::V4(*address)),
-        RouteVia::Inet6(address) => Some(IpAddr::V6(*address)),
-        _ => None,
-    }
+    let Some(own) = local.or(address) else {
+        return Ok(None);
+    };
+    Ok(Prefix::new(own, message.prefix_length)
+        .ok()
+        .map(|local| KernelAddress {
+            link: message.index,
+            local,
+            protocol,
+            failed,
+        }))
 }
 
 /// A route of either family, of every type: the kernel's local and
@@ -1142,144 +1378,183 @@ fn via_address(via: &RouteVia) -> Option<IpAddr> {
 /// and one under an intended route's key is a conflict, not a refusal.
 #[must_use]
 pub fn route(message: &RouteMessage) -> Option<KernelRoute> {
-    let family = family(message.header.address_family)?;
+    read_route(message).ok().flatten()
+}
+
+/// [`route`], or why the message is none.
+pub(crate) fn read_route(message: &RouteMessage) -> Result<Option<KernelRoute>, Malformed> {
+    let Some(family) = ip_family(message.family) else {
+        return Ok(None);
+    };
     let mut destination = None;
     let mut gateway = None;
     let mut link = None;
     let mut metric = 0;
-    let mut table = u32::from(message.header.table);
+    let mut table = u32::from(message.table);
     let mut congestion = None;
-    for attribute in &message.attributes {
-        match attribute {
-            RouteAttribute::Destination(found) => destination = route_address(found),
-            RouteAttribute::Gateway(found) => gateway = route_address(found),
-            // A router of the other family (`RTA_VIA`, RFC 5549's IPv4
-            // through an IPv6 neighbour): a router all the same.
-            RouteAttribute::Via(found) => gateway = via_address(found),
-            RouteAttribute::Oif(index) => link = Some(*index),
-            RouteAttribute::Priority(found) => metric = *found,
-            RouteAttribute::Table(found) => table = *found,
-            RouteAttribute::Metrics(metrics) => {
-                congestion = metrics.iter().find_map(|metric| match metric {
-                    RouteMetric::CcAlgo(name) => Congestion::named(name),
-                    _ => None,
-                });
+    for attribute in attributes::read(&message.attributes)? {
+        match attribute.kind {
+            route_attribute::METRICS => {
+                congestion = congestion_named(attribute.value)?;
             }
+            route_attribute::DESTINATION => {
+                destination = Some(ip_address(message.family, attribute.value)?);
+            }
+            route_attribute::GATEWAY => {
+                gateway = Some(ip_address(message.family, attribute.value)?);
+            }
+            // A router of the other family (`RTA_VIA`, RFC 5549's IPv4
+            // through an IPv6 neighbour): a router all the same; one of no
+            // IP family, a link layer's, is none.
+            route_attribute::VIA => gateway = via(attribute.value)?,
+            route_attribute::OUTPUT_LINK => link = Some(attribute.u32()?),
+            route_attribute::PRIORITY => metric = attribute.u32()?,
+            route_attribute::TABLE => table = attribute.u32()?,
             _ => {}
         }
     }
     // A default route says no destination: every address of the family.
     let destination = match destination {
-        Some(address) => Prefix::new(address, message.header.destination_prefix_length).ok()?,
+        Some(address) => match Prefix::new(address, message.destination_length) {
+            Ok(prefix) => prefix,
+            Err(_) => return Ok(None),
+        },
         None => Prefix::every(family),
     };
-    Some(KernelRoute {
+    Ok(Some(KernelRoute {
         table,
         destination,
         gateway,
         link,
         metric,
-        protocol: u8::from(message.header.protocol),
-        kind: u8::from(message.header.kind),
+        protocol: message.protocol,
+        kind: message.kind,
         congestion,
-    })
+    }))
+}
+
+/// The congestion control a route's metrics (`RTA_METRICS`) name: none
+/// where they name none, or a name no kernel registers -- an empty one, or
+/// one longer than [`LONGEST_CONGESTION_NAME`] bytes --, the route read
+/// still. The name ends at its first zero, as the kernel writes it.
+fn congestion_named(metrics: &[u8]) -> Result<Option<Congestion>, Malformed> {
+    let mut named = None;
+    for metric in attributes::read(metrics)? {
+        if metric.kind == route_attribute::CONGESTION_CONTROL {
+            let name = metric
+                .value
+                .split(|byte| *byte == 0)
+                .next()
+                .unwrap_or_default();
+            named = Congestion::of_bytes(name);
+        }
+    }
+    Ok(named)
 }
 
 /// `route` written as the kernel is asked to make it, and announces it
 /// made -- the one writer of what [`route`] reads: of its type and its
 /// maker's protocol, through its router, or on its link alone where it has
-/// none. A table past the header's byte is said by its attribute alone.
-#[must_use]
-pub fn route_message(route: &KernelRoute) -> RouteMessage {
-    let mut message = RouteMessage::default();
-    message.header.address_family = address_family(route.destination.family());
-    message.header.destination_prefix_length = route.destination.length();
-    message.header.table = header_table(route.table);
-    message.header.protocol = RouteProtocol::from(route.protocol);
-    message.header.scope = if route.gateway.is_some() {
-        RouteScope::Universe
-    } else {
-        RouteScope::Link
-    };
-    message.header.kind = RouteType::from(route.kind);
+/// none, naming its congestion control where it names one. A table past
+/// the header's byte is said by its attribute alone.
+///
+/// # Errors
+///
+/// [`Overlong`], which no route's attributes are: their lengths are fixed
+/// but a congestion control's name, of 15 bytes at most.
+pub fn route_message(route: &KernelRoute) -> Result<RouteMessage, Overlong> {
+    let mut writer = Writer::new();
     if route.destination.length() > 0 {
-        message
-            .attributes
-            .push(RouteAttribute::Destination(written_address(
-                route.destination.address(),
-            )));
+        writer.address(route_attribute::DESTINATION, route.destination.address());
     }
     // A router of the route's own family by `RTA_GATEWAY`, one of the
     // other by `RTA_VIA`, as the kernel says each.
     match route.gateway {
-        Some(gateway) if Family::of(gateway) == route.destination.family() => message
-            .attributes
-            .push(RouteAttribute::Gateway(written_address(gateway))),
-        Some(IpAddr::V4(gateway)) => message
-            .attributes
-            .push(RouteAttribute::Via(RouteVia::Inet(gateway))),
-        Some(IpAddr::V6(gateway)) => message
-            .attributes
-            .push(RouteAttribute::Via(RouteVia::Inet6(gateway))),
+        Some(gateway) if Family::of(gateway) == route.destination.family() => {
+            writer.address(route_attribute::GATEWAY, gateway);
+        }
+        Some(gateway) => {
+            let (number, octets) = match gateway {
+                IpAddr::V4(address) => (family::INET, address.octets().to_vec()),
+                IpAddr::V6(address) => (family::INET6, address.octets().to_vec()),
+            };
+            let mut value = u16::from(number).to_ne_bytes().to_vec();
+            value.extend(octets);
+            writer.put(route_attribute::VIA, &value);
+        }
         None => {}
     }
     if let Some(link) = route.link {
-        message.attributes.push(RouteAttribute::Oif(link));
+        writer.u32(route_attribute::OUTPUT_LINK, link);
     }
-    message
-        .attributes
-        .push(RouteAttribute::Priority(route.metric));
-    message.attributes.push(RouteAttribute::Table(route.table));
+    writer
+        .u32(route_attribute::PRIORITY, route.metric)
+        .u32(route_attribute::TABLE, route.table);
     // The congestion control by its name, which the kernel looks up -- and
     // loads, where it is a module, for a writer that holds `CAP_NET_ADMIN`
     // in the machine's first user namespace -- and refuses, with the route
-    // whole, where it has none of the name. Its bytes as they are: every
-    // name is one the kernel said or a constant, so none is lost.
+    // whole, where it has none of the name: its bytes as they are, ended by
+    // a zero.
     if let Some(congestion) = route.congestion {
-        message
-            .attributes
-            .push(RouteAttribute::Metrics(vec![RouteMetric::CcAlgo(
-                String::from_utf8_lossy(congestion.bytes()).into_owned(),
-            )]));
+        let mut name = congestion.bytes().to_vec();
+        name.push(0);
+        writer.nest(route_attribute::METRICS, |metrics| {
+            metrics.put(route_attribute::CONGESTION_CONTROL, &name);
+        });
     }
-    message
+    Ok(RouteMessage {
+        family: address_family(route.destination.family()),
+        destination_length: route.destination.length(),
+        table: header_table(route.table),
+        protocol: route.protocol,
+        scope: if route.gateway.is_some() {
+            route_attribute::SCOPE_UNIVERSE
+        } else {
+            route_attribute::SCOPE_LINK
+        },
+        kind: route.kind,
+        attributes: writer.bytes()?.into_vec(),
+        ..RouteMessage::default()
+    })
 }
 
 /// `rule` written as the kernel is asked to make it -- the one writer of
 /// what [`rule`] reads as [`ObservedRule::Marked`]: a rule that asks its
 /// table, by its whole mark where it has one, of its maker's protocol.
-#[must_use]
-pub fn rule_message(rule: &KernelRule) -> RuleMessage {
-    let mut message = RuleMessage::default();
-    message.header.family = address_family(rule.family);
-    message.header.table = header_table(rule.table);
-    message.header.action = RuleAction::ToTable;
-    message
-        .attributes
-        .push(RuleAttribute::Priority(rule.priority));
-    message.attributes.push(RuleAttribute::Table(rule.table));
+///
+/// # Errors
+///
+/// [`Overlong`], which no rule's attributes are: their lengths are fixed.
+pub fn rule_message(rule: &KernelRule) -> Result<RuleMessage, Overlong> {
+    let mut writer = Writer::new();
+    writer
+        .u32(rule_attribute::PRIORITY, rule.priority)
+        .u32(rule_attribute::TABLE, rule.table);
     if let Some(mark) = rule.mark {
-        message.attributes.push(RuleAttribute::FwMark(mark));
-        message.attributes.push(RuleAttribute::FwMask(u32::MAX));
+        writer
+            .u32(rule_attribute::FIREWALL_MARK, mark)
+            .u32(rule_attribute::FIREWALL_MASK, u32::MAX);
     }
     if let Some(length) = rule.suppress_prefix_length {
-        message
-            .attributes
-            .push(RuleAttribute::SuppressPrefixLen(u32::from(length)));
+        writer.u32(rule_attribute::SUPPRESS_PREFIX_LENGTH, u32::from(length));
     }
-    message
-        .attributes
-        .push(RuleAttribute::Protocol(RouteProtocol::from(rule.protocol)));
-    message
+    writer.u8(rule_attribute::PROTOCOL, rule.protocol);
+    Ok(RuleMessage {
+        family: address_family(rule.family),
+        table: header_table(rule.table),
+        action: rule_attribute::TO_TABLE,
+        attributes: writer.bytes()?.into_vec(),
+        ..RuleMessage::default()
+    })
 }
 
 /// The number netlink gives an IP family (`AF_INET`, `AF_INET6`): the
 /// inverse of what a message read is mapped by.
 #[must_use]
-pub fn address_family(family: Family) -> AddressFamily {
+pub fn address_family(family: Family) -> u8 {
     match family {
-        Family::Ipv4 => AddressFamily::Inet,
-        Family::Ipv6 => AddressFamily::Inet6,
+        Family::Ipv4 => family::INET,
+        Family::Ipv6 => family::INET6,
     }
 }
 
@@ -1289,125 +1564,109 @@ fn header_table(table: u32) -> u8 {
     u8::try_from(table).unwrap_or(0)
 }
 
-/// An address as a route attribute holds it.
-fn written_address(address: IpAddr) -> RouteAddress {
-    match address {
-        IpAddr::V4(address) => RouteAddress::Inet(address),
-        IpAddr::V6(address) => RouteAddress::Inet6(address),
-    }
-}
-
 /// A routing rule of either IP family, every one: read with its selectors
 /// where it asks a table by its whole mark at most, not inverted
-/// ([`ObservedRule::Marked`]); said to select by more where it selects by
-/// addresses, links, ports, a type of service, an inverted or partial mark,
-/// passes routes over by their link's group, says an attribute this reader
-/// does not know, or does other than ask a table ([`ObservedRule::Wider`]).
-/// None only of a family that is no IP family.
+/// ([`ObservedRule::Marked`]); said to select by more where it says any
+/// attribute but its priority, maker, table, whole mark and mask, the
+/// longest prefix it passes over and a layer-3 master it does not ask --
+/// an address, a link, a port, a protocol, a type of service, a user, a
+/// tunnel, a realm, a link's group, a jump, a part of a mark, or an
+/// attribute this reader does not know, a selector a newer kernel added
+/// (`FRA_DSCP`, `FRA_FLOWLABEL`) and says only where the rule has it, so
+/// that a rule read without it would read as one it is not -- or does
+/// other than ask a table ([`ObservedRule::Wider`]). None only of a family
+/// that is no IP family.
 #[must_use]
 pub fn rule(message: &RuleMessage) -> Option<ObservedRule> {
-    let family = family(message.header.family)?;
+    read_rule(message).ok().flatten()
+}
+
+/// [`rule`], or why the message is none.
+pub(crate) fn read_rule(message: &RuleMessage) -> Result<Option<ObservedRule>, Malformed> {
+    let Some(family) = ip_family(message.family) else {
+        return Ok(None);
+    };
     let mut priority = 0;
     let mut protocol = 0;
-    for attribute in &message.attributes {
-        match attribute {
-            RuleAttribute::Priority(found) => priority = *found,
-            RuleAttribute::Protocol(found) => protocol = u8::from(*found),
-            _ => {}
-        }
-    }
-    let selects_more = message.header.action != RuleAction::ToTable
-        || message.header.flags.contains(RuleFlags::Invert)
-        || message.header.src_len != 0
-        || message.header.dst_len != 0
-        || message.header.tos != 0
-        || message.attributes.iter().any(|attribute| {
-            matches!(
-                attribute,
-                RuleAttribute::Source(_)
-                    | RuleAttribute::Destination(_)
-                    | RuleAttribute::Iifname(_)
-                    | RuleAttribute::Oifname(_)
-                    | RuleAttribute::Goto(_)
-                    | RuleAttribute::UidRange(_)
-                    | RuleAttribute::IpProtocol(_)
-                    | RuleAttribute::SourcePortRange(_)
-                    | RuleAttribute::DestinationPortRange(_)
-                    | RuleAttribute::Realm(_)
-                    | RuleAttribute::TunId(_)
-                    | RuleAttribute::L3MDev(true)
-                    // Routes passed over by their link's group, which the
-                    // kernel says only where the rule has one.
-                    | RuleAttribute::SuppressIfGroup(_)
-                    // An attribute this reader does not know -- a selector
-                    // a newer kernel added (`FRA_DSCP`, `FRA_FLOWLABEL`) --
-                    // and says only where the rule has it: a rule read
-                    // without it would read as one it is not.
-                    | RuleAttribute::Other(_)
-            ) || matches!(attribute, RuleAttribute::FwMask(mask) if *mask != u32::MAX)
-        });
-    if selects_more {
-        return Some(ObservedRule::Wider(WiderRule {
-            family,
-            priority,
-            protocol,
-        }));
-    }
-    let mut table = u32::from(message.header.table);
+    let mut table = u32::from(message.table);
     let mut mark = None;
     let mut masked = false;
     let mut suppress_prefix_length = None;
-    for attribute in &message.attributes {
-        match attribute {
-            RuleAttribute::Table(found) => table = *found,
-            RuleAttribute::FwMark(found) => mark = Some(*found),
+    let mut selects_more = message.action != rule_attribute::TO_TABLE
+        || message.flags & rule_attribute::INVERT != 0
+        || message.source_length != 0
+        || message.destination_length != 0
+        || message.type_of_service != 0;
+    for attribute in attributes::read(&message.attributes)? {
+        match attribute.kind {
+            rule_attribute::PRIORITY => priority = attribute.u32()?,
+            rule_attribute::PROTOCOL => protocol = attribute.u8()?,
+            rule_attribute::TABLE => table = attribute.u32()?,
+            rule_attribute::FIREWALL_MARK => mark = Some(attribute.u32()?),
             // The kernel says the mask of every rule that selects by a
             // mark, and the mark only where it is not nought
             // (`fib_nl_fill_rule`): a whole mask alone selects mark 0.
-            RuleAttribute::FwMask(_) => masked = true,
+            rule_attribute::FIREWALL_MASK => {
+                masked = true;
+                selects_more |= attribute.u32()? != u32::MAX;
+            }
             // The kernel says -1, every bit set, for a rule that passes
             // over nothing.
-            RuleAttribute::SuppressPrefixLen(found) => {
-                suppress_prefix_length = u8::try_from(*found).ok();
+            rule_attribute::SUPPRESS_PREFIX_LENGTH => {
+                suppress_prefix_length = u8::try_from(attribute.u32()?).ok();
             }
-            _ => {}
+            rule_attribute::LAYER_3_MASTER => selects_more |= attribute.u8()? != 0,
+            _ => selects_more = true,
         }
     }
-    Some(ObservedRule::Marked(KernelRule {
+    if selects_more {
+        return Ok(Some(ObservedRule::Wider(WiderRule {
+            family,
+            priority,
+            protocol,
+        })));
+    }
+    Ok(Some(ObservedRule::Marked(KernelRule {
         family,
         priority,
         table,
         mark: mark.or(masked.then_some(0)),
         suppress_prefix_length,
         protocol,
-    }))
+    })))
 }
 
 /// A neighbour of either IP family: none of another family -- a bridge's
 /// forwarding entry -- or that says no IP address.
 #[must_use]
 pub fn neighbour(message: &NeighbourMessage) -> Option<KernelNeighbour> {
-    family(message.header.family)?;
+    read_neighbour(message).ok().flatten()
+}
+
+/// [`neighbour`], or why the message is none.
+pub(crate) fn read_neighbour(
+    message: &NeighbourMessage,
+) -> Result<Option<KernelNeighbour>, Malformed> {
+    if ip_family(message.family).is_none() {
+        return Ok(None);
+    }
     let mut address = None;
     let mut link_layer = None;
-    for attribute in &message.attributes {
-        match attribute {
-            NeighbourAttribute::Destination(NeighbourAddress::Inet(found)) => {
-                address = Some(IpAddr::V4(*found));
+    for attribute in attributes::read(&message.attributes)? {
+        match attribute.kind {
+            neighbour_attribute::DESTINATION => {
+                address = Some(ip_address(message.family, attribute.value)?);
             }
-            NeighbourAttribute::Destination(NeighbourAddress::Inet6(found)) => {
-                address = Some(IpAddr::V6(*found));
-            }
-            NeighbourAttribute::LinkLayerAddress(found) => link_layer = Some(found.clone()),
+            neighbour_attribute::LINK_LAYER_ADDRESS => link_layer = Some(attribute.value.to_vec()),
             _ => {}
         }
     }
-    Some(KernelNeighbour {
-        link: message.header.ifindex,
-        address: address?,
+    Ok(address.map(|address| KernelNeighbour {
+        link: message.index,
+        address,
         link_layer,
-        state: message.header.state,
-    })
+        state: NeighbourState::from(message.state),
+    }))
 }
 
 #[cfg(test)]
