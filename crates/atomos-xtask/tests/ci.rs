@@ -694,12 +694,9 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
             row("feature", "ok", "contract")
         ]
     );
-    // Each run leaves its plan, its events and each job's log.
-    let runs: Vec<PathBuf> = std::fs::read_dir(fixture.directory.path().join("target/ci"))
-        .expect("the runs' directory")
-        .map(|entry| entry.expect("an entry").path())
-        .collect();
-    assert_eq!(runs.len(), 1);
+    // Each run leaves its plan, its events and each job's log, in the
+    // directory it said.
+    let run = atomos_ci::run::found(&said.errors).expect("the run said its directory");
     for file in [
         "plan.txt",
         "events.jsonl",
@@ -710,7 +707,7 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "contract-suites.log",
         "contract-obsolete.log",
     ] {
-        assert!(runs[0].join(file).is_file(), "{file}");
+        assert!(run.join(file).is_file(), "{file}");
     }
     // Six jobs, each started and ended: clippy's two -- the compositor's
     // protocol code held to no reachable panic, and the shell script's
@@ -719,7 +716,7 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
     // their way out -- between the run's opening and its closing, and the
     // status it exited with last. The fixture's list is empty: no line
     // says a test left out.
-    let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
+    let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
     assert_eq!(events.lines().count(), 15, "{events}");
     let lines: Vec<&str> = events.lines().collect();
     assert!(
@@ -749,16 +746,50 @@ fn a_job_keeps_what_it_leaves_in_its_run_s_directory() {
     fixture.told(&[("RUN", "clippy")]);
     let said = fixture.xtask(&["ci", "clippy"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
-    let runs: Vec<PathBuf> = std::fs::read_dir(fixture.directory.path().join("target/ci"))
-        .expect("the runs' directory")
-        .map(|entry| entry.expect("an entry").path())
-        .collect();
-    assert_eq!(runs.len(), 1, "{runs:?}");
-    assert!(runs[0].join("plan.txt").is_file(), "{runs:?}");
+    let run = atomos_ci::run::found(&said.errors).expect("the run said its directory");
+    assert!(run.join("plan.txt").is_file(), "{run:?}");
     assert_eq!(
-        std::fs::read_to_string(runs[0].join("atomos-pictures/clippy")).ok(),
+        std::fs::read_to_string(run.join("atomos-pictures/clippy")).ok(),
         Some("clippy\n".to_owned())
     );
+}
+
+/// Verifies: REQ-CI-6144. Technique: scenario -- a run whose build
+/// directory is given relative to where the driver starts, beside an
+/// entry that is no run's, `<seconds>-<process>`.
+/// Oracle: specification -- the run says its directory, whole from `/` and
+/// named by when it started, before any job's line, and names what is no
+/// run's, which it leaves.
+#[test]
+fn a_run_says_its_directory_before_any_job_and_names_what_is_no_run_s() {
+    let fixture = Fixture::new(TOOLS);
+    let runs = fixture.root().join("target/ci");
+    let older = runs.join("1797700000-1");
+    std::fs::create_dir_all(&older).expect("an older driver's run");
+    let said = fixture.xtask(&["ci", "clippy"], &[("CARGO_TARGET_DIR", "target")]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let directory = atomos_ci::run::found(&said.errors).expect("the run said its directory");
+    assert!(directory.is_absolute(), "{directory:?}");
+    let name = directory.file_name().and_then(|name| name.to_str());
+    assert!(
+        name.is_some_and(|name| name.parse::<atomos_ci::run::Name>().is_ok()),
+        "{directory:?}"
+    );
+    assert!(directory.join("plan.txt").is_file(), "{directory:?}");
+    assert_eq!(
+        std::fs::canonicalize(directory.parent().expect("the runs' directory")).ok(),
+        std::fs::canonicalize(&runs).ok()
+    );
+    let line = |words: &str| said.errors.lines().position(|line| line.contains(words));
+    let (note, job) = (line(atomos_ci::run::SAID), line("== clippy"));
+    assert!(note.is_some() && job.is_some() && note < job, "{said:?}");
+    let named = format!(
+        "{} holds one entry named as no run is, which no run removes: remove it by its name: \
+         1797700000-1",
+        directory.parent().expect("the runs' directory").display()
+    );
+    assert!(said.errors.contains(&named), "{said:?}");
+    assert!(older.is_dir(), "left as it is");
 }
 
 #[test]
@@ -846,31 +877,19 @@ fn a_run_s_times_name_the_commit_it_ran_on() {
     );
 }
 
-/// The events of the newest run of `fixture`, which `said` says ended 0
-/// ([`newest_run_events`]).
-fn newest_events(fixture: &Fixture, said: &common::Said) -> Vec<atomos_json::Value> {
+/// The events of the run `said` says ended 0 ([`said_run_events`]).
+fn run_events(said: &common::Said) -> Vec<atomos_json::Value> {
     assert_eq!(said.code, Some(0), "{said:?}");
-    newest_run_events(fixture)
+    said_run_events(said)
 }
 
-/// The events of the newest run of `fixture`, however it ended: the run
-/// whose events were written last. Two runs of one second are told apart
-/// by their files' times, never by their directories' names: a process
-/// number wraps, and a later run of the same second may have the smaller.
-fn newest_run_events(fixture: &Fixture) -> Vec<atomos_json::Value> {
-    let newest = std::fs::read_dir(fixture.directory.path().join("target/ci"))
-        .expect("the runs' directory")
-        .map(|entry| entry.expect("an entry").path())
-        .filter_map(|run| {
-            let written = std::fs::metadata(run.join("events.jsonl"))
-                .and_then(|events| events.modified())
-                .ok()?;
-            Some((written, run))
-        })
-        .max()
-        .expect("a run")
-        .1;
-    std::fs::read_to_string(newest.join("events.jsonl"))
+/// The events of the run `said` is the output of, however it ended, read
+/// in the directory it said: never the newest name or the newest file,
+/// which a second's runs whose process IDs wrapped past `pid_max` do not
+/// order (2026-12-27, under coverage).
+fn said_run_events(said: &common::Said) -> Vec<atomos_json::Value> {
+    let run = atomos_ci::run::found(&said.errors).expect("the run said its directory");
+    std::fs::read_to_string(run.join("events.jsonl"))
         .expect("read")
         .lines()
         .map(|line| atomos_json::from_str(line).expect("JSON"))
@@ -903,9 +922,9 @@ fn every_run_opens_its_events_with_what_it_is_and_closes_them_with_its_tree() {
         .expect("git ran");
     assert!(written.status.success(), "{written:?}");
     let tree = String::from_utf8_lossy(&written.stdout).trim().to_owned();
-    let opening = |said: &common::Said| newest_events(&fixture, said).swap_remove(0);
+    let opening = |said: &common::Said| run_events(said).swap_remove(0);
     let closing = |said: &common::Said| {
-        let mut events = newest_events(&fixture, said);
+        let mut events = run_events(said);
         // The run's status ends its events, after its closing.
         assert_eq!(
             events.pop(),
@@ -1022,7 +1041,7 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
     );
     assert_eq!(said.code, Some(0), "{said:?}");
     // A whole run opens its events as one (decision 0424 point 1).
-    let events = newest_events(&fixture, &said);
+    let events = run_events(&said);
     assert_eq!(
         (&events[0]["event"], &events[0]["whole"], &events[0]["tier"]),
         (
@@ -1445,13 +1464,13 @@ fn a_skip_ends_in_four_and_in_one_where_the_run_is_strict() {
     assert!(all.contains("rerun with --strict"), "{all}");
     // Its events end with the status it exited with.
     assert_eq!(
-        newest_run_events(&fixture).pop(),
+        said_run_events(&said).pop(),
         Some(atomos_json::json!({"event": "exited", "status": 4}))
     );
     let said = fixture.xtask(&["ci", "--strict", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert_eq!(
-        newest_run_events(&fixture).pop(),
+        said_run_events(&said).pop(),
         Some(atomos_json::json!({"event": "exited", "status": 1}))
     );
     assert!(said.all().contains("strict=1"), "{said:?}");
