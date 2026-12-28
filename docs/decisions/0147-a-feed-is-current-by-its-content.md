@@ -10,12 +10,21 @@ publication as its witness, the builder's, within it ·
 it" · **Paragraphs:** §6a, §7 · roadmap M4.74 ·
 [measurement 0135](../measurements/0135-how-current-each-feed-is.md) ·
 [the scan](../build/scan.md#how-current-a-feed-is) ·
-**Amended by:** [0287](0287-the-crates-of-crates-io-in-the-scan.md)
+**Amended by:** [0287](0287-the-crates-of-crates-io-in-the-scan.md),
+[0412](0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md)
 
 > **Amended 2026-12-22** by [decision
 > 0287](0287-the-crates-of-crates-io-in-the-scan.md): OSV's archive of
 > `crates.io`, a feed of its own, is dated by its newest record as Debian's
 > is, and current for ten days (measurement 0197).
+
+> **Amended 2026-12-27** by [decision
+> 0412](0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md):
+> a scheduled job's liveness is a dated fact of the one watch, as a feed's
+> age is: a job whose last good run is older than twice its period is a
+> date item, as a source unread for two days fails the watch's run, and the
+> release gate refuses on an item table of the watch older than two of its
+> periods -- the watch itself held to the rule it holds the feeds to.
 
 ## Context
 
