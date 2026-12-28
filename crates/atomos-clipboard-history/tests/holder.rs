@@ -27,6 +27,7 @@ use atomos_clipboard_history::program::{Refused, served};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags, eventfd, poll};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited;
 use atomos_wayland::access::ClientAccess;
 use atomos_wayland::harness::{Act, Harness};
 use atomos_wayland::seat::{KeymapFile, Repeat, SeatState};
@@ -301,16 +302,13 @@ fn holding(socket: UnixStream) -> (Receiver<usize>, JoinHandle<()>) {
     (held, thread)
 }
 
-/// Waits until the holder says a turn `done` holds of, within
+/// Waits until the holder says a turn `done` holds of, each turn within
 /// [`Timeout::Answer`]; at no turn does it hold more than `most`, one copy
 /// -- were it to read its own stand-in back once it is the clipboard, it
 /// would hold two.
 fn turned(said: &Receiver<usize>, most: usize, done: impl Fn(usize) -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
     loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let now = said
-            .recv_timeout(left)
+        let now = waited::received(said, Timeout::Answer)
             .expect("the holder took a turn within the bound");
         assert!(now <= most, "the holder holds {now} bytes");
         if done(now) {
@@ -325,12 +323,11 @@ fn held(said: &Receiver<usize>, bytes: usize, most: usize) {
 }
 
 /// Waits until the holder's thread, which tells `said`, ended -- its
-/// channel closed, within [`Timeout::Answer`] -- and joins it.
+/// channel closed, each turn before it within [`Timeout::Answer`] -- and
+/// joins it.
 fn gone(said: &Receiver<usize>, thread: JoinHandle<()>) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
     loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        match said.recv_timeout(left) {
+        match waited::received(said, Timeout::Answer) {
             Ok(_) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
             Err(mpsc::RecvTimeoutError::Timeout) => {

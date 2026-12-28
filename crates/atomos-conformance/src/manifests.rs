@@ -16,6 +16,7 @@
 //! flat or under its place ([`crate::domains::in_crate`]).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use crate::cargo_lock::Graph;
 use crate::domains::{crate_name, in_crate, is_crate_manifest};
@@ -64,22 +65,27 @@ const SECTIONS: [&str; 12] = [
 /// finding of `rule` that says which, at the line where the reading stopped
 /// for one that is no TOML.
 pub fn toml_of(tree: &Tree, path: &str, rule: &'static str) -> Result<toml::Table, Finding> {
-    let unread = |why: String| finding(path, 0, rule, why);
     let bytes = tree
         .file(path)
-        .ok_or_else(|| unread(format!("{path} is not there")))?;
-    let text = std::str::from_utf8(bytes).map_err(|_| unread(format!("{path} is no UTF-8")))?;
-    text.parse::<toml::Table>().map_err(|unparsed| {
-        let line = unparsed
-            .span()
-            .map_or(0, |span| text[..span.start].matches('\n').count() + 1);
-        finding(
-            path,
-            line,
-            rule,
-            format!("{path} is no TOML: {}", unparsed.message().trim()),
-        )
-    })
+        .ok_or_else(|| finding(path, 0, rule, format!("{path} is not there")))?;
+    // Parsed once in a run of the rules, however many read the document.
+    let parsed = crate::syntax::toml_parsed(path, bytes, || {
+        let text = std::str::from_utf8(bytes).map_err(|_| (0, format!("{path} is no UTF-8")))?;
+        text.parse::<toml::Table>()
+            .map(Rc::new)
+            .map_err(|unparsed| {
+                let line = unparsed
+                    .span()
+                    .map_or(0, |span| text[..span.start].matches('\n').count() + 1);
+                (
+                    line,
+                    format!("{path} is no TOML: {}", unparsed.message().trim()),
+                )
+            })
+    });
+    parsed
+        .map(|table| (*table).clone())
+        .map_err(|(line, why)| finding(path, line, rule, why))
 }
 
 /// A finding of `rule` at `path`, line `line`.
@@ -1576,9 +1582,51 @@ mod tests {
     use super::{
         CRATE_TABLE, MANIFEST_SHAPE, ROOT, Reached, WORKSPACE_NAMES, WORKSPACE_VERSIONS,
         compatibility, crate_directories, crate_manifests, headers, makes_the_kits_application,
-        matches, names, row,
+        matches, names, row, toml_of,
     };
-    use crate::Tree;
+    use crate::{Tree, syntax};
+
+    /// Verifies: REQ-CI-42 (the oneparse block). Technique: state-based, by
+    /// the test build's count of the readings. Oracle: invariant -- in a
+    /// run, a TOML document every rule reads is parsed once, and one that
+    /// is no TOML is said for each rule that reads it, at the line where
+    /// the reading stopped.
+    #[test]
+    fn a_run_parses_each_toml_document_once() {
+        let mut tree = Tree::new();
+        tree.insert("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
+        tree.insert("broken.toml", "[a]\nb = 1\nc = = 2\n");
+        let alone = toml_of(&tree, "Cargo.toml", "C-ONE-1").expect("TOML");
+        let _ = syntax::readings();
+        let (first, second, refused) = syntax::memoised(|| {
+            (
+                toml_of(&tree, "Cargo.toml", "C-ONE-1").expect("TOML"),
+                toml_of(&tree, "Cargo.toml", "C-TWO-1").expect("TOML"),
+                [
+                    toml_of(&tree, "broken.toml", "C-ONE-1").expect_err("no TOML"),
+                    toml_of(&tree, "broken.toml", "C-TWO-1").expect_err("no TOML"),
+                ],
+            )
+        });
+        let parsed: Vec<(String, usize)> = syntax::readings()
+            .into_iter()
+            .filter(|((_, kind), _)| kind.contains("toml::"))
+            .map(|((path, _), count)| (path, count))
+            .collect();
+        assert_eq!(
+            parsed,
+            [("Cargo.toml".to_owned(), 1), ("broken.toml".to_owned(), 1)]
+        );
+        assert_eq!((&first, &second), (&alone, &alone));
+        assert_eq!(
+            refused
+                .iter()
+                .map(|found| (found.rule, found.line))
+                .collect::<Vec<_>>(),
+            [("C-ONE-1", 3), ("C-TWO-1", 3)]
+        );
+        assert_eq!(refused[0].message, refused[1].message);
+    }
 
     /// Verifies: roadmap M3.82. Technique: partition (a flat crate, a
     /// crate under a flat domain, under a group of crates and under a

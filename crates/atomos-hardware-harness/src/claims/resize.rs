@@ -1419,7 +1419,6 @@ pub fn removed(machine: &Machine, person: &Person) -> Result<(), Fault> {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
@@ -2810,9 +2809,9 @@ mod tests {
         let home = machine.path("/home/ada");
         std::fs::create_dir_all(&home).expect("laid out");
         let ada = ours(directory.path(), "/home/ada");
-        std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o555)).expect("set");
+        atomos_testkit::mode::set(&home, 0o555).expect("set");
         let unwritable = laid_out(&machine, &ada);
-        std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o755)).expect("set");
+        atomos_testkit::mode::set(&home, 0o755).expect("set");
         assert!(
             matches!(&unwritable, Err(Fault::Folder { what: "made", .. })),
             "{unwritable:?}"

@@ -348,8 +348,7 @@ fn attribution_followed<T>(
             .map(|line| entry(&line))
             .inspect(|entry| seen.push(entry.clone())),
     ));
-    let _killed = follow.kill();
-    let _ = follow.wait();
+    atomos_testkit::run::stopped(&mut follow);
     found.unwrap_or_else(|| panic!("{what} did not come within {within:?}: {seen:?}"))
 }
 

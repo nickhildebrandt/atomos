@@ -16,6 +16,7 @@ description = "The atomos Desktop's clipboard history: the text a program copied
 [package.metadata.atomos]
 desktop = true
 domain = "desktop/session/clipboard-history"
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [package.metadata.atomos.origin]

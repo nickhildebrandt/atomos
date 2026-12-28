@@ -409,7 +409,6 @@ mod tests {
     //! interface) on trees that stand for `/proc` and `/sys/fs/cgroup`, and
     //! to docs/boot/testd.md's grammar, which the bench reads them by.
 
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
     use proptest::prelude::*;
@@ -636,9 +635,9 @@ mod tests {
         let places = machine(root.path());
         let shut = places.groups.join("shut.slice");
         written(&shut, "hidden.service/cgroup.procs", "10\n");
-        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).expect("shut");
+        atomos_testkit::mode::set(&shut, 0o000).expect("shut");
         let lines = Measuring::started(places.clone()).said();
-        std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700)).expect("opened");
+        atomos_testkit::mode::set(&shut, 0o700).expect("opened");
         assert!(
             lines.iter().all(|line| !line.contains("hidden")),
             "{lines:?}"
@@ -650,7 +649,7 @@ mod tests {
         ] {
             let path = places.groups.join(below);
             let was = std::fs::metadata(&path).expect("there").permissions();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(shut)).expect("shut");
+            atomos_testkit::mode::set(&path, shut).expect("shut");
             let lines = Measuring::started(places.clone()).said();
             std::fs::set_permissions(&path, was).expect("opened");
             assert_eq!(lines.len(), 1, "{below}: {lines:?}");
