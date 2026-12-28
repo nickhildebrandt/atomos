@@ -51,6 +51,11 @@
 //! ([`GIVEN`]), and are passed on: the headless display's tests start a
 //! second instance of their app on the display's bus.
 //!
+//! **Late, where the flakes stage asks.** A program given a seed in
+//! [`DELAYS`] lets each connection in to each of its buses after a delay
+//! drawn from it, up to [`LONGEST`] ([`delay`]): the flakes stage's row
+//! that varies the order connections meet the bus in.
+//!
 //! **And what stands on it.** A service the test stands in for -- logind,
 //! a notification server, the bus of a portal -- is one [`Service`]: a
 //! connection that owns its names, answers by the test's [`Answerer`] and
@@ -58,6 +63,7 @@
 //! refusals of what no bus would send are reached on a [`Scripted`] bus
 //! instead, whose every byte the test writes.
 
+mod delayed;
 mod scripted;
 mod service;
 
@@ -74,6 +80,7 @@ use atomos_dbus::connection::Connection;
 
 use crate::timeout::Timeout;
 
+pub use delayed::{DELAYS, LONGEST, delay};
 pub use scripted::{Client, Scripted};
 pub use service::{Answerer, Call, Outbox, Record, Service, answer, refusal};
 
@@ -312,12 +319,26 @@ impl Bus {
         Self::run(None, socket.to_owned(), listener.into(), configuration)
     }
 
-    /// The bus on `listener`, listening at `path`, its loop started.
+    /// The bus on `listener`, listening at `path`, its loop started, its
+    /// connections let in late where the program was given a seed
+    /// ([`DELAYS`]).
     fn run(
         directory: Option<tempfile::TempDir>,
         path: PathBuf,
         listener: OwnedFd,
         configuration: Configuration,
+    ) -> Self {
+        let delays = delayed::seed(std::env::var_os(DELAYS));
+        Self::run_delayed(directory, (path, listener), configuration, delays)
+    }
+
+    /// [`Bus::run`], its connections let in late by the delays `delays`
+    /// draws, where it is a seed.
+    fn run_delayed(
+        directory: Option<tempfile::TempDir>,
+        (path, listener): (PathBuf, OwnedFd),
+        configuration: Configuration,
+        delays: Option<String>,
     ) -> Self {
         // Not blocking, as the broker's loop takes it from its launcher.
         let listener = UnixListener::from(listener);
@@ -338,14 +359,23 @@ impl Bus {
                 let mut ended = |peer: PeerId, why: &Ending| {
                     let _ = said.send((peer, why.clone()));
                 };
-                let served = EventLoop::new(
-                    listener,
-                    Broker::new(
-                        configuration.options,
-                        atomos_bus::program::descriptor_limit(),
-                    ),
-                )
-                .run(&mut Local::new(stopped.as_fd(), &mut ended));
+                // The loop, and every connection's socket with it, gone
+                // before the bus is said to be stopped: a word sent after
+                // finds no bus.
+                let served = {
+                    let mut event_loop = EventLoop::new(
+                        listener,
+                        Broker::new(
+                            configuration.options,
+                            atomos_bus::program::descriptor_limit(),
+                        ),
+                    );
+                    let mut local = Local::new(stopped.as_fd(), &mut ended);
+                    match delays {
+                        Some(seed) => event_loop.run(&mut delayed::Delayed::new(local, seed)),
+                        None => event_loop.run(&mut local),
+                    }
+                };
                 let _ = done.send(served);
             })
             .expect("the bus's thread");
@@ -466,6 +496,36 @@ mod tests {
 
     use super::{Bus, CLOSED, Configuration, MACHINE_ID};
     use crate::timeout::Timeout;
+
+    /// Verifies: REQ-CI-655. Technique: scenario, a bus given a seed.
+    /// Oracle: the delayed module's promise -- each connection let in, its
+    /// `Hello` answered and its calls served, no sooner than the delay its
+    /// number draws from the seed, and the bus stopped as any other.
+    #[test]
+    fn a_bus_given_a_seed_lets_each_connection_in_after_its_drawn_delay() {
+        let seed = "breaker/11.1/atomos-testkit lib/atomos_testkit";
+        let (directory, listener) = super::listening("delayed");
+        let path = directory.path().join(super::SOCKET);
+        let mut bus = Bus::run_delayed(
+            Some(directory),
+            (path, listener.into()),
+            Configuration::session(),
+            Some(seed.to_owned()),
+        );
+        for number in 0..3 {
+            let began = std::time::Instant::now();
+            let connection = bus.connect();
+            assert!(
+                began.elapsed() >= super::delay(seed, number),
+                "connection {number} let in after {:?}, before its delay {:?}",
+                began.elapsed(),
+                super::delay(seed, number)
+            );
+            drop(connection);
+        }
+        assert!(asked(&bus, BUS, "GetId", Vec::new()).is_ok());
+        bus.stop();
+    }
 
     /// The `Hello` handshake's first bytes on a connection: the `EXTERNAL`
     /// authentication of this process's user, as the specification spells

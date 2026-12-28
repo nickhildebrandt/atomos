@@ -42,9 +42,11 @@ pub const FILE: &str = "runs.tsv";
 pub const WINDOW: i64 = 7;
 
 /// The fewest runs a program of every crate's has over the last
-/// [`WINDOW`] days before the stage fails: as many as the rows, a week --
-/// over every row together; which rows they were under the order of the
-/// rows, least run first, sees to.
+/// [`WINDOW`] days before the stage fails: as many as measurement 0154's
+/// rows, a week -- over every row together; which rows they were under
+/// the order of the rows, least run first, sees to, and stage 3's 42
+/// rounds of a run take each of the eleven rows (roadmap M0.100) more than
+/// three times.
 pub const FLOOR: u32 = 7;
 
 /// The line the count begins with, before the day it was begun.
@@ -306,7 +308,7 @@ mod tests {
         );
         assert_eq!(Record::read("", today), Ok(Record::begun(today)));
         for (text, line) in [
-            ("2026-12-24\tatomos-a\ttest/a\t8\t1\n", 1),
+            ("2026-12-24\tatomos-a\ttest/a\t12\t1\n", 1),
             ("# c\n2026-12-24\tatomos-a\ttest/a\t0\t1\n", 2),
             ("2026-12-24\tatomos-a\ttest/a\t1\tmany\n", 1),
             ("2026-13-24\tatomos-a\ttest/a\t1\t1\n", 1),
@@ -346,17 +348,28 @@ mod tests {
         };
         assert_eq!(
             record.counts(&units, today),
-            [vec![4, 0, 0, 0, 0, 0, 2], vec![0; 7]]
+            [vec![4, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0], vec![0; 11]]
         );
-        let added = record.added(&units, &[vec![0; 7], vec![0, 1, 0, 0, 0, 0, 0]], today);
+        let added = record.added(
+            &units,
+            &[vec![0; 11], vec![0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+            today,
+        );
         assert_eq!(added.kept.len(), 4, "{added:#?}");
         assert_eq!(
             added.counts(&units, today),
-            [vec![4, 0, 0, 0, 0, 0, 2], vec![0, 1, 0, 0, 0, 0, 0]]
+            [
+                vec![4, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0],
+                vec![0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            ]
         );
         assert_eq!(added.judged_from(), today.plus(WINDOW - 1 - 30));
         // A second run the same day adds to the day's line.
-        let again = added.added(&units, &[vec![1, 0, 0, 0, 0, 0, 0], vec![0; 7]], today);
+        let again = added.added(
+            &units,
+            &[vec![1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], vec![0; 11]],
+            today,
+        );
         assert_eq!(again.kept.len(), 4, "{again:#?}");
         assert_eq!(again.counts(&units, today)[0][0], 5);
     }
