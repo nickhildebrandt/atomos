@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The atomos command line: its grammar, the manual pages written from it,
-//! and its run -- everything `atomos` does once clap has parsed the words
-//! it was given. The program, `src/main.rs`, parses and hands over to
-//! [`program::run`] (M3.40, the program shape of roadmap M3.85), so that
-//! every command's work is a library's, reached by its tests as by the
-//! program. `cargo xtask manual` links the grammar, [`command_line`], to
-//! render the manual's command reference and hold it and the manual pages
-//! to the parser; the pages themselves are written by the program, `atomos
-//! __manual`, which the Debian package is made with (decision 0071): the
-//! pages of a build are that build's.
+//! The atomos command line: its grammar and its run -- everything `atomos`
+//! does once clap has parsed the words it was given. The program,
+//! `src/main.rs`, parses and hands over to [`program::run`] (M3.40, the
+//! program shape of roadmap M3.85), so that every command's work is a
+//! library's, reached by its tests as by the program. `cargo xtask manual`
+//! links the grammar, [`command_line`], to render the manual's command
+//! reference and hold it to the parser (decision 0071). atomos has no
+//! manual pages: `--help` is its only help in the terminal
+//! (D-20261227-1912-7).
 
 #![forbid(unsafe_code)]
 
 pub mod command_line;
 pub mod examples;
-pub mod man;
 pub mod program;
 
 mod admin;
