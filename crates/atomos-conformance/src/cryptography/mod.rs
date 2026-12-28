@@ -527,7 +527,7 @@ fn crates(text: &str) -> Result<Vec<(String, String, usize)>, Unread> {
             let Fields {
                 line,
                 values: [name, kind, _why],
-            } = row.map_err(|refused| wrong_at(refused.line))?;
+            } = row.map_err(|refused| wrong_at(refused.line()))?;
             if !CRATE_KINDS.contains(&kind) {
                 return Err(wrong_at(line));
             }
@@ -549,7 +549,7 @@ fn dependents(text: &str) -> Result<Vec<list::Row>, Unread> {
     let (rows, misread) = list::rows(text, &declaration);
     let first_wrong = misread
         .iter()
-        .map(|(line, _)| *line)
+        .map(atomos_tsv::Refused::line)
         .chain(
             rows.iter()
                 .filter(|row| !ROW_KINDS.contains(&row.first.as_str()))
@@ -2019,7 +2019,8 @@ mod tests {
         assert_eq!(
             Audit::read(&tree, &[]).map(|_| ()),
             Err(Unread(format!(
-                "{CRATES} declares the columns `package kind why`, where its reader reads `crate \
+                "{CRATES} line 2, column 12 declares the columns `package kind why`, where its \
+                 reader reads `crate \
                  kind why`"
             )))
         );
@@ -2039,7 +2040,7 @@ mod tests {
             .expect_err("a table without its header");
         assert!(
             said.0
-                .starts_with(&format!("{DEPENDENTS} line 0 declares no kind:")),
+                .starts_with(&format!("{DEPENDENTS} the table declares no kind:")),
             "{}",
             said.0
         );
