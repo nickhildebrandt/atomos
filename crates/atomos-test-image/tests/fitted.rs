@@ -28,7 +28,7 @@ use atomos_keyring::periods::Periods;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_test_image::Error;
 use atomos_test_image::fitting::{
-    ALWAYS, Aired, Fitting, Fixture, Laid, SETUP_CREDENTIAL, SETUP_PROGRAM, TestFitting,
+    ALWAYS, Aired, Fitting, Fixture, Laid, Observer, SETUP_CREDENTIAL, SETUP_PROGRAM, TestFitting,
     fitted_for_a_test, simulated_radio,
 };
 use atomos_test_image::layer::Entry;
@@ -100,6 +100,7 @@ fn every_fitting() -> TestFitting<'static> {
         aired: &AIRED,
         setup: Some((b"the stand-in", Unlock::Tpm)),
         provisioning: None,
+        road: Observer::Agent,
         updates_said: true,
         // The files a test stands in with change nothing else a test image
         // holds: a test of their own lays them
@@ -522,6 +523,9 @@ fn specified_every(virtual_machine: bool) -> Vec<(&'static str, u32, Fitting)> {
                 0o120_777,
                 Fitting::SetupStandIn,
             ),
+            // The session road's marker, naming the daemon's unit
+            // (D-20261227-1526-4, roadmap M22.709).
+            ("atomos/test/usr/lib/atomos/test-road", 0o100_644, Fitting::Road),
             // Root's alone, and each file with its own mode (M3.151).
             ("atomos/test/usr/lib/atomos/fixtures", 0o040_700, Fitting::Fixtures),
             (
@@ -668,6 +672,7 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
                     Fitting::Signers,
                     Fitting::Radios,
                     Fitting::SetupStandIn,
+                    Fitting::Road,
                     Fitting::Measured,
                 ],
                 specified_every(virtual_machine),

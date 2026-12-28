@@ -117,6 +117,7 @@ use atomos_journal::message::compositor::{
 };
 use atomos_journal::{record, say};
 use atomos_kiosk_options::Chord;
+use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::socket::ListeningSocketSource;
 
 /// The screen the command line asked for.
@@ -623,16 +624,8 @@ fn serve<S: session::Screen + 'static>(
         None
     });
     serve_interfaces(&event_loop.handle(), bus.clone(), &profile)?;
-    let machine = session.machine();
-    let steal = machine.steal_from().map(|path| path.display().to_string());
-    let stalls = machine.stalls_from().map(|path| path.display().to_string());
-    let charging: Vec<(FieldName, &str)> = [(STEAL_FROM, &steal), (STALLS_FROM, &stalls)]
-        .into_iter()
-        .filter_map(|(name, path)| Some((name, path.as_deref()?)))
-        .collect();
-    record(
-        &Entry::new(Priority::Info, &COMPOSITOR_CLIENT_CHARGING, &machine.said()).with(&charging),
-    );
+    observe_a_desktop(&event_loop.handle(), &mut session, &profile, &locations)?;
+    say_charging(session.machine());
     // Said at once: what starts the compositor waits for this entry, or
     // for systemd to be told.
     say_serving(&serving, Some(&socket_name), &outputs);
@@ -667,6 +660,21 @@ fn serve<S: session::Screen + 'static>(
     Ok(())
 }
 
+/// Says how `machine` charges a client the processor time its requests
+/// used, with where it reads the processors' steal and the memory stalls
+/// from in fields of their own.
+fn say_charging(machine: &Machine) {
+    let steal = machine.steal_from().map(|path| path.display().to_string());
+    let stalls = machine.stalls_from().map(|path| path.display().to_string());
+    let charging: Vec<(FieldName, &str)> = [(STEAL_FROM, &steal), (STALLS_FROM, &stalls)]
+        .into_iter()
+        .filter_map(|(name, path)| Some((name, path.as_deref()?)))
+        .collect();
+    record(
+        &Entry::new(Priority::Info, &COMPOSITOR_CLIENT_CHARGING, &machine.said()).with(&charging),
+    );
+}
+
 /// Says that the compositor serves, `serving` its words, with its socket,
 /// where it has one, and each monitor of `outputs` -- its name and its size
 /// -- in fields of their own, which a reader picks the entry by.
@@ -681,6 +689,27 @@ fn say_serving(serving: &str, socket: Option<&str>, outputs: &[(String, String)]
         )
         .collect();
     record(&Entry::new(Priority::Info, &COMPOSITOR_SERVING, serving).with(&fields));
+}
+
+/// A desktop's session (`profile`) told to the test agent, where the
+/// machine's test fitting declares the road (D-20261227-1526-4): served in
+/// its runtime directory of `locations`, in the loop of `handle`. No other
+/// profile's session is observed.
+fn observe_a_desktop<S: session::Screen + 'static>(
+    handle: &LoopHandle<Session<S>>,
+    session: &mut Session<S>,
+    profile: &Profile,
+    locations: &SessionLocations,
+) -> Result<(), Error> {
+    if *profile == Profile::Desktop {
+        session::observe_where_declared(
+            handle,
+            session,
+            Path::new("/"),
+            &locations.runtime_directory,
+        )?;
+    }
+    Ok(())
 }
 
 /// The windows' layouts kept in `directory`, the one the unit handed as the

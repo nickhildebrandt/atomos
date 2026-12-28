@@ -46,6 +46,42 @@ pub const WRITABLE_LAYER: &str = "/run/systemd/overlay-sysroot";
 /// the daemon tells from what the start wrote.
 pub const TEST_PARTS: &str = "/usr/lib/atomos/test-parts";
 
+/// Where a test image whose fitting declares the session road (the
+/// session road, D-20261227-1526-4) says so: a file the test's layer lays
+/// over the root below the image's own `/usr/lib/atomos`, which names the
+/// one system unit the desktop's compositor tells what the session shows
+/// -- the test agent's ([`road`]). The compositor reads it from this path
+/// alone, never from `/run` or `/etc`: a shipped image has nothing here.
+/// It is no boundary -- the root is a writable overlay over the verified
+/// image, so root may lay a file here as the machine runs -- and decides
+/// only whether the observation's socket exists; who may observe is the
+/// compositor's admission alone.
+pub const ROAD: &str = "/usr/lib/atomos/test-road";
+
+/// What [`ROAD`] holds for the unit `unit` in the system manager's slice
+/// `slice`: the unit's group below the control groups' root,
+/// `<slice>/<unit>`, and a line's end.
+#[must_use]
+pub fn road(slice: &str, unit: &str) -> String {
+    format!("{slice}/{unit}\n")
+}
+
+/// The slice and the unit `text`, what [`ROAD`] holds, names: none where it
+/// is not one line of a slice and a unit, each one component of a path --
+/// neither empty, `.` nor `..`, with no `/`, NUL or white space in it.
+#[must_use]
+pub fn read_road(text: &str) -> Option<(&str, &str)> {
+    let line = text.strip_suffix('\n')?;
+    let (slice, unit) = line.split_once('/')?;
+    let component = |word: &str| {
+        !matches!(word, "" | "." | "..")
+            && !word.contains(|character: char| {
+                character == '/' || character == '\0' || character.is_whitespace()
+            })
+    };
+    (component(slice) && component(unit)).then_some((slice, unit))
+}
+
 /// Where the running machine's ESP is mounted, by `atomos-init` before
 /// systemd starts, at the path the Boot Loader Specification names for it
 /// (decision 0061): a directory of the image's, which the identity module
@@ -103,8 +139,8 @@ pub fn harness_tty(line: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{
-        BREAK, COMMAND_LINE, ESP, FIRST_TTY, HARNESS_CONSOLE, HARNESS_TTY, TEST_LAYER, TEST_PARTS,
-        WRITABLE_LAYER, harness_tty,
+        BREAK, COMMAND_LINE, ESP, FIRST_TTY, HARNESS_CONSOLE, HARNESS_TTY, ROAD, TEST_LAYER,
+        TEST_PARTS, WRITABLE_LAYER, harness_tty, read_road, road,
     };
 
     /// Verifies: REQ-TESTIMAGE-12. Technique: exhaustive. Oracle: specification.
@@ -169,7 +205,9 @@ mod tests {
             "{WRITABLE_LAYER}"
         );
         assert!(TEST_PARTS.starts_with("/usr/lib/atomos/"), "{TEST_PARTS}");
-        for path in [WRITABLE_LAYER, TEST_PARTS] {
+        assert!(ROAD.starts_with("/usr/lib/atomos/"), "{ROAD}");
+        assert_ne!(ROAD, TEST_PARTS);
+        for path in [WRITABLE_LAYER, TEST_PARTS, ROAD] {
             assert!(!path.contains(char::is_whitespace), "{path}");
         }
     }
@@ -180,5 +218,33 @@ mod tests {
     #[test]
     fn the_esp_is_where_the_boot_loader_specification_names_it() {
         assert_eq!(ESP, "/efi");
+    }
+
+    /// Verifies: the session road's marker (D-20261227-1526-4). Technique:
+    /// round trip, and error guessing of every way a line is no unit's
+    /// group. Oracle: specification, one line `<slice>/<unit>`.
+    #[test]
+    fn the_road_names_one_unit_by_its_group_and_nothing_else_reads() {
+        let written = road("atomos-test.slice", "atomos-testd.service");
+        assert_eq!(written, "atomos-test.slice/atomos-testd.service\n");
+        assert_eq!(
+            read_road(&written),
+            Some(("atomos-test.slice", "atomos-testd.service"))
+        );
+        for text in [
+            "",
+            "atomos-test.slice/atomos-testd.service",
+            "atomos-test.slice/atomos-testd.service\n\n",
+            "atomos-testd.service\n",
+            "/atomos-testd.service\n",
+            "atomos-test.slice/\n",
+            "../atomos-testd.service\n",
+            "atomos-test.slice/..\n",
+            "a/b/c.service\n",
+            "atomos-test.slice/atomos testd.service\n",
+            "atomos-test.slice/atomos\0testd.service\n",
+        ] {
+            assert_eq!(read_road(text), None, "{text:?}");
+        }
     }
 }

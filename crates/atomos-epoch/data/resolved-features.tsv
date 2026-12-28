@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	10e165a1a9ba0430
+inputs	a29234f7b3e20250
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -268,6 +268,7 @@ workspace	atomos-secret-service 0.1.0	-
 workspace	atomos-security-documents 0.1.0	-
 workspace	atomos-semantics 0.1.0	-
 workspace	atomos-serving 0.1.0	-
+workspace	atomos-session-driver 0.1.0	-
 workspace	atomos-session-manager 0.1.0	-
 workspace	atomos-setting-lines 0.1.0	-
 workspace	atomos-settings 0.1.0	-
@@ -924,6 +925,7 @@ workspace-tests	atomos-secret-service 0.1.0	-
 workspace-tests	atomos-security-documents 0.1.0	-
 workspace-tests	atomos-semantics 0.1.0	-
 workspace-tests	atomos-serving 0.1.0	-
+workspace-tests	atomos-session-driver 0.1.0	-
 workspace-tests	atomos-session-manager 0.1.0	-
 workspace-tests	atomos-setting-lines 0.1.0	-
 workspace-tests	atomos-settings 0.1.0	-
@@ -1506,6 +1508,7 @@ release	atomos-secret 0.1.0	-
 release	atomos-secret-service 0.1.0	-
 release	atomos-security-documents 0.1.0	-
 release	atomos-serving 0.1.0	-
+release	atomos-session-driver 0.1.0	-
 release	atomos-session-manager 0.1.0	-
 release	atomos-setting-lines 0.1.0	-
 release	atomos-settings 0.1.0	-

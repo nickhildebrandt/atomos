@@ -25,8 +25,12 @@
 //! in it, select or focus its items or move its window: the person's bus
 //! takes no root, Files serves no `org.freedesktop.FileManager1` (its
 //! porting record: R14.2's amendment), the compositor has no keyboard
-//! resize (porting record D-23) and tells no one where a window is
-//! (M22.82). So:
+//! resize (porting record D-23) and tells no one on the image this claim
+//! runs on where a window is (M22.82): its observation (M22.709) is served
+//! only on an image whose test layer lays the fitting `road`, and the
+//! laptop's image has none. The claim moves into the test agent on the lab
+//! image (block labagent), which opens the folder through it; until then
+//! it is driven so:
 //!
 //! 1. **The folder opened.** `files-resize`: Super opens the overview, the
 //!    folder's name typed goes into its search, whose Files section finds
@@ -123,7 +127,6 @@ use super::renderer;
 use crate::capture::identifiers;
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Hardware, Placing, Timing, Typing, Watching};
-use crate::input::Uinput;
 use crate::journal_reader::{BATCH, BATCHES};
 use crate::machine::Machine;
 use crate::pace::Wall;
@@ -425,7 +428,7 @@ pub fn run(resize: Resize, machine: &Machine, settings: &Settings) -> Record {
         Err(fault @ Fault::There(_)) => return failed(Verdict::Unmet, atomos_error::said(&fault)),
         Err(fault) => return failed(Verdict::Invalid, atomos_error::said(&fault)),
     }
-    let mut drive = Hardware::new(machine, Uinput::of(machine), Wall);
+    let mut drive = Hardware::new(machine, machine.uinput(), Wall);
     let record = measured(
         resize,
         &Scene {
