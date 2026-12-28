@@ -41,6 +41,8 @@
 //! and framing always give the same correction, and a draft with
 //! `auto 0.6` renders the same pixels whenever it is read.
 
+use atomos_statistics::{Level, Refused, Sample};
+
 use crate::colour::{self, Oklab};
 use crate::edit::{Light, WhiteBalance};
 
@@ -156,23 +158,30 @@ fn balanced(pixels: &[[f32; 3]]) -> WhiteBalance {
     balance
 }
 
-/// The value at `fraction`, 0 to 1, of the way through `values` in
-/// order, which are reordered on the way.
-fn percentile(values: &mut [f32], fraction: f32) -> f32 {
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        clippy::cast_precision_loss,
-        reason = "a place within the values"
-    )]
-    let place = ((values.len() - 1) as f32 * fraction).round() as usize;
-    let (_, value, _) = values.select_nth_unstable_by(place, f32::total_cmp);
-    *value
+/// The light suggested for `pixels` under the white balance's `gains`:
+/// the neutral light where a tone of theirs is no finite number, which no
+/// percentile reads.
+fn lit(pixels: &[[f32; 3]], gains: [f32; 3]) -> Light {
+    toned(pixels, gains).unwrap_or_default()
 }
 
-/// The light suggested for `pixels` under the white balance's `gains`.
-fn lit(pixels: &[[f32; 3]], gains: [f32; 3]) -> Light {
-    let mut luminances: Vec<f32> = pixels
+/// The quantile of `tones` at `level`, Hyndman and Fan's eighth by
+/// selection ([`Sample::quantile_of_unordered`]), the tones reordered on the
+/// way, as an `f32`.
+fn percentile(tones: &mut [f64], level: Level) -> Result<f32, Refused> {
+    let tone = Sample::quantile_of_unordered(tones, level)?;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a tone of `f32` luminances, which an `f32` holds to its precision"
+    )]
+    let tone = tone as f32;
+    Ok(tone)
+}
+
+/// The light [`lit`] suggests, or why a percentile of the tones was
+/// refused.
+fn toned(pixels: &[[f32; 3]], gains: [f32; 3]) -> Result<Light, Refused> {
+    let luminances: Vec<f32> = pixels
         .iter()
         .map(|[red, green, blue]| {
             colour::luminance(red * gains[0], green * gains[1], blue * gains[2]).max(0.0)
@@ -190,18 +199,19 @@ fn lit(pixels: &[[f32; 3]], gains: [f32; 3]) -> Light {
     let mut exposure = (MIDDLE_GREY / key as f32).log2();
     if exposure > 0.0 {
         // Brightening stops where the brightest per cent reaches white.
-        let brightest = percentile(&mut luminances, 0.99);
+        let mut tones: Vec<f64> = luminances.iter().copied().map(f64::from).collect();
+        let brightest = percentile(&mut tones, Level::percent::<99>())?;
         exposure = exposure.min((1.0 / brightest).log2().max(0.0));
     }
     let exposure = exposure.clamp(-LARGEST_EXPOSURE, LARGEST_EXPOSURE);
     let gain = exposure.exp2();
-    let mut encoded: Vec<f32> = luminances
+    let mut encoded: Vec<f64> = luminances
         .iter()
-        .map(|luminance| colour::encoded(luminance * gain))
+        .map(|luminance| f64::from(colour::encoded(luminance * gain)))
         .collect();
-    let high = percentile(&mut encoded, 0.995);
-    let low = percentile(&mut encoded, 0.005);
-    let bright = percentile(&mut encoded, 0.9);
+    let high = percentile(&mut encoded, Level::per_mille::<995>())?;
+    let low = percentile(&mut encoded, Level::per_mille::<5>())?;
+    let bright = percentile(&mut encoded, Level::percent::<90>())?;
     // The tone's white is 1 - whites / 4 and its black -blacks / 10.
     let whites = ((1.0 - high) / 0.25).clamp(-1.0, 1.0);
     let blacks = (-low / 0.1).clamp(-1.0, 0.0);
@@ -216,13 +226,13 @@ fn lit(pixels: &[[f32; 3]], gains: [f32; 3]) -> Light {
     } else {
         ((HIGHLIGHTS_HELD - value) / bump).clamp(-1.0, 0.0)
     };
-    Light {
+    Ok(Light {
         exposure,
         highlights,
         whites,
         blacks,
         ..Light::default()
-    }
+    })
 }
 
 #[cfg(test)]
@@ -400,6 +410,16 @@ mod tests {
             .collect();
         let light = lit(&middle, WhiteBalance::default().gains());
         assert!(light.highlights.abs() < f32::EPSILON, "{light:?}");
+    }
+
+    #[test]
+    fn a_photo_with_a_tone_of_no_finite_number_keeps_the_neutral_light() {
+        let mut pixels = vec![[0.01_f32; 3]; 99];
+        pixels.push([f32::INFINITY; 3]);
+        assert_eq!(
+            lit(&pixels, WhiteBalance::default().gains()),
+            Light::default()
+        );
     }
 
     #[test]
