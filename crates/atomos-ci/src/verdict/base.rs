@@ -1055,13 +1055,17 @@ impl<'a> Base<'a> {
             )
             .until(Arc::clone(&self.stop));
         let mut said = String::new();
+        // The base's programs are started with the environment cargo gave
+        // the change's (`Moved::start`), the loader's path cargo gave it
+        // among it: what the base's build's scripts named is not read.
         let built = crate::flakes::built(
             cargo,
-            &self.place.tree(),
+            (&self.place.tree(), &self.place.build()),
             &Scope::Crates(vec![krate.clone()]),
             self.left(),
             &mut |line| said.push_str(line),
         )
+        .map(|built| built.units)
         .map_err(|source| Unanswered::Unbuilt {
             krate: krate.clone(),
             first: said
@@ -1286,12 +1290,13 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
         let target = root.join("target");
         let units = crate::flakes::built(
             cargo().env("CARGO_TARGET_DIR", &target),
-            root,
+            (root, &target),
             &crate::flakes::Scope::Crates(vec!["atomos-seeded".to_owned()]),
             atomos_testkit::timeout::Timeout::Build.duration(),
             &mut |_| {},
         )
-        .expect("the change's tests built");
+        .expect("the change's tests built")
+        .units;
         let program = units[0].program.display().to_string();
         let recorded_target = units[0]
             .target

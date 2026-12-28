@@ -90,9 +90,15 @@
 //! ([`groups`]). It is given what cargo gives a test program it runs and a
 //! test reads: its crate's directory and name, and what the driver hands
 //! every test program it starts itself ([`crate::admission::placed`]) --
-//! what the stage and the driver placed for every test, and the variables
-//! of cargo's configuration, the sysroot among them, which a test that
-//! lays or pins it reads as cargo's own test run hands it.
+//! what the stage and the driver placed for every test; the loader's path
+//! of the directories the build's scripts named to the linker inside the
+//! target directory, read from the build's messages
+//! ([`crate::admission::linked`]), so that a program linked against the
+//! sysroot's libraries -- and one it starts, a crate's own program among
+//! them -- finds them as under `cargo test`; and the variables of cargo's
+//! configuration, the sysroot among them, which a test that lays or pins
+//! it reads as cargo's own test run hands it. The same is handed each
+//! program asked to list its tests.
 //!
 //! **Left out, named**: the oracle groups (`ci/oracles.tsv`), which the
 //! shell's stage repeated too. Their resolution -- which programs a group
@@ -497,9 +503,17 @@ pub fn stale(
 }
 
 /// The tests program `unit` lists, ignored ones among them, as libtest
-/// lists them.
-fn listed(unit: &Unit) -> Result<BTreeSet<String>, Error> {
-    let said = Program::new(&unit.program)
+/// lists them, handed what every test program the driver starts itself is
+/// handed (`placed`, [`crate::admission::placed`]).
+fn listed(
+    unit: &Unit,
+    placed: &[(&'static str, std::ffi::OsString)],
+) -> Result<BTreeSet<String>, Error> {
+    let said = placed
+        .iter()
+        .fold(Program::new(&unit.program), |program, (name, value)| {
+            program.env(name, value)
+        })
         .args(["--list", "--include-ignored"])
         .current_dir(&unit.directory)
         .output(ASKED_WITHIN)
@@ -865,21 +879,48 @@ fn asked(tier: Tier, variable: &dyn Fn(&str) -> Option<String>) -> Result<Asked,
     })
 }
 
+/// The target directory the driver's cargo builds the repository at
+/// `root` into: `CARGO_TARGET_DIR` where the driver was given one, against
+/// `root`, where cargo is started; `<root>/target` otherwise.
+#[must_use]
+pub fn target(root: &Path) -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|directory| !directory.is_empty())
+        .map_or_else(|| root.join("target"), |directory| root.join(directory))
+}
+
+/// The directory beneath the target directory cargo lays a build of the
+/// test profile in, the dev profile's it inherits (The Cargo Book, "Build
+/// cache").
+pub const PROFILE: &str = "debug";
+
+/// What a build of a scope's test programs made ([`built`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Built {
+    /// The test programs, in a fixed order ([`units`]).
+    pub units: Vec<Unit>,
+    /// The directories cargo would put on the loader's path of each
+    /// ([`crate::admission::linked`]).
+    pub linked: Vec<PathBuf>,
+}
+
 /// The test programs of `scope` built in the repository at `root` by
 /// `cargo` -- the one that runs the driver, or one given the variables of
-/// another's build ([`crate::verdict::base`]) -- within `within`, and what
-/// each is: the one selection of a scope's test programs.
+/// another's build ([`crate::verdict::base`]) -- into the target directory
+/// `target`, within `within`, what each is, and the directories cargo
+/// would put on their loader's path: the one selection of a scope's test
+/// programs.
 ///
 /// # Errors
 ///
 /// cargo failed, its errors said to `say`.
 pub fn built(
     cargo: Program,
-    root: &Path,
+    (root, target): (&Path, &Path),
     scope: &Scope,
     within: Duration,
     say: &mut dyn FnMut(&str),
-) -> Result<Vec<Unit>, Error> {
+) -> Result<Built, Error> {
     let workspace = workspace(root)?;
     let built = cargo
         .arg("test")
@@ -897,7 +938,11 @@ pub fn built(
             status: built.exit.status(),
         });
     }
-    Ok(units(&String::from_utf8_lossy(&built.output)))
+    let messages = String::from_utf8_lossy(&built.output);
+    Ok(Built {
+        units: units(&messages),
+        linked: crate::admission::linked(&messages, &target.join(PROFILE)),
+    })
 }
 
 /// The starved row's groups laid in the scope of process `own`, the job,
@@ -938,9 +983,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
     if scope == Scope::Nothing {
         return Ok(Outcome::Passed);
     }
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .filter(|directory| !directory.is_empty())
-        .map_or_else(|| root.join("target"), PathBuf::from);
+    let target = target(root);
     let logs = target.join("flakes");
     pruned(&logs);
     let stamp = jiff::Timestamp::now()
@@ -951,15 +994,17 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         path: out.clone(),
         source,
     })?;
-    let every = built(Program::cargo(), root, &scope, BUILT_WITHIN, say)?;
+    let every = built(Program::cargo(), (root, &target), &scope, BUILT_WITHIN, say)?;
+    // What every program the stage starts is handed, listed or run.
+    let placed = crate::admission::placed(root, &every.linked, &|name| std::env::var_os(name))?;
     let list = root.join(bound::LIST);
     let text =
         std::fs::read_to_string(&list).map_err(|source| Error::Read { path: list, source })?;
     let machine_bound = bound::read(&text)?;
     // The list is held to every program of the scope, before a run's
     // programs alone are chosen from them.
-    let findings = stale(&every, &machine_bound, &mut |unit| {
-        listed(unit).map_err(|error| atomos_error::said(&error))
+    let findings = stale(&every.units, &machine_bound, &mut |unit| {
+        listed(unit, &placed).map_err(|error| atomos_error::said(&error))
     });
     if !findings.is_empty() {
         for finding in &findings {
@@ -971,7 +1016,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
             bound::LIST
         )));
     }
-    let units = narrowed(every, programs.as_deref())?;
+    let units = narrowed(every.units, programs.as_deref())?;
     let today = crate::verdict::today();
     let kept_at = logs.join(record::FILE);
     let counts = kept_counts(&kept_at, &units, today, say)?;
@@ -1008,7 +1053,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         processors,
         kept: counts,
         left_out,
-        placed: crate::admission::placed(root, &|name| std::env::var_os(name))?,
+        placed,
     };
     say(&announced(&setting));
     // A spent budget is said in the line of the round it was spent in;
@@ -2285,6 +2330,41 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-6121. Technique: partition -- a program asked to
+    /// list its tests handed the loader's path, and handed none where its
+    /// caller has one of its own. Oracle: specification -- the listing is
+    /// handed what every program the stage starts is handed, and never the
+    /// caller's path: a program that finds its libraries only on the path
+    /// lists its tests, as under `cargo test`.
+    #[test]
+    fn a_program_asked_for_its_tests_is_handed_what_every_program_is() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let program = directory.path().join("lists");
+        atomos_testkit::executable::write(
+            &program,
+            "#!/bin/sh
+[ \"${LD_LIBRARY_PATH-}\" = /t/linked ] && echo 'found: test'
+exit 0
+",
+            0o755,
+        );
+        let unit = Unit {
+            program,
+            directory: directory.path().to_owned(),
+            krate: "atomos-a".to_owned(),
+            target: "test/a".to_owned(),
+        };
+        let handed = [(
+            crate::admission::LIBRARY_PATH,
+            std::ffi::OsString::from("/t/linked"),
+        )];
+        assert_eq!(
+            listed(&unit, &handed).expect("listed"),
+            BTreeSet::from(["found".to_owned()])
+        );
+        assert_eq!(listed(&unit, &[]).expect("listed"), BTreeSet::new());
+    }
+
     /// Verifies: REQ-CI-656, REQ-CI-659. Technique: fault injection, a
     /// program that cannot start and one that refuses. Oracle: the error
     /// names what was asked and why it could not answer.
@@ -2310,13 +2390,13 @@ mod tests {
             krate: "atomos-a".to_owned(),
             target: "test/a".to_owned(),
         };
-        assert!(matches!(listed(&missing), Err(Error::Listing { .. })));
+        assert!(matches!(listed(&missing, &[]), Err(Error::Listing { .. })));
         let refusing = Unit {
             program: PathBuf::from("/bin/false"),
             ..missing
         };
         assert_eq!(
-            listed(&refusing).map_err(|error| atomos_error::said(&error)),
+            listed(&refusing, &[]).map_err(|error| atomos_error::said(&error)),
             Err("/bin/false ended with status 1 asked for its tests".to_owned())
         );
     }
