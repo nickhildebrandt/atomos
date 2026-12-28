@@ -1,9 +1,12 @@
 # 0252 -- Folding a batch: three-way merges of whole files, and a check after every pick
 
-**Date:** 2026-12-22 · **Status:** accepted (the coordinator's brief of
+**Date:** 2026-12-22 · **Status:** amended; accepted (the coordinator's brief of
 2026-12-21, block `foldtools`; the owner's rule that every tool of the
 project lives in the repository) · **Paragraphs:** §5, §8, §9, §10 ·
-decisions 0059, 0200 · measurement [0177](../measurements/0177-the-fold-check-over-landed-picks.md)
+decisions 0059, 0200 · measurement [0177](../measurements/0177-the-fold-check-over-landed-picks.md) ·
+**Amended by:** [0424](0424-how-a-change-lands.md), 2026-12-28 (the batch folded by hand goes
+when the landing queue stands; the owner's rule that every tool lives
+in the repository kept: the queue is `cargo xtask land`)
 
 ## Context
 

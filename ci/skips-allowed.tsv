@@ -1,4 +1,4 @@
-# The skips a run may make, each with why (CONTRIBUTING §10): <the skip's reason, a pattern of the shell's><TAB><why>. Any other skip fails the run; an allowed one still makes it exit 2, never 0. The list only shrinks: a row is a check that does not run.
+# The skips a run may make, each with why (CONTRIBUTING §10): <the skip's reason, a pattern of the shell's><TAB><why>. Any other skip fails the run; an allowed one still makes it exit 4, never 0 (2 until 2026-12-28, decision 0424). The list only shrinks: a row is a check that does not run.
 # Exceptions: each row is a check that does not run: the owner's grant (Q-322
 # names three) or a debt.
 # kind: exceptions
