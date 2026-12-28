@@ -19,6 +19,7 @@
 //! coordinator's ruling of 2026-12-24).
 
 use std::path::Path;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use atomos_config::schema::vault::SEALED;
@@ -26,6 +27,7 @@ use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{powered_off_at_once, tail};
+use crate::acceptance::keyring_order;
 use crate::acceptance::sealed::{Sealed, sealed_by_its_tpm, sealed_started_from, the_firmware};
 use crate::acceptance::slots::{
     Started, after_the_last, held_with_the_updater, laid, on_the_esp, starting, version_built,
@@ -374,6 +376,15 @@ const A_LATE_BUS: (&str, &str) = (
     "[Socket]\nExecStartPre=/usr/bin/sleep 5\n",
 );
 
+/// What the machine of
+/// [`a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_later`]
+/// has laid over its root: [`A_TABLE`], [`A_LATE_BUS`], and what asks how
+/// its systemd ordered the keyring ([`keyring_order::order_asked_over`]).
+static LATE_BUS_LAID_OVER: LazyLock<[(&str, &str); 4]> = LazyLock::new(|| {
+    let [unit, wanted] = keyring_order::order_asked_over();
+    [A_TABLE, A_LATE_BUS, unit, wanted]
+});
+
 /// What systemd says once the system bus's socket listens.
 const THE_BUS_LISTENS: &str = "Listening on dbus.socket";
 
@@ -391,7 +402,10 @@ const TAKEN: &str = "NetworkManager took the keyring, and asks it for its networ
 /// order as systemd and the keyring say it -- the keyring started before
 /// the bus listens, that it waits said once before it, NetworkManager's
 /// taking of it said after it -- and the vault's claims and the updater's
-/// held as at every start the TPM opened it.
+/// held as at every start the TPM opened it; and the keyring's order as
+/// the machine's systemd says it ([`keyring_order::ordered`]): nothing
+/// `local-fs.target` waits for waits for the keyring, which waits for
+/// systemd's tmpfiles (decision 0327 as amended 2026-12-28).
 #[test]
 fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_later() {
     let at = workspace();
@@ -404,7 +418,7 @@ fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_l
             pushed: true,
             breaking: false,
             sealed: true,
-            laid_over: &[A_TABLE, A_LATE_BUS],
+            laid_over: &*LATE_BUS_LAID_OVER,
         },
         &earliest,
     );
@@ -429,6 +443,7 @@ fn a_keyring_its_tpm_opens_before_the_bus_answers_once_the_bus_listens_seconds_l
             plain(said).contains("TESTD summary")
         }),
     );
+    keyring_order::ordered(&machine, "the TPM's keyring, the bus held back");
     assert!(said.contains(&starting(&version)), "{}", tail(&said));
     opened_from_the_seal(&said, "the start with the bus held back");
     let at_line = |line: &str| {
