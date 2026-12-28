@@ -104,6 +104,10 @@ atomos-cbor = { path = "../crates/atomos-cbor" }
 # The instance channel's frames, as the node's listener reads a guest's
 # and the issuer's (`read_instance_frames`, decision 0374).
 atomos-instance-channel = { path = "../crates/atomos-instance-channel" }
+# The node's listener of the instance channel: a guest's requests read off
+# a stream that is the input, as the listener takes them off its vsock
+# connection (`receive_instance_stream`, C-FUZZ-2).
+atomos-instance-listener = { path = "../crates/atomos-instance-listener" }
 # The CI's driver (decision 0200): a run's times judged against a machine's
 # history (`judge_ci_times`), the list of the host's tools
 # (`read_tool_list`), what Git answers when the index is read
@@ -150,10 +154,11 @@ atomos-confinement = { path = "../crates/atomos-confinement" }
 # what is on its way out as its one reader types it (`read_obsolete_list`,
 # CONTRIBUTING §9).
 atomos-conformance = { path = "../crates/atomos-conformance" }
-# An object sealed in segments, opened (`read_sealed_object`); and the
+# An object sealed in segments, opened (`read_sealed_object`); the
 # binder of the link's pre-shared key, written by its fuzz targets' way past
 # it (`read_quic_handshake`), a harness no build of the main workspace
-# turns on (`fuzzing-only`, C-CRYPTO-3).
+# turns on (`fuzzing-only`, C-CRYPTO-3); and TLS's client and server, each
+# handshaking with a peer that is the input (`connect_tls`, `accept_tls`).
 atomos-cryptography = { path = "../crates/atomos-cryptography", features = ["harness"] }
 # A JSON schema as the checker of a bill of materials reads it, and a
 # document held to CycloneDX's schema (`read_json_schema`, decision 0119).
@@ -174,8 +179,10 @@ atomos-dhcp = { path = "../crates/atomos-dhcp" }
 # body, names and signatures, a match rule, a bus's address and the
 # authentication (`read_dbus_message`, `read_dbus_values`,
 # `read_dbus_names`, `read_dbus_match_rule`, `read_dbus_address`,
-# `read_dbus_authentication`).
-atomos-dbus = { path = "../crates/atomos-dbus" }
+# `read_dbus_authentication`), and a connection's wire reading a peer that
+# is the input, a bus's client greeted on a socket pair through `harness`
+# (`receive_dbus_stream`).
+atomos-dbus = { path = "../crates/atomos-dbus", features = ["harness"] }
 # systemd's manager's answers and signals as its one client reads them
 # (`read_systemd_answers`).
 atomos-systemd-client = { path = "../crates/atomos-systemd-client" }
@@ -391,8 +398,10 @@ atomos-permissions = { path = "../crates/atomos-permissions" }
 atomos-pgwire = { path = "../crates/atomos-pgwire" }
 # PipeWire's native protocol as atomos speaks it (decision 0332): a SPA POD,
 # a message off the daemon's socket and a parameter a policy reads
-# (`read_pipewire_pod`, `read_pipewire_message`, `read_pipewire_param`).
-atomos-pipewire = { path = "../crates/atomos-pipewire" }
+# (`read_pipewire_pod`, `read_pipewire_message`, `read_pipewire_param`), and
+# a connection reading a daemon that is the input, greeted on a socket pair
+# through `harness` (`receive_pipewire_stream`).
+atomos-pipewire = { path = "../crates/atomos-pipewire", features = ["harness"] }
 # The polkit agent's helper protocol, its conversation, and a request
 # judged with its subject placed and its identities named
 # (`read_polkit_helper`, `check_polkit_request`).
@@ -526,12 +535,15 @@ atomos-compositor-interface = { path = "../crates/atomos-compositor-interface" }
 # to its privacy check (`check_capture`).
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
-# (`read_proxy`), and the heads atomos exchanges with a proxy
-# (`judge_proxy_heads`).
+# (`read_proxy`), the heads atomos exchanges with a proxy
+# (`judge_proxy_heads`), and a tunnel's answer held as a proxy holds it
+# (`frame_stream_response`).
 atomos-https = { path = "../crates/atomos-https" }
 # The one client's driver: a `Retry-After` (`reckon_retry_after`), where a
 # response over IPP over USB ends (`frame_link_response`, decision 0305),
-# and an answer's body read by the one bounded read (`check_bounded_body`).
+# and over a connection, a tunnel's and a kept one's among them
+# (`frame_stream_response`), and an answer's body read by the one bounded
+# read (`check_bounded_body`).
 atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # A head of HTTP/1.1's, a request's and a response's, as the one reader of
 # them reads it (`read_http_head`, decision 0336), a proxy's answer as the
@@ -697,8 +709,10 @@ atomos-update = { path = "../crates/atomos-update" }
 atomos-update-interface = { path = "../crates/atomos-update-interface" }
 # A Varlink message, a call or a reply (`read_varlink_message`), a
 # stream of them cut at their NULs by the one framer (`read_varlink_stream`),
-# the login daemon's replies read back (`read_login_call`), and the frame of
-# a reply the greeter reads (`read_login_reply`).
+# a connection reading a peer that is the input, descriptors and all
+# (`receive_varlink_stream`), the login daemon's replies read back
+# (`read_login_call`), and the frame of a reply the greeter reads
+# (`read_login_reply`).
 atomos-varlink = { path = "../crates/atomos-varlink" }
 # The location service's calls, a geolocation service's answer, its
 # settings and the offset it keeps (`read_location_call`,
@@ -3073,3 +3087,31 @@ path = "targets/read_meminfo.rs"
 [[bin]]
 name = "read_setting_lines"
 path = "targets/read_setting_lines.rs"
+
+[[bin]]
+name = "connect_tls"
+path = "targets/connect_tls.rs"
+
+[[bin]]
+name = "accept_tls"
+path = "targets/accept_tls.rs"
+
+[[bin]]
+name = "receive_dbus_stream"
+path = "targets/receive_dbus_stream.rs"
+
+[[bin]]
+name = "frame_stream_response"
+path = "targets/frame_stream_response.rs"
+
+[[bin]]
+name = "receive_pipewire_stream"
+path = "targets/receive_pipewire_stream.rs"
+
+[[bin]]
+name = "receive_varlink_stream"
+path = "targets/receive_varlink_stream.rs"
+
+[[bin]]
+name = "receive_instance_stream"
+path = "targets/receive_instance_stream.rs"

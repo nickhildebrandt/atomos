@@ -21,7 +21,7 @@
 
 use std::sync::OnceLock;
 
-use atomos_cryptography::quic::{ContactKey, Keys, Side, Version};
+use atomos_cryptography::quic::{ContactKey, HeaderKey, Keys, Side, Version};
 use atomos_secret::SecretBox;
 
 /// The two versions a packet is opened under: QUIC version 1's, and a
@@ -48,7 +48,8 @@ fn number_of(bytes: &[u8]) -> u64 {
 /// plaintext.
 fn round_trip(keys: &Keys, number_at: usize, packet: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut opened = packet.to_vec();
-    keys.remote.header.unprotect(number_at, &mut opened).ok()?;
+    let header_key: &HeaderKey = &keys.remote.header;
+    header_key.unprotect(number_at, &mut opened).ok()?;
     let length = usize::from(opened[0] & 0x03) + 1;
     let header_end = number_at + length;
     let unprotected_header = opened[..header_end].to_vec();
