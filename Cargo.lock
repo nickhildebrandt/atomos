@@ -2966,6 +2966,7 @@ dependencies = [
 name = "atomos-metrics"
 version = "0.1.0"
 dependencies = [
+ "atomos-catalogue",
  "atomos-error",
  "atomos-json",
  "atomos-namespace",
@@ -3288,6 +3289,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-methods",
+ "atomos-catalogue",
  "atomos-cryptography",
  "atomos-error",
  "atomos-http",

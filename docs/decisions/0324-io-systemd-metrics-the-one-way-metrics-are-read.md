@@ -1,8 +1,13 @@
 # 0324 -- io.systemd.Metrics over Varlink, the one way a program's metrics are read
 
-**Date:** 2026-12-23 · **Status:** accepted (coordinator, 2026-12-23
-17:38, D-20261223-1738: Varlink, with four conditions, on the lane
-`ownmetrics`'s comparison) · **Amends:** [0092](0092-ip-reputation-and-country-narrowing.md)
+**Date:** 2026-12-23 · **Status:** amended; accepted (coordinator,
+2026-12-23 17:38, D-20261223-1738: Varlink, with four conditions, on the
+lane `ownmetrics`'s comparison) · **Amended by:** the coordinator's
+ruling of 2026-12-27 04:15 (coretech-r7 Q4 (a) to (c): a resident service
+its own provider, the histogram and a measure per family, the text of a
+program in a pod; below), and its rulings of 2026-12-28 03:12
+(D-20261228-0312, D-20261228-0312-2: the measure from the one table of
+names, the pod's families typed by it) · **Amends:** [0092](0092-ip-reputation-and-country-narrowing.md)
 (the sets' metrics: no `sets.prom`),
 [0097](0097-the-velocity-brake.md) (`brake metrics`: a provider, no
 OpenMetrics; the acting administrator's label dropped),
@@ -162,3 +167,74 @@ file needs a timer of its own that the battery cannot double.
 - **Scanning `/run/systemd/report`**, as `systemd-report` does: what is read
   is what the configuration installs, and a socket nobody declared is not a
   provider of the machine's.
+
+## Amendment (2026-12-27, block metrichistogram): a resident provider, the histogram and the measure, the form in a pod
+
+The coordinator ruled on 2026-12-27 at 04:15 (coretech-r7, question Q4,
+"yes to all three"; register D-20261223-1738) on three gaps strand M of
+that round found: queued blocks were about to write a text exposition,
+a histogram and a unit of their own (coretech-r7 strand M, M-P1, M-U3 to
+M-U5).
+
+- **(a) A service that runs anyway answers its own provider's socket.**
+  Its socket is `Accept=no`, taken by `atomos_syscall::io::take_inherited`
+  and answered on the service's own loop through atomos-serving, from a
+  snapshot of the service's atomic counts (atomos-reactor's `Counts`), so
+  that a reading never blocks the loop. "A provider that keeps running"
+  under "Rejected" was rejected for the brake's privilege, and stays
+  rejected for it: the brake and the sets keep an instance per reading
+  (item 3). First user: block 06-edge, which builds the form in
+  atomos-metrics and the second form of the declaration
+  (`atomos_config::schema::telemetry::Provider`); then atomos-reflect,
+  whose counts are a journal line today, and RADIUS. Nothing of the form
+  is built before 06-edge.
+- **(b) The histogram and a measure per family** (item 6, extended;
+  roadmap M7.101). `io.systemd.Metrics` has neither. A histogram
+  (`atomos_metrics::histogram`: its bounds declared with its family and
+  checked as the program is compiled, the counting the program's own
+  atomic counts, atomos-metrics only their read-out) is written as three
+  counter families, as Prometheus's text writes one: `<name>.Bucket`, a
+  metric a bucket of each subject, its bound the field `le` -- at or
+  below it, `+Inf` all, each finite bound in the shortest form Go's
+  writers spell it -- `<name>.Count` and `<name>.Sum`. The reader reads
+  the three back as one family where all three are described as counters,
+  and refuses them where they are no histogram; `le` joins the field names
+  no provider writes of itself (item 4). `atomos-node` ships a histogram
+  as one OTLP histogram, cumulative, of explicit bounds, the type
+  `histogram` in its metadata. What a family's numbers measure is the
+  runtime catalogue's `Measure` -- the one base unit of a threshold, a
+  reading and a family -- which `atomos-node` writes as the metric's unit
+  in UCUM's spelling (`1`, `s`, `Cel`, `{count}`, `By`, and `s` for a
+  moment). The interface carries no measure, and its reader refuses a
+  field it does not define. The one table of atomos's metric names
+  (roadmap M7.57, block 03-metricnames) is the one source of a family's
+  measure: a declaration takes its measure from the table's row, so that
+  the two cannot differ, and the shipper finds the measure of a family it
+  reads there (the coordinator's ruling of 2026-12-28 03:12,
+  D-20261228-0312). Until the table, only a family the shipper holds in
+  its own process can say one, and none of the node's own does --
+  `SourceAnswered` is a yes or a no. A string's family keeps none.
+  A program declares its family with no name that ends in `Bucket`,
+  `Count` or `Sum`, which the reader would read as a histogram's. First
+  users: 06-edge (`http.server.request.duration`), 47-atomosdb (each named
+  query's duration), 47-s3gateway (its latency), 67-bootreport (the
+  check's duration), each declaring from the table's row.
+- **(c) A program in a pod** has no `/run/systemd/report/` to answer at.
+  It renders the same families through one writer, `atomos_metrics::text`,
+  as Prometheus's text format 1.0.0 -- names quoted, as a name with dots
+  must be -- at decision 0278's declared `metrics` endpoint, scraped by the
+  plane; each family the series `atomos-node`'s mapping makes of it on a
+  host, so that one family is one series whichever way it came -- where
+  the store keeps an OTLP metric's name as it is sent, adding no suffix
+  of its unit or type, which the ingest's setting must hold. The text
+  carries no unit: the format has no line for one, and OpenMetrics' asks
+  for a name that ends in its unit. The plane types and measures such a
+  family by the table, not by its name (decision 0278 section 6 as
+  amended on 2026-12-28, D-20261228-0312-2): its counters carry no
+  `_total`. That vmagent at the pinned VictoriaMetrics reads the quoted
+  names is a condition of the first user, 47-s3gateway (roadmap M23.7),
+  shown before its text is scraped (REQ-OBSERVE-383). Item 1's "no text exposition" holds
+  for every program on a host; this one writer is the pods' alone, and no
+  program writes text of its own. First users: 47-s3gateway and
+  47-atomosdb; then the S3 daemons' standby (47-s3standby1, 47-standbysite2)
+  and 46-continuitymeasure.
