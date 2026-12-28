@@ -1052,6 +1052,46 @@ fn a_text_of_any_form_is_read_as_its_value_held_to_the_form_s_values() {
     assert!(matches!(canonical::value_of(b"[1,]"), Err(Error::Json(_))));
 }
 
+/// Verifies: REQ-DOCUMENT-12. Technique: partition. Oracle: specification.
+/// Partition (oracle: RFC 8259 section 7) over where a picked character
+/// stands -- in a string, in a member's name, in a number or a literal
+/// outside every string -- over a picked character the form escapes
+/// itself (a quotation mark, a reverse solidus, a control character), and
+/// over its plane: only a character of a string or a name is escaped, the
+/// form's own escapes stand, and one beyond the basic plane is written as
+/// its surrogate pair.
+#[test]
+fn only_a_picked_character_of_a_string_is_escaped() {
+    let picked = |character: char| {
+        matches!(
+            character,
+            '<' | '0' | '1' | '"' | '\\' | '\u{7}' | 't' | 'u' | '\u{1f600}'
+        )
+    };
+    let value = atomos_json::json!({
+        "q\"<": ["0<", 10, "\\", "\u{7}"],
+        "<": true,
+        "x": "\u{1f600}",
+    });
+    assert_eq!(
+        canonical::to_string_escaping(&value, picked).expect("canonical"),
+        r#"{"\u003c":true,"q\"\u003c":["\u0030\u003c",10,"\\","\u0007"],"x":"\ud83d\ude00"}"#
+    );
+    assert_eq!(
+        canonical::to_string_escaping("", picked).expect("canonical"),
+        r#""""#
+    );
+}
+
+/// Verifies: REQ-DOCUMENT-12. Technique: partition. Oracle: specification.
+/// A value the form refuses is refused as [`canonical::to_string`]
+/// refuses it, escaping or not.
+#[test]
+fn a_value_the_form_refuses_is_refused_escaping_too() {
+    let refused = canonical::to_string_escaping(&0.5_f64, |_| true);
+    assert!(matches!(refused, Err(Error::Number { .. })), "{refused:?}");
+}
+
 /// Any value of the form, a few levels deep.
 fn values() -> impl Strategy<Value = Value> {
     let leaf = prop_oneof![
@@ -1125,6 +1165,31 @@ proptest! {
     fn a_value_is_read_from_its_pretty_text(value in values()) {
         let pretty = atomos_json::to_string_pretty(&value).expect("written");
         proptest::prop_assert_eq!(canonical::value_of(pretty.as_bytes()).ok(), Some(value));
+    }
+
+    /// Verifies: REQ-DOCUMENT-12. Technique: property, differential. Oracle: reference.
+    /// Whatever characters are picked -- every one, every second, third,
+    /// fourth or fifth code point -- the escaped text is the same value as
+    /// the unchanged `serde_json` reads it, and holds no picked character
+    /// beyond ASCII, which a canonical text holds only inside its strings;
+    /// with none picked it is the canonical text.
+    #[test]
+    fn an_escaped_text_is_the_same_value_with_no_picked_character_in_a_string(
+        value in values(),
+        modulus in 1_u32..6,
+        residue in 0_u32..6,
+    ) {
+        let picked = |character: char| u32::from(character) % modulus == residue % modulus;
+        let text = canonical::to_string_escaping(&value, picked).expect("canonical");
+        proptest::prop_assert_eq!(read_by_another(text.as_bytes()), value.clone());
+        proptest::prop_assert!(
+            !text.chars().any(|character| !character.is_ascii() && picked(character)),
+            "{:?}", text
+        );
+        proptest::prop_assert_eq!(
+            canonical::to_string_escaping(&value, |_| false).expect("canonical"),
+            written(&value)
+        );
     }
 
     /// Verifies: REQ-DOCUMENT-1. Technique: property. Oracle: specification.
