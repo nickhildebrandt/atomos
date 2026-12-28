@@ -996,6 +996,35 @@ disk vdb 42949672960 [vdb] virtual host host host host host controller=0000:00:0
   disks answer one serial, the installer refuses, naming each with its
   namespace and size.
 
+  **Amended 2026-12-28** (roadmap M19.67): udev spells a serial by the
+  rule that names the disk's link in `/dev/disk/by-id`, and the record
+  spells it by the same one, told by where the kernel shows the serial
+  (`atomos_hardware::serial::Rule`; systemd 257.13's
+  60-persistent-storage.rules and the programs it runs):
+
+  | Where the kernel shows it | udev's link | How it is spelled |
+  | --- | --- | --- |
+  | a SATA disk's page 0x80 (vendor `ATA`), a disk behind a USB bridge that does not come out | `ata-<model>_<serial>` (`ata_id`) | white space at the start passed over (but `\v` and `\f`), each run within one `_`, a run at the end none; every other character no device's name holds a `_` |
+  | another SCSI disk's page 0x83, else its page 0x80 | `scsi-<digit><identifier>` (`scsi_id`): page 0x83's first designator in `scsi_id`'s order -- an NAA world-wide name (`scsi-3…`, a SAS, Hyper-V, Azure or VMware disk's), an EUI-64, a T10 identifier, a vendor's own after the vendor and model -- else `S`, the vendor, the model and page 0x80's serial | everything after the digit: each run of white space within one `_`, one at the start a `_` too, a run at the end none; every other character no device's name holds a `_`. The label's serial, page 0x80's, is said beside it to a person where the two differ |
+  | a USB device's, of a disk that comes out (a page 0x80 it answers unread) | `usb-<vendor>_<model>_<serial>-0:0` (`usb_id`) | none where a byte is a control, beyond ASCII or a comma; else as `ata_id` |
+  | a virtio disk's own, an MMC or SD card's, a Memory Stick's | `virtio-<serial>`, `mmc-<name>_<serial>`, `memstick-<name>_<serial>` (`$attr{serial}`) | white space at the start passed over, each run within one `_`, a run at the end none, `$%?,` a `_`; a slash within nests the link below `/dev/disk/by-id`, and the disk is then named by no serial |
+  | an `NVMe` controller's or subsystem's | `nvme-<model>_<serial>_<nsid>` (`string_escape=replace`) | a space, tab or line end at the end dropped; every other character no device's name holds a `_`, each on its own: `SP  N2` is `SP__N2` |
+
+  A settings file may name a disk by any serial so spelled; one that names
+  a serial no rule spells is refused, with each rule's spelling of it. The
+  installer passes over a link that leads to a partition by what it leads
+  to, not by its name, so a disk whose serial ends in `-part1` is found.
+  A link udev made a directory of -- a virtio serial with a slash in it --
+  names no disk. A disk named by the serial its label shows where udev and
+  atomos name it otherwise -- a SAS disk's page 0x80 -- is refused with the
+  name it has, before any wait: the settings name it in another form, and
+  no compatibility is kept (decision 0082). A disk behind a USB bridge that
+  does not come out is named by its page 0x80 as `ata_id` names it, which
+  udev does only where the bridge passes ATA's IDENTIFY through; no file
+  of the kernel's tells, so atomos Setup says of such a disk, where it is
+  chosen, that atomos may not find it again by that serial, and roadmap
+  M19.70 has the reader ask IDENTIFY itself.
+
 - **Class**: `nvme` on a controller on PCI Express, `virtual` where another
   machine provides the disk (virtio, Xen, Hyper-V, VMware's PVSCSI, an
   `NVMe` fabric), else `hdd` or `ssd` as the kernel's `rotational` says.
