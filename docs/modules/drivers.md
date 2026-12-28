@@ -95,27 +95,34 @@ Video's H.264 and H.265 decoding as Debian builds them, and Mesa's shared
 library the gallium decoders, under `false` too -- the warning says both
 (roadmap M3.77).
 
-Three fields elsewhere reach this module, and only when `wifi` is named — two
-of them the machine's site's, in the project: the wireless country is derived
-from them ([Q-067](../QUESTIONS.md),
+Two fields elsewhere reach this module, and only when `wifi` is named, both
+the machine's site's, in the project: the wireless country is derived from them
+([Q-067](../QUESTIONS.md) as Q-518 amends it,
 [the schema](../schema/README.md#which-country-the-radio-is-in)) and written as
 `options cfg80211 ieee80211_regdom=<country>` into
-`/etc/modprobe.d/90-atomos-wireless.conf`.
+`/etc/modprobe.d/90-atomos-wireless.conf`, under a header that says what it was
+derived from in the words of `atomos_config::country::of`, which the build log
+says too.
 
 | Field | How it decides the country |
 | --- | --- |
 | `country` of the site | When written, it is the answer: an ISO 3166 code in capitals |
-| `timezone` of the site | Otherwise, the country tzdata places the zone in: `Europe/Vienna` is Austria |
-| `locale` of the machine | Otherwise, the locale's territory: `de_CH.UTF-8` is Switzerland |
-| — | When nothing says, `00`, the world domain: the most restrictive there is, and legal everywhere |
+| `timezone` of the site | Otherwise, the one country tzdata's `zone1970.tab` names for the zone: `Europe/Vienna` is Austria |
+| — | A zone several countries keep, or one no country does -- `UTC`, which a machine of a project with no sites keeps, among them -- is refused until a site writes its `country`. The locale is never asked |
 
-The country is an input of the step only when `wifi` is named, so a machine with
-no wireless card is not rebuilt because its site's timezone moved.
+The country and its reason are inputs of the step only when `wifi` is named, so
+a machine with no wireless card is not rebuilt because its site's timezone
+moved; the reason names no line of the project file, so a line moved there
+rebuilds nothing.
 
 ### The interface other modules call
 
-`support(build, &[Driver], country)` installs and configures a set of categories,
-and `packages(&[Driver])` answers which packages they mean. Nothing calls them
+`support(build, &[Hardware], taken, country)` installs and configures a set of
+categories, with the proprietary parts the project's consent takes, a wireless
+card told `country` (`Option<&Country>`, `atomos_config::country::of`'s answer)
+-- refused before anything is installed where a wireless card is asked for
+without one -- and `packages(&[Hardware], taken)` answers which packages they
+mean. Nothing calls them
 yet: the hardware a machine has is something a configuration says, not
 something another module works out.
 
@@ -234,8 +241,10 @@ What it holds to:
   written down now, it would load `i915` on a machine with an AMD card. Only
   signed modules load at all — that is the [hardening](hardening.md) module's
   and the kernel command line's.
-- **The radio is legal by default.** With nothing to derive a country from, the
-  card is told `00`.
+- **A radio is told a country, never guessed one.** The site's `country` or
+  the one country its zone names; anything else is refused before the build,
+  and a wireless step that lost its country is refused rather than given
+  `00`, the world domain: the planner never makes one.
 
 - **The radio's supplicant runs confined.** `wifi` brings `wpa_supplicant`,
   which Debian's unit starts on every boot as root with everything root has —
@@ -416,7 +425,7 @@ records what it is asked:
 | `a_sound_card_is_set_to_its_initial_state_by_alsactl_as_it_appears` | L1 | REQ-IMAGE-341 by its decision table: under the header every file atomos writes has, the rule's lines exactly -- `alsactl init <n>` for a card's control device, `alsactl init` for every card where the device is an AMD ACP digital microphone's -- and no rule on a machine without `audio` |
 | `a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alone` | L1 | Under `proprietary: false`, no firmware and no video decoding, every free part, and another key for the step |
 | `the_same_categories_in_a_different_order_are_the_same_step` | L1 | Order does not change the key; a different set does |
-| `a_wireless_card_is_told_the_country_the_configuration_implies`, `nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card`, `the_country_reaches_the_key_only_where_it_decides_something`, `a_step_that_lost_its_country_falls_back_to_the_world_domain` | L1 | `Europe/Berlin` becomes `DE`; no file without `wifi`; `00` when nothing said |
+| `a_wireless_card_is_told_the_country_the_configuration_implies`, `the_file_says_why_in_the_words_that_derived_the_country`, `nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card`, `the_country_reaches_the_key_only_where_it_decides_something`, `a_step_that_lost_its_country_is_refused` | L1 | `Europe/Vienna` becomes `AT`; the file's header says `atomos_config::country::of`'s reason for a written `country`, a zone one country keeps and one several do; no file without `wifi`; the country and its reason in the key; a wireless step without them refused, nothing installed |
 | `a_step_that_names_something_that_is_not_a_category_is_refused`, `a_step_with_nothing_in_it_says_so`, `a_tree_that_will_not_take_the_packages_says_so` | L1 | The refusals, each naming what was wrong |
 | `the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities` | L1 | Its account has no way in, its unit names the user and the two capabilities its hardening keeps, and its bus policy is held to its golden copy, `tests/golden/drivers/supplicant-policy.txt` (read against dbus-daemon(1)'s grammar and decision 0243): nobody but those named holds, calls or hears it, its user holds the name, NetworkManager as root calls it; nothing of it without a radio |
 | `tests/apt.rs`, "the one bus policy that names the supplicant is atomos's" | L2 | Over the network, by real dpkg: the wifi image's whole package set -- every package a step of the laptop example's plan installs, NetworkManager and `wpasupplicant` among them -- installed on a root laid from Debian's packages, and its drivers' step run, leave exactly one file among the bus's policies that names `fi.w1.wpa_supplicant1`, atomos's, and the supplicant with its bus activation file arrived. Run by the `mechanism` stage |

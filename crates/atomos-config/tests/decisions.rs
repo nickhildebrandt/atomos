@@ -470,6 +470,18 @@ fn a_wireless_card_says_which_country_it_was_given_and_why() {
     // A machine with no wireless card has no country to decide.
     let wired = decided("hardware: [audio]\n");
     assert!(!wired.iter().any(|d| d.about == "wireless country"));
+
+    // A country the site writes is said with the line that writes it.
+    let decisions = decided_on(
+        "sites:\n  - name: here\n    timezone: Europe/Berlin\n    country: DE\n",
+        "hardware: [wifi]\n",
+    );
+    let written = about(&decisions, "wireless country");
+    assert_eq!(written.decided, "DE");
+    assert_eq!(
+        written.because,
+        "its site's `country`, line 4 of the project file"
+    );
 }
 
 #[test]

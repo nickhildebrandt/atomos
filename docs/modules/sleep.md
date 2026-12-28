@@ -40,8 +40,11 @@ every image, never a second time with the desktop -- and anybody may read it.
 A machine that must keep working while nobody
 uses it -- one that runs a network, one running tests with its lid shut, a
 kiosk nobody touches -- must not suspend because its lid closed, a key was
-pressed or nothing happened for a while. `sleep: never` tells the two programs that decide it, each
-in its own drop-in: logind ignores the lid, the sleep keys and idling, and
+pressed or nothing happened for a while. With `sleep: never` the build tells
+the two programs that decide it, and so it does on a machine that provides
+anything, whose `sleep` is refused written and which never sleeps: only
+`sleep: allowed` lets a machine sleep. Each program is told in its own
+drop-in: logind ignores the lid, the sleep keys and idling, and
 systemd's sleep configuration allows no kind of sleep, so whatever asks anyway
 is told it is not available.
 
@@ -177,9 +180,10 @@ unit says on every running machine (`X-AtomosExposure=`,
 | `system:sleep/refused` | L3 | logind's `CanSuspend`, called over D-Bus | Asked by root whether it can suspend, the machine answers `no`: forbidden by the configuration, to a caller that may otherwise (`na` would be hardware that cannot). The same question decides for a key, a desktop and `systemctl suspend`. Broken by moving the sleep drop-in aside, which logind reads at every question |
 
 Nothing is claimed of `allowed`. The golden case `sleep/never` holds both
-files beside the power service's units; `allowed`, written or not, writes
-neither file. The office gateway, which a router is, never sleeps, so the boot test of the flagship asks both live
-claims.
+files beside the power service's units; `allowed` writes neither file, and an
+unwritten `sleep`, which only a machine that provides something builds with,
+writes both, as `never` does. The office gateway, which a router is, never
+sleeps, so the boot test of the flagship asks both live claims.
 
 There is no oracle beside the claims: logind and systemd read these files only
 when they run, and the two live claims ask them on the running machine.

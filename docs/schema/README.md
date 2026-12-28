@@ -505,19 +505,25 @@ it either way: there is nouveau alone ([Q-072](../QUESTIONS.md)).
 
 A wireless card may only use the channels and power levels that are legal where
 it is, and the kernel has to be told the country. That is **derived** from what
-the files already say, not a field anybody has to fill in (Q-067):
+the files already say, not a field anybody has to fill in (Q-067, as Q-518
+amends it):
 
 1. the site's `country`, when it is written;
-2. the site's **timezone**, through tzdata's own table of which country each
-   zone is in — `Europe/Vienna` is Austria;
-3. the machine's **locale's territory** when the timezone names no single
-   country — `de_CH.UTF-8` at a site on `UTC` is Switzerland;
-4. `00`, the **world domain**, when neither says anything: the most restrictive
-   one there is, and legal everywhere.
+2. the site's **timezone**, through tzdata's own table of which countries keep
+   each zone (`zone1970.tab`), where it names exactly one — `Europe/Vienna` is
+   Austria. A zone several countries keep alike names none of them —
+   `Europe/Berlin` is Germany's, Denmark's, Norway's, Sweden's and Svalbard's
+   clock — and a site with a radio at it then writes its `country`, which is
+   refused where it is not;
+3. `00`, the **world domain**, when neither says anything and no radio needs to
+   know: the most restrictive one there is, and legal everywhere. A radio whose
+   site's zone names no single country — `UTC`, which a machine of a project
+   with no sites keeps, among them — is refused until a site writes its
+   `country`.
 
-The timezone comes before the locale because radio law is about where the machine
-is, and a clock is set for a place while a language is a preference: `en_US` on a
-machine in Berlin says nothing about Berlin.
+The locale is never asked: radio law is about where the machine is, and a clock
+is set for a place while a language is a preference — `en_US` on a machine in
+Berlin says nothing about Berlin.
 
 ```yaml
 # atomos.project.yaml

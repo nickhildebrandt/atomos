@@ -74,9 +74,9 @@ router somebody else runs in front of the end that is dialled -- the one
 with a fixed address, or the domain it keeps pointing at itself -- forwards
 each of its links' ports to it, the number `atomos validate` says; in front
 of the end that dials, nothing is opened, as its keepalive holds the way
-back open. This module adds the tunnel's loose
-filtering, and `ping` from `iputils-ping`, which the claim that the link
-carries asks with; the firewall opens the link's port on the exposed network,
+back open. This module adds `ping` from `iputils-ping`, which the claim
+that the link carries asks with; the firewall filters the tunnel's reverse
+path loosely, as an access's, opens the link's port on the exposed network,
 lets the end's networks and the other site's cross both ways, and lets the
 other end ask whether the link carries -- an echo from its address there to
 this end's, and nothing else of the machine. A test of an end stops, saying
@@ -255,15 +255,17 @@ peers too, which hold the network's addresses and ask at its address, and
 
 - **The private key is on no disk.** It reaches NetworkManager from the vault
   through the keyring, at the moment the profile comes up.
-- **Loose reverse-path filtering on the tunnel alone**
+- **Loose reverse-path filtering on the tunnel alone, by the firewall**
   ([master prompt §27](../planning/master-prompt.md#27-kernel-hardening)):
   what a tunnel carries beside an ordinary network is routed asymmetrically by
   its nature, so the [`firewall`](firewall.md#before-the-connection-tracker)'s
-  early chain asks only whether any route leads to a source arriving on the
-  tunnel, by its interface's name, and filters every other interface strictly.
-  The kernel's own `rp_filter` is off on every interface
-  ([`hardening`](hardening.md#hardening)), so the tunnel needs no setting of
-  its own; `firewall:reverse_path/<tunnel>` claims it.
+  early chain, before the connection tracker, asks only whether any route
+  leads to a source arriving on the tunnel, by its interface's name, and
+  filters every other interface strictly -- but a cluster member's pods' own
+  interfaces, held to its pods' addresses instead. The kernel's own
+  `rp_filter` is off on every interface ([`hardening`](hardening.md#hardening)),
+  so this module writes nothing for it; `firewall:reverse_path/<tunnel>`
+  claims it.
 - **Proxy ARP on the wire, for the peers alone.** The kernel answers on the
   wire for an address whose route leaves through another interface; the peers'
   `/32`s are the only routes on the network's range that do, so it answers for
@@ -297,9 +299,9 @@ the `wireguard` setting in `nm-settings-nmcli(5)` as Debian 13 ships it
 
 | Assertion | Why it is there |
 | --- | --- |
-| An access asks for no `wireguard-tools`; the sysctl file filters loosely on each tunnel — a network's own and one beside a wire — answers on the wire beside one, and names no other interface | What the machine needs of itself, and only where it is needed: `wg` is the test world's |
+| An access asks for no `wireguard-tools`; the sysctl file answers on the wire beside a tunnel, sets no reverse-path filter (`rp_filter`) and names no other interface | What the machine needs of itself, and only where it is needed: `wg` is the test world's, and a tunnel's reverse path the firewall's |
 | A machine with no access has no sysctl file | Nothing without the block |
-| A step without its `tunnels` or `proxied` input is refused | "Not even none of them" is not what the planner produces |
+| A step without its `proxied` input is refused | "Not even none of them" is not what the planner produces |
 
 The profiles are tested where they are made (`crates/atomos-settings/tests/profiles.rs`),
 and held to `nmcli --offline`, which reads them as NetworkManager does; the port

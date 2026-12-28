@@ -40,7 +40,7 @@ atomos-time:!::
 atomos-time-steer:!::
 atomos-wpa-supplicant:!::
 == /etc/modprobe.d/90-atomos-wireless.conf  file, 0644, 0:0
-# Written by atomos: the country a wireless card may transmit in, derived from the timezone and the locale unless country says otherwise (Q-067).
+# Written by atomos: the country a wireless card may transmit in -- its site's `country` (Q-067, Q-518).
 # Changes here are replaced on the next build; change the configuration instead.
 options cfg80211 ieee80211_regdom=DE
 == /etc/passwd  file, 0644, 0:0
