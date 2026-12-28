@@ -113,11 +113,8 @@ msgstr "Hủ_y thay đổi và Tải lại"
 msgid "Save a _Copy"
 msgstr "_Lưu bản sao"
 
-msgid "Document Restored"
-msgstr "Tài liệu đã được phục hồi"
-
-msgid "Unsaved document has been restored."
-msgstr "Tài liệu chưa được lưu đã được phục hồi."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "Lư_u thành"
@@ -125,12 +122,6 @@ msgstr "Lư_u thành"
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Close"
 msgstr "Đóng"
-
-msgid "Draft Changes Restored"
-msgstr "Các thay đổi nháp đã được phục hồi"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Các thay đổi đối với tài liệu chưa được lưu đã được phục hồi."
 
 msgid "_Discard"
 msgstr "_Bãi bỏ"
@@ -226,8 +217,8 @@ msgstr "Lưu tài liệu đã có tập tin hai giây sau mỗi thay đổi và 
 msgid "_Restore Session"
 msgstr "Phục hồi Phiên làm việc"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Trở lại với phiên làm việc trước đây của bạn khi Trình soạn thảo văn bản khởi chạy"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Xóa sạch lược sử"
@@ -267,9 +258,6 @@ msgstr "Ký tự, không tính khoảng trắng"
 
 msgid "All Characters"
 msgstr "Mọi ký tự"
-
-msgid "Remove"
-msgstr "Xoá"
 
 msgid "Replace"
 msgstr "Thay thế"
@@ -568,6 +556,10 @@ msgstr "Khoảng một năm trước"
 msgid "An hour ago"
 msgstr "Một giờ trước"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Xóa Lịch sử?"
 
@@ -578,6 +570,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "Không thể chạy “%s”"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -615,8 +614,15 @@ msgstr "Đã tắt tô sáng cho các dòng rất dài của tài liệu này"
 msgid "Highlighting is off for this large document"
 msgstr "Đã tắt tô sáng cho tài liệu lớn này"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Vừa xong"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -631,6 +637,9 @@ msgstr "Tài liệu mới"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Trang kế"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Mở tài liệu có chứa các thay đổi chưa được lưu lại. Các thay đổi mà chưa được lưu sẽ bị mất vĩnh viễn."
@@ -665,6 +674,12 @@ msgstr "Xem thử bản in"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "Không lưu được cài đặt in"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "Đặt lại mức phóng to"
@@ -729,9 +744,6 @@ msgstr "Không thể giữ lại các thay đổi chưa lưu của “%s”: %s"
 msgid "There are unsaved documents"
 msgstr "Có tạo tài liệu chưa được ghi lại"
 
-msgid "This action cannot be undone"
-msgstr "Việc này không thể hoàn tác"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Hôm nay"
@@ -775,6 +787,9 @@ msgstr "_Hủy"
 
 msgid "_Clear All"
 msgstr "Xoá Tất cả"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "Hủy _tất cả"

@@ -323,6 +323,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`document-scanner-scan-refused`](#document-scanner-scan-refused) | `atomos-document-scanner` | The scan service refused the Document Scanner |
 | [`document-scanner-document-not-saved`](#document-scanner-document-not-saved) | `atomos-document-scanner` | A scanned document could not be saved |
 | [`document-scanner-draft-not-kept`](#document-scanner-draft-not-kept) | `atomos-document-scanner` | The Document Scanner's draft could not be kept |
+| [`document-scanner-draft-unplaced`](#document-scanner-draft-unplaced) | `atomos-document-scanner` | The Document Scanner keeps no draft |
 | [`document-scanner-draft-not-restored`](#document-scanner-draft-not-restored) | `atomos-document-scanner` | The Document Scanner's draft could not be read back |
 | [`document-scanner-worker-ended`](#document-scanner-worker-ended) | `atomos-document-scanner` | A worker of the Document Scanner's window ended in a panic |
 | [`exchange-rates-started-wrongly`](#exchange-rates-started-wrongly) | `atomos-exchange-rates` | The exchange rates' program was started wrongly |
@@ -787,6 +788,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`text-editor-draft-not-written`](#text-editor-draft-not-written) | `atomos-text-editor` | A draft of the Text Editor could not be written |
 | [`text-editor-draft-not-deleted`](#text-editor-draft-not-deleted) | `atomos-text-editor` | A draft of the Text Editor could not be deleted |
 | [`text-editor-draft-not-listed`](#text-editor-draft-not-listed) | `atomos-text-editor` | A draft is not listed in the Text Editor's session |
+| [`text-editor-drafts-unplaced`](#text-editor-drafts-unplaced) | `atomos-text-editor` | The Text Editor keeps no drafts |
+| [`text-editor-drafts-not-swept`](#text-editor-drafts-not-swept) | `atomos-text-editor` | The Text Editor's drafts could not be swept or listed |
 | [`text-editor-session-not-read`](#text-editor-session-not-read) | `atomos-text-editor` | The Text Editor's session could not be read |
 | [`text-editor-session-not-set-aside`](#text-editor-session-not-set-aside) | `atomos-text-editor` | The Text Editor's refused session could not be set aside |
 | [`text-editor-session-not-written`](#text-editor-session-not-written) | `atomos-text-editor` | The Text Editor's session could not be written |
@@ -4791,11 +4794,23 @@ See whether the folder may be written and its disk has room, then save again, or
 
 ### What it says
 
-The Document Scanner keeps the pages of a document not saved as a draft, in ~/.local/state/atomos-document-scanner/draft, so that they outlive the program, and removes it once the document is saved or discarded. The draft could not be written or removed, for the reason the entry says: the pages are held only while the program runs, or a draft no longer needed stays until the next change replaces it.
+The Document Scanner keeps the pages of a document not saved as a draft, in its store of unsaved work, ~/.local/state/atomos/document-scanner/drafts, so that they outlive the program, and ends it once the document is saved or discarded. The draft could not be written or ended, or what a stopped write left could not be swept, for the reason the entry says: the pages are held only while the program runs, or a draft no longer needed stays until the next change replaces it.
 
 ### What to do
 
-See whether ~/.local/state/atomos-document-scanner may be written and its disk has room, and save the document.
+See whether ~/.local/state/atomos/document-scanner may be written and its disk has room, and save the document.
+
+## document-scanner-draft-unplaced
+
+**The Document Scanner keeps no draft.** · Said by `atomos-document-scanner` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=669c67f51af94aeb8cf7b65d2be476de`
+
+### What it says
+
+The Document Scanner keeps the pages of a document not saved in its store of unsaved work, in the person's state directory ($XDG_STATE_HOME, else ~/.local/state). It could not be placed there, for the reason the entry says: the program runs, and its window says that the scanned pages are not kept until they are saved, and why.
+
+### What to do
+
+Give the person a home directory, or set XDG_STATE_HOME to a directory they may write, and start the Document Scanner again.
 
 ## document-scanner-draft-not-restored
 
@@ -4803,7 +4818,7 @@ See whether ~/.local/state/atomos-document-scanner may be written and its disk h
 
 ### What it says
 
-The Document Scanner reads back, as it starts, the draft of the document a run before it did not save, from ~/.local/state/atomos-document-scanner/draft. It could not be read, for the reason the entry says: the window starts empty, and the draft is left alone until the next change replaces it.
+The Document Scanner reads back, as it starts, the draft of the document a run before it did not save, from ~/.local/state/atomos/document-scanner/drafts. It could not be read, for the reason the entry says: the window starts empty, and the draft is left alone until the next change replaces it.
 
 ### What to do
 
@@ -10341,11 +10356,11 @@ Read the cause: where the printer could not be reached, read the print service's
 
 ### What it says
 
-The Text Editor keeps the text of a document with changes not saved as a draft, in the drafts directory under its data directory, so that the changes outlive the program. A draft could not be written there, for the reason the entry says: the changes since the last draft are held only while the program runs. Where this happened as the program quit, it asked the person before ending.
+The Text Editor keeps the text of a document with changes not saved as a draft, in its store of unsaved work, ~/.local/state/atomos/text-editor/drafts, so that the changes outlive the program. A draft could not be written there, for the reason the entry says: the changes since the last draft are held only while the program runs. Where this happened as the program quit, it asked the person before ending.
 
 ### What to do
 
-See whether ~/.local/share/de.ts13.atomos.TextEditor may be written and its disk has room, and save the document.
+See whether ~/.local/state/atomos/text-editor may be written and its disk has room, and save the document.
 
 ## text-editor-draft-not-deleted
 
@@ -10353,11 +10368,11 @@ See whether ~/.local/share/de.ts13.atomos.TextEditor may be written and its disk
 
 ### What it says
 
-A document was saved or its changes discarded, and the draft that held them was to be deleted; it could not be, for the reason the entry says. The draft's file stays in the drafts directory, which the session no longer lists, and is deleted at a later start.
+A document was saved, its changes discarded, or its draft deleted by the person, and the draft that held them was to be ended in the store of unsaved work; it could not be, for the reason the entry says. The draft stays in the store, and is offered under Open until it is deleted.
 
 ### What to do
 
-Nothing, where it happens once. Where it stays, see whether ~/.local/share/de.ts13.atomos.TextEditor/drafts may be written.
+Nothing, where it happens once. Where it stays, see whether ~/.local/state/atomos/text-editor/drafts may be written.
 
 ## text-editor-draft-not-listed
 
@@ -10365,11 +10380,35 @@ Nothing, where it happens once. Where it stays, see whether ~/.local/share/de.ts
 
 ### What it says
 
-The Text Editor's session lists every draft it keeps, up to the most it lists, and no more: a draft past that, or the drafts past it of a refused session offered again, as the entry counts them, are not listed. Their files stay in the drafts directory for this run, and quitting says which document's changes are not kept.
+The Text Editor's session lists every draft it keeps, up to the most it lists, and no more: a draft past that, or the drafts past it that no session names, offered as the program starts, as the entry counts them, are not listed. They stay in the store of unsaved work, and quitting says which document's changes are not kept.
 
 ### What to do
 
 Save or close documents with changes not saved, or delete drafts no longer needed from the history, so that the list has room again.
+
+## text-editor-drafts-unplaced
+
+**The Text Editor keeps no drafts.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=23d80f142b1046b99af87d69c53aeab0`
+
+### What it says
+
+The Text Editor keeps unsaved changes in its store of unsaved work, in the person's state directory ($XDG_STATE_HOME, else ~/.local/state). It could not be placed there, for the reason the entry says: the program runs, and each page with changes says that they are not kept, and why, until they are saved.
+
+### What to do
+
+Give the person a home directory, or set XDG_STATE_HOME to a directory they may write, and start the Text Editor again.
+
+## text-editor-drafts-not-swept
+
+**The Text Editor's drafts could not be swept or listed.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9b750845d8674305904cd63bc3a99381`
+
+### What it says
+
+As it starts, the Text Editor sweeps from its store of unsaved work what a stopped write left, and lists the drafts it holds, to offer those no session names. The sweep or the list failed, for the reason the entry says: what a stopped write left stays until a later start, and a draft not listed is not offered in this run; no draft is lost.
+
+### What to do
+
+See whether ~/.local/state/atomos/text-editor/drafts may be read and written.
 
 ## text-editor-session-not-read
 

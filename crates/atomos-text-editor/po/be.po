@@ -113,11 +113,8 @@ msgstr "_Скасаваць змены і перазагрузіць"
 msgid "Save a _Copy"
 msgstr "Захаваць _копію"
 
-msgid "Document Restored"
-msgstr "Дакумент адноўлены"
-
-msgid "Unsaved document has been restored."
-msgstr "Незахаваны дакумент быў адноўлены."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "Захаваць _як"
@@ -125,12 +122,6 @@ msgstr "Захаваць _як"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "Закрыць"
-
-msgid "Draft Changes Restored"
-msgstr "Змены чарнавіка адноўлены"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "У дакуменце былі адноўлены незахаваныя змены."
 
 msgid "_Discard"
 msgstr "_Скасаваць"
@@ -226,8 +217,8 @@ msgstr "Захоўваць дакументы, якія маюць файл, п�
 msgid "_Restore Session"
 msgstr "_Аднаўляць сеанс"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Узнаўляць ваш папярэдні сеанс пры запуску Тэкставага рэдактара"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Ачысціць гісторыю"
@@ -267,9 +258,6 @@ msgstr "Знакаў (без прабелаў)"
 
 msgid "All Characters"
 msgstr "Усяго знакаў"
-
-msgid "Remove"
-msgstr "Выдаліць"
 
 msgid "Replace"
 msgstr "Замена"
@@ -576,6 +564,10 @@ msgstr "Прыблізна год таму"
 msgid "An hour ago"
 msgstr "Гадзіну таму"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Ачысціць гісторыю файлаў?"
 
@@ -586,6 +578,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "Не ўдалося выканаць «%s»"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -623,8 +622,15 @@ msgstr "Падсвечванне выключана з-за вельмі доў�
 msgid "Highlighting is off for this large document"
 msgstr "Падсвечванне выключана для гэтага вялікага дакумента"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Толькі што"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -639,6 +645,9 @@ msgstr "Новы дакумент"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Да наступнай старонкі"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Адкрытыя дакументы змяшчаюць незахаваныя змены. Змены, якія вы не захаваеце, будуць незваротна страчаны."
@@ -673,6 +682,12 @@ msgstr "Папярэдні прагляд друку"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "Налады друку не захаваны"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "Скінуць маштаб"
@@ -737,9 +752,6 @@ msgstr "Не ўдалося захаваць незахаваныя змены �
 msgid "There are unsaved documents"
 msgstr "Маюцца дакументы з незахаванымі зменамі"
 
-msgid "This action cannot be undone"
-msgstr "Гэта дзеянне немагчыма скасаваць"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Сёння"
@@ -783,6 +795,9 @@ msgstr "_Адмена"
 
 msgid "_Clear All"
 msgstr "Ачысціць _усе"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "_Скасаваць усе"

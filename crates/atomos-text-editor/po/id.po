@@ -113,11 +113,8 @@ msgstr "_Buang Perubahan dan Muat Ulang"
 msgid "Save a _Copy"
 msgstr "Simpan _Salinan"
 
-msgid "Document Restored"
-msgstr "Dokumen Dipulihkan"
-
-msgid "Unsaved document has been restored."
-msgstr "Dokumen yang belum disimpan telah dipulihkan."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "S_impan Sebagai"
@@ -125,12 +122,6 @@ msgstr "S_impan Sebagai"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "Tutup"
-
-msgid "Draft Changes Restored"
-msgstr "Perubahan Draf Dipulihkan"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Perubahan yang belum disimpan ke dokumen telah dipulihkan."
 
 msgid "_Discard"
 msgstr "_Buang"
@@ -226,8 +217,8 @@ msgstr "Simpan dokumen yang memiliki berkas dua detik setelah setiap perubahan d
 msgid "_Restore Session"
 msgstr "_Pulihkan Sesi"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Kembali ke sesi sebelumnya saat Penyunting Teks dimulai"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "_Hapus Riwayat"
@@ -267,9 +258,6 @@ msgstr "Karakter, Tanpa Spasi"
 
 msgid "All Characters"
 msgstr "Semua Karakter"
-
-msgid "Remove"
-msgstr "Hapus"
 
 msgid "Replace"
 msgstr "Ganti"
@@ -568,6 +556,10 @@ msgstr "Sekitar setahun lalu"
 msgid "An hour ago"
 msgstr "Satu jam yang lalu"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Hapus Riwayat Berkas?"
 
@@ -578,6 +570,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "Tak dapat menjalankan \"%s\""
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -615,8 +614,15 @@ msgstr "Penyorotan dimatikan untuk baris-baris yang sangat panjang di dokumen in
 msgid "Highlighting is off for this large document"
 msgstr "Penyorotan dimatikan untuk dokumen besar ini"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Baru saja"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -631,6 +637,9 @@ msgstr "Dokumen Baru"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "Halaman Selanjutnya"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Dokumen yang terbuka memuat perubahan yang belum disimpan. Perubahan yang tidak disimpan akan hilang selamanya."
@@ -665,6 +674,12 @@ msgstr "Pratinjau Cetak"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "Pengaturan cetak tidak disimpan"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "Reset Zum"
@@ -729,9 +744,6 @@ msgstr "Perubahan yang belum disimpan pada \"%s\" tidak dapat dipertahankan: %s"
 msgid "There are unsaved documents"
 msgstr "Ada dokumen yang belum disimpan"
 
-msgid "This action cannot be undone"
-msgstr "Tindakan ini tidak dapat dibatalkan"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "Hari ini"
@@ -775,6 +787,9 @@ msgstr "_Batal"
 
 msgid "_Clear All"
 msgstr "_Bersihkan Semua"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "_Buang Semua"

@@ -2337,6 +2337,7 @@ can test.
 | `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
 | `atomos-concordance` | One build in every image (decision 0318): what an image carries, each thing with its one build, held with other images' to one concordance or refused naming each build and the images that carry it -- a package atomos built and signed by its project's db key, all else across projects -- and a run's images entered into its directory, read back by its own builds and by the verdict over a stage's parts on several machines. A leaf beneath the build engine, which reads an image's record into it, and the CI's driver, which links nothing of the product (decision 0200) |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
+| `atomos-drafts` | The one store of unsaved work for every app of the atomos Desktop, without a toolkit: each draft a directory of parts written once and never replaced, named by an index that is replaced last, each file on the disk before it is named, kept until its app ends it, and read whole by the app or by another program of the person's |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
@@ -4568,6 +4569,17 @@ inherited from the workspace, each by the crate it is:
   they saw, so that what halts a rollout is decided in one place, the
   same for one machine as for a fleet; nothing on a machine links it
   ([decision 0359](docs/decisions/0359-the-wave-plan-as-data.md)).
+- `atomos-drafts` depends on `atomos-cbor`, the encoding of its index
+  (decision 0322), on `atomos-directories`, the person's state directory
+  it lies in, on `atomos-removal`, which takes a draft away whole (§5d rule
+  41), and on `atomos-syscall` and `atomos-syscall-process`, which open a
+  draft's files without waiting, write each file of a version by the one
+  replacement (§5d rule 52) and hold the store's and the drafts' locks
+  (§5d rule 42);
+  on no toolkit, so that every app of the desktop, a model without a
+  screen and another program of the person's -- the operations service
+  exporting what a draft holds -- read and write drafts by the same rules
+  (D-20261224-1434-7).
 - `atomos-epoch` depends on `atomos-cargo-workspace`, which reads the
   workspace for it, on `atomos-cargo`, which reads the resolved features
   for it, on `atomos-graph`, the one engine its closures are made by

@@ -112,14 +112,6 @@ impl DraftId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
-
-    /// The draft's file name in the drafts directory
-    /// ([`DRAFTS_DIRECTORY`](super::DRAFTS_DIRECTORY)): the identifier
-    /// itself, which is a single path component by its form.
-    #[must_use]
-    pub fn file_name(&self) -> &str {
-        &self.0
-    }
 }
 
 impl FromStr for DraftId {

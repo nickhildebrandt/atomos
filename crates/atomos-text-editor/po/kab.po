@@ -103,23 +103,14 @@ msgstr ""
 msgid "Save a _Copy"
 msgstr ""
 
-msgid "Document Restored"
-msgstr "Isemli yettwarr-d"
-
-msgid "Unsaved document has been restored."
-msgstr "Isemli ur yettwaskelsen ara yettwarr-d."
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "Kles _am"
 
 msgid "Close"
 msgstr ""
-
-msgid "Draft Changes Restored"
-msgstr "Isenfal n urewway ttwarren-d"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "Isenfal ur yettwaskelsen ara ɣef yisemli ttwarren-d."
 
 msgid "_Discard"
 msgstr "Eǧǧ-it (_D)"
@@ -210,8 +201,8 @@ msgstr ""
 msgid "_Restore Session"
 msgstr "Er_r-d tiɣimit"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "Uɣal ɣer tɣimit-ik·im yezrin mi ara yebdu umaẓrag n yiḍrisen"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "Sfeḍ amazray (_C)"
@@ -251,9 +242,6 @@ msgstr "Isekkilen, War tallunin"
 
 msgid "All Characters"
 msgstr "Akk isekkilen"
-
-msgid "Remove"
-msgstr "Kkes"
 
 msgid "Replace"
 msgstr "Semselsi"
@@ -525,6 +513,10 @@ msgstr "Azal n useggas aya"
 msgid "An hour ago"
 msgstr "Yiwen usrag aya"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "Sfeḍ amazray n ufaylu?"
 
@@ -533,6 +525,13 @@ msgstr ""
 
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
+msgstr ""
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
 msgstr ""
 
 #. translators: %s is replaced with the document title
@@ -568,8 +567,15 @@ msgstr ""
 msgid "Highlighting is off for this large document"
 msgstr ""
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "Tura kan"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -582,6 +588,9 @@ msgid "New Document"
 msgstr "Isemli amaynut"
 
 msgid "Next Page"
+msgstr ""
+
+msgid "Not saved yet"
 msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
@@ -612,6 +621,12 @@ msgid "Print Preview"
 msgstr ""
 
 msgid "Print settings not kept"
+msgstr ""
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
 msgstr ""
 
 msgid "Reset Zoom"
@@ -669,9 +684,6 @@ msgstr ""
 msgid "There are unsaved documents"
 msgstr ""
 
-msgid "This action cannot be undone"
-msgstr ""
-
 msgid "Today"
 msgstr ""
 
@@ -713,6 +725,9 @@ msgstr "Sefsex (_C)"
 
 msgid "_Clear All"
 msgstr "Sfeḍ-iten akk (_C)"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr ""

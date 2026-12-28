@@ -113,11 +113,8 @@ msgstr "丢弃更改并重新载入(_D)"
 msgid "Save a _Copy"
 msgstr "保存副本(_C)"
 
-msgid "Document Restored"
-msgstr "文档已恢复"
-
-msgid "Unsaved document has been restored."
-msgstr "未保存的文档已被恢复。"
+msgid "Draft Restored"
+msgstr ""
 
 msgid "Save _As"
 msgstr "另存为(_A)"
@@ -125,12 +122,6 @@ msgstr "另存为(_A)"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
 msgstr "关闭"
-
-msgid "Draft Changes Restored"
-msgstr "草稿更改已恢复"
-
-msgid "Unsaved changes to the document have been restored."
-msgstr "文档未保存的更改已被恢复。"
 
 msgid "_Discard"
 msgstr "丢弃(_D)"
@@ -226,8 +217,8 @@ msgstr "在每次更改两秒后以及窗口失去焦点时，保存已有文件
 msgid "_Restore Session"
 msgstr "恢复会话(_R)"
 
-msgid "Return to your previous session when Text Editor is started"
-msgstr "文本编辑器启动时返回您的上次会话"
+msgid "Return to your previous session when Text Editor is started. When off, drafts are kept all the same and listed under Open"
+msgstr ""
 
 msgid "_Clear History"
 msgstr "清除历史(_C)"
@@ -267,9 +258,6 @@ msgstr "字符，无空格"
 
 msgid "All Characters"
 msgstr "全部字符"
-
-msgid "Remove"
-msgstr "移除"
 
 msgid "Replace"
 msgstr "替换"
@@ -565,6 +553,10 @@ msgstr "大约一年前"
 msgid "An hour ago"
 msgstr "一小时前"
 
+#. translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them
+msgid "Changes from %s, not saved to the file yet."
+msgstr ""
+
 msgid "Clear File History?"
 msgstr "清理文件历史？"
 
@@ -575,6 +567,13 @@ msgstr ""
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
 msgstr "无法运行“%s”"
+
+msgid "Delete Draft"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Delete “%s”?"
+msgstr ""
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -612,8 +611,15 @@ msgstr "此文档的行过长，已关闭高亮"
 msgid "Highlighting is off for this large document"
 msgstr "此文档过大，已关闭高亮"
 
+msgid "Its text is lost."
+msgstr ""
+
 msgid "Just now"
 msgstr "刚才"
+
+#. translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them
+msgid "Last changed %s. Not saved yet."
+msgstr ""
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -628,6 +634,9 @@ msgstr "新建文档"
 # Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
 msgstr "下一页"
+
+msgid "Not saved yet"
+msgstr ""
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "打开的文档包含未保存的更改。未保存的更改将永久丢失。"
@@ -662,6 +671,12 @@ msgstr "打印预览"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
 msgstr "未保存打印设置"
+
+msgid "Recent files are removed from the list. Drafts are kept."
+msgstr ""
+
+msgid "Remove From List"
+msgstr ""
 
 msgid "Reset Zoom"
 msgstr "重置缩放"
@@ -726,9 +741,6 @@ msgstr "无法保留“%s”未保存的更改：%s"
 msgid "There are unsaved documents"
 msgstr "存在未保存的文档"
 
-msgid "This action cannot be undone"
-msgstr "此操作无法撤消"
-
 # Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
 msgstr "今天"
@@ -772,6 +784,9 @@ msgstr "取消(_C)"
 
 msgid "_Clear All"
 msgstr "全部清除(_C)"
+
+msgid "_Delete Draft"
+msgstr ""
 
 msgid "_Discard All"
 msgstr "全部丢弃(_D)"

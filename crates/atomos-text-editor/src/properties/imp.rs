@@ -42,7 +42,7 @@ pub struct Properties {
     /// The names of the characters a level of indentation is made of.
     #[property(get)]
     pub(super) indent_styles: gtk::StringList,
-    /// The name of the document's file, or a dash for a draft.
+    /// The name of the document's file, or "Not saved yet" for a draft.
     #[property(name = "name", get = Self::name, type = String)]
     pub(super) name_: PhantomData<String>,
     /// The folder of the document's file, or "Draft".
@@ -167,13 +167,15 @@ impl Properties {
         self.page.borrow().as_ref().map(Page::page_settings)
     }
 
-    /// The document's file name: a dash for a draft, nothing without a
+    /// The document's file name: "Not saved yet" for a draft, which has
+    /// no location either (the panel hides its row); nothing without a
     /// page.
     fn name(&self) -> String {
         self.document().map_or_else(String::new, |document| {
-            document
-                .file()
-                .map_or_else(|| super::NO_NAME.to_owned(), |file| display_name(&file))
+            document.file().map_or_else(
+                || translated(messages::NOT_SAVED_YET),
+                |file| display_name(&file),
+            )
         })
     }
 
