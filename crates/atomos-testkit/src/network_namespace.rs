@@ -89,12 +89,13 @@ use atomos_netlink::attributes::Writer;
 use atomos_netlink::route::{
     AddressMessage, LinkMessage, RouteNetlinkMessage, address_attribute, link_flags,
 };
-use atomos_netlink::{Answer, Heard, Requests, family, flags};
-use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
-use atomos_syscall::net::{AddressFamily as SocketFamily, RecvFlags, SocketType, Waiting};
+use atomos_netlink::{family, flags};
+use atomos_syscall::net::netlink;
+use atomos_syscall::net::{AddressFamily as SocketFamily, SocketType};
 use atomos_syscall_process::thread::UnshareFlags;
 
 use crate::namespaces::{self, Failure, harnessed};
+use crate::netlink::Netlink;
 use crate::timeout::Timeout;
 
 /// How long an answering stand-in keeps a connection nobody asks on, as a
@@ -473,77 +474,27 @@ fn on_the_loopback(
 }
 
 /// The kernel of the calling thread's network namespace, asked over route
-/// netlink (rtnetlink(7)), each request framed and its answer read by the
-/// one netlink layer (decision 0312): the requests of this module and of
-/// [`crate::card`].
-pub(crate) struct Rtnetlink {
-    socket: std::os::fd::OwnedFd,
-    requests: Requests,
-}
+/// netlink (rtnetlink(7)) by the kit's one netlink socket ([`Netlink`]),
+/// of route netlink's protocol and messages: the requests of this module
+/// and of [`crate::card`].
+pub(crate) struct Rtnetlink(Netlink);
 
 impl Rtnetlink {
     /// A route netlink socket of the calling thread's network namespace.
     pub(crate) fn new() -> Result<Self, std::io::Error> {
-        let socket = netlink::socket(netlink::ROUTE, Waiting::Blocks)?;
-        Ok(Self {
-            socket,
-            requests: Requests::default(),
-        })
+        Netlink::new(netlink::ROUTE).map(Self)
     }
 
     /// `message` asked of the kernel with `flags` and `NLM_F_ACK`, each
     /// message of its answer handed to `each`, and its acknowledgement
-    /// waited for. The kernel answers a request within the `sendto` that
-    /// sends it (`netlink_unicast` runs its handler in the sender's
-    /// context), so no receive waits for more than the kernel queued.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the test kit asks the kernel's route family of its namespace over netlink (ci/raw-datagram-senders.tsv)"
-    )]
+    /// waited for ([`Netlink::asked`]).
     pub(crate) fn asked(
         &mut self,
         message: &RouteNetlinkMessage,
         flags: u16,
-        mut each: impl FnMut(RouteNetlinkMessage),
+        each: impl FnMut(RouteNetlinkMessage),
     ) -> Result<(), std::io::Error> {
-        let request = self.requests.framed(message, flags::ACKNOWLEDGE | flags);
-        atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
-        // The acknowledgement, or the error that stands for it; anything
-        // of no request of this socket's is passed over.
-        let mut answer = request.answer();
-        let mut heard = vec![0; 16 * 1024];
-        loop {
-            let (size, _) =
-                atomos_syscall::net::recv(&self.socket, &mut heard, RecvFlags::empty())?;
-            if acknowledged(&mut answer, &heard[..size], &mut each)? {
-                return Ok(());
-            }
-        }
-    }
-}
-
-/// Whether `heard` ends `answer` with the kernel's acknowledgement, each
-/// message of the answer before it handed to `each`: `false` where it says
-/// nothing of its end, which is waited on past.
-///
-/// # Errors
-///
-/// The kernel's refusal, an answer that cannot be read, or the end of a
-/// dump, which no request of this socket's asks for.
-fn acknowledged(
-    answer: &mut Answer,
-    heard: &[u8],
-    each: impl FnMut(RouteNetlinkMessage),
-) -> Result<bool, std::io::Error> {
-    match answer
-        .read::<RouteNetlinkMessage>(heard, each)
-        .map_err(std::io::Error::from)?
-    {
-        Heard::Acknowledged => Ok(true),
-        Heard::Continues => Ok(false),
-        Heard::Dumped => Err(std::io::Error::other(
-            "the end of a dump, where an acknowledgement was asked for",
-        )),
+        self.0.asked(message, flags, each)
     }
 }
 
@@ -654,12 +605,11 @@ mod tests {
     };
     use atomos_dns::name::Name;
     use atomos_netlink::attributes::Writer;
+    use atomos_netlink::family;
     use atomos_netlink::route::{LinkMessage, RouteNetlinkMessage, address_attribute, link_flags};
-    use atomos_netlink::{CONTROL_DONE, CONTROL_ERROR, Request, Requests, family, flags, frame};
 
     use super::{
-        Error, ROOT_SERVERS, Resolver, Rtnetlink, acknowledged, answer, entered, on_the_loopback,
-        taken, up,
+        Error, ROOT_SERVERS, Resolver, Rtnetlink, answer, entered, on_the_loopback, taken, up,
     };
     use crate::timeout::Timeout;
 
@@ -769,48 +719,6 @@ mod tests {
             (family::INET6, 128)
         );
         assert_eq!(message.flags, address_attribute::HEADER_NO_DAD);
-    }
-
-    /// The kernel's error message answering `request` with `code`, nought
-    /// for an acknowledgement: the code, then the request's header echoed.
-    fn error(request: &Request, code: i32) -> Vec<u8> {
-        let payload = [code.to_ne_bytes().as_slice(), &request.bytes()[..16]].concat();
-        frame(CONTROL_ERROR, 0, request.sequence(), &payload)
-    }
-
-    #[test]
-    fn the_kernel_s_acknowledgement_of_the_request_is_its_yes_and_anything_else_a_no() {
-        let mut requests = Requests::default();
-        let first = requests.framed(&RouteNetlinkMessage::SetLink(up(1)), flags::ACKNOWLEDGE);
-        let second = requests.framed(&RouteNetlinkMessage::SetLink(up(1)), flags::ACKNOWLEDGE);
-        assert!(acknowledged(&mut second.answer(), &error(&second, 0), drop).expect("read"));
-        let refused =
-            acknowledged(&mut second.answer(), &error(&second, -17), drop).expect_err("refused");
-        assert_eq!(
-            refused.raw_os_error(),
-            Some(17),
-            "EEXIST, the address there"
-        );
-        assert!(
-            !acknowledged(&mut second.answer(), &error(&first, 0), drop).expect("passed over"),
-            "another request's answer says nothing of this one's"
-        );
-        let undecodable =
-            acknowledged(&mut second.answer(), &[1, 2, 3], drop).expect_err("no message");
-        assert_eq!(
-            atomos_error::said(&undecodable),
-            "the kernel's answer cannot be read as netlink messages of its family"
-        );
-        let dumped = acknowledged(
-            &mut second.answer(),
-            &frame(CONTROL_DONE, 0, second.sequence(), &0_i32.to_ne_bytes()),
-            drop,
-        )
-        .expect_err("a dump's end");
-        assert_eq!(
-            dumped.to_string(),
-            "the end of a dump, where an acknowledgement was asked for"
-        );
     }
 
     #[test]
