@@ -252,6 +252,9 @@ pub struct Reader<K: Keeper> {
     ready: Doorbell,
     shared: Arc<Mutex<Shared>>,
     said: Vec<Said>,
+    /// The event nodes of the devices logind opened for the session since
+    /// they were last taken, `event<N>` ([`Devices::take_taken`]).
+    taken: Vec<String>,
     /// The answers still to come to asks no wait took them for: the next
     /// as many answers are theirs, the thread answering in order.
     late: usize,
@@ -263,6 +266,7 @@ impl<K: Keeper> fmt::Debug for Reader<K> {
         formatter
             .debug_struct("Reader")
             .field("said", &self.said)
+            .field("taken", &self.taken)
             .finish_non_exhaustive()
     }
 }
@@ -310,6 +314,7 @@ impl<K: Keeper> Reader<K> {
             ready,
             shared,
             said: Vec::new(),
+            taken: Vec::new(),
             late: 0,
             thread: Some(thread),
         };
@@ -353,6 +358,13 @@ impl<K: Keeper> Reader<K> {
                         self.said.push(super::libinput::refused(&path, &error));
                     })
                     .ok();
+                // Logind answered: from now on the device's events reach
+                // the session, which its observer is told by the node.
+                if opened.is_some()
+                    && let Some(node) = path.file_name().and_then(|name| name.to_str())
+                {
+                    self.taken.push(node.to_owned());
+                }
                 // A thread that stopped waiting takes no answer.
                 let _answered = answer.send(opened);
             }
@@ -479,6 +491,10 @@ impl<K: Keeper> Devices for Reader<K> {
 
     fn take_said(&mut self) -> Vec<Said> {
         std::mem::take(&mut self.said)
+    }
+
+    fn take_taken(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.taken)
     }
 }
 

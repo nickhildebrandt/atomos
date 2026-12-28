@@ -10,8 +10,8 @@
 //!   `/dev/uinput` -- a keyboard, a pointer, a touchpad, a placing pointer,
 //!   a lid -- which the hardware harness's claims and the test agent both
 //!   drive with;
-//! - [`attach`]: a device known attached, its event node heard opened by
-//!   the session;
+//! - [`attach`]: a virtual device's event node, which the compositor
+//!   names as the session takes it (`observer::Observer::took`);
 //! - [`keyboard`]: the keyboard as a person types on it -- a name typed
 //!   letter by letter, each key let go again, and every key still held let
 //!   go on every way out;

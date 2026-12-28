@@ -2,7 +2,8 @@
 
 //! `open <app id> <name>` (docs/boot/testd.md, "Asked on its line"): an
 //! app opened as a person opens it, by the session driver -- a virtual
-//! keyboard made, waited for until the session opened it, the app's name
+//! keyboard made, waited for until the compositor told that the session
+//! took it, the app's name
 //! typed into the overview's search (`open_as_a_person`) -- on an image
 //! whose fitting `road` makes this daemon's unit the one the compositor
 //! tells what it shows (D-20261227-1526-4). Said: the window's unit, the
@@ -21,7 +22,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_session_driver::attach::{self, Attaching};
+use atomos_session_driver::attach;
 use atomos_session_driver::input::{self, Maker, Uinput};
 use atomos_session_driver::keyboard::Keyboard;
 use atomos_session_driver::memory::{self, Held};
@@ -31,7 +32,7 @@ use atomos_syscall::uinput::{Emitter, KEY_LEFT_CTRL};
 
 use crate::answer;
 
-/// Each wait of an opening: the keyboard opened by the session, the
+/// Each wait of an opening: the keyboard taken by the session, the
 /// session unlocked, the overview's search focused, the app's window
 /// mapped and shown -- a minute, as long as a program a test starts is
 /// given to come up.
@@ -42,8 +43,6 @@ pub(crate) const OPENING: Duration = Duration::from_secs(60);
 pub(crate) struct Places<'a> {
     /// uinput, the virtual keyboard made through it.
     pub(crate) uinput: &'a str,
-    /// The event nodes' directory, watched for the keyboard's opening.
-    pub(crate) input: &'a str,
     /// sysfs's input devices, the keyboard's node read from them.
     pub(crate) class: &'a str,
     /// The compositor's observation.
@@ -62,7 +61,6 @@ pub(crate) struct Places<'a> {
 /// The machine the daemon runs on.
 pub(crate) const MACHINE: Places<'static> = Places {
     uinput: "/dev/uinput",
-    input: attach::INPUT,
     class: attach::CLASS,
     observation: observer::SOCKET,
     compositor: atomos_programs::COMPOSITOR.path,
@@ -103,9 +101,12 @@ pub(crate) enum Unopened {
     /// The virtual keyboard was not made.
     #[error("the virtual keyboard was not made")]
     Keyboard(#[from] input::Error),
-    /// The session did not open the keyboard.
+    /// The keyboard's event node was not read.
+    #[error("the virtual keyboard's event node was not read")]
+    Node(#[from] attach::Error),
+    /// The compositor did not tell that the session took the keyboard.
     #[error("the session did not take the virtual keyboard")]
-    Attached(#[from] attach::Error),
+    Untaken(#[source] observer::Error),
     /// The compositor's observation was not reached.
     #[error("the session was not observed")]
     Observed(#[from] observer::Error),
@@ -149,14 +150,33 @@ pub(crate) fn open(id: &str, name: &str, at: &Places<'_>) -> String {
 }
 
 /// The keyboard `maker` makes on the machine `at` shows, waited for until
-/// the session opened its event node.
-fn attached<M: Maker>(at: &Places<'_>, maker: &M) -> Result<Keyboard<M::Made>, Unopened> {
-    let attaching = Attaching::watch(Path::new(at.input))?;
+/// `observer` -- the compositor's observation -- tells that the session
+/// took its event node: made only once the observer was told the session
+/// as it is, so that the compositor tells it the take.
+fn attached<M: Maker>(
+    at: &Places<'_>,
+    maker: &M,
+    observer: &mut Observer,
+) -> Result<Keyboard<M::Made>, Unopened> {
+    observer.observing(OPENING).map_err(Unopened::Untaken)?;
+    let told_before = observer.seen().attached.len();
     let keyboard = Keyboard::made_by(maker)?;
     let name = Emitter::system_name(keyboard.device()).map_err(input::Error::Named)?;
     let node = attach::node_of(Path::new(at.class), &name)?;
-    attaching.attached(&node, OPENING)?;
+    observer
+        .took(&node, told_before, OPENING)
+        .map_err(Unopened::Untaken)?;
     Ok(keyboard)
+}
+
+/// The compositor's observation on the machine `at` shows
+/// ([`the_compositor_s`]).
+fn observed(at: &Places<'_>) -> Result<Observer, Unopened> {
+    the_compositor_s(
+        Path::new(at.observation),
+        Path::new(at.processes),
+        Path::new(at.compositor),
+    )
 }
 
 /// `app` opened on the machine `at` shows, typed on the keyboard `maker`
@@ -166,13 +186,9 @@ fn opened<M: Maker>(
     maker: &M,
     app: App<'_>,
 ) -> Result<(Opened, String, Held), Unopened> {
-    let mut keyboard = attached(at, maker)?;
+    let mut observer = observed(at)?;
+    let mut keyboard = attached(at, maker, &mut observer)?;
     let processes = Path::new(at.processes);
-    let mut observer = the_compositor_s(
-        Path::new(at.observation),
-        processes,
-        Path::new(at.compositor),
-    )?;
     let opened = person::open_as_a_person(&mut keyboard, &mut observer, app, OPENING)?;
     let unit = opened
         .window
@@ -236,7 +252,9 @@ pub(crate) fn hold_key<M: Maker>(
         return Err("told the name of the key to hold".to_owned());
     };
     let key = key_named(name).ok_or_else(|| format!("{name} is no key it holds"))?;
-    let mut keyboard = attached(at, maker).map_err(|error| atomos_error::said(&error))?;
+    let mut keyboard = observed(at)
+        .and_then(|mut observer| attached(at, maker, &mut observer))
+        .map_err(|error| atomos_error::said(&error))?;
     keyboard
         .press(key)
         .map_err(|error| atomos_error::said(&error))?;
@@ -332,8 +350,8 @@ fn said(id: &str, came: Result<(Opened, String, Held), Unopened>) -> String {
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
-    use std::os::unix::net::UnixListener;
-    use std::path::{Path, PathBuf};
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::path::Path;
     use std::sync::mpsc::{Receiver, Sender};
     use std::time::Duration;
 
@@ -352,11 +370,11 @@ mod tests {
 
     use super::{MACHINE, Places, Unopened, hold_key, opened, said, the_compositor_s};
 
-    /// A keyboard whose making opens the event node `node`, as the session
-    /// opens the node of a keyboard made, and which tells `keys` each key
-    /// it sends.
+    /// A keyboard whose making is told on `made` -- for the test's
+    /// compositor to tell that the session took it --, and which tells
+    /// `keys` each key it sends.
     struct Attached {
-        node: PathBuf,
+        made: Sender<()>,
         keys: Sender<(u16, bool)>,
         /// Refused by the keyboard it makes: each press where `true`, each
         /// letting go where `false`.
@@ -390,7 +408,8 @@ mod tests {
         type Made = Told;
 
         fn make(&self, _description: &Description) -> Result<Told, input::Error> {
-            std::fs::File::open(&self.node).expect("opened");
+            // A compositor that no longer listens has served its observers.
+            let _ = self.made.send(());
             Ok(Told {
                 keys: self.keys.clone(),
                 refusing: self.refusing,
@@ -398,21 +417,78 @@ mod tests {
         }
     }
 
-    /// A machine in `root` whose session opens the keyboard's node
-    /// `input/event3` -- sysfs naming it beneath `class/input7` -- and the
-    /// maker of that keyboard, its keys told on the receiver.
-    fn a_keyboard_the_session_takes(root: &Path) -> (Attached, Receiver<(u16, bool)>) {
-        std::fs::create_dir_all(root.join("input")).expect("made");
-        std::fs::write(root.join("input/event3"), b"").expect("made");
+    /// A machine in `root` whose keyboard's node is `event3` -- sysfs
+    /// naming it beneath `class/input7` -- and the maker of that keyboard,
+    /// its keys told on the first receiver, each making on the second.
+    fn a_keyboard_the_session_takes(
+        root: &Path,
+    ) -> (Attached, Receiver<(u16, bool)>, Receiver<()>) {
         std::fs::create_dir_all(root.join("class/input7/event3")).expect("made");
         let (keys, heard) = std::sync::mpsc::channel();
+        let (made, making) = std::sync::mpsc::channel();
         (
             Attached {
-                node: root.join("input/event3"),
+                made,
                 keys,
                 refusing: None,
             },
             heard,
+            making,
+        )
+    }
+
+    /// `events` told on `stream`, each a reply that continues.
+    fn tell(stream: &mut UnixStream, events: &[Event]) {
+        for event in events {
+            let mut bytes = Reply {
+                parameters: event.parameters(),
+                continues: true,
+                error: None,
+            }
+            .json();
+            bytes.push(0);
+            stream.write_all(&bytes).expect("told");
+        }
+    }
+
+    /// The session as a compositor tells it first, idle last.
+    const WHOLE: [Event; 1] = [Event::Idle(true)];
+
+    /// The compositor's word that the session took the test's keyboard.
+    fn taken() -> Event {
+        Event::Attached("event3".to_owned())
+    }
+
+    /// A compositor -- this test's own thread -- that serves `observers`
+    /// observers at `listener` one after the other: each told the session
+    /// as it is, then, once a keyboard was made (`made`), that the session
+    /// took it where `takes`, and read until the observer is done.
+    fn serving(
+        listener: UnixListener,
+        made: Receiver<()>,
+        observers: usize,
+        takes: bool,
+    ) -> std::thread::JoinHandle<()> {
+        std::thread::spawn(move || {
+            for _ in 0..observers {
+                let (mut stream, _) = listener.accept().expect("accepted");
+                tell(&mut stream, &WHOLE);
+                if takes && made.recv().is_ok() {
+                    tell(&mut stream, &[taken()]);
+                }
+                let _ended = stream.read_to_end(&mut Vec::new());
+            }
+        })
+    }
+
+    /// The places of a machine in `root` whose compositor is this test's
+    /// own program, serving at `root/observation`.
+    fn places_in(root: &Path) -> (String, String, String) {
+        let text = |path: &Path| path.to_string_lossy().into_owned();
+        (
+            text(&root.join("class")),
+            text(&root.join("observation")),
+            text(&std::env::current_exe().expect("this test's program")),
         )
     }
 
@@ -486,21 +562,31 @@ mod tests {
                 .to_string_lossy()
                 .into_owned()
         };
-        let (uinput, input) = (at("/dev/uinput"), at("/dev/input"));
+        let uinput = at("/dev/uinput");
+        let (class, observation, compositor) = places_in(root.path());
         let places = Places {
             uinput: &uinput,
-            input: &input,
+            class: &class,
+            observation: &observation,
+            compositor: &compositor,
             ..MACHINE
         };
-        let unwatched = super::open(CALCULATOR.id, CALCULATOR.name, &places);
+        let unobserved = super::open(CALCULATOR.id, CALCULATOR.name, &places);
         assert!(
-            unwatched.starts_with(
-                "TESTD opened failed de.ts13.atomos.Calculator\tthe session did not take the \
-                 virtual keyboard: "
-            ),
-            "{unwatched}"
+            unobserved.starts_with(&format!(
+                "TESTD opened failed de.ts13.atomos.Calculator\t{observation} could not be \
+                 connected to"
+            )),
+            "{unobserved}"
         );
-        std::fs::create_dir_all(&input).expect("made");
+        // Observed, without uinput: no keyboard made, nothing taken.
+        let (_made, making) = std::sync::mpsc::channel();
+        let compositor = serving(
+            UnixListener::bind(&observation).expect("bound"),
+            making,
+            1,
+            false,
+        );
         let unmade = super::open(CALCULATOR.id, CALCULATOR.name, &places);
         assert!(
             unmade.starts_with(
@@ -508,6 +594,7 @@ mod tests {
             ),
             "{unmade}"
         );
+        compositor.join().expect("the compositor");
         assert_eq!(MACHINE.uinput, "/dev/uinput");
         assert_eq!(
             MACHINE.observation,
@@ -523,7 +610,7 @@ mod tests {
         let text = |path: &Path| path.to_string_lossy().into_owned();
         // The keyboard's node, as the session sees it opened, and as sysfs
         // names it.
-        let (attached, keys) = a_keyboard_the_session_takes(root.path());
+        let (attached, keys, made) = a_keyboard_the_session_takes(root.path());
         // The app's unit, its one process this test's own.
         std::fs::create_dir_all(at("groups/test.slice/app-calculator.service")).expect("made");
         std::fs::write(
@@ -564,35 +651,27 @@ mod tests {
         ];
         let compositor = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("accepted");
-            let mut tell = |events: &[Event]| {
-                for event in events {
-                    let mut bytes = Reply {
-                        parameters: event.parameters(),
-                        continues: true,
-                        error: None,
-                    }
-                    .json();
-                    bytes.push(0);
-                    stream.write_all(&bytes).expect("told");
-                }
-            };
-            tell(&before);
+            // The session as it is; a take of another node is not the
+            // keyboard's.
+            tell(&mut stream, &WHOLE);
+            tell(&mut stream, &[Event::Attached("event2".to_owned())]);
+            made.recv().expect("the keyboard made");
+            tell(&mut stream, &[taken()]);
+            tell(&mut stream, &before);
             while keys.recv().expect("a key") != (KEY_ENTER, true) {}
-            tell(&after);
+            tell(&mut stream, &after);
             let mut asked = Vec::new();
             let _ended = stream.read_to_end(&mut asked);
             asked
         });
         let program = std::env::current_exe().expect("this test's program");
-        let (input, class, observation, groups, compositor_path) = (
-            text(&at("input")),
+        let (class, observation, groups, compositor_path) = (
             text(&at("class")),
             text(&at("observation")),
             text(&at("groups")),
             text(&program),
         );
         let places = Places {
-            input: &input,
             class: &class,
             observation: &observation,
             compositor: &compositor_path,
@@ -658,14 +737,21 @@ mod tests {
     #[test]
     fn a_key_is_held_on_a_keyboard_the_session_took_until_its_input_ends() {
         let root = tempfile::tempdir().expect("a directory");
-        let (attached, keys) = a_keyboard_the_session_takes(root.path());
-        let text = |path: &str| root.path().join(path).to_string_lossy().into_owned();
-        let (input, class) = (text("input"), text("class"));
+        let (attached, keys, made) = a_keyboard_the_session_takes(root.path());
+        let (class, observation, compositor) = places_in(root.path());
         let places = Places {
-            input: &input,
             class: &class,
+            observation: &observation,
+            compositor: &compositor,
             ..MACHINE
         };
+        // Five holders reach the keyboard below, each observing anew.
+        let compositor = serving(
+            UnixListener::bind(&observation).expect("bound"),
+            made,
+            5,
+            true,
+        );
         let leftctrl = ["leftctrl".to_owned()];
         let mut said = Vec::new();
         hold_key(&leftctrl, (&places, &attached), std::io::empty(), &mut said).expect("held");
@@ -699,7 +785,7 @@ mod tests {
         // nothing said held where the key never went down.
         for (refusing, said) in [(true, ""), (false, "held\n")] {
             let refused = Attached {
-                node: attached.node.clone(),
+                made: attached.made.clone(),
                 keys: attached.keys.clone(),
                 refusing: Some(refusing),
             };
@@ -727,19 +813,20 @@ mod tests {
                 Err(refused.to_owned())
             );
         }
-        let unwatched = Places {
-            input: "/nonexistent/atomos-testd",
+        compositor.join().expect("the compositor");
+        let unobserved = Places {
+            observation: "/nonexistent/atomos-testd",
             ..places
         };
         let why = hold_key(
             &leftctrl,
-            (&unwatched, &attached),
+            (&unobserved, &attached),
             std::io::empty(),
             &mut Vec::new(),
         )
-        .expect_err("untaken");
+        .expect_err("unobserved");
         assert!(
-            why.starts_with("the session did not take the virtual keyboard"),
+            why.starts_with("/nonexistent/atomos-testd could not be connected to"),
             "{why}"
         );
         assert_eq!(keys.try_iter().count(), 0);

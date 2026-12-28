@@ -614,3 +614,53 @@ fn a_connection_the_listener_cannot_accept_ends_the_turn_s_accepting_and_is_said
         "{said:?}"
     );
 }
+
+/// Requirement: an input device the session took is told, by its event
+/// node alone, only to the observers observing as it is taken -- none told
+/// it while nobody observes, none admitted later, none admitted that has
+/// not asked to observe. Technique: equivalence partitioning of who
+/// observes as a device is taken. Oracle: the replies each client reads,
+/// whole.
+#[test]
+fn a_device_taken_is_told_by_its_node_to_the_observers_observing_alone() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut observation = listening(directory.path());
+    let whole = seen(&[]).told_whole();
+    // Taken while nobody observes: said to nobody, and to nobody after.
+    observation.attached("event4".to_owned());
+    assert_eq!(observation.tell(seen(&[])), []);
+    let (mut client, number) = admitted(&mut observation);
+    observe(&mut client, &mut observation, number);
+    assert_eq!(told(&mut client, whole.len()), whole);
+    // Admitted, not yet observing: not told what is taken now.
+    let (mut later, later_number) = admitted(&mut observation);
+    observation.attached("event5".to_owned());
+    assert_eq!(observation.tell(seen(&[])), []);
+    // Told by its node alone: the reply's one field, the node's name.
+    let answer = client
+        .receive(Timeout::Answer.duration())
+        .expect("an answer");
+    assert!(answer.reply.continues);
+    assert_eq!(
+        Value::Object(answer.reply.parameters),
+        atomos_json::json!({ "attached": "event5" })
+    );
+    assert!(client.receive(std::time::Duration::ZERO).is_err());
+    // The one admitted before observes now: the session as it is, and no
+    // device taken before.
+    observe(&mut later, &mut observation, later_number);
+    assert_eq!(told(&mut later, whole.len()), whole);
+    assert_eq!(observation.tell(seen(&[])), []);
+    assert!(later.receive(std::time::Duration::ZERO).is_err());
+    // A name over the interface's bound is never said.
+    observation.attached("e".repeat(wire::WORD_MOST + 1));
+    observation.attached("event6".to_owned());
+    assert_eq!(observation.tell(seen(&[])), []);
+    for observer in [&mut client, &mut later] {
+        assert_eq!(
+            told(&mut *observer, 1),
+            [Event::Attached("event6".to_owned())]
+        );
+        assert!(observer.receive(std::time::Duration::ZERO).is_err());
+    }
+}

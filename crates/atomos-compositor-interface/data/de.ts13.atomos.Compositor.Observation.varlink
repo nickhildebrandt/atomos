@@ -3,7 +3,8 @@
 # windows are mapped and where, when each first frame was presented, which
 # configure a window acknowledged, what has the keyboard, whether the
 # session is locked, whether the overview is open with its search focused,
-# and whether the compositor is idle. Read-only: it changes nothing and
+# whether the compositor is idle, and each input device the session took.
+# Read-only: it changes nothing and
 # starts nothing. Served only on a machine whose test fitting declares the
 # road, and only to root in the system unit that fitting names; any other
 # connection is closed unread.
@@ -54,7 +55,11 @@ type Overview (open: bool, search_focused: bool)
 # place changed (`placed`), its first frame presented (`presented`), a
 # configure acknowledged (`acknowledged`), the window unmapped
 # (`unmapped`, its number), and each change of the focus, the lock, the
-# overview and the compositor's being idle. Idle is the compositor's own:
+# overview and the compositor's being idle; and each input device the
+# session took (`attached`), once logind answered the compositor's
+# TakeDevice for it, by its event node's name (`event5`) and nothing of
+# what is typed on it -- told only to observers observing then, never
+# in the session as it is. Idle is the compositor's own:
 # no configure waits for its client, no transition runs, and the last
 # commit is on the screen. Called without `more`, it is refused with
 # `org.varlink.service.ExpectedMore`.
@@ -67,5 +72,6 @@ method Observe() -> (
   focus: ?Focus,
   locked: ?bool,
   overview: ?Overview,
-  idle: ?bool
+  idle: ?bool,
+  attached: ?string
 )

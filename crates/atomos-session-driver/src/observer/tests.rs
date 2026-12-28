@@ -217,6 +217,41 @@ fn a_wait_reads_until_what_it_waits_for_is_seen() {
     assert_eq!(observer.seen().idle, Some(false));
 }
 
+/// Requirement: the driver types on a virtual device only once the
+/// session took it -- the compositor's word that logind answered its
+/// `TakeDevice` for the node, told after the observer saw the session as
+/// it is -- and never on a word of another node, or of the same node taken
+/// before. Technique: equivalence partitioning of what is told. Oracle:
+/// the nodes told, in order.
+#[test]
+fn a_device_is_known_taken_by_the_compositor_s_word_for_its_node_alone() {
+    let (mut observer, mut compositor) = observed();
+    compositor.tell(&Event::Locked(false));
+    compositor.tell(&Event::Idle(true));
+    observer
+        .observing(Timeout::Answer.duration())
+        .expect("the session as it is");
+    // A node taken before the device was made, and another node, are
+    // not its take.
+    compositor.tell(&Event::Attached("event5".to_owned()));
+    observer.caught_up().expect("read");
+    let before = observer.seen().attached.len();
+    assert_eq!(before, 1);
+    compositor.tell(&Event::Attached("event6".to_owned()));
+    let untold = observer
+        .took("event5", before, Duration::ZERO)
+        .expect_err("not its take");
+    assert_eq!(
+        untold.to_string(),
+        "not told within 0 ms: the session's take of event5"
+    );
+    compositor.tell(&Event::Attached("event5".to_owned()));
+    observer
+        .took("event5", before, Timeout::Answer.duration())
+        .expect("taken");
+    assert_eq!(observer.seen().attached, ["event5", "event6", "event5"]);
+}
+
 #[test]
 fn a_wait_whose_bound_passes_says_what_was_not_told() {
     let (mut observer, mut compositor) = observed();

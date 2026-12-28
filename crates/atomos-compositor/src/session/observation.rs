@@ -47,14 +47,24 @@ impl<S: Screen> Session<S> {
 
     /// Tells the observers what the session shows now, where it is
     /// observed: each window's client's unit read once, through its
-    /// process's pidfd and the person's own manager's groups.
+    /// process's pidfd and the person's own manager's groups; and each
+    /// input device its seat took since, by its event node.
     pub(super) fn follow_observation(&mut self) {
+        // The devices taken are taken each turn, observed or not, so that
+        // they stay bounded; an unobserved session says them to nobody.
+        let taken = self
+            .seat
+            .as_mut()
+            .map_or_default(|seat| seat.devices.take_taken());
         // Idleness is read only for observers: an unobserved session -- a
         // shipped image's -- walks no window and no head for it per turn.
         let idle = self.observation.is_some() && self.is_idle();
         let Some(observation) = &mut self.observation else {
             return;
         };
+        for node in taken {
+            observation.attached(node);
+        }
         let clients = &self.clients;
         let mut seen = self
             .desktop

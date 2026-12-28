@@ -1425,9 +1425,12 @@ broken in the breaking run: the run asks each by its id, once.
 **`open <app id> <name>`** opens an app as a person opens it, on an image
 whose test layer carries the fitting `road` (D-20261227-1526-4, roadmap
 M22.709): there the compositor serves its observation to this daemon's
-unit alone, and the daemon is the session's test agent. It makes a
-virtual keyboard through uinput, waits until the session opened its event
-node, and by the observation until the session is unlocked; presses Super
+unit alone, and the daemon is the session's test agent. It observes the
+session, makes a virtual keyboard through uinput, and waits until the
+compositor tells that the session took the keyboard's event node -- once
+logind answered the compositor's `TakeDevice` for it, which no opening of
+the node tells apart from logind's own watch for power buttons -- and by
+the observation until the session is unlocked; presses Super
 where the overview is closed, and waits until it is open with its search
 focused; types the name, reads what the compositor told meanwhile, and
 presses Return -- refusing, and saying why, where the session stays locked
@@ -1455,7 +1458,8 @@ are said, never judged.
 kernel's out-of-memory killer ends one -- the way out of the daemon's own
 that lets no key go itself, since a panic aborts a release build. The daemon
 runs itself as `hold-key <key>`: a virtual keyboard of its own, waited for
-until the session opened its event node, the key pressed on it, `held`
+until the compositor told that the session took its event node, as `open`
+waits, the key pressed on it, `held`
 printed, and then nothing until its standard input ends, which the daemon
 holds open. Once it printed `held` -- two minutes at most -- the daemon
 kills it and says how it ended:

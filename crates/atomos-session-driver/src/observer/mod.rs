@@ -104,6 +104,11 @@ pub struct Seen {
     pub overview: Option<Overview>,
     /// Whether the compositor is idle.
     pub idle: Option<bool>,
+    /// The event nodes of the input devices the session took while this
+    /// observer observed, `event<N>`, in the order told: the compositor
+    /// tells a take once logind answered it, and to the observers
+    /// observing then alone.
+    pub attached: Vec<String>,
 }
 
 impl Seen {
@@ -129,6 +134,7 @@ impl Seen {
             Event::Locked(locked) => self.locked = Some(*locked),
             Event::Overview(overview) => self.overview = Some(*overview),
             Event::Idle(idle) => self.idle = Some(*idle),
+            Event::Attached(node) => self.attached.push(node.clone()),
         }
     }
 
@@ -246,6 +252,37 @@ impl Observer {
                 Err(error) => return Err(error),
             }
         }
+    }
+
+    /// Waits until the compositor told the session as it is, `within` at
+    /// most: its first words end with whether it is idle, and it tells
+    /// every input device the session takes from then on.
+    ///
+    /// # Errors
+    ///
+    /// What [`Observer::until`] fails with.
+    pub fn observing(&mut self, within: Duration) -> Result<(), Error> {
+        self.until("the session as it is", within, |seen| seen.idle.map(|_| ()))
+    }
+
+    /// Waits until the compositor told that the session took the input
+    /// device of the event node `node` (`event5`) -- a take told after the
+    /// first `told_before` of [`Seen::attached`], so that a device of the
+    /// same node taken and gone before is not it --, `within` at most.
+    ///
+    /// # Errors
+    ///
+    /// What [`Observer::until`] fails with: [`Error::Untold`] naming the
+    /// node where the bound passed first.
+    pub fn took(&mut self, node: &str, told_before: usize, within: Duration) -> Result<(), Error> {
+        self.until(&format!("the session's take of {node}"), within, |seen| {
+            seen.attached
+                .get(told_before..)
+                .unwrap_or_default()
+                .iter()
+                .any(|taken| taken == node)
+                .then_some(())
+        })
     }
 
     /// What `found` finds in what is seen, waited for by every event told

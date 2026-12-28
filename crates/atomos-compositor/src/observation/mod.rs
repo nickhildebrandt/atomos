@@ -34,7 +34,11 @@
 //! first frame is the one event no turn's state holds: each frame carries
 //! the windows it draws, and as it is presented the first that drew each
 //! is said, with the time the display began to show it
-//! ([`Observation::presented`]).
+//! ([`Observation::presented`]). An input device the session took is the
+//! other: said by its event node alone, once logind answered the
+//! compositor's `TakeDevice` for it, to the observers observing then, so
+//! that the agent types on a device of its own only once its keys reach
+//! the session ([`Observation::attached`]).
 //!
 //! **Bounded:** each message at `LIMIT` bytes, at most [`OBSERVERS_MOST`]
 //! observers at once, and at most [`QUEUED_MOST`] bytes queued for one: an
@@ -222,6 +226,9 @@ pub struct Observation {
     units: BTreeMap<u32, String>,
     /// The first frames presented since the last turn's telling.
     presented: Vec<Presentation>,
+    /// The event nodes of the input devices the session took since the
+    /// last turn's telling.
+    attached: Vec<String>,
 }
 
 /// Why the observation could not be served.
@@ -267,6 +274,7 @@ impl Observation {
             drawn: BTreeSet::new(),
             units: BTreeMap::new(),
             presented: Vec::new(),
+            attached: Vec::new(),
         })
     }
 
@@ -462,6 +470,18 @@ impl Observation {
             }));
     }
 
+    /// The input device of the event node `node` (`event5`) taken by the
+    /// session -- logind answered the compositor's `TakeDevice` for it --:
+    /// said with the next turn's changes to the observers observing then,
+    /// and to nobody else -- never to one admitted later, nor in the
+    /// session as it is. Named by its node alone, nothing of what is typed
+    /// on it; a name over the interface's bound is never said.
+    pub fn attached(&mut self, node: String) {
+        if wire::bounded(&node) {
+            self.attached.push(node);
+        }
+    }
+
     /// The unit of the client of the window numbered `number`: the one
     /// `told` names the first time it names one, and the same after, for
     /// as long as the window is there -- a client's process keeps its
@@ -477,7 +497,8 @@ impl Observation {
 
     /// Tells every observer what changed since it was told last -- the
     /// session as `seen` now holds it, then the first frames presented
-    /// since -- and sends what is queued; gives up each observer that
+    /// since, then the input devices taken since -- and sends what is
+    /// queued; gives up each observer that
     /// reads too little or whose connection failed, said.
     pub fn tell(&mut self, seen: Seen) -> Vec<atomos_journal::Said> {
         // A window gone is forgotten as drawn: its number is never given
@@ -493,6 +514,11 @@ impl Observation {
                 .into_iter()
                 .filter(|presented| seen.windows.contains_key(&presented.number))
                 .map(Event::Presented),
+        );
+        events.extend(
+            std::mem::take(&mut self.attached)
+                .into_iter()
+                .map(Event::Attached),
         );
         self.seen = seen;
         let mut said = Vec::new();

@@ -106,6 +106,7 @@ fn every_event() -> Vec<Event> {
             search_focused: true,
         }),
         Event::Idle(false),
+        Event::Attached("event5".to_owned()),
     ]
 }
 
@@ -171,6 +172,8 @@ fn a_field_out_of_its_type_or_range_is_refused_by_its_name() {
         (json!({ "unmapped": 4_294_967_296_u64 }), "unmapped"),
         (json!({ "locked": "yes" }), "locked"),
         (json!({ "idle": 1 }), "idle"),
+        (json!({ "attached": 5 }), "attached"),
+        (json!({ "attached": "event\t5" }), "attached"),
         (json!({ "overview": true }), "overview"),
         (json!({ "overview": { "open": true } }), "search_focused"),
         (json!({ "focus": 3 }), "focus"),
@@ -381,6 +384,7 @@ fn any_event() -> impl Strategy<Value = Event> {
             search_focused
         })),
         any::<bool>().prop_map(Event::Idle),
+        word.prop_map(Event::Attached),
     ]
 }
 

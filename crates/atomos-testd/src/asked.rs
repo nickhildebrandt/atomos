@@ -782,7 +782,7 @@ mod tests {
         };
         // A holder that ends before it holds anything.
         let places = crate::opening::Places {
-            input: absent,
+            observation: absent,
             holder: &["true"],
             ..crate::opening::MACHINE
         };

@@ -423,6 +423,10 @@ fn every_device_is_opened_by_the_loop_from_the_start_through_a_resume_to_the_sto
             )
         )]
     );
+    // Each device logind opened is taken by its node, once; the one it
+    // refused is none.
+    assert_eq!(reader.take_taken(), ["event0", "event2"]);
+    assert_eq!(reader.take_taken(), Vec::<String>::new());
     // Let go, every device is given back before the suspend returns, and
     // what it released is read with it.
     told.borrow_mut().clear();

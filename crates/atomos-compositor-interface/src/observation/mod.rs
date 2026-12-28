@@ -165,6 +165,11 @@ pub enum Event {
     Overview(Overview),
     /// Whether the compositor is idle, changed.
     Idle(bool),
+    /// An input device the session took: logind answered the compositor's
+    /// `TakeDevice` for it, so that from then on the compositor reads
+    /// every event the device sends. Named by its event node alone,
+    /// `event<N>` -- nothing of what is typed on it.
+    Attached(String),
 }
 
 /// Why an observer's reply could not be read.
@@ -199,6 +204,7 @@ impl Event {
             Self::Locked(_) => "locked",
             Self::Overview(_) => "overview",
             Self::Idle(_) => "idle",
+            Self::Attached(_) => "attached",
         }
     }
 
@@ -237,6 +243,7 @@ impl Event {
                 ("search_focused", Value::Bool(overview.search_focused)),
             ]),
             Self::Idle(idle) => Value::Bool(*idle),
+            Self::Attached(node) => word_value(Some(node)),
         };
         let mut parameters = Map::new();
         parameters.insert(self.word().to_owned(), value);
@@ -356,6 +363,7 @@ pub fn read(parameters: &Map<String, Value>) -> Result<Event, Malformed> {
             })
         }
         "idle" => Event::Idle(value.as_bool().ok_or(Malformed::Field("idle"))?),
+        "attached" => Event::Attached(word(value, "attached")?),
         _ => return Err(Malformed::Shape),
     })
 }
