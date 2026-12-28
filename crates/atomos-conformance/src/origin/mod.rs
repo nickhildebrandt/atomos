@@ -58,7 +58,7 @@ pub mod units;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::manifests::crate_manifests;
-use crate::{Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Class, Finding, Reach, Reads, Rule, Set, Tree};
 use declaration::{Kind, Origin, TABLE, Upstream};
 
 /// The rule's id.
@@ -829,6 +829,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Deps,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Text,
     check,
     breakers: cases::BREAKERS,
     passers: cases::PASSERS,

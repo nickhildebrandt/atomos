@@ -35,7 +35,7 @@ use atomos_xml::{Bounds, Element, Spaces};
 
 use crate::lists::QUESTIONS;
 use crate::lists::questions::questions;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rulebook's rule.
 const PARAGRAPH: &str = "R1.8";
@@ -555,6 +555,7 @@ pub(crate) const RULE: Rule = Rule {
     places: &[
         CRATES, TABLE, PINNED, DECISIONS, ROADMAP, QUESTIONS, RULEBOOK,
     ],
+    reads: Reads::Text,
     check,
     breakers: &[
         Case {

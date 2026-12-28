@@ -47,7 +47,7 @@ use super::{Declared, Place, judged, sources};
 use crate::listed::Listed;
 use crate::syntax::{self, place, unraw};
 use crate::test_code::TestCode;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ERROR-5";
@@ -79,6 +79,7 @@ pub(crate) const STRINGS: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

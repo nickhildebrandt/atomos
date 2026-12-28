@@ -60,7 +60,7 @@ use proc_macro2::{Delimiter, Group, Punct, Spacing, TokenStream, TokenTree};
 use syn::parse::Parser;
 
 use crate::syntax::{self, DEEPEST, LONGEST, is_rust, is_test, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of [`BUILD_SCRIPTS`] (decision 0279).
 const BUILD_SCRIPTS_ID: &str = "C-HELPERS-1";
@@ -743,6 +743,7 @@ pub(crate) const BUILD_SCRIPTS: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: CRATES,
+    reads: Reads::Rust,
     check: build_scripts,
     breakers: &[
         Case {
@@ -814,6 +815,7 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
         context: &[],
     },
     places: SOURCES,
+    reads: Reads::Rust,
     check: written_once,
     breakers: &[
         Case {
@@ -923,6 +925,7 @@ pub(crate) const RECORD: Rule = Rule {
         context: &[],
     },
     places: SOURCES,
+    reads: Reads::Rust,
     check: record,
     breakers: &[
         Case {
@@ -990,6 +993,7 @@ pub(crate) const VERIFIER: Rule = Rule {
         context: &[],
     },
     places: SOURCES,
+    reads: Reads::Rust,
     check: verifier,
     breakers: &[
         Case {

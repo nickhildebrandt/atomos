@@ -32,7 +32,7 @@
 use std::collections::BTreeMap;
 
 use crate::syntax::{has_extension, is_rust};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, registry};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree, registry};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-RULES-1";
@@ -264,6 +264,7 @@ pub(crate) const RULE: Rule = Rule {
     // The tree's: an id cited in one file is judged by the registry and the books.
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Text,
     check,
     breakers: &[
         Case {

@@ -46,7 +46,7 @@ use std::collections::BTreeMap;
 
 use crate::helpers::{Kind, Lexeme, production_lexemes};
 use crate::syntax::{self, is_production};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of [`BASELINE`] (decision 0279).
 const BASELINE_ID: &str = "C-HARDENING-1";
@@ -659,6 +659,7 @@ pub(crate) const BASELINE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: BASELINE_PLACES,
+    reads: Reads::Rust,
     check: baseline,
     breakers: &[
         Case {
@@ -777,6 +778,7 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
         context: EXCEPTED,
     },
     places: CRATES,
+    reads: Reads::Rust,
     check: unit_writers,
     breakers: &[
         Case {
@@ -935,6 +937,7 @@ pub(crate) const SWITCHES: Rule = Rule {
         context: &[],
     },
     places: CRATES,
+    reads: Reads::Rust,
     check: switches,
     breakers: &[
         Case {

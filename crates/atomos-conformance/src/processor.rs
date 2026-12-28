@@ -38,7 +38,7 @@ use atomos_cargo::configuration::{Processor, read};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned as _;
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 use crate::{manifests, syntax};
 
 /// Cargo's configuration.
@@ -391,6 +391,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[CONFIGURATION],
+    reads: Reads::Text,
     check: processor,
     breakers: &[
         Case {
@@ -457,6 +458,7 @@ pub(crate) const GUARD: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[LEVEL_MODULE, HARDWARE_ROOT, FUZZ_MANIFEST],
+    reads: Reads::Rust,
     check: guard,
     breakers: &[
         Case {

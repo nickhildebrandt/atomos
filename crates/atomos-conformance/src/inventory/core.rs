@@ -28,7 +28,7 @@ use atomos_tsv::{Fields, Form, Misfit, Refused};
 
 use crate::syntax;
 use crate::test_code::CRATES;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-INVENTORY-2";
@@ -55,6 +55,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Text,
     check,
     breakers: &[
         Case {
