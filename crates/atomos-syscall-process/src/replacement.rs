@@ -966,7 +966,7 @@ impl Observer for Refusal {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::ffi::{OsStr, OsString};
     use std::fs::{self, File};
     use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
@@ -1918,6 +1918,9 @@ mod tests {
         /// Where the test's kernel puts what a writer between the
         /// fallback's two calls does.
         static BETWEEN: RefCell<Option<std::path::PathBuf>> = const { RefCell::new(None) };
+        /// What the kernel answered the test's kernel's last rename that
+        /// replaces, so that a test holds the move to the kernel's own word.
+        static ANSWERED: Cell<Option<Result<(), Errno>>> = const { Cell::new(None) };
     }
 
     /// A file system without `RENAME_NOREPLACE` on which, as the move asks
@@ -1947,7 +1950,9 @@ mod tests {
                 let filled = between.borrow().clone().expect("a directory to fill");
                 fs::write(filled.join("theirs"), b"another writer's").expect("filled");
             });
-            renameat2(from_at, from, to_at, to, flags)
+            let answered = renameat2(from_at, from, to_at, to, flags);
+            ANSWERED.with(|answer| answer.set(Some(answered)));
+            answered
         },
         ..KERNEL
     };
@@ -2111,6 +2116,7 @@ mod tests {
             // The directory the fallback made, filled before the rename
             // over it: the rename fails, and the other writer's file stays.
             BETWEEN.with(|between| *between.borrow_mut() = Some(at.join("folder moved")));
+            ANSWERED.with(|answer| answer.set(None));
             let error = moved_with(
                 FILLED_BETWEEN,
                 Name::in_directory(opened.as_fd(), "folder"),
@@ -2118,7 +2124,19 @@ mod tests {
                 Existing::Refused,
             )
             .expect_err("filled between");
-            assert_eq!(error.raw_os_error(), Some(libc::ENOTEMPTY));
+            // rename(2), ERRORS, "ENOTEMPTY or EEXIST": "newpath is a
+            // nonempty directory, that is, contains entries other than "."
+            // and ".."." -- one answer by two numbers, tmpfs giving the
+            // first, XFS the second. The move says the kernel's own answer.
+            let answered = ANSWERED
+                .with(Cell::take)
+                .expect("the rename over it asked")
+                .expect_err("refused");
+            assert!(
+                matches!(answered, Errno::NOTEMPTY | Errno::EXIST),
+                "answered {answered:?}"
+            );
+            assert_eq!(error.raw_os_error(), Some(answered.raw_os_error()));
             assert_eq!(held(at, "folder"), "a directory of [\"inside\"]");
             assert_eq!(held(at, "folder moved"), "a directory of [\"theirs\"]");
             // An empty one the fallback made is taken away again where the

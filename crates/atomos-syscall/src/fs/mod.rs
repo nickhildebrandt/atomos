@@ -510,13 +510,23 @@ mod tests {
 
     #[test]
     fn a_target_of_the_longest_path_is_read_whole() {
-        let directory = tempfile::tempdir().expect("a directory");
+        // The link is made where a target of `PATH_MAX - 1` bytes fits:
+        // tmpfs keeps one of a page with its NUL (mm/shmem.c refuses only a
+        // longer one), and every Linux system has it at `/dev/shm`; the
+        // temporary folder's file system may keep less (XFS: 1,024 bytes,
+        // `XFS_SYMLINK_MAXLEN`): §5d rule 31.
+        let directory = tempfile::tempdir_in("/dev/shm").expect("a directory in memory");
         let folder = super::open(
             directory.path(),
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
             Mode::empty(),
         )
         .expect("the directory opened");
+        assert_eq!(
+            super::fstatfs(&folder).map(|status| status.f_type),
+            Ok(libc::TMPFS_MAGIC),
+            "/dev/shm is tmpfs"
+        );
         // The longest target a link takes: `PATH_MAX` with its NUL.
         let longest = "a/".repeat(super::PATH_MAX / 2 - 1) + "a";
         assert_eq!(longest.len(), super::PATH_MAX - 1);
