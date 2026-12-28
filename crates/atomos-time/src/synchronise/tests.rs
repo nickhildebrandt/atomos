@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::nts::{Algorithm, Key};
-use atomos_cryptography::tls::{NtsClient, Server as TlsServer, Uninterrupted, Validity, Window};
+use atomos_cryptography::tls::{
+    NtsClient, ResolverClient, Server as TlsServer, Uninterrupted, Validity, Window,
+};
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
@@ -70,6 +72,7 @@ pub(super) fn configuration(names: &[&str], hypervisor: bool) -> Configuration {
             .collect(),
         hypervisor: hypervisor.then_some(Hypervisor::Kvm),
         epoch: 0,
+        names_over_tls: None,
     }
 }
 
@@ -1232,6 +1235,66 @@ fn key_exchanges_that_fail_are_asked_again_later_and_said() {
         .permissions()
         .mode();
     assert_eq!(mode & 0o777, 0o644);
+}
+
+/// Verifies: REQ-TIME-282, REQ-TIME-285. Technique: fault-injection. Oracle: specification.
+///
+/// Names over TLS, and a router that takes no connection: the key
+/// exchange fails, said in its one line by the router's name and
+/// address, and is asked again after the wait of every failed one --
+/// and the machine's resolver is asked nothing meanwhile.
+#[test]
+fn a_router_that_does_not_answer_over_tls_is_said_and_asked_again_after_the_wait() {
+    let directory = tempfile::tempdir().expect("a directory");
+    // The machine's resolver, which nothing is to ask: a datagram
+    // socket of the loopback's, held.
+    let machine = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of the loopback");
+    let resolver = machine.local_addr().expect("its address");
+    let mut synchroniser = Synchroniser::new(
+        &configuration(&["nts.example"], false),
+        &debian_suffixes(),
+        client(),
+        super::Resolvers::new(move || vec![resolver]),
+        &context(directory.path()),
+        0.0,
+    );
+    let (_held, refusing) = atomos_testkit::listening::refusing();
+    let root = TlsServer::self_certified("gw.example").expect("a root");
+    synchroniser.names_over_tls(lookup::OverTls::new(
+        vec![(SocketAddr::V4(refusing), "gw.example".to_owned())],
+        ResolverClient::trusting_only(root.certificate().as_bytes()).expect("a client"),
+    ));
+    let mut journal = Recording::default();
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    while synchroniser.servers[0].failures == 0 {
+        assert!(Instant::now() < deadline, "{:?}", said(&journal));
+        synchroniser.round(
+            &mut Prepared(VecDeque::new()),
+            EXCHANGES_LOOKED_AT_EVERY,
+            &mut journal,
+        );
+    }
+    let failed = journal.of(&NTS_KEYS_NOT_AGREED);
+    assert_eq!(failed.len(), 1, "{journal:?}");
+    let expected = format!(
+        "no keys agreed with nts.example, asked again in {} s: nts.example could not be \
+         resolved: the resolver gw.example at {refusing} did not answer over TLS: ",
+        FIRST_RETRY.as_secs()
+    );
+    assert!(failed[0].text.starts_with(&expected), "{}", failed[0].text);
+    let server = &synchroniser.servers[0];
+    assert!(
+        matches!(server.standing, Standing::Waiting(at)
+            if server.begun.is_some_and(|begun| at >= begun + FIRST_RETRY)),
+        "{:?}",
+        server.standing
+    );
+    machine.set_nonblocking(true).expect("not waiting");
+    let unasked = machine.recv(&mut [0_u8; 512]).map(drop);
+    assert_eq!(
+        unasked.map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::WouldBlock)
+    );
 }
 
 /// A synchroniser of one server it cannot reach, its first key

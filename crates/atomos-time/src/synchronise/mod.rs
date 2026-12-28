@@ -8,9 +8,11 @@
 //! One thread waits on every server's socket at once (`poll(2)`) and on the
 //! earliest timer of the sources and the controller; each server's key
 //! exchange runs on a thread of its own, its name asked of the resolver
-//! with checking disabled first ([`crate::lookup`]), and comes back over a
-//! channel. A server whose key exchange fails is asked again after 4 s,
-//! then 8 s, doubling to 1024 s -- at once, and the waits started over,
+//! with checking disabled first ([`crate::lookup`]) -- of the project's
+//! resolvers over TLS, where the configuration names them
+//! ([`Synchroniser::names_over_tls`]) -- and comes back over a channel. A
+//! server whose key exchange fails is asked again after 4 s, then 8 s,
+//! doubling to 1024 s -- at once, and the waits started over,
 //! where the kernel announces a route made meanwhile ([`routes`]); one that
 //! refused this client with an authenticated answer is left for an hour.
 //! As it starts and after every round the status record is written anew,
@@ -37,7 +39,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant, SystemTime};
 
-use atomos_cryptography::tls::{Dates, NtsClient, Validity};
+use atomos_cryptography::tls::{Dates, NtsClient, ResolverClient, Validity};
 use atomos_error::said;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::Message;
@@ -66,7 +68,7 @@ use atomos_syscall::time::{ClockId, Timespec, Timex, clock_adjtime, clock_gettim
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 
-use crate::configuration::{Configuration, operator};
+use crate::configuration::{Configuration, NamesOverTls, operator};
 use crate::hypervisor::Reads;
 use crate::key_exchange::{self, Agreed};
 use crate::lookup;
@@ -329,6 +331,10 @@ pub struct Synchroniser {
     /// exchange begun before then that fails is asked again without its
     /// wait.
     routed: Option<Instant>,
+    /// The project's resolvers its servers' names are asked of over TLS,
+    /// where the configuration names them ([`Self::names_over_tls`]); the
+    /// machine's, `resolvers`, elsewhere.
+    over_tls: Option<Arc<lookup::OverTls>>,
 }
 
 /// The resolvers a server's name is asked of, as they stand when it is
@@ -444,7 +450,19 @@ impl Synchroniser {
             stop: None,
             routes: None,
             routed: None,
+            over_tls: None,
         }
+    }
+
+    /// Its servers' names asked of `over` from now on, over TLS, rather
+    /// than of the machine's resolvers (decision 0207, "names over TLS"):
+    /// each resolver's chain judged as a key exchange's is, by the image's
+    /// dates while the clock is not set and by the clock once it is. A
+    /// resolver that does not answer fails the key exchange it was asked
+    /// for, which is said and asked again after its wait, as every failed
+    /// one is.
+    pub fn names_over_tls(&mut self, over: lookup::OverTls) {
+        self.over_tls = Some(Arc::new(over));
     }
 
     /// One round: the key exchanges due started and those done taken in,
@@ -623,12 +641,15 @@ impl Synchroniser {
         let name = self.servers[index].name.clone();
         let nearby = self.servers[index].nearby;
         let client = Arc::clone(&self.client);
-        let resolvers = self.resolvers.now();
+        let asked = match &self.over_tls {
+            Some(over) => lookup::Asked::OverTls(Arc::clone(over)),
+            None => lookup::Asked::Machine(self.resolvers.now()),
+        };
         let port = self.key_exchange;
         let done = self.done.clone();
         let dates = self.dates();
         std::thread::spawn(move || {
-            let result = exchanged(&client, &name, nearby, &resolvers, port, dates);
+            let result = exchanged(&client, &name, nearby, &asked, port, dates);
             let _ = done.send((index, result));
         });
     }
@@ -1247,8 +1268,9 @@ fn connected(address: SocketAddr) -> Result<(UdpSocket, IpAddr), std::io::Error>
 
 /// The key exchange with `name` on `port` -- a `nearby` one asked as
 /// atomos's machines ask each other ([`key_exchange::exchange`]): its
-/// addresses asked of `resolvers`, each tried in turn, and the NTP server's
-/// address it agreed.
+/// addresses asked as `asked` says, each tried in turn, and the NTP
+/// server's address it agreed -- the resolvers' chains over TLS, where they
+/// are asked so, and the server's judged by `dates` alike.
 ///
 /// # Errors
 ///
@@ -1258,7 +1280,7 @@ pub fn exchanged(
     client: &NtsClient,
     name: &str,
     nearby: bool,
-    resolvers: &[SocketAddr],
+    asked: &lookup::Asked,
     port: u16,
     dates: Dates,
 ) -> Result<(Agreed, SocketAddr), Unexchanged> {
@@ -1271,7 +1293,7 @@ pub fn exchanged(
         u16,
         atomos_cryptography::random::Unavailable,
     >| {
-        lookup::addresses(name, resolvers, RESOLVED_WITHIN, identifiers).map_err(|source| {
+        lookup::found(name, asked, dates, RESOLVED_WITHIN, identifiers).map_err(|source| {
             Unexchanged::Unresolved {
                 name: name.to_owned(),
                 source,
@@ -1317,6 +1339,35 @@ pub fn frequency() -> f64 {
     })
 }
 
+/// The configuration `context` names, and the project's resolvers its
+/// servers' names are asked of over TLS where it names them
+/// ([`over_tls`]); none, and why said on `journal`, where the one cannot be
+/// read or the other's root cannot be trusted.
+fn configured(
+    context: &Context,
+    journal: &mut dyn Journal,
+) -> Option<(Configuration, Option<lookup::OverTls>)> {
+    let configuration = match crate::program::configuration(&context.configuration) {
+        Ok(configuration) => configuration,
+        Err(error) => {
+            journal.say(
+                Priority::Error,
+                &TIME_CONFIGURATION_UNREADABLE,
+                said(&error),
+            );
+            return None;
+        }
+    };
+    match configuration.names_over_tls.as_ref().map(over_tls) {
+        None => Some((configuration, None)),
+        Some(Ok(over)) => Some((configuration, Some(over))),
+        Some(Err(error)) => {
+            journal.say(Priority::Error, &TIME_SERVICE_NOT_STARTED, said(&error));
+            None
+        }
+    }
+}
+
 /// `atomos-time synchronise`: the clock kept, a round after another until
 /// `stop` is readable -- on the machine the signalfd of `SIGTERM`
 /// ([`stop_signal`]), systemd's word to stop -- over `client`, the key
@@ -1335,16 +1386,8 @@ pub fn synchronise(
     hypervisor: &mut dyn Reads,
     journal: &mut dyn Journal,
 ) -> ExitCode {
-    let configuration = match crate::program::configuration(&context.configuration) {
-        Ok(configuration) => configuration,
-        Err(error) => {
-            journal.say(
-                Priority::Error,
-                &TIME_CONFIGURATION_UNREADABLE,
-                said(&error),
-            );
-            return ExitCode::FAILURE;
-        }
+    let Some((configuration, asked_over_tls)) = configured(context, journal) else {
+        return ExitCode::FAILURE;
     };
     let suffixes = match crate::program::suffixes(&context.suffixes) {
         Ok(suffixes) => suffixes,
@@ -1394,6 +1437,9 @@ pub fn synchronise(
         context,
         frequency(),
     );
+    if let Some(over) = asked_over_tls {
+        synchroniser.names_over_tls(over);
+    }
     synchroniser.started(
         atomos_time_record::waiting::synchronisation(),
         (
@@ -1438,6 +1484,56 @@ pub fn synchronise(
         journal,
     );
     ExitCode::SUCCESS
+}
+
+/// Why the resolvers asked over TLS cannot be.
+#[derive(Debug, thiserror::Error)]
+pub enum Untrusted {
+    /// The root they are proven against could not be read.
+    #[error("{root}, the root the resolvers over TLS are proven against, could not be read")]
+    Unread {
+        /// The root's file.
+        root: String,
+        /// What the system said.
+        source: std::io::Error,
+    },
+    /// The root is none OpenSSL takes, or the client could not be made.
+    #[error("no client of the resolvers over TLS trusting {root}")]
+    Unmade {
+        /// The root's file.
+        root: String,
+        /// Why.
+        source: atomos_cryptography::tls::Error,
+    },
+}
+
+/// The resolvers `names` names, on DNS over TLS's port, asked with a client
+/// trusting the root it names alone.
+///
+/// # Errors
+///
+/// [`Untrusted`]: the root unread, or no client of it.
+pub fn over_tls(names: &NamesOverTls) -> Result<lookup::OverTls, Untrusted> {
+    let pem = std::fs::read(&names.root).map_err(|source| Untrusted::Unread {
+        root: names.root.clone(),
+        source,
+    })?;
+    let client = ResolverClient::trusting_only(&pem).map_err(|source| Untrusted::Unmade {
+        root: names.root.clone(),
+        source,
+    })?;
+    let resolvers = names
+        .resolvers
+        .iter()
+        .filter_map(|resolver| {
+            let address: IpAddr = resolver.address.parse().ok()?;
+            Some((
+                SocketAddr::new(address, atomos_dns::TLS_PORT),
+                resolver.name.clone(),
+            ))
+        })
+        .collect();
+    Ok(lookup::OverTls::new(resolvers, client))
 }
 
 /// The word to stop, systemd's `SIGTERM`, read from a descriptor rather

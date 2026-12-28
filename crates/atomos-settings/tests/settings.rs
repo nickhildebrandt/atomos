@@ -493,7 +493,6 @@ fn declared_network(name: &str, session: bool) -> Declared {
         way_out: true,
         place: None,
         gateway: None,
-        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     }

@@ -360,6 +360,55 @@ pub static ESP_OTHER_CARRIERS: Threshold = Threshold {
     readers: &[],
 };
 
+/// How often the project's resolver failed this machine over TLS.
+pub static PROJECT_RESOLVER_FAILURES: Threshold = Threshold {
+    name: "project-resolver-failures",
+    quantity: "the tries of the project's resolver over TLS that failed since it last \
+               answered, as Unbound's infrastructure cache counts them",
+    measure: Measure::Count,
+    worse: Worse::Higher,
+    notice: None,
+    warning: Some(Bound {
+        at: Exact::whole(1),
+        remedy: Action::said(
+            "A question of the project's resolver failed, and was answered SERVFAIL: \
+             Unbound's messages say why its handshake failed. It asks again by itself, at \
+             most two minutes later.",
+        ),
+    }),
+    fault: Some(Bound {
+        at: Exact::whole(3),
+        remedy: Action::said(
+            "The project's resolver does not answer this machine over TLS, and every name \
+             it was to answer fails: see whether the router runs and is reached on the \
+             network the two share, and whether its resolver serves port 853 there -- \
+             which it does only once its vault is open -- as the router's own status says. \
+             Unbound's messages say why each handshake failed: another name than the \
+             router's there, no answer on port 853, or a certificate of an authority this \
+             machine does not hold, which an image built before the project's root was \
+             made does not.",
+        ),
+    }),
+    window: "since its last answer",
+    source: "Unbound's own count of a server's failed tries, kept for each zone it asks the \
+             server for and each kind of question -- A, AAAA and every other, each at most \
+             three -- the kinds summed and the zone that failed least read, as one it answered \
+             for since is the resolver reached (measured on Unbound 1.26.3, 2026-12-28: three \
+             once every handshake of a breaker failed, and nought again at the next answer for \
+             the zone asked, Unbound asking again by itself 14 s after port 853 answered, \
+             while the root's zone, not asked since, still counted three); one is a question \
+             failed, three as many as Unbound counts of one kind \
+             of question, as nothing falls back (D-20261224-0545)",
+    vectors: &[
+        (Exact::whole(0), Fine),
+        (Exact::whole(1), Warning),
+        (Exact::whole(2), Warning),
+        (Exact::whole(3), Fault),
+        (Exact::whole(9), Fault),
+    ],
+    readers: &[],
+};
+
 /// Every row, in the order of their page.
 pub static THRESHOLDS: &[&Threshold] = &[
     &POOL_ROOM_USED,
@@ -372,6 +421,7 @@ pub static THRESHOLDS: &[&Threshold] = &[
     &BATTERY_CHARGE,
     &UNIT_RESTARTS,
     &ESP_OTHER_CARRIERS,
+    &PROJECT_RESOLVER_FAILURES,
 ];
 
 /// The row named `name`.
