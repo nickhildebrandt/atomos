@@ -128,13 +128,15 @@ fn gone(why: &std::io::Error) -> bool {
 
 /// The machine's own: the program run once ([`answer::ran_once`]).
 fn on_the_machine(argv: &[&str], patience: Duration) -> Result<(bool, String), String> {
-    answer::ran_once(argv, patience).map(|ran| {
-        if ran.worked {
-            (true, ran.printed)
-        } else {
-            (false, ran.said)
-        }
-    })
+    answer::ran_once(argv, patience)
+        .map(|ran| {
+            if ran.worked {
+                (true, ran.printed)
+            } else {
+                (false, ran.said)
+            }
+        })
+        .map_err(String::from)
 }
 
 /// The start's claims as the round asks them: an attack once the machine
@@ -250,10 +252,12 @@ impl Round {
                      after the attack: {why}",
                     BACK_WITHIN.as_secs()
                 );
-                Answer::Failed(match answered {
-                    Answer::Failed(own) => format!("{own}; and {not_back}"),
-                    _ => not_back,
-                })
+                // Its own failure first, failed as it failed.
+                if answered.fails() {
+                    answered.reworded(|own| format!("{own}; and {not_back}"))
+                } else {
+                    Answer::Failed(not_back)
+                }
             }
         }
     }
@@ -449,6 +453,9 @@ mod tests {
     /// How the id of a claim the stand-in fails ends.
     const FAILS: &str = "_fails";
 
+    /// How the id of a claim the stand-in leaves with no answer ends.
+    const UNANSWERED: &str = "_unanswered";
+
     /// What the machine's name is, as `uname -n` says it.
     const NAMED: Answered = ("uname -n", true, "node2\n");
 
@@ -499,6 +506,8 @@ mod tests {
                     });
                     if claim.id.ends_with(FAILS) {
                         Answer::Failed("its own failure".to_owned())
+                    } else if claim.id.ends_with(UNANSWERED) {
+                        Answer::Silent("its own silence".to_owned())
                     } else {
                         Answer::Ok
                     }
@@ -748,6 +757,27 @@ mod tests {
                 "the machine was not back as it was before the attack round within 240 s after \
                  the attack: k3s did not answer ready again: timed out"
                     .to_owned()
+            )]
+        );
+        // One that met no answer of its own, and the machine not back
+        // after it: no answer still, the machine's said after it
+        // (M3.226).
+        let (answered, _, _) = asked_of(
+            vec![
+                listed,
+                ("systemctl show", true, SHOWN),
+                NAMED,
+                ("after:/usr/bin/k3s", false, "timed out\n"),
+            ],
+            &[("exhaustion:log_flood_unanswered", "attack")],
+        );
+        assert_eq!(
+            answered,
+            [Answer::Silent(
+                "its own silence; and the machine was not back as it was before the attack \
+                 round within 240 s after the attack: k3s did not answer ready again: timed \
+                 out"
+                .to_owned()
             )]
         );
         assert!(

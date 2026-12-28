@@ -50,8 +50,8 @@ fn out(route: &[&str], at: SocketAddrV4) -> Result<String, (String, String)> {
     let address = at.ip().to_string();
     let mut asked = route.to_vec();
     asked.push(&address);
-    let said =
-        crate::answer::output_within(&asked, PATIENCE).map_err(|why| ("-".to_owned(), why))?;
+    let said = crate::answer::output_within(&asked, PATIENCE)
+        .map_err(|why| ("-".to_owned(), String::from(why)))?;
     let Some(by) = device(&said.printed).filter(|_| said.worked) else {
         return Err((
             "-".to_owned(),

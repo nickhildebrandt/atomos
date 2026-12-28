@@ -4,6 +4,8 @@
 //! person's home it holds is asked among the storage claims
 //! (`storage::a_person_s_home_a_filesystem_holds_claims_the_home_is_hers_and_closed`).
 
+use atomos_test_world::answer::Outcome;
+
 use super::{built, decides};
 
 #[test]
@@ -71,7 +73,7 @@ fn a_mount_claims_the_filesystem_it_names_mounted_where_it_says_and_confined() {
         assert_eq!(
             claim(&format!("mounts:mounted{path}")).breaker,
             atomos_config::expectations::Breaker::Stopped(
-                atomos_config::expectations::Stopped::units([unit])
+                atomos_config::expectations::Stopped::units([unit], Outcome::Otherwise)
                     .stopped_by(format!("umount --lazy '{path}'"))
             ),
             "{path}"

@@ -6,6 +6,7 @@
 use atomos_config::expectations::{
     Breaker, Check, ENGINE_EXPOSURE, ENGINE_UNIT, Expectation, engines,
 };
+use atomos_test_world::answer::Outcome;
 
 use super::common::projects::on;
 use super::{COHERENT, HOME, argv, check_of};
@@ -93,7 +94,11 @@ fn a_link_s_engine_is_claimed_confined_and_its_wire_s_neighbour_heard_there_alon
 fn each_engine_claim_is_broken_by_what_it_rules_out() {
     let claims = claimed(&["private", "external"]);
     let breaker = |id: &str| {
-        let Some(Breaker::Commands { breaks, mends }) = claims
+        let Some(Breaker::Commands {
+            breaks,
+            mends,
+            outcome: Outcome::Otherwise,
+        }) = claims
             .iter()
             .find(|claim| claim.id == id)
             .map(|claim| claim.breaker.clone())

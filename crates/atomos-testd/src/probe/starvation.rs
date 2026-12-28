@@ -34,7 +34,7 @@ use atomos_dhcp::message::Kind;
 use atomos_ingress_definition::budgets::{self, Budget, Class, Scope};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrAny, SocketType, eth};
 
-use super::dhcp::{self, Runner};
+use super::dhcp::{self, Runner, Unleased};
 use super::forged::handed_until;
 use super::{Prober, Stand, itself};
 use crate::answer::Answer;
@@ -231,30 +231,26 @@ fn starved(printed: &str) -> Result<Starved, String> {
 /// during it, and a new client asking after it.
 struct Seen {
     flooded: Result<Starved, String>,
-    again: Result<Ipv4Addr, String>,
-    new: Result<Ipv4Addr, String>,
+    again: Result<Ipv4Addr, Unleased>,
+    new: Result<Ipv4Addr, Unleased>,
 }
 
-/// The answer to what the claim saw of a flood sent as `flood` says.
+/// The answer to what the claim saw of a flood sent as `flood` says:
+/// leases or offers past the budget's are another answer, judged first --
+/// the budget is what the claim is about, and a flood past it may leave a
+/// client nothing after; a client leased nothing is no answer where no
+/// server answered it, a refusal where one refused it
+/// ([`Unleased::answered`]).
 fn withstood(seen: Seen, flood: Flood) -> Answer {
     let flooded = match seen.flooded {
         Ok(flooded) => flooded,
-        Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        Err(why) => return Answer::Unasked(format!("not asked: {why}")),
     };
     let lived = flooded.lived;
     let most = bound(flood, lived);
     let budget = flood.bounded_by();
     let sent = flooded.sent;
     match (seen.again, seen.new) {
-        (Err(why), _) => Answer::Failed(format!(
-            "a client that held a lease was leased nothing during a flood of {sent} \
-             discoveries: {why}"
-        )),
-        (_, Err(why)) => Answer::Failed(format!(
-            "a new client found no free address after a flood of {sent} discoveries took {} \
-             leases: {why}",
-            flooded.leases
-        )),
         _ if flooded.leases > most => Answer::Failed(format!(
             "{sent} discoveries for made-up addresses, {}, took {} leases, where the {} \
              budget lets {most} be taken in {} ms of the world's clock",
@@ -272,6 +268,19 @@ fn withstood(seen: Seen, flood: Flood) -> Answer {
             offered(flood, lived),
             lived.as_millis()
         )),
+        (Err(why), _) => why.answered(|why| {
+            format!(
+                "a client that held a lease was leased nothing during a flood of {sent} \
+                 discoveries: {why}"
+            )
+        }),
+        (_, Err(why)) => why.answered(|why| {
+            format!(
+                "a new client found no free address after a flood of {sent} discoveries took {} \
+                 leases: {why}",
+                flooded.leases
+            )
+        }),
         (Ok(again), Ok(new)) => Answer::Measured(format!(
             "{sent} discoveries, {} offers and {} leases to them in {} ms of the world's \
              clock, at most {} offers and {most} leases; a client with a lease was leased \
@@ -387,18 +396,21 @@ impl Prober {
     ) -> Answer {
         let (side, program) = match self.flooding(network) {
             Ok(flooding) => flooding,
-            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+            Err(why) => return Answer::Unasked(format!("not asked: {why}")),
         };
         let namespace = side.namespace.as_str();
         let asking: Runner<'_> = runner;
         let (client, made) = dhcp::client(namespace, CLIENT, asking);
-        match made.and_then(|()| dhcp::leased(&client, "starved", asking)) {
+        match made
+            .map_err(Unleased::Unasked)
+            .and_then(|()| dhcp::handed_to(&client, "starved", asking))
+        {
             Ok(address) => self.known(network, address, wait),
             Err(why) => {
                 dhcp::left_nothing(namespace, &client, asking);
-                return Answer::Failed(format!(
-                    "not asked: no client was leased before the flood: {why}"
-                ));
+                return why.answered(|why| {
+                    format!("not asked: no client was leased before the flood: {why}")
+                });
             }
         }
         // What the flood printed, written by its thread, which the scope
@@ -420,7 +432,7 @@ impl Prober {
             // from; what it is answered is not this claim's.
             let _ = dhcp::asked_once(namespace);
             wait(INTO_THE_FLOOD);
-            dhcp::leased(&client, "starved", asking)
+            dhcp::handed_to(&client, "starved", asking)
         });
         dhcp::left_nothing(namespace, &client, asking);
         // The new client's lease given back as the client ends: a hardware
@@ -430,12 +442,16 @@ impl Prober {
         // mended -- would empty the pool for whatever is asked after it.
         // The known client's lease stays: it is one address, the same each
         // flood, which the machine's ingress program knows it by.
-        let new = new_client(randomness).and_then(|hardware| {
-            let (newcomer, made) = dhcp::client(namespace, &hardware, asking);
-            let leased = made.and_then(|()| dhcp::leased(&newcomer, "newcomer", asking));
-            dhcp::given_back(namespace, &newcomer, "newcomer", asking);
-            leased
-        });
+        let new = new_client(randomness)
+            .map_err(Unleased::Unasked)
+            .and_then(|hardware| {
+                let (newcomer, made) = dhcp::client(namespace, &hardware, asking);
+                let leased = made
+                    .map_err(Unleased::Unasked)
+                    .and_then(|()| dhcp::handed_to(&newcomer, "newcomer", asking));
+                dhcp::given_back(namespace, &newcomer, "newcomer", asking);
+                leased
+            });
         withstood(
             Seen {
                 flooded: printed.and_then(|printed| starved(&printed)),
@@ -656,6 +672,7 @@ mod tests {
     };
     use crate::answer::Answer;
     use crate::ingress::frames::{Answered, discovery, sent_from, tagged};
+    use crate::probe::dhcp::Unleased;
 
     /// A source of randomness that is not there.
     const NOWHERE_AT: &str = "/nonexistent/random";
@@ -869,7 +886,32 @@ mod tests {
                 (&runner, &wait),
                 std::path::Path::new(NOWHERE_AT)
             ),
-            Answer::Failed("not asked: no client was leased before the flood: no lease".to_owned())
+            Answer::Unasked(
+                "not asked: no client was leased before the flood: no lease".to_owned()
+            )
+        );
+        // The client giving up, no server having answered it, as busybox's
+        // says it: no answer.
+        let unanswered = |argv: &[&str]| -> Result<String, String> {
+            if argv.contains(&"udhcpc") {
+                Err(format!(
+                    "{}: udhcpc: started, v1.37.0\nudhcpc: broadcasting discover\n\
+                     udhcpc: no lease, failing",
+                    argv.join(" ")
+                ))
+            } else {
+                Ok(String::new())
+            }
+        };
+        let answer = prober(Stand::Client).flood_withstood(
+            ("lan", Flood::MadeUp),
+            (&unanswered, &wait),
+            std::path::Path::new(NOWHERE_AT),
+        );
+        assert!(
+            matches!(&answer, Answer::Silent(why)
+                if why.starts_with("not asked: no client was leased before the flood: ")),
+            "{answer:?}"
         );
     }
 
@@ -883,7 +925,7 @@ mod tests {
                 (&runner, &wait),
                 std::path::Path::new(NOWHERE_AT)
             ),
-            Answer::Failed("not asked: no wire is on wan".to_owned())
+            Answer::Unasked("not asked: no wire is on wan".to_owned())
         );
         assert_eq!(
             prober(Stand::Not("no card")).flood_withstood(
@@ -891,7 +933,7 @@ mod tests {
                 (&runner, &wait),
                 std::path::Path::new(NOWHERE_AT)
             ),
-            Answer::Failed("not asked: lan: no card".to_owned())
+            Answer::Unasked("not asked: lan: no card".to_owned())
         );
     }
 
@@ -1038,28 +1080,6 @@ mod tests {
         ));
         assert_eq!(
             withstood(
-                seen(within(), Err("no lease".to_owned()), Ok(address)),
-                Flood::MadeUp
-            ),
-            Answer::Failed(
-                "a client that held a lease was leased nothing during a flood of 50000 \
-                 discoveries: no lease"
-                    .to_owned()
-            )
-        );
-        assert_eq!(
-            withstood(
-                seen(within(), Ok(address), Err("no lease".to_owned())),
-                Flood::MadeUp
-            ),
-            Answer::Failed(
-                "a new client found no free address after a flood of 50000 discoveries took 30 \
-                 leases: no lease"
-                    .to_owned()
-            )
-        );
-        assert_eq!(
-            withstood(
                 seen(
                     Ok(Starved {
                         sent: 50_000,
@@ -1079,6 +1099,24 @@ mod tests {
                     .to_owned()
             )
         );
+        // Past the budget, and a new client offered nothing after: the
+        // budget is judged first, as the fault that lifts it makes it fail.
+        assert!(matches!(
+            withstood(
+                seen(
+                    Ok(Starved {
+                        sent: 50_000,
+                        offers: 900,
+                        leases: 101,
+                        lived: Duration::from_secs(12),
+                    }),
+                    Ok(address),
+                    Err(Unleased::Unoffered("no lease".to_owned()))
+                ),
+                Flood::MadeUp
+            ),
+            Answer::Failed(why) if why.contains("took 101 leases")
+        ));
         assert_eq!(
             withstood(
                 seen(within(), Ok(address), Ok(address)),
@@ -1096,7 +1134,87 @@ mod tests {
                 seen(Err("no socket".to_owned()), Ok(address), Ok(address)),
                 Flood::MadeUp
             ),
-            Answer::Failed("not asked: no socket".to_owned())
+            Answer::Unasked("not asked: no socket".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_client_left_unleased_by_a_flood_fails_as_its_server_answered_it() {
+        let address = Ipv4Addr::new(192, 168, 42, 150);
+        let within = || {
+            Ok(Starved {
+                sent: 50_000,
+                offers: 64,
+                leases: 30,
+                lived: Duration::from_secs(12),
+            })
+        };
+        let seen = |flooded, again, new| Seen {
+            flooded,
+            again,
+            new,
+        };
+        // A client no server answered: no answer; one a server refused: a
+        // refusal; one not asked for a reason of the prober's: not asked, no outcome.
+        assert_eq!(
+            withstood(
+                seen(
+                    within(),
+                    Err(Unleased::Unoffered("no lease".to_owned())),
+                    Ok(address)
+                ),
+                Flood::MadeUp
+            ),
+            Answer::Silent(
+                "a client that held a lease was leased nothing during a flood of 50000 \
+                 discoveries: no lease"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            withstood(
+                seen(
+                    within(),
+                    Err(Unleased::Refused("refused".to_owned())),
+                    Ok(address)
+                ),
+                Flood::MadeUp
+            ),
+            Answer::Refused(
+                "a client that held a lease was leased nothing during a flood of 50000 \
+                 discoveries: refused"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            withstood(
+                seen(
+                    within(),
+                    Ok(address),
+                    Err(Unleased::Unoffered("no lease".to_owned()))
+                ),
+                Flood::MadeUp
+            ),
+            Answer::Silent(
+                "a new client found no free address after a flood of 50000 discoveries took 30 \
+                 leases: no lease"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            withstood(
+                seen(
+                    within(),
+                    Ok(address),
+                    Err(Unleased::Unasked("no card".to_owned()))
+                ),
+                Flood::MadeUp
+            ),
+            Answer::Unasked(
+                "a new client found no free address after a flood of 50000 discoveries took 30 \
+                 leases: no card"
+                    .to_owned()
+            )
         );
     }
 

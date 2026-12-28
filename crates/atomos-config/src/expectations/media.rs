@@ -33,7 +33,7 @@
 //! session to ask.
 
 use super::{
-    Breaker, Check, Expectation, HARDENING_DROP_IN, Level, Origin, PERSON_UNITS, PathKind,
+    Breaker, Check, Expectation, HARDENING_DROP_IN, Level, Origin, Outcome, PERSON_UNITS, PathKind,
 };
 use crate::accounts::NO_PERSON;
 use crate::media::{
@@ -138,6 +138,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!("mv {drop_in} {aside}"),
                 mends: format!("mv {aside} {drop_in}"),
+                outcome: Outcome::Otherwise,
             },
             id: format!("media:sound/confined/{unit}"),
             level: Level::Three,
@@ -151,6 +152,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         breaker: Breaker::Commands {
             breaks: conditions(condition, account, true),
             mends: conditions(condition, account, false),
+            outcome: Outcome::Otherwise,
         },
         id: format!("media:sound/not_for_system_accounts/{account}"),
         level: Level::Three,
@@ -179,6 +181,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     breaker: Breaker::Commands {
                         breaks: format!("mv {path} {aside}"),
                         mends: format!("mv {aside} {path}"),
+                        outcome: Outcome::Otherwise,
                     },
                     id: format!(
                         "media:gstreamer/{}",

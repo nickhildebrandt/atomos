@@ -49,6 +49,8 @@ use atomos_cryptography::tls::audit::{
 use atomos_error::said;
 use atomos_http::{Error, Head as _, Limits, Response};
 
+use crate::answer::Failing;
+
 /// How long one connection, and each read or write on it, may take.
 pub(crate) const WITHIN: Duration = Duration::from_secs(10);
 
@@ -56,9 +58,9 @@ pub(crate) const WITHIN: Duration = Duration::from_secs(10);
 /// each read and write on it, which no signal ends sooner -- a stop and a
 /// continue of the checker is no finding: a server that takes it and says
 /// nothing fails the claim then, as one that is not there fails it at once.
-pub(crate) fn connected(address: SocketAddrV4) -> Result<Uninterrupted<TcpStream>, String> {
+pub(crate) fn connected(address: SocketAddrV4) -> Result<Uninterrupted<TcpStream>, Failing> {
     let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
-        .map_err(|error| format!("{address}: {}", said(&error)))?;
+        .map_err(|error| Failing::of(Some(error.kind()), format!("{address}: {}", said(&error))))?;
     Ok(Uninterrupted::new(stream, WITHIN))
 }
 
@@ -136,7 +138,9 @@ impl Served {
 
 /// `audit-tls <address> <port> <name> <root|-> <page|bare|nts>`:
 /// what the server at the address shows a client for the name, said finding
-/// by finding.
+/// by finding -- or, where its first connection was not made, how and why,
+/// on the line the prober reads it from ([`Failing::written`]): turned away
+/// or unanswered is no audit (M3.226).
 #[expect(
     clippy::print_stderr,
     clippy::print_stdout,
@@ -156,7 +160,13 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
         return ExitCode::FAILURE;
     };
     let root = (root != "-").then(|| Path::new(root.as_str()));
-    let found = findings(SocketAddrV4::new(address, port), name, root, served);
+    let found = match findings(SocketAddrV4::new(address, port), name, root, served) {
+        Ok(found) => found,
+        Err(unconnected) => {
+            println!("{}", unconnected.written());
+            return ExitCode::FAILURE;
+        }
+    };
     for finding in &found {
         println!("{finding}");
     }
@@ -168,8 +178,14 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
 }
 
 /// Each finding of the server at `address` for `name`, trusting `root` where
-/// one is held, met as what it `served` says.
-fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Served) -> Vec<String> {
+/// one is held, met as what it `served` says -- or, where its first
+/// connection was not made, why: no audit, and no finding.
+fn findings(
+    address: SocketAddrV4,
+    name: &str,
+    root: Option<&Path>,
+    served: Served,
+) -> Result<Vec<String>, Failing> {
     let offered = |offer: &Offer<'_>| -> Result<Met, String> {
         let stream = connected(address)?;
         handshake(stream, name, offer).map_err(|error| said(&error))
@@ -180,14 +196,19 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
         ..Offer::tls13()
     };
     let mut found = Vec::new();
-    let mut met = match offered(&Offer {
-        roots: root,
-        ..asked
-    }) {
+    let first = connected(address)?;
+    let mut met = match handshake(
+        first,
+        name,
+        &Offer {
+            roots: root,
+            ..asked
+        },
+    ) {
         Ok(met) => met,
         // Nothing more is asked of a server that does not speak TLS 1.3: all
         // that follows is of what it agrees to.
-        Err(why) => return vec![format!("TLS 1.3 is not agreed: {why}")],
+        Err(error) => return Ok(vec![format!("TLS 1.3 is not agreed: {}", said(&error))]),
     };
     found.extend(group(&met, HYBRID));
     found.extend(certificate(&met, name));
@@ -259,7 +280,7 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
             Err(why) => Some(format!("{said} is refused: {why}")),
         },
     );
-    found
+    Ok(found)
 }
 
 /// What is wrong with the group `met` agreed its key in, where it is not
@@ -474,6 +495,12 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{Served, findings, named, strict};
+    use crate::answer::{Failing, Outcome};
+
+    /// What the checker finds of the server at `at`, which it reaches.
+    fn found_at(at: SocketAddrV4, name: &str, root: Option<&Path>, served: Served) -> Vec<String> {
+        findings(at, name, root, served).expect("the server is reached")
+    }
 
     /// A directory of the test's own, gone when the test is.
     fn directory(name: &str) -> tempfile::TempDir {
@@ -721,22 +748,22 @@ mod tests {
         // Its certificate its own root.
         let root = at.join("server.crt");
         assert_eq!(
-            findings(server.at(), "site.test", Some(&root), Served::Bare),
+            found_at(server.at(), "site.test", Some(&root), Served::Bare),
             Vec::<String>::new()
         );
         // Unrooted, the same: what the prober does not hold is not asked.
         assert_eq!(
-            findings(server.at(), "site.test", None, Served::Bare),
+            found_at(server.at(), "site.test", None, Served::Bare),
             Vec::<String>::new()
         );
         // As a page, its headers are asked: `s_server -www` answers in
         // HTTP/1.0 (`HTTP/1.0 200 ok`), which is read as none of 1.1.
         assert_eq!(
-            findings(server.at(), "site.test", Some(&root), Served::Page),
+            found_at(server.at(), "site.test", Some(&root), Served::Page),
             ["the answer to / is in a version of HTTP other than 1.1"]
         );
         // Asked for another name.
-        let other = findings(server.at(), "other.test", Some(&root), Served::Bare);
+        let other = found_at(server.at(), "other.test", Some(&root), Served::Bare);
         assert!(
             other
                 .iter()
@@ -772,7 +799,7 @@ mod tests {
                 "X25519:ffdhe2048",
             ],
         );
-        let found = findings(
+        let found = found_at(
             server.at(),
             "site.test",
             Some(&at.join("server.crt")),
@@ -801,7 +828,7 @@ mod tests {
         let root = at.join("server.crt");
         let found = |groups: &str, served: Served| {
             let server = Server::start(at, &["-tls1_3", "-groups", groups]);
-            findings(server.at(), "site.test", Some(&root), served)
+            found_at(server.at(), "site.test", Some(&root), served)
         };
         // X25519 preferred to the hybrid it has, by the server's own order.
         let unshared = "a client that lists the hybrid and shares a key of x25519 alone: ";
@@ -846,7 +873,7 @@ mod tests {
                 at,
                 &[&["-tls1_3", "-groups", "X25519MLKEM768/X25519:P-256"], alpn].concat(),
             );
-            findings(server.at(), "clock.test", Some(&root), Served::Nts)
+            found_at(server.at(), "clock.test", Some(&root), Served::Nts)
         };
         assert_eq!(found(&["-alpn", "ntske/1"]), Vec::<String>::new());
         // A server that speaks no protocol by ALPN: it completes the
@@ -902,7 +929,7 @@ mod tests {
             let server = Server::start(at, &["-groups", "X25519MLKEM768/X25519:P-256"]);
             let relay = Prefaced::start(server.1, preface.to_vec());
             let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, relay.port());
-            findings(at, "site.test", Some(&root), Served::Bare)
+            found_at(at, "site.test", Some(&root), Served::Bare)
         };
         // TLS 1.2 agreed is found, and nothing else is: the hybrid agreed
         // from behind either, and from behind 80 KiB of `HelloRequest`s,
@@ -955,11 +982,41 @@ mod tests {
     }
 
     #[test]
-    fn a_server_that_is_not_there_is_said_to_agree_to_no_tls_1_3() {
+    fn a_server_that_is_not_there_turns_the_audit_away_and_finds_nothing() {
+        // A port nothing listens on, which the kernel answers with a reset:
+        // no audit, and the checker says it was turned away, on the line
+        // the prober reads as a refusal (M3.226).
         let (_held, nobody) = listening::refusing();
-        let found = findings(nobody, "site.test", None, Served::Page);
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].starts_with("TLS 1.3 is not agreed: "), "{found:?}");
+        let unconnected =
+            findings(nobody, "site.test", None, Served::Page).expect_err("nothing is reached");
+        assert_eq!(unconnected.outcome, Outcome::Refused, "{unconnected:?}");
+        assert!(
+            unconnected.why.starts_with(&nobody.to_string()),
+            "{unconnected:?}"
+        );
+        let told = super::audit(&[
+            nobody.ip().to_string(),
+            nobody.port().to_string(),
+            "site.test".to_owned(),
+            "-".to_owned(),
+            "page".to_owned(),
+        ]);
+        assert_eq!(told, std::process::ExitCode::FAILURE);
+    }
+
+    #[test]
+    fn a_connection_that_nothing_answers_is_no_answer() {
+        // Requirement: M3.226. Technique: error guessing -- an address
+        // of TEST-NET-1 (RFC 5737), which nothing answers, its wait cut to
+        // nothing. Oracle: the outcome rules: a wait run out is no answer.
+        let at = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 1), 443);
+        let error = std::io::Error::from(std::io::ErrorKind::TimedOut);
+        let failing = Failing::of(
+            Some(error.kind()),
+            format!("{at}: {}", atomos_error::said(&error)),
+        );
+        assert_eq!(failing.outcome, Outcome::Silent);
+        assert_eq!(String::from(failing), "192.0.2.1:443: timed out");
     }
 
     #[test]
@@ -974,7 +1031,7 @@ mod tests {
             std::net::SocketAddr::V6(at) => panic!("{at} is no IPv4 address"),
         };
         let started = std::time::Instant::now();
-        let found = findings(at, "site.test", None, Served::Page);
+        let found = found_at(at, "site.test", None, Served::Page);
         assert!(
             started.elapsed() < super::WITHIN * 3,
             "given up after {:?}",

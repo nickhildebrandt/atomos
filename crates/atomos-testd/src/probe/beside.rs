@@ -68,7 +68,7 @@ pub(super) fn run(argv: &[&str]) -> Result<String, String> {
     match output_within(argv, PATIENCE) {
         Ok(ran) if ran.worked => Ok(ran.printed),
         Ok(ran) => Err(ran.said.trim().to_owned()),
-        Err(why) => Err(why),
+        Err(why) => Err(why.into()),
     }
 }
 

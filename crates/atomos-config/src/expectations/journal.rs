@@ -21,7 +21,7 @@
 //! given and what the filesystem leaves -- on a machine with little memory,
 //! less than 64 MiB -- so the number it says is not the number it was told.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why, answers, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Why, answers, quoted};
 use crate::accounts::OF_THE_MOMENT;
 use crate::schema::Config;
 use crate::schema::journal::{DATASET, DIRECTORY, RETENTION, VOLATILE_DIRECTORY, for_journald};
@@ -58,10 +58,15 @@ fn is(key: &str, value: &str) -> Check {
 }
 
 /// A breaker that sets `key` to `value` in a file of journald's
-/// configuration read after every other, and takes it away (Q-230).
+/// configuration read after every other, and takes it away (Q-230): its
+/// claim, the value in effect as systemd reads it, meets another answer.
 fn set(key: &str, value: &str) -> Breaker {
     let (breaks, mends) = dropped_in(key, value);
-    Breaker::Commands { breaks, mends }
+    Breaker::Commands {
+        breaks,
+        mends,
+        outcome: Outcome::Otherwise,
+    }
 }
 
 /// The scripts that write `key=value` into a drop-in of journald's under
@@ -277,6 +282,7 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
         breaker: Breaker::Commands {
             breaks: format!("mount -o remount,exec {}", quoted(DIRECTORY)),
             mends: format!("mount -o remount,noexec {}", quoted(DIRECTORY)),
+            outcome: Outcome::Otherwise,
         },
         id: "journal:noexec".to_owned(),
         level: Level::Three,
@@ -305,6 +311,7 @@ fn boot_kept(origin: Origin) -> Expectation {
         breaker: Breaker::Commands {
             breaks: "journalctl --relinquish-var".to_owned(),
             mends: "journalctl --flush".to_owned(),
+            outcome: Outcome::Otherwise,
         },
         id: "journal:boot_kept".to_owned(),
         level: Level::Three,
@@ -382,6 +389,7 @@ fn read_by_whom(origin: Origin) -> Expectation {
         breaker: Breaker::Commands {
             breaks: format!("{breaks} && {restarted}"),
             mends: format!("{mends} && {restarted}"),
+            outcome: Outcome::Otherwise,
         },
         id: "journal:read_by_whom".to_owned(),
         level: Level::Three,

@@ -15,6 +15,7 @@ use atomos_config::openings::{Of, openings};
 use atomos_config::protocols::{Assignment, CATALOGUE, Family, Judgement, Spoken};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{Port, Protocol};
+use atomos_test_world::answer::Outcome;
 
 use common::claims::claim;
 use common::projects::on;
@@ -610,8 +611,10 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
         argv[2].contains("systemctl is-enabled 'releases.service'"),
         "{argv:?}"
     );
-    assert!(matches!(&enabled.breaker, Breaker::Commands { breaks, .. }
-        if breaks == "systemctl disable --quiet 'releases.service'"));
+    assert!(
+        matches!(&enabled.breaker, Breaker::Commands { breaks, outcome: Outcome::Otherwise, .. }
+        if breaks == "systemctl disable --quiet 'releases.service'")
+    );
 
     let running = claim(&claims, "services:running/releases");
     assert_eq!(running.level, Level::Three);
@@ -622,7 +625,7 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
     // Stopped, held stopped while it is asked, and started again.
     assert_eq!(
         running.breaker,
-        Breaker::Stopped(Stopped::units(["releases.service"]))
+        Breaker::Stopped(Stopped::units(["releases.service"], Outcome::Otherwise))
     );
 
     let command = claim(&claims, "services:command/releases");
@@ -632,15 +635,19 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
         if needle == "path=/usr/sbin/nginx ; argv[]=/usr/sbin/nginx -e stderr -c \
                      /etc/releases/nginx.conf -g daemon off; ;")
     );
-    assert!(matches!(&command.breaker, Breaker::Commands { breaks, .. }
-        if breaks.contains("ExecStart=/bin/true")));
+    assert!(
+        matches!(&command.breaker, Breaker::Commands { breaks, outcome: Outcome::Otherwise, .. }
+        if breaks.contains("ExecStart=/bin/true"))
+    );
 
     let confined = claim(&claims, "services:confined/releases");
     assert_eq!(confined.level, Level::Three);
     assert!(matches!(&confined.check, Check::CommandSucceeds { argv }
         if argv == &["systemd-analyze", "security", "--threshold=20", "releases.service"]));
-    assert!(matches!(&confined.breaker, Breaker::Commands { breaks, .. }
-        if breaks.contains("ProtectSystem=no")));
+    assert!(
+        matches!(&confined.breaker, Breaker::Commands { breaks, outcome: Outcome::Otherwise, .. }
+        if breaks.contains("ProtectSystem=no"))
+    );
 }
 
 #[test]
@@ -652,14 +659,18 @@ fn its_package_and_what_it_reads_are_claimed_where_they_are_said() {
         matches!(&package.check, Check::FileContains { path, needle }
         if path == "/usr/lib/atomos/packages" && needle == "Package: nginx\n")
     );
-    assert!(matches!(&package.breaker, Breaker::Commands { breaks, .. }
-        if breaks.contains("'/^Package: nginx$/,/^$/d'")));
+    assert!(
+        matches!(&package.breaker, Breaker::Commands { breaks, outcome: Outcome::Otherwise, .. }
+        if breaks.contains("'/^Package: nginx$/,/^$/d'"))
+    );
     let reads = claim(&claims, "services:reads/releases/srv/work/releases");
     assert_eq!(reads.origin.field, "services.reads");
     assert!(matches!(&reads.check, Check::CommandSucceeds { argv }
         if argv[2].contains("--property=ReadOnlyPaths") && argv[2].contains("'/srv/work/releases'")));
-    assert!(matches!(&reads.breaker, Breaker::Commands { breaks, .. }
-        if breaks.contains("ReadOnlyPaths=")));
+    assert!(
+        matches!(&reads.breaker, Breaker::Commands { breaks, outcome: Outcome::Otherwise, .. }
+        if breaks.contains("ReadOnlyPaths="))
+    );
     // Neither, where the block says neither.
     let quiet = derive(&accepted_at_home(&one(COMMAND)));
     assert!(

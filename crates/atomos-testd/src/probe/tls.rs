@@ -11,7 +11,7 @@ use atomos_cryptography::tls::GROUPS;
 use atomos_error::said;
 
 use super::{PATIENCE, Prober, RUN};
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, Unran, output_within};
 
 /// How OpenSSL's client is asked whether a port speaks TLS at all: its
 /// handshake, whatever the certificate -- naming a site nobody serves, so
@@ -39,19 +39,58 @@ enum Spoke {
     Tls,
     /// A connection, and no handshake: it answers in the clear.
     Clear,
-    /// A connection closed or reset before a word was said back: neither a
-    /// handshake nor the clear, so evidence of neither.
+    /// No handshake, and nothing of the clear either: how it was met
+    /// instead, which is evidence of neither.
+    Unmet(Unmet),
+}
+
+/// How OpenSSL's client met no server to speak with, as it says so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unmet {
+    /// Its connection refused, or no route to it: the kernel's answer to a
+    /// reset or to an ICMP unreachable, which turned it away.
+    Refused,
+    /// Its connection timed out: nothing came back.
+    Unanswered,
+    /// It could not connect, for another reason it names.
+    Unconnected,
+    /// A connection closed or reset before a word was said back, which
+    /// OpenSSL calls an end of file where it waited for a record, or a reset,
+    /// which it says as the error its write or its read met: turned away.
     Closed,
-    /// No connection at all.
-    Nothing,
+}
+
+/// How OpenSSL's client met no server to speak with, from what it `said` --
+/// the system's words for why its connect failed, which it prints beside
+/// `connect:errno`, or its end of file or reset -- or `None` where it says
+/// none of them.
+fn unmet(said: &str) -> Option<Unmet> {
+    let says = |words: &[&str]| words.iter().any(|word| said.contains(word));
+    if says(&[
+        "Connection refused",
+        "No route to host",
+        "Network is unreachable",
+    ]) {
+        Some(Unmet::Refused)
+    } else if says(&["timed out"]) {
+        Some(Unmet::Unanswered)
+    } else if says(&["connect:errno"]) {
+        Some(Unmet::Unconnected)
+    } else if says(&[
+        "unexpected eof while reading",
+        "write:errno=104",
+        "Connection reset by peer",
+    ]) {
+        Some(Unmet::Closed)
+    } else {
+        None
+    }
 }
 
 /// What a port spoke, from whether OpenSSL's client `worked` and what it
 /// `said`: a handshake, or a TLS alert in place of one -- a server refusing
-/// the name it was asked for -- or a connection it could not make, which it
-/// says so, or one closed before anything came back, which OpenSSL calls an
-/// end of file where it waited for a record, or reset, which it says as the
-/// error its write met; or else the clear.
+/// the name it was asked for -- or how it met no server to speak with
+/// ([`unmet`]); or else the clear.
 ///
 /// A handshake is what OpenSSL says it established, whatever came after: a
 /// server may close a connection as soon as its handshake is through --
@@ -63,26 +102,32 @@ enum Spoke {
 fn spoke(worked: bool, said: &str) -> Spoke {
     let established = said.contains("CONNECTION ESTABLISHED");
     let alerted = said.contains("SSL alert number");
-    let unanswered = [
-        "connect:errno",
-        "Connection refused",
-        "No route to host",
-        "timed out",
-    ]
-    .iter()
-    .any(|word| said.contains(word));
-    let closed = [
-        "unexpected eof while reading",
-        "write:errno=104",
-        "Connection reset by peer",
-    ]
-    .iter()
-    .any(|word| said.contains(word));
-    match (worked || established || alerted, unanswered, closed) {
-        (true, _, _) => Spoke::Tls,
-        (false, true, _) => Spoke::Nothing,
-        (false, false, true) => Spoke::Closed,
-        (false, false, false) => Spoke::Clear,
+    if worked || established || alerted {
+        Spoke::Tls
+    } else {
+        unmet(said).map_or(Spoke::Clear, Spoke::Unmet)
+    }
+}
+
+/// The answer of a claim about `asked` whose server OpenSSL's client met as
+/// `unmet`, beside the last line it `heard`: turned away where it was
+/// refused or closed on, unanswered where its connection timed out, and
+/// failed otherwise.
+fn unmet_answer(unmet: Unmet, asked: &str, heard: &str) -> Answer {
+    match unmet {
+        Unmet::Refused => Answer::Refused(format!(
+            "{asked} refuses the connection, or nothing routes to it (OpenSSL: {heard})"
+        )),
+        Unmet::Unanswered => Answer::Silent(format!(
+            "{asked} does not answer: the connection timed out (OpenSSL: {heard})"
+        )),
+        Unmet::Unconnected => {
+            Answer::Failed(format!("{asked} is not connected to (OpenSSL: {heard})"))
+        }
+        Unmet::Closed => Answer::Refused(format!(
+            "{asked} closes or resets the connection before any handshake, with no alert: \
+             what it speaks is not seen (OpenSSL: {heard})"
+        )),
     }
 }
 
@@ -111,7 +156,7 @@ impl Prober {
         horizon: Option<(&str, When)>,
         should: bool,
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
             Err(why) => return unasked(why),
@@ -137,17 +182,17 @@ impl Prober {
     pub(super) fn spoken(&self, (network, on): (&str, &str), port: &str, should: bool) -> Answer {
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
-            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+            Err(why) => return Answer::Unasked(format!("not asked: {why}")),
         };
         let Some(number) = port.strip_prefix("tcp/") else {
-            return Answer::Failed(format!("not asked: {port:?} is no TCP port"));
+            return Answer::Unasked(format!("not asked: {port:?} is no TCP port"));
         };
         let connect = format!("{address}:{number}");
         let mut argv = vec!["ip", "netns", "exec", &from.namespace];
         argv.extend(s_client_speaking(&connect));
         let ran = match output_within(&argv, PATIENCE) {
             Ok(ran) => ran,
-            Err(why) => return Answer::Failed(why),
+            Err(why) => return why.into(),
         };
         let asked = format!("{port} at {address} from {network}");
         // What OpenSSL's client said last, for whoever reads a failure: the
@@ -163,11 +208,7 @@ impl Prober {
             .collect::<String>();
         match (should, spoke(ran.worked, &ran.said)) {
             (true, Spoke::Tls) | (false, Spoke::Clear) => Answer::Ok,
-            (_, Spoke::Nothing) => Answer::Failed(format!("{asked} does not answer")),
-            (_, Spoke::Closed) => Answer::Failed(format!(
-                "{asked} closes or resets the connection before any handshake, with no alert: \
-                 what it speaks is not seen (OpenSSL: {heard})"
-            )),
+            (_, Spoke::Unmet(unmet)) => unmet_answer(unmet, &asked, &heard),
             (true, Spoke::Clear) => {
                 Answer::Failed(format!("{asked} answers in the clear (OpenSSL: {heard})"))
             }
@@ -202,8 +243,9 @@ pub(super) enum When {
 }
 
 /// What runs a command for [`certificate_asked`]: whether it worked and
-/// what it said -- or why it could not be run.
-type Running<'a> = dyn Fn(&[&str]) -> Result<(bool, String), String> + 'a;
+/// what it said -- or why it said nothing, not started or not ended within
+/// its patience.
+type Running<'a> = dyn Fn(&[&str]) -> Result<(bool, String), Unran> + 'a;
 
 /// [`Prober::certified`] once it is approached: the certificate of `name`
 /// on `port` at `address`, asked inside `namespace` from `network` by
@@ -226,14 +268,14 @@ fn certificate_asked(
     let asked = format!("{name} on {connect} from {network}");
     let trusted = match run(&argv) {
         Ok((_, said)) => certificate_answer(should, &said, &asked),
-        Err(why) => Answer::Failed(why),
+        Err(why) => why.into(),
     };
     let (Answer::Ok, Some((seconds, when)), true) = (&trusted, horizon, should) else {
         return trusted;
     };
     let program = match super::itself() {
         Ok(program) => program,
-        Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        Err(why) => return Answer::Unasked(format!("not asked: {why}")),
     };
     let address = address.to_string();
     let lasting = |at: Option<&str>| {
@@ -245,7 +287,7 @@ fn certificate_asked(
         match run(&argv) {
             Ok((true, said)) => Ok(said),
             Ok((false, said)) => Err(Answer::Failed(format!("{asked}: {}", said.trim()))),
-            Err(why) => Err(Answer::Failed(why)),
+            Err(why) => Err(Answer::from(why)),
         }
     };
     let ends = match lasting(None) {
@@ -301,7 +343,9 @@ pub(super) fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a st
 /// What a certificate `asked` answers, from whether OpenSSL's client, asked
 /// as [`s_client_asking`] asks it, `said`: trusted by
 /// the roots for the name -- or, where not `should`, served and refused for
-/// one of them, as its verify error says. One not served at all is neither.
+/// one of them, as its verify error says. One not served at all is neither:
+/// turned away where the server answered the hello with an alert, refused
+/// the connection or closed it ([`unmet`]), unanswered where it timed out.
 ///
 /// Trusted is a handshake OpenSSL says it established, whatever came after:
 /// held to the roots and the name, its client completes no handshake with a
@@ -328,13 +372,23 @@ fn certificate_answer(should: bool, said: &str, asked: &str) -> Answer {
         (false, true, _) => Answer::Failed(format!(
             "{asked} is served with a certificate the roots trust for the name"
         )),
-        (_, false, None) => Answer::Failed(format!(
-            "{asked} serves no certificate: {}",
-            said.lines()
-                .find(|line| line.contains("error") || line.contains("errno"))
-                .unwrap_or("openssl's client failed")
-                .trim()
-        )),
+        (_, false, None) => {
+            let why = format!(
+                "{asked} serves no certificate: {}",
+                said.lines()
+                    .find(|line| line.contains("error") || line.contains("errno"))
+                    .unwrap_or("openssl's client failed")
+                    .trim()
+            );
+            if said.contains("SSL alert number") {
+                return Answer::Refused(why);
+            }
+            match unmet(said) {
+                Some(Unmet::Refused | Unmet::Closed) => Answer::Refused(why),
+                Some(Unmet::Unanswered) => Answer::Silent(why),
+                Some(Unmet::Unconnected) | None => Answer::Failed(why),
+            }
+        }
     }
 }
 
@@ -345,9 +399,9 @@ mod tests {
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Spoke, certificate_answer, s_client_asking, s_client_speaking, spoke};
-    use crate::answer::Answer;
-    use crate::probe::ports::{open_in, reaching};
+    use super::{Spoke, Unmet, certificate_answer, s_client_asking, s_client_speaking, spoke};
+    use crate::answer::{Answer, Unran};
+    use crate::probe::ports::{Reached, open_in, reaching};
 
     /// Requirement M3.150 (`tls` with `valid_for`), by a stand-in for what
     /// the prober runs, the oracle docs/boot/testd.md's horizon: a
@@ -359,20 +413,20 @@ mod tests {
     /// never asked it; a client that could not be run fails the claim.
     #[test]
     fn a_trusted_certificate_is_held_to_its_horizon_by_the_daemon_inside_the_namespace() {
-        type Said = Result<(bool, &'static str), &'static str>;
+        type Said = Result<(bool, &'static str), Unran>;
         let established: Said = Ok((true, "CONNECTION ESTABLISHED\nProtocol version: TLSv1.3\n"));
         let expired: Said = Ok((false, "verify error:num=10:certificate has expired\n"));
-        let asked = |s_client: Said, verb: Said, horizon: Option<&str>, should: bool| {
+        let unstarted = |why: &str| Said::Err(Unran::Unstarted(why.to_owned()));
+        let asked = |s_client: &Said, verb: &Said, horizon: Option<&str>, should: bool| {
             let commands = std::cell::RefCell::new(Vec::new());
             let run = |argv: &[&str]| {
                 commands.borrow_mut().push(argv.join(" "));
                 let said = if argv.contains(&"horizon") {
-                    verb
+                    verb.clone()
                 } else {
-                    s_client
+                    s_client.clone()
                 };
                 said.map(|(worked, said)| (worked, said.to_owned()))
-                    .map_err(str::to_owned)
             };
             let answer = super::certificate_asked(
                 &run,
@@ -387,7 +441,7 @@ mod tests {
             (answer, commands.into_inner())
         };
         let program = crate::probe::itself().expect("this program");
-        let (answer, commands) = asked(established, Ok((true, "")), Some("86400"), true);
+        let (answer, commands) = asked(&established, &Ok((true, "")), Some("86400"), true);
         assert_eq!(answer, Answer::Ok);
         assert!(
             commands[0].starts_with("ip netns exec probe0 ")
@@ -405,7 +459,7 @@ mod tests {
             "horizon: the certificate ends in 1d, within its horizon of 3d\n",
         ));
         assert_eq!(
-            asked(established, short, Some("259200"), true).0,
+            asked(&established, &short, Some("259200"), true).0,
             Answer::Failed(
                 "site.test on 192.0.2.1:443 from lan: horizon: the certificate ends in 1d, within \
                  its horizon of 3d"
@@ -413,27 +467,46 @@ mod tests {
             )
         );
         assert_eq!(
-            asked(established, Err("ip: no such namespace"), Some("60"), true).0,
-            Answer::Failed("ip: no such namespace".to_owned())
-        );
-        for (s_client, horizon, should, holds) in [
-            (expired, Some("60"), true, false),
-            (established, None, true, true),
-            (expired, Some("60"), false, true),
-        ] {
-            let (answer, commands) = asked(s_client, Err("never asked"), horizon, should);
-            assert_eq!(answer == Answer::Ok, holds, "{answer:?}");
-            assert_eq!(commands.len(), 1, "{commands:?}");
-        }
-        assert_eq!(
             asked(
-                Err("openssl: timed out"),
-                Err("never asked"),
+                &established,
+                &unstarted("ip: no such namespace"),
                 Some("60"),
                 true
             )
             .0,
-            Answer::Failed("openssl: timed out".to_owned())
+            Answer::Failed("ip: no such namespace".to_owned())
+        );
+        for (s_client, horizon, should, holds) in [
+            (&expired, Some("60"), true, false),
+            (&established, None, true, true),
+            (&expired, Some("60"), false, true),
+        ] {
+            let (answer, commands) = asked(s_client, &unstarted("never asked"), horizon, should);
+            assert_eq!(answer == Answer::Ok, holds, "{answer:?}");
+            assert_eq!(commands.len(), 1, "{commands:?}");
+        }
+        // A client killed at its patience is no answer, and the verb the
+        // same.
+        let unanswered = |why: &str| Said::Err(Unran::Unanswered(why.to_owned()));
+        assert_eq!(
+            asked(
+                &unanswered("openssl did not answer within 30 seconds"),
+                &unstarted("never asked"),
+                Some("60"),
+                true
+            )
+            .0,
+            Answer::Silent("openssl did not answer within 30 seconds".to_owned())
+        );
+        assert_eq!(
+            asked(
+                &established,
+                &unanswered("horizon did not answer within 30 seconds"),
+                Some("60"),
+                true
+            )
+            .0,
+            Answer::Silent("horizon did not answer within 30 seconds".to_owned())
         );
     }
 
@@ -636,10 +709,15 @@ mod tests {
             let _ = server.kill();
             let _ = server.wait();
         }
-        assert_eq!(found, [Ok(true), Ok(false)]);
+        assert_eq!(found, [Ok(Reached::Answered), Ok(Reached::TurnedAway)]);
         assert_eq!(
             heard,
-            [Spoke::Tls, Spoke::Tls, Spoke::Clear, Spoke::Nothing]
+            [
+                Spoke::Tls,
+                Spoke::Tls,
+                Spoke::Clear,
+                Spoke::Unmet(Unmet::Refused)
+            ]
         );
     }
 
@@ -694,7 +772,7 @@ mod tests {
         server.join().expect("the resetting server ends");
         assert_eq!(
             (after_the_hello, with_it_unread),
-            (Spoke::Closed, Spoke::Closed)
+            (Spoke::Unmet(Unmet::Closed), Spoke::Unmet(Unmet::Closed))
         );
     }
 
@@ -746,12 +824,86 @@ mod tests {
         assert_eq!(spoke(false, established_then_closed), Spoke::Tls);
         // The same end of file with no handshake before it: no evidence.
         let closed = "40A7:error:0A000126:SSL routines::unexpected eof while reading:ssl/record/rec_layer_s3.c:692:\n";
-        assert_eq!(spoke(false, closed), Spoke::Closed);
+        assert_eq!(spoke(false, closed), Spoke::Unmet(Unmet::Closed));
         // Nor a reset: a server that drops the hello unread is not the clear.
         assert_eq!(
             spoke(false, "Connecting to 127.0.0.1\nwrite:errno=104\n"),
-            Spoke::Closed
+            Spoke::Unmet(Unmet::Closed)
         );
+    }
+
+    #[test]
+    fn a_port_that_turns_the_client_away_is_refused_and_one_that_never_answers_is_silent() {
+        // Technique: partition -- each way OpenSSL's client meets no server
+        // to speak with, as OpenSSL 3 prints its connect failing, and the
+        // claim either way. Oracle: the outcome rules (M3.226): a
+        // reset, a refusal or an ICMP unreachable turns the asker away, a
+        // connection timed out is no answer.
+        let failed_to = |why: &str, errno: u8| {
+            format!(
+                "40F7:error:8000006F:system library:BIO_connect:{why}:../crypto/bio/bio_sock2.c:\
+                 125:calling connect()\n40F7:error:10000067:BIO routines:BIO_connect:connect \
+                 error:../crypto/bio/bio_sock2.c:127:\nconnect:errno={errno}\n"
+            )
+        };
+        let asked = "tcp/443 at 192.0.2.1 from lan";
+        for (said, unmet) in [
+            (failed_to("Connection refused", 111), Unmet::Refused),
+            (failed_to("No route to host", 113), Unmet::Refused),
+            (failed_to("Network is unreachable", 101), Unmet::Refused),
+            (failed_to("Connection timed out", 110), Unmet::Unanswered),
+            (
+                "Connecting to 127.0.0.1\nwrite:errno=104\n".to_owned(),
+                Unmet::Closed,
+            ),
+        ] {
+            assert_eq!(spoke(false, &said), Spoke::Unmet(unmet), "{said}");
+        }
+        assert!(matches!(
+            super::unmet_answer(Unmet::Refused, asked, "connect:errno=111"),
+            Answer::Refused(why) if why.starts_with(asked)
+        ));
+        assert!(matches!(
+            super::unmet_answer(Unmet::Closed, asked, "write:errno=104"),
+            Answer::Refused(why) if why.contains("closes or resets")
+        ));
+        assert!(matches!(
+            super::unmet_answer(Unmet::Unanswered, asked, "connect:errno=110"),
+            Answer::Silent(why) if why.contains("timed out")
+        ));
+        assert!(matches!(
+            super::unmet_answer(Unmet::Unconnected, asked, "connect:errno=99"),
+            Answer::Failed(why) if why.starts_with(asked)
+        ));
+        // A certificate asked of the same: an alert in place of the
+        // handshake turns it away too.
+        let alerted = "Connecting to 10.88.0.1\n40F7:error:0A000458:SSL routines:\
+                       ssl3_read_bytes:tlsv1 unrecognized name:../ssl/record/rec_layer_s3.c:\
+                       1584:SSL alert number 112\n";
+        for should in [true, false] {
+            assert!(matches!(
+                certificate_answer(should, alerted, asked),
+                Answer::Refused(why) if why.contains("SSL alert number 112")
+            ));
+            assert!(matches!(
+                certificate_answer(should, &failed_to("Connection refused", 111), asked),
+                Answer::Refused(why) if why.contains("Connection refused")
+            ));
+            assert!(matches!(
+                certificate_answer(should, &failed_to("Connection timed out", 110), asked),
+                Answer::Silent(why) if why.contains("Connection timed out")
+            ));
+        }
+        // In the clear: another answer, which says something.
+        assert!(matches!(
+            certificate_answer(
+                true,
+                "40F7:error:0A00010B:SSL routines:ssl3_get_record:wrong version number:\
+                 ../ssl/record/ssl3_record.c:354:\n",
+                asked
+            ),
+            Answer::Failed(why) if why.contains("wrong version number")
+        ));
     }
 
     #[test]
@@ -884,13 +1036,14 @@ mod tests {
             ))
         );
         assert_eq!(certificate_answer(false, forged, asked), Answer::Ok);
-        // The same end of file with no handshake before it: no certificate.
+        // The same end of file with no handshake before it: no certificate,
+        // the server having turned the client away.
         let closed = "Connecting to 10.88.0.1\n\
              40E7:error:0A000126:SSL routines::unexpected eof while reading:../ssl/record/rec_layer_s3.c:698:\n";
         for should in [true, false] {
             assert_eq!(
                 certificate_answer(should, closed, asked),
-                Answer::Failed(format!(
+                Answer::Refused(format!(
                     "{asked} serves no certificate: 40E7:error:0A000126:SSL routines::unexpected \
                      eof while reading:../ssl/record/rec_layer_s3.c:698:"
                 ))
@@ -953,7 +1106,7 @@ mod tests {
                 let argv = s_client_asking(&connect, "site.example", &roots);
                 match crate::answer::output_within(&argv, Timeout::Start.duration()) {
                     Ok(ran) => certificate_answer(true, &ran.said, "site.example"),
-                    Err(why) => Answer::Failed(why),
+                    Err(why) => why.into(),
                 }
             })
             .collect();
