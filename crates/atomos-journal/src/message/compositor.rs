@@ -2203,6 +2203,85 @@ messages! {
                  maintainers with the entry.",
         finding: None,
     };
+
+    /// The session is observed by the test agent (the session road,
+    /// D-20261227-1526-4).
+    COMPOSITOR_OBSERVED = Message {
+        id: 0x54be_e837_e7a3_4a98_a739_1a58_ddfa_e3aa,
+        name: "compositor-observed",
+        subject: "The desktop's session is observed by the test agent",
+        explanation: "The machine's test image declares its test daemon the \
+                      session's test agent (the fitting `road`): the \
+                      compositor tells what the session shows -- its windows, \
+                      their first frames, the focus, the lock and whether it \
+                      is idle -- over a read-only interface in its runtime \
+                      directory, which the entry names, to that unit alone. \
+                      No shipped image declares it.",
+        remedy: "Nothing, on a test's machine. On any other machine a test \
+                 image was laid where none belongs: report the entry.",
+        finding: None,
+    };
+
+    /// The observation the test agent was declared for could not be
+    /// served.
+    COMPOSITOR_OBSERVATION_NOT_SERVED = Message {
+        id: 0xeb50_09ba_28e4_4913_b65c_1a10_fe38_8577,
+        name: "compositor-observation-not-served",
+        subject: "The session's observation could not be served",
+        explanation: "The machine's test image declares the session's test \
+                      agent, but the compositor could not bind the \
+                      observation's socket in its runtime directory, for the \
+                      reason the entry says with every cause: the session goes \
+                      on, observed by nobody.",
+        remedy: "Read the cause: a runtime directory that is gone or not the \
+                 compositor's is a defect of the session's unit; report the \
+                 entry with the boot's entries.",
+        finding: None,
+    };
+
+    /// A connection to the observation was refused.
+    COMPOSITOR_OBSERVER_REFUSED = Message {
+        id: 0x5d41_7723_b302_4497_8149_0056_a866_3c5e,
+        name: "compositor-observer-refused",
+        subject: "An observer of the session was refused",
+        explanation: "A process connected to the session's observation that \
+                      is not root, not of the test agent's unit, or one more \
+                      than the observers served at once: its connection was \
+                      closed before a byte of it was read, for the reason the \
+                      entry says.",
+        remedy: "Nothing: the session is observed by the test agent alone. \
+                 Where the test agent itself is refused, its unit could not \
+                 be told: report the entry.",
+        finding: None,
+    };
+
+    /// An observer of the session ended its connection.
+    COMPOSITOR_OBSERVER_GONE = Message {
+        id: 0x0a37_f7c2_e1e6_4fe5_9be2_38c4_4541_6acc,
+        name: "compositor-observer-gone",
+        subject: "An observer of the session is gone",
+        explanation: "The observer the entry names by its process ended its \
+                      connection, its connection failed, or it said what is \
+                      no call of the interface: it is told nothing more.",
+        remedy: "Nothing, where the test that observed ended. Otherwise read \
+                 the reason the entry says.",
+        finding: None,
+    };
+
+    /// An observer of the session was given up.
+    COMPOSITOR_OBSERVER_GIVEN_UP = Message {
+        id: 0x987d_7037_a4cf_4950_8c5f_d264_ba48_f9a5,
+        name: "compositor-observer-given-up",
+        subject: "An observer of the session was given up",
+        explanation: "The observer the entry names by its process left more \
+                      of what it was told unread than the compositor holds, \
+                      or its connection could not be written or watched: the \
+                      compositor ended its connection rather than hold the \
+                      session for it, for the reason the entry says.",
+        remedy: "Nothing for the session. A test that observed it reads the \
+                 end, and fails with it.",
+        finding: None,
+    };
 }
 
 /// The field of [`COMPOSITOR_DRAWS_ON_THE_GPU`] and

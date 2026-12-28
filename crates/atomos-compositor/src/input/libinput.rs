@@ -244,6 +244,8 @@ pub fn lights(leds: Leds) -> Led {
 pub struct Context {
     libinput: Libinput,
     said: Vec<Said>,
+    /// The event nodes of the devices libinput added since the last read.
+    added: Vec<String>,
     keyboards: Vec<input::Device>,
     leds: Leds,
 }
@@ -304,15 +306,18 @@ impl Context {
         Ok(Self {
             libinput,
             said: Vec::new(),
+            added: Vec::new(),
             keyboards: Vec::new(),
             leds: Leds::default(),
         })
     }
 
     /// A device found: set as GNOME sets one of its kind, lit where it is
-    /// a keyboard, and said taken -- each time, so that a device made anew
-    /// on the node of one gone is said too (decision 0263, amendment of
-    /// 2026-12-26).
+    /// a keyboard, said taken -- each time, so that a device made anew on
+    /// the node of one gone is said too (decision 0263, amendment of
+    /// 2026-12-26) --, and its node kept for the session's observer: from
+    /// now on what it sends reaches the session
+    /// ([`super::Devices::take_taken`]).
     fn added(&mut self, mut device: input::Device) {
         set(&mut device);
         if device.has_capability(DeviceCapability::Keyboard) {
@@ -320,6 +325,7 @@ impl Context {
             self.keyboards.push(device.clone());
         }
         journal::taken(&device.name(), device.sysname());
+        self.added.push(device.sysname().to_owned());
     }
 }
 
@@ -330,7 +336,12 @@ impl AsFd for Context {
 }
 
 impl Source for Context {
-    fn read(&mut self, events: &mut Vec<Event>, said: &mut Vec<Said>) -> Result<(), Error> {
+    fn read(
+        &mut self,
+        events: &mut Vec<Event>,
+        said: &mut Vec<Said>,
+        added: &mut Vec<String>,
+    ) -> Result<(), Error> {
         let dispatched = self.libinput.dispatch().map_err(Error::Read);
         while let Some(event) = self.libinput.next() {
             match event {
@@ -355,6 +366,7 @@ impl Source for Context {
             }
         }
         said.append(&mut self.said);
+        added.append(&mut self.added);
         dispatched
     }
 

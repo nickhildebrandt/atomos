@@ -110,6 +110,10 @@ atomos-peer = { workspace = true }
 atomos-programs = { workspace = true }
 # The passphrase `capture kdf` derives, held as every secret is.
 atomos-secret = { workspace = true }
+# The one injector, whose virtual devices every claim that types or points
+# drives the machine with, and the session driver it shares with the test
+# agent (D-20261227-1526-4).
+atomos-session-driver = { workspace = true }
 # The statistics every measure is said in, defined once (decision 0343):
 # a claim's percentiles and a capture's distribution; the latency's
 # confidence sequence, by which a latency claim measures until its samples

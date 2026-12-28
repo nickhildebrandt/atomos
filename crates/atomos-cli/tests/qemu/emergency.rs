@@ -284,7 +284,7 @@ fn a_desktop_machine_s_emergency_mode_is_said_on_its_screen() {
     // leaves the firmware's logo standing: the consoles put on the screen
     // before the mode says anything -- and the brief's words.
     let at = workspace();
-    acceptance::desktop::a_desktop_built_laying(&at, "", &a_broken_mount());
+    acceptance::desktop::a_desktop_built_laying(&at, "", (&a_broken_mount(), false));
     let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
