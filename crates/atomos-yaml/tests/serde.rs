@@ -12,7 +12,7 @@ use std::net::IpAddr;
 use std::num::NonZeroU8;
 
 use atomos_error::said;
-use atomos_text_location::Location;
+use atomos_text_location::{Location, ValueKind};
 use atomos_yaml::{
     Expected, Found, Kind, SPANNED_DEFINED, SPANNED_NAME, SPANNED_VALUE, Shape, Spanned, Trap, read,
 };
@@ -482,14 +482,14 @@ fn a_unit_is_no_value_and_refuses_a_value() {
     value_of::<()>("");
     value_of::<()>("~");
     assert_eq!(value_of::<Marker>("null"), Marker);
-    let said = "line 1, column 1: expected nothing, `~` or `null` here, and found a value";
-    assert_eq!(refusal_of::<()>("x"), said);
-    assert_eq!(refusal_of::<Marker>("[]"), said);
+    let said = "line 1, column 1: expected nothing, `~` or `null` here, and found";
+    assert_eq!(refusal_of::<()>("x"), format!("{said} text"));
+    assert_eq!(refusal_of::<Marker>("[]"), format!("{said} a sequence"));
     let error = read::<()>("x").expect_err("a value");
     assert_eq!(
         error.kind(),
         &Kind::Invalid {
-            found: "a value".to_owned(),
+            found: ValueKind::Text,
             expected: "nothing, `~` or `null`".to_owned(),
         }
     );
@@ -641,7 +641,7 @@ fn a_struct_reads_its_fields_and_refuses_what_it_does_not_have() {
     );
     assert_eq!(
         refusal_of::<Host>("name: gw\nprot: 22\n"),
-        "line 2, column 1: unknown field `prot`, expected one of name, port, addr, address"
+        "line 2, column 1: expected one of name, port, addr, address here, and found an unknown field"
     );
     for text in ["port: 22\n", "", "~"] {
         assert_eq!(
@@ -660,7 +660,7 @@ fn a_struct_reads_its_fields_and_refuses_what_it_does_not_have() {
     );
     assert_eq!(
         refusal_of::<Nothing>("a: 1\n"),
-        "line 1, column 1: unknown field `a`, there are no fields"
+        "line 1, column 1: an unknown field where the table takes none"
     );
     assert_eq!(
         value_of::<Lenient>("extra: {a: [1, {b: c}]}\nname: x\n"),
@@ -1072,11 +1072,11 @@ fn a_type_s_own_refusal_is_placed_at_the_value_it_refuses() {
     );
     assert_eq!(
         refusal_of::<NonZeroU8>("0"),
-        "line 1, column 1: expected a nonzero u8 here, and found integer `0`"
+        "line 1, column 1: expected a nonzero u8 here, and found an integer"
     );
     assert_eq!(
         refusal_of::<Vec<NonZeroU8>>("[1, 0]"),
-        "line 1, column 5: expected a nonzero u8 here, and found integer `0`"
+        "line 1, column 5: expected a nonzero u8 here, and found an integer"
     );
     let error = read::<Refusing>("x").expect_err("refused");
     assert_eq!(
@@ -1234,8 +1234,7 @@ fn a_spanned_value_refuses_another_deserializer_that_hands_it_no_place() {
     let error = Spanned::<u8>::deserialize(atomos_json::json!("x")).expect_err("no table");
     assert_eq!(
         error.to_string(),
-        "invalid type: string \"x\", expected a value read by atomos-yaml, with where it is \
-         written"
+        "invalid type: text, expected a value read by atomos-yaml, with where it is written"
     );
     let error = Spanned::<u8>::deserialize(atomos_json::json!({
         SPANNED_DEFINED: "line 1",
@@ -1244,6 +1243,6 @@ fn a_spanned_value_refuses_another_deserializer_that_hands_it_no_place() {
     .expect_err("no place");
     assert_eq!(
         error.to_string(),
-        "invalid type: string \"line 1\", expected a tuple of size 3"
+        "invalid type: text, expected a tuple of size 3"
     );
 }

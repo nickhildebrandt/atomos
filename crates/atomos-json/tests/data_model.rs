@@ -353,13 +353,16 @@ fn bytes_are_read_borrowed_where_the_input_allows() {
         ("", "EOF while parsing a value at line 1 column 0"),
         (
             "1",
-            "invalid type: integer `1`, expected bytes at line 1 column 1",
+            "invalid type: an integer, expected bytes at line 1 column 1",
         ),
     ] {
         let refused = from_str::<Octets>(text).unwrap_err();
         assert_eq!(refused.to_string(), message);
         let original = serde_json::from_str::<Octets>(text).unwrap_err();
-        assert_eq!(refused.to_string(), original.to_string());
+        assert_eq!(
+            (refused.line(), refused.column()),
+            (original.line(), original.column())
+        );
     }
 }
 
@@ -747,24 +750,37 @@ fn a_key_of_every_type_is_read_as_serde_json_reads_it() {
     assert_eq!(key::<Side>(r#"{"Right":0}"#), Side::Right);
 }
 
-/// A boolean key that is neither word is refused naming it, and one that
-/// ends early is refused for its end, as `serde_json` refuses each.
+/// A boolean key that is neither word is refused as text, never by the
+/// word; one that ends early, or within a word's first letters, is refused
+/// for that, in `serde_json`'s words, which say nothing read; each where
+/// `serde_json` refuses it.
 #[test]
 fn a_boolean_key_that_is_no_boolean_is_refused() {
-    for text in [
-        r#"{"tru":0}"#,
-        r#"{"fals":0}"#,
-        r#"{"maybe":0}"#,
-        r#"{""#,
-        r#"{"t"#,
+    for (text, said) in [
+        (r#"{"tru":0}"#, ""),
+        (r#"{"fals":0}"#, ""),
+        (
+            r#"{"maybe":0}"#,
+            "invalid type: text, expected a boolean at line 1 column 8",
+        ),
+        (r#"{""#, ""),
+        (r#"{"t"#, ""),
     ] {
-        let refused = from_str::<BTreeMap<bool, u8>>(text)
-            .unwrap_err()
-            .to_string();
-        let original = serde_json::from_str::<BTreeMap<bool, u8>>(text)
-            .unwrap_err()
-            .to_string();
-        assert_eq!(refused, original, "{text}");
+        let refused = from_str::<BTreeMap<bool, u8>>(text).unwrap_err();
+        let original = serde_json::from_str::<BTreeMap<bool, u8>>(text).unwrap_err();
+        // A key that ends early, or within a word's first letters, is
+        // refused for that, which says nothing read: in `serde_json`'s words.
+        let said = if said.is_empty() {
+            original.to_string()
+        } else {
+            said.to_owned()
+        };
+        assert_eq!(refused.to_string(), said, "{text}");
+        assert_eq!(
+            (refused.line(), refused.column()),
+            (original.line(), original.column()),
+            "{text}"
+        );
     }
 }
 

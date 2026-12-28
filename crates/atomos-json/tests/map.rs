@@ -22,6 +22,9 @@ use serde::de::value::UnitDeserializer;
 use serde::de::{IgnoredAny, IntoDeserializer};
 use serde::{Deserialize, Serialize};
 
+#[path = "common/theirs.rs"]
+mod theirs;
+
 /// A map of three members, `a` to `c`, inserted out of order.
 fn three() -> Map<String, Value> {
     let mut map = Map::new();
@@ -235,11 +238,14 @@ fn a_map_is_written_and_read_as_an_object() {
     let refused = atomos_json::from_str::<Map<String, Value>>("[1]").unwrap_err();
     let original =
         serde_json::from_str::<serde_json::Map<String, serde_json::Value>>("[1]").unwrap_err();
-    assert_eq!(refused.to_string(), original.to_string());
+    assert_eq!(
+        (refused.line(), refused.column()),
+        (original.line(), original.column())
+    );
     assert!(
         refused
             .to_string()
-            .starts_with("invalid type: sequence, expected a map")
+            .starts_with("invalid type: a sequence, expected a map")
     );
     let parsed: Map<String, Value> = r#"{"k":[true]}"#.parse().unwrap();
     assert_eq!(parsed["k"], json!([true]));
@@ -250,7 +256,8 @@ fn a_map_is_written_and_read_as_an_object() {
 type Judge = fn(&str) -> [String; 4];
 
 /// What a type deserializes from a map, owned and borrowed, by atomos-json
-/// and by `serde_json`, written as text: the value read, or the refusal.
+/// and by `serde_json`, written as text: the value read, or the refusal --
+/// `serde_json`'s as `theirs::REFUSED`.
 fn both_ways<T>(text: &str) -> [String; 4]
 where
     T: for<'de> Deserialize<'de> + Serialize,
@@ -261,9 +268,8 @@ where
         Ok(value) => atomos_json::to_string(&value).unwrap(),
         Err(refused) => refused.to_string(),
     };
-    let say_theirs = |read: Result<T, serde_json::Error>| match read {
-        Ok(value) => serde_json::to_string(&value).unwrap(),
-        Err(refused) => refused.to_string(),
+    let say_theirs = |read: Result<T, serde_json::Error>| {
+        theirs::told(read, |value| serde_json::to_string(&value).unwrap())
     };
     [
         say_ours(T::deserialize(&ours)),
@@ -320,26 +326,32 @@ fn a_map_deserialises_as_serde_json_s_map_does() {
         (
             "{}",
             both_ways::<MapVariant>,
-            "invalid value: map, expected map with a single key",
+            "invalid value: a map, expected map with a single key",
         ),
         (
             r#"{"Unit":null,"Newtype":1}"#,
             both_ways::<MapVariant>,
-            "invalid value: map, expected map with a single key",
+            "invalid value: a map, expected map with a single key",
         ),
         (r#"{"a":1,"b":2}"#, both_ways::<IgnoredAnyUnit>, "null"),
         (
             r#"{"a":1,"b":2}"#,
             both_ways::<(u8,)>,
-            "invalid type: map, expected a tuple of size 1",
+            "invalid type: a map, expected a tuple of size 1",
         ),
     ];
     for (text, judge, expected) in cases {
         let [borrowed, owned, their_borrowed, their_owned] = judge(text);
         assert_eq!(borrowed, expected, "{text}");
         assert_eq!(owned, expected, "{text}");
-        assert_eq!(their_borrowed, expected, "{text}");
-        assert_eq!(their_owned, expected, "{text}");
+        assert!(
+            theirs::agree(expected, &their_borrowed),
+            "{text}: {their_borrowed}"
+        );
+        assert!(
+            theirs::agree(expected, &their_owned),
+            "{text}: {their_owned}"
+        );
     }
 }
 

@@ -3,8 +3,11 @@
 //! The server half driven by the client half and by requests of a test's
 //! own, against the reference store and authority.
 
+use atomos_cryptography::base64::encode_url;
 use atomos_cryptography::mac;
+use atomos_testkit::withheld::{part_said, secret, secret_number};
 use jiff::{SignedDuration, Timestamp};
+use proptest::prelude::{prop_assert, prop_assert_eq};
 
 use super::{Server, Settings, Unsettled, Work};
 use crate::attestation;
@@ -999,7 +1002,7 @@ fn an_order_names_only_what_the_directory_and_the_authority_admit() {
         (
             br#"{"identifiers": [{"type": "dns", "value": "a.example"}], "profile": "shortlived"}"#,
             Kind::Malformed,
-            "the profile `shortlived` is none the directory offers",
+            "the profile asked for is none the directory offers",
         ),
         (
             br#"{"identifiers": [{"type": "dns", "value": "a.example"}], "replaces": "nothing"}"#,
@@ -1016,7 +1019,7 @@ fn an_order_names_only_what_the_directory_and_the_authority_admit() {
         (
             br#"{"identifiers": [{"type": "email", "value": "x"}]}"#,
             Kind::UnsupportedIdentifier,
-            "an identifier of the type `email` is none of the registry's",
+            "an identifier's type is none of the registry's",
         ),
     ] {
         let problem = problem_of(&a.post(&url, Some(payload)));
@@ -1839,7 +1842,7 @@ fn an_identifier_of_no_registry_or_one_nothing_proves_makes_no_order() {
         (
             &br#"{"identifiers": [{"type": "foo", "value": "x"}]}"#[..],
             Kind::UnsupportedIdentifier,
-            "an identifier of the type `foo` is none of the registry's",
+            "an identifier's type is none of the registry's",
         ),
         (
             br#"{"identifiers": [{"type": "dns", "value": "nothing.example"}]}"#,
@@ -1848,8 +1851,11 @@ fn an_identifier_of_no_registry_or_one_nothing_proves_makes_no_order() {
         ),
     ] {
         let problem = problem_of(&a.post(&format!("{BASE}/new-order"), Some(payload)));
+        // An identifier of a type the server knows is named back; one of a
+        // type it knows not holds a word read, which is not.
+        let named = kind == Kind::ServerInternal;
         assert_eq!((problem.kind, problem.detail.as_str()), (kind, detail));
-        assert!(problem.identifier.is_some());
+        assert_eq!(problem.identifier.is_some(), named, "{detail}");
     }
     let name = placed
         .header("Location")
@@ -1898,5 +1904,167 @@ fn an_authorization_whose_challenge_the_store_lost_is_the_server_s_fault() {
             (500, Kind::ServerInternal),
             "{url:?}"
         );
+    }
+}
+
+/// A request of `header`'s members, `payload` and a signature that holds
+/// for no key: the server reads it no further than its header.
+fn unsigned(header: &str, payload: &[u8]) -> Vec<u8> {
+    json::write(&crate::jws::Jws {
+        protected: encode_url(header.as_bytes()),
+        payload: encode_url(payload),
+        signature: encode_url(b"no signature"),
+    })
+}
+
+/// The headers of requests for `url` with `nonce` refused for a member of
+/// another type, a word none of the protocol's or a key of another kind,
+/// each with `secret` or `number` in the refused place.
+fn refused_headers(url: &str, nonce: &str, secret: &str, number: &str) -> Vec<String> {
+    let key = r#""jwk":{"kty":"EC","crv":"P-256","x":"AA","y":"AA"}"#;
+    vec![
+        format!(r#"{{"alg":"{secret}","nonce":"{nonce}","url":"{url}",{key}}}"#),
+        format!(r#"{{"alg":{number},"nonce":"{nonce}","url":"{url}",{key}}}"#),
+        format!(r#"{{"alg":"ES256","nonce":{number},"url":"{url}",{key}}}"#),
+        format!(r#"{{"alg":"ES256","nonce":"{nonce}","url":["{secret}"],{key}}}"#),
+        format!(
+            r#"{{"alg":"ES256","nonce":"{nonce}","url":"{url}","jwk":{{"kty":"{secret}","crv":"P-256","x":"AA","y":"AA"}}}}"#
+        ),
+        format!(
+            r#"{{"alg":"ES256","nonce":"{nonce}","url":"{url}","jwk":{{"kty":"EC","crv":"{secret}","x":"AA","y":"AA"}}}}"#
+        ),
+        format!(r#"{{"alg":"ES256","nonce":"{nonce}","url":"{url}","jwk":{number}}}"#),
+        format!(r#"{{"alg":"ES256","nonce":"{nonce}","url":"{url}","crit":["{secret}"],{key}}}"#),
+        format!(r#"{{"alg":"ES256","alg":"{secret}","nonce":"{nonce}","url":"{url}",{key}}}"#),
+        format!(r#"{{"alg":"ES256","nonce":"{nonce}","url":"{url}",{key}}} "{secret}""#),
+    ]
+}
+
+/// The payloads of a new account refused for a member of another type, a
+/// contact of another scheme or an External Account Binding of another
+/// form, each with `secret` or `number` in the refused place; `url` is the
+/// URL the binding is for.
+fn refused_accounts(url: &str, secret: &str, number: &str) -> Vec<String> {
+    let binding = |header: &str| {
+        format!(
+            r#"{{"termsOfServiceAgreed":true,"externalAccountBinding":{{"protected":"{}","payload":"AA","signature":"AA"}}}}"#,
+            encode_url(header.as_bytes())
+        )
+    };
+    vec![
+        format!(r#"{{"termsOfServiceAgreed":"{secret}"}}"#),
+        format!(r#"{{"termsOfServiceAgreed":{number}}}"#),
+        format!(r#"{{"termsOfServiceAgreed":true,"contact":["{secret}"]}}"#),
+        format!(r#"{{"termsOfServiceAgreed":true,"contact":[{number}]}}"#),
+        format!(r#"{{"termsOfServiceAgreed":true,"onlyReturnExisting":"{secret}"}}"#),
+        format!(r#"{{"termsOfServiceAgreed":true,"externalAccountBinding":"{secret}"}}"#),
+        format!(
+            r#"{{"termsOfServiceAgreed":true,"externalAccountBinding":{{"protected":"{secret}","payload":"AA","signature":"AA"}}}}"#
+        ),
+        format!(
+            r#"{{"termsOfServiceAgreed":true,"externalAccountBinding":{{"protected":{number},"payload":"AA","signature":"AA"}}}}"#
+        ),
+        binding(&format!(
+            r#"{{"alg":"{secret}","kid":"cluster","url":"{url}"}}"#
+        )),
+        binding(&format!(
+            r#"{{"alg":"HS256","kid":{number},"url":"{url}"}}"#
+        )),
+        binding(&format!(
+            r#"{{"alg":"HS256","kid":"cluster","url":["{secret}"]}}"#
+        )),
+        binding(&format!(
+            r#"{{"alg":"HS256","kid":"cluster","url":"{url}"}} "{secret}""#
+        )),
+    ]
+}
+
+/// The payloads of a new order refused for a member of another type, an
+/// instant, a profile, a certificate replaced or an identifier's type none
+/// of the registry's, each with `secret` or `number` in the refused place.
+fn refused_orders(secret: &str, number: &str) -> Vec<String> {
+    let order = |member: &str| {
+        format!(r#"{{"identifiers":[{{"type":"dns","value":"example.org"}}],{member}}}"#)
+    };
+    vec![
+        format!(r#"{{"identifiers":"{secret}"}}"#),
+        format!(r#"{{"identifiers":[{number}]}}"#),
+        format!(r#"{{"identifiers":[{{"type":"{secret}","value":"example.org"}}]}}"#),
+        format!(r#"{{"identifiers":[{{"type":{number},"value":"example.org"}}]}}"#),
+        format!(r#"{{"identifiers":[{{"type":"dns","value":{number}}}]}}"#),
+        order(&format!(r#""notBefore":"{secret}""#)),
+        order(&format!(r#""notAfter":{number}"#)),
+        order(&format!(r#""profile":"{secret}""#)),
+        order(&format!(r#""replaces":"{secret}""#)),
+        order(&format!(r#""replaces":{number}"#)),
+    ]
+}
+
+/// The problem document of a refusal `response`, its text whole.
+fn refusal_text(response: &Response) -> String {
+    assert!(response.status >= 400, "{}", response.status);
+    problem_of(response);
+    String::from_utf8(response.body.clone()).expect("UTF-8")
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-ACME-21. Technique: property, partition. Oracle:
+    /// specification (C-SECRET-1). A secret or a number written in a
+    /// refused place of a request's protected header, its payload or its
+    /// External Account Binding is in no part of the problem document the
+    /// server answers with; the request's own parts outside the refused
+    /// place are none of it either way. The breaker, serde's own words for
+    /// a refused value, says the secret and is found by the same oracle.
+    #[test]
+    fn a_request_s_refused_secret_is_no_part_of_the_problem_answered(
+        secret in secret(),
+        number in secret_number(),
+    ) {
+        let digits = number.to_string();
+        let server = server(Meta::default());
+        let mut store = Memory::default();
+        let authority = Open::default();
+        let mut requester = Requester {
+            server: &server,
+            store: &mut store,
+            authority: &authority,
+            key: Software::new().expect("a key"),
+            account: None,
+        };
+        let new_account = format!("{BASE}/new-account");
+        let mut answers = Vec::new();
+        for header in refused_headers(&new_account, "AA", &secret, &digits) {
+            let nonce = requester.nonce();
+            let header = header.replace(r#""nonce":"AA""#, &format!(r#""nonce":"{}""#, nonce.as_str()));
+            let body = unsigned(&header, br#"{"termsOfServiceAgreed":true}"#);
+            answers.push((header, requester.send(&Request::post(Url::new(&new_account), body))));
+        }
+        for payload in refused_accounts(&new_account, &secret, &digits) {
+            answers.push((payload.clone(), requester.post(&new_account, Some(payload.as_bytes()))));
+        }
+        prop_assert_eq!(requester.register().status, 201);
+        for payload in refused_orders(&secret, &digits) {
+            answers.push((
+                payload.clone(),
+                requester.post(&format!("{BASE}/new-order"), Some(payload.as_bytes())),
+            ));
+        }
+        for (sent, answer) in &answers {
+            let said = refusal_text(answer);
+            prop_assert_eq!(part_said(&secret, &said), None, "{} answered {}", sent, said);
+            prop_assert_eq!(part_said(&digits, &said), None, "{} answered {}", sent, said);
+        }
+        // A key of another type is whole but for its type, and refused for
+        // that, which it never says: the case reaches the refusal it is
+        // written for.
+        let kty = refusal_text(&answers[4].1);
+        prop_assert!(kty.contains("the key's type is not EC"), "{}", kty);
+        let theirs = <serde::de::value::Error as serde::de::Error>::invalid_type(
+            serde::de::Unexpected::Str(&secret),
+            &"a boolean",
+        );
+        prop_assert!(part_said(&secret, &theirs.to_string()).is_some());
     }
 }

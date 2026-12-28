@@ -31,6 +31,13 @@ tree: `atomos-escl` now depends on `atomos-xml`; see item 8)
 > amendment accepted for one reader. `atomos-xml` depends on
 > `atomos-text-location` alone, as `atomos-yaml` and `atomos-json` do;
 > `atomos-error` stays without it, for the reason above.
+>
+> **Amended 2026-12-28** (block jsonwithheld, its review's decision 1;
+> the coordinator's ruling): `atomos-text-location` names a place and the
+> kind of what stood there -- `ValueKind`, by which every reader that
+> implements serde's errors names a refused value in place of the value
+> (C-SECRET-1) -- and depends for it on `serde_core` alone, serde's data
+> model without its derive and without std.
 
 ## Context
 

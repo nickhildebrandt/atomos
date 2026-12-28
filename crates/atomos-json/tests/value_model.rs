@@ -28,6 +28,9 @@ use serde::de::{IgnoredAny, MapAccess, Visitor};
 use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Deserialize, Serialize, Serializer, forward_to_deserialize_any};
 
+#[path = "common/theirs.rs"]
+mod theirs;
+
 /// A unit struct.
 #[derive(Debug, Serialize, Deserialize)]
 struct ModelUnit;
@@ -266,6 +269,12 @@ fn told<T: Serialize, E: fmt::Display>(read: Result<T, E>) -> String {
     }
 }
 
+/// A value of a test type as `serde_json` read it, as text: what it was
+/// read as, or `theirs::REFUSED`.
+fn told_theirs<T: Serialize>(read: Result<T, serde_json::Error>) -> String {
+    theirs::told(read, |value| serde_json::to_string(&value).unwrap())
+}
+
 /// What each type makes of `text` read as a `Value`: by atomos-json owned
 /// and borrowed, by `serde_json` owned and borrowed, each its type's name
 /// first.
@@ -277,8 +286,8 @@ fn each_type_reads(text: &str) -> Vec<(&'static str, [String; 4])> {
             vec![$((stringify!($ty), [
                 told(<$ty>::deserialize(ours.clone())),
                 told(<$ty>::deserialize(&ours)),
-                told(<$ty>::deserialize(theirs.clone())),
-                told(<$ty>::deserialize(&theirs)),
+                told_theirs(<$ty>::deserialize(theirs.clone())),
+                told_theirs(<$ty>::deserialize(&theirs)),
             ])),*]
         };
     }
@@ -374,8 +383,9 @@ const DEPARTURES: [(&str, &str, &str); 2] = [
 ];
 
 /// A `Value`, owned and borrowed, gives every type what `serde_json`'s
-/// `Value` gives it, read or refused with the same message, but for the
-/// departures listed, where it gives what they say.
+/// `Value` gives it, read, or refused -- its refusal naming the kind of what
+/// it found where `serde_json`'s names the value -- but for the departures
+/// listed, where it gives what they say.
 #[test]
 fn a_value_deserialises_every_type_as_serde_json_s_does() {
     let mut differences = Vec::new();
@@ -389,12 +399,12 @@ fn a_value_deserialises_every_type_as_serde_json_s_does() {
                 their_owned = (*ours).to_owned();
                 their_borrowed = (*ours).to_owned();
             }
-            if owned != their_owned {
+            if !theirs::agree(&owned, &their_owned) {
                 differences.push(format!(
                     "{name} from owned {text}: {owned} and {their_owned}"
                 ));
             }
-            if borrowed != their_borrowed {
+            if !theirs::agree(&borrowed, &their_borrowed) {
                 differences.push(format!(
                     "{name} from borrowed {text}: {borrowed} and {their_borrowed}"
                 ));
@@ -422,32 +432,29 @@ fn a_value_reads_each_shape_of_the_data_model() {
         (read_from::<i8>("-7"), "-7"),
         (
             read_from::<u8>("300"),
-            "invalid value: integer `300`, expected u8",
+            "invalid value: an integer, expected u8",
         ),
-        (
-            read_from::<u8>("\"a\""),
-            "invalid type: string \"a\", expected u8",
-        ),
+        (read_from::<u8>("\"a\""), "invalid type: text, expected u8"),
         (
             read_from::<bool>("2.5"),
-            "invalid type: floating point `2.5`, expected a boolean",
+            "invalid type: a floating-point number, expected a boolean",
         ),
         (
             read_from::<String>("-7"),
-            "invalid type: integer `-7`, expected a string",
+            "invalid type: an integer, expected a string",
         ),
         (read_from::<char>("\"a\""), "\"a\""),
         (read_from::<ModelBytes>("[1,2]"), "[1,2]"),
         (read_from::<ModelBytes>("\"ab\""), "[97,98]"),
         (
             read_from::<ModelByteBuf>("true"),
-            "invalid type: boolean `true`, expected a byte buffer",
+            "invalid type: a boolean, expected a byte buffer",
         ),
         (read_from::<Option<u8>>("null"), "null"),
         (read_from::<Option<u8>>("7"), "7"),
         (
             read_from::<()>("[]"),
-            "invalid type: sequence, expected unit",
+            "invalid type: a sequence, expected unit",
         ),
         (read_from::<ModelUnit>("null"), "null"),
         (read_from::<ModelNewtype>("7"), "7"),
@@ -459,7 +466,7 @@ fn a_value_reads_each_shape_of_the_data_model() {
         ),
         (
             read_from::<ModelFields>("7"),
-            "invalid type: integer `7`, expected struct ModelFields",
+            "invalid type: an integer, expected struct ModelFields",
         ),
         (
             read_from::<(u8,)>("[1,2]"),
@@ -471,21 +478,21 @@ fn a_value_reads_each_shape_of_the_data_model() {
         ),
         (
             read_from::<ModelKinds>("\"Newtype\""),
-            "invalid type: unit variant, expected newtype variant",
+            "invalid type: a unit variant, expected newtype variant",
         ),
         (
             read_from::<ModelKinds>("{\"Fields\":1}"),
-            "invalid type: integer `1`, expected struct variant",
+            "invalid type: an integer, expected struct variant",
         ),
         (
             read_from::<ModelKinds>("7"),
-            "invalid type: integer `7`, expected string or map",
+            "invalid type: an integer, expected string or map",
         ),
         (read_from::<ModelIgnored>("{\"a\":[1]}"), "null"),
         (read_from::<ModelIdentifier>("\"name\""), "\"name\""),
         (
             read_from::<ModelIdentifier>("7"),
-            "invalid type: integer `7`, expected an identifier",
+            "invalid type: an integer, expected an identifier",
         ),
         (
             read_from::<ModelValueBeforeKey>("{\"a\":1}"),
@@ -509,12 +516,12 @@ fn a_borrowed_string_is_read_only_from_a_borrowed_value() {
     let refused = <&str>::deserialize(value.clone()).unwrap_err();
     assert_eq!(
         refused.to_string(),
-        "invalid type: string \"text\", expected a borrowed string"
+        "invalid type: text, expected a borrowed string"
     );
     let refused = <&str>::deserialize(&json!(1)).unwrap_err();
     assert_eq!(
         refused.to_string(),
-        "invalid type: integer `1`, expected a borrowed string"
+        "invalid type: an integer, expected a borrowed string"
     );
     let identifier = ModelFields::deserialize(&json!({"a": 1, "b": null, "c": 3})).unwrap();
     assert_eq!((identifier.a, identifier.b), (1, None));
@@ -579,8 +586,8 @@ fn each_key_type_reads(text: &str) -> Vec<(&'static str, [String; 4])> {
             vec![$((stringify!($ty), [
                 told(ModelPairs::<$ty>::deserialize(ours.clone())),
                 told(ModelPairs::<$ty>::deserialize(&ours)),
-                told(ModelPairs::<$ty>::deserialize(theirs.clone())),
-                told(ModelPairs::<$ty>::deserialize(&theirs)),
+                told_theirs(ModelPairs::<$ty>::deserialize(theirs.clone())),
+                told_theirs(ModelPairs::<$ty>::deserialize(&theirs)),
             ])),*]
         };
     }
@@ -635,7 +642,7 @@ fn a_map_key_deserialises_every_type_as_serde_json_s_does() {
     ] {
         let text = format!("{{{key:?}:1}}");
         for (name, [owned, borrowed, their_owned, their_borrowed]) in each_key_type_reads(&text) {
-            if owned != their_owned || borrowed != their_borrowed {
+            if !theirs::agree(&owned, &their_owned) || !theirs::agree(&borrowed, &their_borrowed) {
                 differences.push(format!(
                     "{name} from {text}: {owned} | {borrowed} and {their_owned} | {their_borrowed}"
                 ));
@@ -668,7 +675,7 @@ fn a_map_key_reads_as_its_type_or_is_refused() {
     );
     assert_eq!(
         told(ModelPairs::<bool>::deserialize(key("{\"yes\":1}"))),
-        "invalid type: string \"yes\", expected a boolean"
+        "invalid type: text, expected a boolean"
     );
     assert_eq!(
         told(ModelPairs::<ModelKeyVariant>::deserialize(key(
@@ -748,12 +755,12 @@ fn a_value_is_made_by_any_deserializer() {
     .unwrap_err();
     assert_eq!(
         refused.to_string(),
-        "invalid type: integer `1`, expected a string key"
+        "invalid type: an integer, expected a string key"
     );
     let refused = Value::deserialize(BytesDeserializer::<Refusal>::new(b"x")).unwrap_err();
     assert_eq!(
         refused.to_string(),
-        "invalid type: byte array, expected any valid JSON value"
+        "invalid type: bytes, expected any valid JSON value"
     );
     assert_eq!("[1]".parse::<Value>().unwrap(), json!([1]));
     assert!("[".parse::<Value>().is_err());
