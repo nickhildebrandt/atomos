@@ -127,6 +127,24 @@ fn states(line: &str) -> Option<(&str, [u64; 8])> {
 
 /// A decimal number as the kernel writes one: digits alone, without a
 /// sign, a leading zero only for zero itself.
+/// The tasks the scheduler holds now, as `/proc/stat` counts them on its
+/// lines `procs_running` (running or waiting to run) and `procs_blocked`
+/// (waiting for input and output to end), in that order. None where either
+/// line is missing, said twice or no decimal count.
+#[must_use]
+pub fn tasks(stat: &str) -> Option<(u64, u64)> {
+    let count = |key: &str| {
+        let mut said = stat
+            .lines()
+            .filter_map(|line| line.strip_prefix(key)?.strip_prefix(' '));
+        match (said.next(), said.next()) {
+            (Some(count), None) => decimal(count),
+            _ => None,
+        }
+    };
+    Some((count("procs_running")?, count("procs_blocked")?))
+}
+
 fn decimal(text: &str) -> Option<u64> {
     let plain = !text.is_empty()
         && text.bytes().all(|byte| byte.is_ascii_digit())
@@ -141,7 +159,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Accounted, Ticks, accounted, read};
+    use super::{Accounted, Ticks, accounted, read, tasks};
 
     /// `/proc/stat` as a kernel of 6.12 writes it on a machine of two
     /// processors, cut after them.
@@ -187,6 +205,25 @@ mod tests {
             "cpu 1 0 0 18446744073709551615 0 0 0 0\ncpu0 1\n",
         ] {
             assert_eq!(read(not), None, "{not:?}");
+        }
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition (a machine's file,
+    /// either line missing, said twice, or no decimal count). Oracle:
+    /// specification -- proc(5), `/proc/stat`'s `procs_running` and
+    /// `procs_blocked`.
+    #[test]
+    fn the_scheduler_s_tasks_are_its_two_lines_each_said_once() {
+        let stat = format!("{STAT}ctxt 99\nprocesses 4242\nprocs_running 2\nprocs_blocked 231\n");
+        assert_eq!(tasks(&stat), Some((2, 231)));
+        for not in [
+            "procs_running 2\n",
+            "procs_blocked 1\n",
+            "procs_running x\nprocs_blocked 1\n",
+            "procs_running 1\nprocs_running 1\nprocs_blocked 1\n",
+            "procs_running 01\nprocs_blocked 1\n",
+        ] {
+            assert_eq!(tasks(not), None, "{not:?}");
         }
     }
 

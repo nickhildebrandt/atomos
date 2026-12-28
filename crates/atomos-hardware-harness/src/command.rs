@@ -182,11 +182,14 @@ pub enum Claim {
     /// What the desktop spends while a person scrolls a folder in Files
     /// with a touchpad's two fingers ([`crate::claims::scrolling`]).
     Scrolling,
+    /// What the kernel's delay accounting costs its scheduler: a hand-over
+    /// between two threads timed with it off and on.
+    DelayAccounting,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 49] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -235,6 +238,7 @@ impl Claim {
         Self::Dmabuf,
         Self::Typing,
         Self::Scrolling,
+        Self::DelayAccounting,
     ];
 
     /// The word the claim is asked by.
@@ -289,6 +293,7 @@ impl Claim {
             Self::Dmabuf => crate::claims::dmabuf::CLAIM,
             Self::Typing => crate::claims::typing::CLAIM,
             Self::Scrolling => crate::claims::scrolling::CLAIM,
+            Self::DelayAccounting => crate::claims::delay_accounting::CLAIM,
         }
     }
 }
@@ -386,6 +391,7 @@ impl Claim {
             Self::RestoreRate => &["read-per-gibibyte"],
             Self::UndrivenGraphics => &["awake-functions"],
             Self::Dmabuf => &["shared-buffers"],
+            Self::DelayAccounting => &["hand-over-cost-per-mille"],
         }
     }
 }
@@ -394,7 +400,8 @@ impl Claim {
 /// it was not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Settings {
-    /// How many times to repeat what the claim does: sleep cycles.
+    /// How many times to repeat what the claim does: sleep cycles, or
+    /// `delay-accounting`'s rounds a setting.
     pub cycles: Option<u32>,
     /// How long to measure, in seconds: a sleep, an idle or a load.
     pub seconds: Option<u32>,

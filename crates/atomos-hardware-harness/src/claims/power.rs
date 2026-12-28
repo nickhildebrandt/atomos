@@ -26,6 +26,7 @@ use std::time::Duration;
 
 use atomos_app_id::app_named;
 use atomos_peer::unit::APP_SLICE;
+use atomos_syscall_process::control_group::group_events;
 
 use crate::command::Settings;
 use crate::energy::{self, Reading};
@@ -68,7 +69,9 @@ fn apps_running(machine: &Machine) -> Vec<String> {
             for unit in machine.names(&group) {
                 let events = machine.text(&format!("{group}/{unit}/cgroup.events"));
                 if app_named(&unit).is_some()
-                    && events.is_ok_and(|events| events.lines().any(|line| line == "populated 1"))
+                    && events.is_ok_and(|events| {
+                        group_events::read(&events).is_ok_and(|said| said.populated)
+                    })
                 {
                     apps.push(unit);
                 }

@@ -20,6 +20,7 @@ pub mod camera_app;
 pub mod click_after_drag;
 pub mod clicks;
 pub mod cursor;
+pub mod delay_accounting;
 pub mod dmabuf;
 pub mod drawing;
 pub mod gestures;
@@ -152,6 +153,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::Dmabuf => dmabuf::run(machine, settings),
         Claim::Typing => typing::run(machine, settings),
         Claim::Scrolling => scrolling::run(machine, settings),
+        Claim::DelayAccounting => delay_accounting::run(machine, settings),
     }
 }
 
@@ -218,6 +220,7 @@ mod tests {
             (Claim::Dmabuf, include_str!("dmabuf.rs")),
             (Claim::Typing, include_str!("power.rs")),
             (Claim::Scrolling, include_str!("power.rs")),
+            (Claim::DelayAccounting, include_str!("delay_accounting.rs")),
         ];
         assert_eq!(sources.map(|(claim, _)| claim), Claim::ALL);
         for (claim, source) in sources {
