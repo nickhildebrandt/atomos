@@ -5,14 +5,14 @@
 //! the laptop; roadmap M22.33's lid; decision 0263). It traces to what it
 //! asks alone: the lock (R22.48, M22.11) is named in its evidence, unasked.
 //!
-//! The lid is the harness's own ([`crate::input::Lid`]): a switch made
-//! through uinput, which udev tags as a power switch and logind opens as it
-//! opens the machine's. The claim waits until logind holds the switch's
-//! event node, arms the RTC's alarm ([`crate::sleep`]), closes the lid and
-//! watches the kernel's count of sleeps every 10 ms (`LOOK`): logind, not the
-//! harness, puts the machine to sleep. Once the count has grown the machine
-//! is awake again -- the harness was frozen with every process -- and the
-//! lid is opened and the alarm cleared.
+//! The lid is the injector's ([`atomos_session_driver::input::Lid`]): a
+//! switch made through uinput, which udev tags as a power switch and logind
+//! opens as it opens the machine's. The claim waits until logind holds the
+//! switch's event node, arms the RTC's alarm ([`crate::sleep`]), closes the
+//! lid and watches the kernel's count of sleeps every 10 ms (`LOOK`):
+//! logind, not the harness, puts the machine to sleep. Once the count has
+//! grown the machine is awake again -- the harness was frozen with every
+//! process -- and the lid is opened and the alarm cleared.
 //!
 //! **The sleep is the widest gap between two looks**, on the wall clock:
 //! it began after the look before that gap and the harness ran again at the
@@ -73,10 +73,12 @@
 
 use std::time::Duration;
 
+use atomos_session_driver::input::{self, Lid, Maker};
+use atomos_syscall::uinput::Emitter;
+
 use crate::closing;
 use crate::command::Settings;
 use crate::injection;
-use crate::input::{self, Lid, Maker, Uinput};
 use crate::machine::{self, DIRECTORY, Machine};
 use crate::pace::{Pace, Wall, microseconds};
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -122,7 +124,7 @@ const LOOK: Duration = Duration::from_millis(10);
 #[must_use]
 pub fn run(machine: &Machine, settings: &Settings) -> Record {
     resume::recording(machine, Span::Closing, |recorder| {
-        measured(machine, settings, &mut Wall, &Uinput::of(machine), recorder)
+        measured(machine, settings, &mut Wall, &machine.uinput(), recorder)
     })
 }
 
@@ -397,7 +399,7 @@ struct Closed {
 /// The lid closed with the alarm armed, the sleep waited for and the lid
 /// opened again: the sleep measured, or why there was none. The alarm is
 /// cleared after, whatever happened.
-fn closed<E: crate::input::Emitter>(
+fn closed<E: Emitter>(
     machine: &Machine,
     pace: &mut impl Pace,
     lid: &Lid<E>,
@@ -466,12 +468,12 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
-    use atomos_syscall::uinput::{Description, Event};
+    use atomos_session_driver::input::{Error, Maker};
+    use atomos_syscall::uinput::{Description, Emitter, Event};
     use atomos_syscall_process::Errno;
 
     use super::{LOGIND, measured};
     use crate::command::Settings;
-    use crate::input::{Emitter, Error, Maker};
     use crate::machine::{DIRECTORY, Machine};
     use crate::pace::Pace;
     use crate::record::{Record, Unit, Verdict};
@@ -627,10 +629,10 @@ mod tests {
     }
 
     impl Emitter for Switch {
-        fn emit(&self, events: &[Event]) -> Result<(), Error> {
+        fn emit(&self, events: &[Event]) -> Result<(), Errno> {
             let closing = events[0].value == 1;
             if (closing && self.refuse_close) || (!closing && self.refuse_open) {
-                return Err(Error::Sent(Errno::NODEV));
+                return Err(Errno::NODEV);
             }
             let mut world = self.world.borrow_mut();
             world.closed_at = closing.then_some(world.ticking.now);
@@ -641,10 +643,8 @@ mod tests {
             Ok(())
         }
 
-        fn system_name(&self) -> Result<String, Error> {
-            self.name
-                .map(str::to_owned)
-                .ok_or(Error::Named(Errno::NOENT))
+        fn system_name(&self) -> Result<String, Errno> {
+            self.name.map(str::to_owned).ok_or(Errno::NOENT)
         }
     }
 
@@ -1299,7 +1299,7 @@ mod tests {
     fn an_alarm_that_cannot_be_cleared_after_the_sleep_fails_the_claim() {
         struct Locking(Switch, Machine);
         impl Emitter for Locking {
-            fn emit(&self, events: &[Event]) -> Result<(), Error> {
+            fn emit(&self, events: &[Event]) -> Result<(), Errno> {
                 if events[0].value == 0 {
                     // The alarm's file made a directory: it cannot be cleared.
                     let alarm = self.1.path("/sys/class/rtc/rtc0/wakealarm");
@@ -1308,7 +1308,7 @@ mod tests {
                 }
                 self.0.emit(events)
             }
-            fn system_name(&self) -> Result<String, Error> {
+            fn system_name(&self) -> Result<String, Errno> {
                 self.0.system_name()
             }
         }

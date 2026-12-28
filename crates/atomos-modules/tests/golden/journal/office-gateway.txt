@@ -1887,6 +1887,46 @@ An application kept the person waiting: for 250 ms or longer it did not take wha
 
 What to do: Where it happens again, read the application's own main-loop-did-not-answer of the same time, where it says one: it names the work and the system call. Where it says none, the application is not atomos's: report the hang to its maintainers with the entry.
 
+-- 54bee837e7a34a98a7391a58ddfae3aa
+Subject: The desktop's session is observed by the test agent
+Defined-By: atomos
+
+The machine's test image declares its test daemon the session's test agent (the fitting `road`): the compositor tells what the session shows -- its windows, their first frames, the focus, the lock and whether it is idle -- over a read-only interface in its runtime directory, which the entry names, to that unit alone. No shipped image declares it.
+
+What to do: Nothing, on a test's machine. On any other machine a test image was laid where none belongs: report the entry.
+
+-- eb5009ba28e44913b65c1a10fe388577
+Subject: The session's observation could not be served
+Defined-By: atomos
+
+The machine's test image declares the session's test agent, but the compositor could not bind the observation's socket in its runtime directory, for the reason the entry says with every cause: the session goes on, observed by nobody.
+
+What to do: Read the cause: a runtime directory that is gone or not the compositor's is a defect of the session's unit; report the entry with the boot's entries.
+
+-- 5d417723b302449781490056a8663c5e
+Subject: An observer of the session was refused
+Defined-By: atomos
+
+A process connected to the session's observation that is not root, not of the test agent's unit, or one more than the observers served at once: its connection was closed before a byte of it was read, for the reason the entry says.
+
+What to do: Nothing: the session is observed by the test agent alone. Where the test agent itself is refused, its unit could not be told: report the entry.
+
+-- 0a37f7c2e1e64fe59be238c445416acc
+Subject: An observer of the session is gone
+Defined-By: atomos
+
+The observer the entry names by its process ended its connection, its connection failed, or it said what is no call of the interface: it is told nothing more.
+
+What to do: Nothing, where the test that observed ended. Otherwise read the reason the entry says.
+
+-- 987d7037a4cf49508c5fd264ba48f9a5
+Subject: An observer of the session was given up
+Defined-By: atomos
+
+The observer the entry names by its process left more of what it was told unread than the compositor holds, or its connection could not be written or watched: the compositor ended its connection rather than hold the session for it, for the reason the entry says.
+
+What to do: Nothing for the session. A test that observed it reads the end, and fails with it.
+
 -- dfbc3be1a8f14b7fba2f50113d2e830a
 Subject: A helper could not confine itself and ended
 Defined-By: atomos
