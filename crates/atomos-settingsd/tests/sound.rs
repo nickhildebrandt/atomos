@@ -1175,7 +1175,7 @@ fn without_a_server_nothing_is_known_and_a_change_is_refused_until_it_comes() {
         sound: Sounding::Absent,
         ..Setup::laptop()
     });
-    machine.journal.awaited("the sound server at ");
+    machine.journal.awaited("the sound server is not reached (");
     assert_eq!(volume(&mut machine, "OutputVolume"), -1);
     assert_eq!(
         property(&mut machine, "Outputs")

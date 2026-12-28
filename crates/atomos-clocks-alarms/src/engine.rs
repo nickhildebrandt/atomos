@@ -562,7 +562,7 @@ fn kept(path: &std::path::Path, clocks: &Clocks) -> Result<Schedule, Error> {
     let value = match store::read(path) {
         Ok(Some(value)) => value,
         Ok(None) => return Ok(Schedule::default()),
-        Err(error @ store::Error::NotNormal { .. }) => {
+        Err(error @ store::Error::NotNormal) => {
             journal::failed(
                 Priority::Error,
                 "the alarms and timers kept are written anew",
