@@ -23,6 +23,14 @@ pub struct Equation {
     pub(super) buffer: OnceCell<sourceview5::Buffer>,
     /// The tag that makes the previous answer bold.
     pub(super) ans_tag: gtk::TextTag,
+    /// The tag that draws a recurring decimal's period overlined: the
+    /// digits each followed by U+0305 COMBINING OVERLINE in the text, drawn
+    /// as one line in the display's own face, which no font's mark is.
+    pub(super) period_tag: gtk::TextTag,
+    /// The tag that leaves the overlines of a period undrawn, as
+    /// `period_tag` draws their line: they stay in the text, which is
+    /// copied and read as the value.
+    pub(super) overline_tag: gtk::TextTag,
     /// The engine's editor: the text, the cursor, the answer, the undo
     /// history. A detached one until [`super::Equation::new`] puts the
     /// application's in its place, so that an equation always has one.
@@ -109,6 +117,10 @@ impl Default for Equation {
         Self {
             buffer: OnceCell::new(),
             ans_tag: gtk::TextTag::builder().weight(700).build(),
+            period_tag: gtk::TextTag::builder()
+                .overline(gtk::pango::Overline::Single)
+                .build(),
+            overline_tag: gtk::TextTag::builder().invisible(true).build(),
             editor: RefCell::new(Editor::new(Names::new(
                 atomos_calculator_model::equation::Settings::default(),
             ))),
