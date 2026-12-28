@@ -234,6 +234,7 @@ After=atomos-kiosk-console.service
 [Service]
 Type=notify
 Slice=workload.slice
+OOMScoreAdjust=500
 ExecStart=/usr/lib/atomos/atomos-compositor --kiosk
 Restart=always
 RestartSec=1s

@@ -12,6 +12,7 @@ ConditionPathExists=/run/atomos-setup/installed
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 Restart=no
@@ -61,6 +62,7 @@ Before=shutdown.target
 [Service]
 Type=exec
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 StandardError=journal+console
 StandardOutput=journal+console
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
