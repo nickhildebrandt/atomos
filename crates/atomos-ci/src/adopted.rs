@@ -340,11 +340,10 @@ struct Versions {
 
 /// `cargo xtask adopted`, as the legacy `deps` stage asks it: what was found,
 /// a line each on standard output, and the status.
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let judged = match arguments {
         [mode, root] if mode == "lock" => locked(Path::new(root)).map(|text| {
-            atomos_output::answer(&text);
+            output.answer(&text);
             Vec::new()
         }),
         [mode, root] if mode == "unjudged" => {
@@ -374,7 +373,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
                 text.push_str(&line.to_string());
                 text.push('\n');
             }
-            atomos_output::answer(&text);
+            output.answer(&text);
             if found.iter().any(|line| matches!(line, Finding::Fail(_))) {
                 ExitCode::FAILURE
             } else {
@@ -2323,32 +2322,34 @@ mod tests {
             let root = directory.path();
             let at = root.display().to_string();
             let at = at.as_str();
-            assert_eq!(
-                main(&arguments(&["register"])),
-                ExitCode::from(crate::task::USAGE)
+            let (output, kept) = atomos_output::Output::kept(false);
+            let asked = |words: &[&str]| main(&arguments(words), &output);
+            assert_eq!(asked(&["register"]), ExitCode::from(crate::task::USAGE));
+            assert!(
+                kept.status()
+                    .starts_with("error: adopted takes lock <root>"),
+                "{}",
+                kept.status()
             );
+            assert_eq!(asked(&["watch", at]), ExitCode::from(crate::task::USAGE));
+            assert_eq!(asked(&["check", at]), ExitCode::from(crate::task::USAGE));
             assert_eq!(
-                main(&arguments(&["watch", at])),
-                ExitCode::from(crate::task::USAGE)
-            );
-            assert_eq!(
-                main(&arguments(&["check", at])),
-                ExitCode::from(crate::task::USAGE)
-            );
-            assert_eq!(
-                main(&arguments(&["lock", at])),
+                asked(&["lock", at]),
                 ExitCode::from(super::super::UNREADABLE)
             );
             whole(root);
             assert_eq!(
-                crate::task::main(["xtask", "adopted", "lock", at].map(Into::into).to_vec()),
+                crate::task::dispatch(
+                    ["xtask", "adopted", "lock", at].map(Into::into).to_vec(),
+                    &output
+                ),
                 ExitCode::SUCCESS
             );
-            assert_eq!(main(&arguments(&["lock", at])), ExitCode::SUCCESS);
+            assert_eq!(asked(&["lock", at]), ExitCode::SUCCESS);
             // What is not judged is said, and fails nothing: with no
             // snapshot, and with one that keeps no registry.
-            assert_eq!(main(&arguments(&["unjudged", at])), ExitCode::SUCCESS);
-            assert_eq!(main(&arguments(&["unjudged", at, at])), ExitCode::SUCCESS);
+            assert_eq!(asked(&["unjudged", at]), ExitCode::SUCCESS);
+            assert_eq!(asked(&["unjudged", at, at]), ExitCode::SUCCESS);
             let report = root.join("report.json");
             std::fs::write(
                 &report,
@@ -2356,10 +2357,7 @@ mod tests {
             )
             .expect("written");
             let report = report.display().to_string();
-            assert_eq!(
-                main(&arguments(&["advisories", at, &report])),
-                ExitCode::SUCCESS
-            );
+            assert_eq!(asked(&["advisories", at, &report]), ExitCode::SUCCESS);
             // A snapshot that holds no advisory judges nothing: a failure.
             let empty = root.join("empty.json");
             std::fs::write(
@@ -2368,19 +2366,21 @@ mod tests {
             )
             .expect("written");
             assert_eq!(
-                main(&arguments(&[
-                    "advisories",
-                    at,
-                    &empty.display().to_string()
-                ])),
+                asked(&["advisories", at, &empty.display().to_string()]),
                 ExitCode::FAILURE
             );
+            assert!(
+                kept.answered()
+                    .contains("FAIL\tthe advisory database holds no advisory"),
+                "{}",
+                kept.answered()
+            );
             assert_eq!(
-                main(&arguments(&[
+                asked(&[
                     "advisories",
                     at,
                     &root.join("none.json").display().to_string()
-                ])),
+                ]),
                 ExitCode::from(super::super::UNREADABLE)
             );
             // A release held to the kept files: as kept, changed, and an
@@ -2390,22 +2390,25 @@ mod tests {
             std::fs::write(&release, format!("{}  src/a.rs\n", super::digest('1')))
                 .expect("written");
             assert_eq!(
-                main(&arguments(&["compare", at, "upstream", &release_at])),
+                asked(&["compare", at, "upstream", &release_at]),
                 ExitCode::SUCCESS
             );
             std::fs::write(&release, format!("{}  src/a.rs\n", super::digest('2')))
                 .expect("written");
             assert_eq!(
-                main(&arguments(&["compare", at, "upstream", &release_at])),
+                asked(&["compare", at, "upstream", &release_at]),
                 ExitCode::FAILURE
             );
+            assert!(
+                kept.answered().contains(&format!(
+                    "FAIL\t{release_at} changes upstream's src/a.rs, which \
+                     ci/adopted/upstream.sha256 keeps on line 1"
+                )),
+                "{}",
+                kept.answered()
+            );
             assert_eq!(
-                main(&arguments(&[
-                    "compare",
-                    at,
-                    "../ci/adopted/upstream",
-                    &release_at
-                ])),
+                asked(&["compare", at, "../ci/adopted/upstream", &release_at]),
                 ExitCode::from(super::super::UNREADABLE)
             );
         }
