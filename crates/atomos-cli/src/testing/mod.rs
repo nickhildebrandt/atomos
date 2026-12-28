@@ -1184,13 +1184,13 @@ struct Told {
 /// # Errors
 ///
 /// A list the machine could not read.
-fn held(image: &mut read::Image) -> Result<Vec<atomos_pools_model::members::Listed>, Error> {
+fn held(image: &mut read::Image) -> Result<Vec<atomos_pool_members::members::Listed>, Error> {
     let Some(bytes) = &image.members else {
         return Ok(Vec::new());
     };
     let text = std::str::from_utf8(bytes)
         .map_err(|_| anyhow!("the list of its pools' members is not text"))?;
-    let listed = atomos_pools_model::members::read(text)
+    let listed = atomos_pool_members::members::read(text)
         .map_err(|why| anyhow!("the list of its pools' members, {why}"))?;
     // The reader takes a line for each member, in their order.
     let (lines, own): (String, Vec<_>) = text
