@@ -97,6 +97,8 @@ fn a_client_without_an_address_is_answered_on_its_network_and_never_by_the_way_o
             DAEMON,
         ])
         .arg(scratch.path())
+        // The bound `timeout` is handed, past the testkit's strictest.
+        .timeout(Timeout::Start)
         .output()
         .expect("unshare runs");
     let steps = String::from_utf8_lossy(&ran.stdout);
