@@ -24,13 +24,13 @@
 //! in the ring buffer, as `brotli-decompressor` keeps them.
 //!
 //! The memory a stream may take is known from its first byte, which names
-//! its window ([`Brotli::memory`]): a caller that accounts for memory
+//! its window ([`brotli_memory`]): a caller that accounts for memory
 //! reserves that much before the decoder begins and bounds the decoder by
 //! it, so that what the decoder takes was drawn from the caller's account
 //! first, whoever else draws on it.
 //!
 //! [`Error::Memory`]: super::Error::Memory
-//! [`Brotli::memory`]: super::Brotli::memory
+//! [`brotli_memory`]: super::brotli_memory
 
 use std::cell::Cell;
 use std::io::{self, Read};
@@ -100,6 +100,8 @@ pub(crate) const fn memory(head: &[u8]) -> u64 {
 /// allocators.
 pub(crate) type Left = Rc<Cell<u64>>;
 
+/// Brotli, by `brotli-decompressor`: one stream, the strict decoder of the
+/// RFC, whatever quality and window it was written with.
 impl Begin for Brotli {
     fn encoding(&self) -> Encoding {
         Encoding::Brotli

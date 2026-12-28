@@ -51,6 +51,9 @@ atomos-attestation = { path = "../crates/atomos-attestation" }
 # `decode_brotli`, `decode_lzw`), and the gzip a scan's feed is kept in
 # (`read_vulnerability_feeds`).
 atomos-archive-decoder = { path = "../crates/atomos-archive-decoder", features = ["brotli", "bzip2", "deflate", "lzw", "xz", "zstd"] }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { path = "../crates/atomos-archive-methods", features = ["brotli", "bzip2", "deflate", "xz", "zstd"] }
 # The velocity brake's ledger, approvals, limits and clock readings
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`, `read_brake_kept`).
@@ -616,9 +619,11 @@ atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # server's (`read_http2_responses`), a server's driven by a script of frames
 # and commands (`drive_http2_server`), and their field blocks through
 # HPACK's decoder alone, by the `harness` feature (`read_http2_field_block`);
-# a registry's challenges, read and written back (`read_names`); and both
+# a registry's challenges, read and written back (`read_names`); both
 # directions of a connection as the intrusion detection engine observes
-# them (`read_http_observed`).
+# them (`read_http_observed`); and a body's content codings, its
+# `Content-Encoding` and a request's `Accept-Encoding`, as the one table of
+# them reads them (`read_http_codings`).
 atomos-http = { path = "../crates/atomos-http", features = ["harness"] }
 # A URI reference as the one reader of them reads it, written back and
 # resolved against a base (`read_uri_reference`, RFC 3986); percent-encoding
@@ -1334,6 +1339,10 @@ path = "targets/read_http_chunks.rs"
 [[bin]]
 name = "read_http_trailers"
 path = "targets/read_http_trailers.rs"
+
+[[bin]]
+name = "read_http_codings"
+path = "targets/read_http_codings.rs"
 
 [[bin]]
 name = "read_multipart_form_data"

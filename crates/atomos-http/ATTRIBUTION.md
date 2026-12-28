@@ -839,6 +839,7 @@ not take `src/client/redirect.rs` and
 - `h2:src/hpack/test/fixture.rs` -> `src/http2/hpack/tests.rs` -- hpack-test-case's stories, carried in a plain form of lines and read with no JSON reader: the crate keeps its one dependency, and a story's fields stand once (`## Licence`, HPACK's test stories)
 - `h2:src/hpack/test/fuzz.rs` -> `src/http2/hpack/tests.rs` -- random field lists encoded and decoded, drawn by proptest with the sizes acknowledged to the decoder one by one, and the decoder held to its bounds over any octets, RFC 7541 Appendix C's examples beside them atomos's own: a failing case is kept beside its test (CONTRIBUTING §5d rule 51)
 - own -> `src/authority.rs`
+- own -> `src/coding.rs`
 - own -> `src/forwarding.rs`
 - own -> `src/grammar.rs`
 - own -> `src/http2/hpack/harness.rs` -- the fuzz target's way in

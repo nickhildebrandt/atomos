@@ -451,6 +451,20 @@ pub(crate) fn trimmed(bytes: &[u8]) -> &[u8] {
     &bytes[start..end]
 }
 
+/// The elements of a list's field lines, `values` (RFC 9110 section
+/// 5.6.1): each value cut at its commas, the optional white space around
+/// each element left out, the empty ones a recipient passes over passed
+/// over.
+pub(crate) fn elements<'value>(
+    values: impl IntoIterator<Item = &'value [u8]>,
+) -> impl Iterator<Item = &'value [u8]> {
+    values
+        .into_iter()
+        .flat_map(|value| value.split(|&byte| byte == b','))
+        .map(trimmed)
+        .filter(|element| !element.is_empty())
+}
+
 /// How far a head that has not ended was read: what a reading of more of
 /// it need not read again. A peer that sends its head a byte at a time
 /// would otherwise have it read again from its start at every byte, a

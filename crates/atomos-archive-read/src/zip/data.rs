@@ -8,7 +8,8 @@
 use std::borrow::Cow;
 use std::io::{self, Read, Seek, SeekFrom};
 
-use atomos_archive_decoder::{Decoder, Deflate, PRESET_MEMORY};
+use atomos_archive_decoder::{Decoder, PRESET_MEMORY};
+use atomos_archive_methods::Deflate;
 
 use super::{Entry, Error, Method};
 
@@ -112,7 +113,7 @@ impl Entry {
         let inner: Box<dyn Read + 'a> = match self.method {
             Method::Stored => Box::new(self.raw(input)?),
             Method::Deflated => Box::new(Decoder::new(
-                Deflate,
+                Deflate::default(),
                 self.raw(input)?,
                 atomos_archive_decoder::Bounds {
                     expanded_bytes: self.size,

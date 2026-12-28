@@ -28,16 +28,22 @@
 //! stream is refused every later read refuses it again: no read after a
 //! refusal makes the stream look ended.
 //!
-//! A reader names its stream's format by a type -- [`Gzip`], [`Xz`],
-//! [`Zstd`] and the others, each a [`Format`] -- or, where the format is
-//! known only when it runs, by its [`Encoding`], a [`Format`] too, told by
-//! the stream's first bytes with [`Encoding::of`], the one table of them in
-//! atomos. Each format family is a cargo feature of the crate, none on by
-//! default: `deflate` (gzip, zlib, raw deflate), `xz` (xz, lzma), `zstd`,
-//! `bzip2`, `brotli` and `lzw`. A program names the families it reads and
-//! links their libraries alone; the types of a family left off do not
-//! exist, and an [`Encoding`] of one is refused at the first read with
-//! [`Error::Unbuilt`], which names the feature.
+//! A reader names its stream's format by a type -- `Gzip`, `Xz`, `Zstd`
+//! and the others, each a [`Format`] -- or, where the format is known only
+//! when it runs, by its [`Encoding`], a [`Format`] too, told by the stream's
+//! first bytes with [`Encoding::of`], the one table of them in atomos. The
+//! types are atomos-archive-methods', the encoder's too: one name of each
+//! method, which both sides select by, and no set of the decoder's own (the
+//! coordinator's ruling R1 of 2026-12-27). A type's level or settings are
+//! how a stream is written; a decoder reads every stream of its method,
+//! whatever it was written with, so that a reader names `Gzip::default()`.
+//! The decoder's own types are the readings no encoder writes:
+//! `DeflateZeroDictionary` and `Lzw`. Each format family is a cargo feature
+//! of the crate, none on by default: `deflate` (gzip, zlib, raw deflate),
+//! `xz` (xz, lzma), `zstd`, `bzip2`, `brotli` and `lzw`. A program names
+//! the families it reads and links their libraries alone; the types of a
+//! family left off do not exist, and an [`Encoding`] of one is refused at
+//! the first read with [`Error::Unbuilt`], which names the feature.
 //!
 //! The encoders are `atomos-archive-encoder`'s. The two are crates of their
 //! own because the Archive Manager's engine writes compressed archives and
@@ -58,6 +64,18 @@ mod zstandard;
 use std::fmt;
 use std::io::{self, Read};
 use std::sync::Arc;
+
+#[cfg(feature = "brotli")]
+use atomos_archive_methods::Brotli;
+#[cfg(feature = "bzip2")]
+use atomos_archive_methods::Bzip2;
+use atomos_archive_methods::Plain;
+#[cfg(feature = "zstd")]
+use atomos_archive_methods::Zstd;
+#[cfg(feature = "deflate")]
+use atomos_archive_methods::{Deflate, Gzip, Zlib};
+#[cfg(feature = "xz")]
+use atomos_archive_methods::{Lzma, Xz};
 
 use library::{Library, Tapped, Want};
 
@@ -91,6 +109,12 @@ const ZSTD_SMALLEST_WINDOW: u64 = 1 << 10;
 
 /// How a stream is compressed, as what is said of it names it; and, as a
 /// [`Format`], the format of a stream known only when it runs.
+///
+/// A list of its own beside atomos-archive-encoder's `Encoding`, not that
+/// one: it names LZW, which no encoder writes, and it is what the first
+/// bytes of a stream are told by ([`Encoding::of`]), which no encoder
+/// needs. It carries no settings, as a decoder takes none; the encoder's
+/// wraps the types of atomos-archive-methods, levels and all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Encoding {
     /// Not compressed ([`Plain`]).
@@ -305,34 +329,15 @@ impl From<Error> for io::Error {
     }
 }
 
-/// A format a [`Decoder`] reads: [`Plain`]; `Gzip`, `Zlib`, `Deflate` and
-/// `DeflateZeroDictionary` with the feature `deflate`; `Xz` and `Lzma` with
-/// `xz`; `Zstd` with `zstd`; `Bzip2` with `bzip2`; `Brotli` with `brotli`;
-/// `Lzw` with `lzw`; and an [`Encoding`], the format of a stream known only
-/// when it runs. Each type is its library's alone: a program that names one
-/// links that library, and no other.
+/// A format a [`Decoder`] reads: atomos-archive-methods' types -- [`Plain`];
+/// `Gzip`, `Zlib` and `Deflate` with the feature `deflate`; `Xz` and `Lzma`
+/// with `xz`; `Zstd` with `zstd`; `Bzip2` with `bzip2`; `Brotli` with
+/// `brotli` -- each read whatever level or settings it was written with;
+/// the readings no encoder writes, `DeflateZeroDictionary` with `deflate`
+/// and `Lzw` with `lzw`; and an [`Encoding`], the format of a stream known
+/// only when it runs. Each type is its library's alone: a program that
+/// names one links that library, and no other.
 pub trait Format: Copy + library::Begin {}
-
-/// Not compressed: the stream is what it holds, held to the same bound.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Plain;
-
-/// gzip (RFC 1952), by zlib: every member of the file, one after the
-/// other, as gzip itself reads it.
-#[cfg(feature = "deflate")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Gzip;
-
-/// zlib (RFC 1950), by zlib: one stream.
-#[cfg(feature = "deflate")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Zlib;
-
-/// Raw deflate (RFC 1951), by zlib: one stream, as ZIP's method 8 stores
-/// it.
-#[cfg(feature = "deflate")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Deflate;
 
 /// Raw deflate (RFC 1951) whose references before the stream's start read
 /// a window of zeros, by zlib with deflate's whole window of zeros as its
@@ -340,56 +345,22 @@ pub struct Deflate;
 /// documents' writers make such references and whose readers -- pdf.js,
 /// MuPDF, Poppler -- read them as zeros. A stream without such references
 /// decodes to what [`Deflate`] decodes it to; one with them, which
-/// [`Deflate`] refuses, decodes.
+/// [`Deflate`] refuses, decodes. A reading, not a method: no encoder writes
+/// it, so that it is the decoder's own type.
 #[cfg(feature = "deflate")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeflateZeroDictionary;
 
-/// xz (the .xz file format 1.2.1), by liblzma: every stream of the file and
-/// the padding between them, each block's check verified, and a check
-/// liblzma does not know refused.
-#[cfg(feature = "xz")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Xz;
-
-/// The raw LZMA stream of LZMA Utils' `.lzma`, by liblzma: one stream.
-#[cfg(feature = "xz")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Lzma;
-
-/// Zstandard (RFC 8878), by libzstd: every frame of the file, skippable
-/// ones skipped, one at least; each held to the window and the content size
-/// its header names, whatever the pieces it is read in, and a frame of
-/// Zstandard's versions before RFC 8878 refused.
-#[cfg(feature = "zstd")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Zstd;
-
-/// bzip2, by libbz2: every stream of the file, one after the other, as
-/// bzip2 itself reads it.
-#[cfg(feature = "bzip2")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Bzip2;
-
-/// Brotli (RFC 7932), by `brotli-decompressor`: one stream, the strict
-/// decoder of the RFC.
+/// Brotli's decoder's most memory for a stream that begins with `head`, in
+/// bytes: the window its first byte names (RFC 7932 section 9.1), with the
+/// ring buffer's growth to it, and the most its prefix codes and context
+/// maps take. A caller that holds an account of memory reserves this much
+/// before it decodes, and gives it as [`Bounds::memory_bytes`], so that the
+/// decoder is held to what it drew.
 #[cfg(feature = "brotli")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Brotli;
-
-#[cfg(feature = "brotli")]
-impl Brotli {
-    /// The most memory the decoder of a stream that begins with `head`
-    /// takes, in bytes: the window its first byte names (RFC 7932 section
-    /// 9.1), with the ring buffer's growth to it, and the most its prefix
-    /// codes and context maps take. A caller that holds an account of memory
-    /// reserves this much before it decodes, and gives it as
-    /// [`Bounds::memory_bytes`], so that the decoder is held to what it
-    /// drew.
-    #[must_use]
-    pub const fn memory(head: &[u8]) -> u64 {
-        brotli::memory(head)
-    }
+#[must_use]
+pub const fn brotli_memory(head: &[u8]) -> u64 {
+    brotli::memory(head)
 }
 
 impl Format for Encoding {}

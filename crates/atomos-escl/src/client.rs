@@ -498,7 +498,7 @@ fn copied(response: Answer, sink: &mut dyn Write) -> Result<Page, Error> {
             || "application/octet-stream".to_owned(),
             |media| format!("{}/{}", media.top_level(), media.subtype()).to_ascii_lowercase(),
         );
-    let mut reader = response.reader();
+    let mut reader = response.undecoded();
     let mut buffer = vec![0; COPIED];
     let mut bytes = 0;
     loop {

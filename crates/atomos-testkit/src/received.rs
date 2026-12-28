@@ -16,8 +16,16 @@
 //! test set ([`Received::answering`]), 200 once none is left, with no body
 //! -- or with one of a length the test set ([`Received::answering_with`])
 //! -- kept by the path it was posted to, `/v1/logs` or `/v1/metrics`
-//! ([`Received::bodies`]). It reads no body: the test reads what it kept
-//! with the shipper's own reader.
+//! ([`Received::bodies`]). A body is decoded by its `Content-Encoding`, as
+//! `VictoriaLogs` and `VictoriaMetrics` decode one, through atomos-http's
+//! one table and atomos-archive-decoder within the most a body is kept to
+//! and RFC 9659's window; one in a coding atomos does not decode, or that
+//! does not decode, is answered 415 (RFC 9110 section 15.5.16) and kept as
+//! it came. The stores answer such a body 400 in plain text, which the
+//! shipper judges a fault of the path and passes over; a 415 it asks
+//! again after its wait. The coding each body came in is kept beside it
+//! ([`Received::codings`]). It reads no request itself: the test reads
+//! what it kept with the shipper's own reader.
 //!
 //! It can go away and come back on the same port ([`Received::away`],
 //! [`Received::back`]): away, nothing listens there, and a connection is
@@ -27,11 +35,13 @@
 //! clients by. It stops when it is dropped.
 
 use std::collections::VecDeque;
+use std::io::Read as _;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_cryptography::tls::Server;
+use atomos_http::coding::{self, Accepted, Coding};
 
 use crate::http::{self, Answer, Asked, Greeting, Origin, Record, Settings};
 use crate::timeout::Timeout;
@@ -70,8 +80,13 @@ impl Origin for Receiver {
 
     /// The next status set, with a body of the length set -- each byte an
     /// `x` -- 200 with none once none is left; the body asked with is kept
-    /// as it came, the test reads it with the shipper's own reader.
-    fn answer(&self, _asked: &Asked<'_>) -> Answer {
+    /// as it came, the test reads it decoded with the shipper's own reader.
+    /// A body that does not decode is answered 415 (RFC 9110 section
+    /// 15.5.16), before any status set is used.
+    fn answer(&self, asked: &Asked<'_>) -> Answer {
+        if decoded(asked.request(), asked.body()).is_none() {
+            return Answer::new(415).with("Content-Type", "text/plain");
+        }
         let (status, length) = self
             .answers
             .lock()
@@ -167,8 +182,9 @@ impl Received {
     }
 
     /// The bodies of the requests posted to `path` -- `/v1/logs`,
-    /// `/v1/metrics` -- that it answered, in order, each with the status it
-    /// was answered: once every answer's writing is over, as the serving
+    /// `/v1/metrics` -- that it answered, in order, each decoded by its
+    /// coding with the status it was answered -- one answered 415 as it
+    /// came: once every answer's writing is over, as the serving
     /// threads mark it -- a shipper reads its answer a moment before its
     /// server marks it written.
     #[must_use]
@@ -196,6 +212,18 @@ impl Received {
             patience,
             |record| bodies(record, path),
         )
+    }
+
+    /// The coding each request posted to `path` that it answered came in,
+    /// in the order of [`Received::bodies`], as its `Content-Encoding`
+    /// names it: [`Coding::Identity`] for none; none for a request in a
+    /// coding atomos does not decode.
+    #[must_use]
+    pub fn codings(&self, path: &str) -> Vec<Option<Coding>> {
+        self.server
+            .record_when(settled, Timeout::Answer.duration(), |record| {
+                codings(record, path)
+            })
     }
 
     /// How many connections completed no handshake so far: a client
@@ -249,12 +277,57 @@ fn settled(record: &Record) -> bool {
 /// written. A request that ended early, or one whose answer could not be
 /// written, is the shipper's to send again, and nothing of it is kept.
 fn bodies(record: &Record, path: &str) -> Vec<(u16, Vec<u8>)> {
+    kept(record, path)
+        .map(|exchange| {
+            let body =
+                decoded(&exchange.request, &exchange.body).unwrap_or_else(|| exchange.body.clone());
+            (exchange.status, body)
+        })
+        .collect()
+}
+
+/// The coding each request posted to `path` that `record` holds answered
+/// came in, in order, as [`Received::codings`] says them.
+fn codings(record: &Record, path: &str) -> Vec<Option<Coding>> {
+    kept(record, path)
+        .map(|exchange| {
+            coding::single(exchange.request.fields().all(coding::CONTENT_ENCODING)).ok()
+        })
+        .collect()
+}
+
+/// The requests posted to `path` that `record` holds answered, in order:
+/// where the answer was written.
+fn kept<'record>(
+    record: &'record Record,
+    path: &'record str,
+) -> impl Iterator<Item = &'record crate::http::Exchange> {
     record
         .exchanges
         .iter()
-        .filter(|exchange| exchange.written && exchange.request.target() == path)
-        .map(|exchange| (exchange.status, exchange.body.clone()))
-        .collect()
+        .filter(move |exchange| exchange.written && exchange.request.target() == path)
+}
+
+/// `body`, the body of `request`, decoded by its `Content-Encoding`
+/// through atomos-http's one table and atomos-archive-decoder, as a
+/// receiver that takes `zstd` and `gzip` decodes it: to [`BODY`] bytes at
+/// most and within RFC 9659's window ([`coding::MEMORY`]). None for a
+/// coding atomos does not decode, codings stacked, or a body that does not
+/// decode within those bounds: a body the receiver refuses.
+fn decoded(request: &atomos_http::Request, body: &[u8]) -> Option<Vec<u8>> {
+    let (_, decoding) = Accepted::identity()
+        .and(atomos_archive_methods::Zstd::default())
+        .and(atomos_archive_methods::Gzip::default())
+        .decoding(request.fields().all(coding::CONTENT_ENCODING))
+        .ok()?;
+    let Some(decoding) = decoding else {
+        return Some(body.to_vec());
+    };
+    let mut decoded = Vec::new();
+    decoding(Box::new(body), BODY as u64)
+        .read_to_end(&mut decoded)
+        .ok()?;
+    Some(decoded)
 }
 
 #[cfg(test)]
@@ -264,7 +337,9 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use super::{Received, Receiver, SETTINGS, bodies, server};
+    use atomos_http::coding::{self, Coding};
+
+    use super::{Received, Receiver, SETTINGS, bodies, codings, server};
     use crate::http::Serving;
     use crate::timeout::Timeout;
 
@@ -407,6 +482,81 @@ mod tests {
         assert_eq!(
             serving.record(|record| (bodies(record, LOGS).len(), record.refused)),
             (0, 0)
+        );
+    }
+
+    /// A `POST` of `body` to the logs' path with `coding` said of it.
+    fn posted(coding: &str, body: &[u8]) -> Vec<u8> {
+        let mut sent = format!(
+            "POST /v1/logs HTTP/1.1\r\nHost: localhost\r\nContent-Encoding: {coding}\r\n\
+             Content-Length: {}\r\n\r\n",
+            body.len()
+        )
+        .into_bytes();
+        sent.extend_from_slice(body);
+        sent
+    }
+
+    /// Verifies: the test's receiver decodes a body as a receiver of OTLP
+    /// atomos runs decodes one. Technique: partition, a body in each
+    /// coding, in one atomos does not decode, one that does not decode,
+    /// and one that decodes past the most a body is kept to. Oracle: the
+    /// body as it was before it was coded, and RFC 9110's 415.
+    #[test]
+    fn a_coded_body_is_kept_decoded_and_one_that_does_not_decode_is_answered_415() {
+        let serving = serving(&[(200, 0), (200, 0), (200, 0)]);
+        let records = b"the records, as a shipper writes them".repeat(100);
+        for (coding, coded) in [
+            (
+                "zstd",
+                coding::encoded(atomos_archive_methods::Zstd(3), &records).expect("coded"),
+            ),
+            (
+                "gzip",
+                coding::encoded(atomos_archive_methods::Gzip(6), &records).expect("coded"),
+            ),
+            ("identity", records.clone()),
+        ] {
+            let answer = answered(&serving, &posted(coding, &coded), true);
+            assert!(answer.starts_with(b"HTTP/1.1 200 OK\r\n"), "{coding}");
+        }
+        let oversized = coding::encoded(atomos_archive_methods::Gzip(6), &vec![0; super::BODY + 1])
+            .expect("coded");
+        for (coding, body) in [
+            ("br", records.clone()),
+            ("zstd", records.clone()),
+            ("gzip", oversized.clone()),
+        ] {
+            let answer = answered(&serving, &posted(coding, &body), true);
+            assert!(
+                answer.starts_with(b"HTTP/1.1 415 Unsupported Media Type\r\n"),
+                "{coding}: {}",
+                String::from_utf8_lossy(&answer)
+            );
+        }
+        let (kept_bodies, said) =
+            serving.record(|record| (bodies(record, LOGS), codings(record, LOGS)));
+        assert_eq!(
+            kept_bodies,
+            [
+                (200, records.clone()),
+                (200, records.clone()),
+                (200, records.clone()),
+                (415, records.clone()),
+                (415, records),
+                (415, oversized),
+            ]
+        );
+        assert_eq!(
+            said,
+            [
+                Some(Coding::Zstd),
+                Some(Coding::Gzip),
+                Some(Coding::Identity),
+                None,
+                Some(Coding::Zstd),
+                Some(Coding::Gzip),
+            ]
         );
     }
 
