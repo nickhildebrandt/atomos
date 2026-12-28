@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	31a16c12e0d0ed2e
+inputs	085d144cae11beb9
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -253,6 +253,7 @@ workspace	atomos-plugin-registries 0.1.0	-
 workspace	atomos-png 0.1.0	-
 workspace	atomos-polkit-agent 0.1.0	-
 workspace	atomos-polkit-agent-model 0.1.0	-
+workspace	atomos-pool-members 0.1.0	-
 workspace	atomos-pooler 0.1.0	-
 workspace	atomos-pools 0.1.0	-
 workspace	atomos-pools-model 0.1.0	-
@@ -968,6 +969,7 @@ workspace-tests	atomos-plugin-registries 0.1.0	-
 workspace-tests	atomos-png 0.1.0	-
 workspace-tests	atomos-polkit-agent 0.1.0	-
 workspace-tests	atomos-polkit-agent-model 0.1.0	-
+workspace-tests	atomos-pool-members 0.1.0	-
 workspace-tests	atomos-pooler 0.1.0	-
 workspace-tests	atomos-pools 0.1.0	-
 workspace-tests	atomos-pools-model 0.1.0	-
@@ -1622,6 +1624,7 @@ release	atomos-pki 0.1.0	-
 release	atomos-places 0.1.0	-
 release	atomos-plugin-registries 0.1.0	-
 release	atomos-png 0.1.0	-
+release	atomos-pool-members 0.1.0	-
 release	atomos-pools 0.1.0	-
 release	atomos-pools-model 0.1.0	-
 release	atomos-power 0.1.0	-
@@ -2109,6 +2112,7 @@ atomos-cli	atomos-pdf-write 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pki 0.1.0	-
 atomos-cli	atomos-plugin-registries 0.1.0	-
+atomos-cli	atomos-pool-members 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
@@ -2402,6 +2406,7 @@ atomos-manual-build	atomos-picture-loader 0.1.0	-
 atomos-manual-build	atomos-pki 0.1.0	-
 atomos-manual-build	atomos-plugin-registries 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
+atomos-manual-build	atomos-pool-members 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-

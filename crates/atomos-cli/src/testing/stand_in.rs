@@ -217,7 +217,7 @@ pub(crate) fn partitions(
 /// No randomness to draw from, or a pool whose members no disk holds.
 pub(crate) fn drawn(
     pools: &[Members],
-    carried: &[atomos_pools_model::members::Listed],
+    carried: &[atomos_pool_members::members::Listed],
 ) -> Result<Vec<Member>, Error> {
     let guid = || atomos_installer::layout::drawn().context("the GUIDs of the pools' members");
     let mut out = Vec::new();
@@ -611,7 +611,7 @@ mod tests {
         );
         // Each listed for the ESP the machine starts from, as atomos-pools
         // reads the list: its pool, its number, its partition's GUID.
-        let listed = atomos_pools_model::members::read(&super::listed(&drawn)).expect("a list");
+        let listed = atomos_pool_members::members::read(&super::listed(&drawn)).expect("a list");
         assert_eq!(listed.len(), 3);
         let mut seen = Vec::new();
         for ((disk, (pool, number)), on_the_list) in disks
@@ -625,11 +625,11 @@ mod tests {
             assert_eq!(file.metadata().expect("its size").len(), MEMBER_SIZE);
             let mut bytes = vec![0; (1 << 20) + (512 << 10)];
             std::io::Read::read_exact(&mut file, &mut bytes).expect("its table");
-            let entry = atomos_pools_model::entry(&bytes[1024..1024 + 128 * 128], 128, 1)
+            let entry = atomos_pool_members::tables::entry(&bytes[1024..1024 + 128 * 128], 128, 1)
                 .expect("an entry");
-            assert_eq!(entry.kind, atomos_pools_model::MEMBER_TYPE_STORED);
+            assert_eq!(entry.kind, atomos_pool_members::MEMBER_TYPE_STORED);
             assert_eq!(
-                atomos_pools_model::member_of(&entry.name),
+                atomos_pool_members::member_of(&entry.name),
                 Some((pool, number))
             );
             assert_eq!(
@@ -700,7 +700,7 @@ mod tests {
     fn a_member_the_image_carries_is_not_stood_in_and_the_rest_keep_what_they_reserve() {
         // Q-370: a disk `atomos install` wrote lists its own member; the
         // machine reads a member listed twice as no list at all.
-        let carried = atomos_pools_model::members::read(
+        let carried = atomos_pool_members::members::read(
             "data:1 0f0e0d0c-0b0a-0908-0706-050403020100 internal\n",
         )
         .expect("a list");

@@ -2506,6 +2506,7 @@ can test.
 | `atomos-init` | PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
 | `atomos-init-interface` | What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065), the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it, and the places of the layers' memory, what an image's slices keep of it and the bounds of decision 0152 filled into the slices' drop-ins |
 | `atomos-pools` | The program every unit of a pool runs, the creating one among them (Q-370, decision 0054): each asks it for an act in one argument vector, done through ZFS's libraries (`atomos-zfs`) and never a shell, `zpool` or `zfs` -- the pool created at the machine's first start and its GUID kept, its import by that GUID from its members alone, the room its datasets keep, its keys, its scrub, its trim, the check of its health and of its room, and the ARC's most, a share of the machine's memory, written to OpenZFS at every start -- as `atomos-pools-model` decides; the one crate of the pools that links ZFS |
+| `atomos-pool-members` | Which partitions are the members of a pool the machine creates at its first start (Q-370), as atomos marks and lists them: atomos's member type and a member's name in its GPT entry, the list on the ESP of each member's partition GUID and of what carries its disk, and each partition's entry as sysfs shows the disk and the disk holds its table -- what `atomos-pools-model` decides a pool by and every other crate that marks or finds a member reads, linked without the pools' decisions |
 | `atomos-pools-model` | What `atomos-pools` decides, without ZFS's libraries: the members of a pool the machine creates at its first start, found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, the layout the pool is created with and the GUID it was created with kept on the ESP; the acts the pool's units ask for, read from their words, and what each makes of ZFS's answers; and the ARC's most, a share of the machine's memory (decision 0054, the program's half that links no ZFS, which the build, the installer and the engine link without the sysroot) |
 | `atomos-zfs` | ZFS through its own libraries: libzfs, libzfs_core and libnvpair of the one OpenZFS release atomos builds, links and ships, through one generated binding and a checked layer over it -- pools created, found, imported, read, scrubbed, trimmed and exported, their members attached, replaced, detached, onlined and offlined, datasets made and their keys loaded from memory, snapshots taken, bookmarked, held, sent raw, received without force and destroyed one by one, permissions delegated and read back -- the one crate whose unsafe touches ZFS (decision 0054, the owner's of 2026-12-22) |
 | `atomos-zfs-model` | What atomos gives OpenZFS's libraries and reads of their answers, without them: the name-value list in its packed form, a pool's vdev tree, its state and its history, the names of datasets, snapshots, bookmarks, holds and user properties, the bookmarks and holds ZFS lists, the permissions atomos delegates and a receive's resume token, each typed and read by a reader held to any input (decision 0054, the binding's half that links nothing) |
@@ -2918,7 +2919,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-scanner-interface`, `atomos-network-plan` and
   `atomos-time-record` are of this kind, named before the rule was.
 - `atomos-init`, `atomos-init-interface`, `atomos-pools`, `atomos-pools-model`,
-  `atomos-connection-table`,
+  `atomos-pool-members`, `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
   `atomos-portal`, `atomos-document-store`, `atomos-settingsd`,
@@ -2948,20 +2949,34 @@ inherited from the workspace, each by the crate it is:
   `atomos_cryptography::base64` (Q-205, decision 0074). What PID 1 does
   with them -- the copies it hands on, the verdicts it leaves, the drop-ins
   it lays -- stays `atomos-init`'s.
-- `atomos-pools-model` depends on `atomos-init`, whose reader of a partition
-  table it reads every disk's with, on `atomos-hardware`, whose one
+- `atomos-pool-members` depends on `atomos-init-interface`, whose reader of
+  a partition table, the one PID 1 finds the ESP with, it reads every
+  disk's with, on `atomos-init`, whose reading of a GUID as the kernel
+  writes it reads the list on the ESP, on `atomos-hardware`,
+  whose reading of sysfs gives a disk's sectors, on `atomos-mounts`, whose
+  table of mount points says whether the kernel names atomos's directory on
+  the ESP otherwise than the record's writer, on `atomos-syscall-process`,
+  whose one replacement of a file and lock write the record of the pools'
+  GUIDs, and on `thiserror`; where the running machine mounts its ESP is
+  `atomos-init`'s name. It holds what atomos knows of a pool's members --
+  their type, their names, the list, each partition's entry and the
+  record -- apart from what the pools decide, so that a crate that marks
+  or finds a member links it without the pools' decisions.
+- `atomos-pools-model` depends on `atomos-pool-members`, which says which
+  partitions are a pool's members and keeps the record of the GUIDs, on
+  `atomos-hardware`, whose one
   definition of what carries a disk it holds a member to (decision 0099)
   and whose share of the memory the ARC's most is worked out by, on
   `atomos-syscall`, whose `sysinfo(2)` counts the memory, on
   `atomos-cryptography`, whose SHA-256 checks a label's checksum, on
   `atomos-zfs-model`, whose vdev tree it lays a pool out as and whose state
-  it reads ZFS's answers as, on `atomos-syscall-process`, whose lock holds
-  the record of the GUIDs, and on `atomos-journal` and `atomos-error`. It
-  links no ZFS, so that `atomos-cli`, `atomos-engine` and `atomos-image`,
-  which depend on it for the members' type, names and list, and the fuzz
-  workspace link none either. `atomos-modules` reads where it reads the
-  ARC's share (`arc::SHARE`) -- a constant, one name of the file the
-  storage module writes (decision 0367).
+  it reads ZFS's answers as, on `atomos-syscall-process`, whose errors it
+  gives, and on `atomos-journal` and `atomos-error`. It links no ZFS, so
+  that `atomos-cli` and `atomos-installer`, which depend on it for the
+  program's place, a member's least size and what a disk holds, and
+  the fuzz workspace link none either. `atomos-modules` reads where it
+  reads the ARC's share (`arc::SHARE`) -- a constant, one name of the file
+  the storage module writes (decision 0367).
 - `atomos-pools` depends on `atomos-pools-model`, which decides each act and
   works out the ARC's most, on `atomos-zfs`, which does each act through
   ZFS's libraries, and on `atomos-zfs-model`, `atomos-secret`, whose memory
@@ -3014,7 +3029,7 @@ inherited from the workspace, each by the crate it is:
   testing-only feature, `stand-in`, which no build of a program turns on.
 - `atomos-image` depends on `atomos-init`, whose reading of a boot
   counter's name and whose hash dm-verity is set up with PID 1 reads by.
-  The lower crate holds what both need, as `atomos-pools-model` reads a
+  The lower crate holds what both need, as `atomos-pool-members` reads a
   partition table by PID 1's reader; `atomos-init` never depends on the
   image crate but in its tests. It depends on `atomos-update-interface` for the one form of a
   version (`is_version`), which the admission of a UKI (roadmap M8.51,
@@ -4798,7 +4813,8 @@ inherited from the workspace, each by the crate it is:
   requirements into it (`atomos-config`, `atomos-engine`), the command line
   and the updater on the target judge a machine with it (`atomos-cli`,
   `atomos-update`), the installer and the pools tell by it what carries a
-  disk (`atomos-cli`, `atomos-pools-model`), the test daemon reads a machine with
+  disk (`atomos-cli`, `atomos-pools-model`), the pools' members read a disk's
+  sectors with it (`atomos-pool-members`), the test daemon reads a machine with
   it to hold the updater's record to what the machine shows
   (`atomos-testd`), the recipes compile for its baseline (`atomos-recipe`,
   `atomos-base-line`),
