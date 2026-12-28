@@ -10,6 +10,17 @@
 //! round trip JSON needs -- every float written reads back to itself --
 //! rather than every long string of digits read with perfect accuracy,
 //! which would cost compile time and speed.
+//!
+//! It stays beside Rust's own parser, `str::parse::<f64>`, correctly
+//! rounded since Rust 1.55, because it is faster here: it takes the
+//! significand and the exponent the reader counted as it scanned the
+//! digits, where Rust's parses the number's text a second time, even
+//! handed the number's own bytes from a `&str` or a `&[u8]`, its fraction
+//! and exponent only scanned before. Measured (measurement 0444,
+//! 2026-12-28, one build VM, ten rounds of each in turn): reading the
+//! float-dense input, 100,000 numbers of 17 digits, through this parser
+//! at 0.984 of `serde_json`'s speed from a `&str` and 1.008 from a
+//! `&[u8]`, through Rust's at 0.831 and 0.833.
 
 /// The fast, moderate and fallback paths a float is computed by.
 pub(crate) mod algorithm;
