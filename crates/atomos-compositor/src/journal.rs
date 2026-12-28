@@ -41,8 +41,7 @@ fn taken_to(name: &str, system_name: &str, record: &mut dyn FnMut(&Entry<'_>)) {
     let node = format!("/dev/input/{system_name}");
     let text = format!("the input device {name} ({system_name}) is the session's");
     record(
-        &Entry::new(Priority::Info, &text)
-            .of(&INPUT_DEVICE_TAKEN)
+        &Entry::new(Priority::Info, &INPUT_DEVICE_TAKEN, &text)
             .with(&[(INPUT_NAME, name), (INPUT_NODE, &node)]),
     );
 }
