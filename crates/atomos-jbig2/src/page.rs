@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `lib.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md):
-// its page size, page state, dictionaries and the decoding of a page's
-// segments; the lists held to the budget, the fuel of every segment and of
-// every symbol gathered for one, the lenient reading as the only one and
-// the code base's names are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/lib.rs`; the lists held to the
+//! budget, the fuel of every segment and of every symbol gathered for one, the
+//! lenient reading as the only one and the code base's names are atomos's own.
+//!
 //! The decoding of a page's segments (T.88 Annex C.2's decoding
 //! procedure): dictionaries kept for the segments after them, regions
 //! combined onto the page or kept for a refinement, until the end of the

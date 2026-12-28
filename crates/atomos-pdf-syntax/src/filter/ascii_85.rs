@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `filter::ascii_85` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the decode into the budgeted output, group by group,
-// and the refusal of `z` inside a group are atomos's own.
 
+//! Follows `hayro-syntax`: `hayro-syntax/src/filter/ascii_85.rs`; the decode
+//! into the budgeted output, group by group, and the refusal of `z` inside a
+//! group are atomos's own.
+//!
 //! `ASCII85Decode` (ISO 32000-2 section 7.4.3).
 //!
 //! Each group of five characters `!` to `u` is a number in base 85, the

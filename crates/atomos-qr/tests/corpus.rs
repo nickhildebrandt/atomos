@@ -6,7 +6,7 @@
 //! module -- clean, turned, seen in perspective, blurred, with noise and
 //! salt, at a smaller scale, light on dark, mirrored, with a quiet zone
 //! cut short into clutter, with finder patterns of rounded corners as some
-//! phones draw them for sharing a Wi-Fi network (rqrr's issue 45) -- and
+//! phones draw them for sharing a Wi-Fi network (rqrr issue 45) -- and
 //! read back. The requirement: for each condition at least its floor of
 //! symbols is read, no symbol at all is read as another payload than the
 //! one written, and none is read correcting more codewords than

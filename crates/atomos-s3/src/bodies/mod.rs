@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `crates/s3s/src/xml/de.rs`,
+//! `crates/s3s/src/xml/generated.rs`; every body read whole and judged, on the
+//! one XML reader.
+//!
 //! The XML bodies a client sends that atomos reads, each through the one
 //! XML reader, `atomos-xml`, under bounds sized from the largest body S3
 //! itself takes: a multipart upload's completion, a batch of deletes, an
-//! object's tags, an access control policy and a bucket's configuration.
-//! Follows s3s 0.17.0's `src/xml/de.rs` and the readers of these five
-//! shapes in its generated `src/xml/generated.rs`.
+//! object's tags, an access control policy and a bucket's configuration --
+//! the five shapes of s3s's generated readers atomos serves.
 //!
 //! A body is S3's: its elements in S3's namespace,
 //! `http://s3.amazonaws.com/doc/2006-03-01/`, or in none -- SDKs write the

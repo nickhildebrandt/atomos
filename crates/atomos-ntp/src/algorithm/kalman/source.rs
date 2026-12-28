@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// Follows ntp-proto 1.9.0's src/algorithm/kalman/source.rs by the ntpd-rs
-// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0
-// OR MIT (ATTRIBUTION.md).
 
+//! Follows `ntp-proto`: `src/algorithm/kalman/source.rs`; changed by atomos as
+//! the crate's `ATTRIBUTION.md` says file by file.
+//!
 //! One source's filter: a Kalman filter over its offset and frequency,
 //! started from the mean of its first eight measurements, its noise
 //! estimated from the round trips (a server) or fixed (the hypervisor's

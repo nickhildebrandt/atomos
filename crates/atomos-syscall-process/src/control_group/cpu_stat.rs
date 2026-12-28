@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A group's `cpu.stat`, the processor time the kernel accounts to it: a
 //! flat-keyed file, a line a key -- `<key> <value>`, one space between --
 //! of which every group has `usage_usec`, `user_usec` and `system_usec`,

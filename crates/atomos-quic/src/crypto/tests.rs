@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The transport's cryptography held to RFC 9001: a handshake that fails
 //! closes with TLS's alert as a `CRYPTO_ERROR` and stays failed, the peer's
 //! transport parameters are none before they came, and the limits of a

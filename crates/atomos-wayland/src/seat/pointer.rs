@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
-// the Smithay contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; rewritten for atomos as decision 0112 records.
 
+//! Follows `smithay`: `src/wayland/seat/pointer.rs`; rewritten for atomos.
+//!
 //! `wl_pointer`: the surface the pointer is over, where on it, its buttons
 //! and its scrolling, sent to the client of that surface -- a gesture under
 //! way ended for it as the focus leaves it ([`super::gestures`]) --; and the

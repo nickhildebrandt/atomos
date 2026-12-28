@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// `getrandom` follows rustix 1.1.6's `rand` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md); `fill` is
-// atomos's own.
 
+//! Follows `rustix`: `src/rand/getrandom.rs`; `fill`, every byte, is atomos's
+//! own.
+//!
 //! The kernel's randomness, for what is not secret: an identifier, a
 //! name. What stays secret is drawn from `atomos-cryptography`'s generator
 //! (decision 0074), as `ci/cryptography-crates.tsv` says of the kernel's

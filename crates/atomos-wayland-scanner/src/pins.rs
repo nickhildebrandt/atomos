@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The pins: which protocols are generated, for which sides, from which
 //! XML -- each file pinned by its SHA-256 -- and from which upstream
 //! release, itself pinned by its archive's SHA-256 and the keys that may

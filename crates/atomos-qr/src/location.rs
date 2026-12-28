@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rqrr 0.11.0's `identify::grid` by WanzenBug, under the MIT licence,
-// and quirc's `identify.c` by Daniel Beer, under the ISC licence, whose
-// notices are in this crate's ATTRIBUTION.md: the timing scan, the
-// alignment pattern's search and the refinement of the homography are
-// theirs. A timing point outside the image refused as quirc refuses it, no
-// count of nought asserted, a rotation that makes no quadrilateral
-// refused rather than expected, the alignment search bounded by the
-// image and moving on from a pixel already claimed, and the corners at the
-// symbol's edge rather than a module beyond it are atomos's own.
 
+//! Follows `quirc`: `lib/identify.c`; `rqrr`: `src/identify/grid.rs`; the
+//! refusals in place of panics, the alignment search held to the image and the
+//! corners at the symbol's edge are atomos's own.
+//!
+//! A timing point outside the image is refused as quirc refuses it, no
+//! count of nought is asserted, a rotation that makes no quadrilateral is
+//! refused rather than expected, the alignment search is bounded by the
+//! image and moves on from a pixel already claimed, and the corners lie at
+//! the symbol's edge rather than a module beyond it.
+//!
 //! Where a symbol is: its version, measured along its timing patterns, and
 //! the homography from its modules to the image, set on three finder
 //! patterns and an alignment pattern and refined against every pattern

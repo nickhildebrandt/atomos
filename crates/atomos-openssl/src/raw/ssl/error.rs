@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rust-openssl 0.10.83 (the `openssl` crate) by Steven Fackler and the
-// rust-openssl contributors, under the Apache License 2.0; the notice is in
-// this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
+//! Follows `openssl`: `src/ssl/error.rs`; a stream cut before the peer's
+//! `close_notify` an error of its own.
+//!
 //! What a TLS session met instead of its result: OpenSSL's outcome of a
 //! call (`SSL_get_error`), with the cause it names -- the stream's error or
 //! OpenSSL's own -- and a handshake that did not finish.
