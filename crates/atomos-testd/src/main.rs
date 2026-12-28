@@ -89,6 +89,7 @@ mod mounted;
 mod neighbours;
 mod network_state;
 mod nts;
+mod overrun;
 mod page;
 mod pool_services;
 mod probe;
@@ -1467,7 +1468,7 @@ mod tests {
         // one that fails is no claim of the machine's settling, and is not
         // made again. Not asked, none is made, and each is said to be the
         // round's: neither held nor failed.
-        let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tworkload\ttrue\n\
+        let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tworkload\tslice\ttrue\n\
                       tests:reach\t4\ttests:1\tcommand\ttrue\n\
                       system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n";
         let (held, failed, asked, took) = round_of(claims, ("", true), |id, _, _| {
