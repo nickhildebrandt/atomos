@@ -768,6 +768,7 @@ fn sources() -> String {
         "src/backup/programs",
         "tests",
         "tests/common",
+        "tests/systemd",
         "../atomos-settings/tests",
         // The cluster's authorities, held to OpenSSL where they are made.
         "../atomos-vault/tests",
