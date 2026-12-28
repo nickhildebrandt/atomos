@@ -127,11 +127,18 @@ pub fn plan(declared: &[Declared], vetoes: &[Veto], settings: &Settings) -> Resu
 /// them, so that it is everyone's to read, as the `.link` files are, and
 /// the Network Manager reads it as an account of its own.
 ///
+/// The plan holds `vetoes`, the works that hold off a session's renewal,
+/// as [`plan`] takes them.
+///
 /// # Errors
 ///
 /// As [`plan`].
-pub fn plan_files(declared: &[Declared], settings: &Settings) -> Result<Vec<File>, Unbound> {
-    let plan = plan(declared, settings)?;
+pub fn plan_files(
+    declared: &[Declared],
+    vetoes: &[Veto],
+    settings: &Settings,
+) -> Result<Vec<File>, Unbound> {
+    let plan = plan(declared, vetoes, settings)?;
     let mut files: Vec<File> = plan
         .links
         .iter()

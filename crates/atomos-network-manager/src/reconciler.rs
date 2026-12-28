@@ -563,7 +563,8 @@ impl<'a> Round<'a> {
                         .iter()
                         .find(|found| {
                             matches!(found.kind, KernelKind::Device | KernelKind::Wireless)
-                                && found.permanent == Some(address.octets())
+                                && found.permanent_address.as_deref()
+                                    == Some(address.octets().as_slice())
                         })
                         .map(|found| found.name.clone()),
                     Card::Path(_) => None,
