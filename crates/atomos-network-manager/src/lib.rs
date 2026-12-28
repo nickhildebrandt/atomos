@@ -57,6 +57,8 @@
 //! - [`wifi`]: a card's station -- scans, joins, passphrases, roams and
 //!   losses as states -- its security policy, its address on each network,
 //!   and the kernel's radio switches.
+//! - [`command_line`]: its command line's tree, by which `main` reads its
+//!   words.
 //! - [`renewal`]: whether and when a `PPPoE` session is renewed before its
 //!   provider's deadline (roadmap M21.33) -- the deadline learnt, the
 //!   endings classified, the quiet time, the moment -- and what a line
@@ -70,6 +72,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod control;
 pub mod departure;
 pub mod engine;

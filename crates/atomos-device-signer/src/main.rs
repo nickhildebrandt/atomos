@@ -2,22 +2,25 @@
 
 //! `atomos-device-signer`: started by systemd for its socket, which it is
 //! handed as its standard input (`StandardInput=socket`), it answers until
-//! no connection came for a while, then ends.
+//! no connection came for a while, then ends. It takes no word of its own
+//! ([`atomos_device_signer::command_line`]) and answers `--help` and
+//! `--version`.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::os::fd::AsFd as _;
 use std::path::Path;
 
+use atomos_device_signer::command_line::COMMAND_LINE;
 use atomos_device_signer::operations::Machine;
 use atomos_device_signer::program;
 use atomos_device_signer::serving::IDLE;
 use atomos_journal::Stream;
 
 fn main() -> std::process::ExitCode {
-    // Which atomos made it, its one argument `--version` (decision 0068).
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked(&COMMAND_LINE, &identity) {
         return std::process::ExitCode::from(status);
     }
     std::process::ExitCode::from(program::run(

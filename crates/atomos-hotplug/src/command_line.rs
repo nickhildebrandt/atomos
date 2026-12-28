@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The hotplug service's command line: `atomos-hotplug serve
+//! [--seat=SEAT]` or `atomos-hotplug open`, read by its tree in
+//! `atomos-arguments`' model before anything starts (the owner,
+//! 2026-12-23, D-20261223-0659-4), so that `--help` and `--version` are
+//! answered as every program of atomos answers them and any other command
+//! line is refused in GNU's words with the usage status. systemd starts
+//! `serve` (decision 0310), and `open` where the service failed
+//! (`OnFailure=`).
+
+use atomos_arguments::{Argument, Command, Exit, FAILURE, Flag, Kind, Program, SUCCESS, USAGE};
+
+/// The hotplug service's command line.
+pub static COMMAND_LINE: Program = Program {
+    root: &ROOT,
+    usage: USAGE.status,
+    exits: &EXITS,
+};
+
+/// What it ends with: every gate opened; a gate that would not open, or
+/// the service unable to go on; or its command line refused.
+static EXITS: [&Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
+
+/// `--seat=SEAT`: the seat a person sits at, whose presence logind says.
+pub static SEAT: Flag = Flag::long(
+    "seat",
+    "the seat a person sits at, whose presence logind says (seat0); without it nobody is \
+     ever present",
+)
+.takes(Argument::new("SEAT", Kind::Text).read_as::<String>());
+
+/// `serve`: the service.
+pub static SERVE: Command = Command {
+    description: "Decides which interface of each USB and Thunderbolt device gets its driver, \
+                  and when, at its start and at every announcement of the kernel's, and \
+                  tells systemd once it is up. It ends only where it cannot go on.",
+    flags: &[&SEAT],
+    exits: &[&FAILURE, &USAGE],
+    ..Command::named("serve", "Decide which device gets its driver")
+};
+
+/// `open`: every gate opened.
+pub static OPEN: Command = Command {
+    description: "Opens every gate, so that every device gets its driver, where the service \
+                  could not run; said as critical.",
+    exits: &EXITS,
+    ..Command::named("open", "Open every gate")
+};
+
+/// The program.
+static ROOT: Command = Command {
+    description: "The service that decides which interface of a USB device gets its driver, \
+                  and when (decision 0310). systemd starts it on every machine whose kernel \
+                  holds new USB devices; what it says goes to the journal.",
+    commands: &[&SERVE, &OPEN],
+    exits: &EXITS,
+    ..Command::named("atomos-hotplug", "Give new USB devices their drivers")
+};
+
+#[cfg(test)]
+mod tests {
+    use atomos_arguments::faults;
+    use atomos_testkit::command_line::started;
+
+    use super::{COMMAND_LINE, OPEN, SEAT, SERVE};
+
+    /// Verifies: REQ-ARG-8. Technique: partition (the tree as declared).
+    /// Oracle: specification (`faults` names no fault).
+    #[test]
+    fn the_tree_has_no_fault() {
+        assert_eq!(faults(&COMMAND_LINE), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- each command, `serve`
+    /// with a seat in its two GNU spellings and without one. Oracle:
+    /// specification (decision 0310's start lines; `getopt_long`).
+    #[test]
+    fn each_command_is_read_with_its_seat() {
+        let open = started(&COMMAND_LINE, &["open"]).unwrap_or_else(|why| panic!("{why}"));
+        assert!(std::ptr::eq(open.command(), &raw const OPEN));
+        let serving = started(&COMMAND_LINE, &["serve"]).unwrap_or_else(|why| panic!("{why}"));
+        assert!(std::ptr::eq(serving.command(), &raw const SERVE));
+        assert_eq!(serving.value::<String>(&SEAT), Ok(None));
+        for words in [
+            ["serve", "--seat", "seat0"],
+            ["serve", "--seat=seat0", "--"],
+        ] {
+            let seated = started(&COMMAND_LINE, &words).unwrap_or_else(|why| panic!("{why}"));
+            assert!(std::ptr::eq(seated.command(), &raw const SERVE));
+            assert_eq!(seated.value::<String>(&SEAT), Ok(Some("seat0".to_owned())));
+        }
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- no command, an
+    /// unknown one, a seat with no argument, a seat to `open`, an extra
+    /// operand. Oracle: specification (GNU's refusals, glibc's and
+    /// coreutils' words).
+    #[test]
+    fn a_command_line_it_does_not_take_is_refused_in_gnu_s_words() {
+        for (words, refusal) in [
+            (&[][..], "missing command"),
+            (&["close"][..], "unknown command 'close'"),
+            (
+                &["serve", "--seat"][..],
+                "option '--seat' requires an argument",
+            ),
+            (
+                &["open", "--seat=seat0"][..],
+                "unrecognized option '--seat=seat0'",
+            ),
+            (&["serve", "seat0"][..], "extra operand 'seat0'"),
+        ] {
+            assert_eq!(
+                started(&COMMAND_LINE, words)
+                    .map_err(|why| why.to_string())
+                    .err(),
+                Some(format!(
+                    "atomos-hotplug {words:?} is refused by its tree: {refusal}"
+                ))
+            );
+        }
+    }
+}

@@ -18,7 +18,8 @@
 //! A library beside the program so that a test can put the keyring on a bus of
 //! its own, with a NetworkManager of its own, and ask it: the program's paths
 //! are the image's, and only a file under `tests/` may start the bus (§3).
-//! The program is `main.rs`.
+//! The program is `main.rs`; its command line's tree, by which it reads its
+//! words, is [`command_line`].
 
 #![forbid(unsafe_code)]
 
@@ -47,6 +48,7 @@ pub const LINKED: [&str; 7] = [
     "libtss2-tctildr.so.0",
 ];
 
+pub mod command_line;
 pub mod configuration;
 pub mod credentials;
 pub mod decided;

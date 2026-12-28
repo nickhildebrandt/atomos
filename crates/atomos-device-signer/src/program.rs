@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The program's course once it is not asked its version: the image's
+//! The program's course once its command line asked nothing
+//! ([`crate::command_line`]): the image's
 //! admissions read, systemd's socket taken, connections answered until
 //! none came for a while -- each failure said once and ended with status 1
 //! (CONTRIBUTING §10). Apart from its process, so that a test runs it

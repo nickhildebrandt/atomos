@@ -35,6 +35,9 @@ name = "engine"
 # The accounts' lines of passwd(5), read by the one reader of them
 # (decision 0290): the uids the scopes are granted to.
 atomos-accounts = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The one severity a deviation is said with (decision 0154).
 atomos-catalogue = { workspace = true }
 # A link's engine confines itself as every program of atomos's that reads
@@ -79,6 +82,10 @@ atomos-network-plan = { workspace = true }
 # concentrator's Time-Remaining -- which the scheduled renewal classifies
 # and learns its line's deadline from (roadmap M21.33).
 atomos-network-pppoe = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).

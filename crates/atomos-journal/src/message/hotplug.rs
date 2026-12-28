@@ -60,19 +60,6 @@ messages! {
         finding: None,
     };
 
-    /// `atomos-hotplug` was started with words it does not take.
-    USB_SERVICE_WORDS_REFUSED = Message {
-        id: 0x71b4_f80c_04ef_41bd_a0bd_1cfa_beec_ac79,
-        name: "usb-service-words-refused",
-        subject: "The USB service was started with words it does not take",
-        explanation: "atomos-hotplug is run as `atomos-hotplug serve`, `atomos-hotplug serve \
-                      --seat <seat>` or `atomos-hotplug open`, and was started otherwise. It \
-                      ended at once with status 2, and decided nothing.",
-        remedy: "Mend the unit or the command that started it; atomos's own units start \
-                 it rightly.",
-        finding: None,
-    };
-
     /// The kernel's announcements of its devices cannot be listened to, or
     /// were no longer read: the service ends.
     USB_ANNOUNCEMENTS_UNHEARD = Message {

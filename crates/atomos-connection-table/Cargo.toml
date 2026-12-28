@@ -19,11 +19,18 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 atomos-error = { workspace = true }
 # A share of the machine's memory, read from the image's file and worked
 # out in whole bytes, as the ARC's most is.
 atomos-hardware = { workspace = true }
 atomos-journal = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal where the program says it
+# (atomos_output::invoked, §6b).
+atomos-output = { workspace = true }
 # The memory the kernel counts, by sysinfo(2): ProcSubset=pid shows the
 # unit no /proc/meminfo.
 atomos-syscall = { workspace = true }

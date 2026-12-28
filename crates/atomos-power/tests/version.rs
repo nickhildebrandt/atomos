@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What `atomos-power` says to its arguments: to `--version` the one line
-//! every atomos program says, through `atomos_version::Identity` (decision
-//! 0068); to any other, that it takes none, with exit code 2; and the
-//! program started as systemd starts it -- its socket handed as its
-//! standard input, served, and `SIGTERM` its end -- or without one.
+//! What `atomos-power` says to its arguments: to `--version`, `--help` and
+//! a word it does not know what its tree says; and the program started as
+//! systemd starts it -- its socket handed as its standard input, served,
+//! and `SIGTERM` its end -- or without one.
 
 use std::io::Read as _;
 use std::os::fd::OwnedFd;
@@ -13,37 +12,27 @@ use std::process::Stdio;
 
 use atomos_power::interface::LONGEST;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
-use atomos_testkit::run::{self, Run, command};
+use atomos_testkit::run::{self, command};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-power");
 
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_power::command_line::COMMAND_LINE`: the help, the version line
+/// of decision 0068, GNU's refusal said in the journal at error with the
+/// usage status).
 #[test]
-fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = Run::new(PROGRAM)
-        .args(["--version"])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(out.status.success(), "{out:?}");
+fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-power"))
-    );
-    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
-}
-
-#[test]
-fn the_program_takes_no_other_argument() {
-    let out = Run::new(PROGRAM)
-        .args(["run"])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(out.status.code(), Some(2), "{out:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-power: it takes no argument but --version, and was given run\n"
+        atomos_testkit::command_line::unanswered_at(
+            std::path::Path::new(PROGRAM),
+            &atomos_power::command_line::COMMAND_LINE,
+            Some(atomos_journal::Priority::Error)
+        ),
+        Vec::<String>::new()
     );
 }
 

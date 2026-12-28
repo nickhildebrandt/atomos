@@ -13,9 +13,12 @@
 //! A systemd generator (`systemd.generator(7)`), as
 //! `systemd-bless-boot-generator` is for the same count: systemd runs it
 //! before it loads a unit, at every start and every reload, handing it the
-//! three directories it writes into, and it writes the drop-ins into the
-//! first, `/run/systemd/generator`, which systemd reads with every unit's
-//! own -- for this boot alone, as the count is. It was `atomos-init`'s,
+//! three directories it writes into -- its command line,
+//! `atomos-trial-generator NORMAL-DIR EARLY-DIR LATE-DIR`
+//! ([`atomos_trial_generator::command_line`]), which answers `--help` and
+//! `--version` too --, and it writes the drop-ins into the first,
+//! `/run/systemd/generator`, which systemd reads with every unit's own --
+//! for this boot alone, as the count is. It was `atomos-init`'s,
 //! which wrote them under `/run/systemd/system` before systemd started:
 //! nothing of it has to come before the real init (docs/boot/atomos-init.md).
 //!
@@ -39,37 +42,62 @@
 //!
 //! It says what it did into the kernel's log, as systemd's own generators
 //! do, and fails -- exit 1, which systemd says and goes on past -- only
-//! where a drop-in it was to write is not written.
+//! where a drop-in it was to write is not written; a command line its tree
+//! refuses ends it with the usage status, 2, said there at error, GNU's two
+//! lines.
 
 #![forbid(unsafe_code)]
 
 use std::io::Write as _;
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
+use atomos_arguments::Invocation;
 use atomos_init::esp::trial::{Running as Boot, Trial};
 use atomos_init::slot;
 use atomos_journal::Priority;
+use atomos_trial_generator::command_line::{self, COMMAND_LINE};
 
 fn main() {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
-        std::process::exit(i32::from(status));
-    }
-    // systemd hands a generator its three directories: the one of a unit's
-    // own priority, the early one and the late one.
-    let [normal, _, _] = arguments.as_slice() else {
-        say(
-            Priority::Error,
-            &format!(
-                "it is systemd's generator, handed three directories, and was given \
-                 {arguments:?}: nothing laid over any unit"
-            ),
-        );
-        std::process::exit(1);
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    let invocation = match atomos_output::invoked_with_refusals(
+        &COMMAND_LINE,
+        &identity,
+        &mut atomos_journal::command_line_refusals(&mut KernelLog, Priority::Error),
+    ) {
+        ControlFlow::Continue(invocation) => invocation,
+        ControlFlow::Break(status) => std::process::exit(i32::from(status)),
     };
-    let (priority, said, code) = told(&laid(&Machine::this(), Path::new(normal)));
+    std::process::exit(generated(&invocation, &Machine::this()));
+}
+
+/// The kernel's log as a journal: each entry [`say`]s its message at its
+/// priority, where the generator says what it did -- a refused command line
+/// too.
+#[derive(Debug)]
+struct KernelLog;
+
+impl atomos_journal::Journal for KernelLog {
+    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+        say(entry.priority, entry.message);
+    }
+}
+
+/// The generator run as `invocation` asks on `machine`: the drop-ins laid
+/// into the normal directory systemd handed, what it did said, and its exit
+/// status. An invocation of no directory, which the tree never gives, ends
+/// with the usage status, nothing laid.
+fn generated(invocation: &Invocation, machine: &Machine) -> i32 {
+    let Some(normal) = invocation
+        .operand::<PathBuf>(command_line::NORMAL)
+        .ok()
+        .and_then(|mut directories| directories.pop())
+    else {
+        return i32::from(COMMAND_LINE.usage);
+    };
+    let (priority, said, code) = told(&laid(machine, &normal));
     say(priority, &said);
-    std::process::exit(code);
+    code
 }
 
 /// The kernel's log, where systemd's own generators say what they did.
@@ -341,7 +369,7 @@ mod tests {
     use atomos_init::{esp, slot};
     use atomos_journal::Priority;
 
-    use super::{Boot, Machine, Trial, boot_of, laid, said, told};
+    use super::{Boot, Machine, Trial, boot_of, generated, laid, said, told};
 
     /// `text` as efivarfs gives a variable holding it.
     fn variable(text: &str) -> Vec<u8> {
@@ -773,5 +801,20 @@ mod tests {
         let machine = Machine::this();
         assert_eq!(machine.at(esp::EFIVARS), Path::new(esp::EFIVARS));
         assert_eq!(machine.at(slot::UNITS), Path::new("/").join(slot::UNITS));
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of no
+    /// directory, which only a hand-made invocation is. Oracle:
+    /// specification (the tree's usage status; nothing laid, nothing
+    /// said).
+    #[test]
+    fn an_invocation_of_no_directory_ends_with_the_usage_status() {
+        let invocation = atomos_arguments::Invocation {
+            path: vec![atomos_trial_generator::command_line::COMMAND_LINE.root],
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        assert_eq!(generated(&invocation, &Machine::this()), 2);
     }
 }

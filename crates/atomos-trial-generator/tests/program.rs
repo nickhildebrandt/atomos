@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The generator as systemd runs it: three directories, the first of which
-//! it writes into on a boot on trial alone; anything else lays nothing,
-//! says why at the journal's error level and exits 1.
+//! it writes into on a boot on trial alone; a command line its tree
+//! refuses lays nothing, is said in GNU's words at the journal's error
+//! level where it says what it did, and ends it with the usage status.
 
 use atomos_testkit::run::Run;
 
@@ -14,21 +15,38 @@ fn run(arguments: &[&std::ffi::OsStr]) -> std::process::Output {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+/// Verifies: REQ-ARG-15. Technique: partition, boundary -- no directory,
+/// one, two, four, and a word it does not know. Oracle: specification
+/// (systemd.generator(7): the three directories systemd hands; GNU's two
+/// lines of refusal, each said at error where the generator says what it
+/// did, and the usage status, before anything is laid).
 #[test]
-fn arguments_that_are_not_three_directories_lay_nothing_and_are_said() {
-    for arguments in [&[][..], &["a", "b"][..], &["a", "b", "c", "d"][..]] {
+fn a_command_line_of_other_than_three_directories_lays_nothing_and_is_refused() {
+    let program = env!("CARGO_BIN_EXE_atomos-trial-generator");
+    for (arguments, refusal) in [
+        (&[][..], "missing normal-dir operand"),
+        (&["a"][..], "missing early-dir operand"),
+        (&["a", "b"][..], "missing late-dir operand"),
+        (&["a", "b", "c", "d"][..], "extra operand 'd'"),
+        (
+            &["--atomos-no-such-option"][..],
+            "unrecognized option '--atomos-no-such-option'",
+        ),
+    ] {
         let arguments: Vec<&std::ffi::OsStr> = arguments.iter().map(std::ffi::OsStr::new).collect();
         let output = run(&arguments);
-        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
         assert!(output.stdout.is_empty(), "{output:?}");
-        // Into the kernel's log where it may write it, which a test's
-        // process may not: on its standard error then.
+        // Into the kernel's log where the test's process may write it --
+        // root's, so nothing on standard error -- and on standard error
+        // where it may not, as a user's: which of the two the test is
+        // started as is not the test's to choose.
         let said = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            said.is_empty()
-                || said.starts_with("<3>atomos-trial-generator: it is systemd's generator"),
-            "{said}"
+        let refused = format!(
+            "<3>atomos-trial-generator: {program}: {refusal}\n<3>atomos-trial-generator: Try \
+             '{program} --help' for more information.\n"
         );
+        assert!(said.is_empty() || said == refused, "{said}");
     }
 }
 
