@@ -500,7 +500,7 @@ fn handed_kept_image(at: &Path) -> Vec<u8> {
         at,
         &configuration,
         &std::fs::read(output(at, "efi")).expect("the UKI"),
-        (&[], false),
+        &[],
     )
 }
 
@@ -548,6 +548,6 @@ fn sealing_kept_image(at: &Path) -> Vec<u8> {
         at,
         &configuration,
         &std::fs::read(output(at, "efi")).expect("the UKI"),
-        (&[], false),
+        &[],
     )
 }

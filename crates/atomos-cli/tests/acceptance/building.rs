@@ -679,7 +679,7 @@ pub(crate) fn refitted(at: &Path, configuration: &Path, laid: &[atomos_test_imag
     let file = at.join("refitted.efi");
     std::fs::write(
         &file,
-        fitted_for_a_test(at, configuration, &bytes, (laid, false)),
+        fitted_for_a_test(at, configuration, &bytes, laid),
     )
     .expect("the image made again");
     super::slots::on_the_esp(
