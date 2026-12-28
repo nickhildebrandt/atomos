@@ -1278,11 +1278,12 @@ impl Read {
             }
         }
         summary.section("Decisions");
+        let mut table = summary.table(["Decision", "Decided", "Why"]);
         for decision in atomos_config::decisions::derive(&self.config) {
-            summary.row([
+            table.row([
                 decision.about,
                 decision.decided.as_str(),
-                &format!("because {}", decision.because),
+                decision.because.as_str(),
             ]);
         }
         crate::protection::summed(&claimed.protection, summary);
@@ -1934,18 +1935,59 @@ pub(crate) fn failed(output: &Output, error: &anyhow::Error) {
         if let Some(refused) = cause.downcast_ref::<atomos_config::error::Error>() {
             let source = |file: &str| READ.with_borrow(|read| read.get(file).cloned());
             let diagnostics = refused.diagnostics();
+            let context = above.join(": ");
             for diagnostic in &diagnostics {
-                let rendered = diagnostic.rendered(&source);
-                above.push(rendered.header);
-                output.diagnostic(diagnostic.entry, &above.join(": "), &rendered.body);
-                above.pop();
+                output.diagnostic(
+                    diagnostic.entry,
+                    &diagnostic.rendered(&source).within(&context),
+                );
             }
             output.error(&counted(diagnostics.len()));
+            return;
+        }
+        if let Some(held) = cause.downcast_ref::<atomos_hardware::judged::Unmet>()
+            && let Some(diagnostic) = unacknowledged(held)
+        {
+            output.diagnostic(
+                &atomos_config::warnings::FINDING_NOT_ACKNOWLEDGED,
+                &diagnostic.within(&above.join(": ")),
+            );
+            output.error(&counted(1));
             return;
         }
         above.push(cause.to_string());
     }
     output.error(&atomos_error::said(error.as_ref()));
+}
+
+/// A machine's hardware held until the configuration acknowledges what it
+/// raises, as a diagnostic: what the refusal says, and the lines that
+/// acknowledge it as a block to copy into the machine's file -- laid out
+/// as they are written, never wrapped into the sentence (CONTRIBUTING.md
+/// section 6b, "A message keeps its shape"). None for a refusal no
+/// acknowledgement answers, which is said whole.
+fn unacknowledged(held: &atomos_hardware::judged::Unmet) -> Option<atomos_output::Diagnostic> {
+    let ids = held.unacknowledged();
+    if ids.is_empty() {
+        return None;
+    }
+    let items: String = ids
+        .iter()
+        .flat_map(|id| {
+            [
+                "  - warning: ",
+                id,
+                "\n    because: <why this machine is right anyway>\n",
+            ]
+        })
+        .collect();
+    let mut diagnostic = atomos_output::Diagnostic::new(held.to_string());
+    diagnostic
+        .said("in the machine's file, each with its reason:")
+        .block(atomos_output::Verbatim::new(
+            &["acknowledge:\n", &items].concat(),
+        ));
+    Some(diagnostic)
 }
 
 /// How many refusals were said, as the last line after them says it.
@@ -2882,5 +2924,67 @@ domian: x
         std::fs::create_dir(keys.join("backup-pull-keeper.pub")).expect("a folder");
         let said = format!("{:#}", backed("files").expect_err("unread"));
         assert!(said.starts_with("reading "), "{said}");
+    }
+
+    /// Verifies: the review of outputforms, finding 1 (CONTRIBUTING.md
+    /// section 6b, "A message keeps its shape"). Technique: boundary -- a
+    /// terminal of forty, eighty and a hundred and twenty columns -- and
+    /// partition: a hold an acknowledgement answers, a refusal none does.
+    /// Oracle: the acknowledgement as a machine's file writes it, its lines
+    /// whole in a block of their own, and the refusal's text without them.
+    #[test]
+    fn a_hardware_hold_says_its_acknowledgement_as_a_block_never_inside_its_text() {
+        use atomos_hardware::judged::{Dimension, Shortfall, Unmet};
+        use atomos_hardware::requirements::Bound;
+
+        let held = Unmet::Unacknowledged {
+            shortfalls: vec![Shortfall {
+                dimension: Dimension::Capabilities,
+                bound: Bound::Recommended,
+                needed: "AES instructions".to_owned(),
+                found: "none".to_owned(),
+            }],
+            findings: Vec::new(),
+        };
+        let block = [
+            "acknowledge:",
+            "  - warning: below-recommended-capabilities",
+            "    because: <why this machine is right anyway>",
+        ];
+        let diagnostic = super::unacknowledged(&held).expect("a hold to acknowledge");
+        assert!(!diagnostic.header().contains("warning:"), "{diagnostic:?}");
+        for width in [40, 80, 120] {
+            let lines = diagnostic.laid_out(Some(width));
+            let at = lines
+                .iter()
+                .position(|line| line.trim() == "acknowledge:")
+                .expect("the block");
+            let indent = lines[at].len() - block[0].len();
+            assert_eq!(
+                lines[at..]
+                    .iter()
+                    .map(|line| line.get(indent..).unwrap_or_default())
+                    .collect::<Vec<_>>(),
+                block,
+                "{width} columns: {lines:#?}"
+            );
+            assert!(
+                lines[..at].iter().all(|line| line.len() <= width),
+                "{width} columns: {lines:#?}"
+            );
+        }
+        // A refusal no acknowledgement answers is said whole.
+        assert_eq!(
+            super::unacknowledged(&Unmet::Minimum("memory".to_owned())),
+            None
+        );
+        // Through the command's last word: the hold, a context above it,
+        // and an error with neither.
+        let output = atomos_output::Output::new(false);
+        super::failed(
+            &output,
+            &anyhow::Error::new(held).context("this machine does not carry the image"),
+        );
+        super::failed(&output, &anyhow::anyhow!("nothing held"));
     }
 }

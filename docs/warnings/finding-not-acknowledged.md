@@ -15,15 +15,15 @@ to copy into the file whose line raised it:
 
 ```text
 error[finding-not-acknowledged]: gw.atomos.yaml: warning[pool-without-integrity] holds the build until it is acknowledged
-  --> gw.atomos.yaml, line 12, pools.mirrored
-   = the pool "data" finds its checksum errors and does not repair them ...
-   = severity: high -- what is at stake on the machine, against its project's scale
-   = mend it -- docs/warnings/pool-without-integrity.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
-       acknowledge:
-         - warning: pool-without-integrity
-           subject: data
-           digest: 3f9a...c1
-           because: <why it is right anyway>
+ --> gw.atomos.yaml, line 12, pools.mirrored
+  = the pool "data" finds its checksum errors and does not repair them ...
+  = severity: high -- what is at stake on the machine, against its project's scale
+  = mend it -- docs/warnings/pool-without-integrity.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
+      acknowledge:
+        - warning: pool-without-integrity
+          subject: data
+          digest: 3f9a...c1
+          because: <why it is right anyway>
 ```
 
 The `digest` it prints is SHA-256 of the finding named by its parts, in

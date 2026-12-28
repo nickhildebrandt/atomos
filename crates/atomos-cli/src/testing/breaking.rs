@@ -586,8 +586,9 @@ pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
             continue;
         }
         summary.section(heading);
+        let mut table = summary.table(["Claim", "Derived from", "Why"]);
         for claim in rows {
-            summary.row([
+            table.row([
                 claim.id.as_str(),
                 claim.origin.as_str(),
                 which(&claim.broken).unwrap_or_default(),
@@ -672,10 +673,14 @@ mod tests {
             .row(["Held while broken", "1"])
             .row(["Not mended", "1"])
             .row(["Not broken", "1"])
-            .section("Held while broken, or not mended")
+            .section("Held while broken, or not mended");
+        expected
+            .table(["Claim", "Derived from", "Why"])
             .row(["b:held", "b:held:1", "it held"])
-            .row(["c:unmended", "c:unmended:1", "it stayed off"])
-            .section("Not broken")
+            .row(["c:unmended", "c:unmended:1", "it stayed off"]);
+        expected.section("Not broken");
+        expected
+            .table(["Claim", "Derived from", "Why"])
             .row(["d:none", "d:none:1", "no breaker"]);
         assert_eq!(broken_summary("gw.efi", &claims), expected);
         // Every claim failing as it should: passed, and nothing listed.

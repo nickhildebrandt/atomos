@@ -67,50 +67,42 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │ Build steps  9 run anew, 0 gone; 13 keep their keys, and a build takes their results from the    │
 │              cache where it holds them                                                           │
 ├─ Build ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ 14.  Install packages:     a new step            from packages:10                                │
-│      tcpdump                                                                                     │
-│ 15.  Set hostname: gw      built on "Install                                                     │
-│                            packages: tcpdump",                                                   │
-│                            which is new                                                          │
-│ 16.  Configure the         the step changed;                                                     │
-│      journal: in memory,   was "Configure the                                                    │
-│      30 days               journal: in memory,                                                   │
-│                            90 days"                                                              │
-│ 17.  Write atomos Setup's  built on "Install                                                     │
-│      target, its install   packages: tcpdump",                                                   │
-│      program's service     which is new                                                          │
-│      and what the image                                                                          │
-│      declares its                                                                                │
-│      installation lays                                                                           │
-│      out                                                                                         │
-│ 18.  Write OS              built on "Install     from atomos.project.yaml: machines.name:16      │
-│      identification: gw    packages: tcpdump",                                                   │
-│                            which is new                                                          │
-│ 19.  Set system locale:    built on "Install     from locale:6                                   │
-│      C.UTF-8               packages: tcpdump",                                                   │
-│                            which is new                                                          │
-│ 20.  Set timezone: UTC     built on "Install     from atomos.project.yaml: sites.timezone:8      │
-│                            packages: tcpdump",                                                   │
-│                            which is new                                                          │
-│ 21.  Place the base and    built on "Install                                                     │
-│      the workload in       packages: tcpdump",                                                   │
-│      slices of their own   which is new                                                          │
-│ 22.  Install the power     built on "Install                                                     │
-│      service: the power    packages: tcpdump",                                                   │
-│      profiles and the      which is new                                                          │
-│      empty battery's                                                                             │
-│      power-off                                                                                   │
+│ Step  Does                          Why                           From                           │
+│ 14.   Install packages: tcpdump     a new step                    packages:10                    │
+│ 15.   Set hostname: gw              built on "Install packages:                                  │
+│                                     tcpdump", which is new                                       │
+│ 16.   Configure the journal: in     the step changed; was                                        │
+│       memory, 30 days               "Configure the journal: in                                   │
+│                                     memory, 90 days"                                             │
+│ 17.   Write atomos Setup's target,  built on "Install packages:                                  │
+│       its install program's         tcpdump", which is new                                       │
+│       service and what the image                                                                 │
+│       declares its installation                                                                  │
+│       lays out                                                                                   │
+│ 18.   Write OS identification: gw   built on "Install packages:   atomos.project.yaml:           │
+│                                     tcpdump", which is new        machines.name:16               │
+│ 19.   Set system locale: C.UTF-8    built on "Install packages:   locale:6                       │
+│                                     tcpdump", which is new                                       │
+│ 20.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
+│                                     tcpdump", which is new        sites.timezone:8               │
+│ 21.   Place the base and the        built on "Install packages:                                  │
+│       workload in slices of their   tcpdump", which is new                                       │
+│       own                                                                                        │
+│ 22.   Install the power service:    built on "Install packages:                                  │
+│       the power profiles and the    tcpdump", which is new                                       │
+│       empty battery's power-off                                                                  │
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
-│ added  tcpdump  from packages:10                                                                 │
+│ Change  Package  From                                                                            │
+│ added   tcpdump  packages:10                                                                     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ journal  in memory, at most    was in memory, at     because no pool is declared, so it is lost  │
-│          64 MiB, 30 days       most 64 MiB, 90 days  at every boot; the journal is security      │
-│                                                      evidence, and the project's                 │
-│                                                      `retention.security_evidence` says 30 days, │
-│                                                      line 13 of its file                         │
+│ Decision  Decided                             Before                              Why            │
+│ journal   in memory, at most 64 MiB, 30 days  in memory, at most 64 MiB, 90 days                 │
+│ no pool is declared, so it is lost at every boot; the journal is security evidence, and the      │
+│ project's `retention.security_evidence` says 30 days, line 13 of its file                        │
 ├─ Claims ─────────────────────────────────────────────────────────────────────────────────────────┤
-│ changed  journal:keep                from atomos.project.yaml: retention.security_evidence:13    │
-│ added    packages:installed/tcpdump  from packages:10                                            │
+│ Change   Claim                       From                                                        │
+│ changed  journal:keep                atomos.project.yaml: retention.security_evidence:13         │
+│ added    packages:installed/tcpdump  packages:10                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

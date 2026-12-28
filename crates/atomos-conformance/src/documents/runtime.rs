@@ -111,6 +111,18 @@ fn string(expression: &syn::Expr) -> Option<String> {
     }
 }
 
+/// The text of what to do `expression` holds: a string, or the text of an
+/// `Action::said(<text>)` or `Action::run(<text>, <command>)` -- a remedy
+/// whose command stands apart from its text (decision 0028, 2026-12-28).
+fn remedy_text(expression: &syn::Expr) -> Option<String> {
+    match expression {
+        syn::Expr::Call(call) if is_named(&call.func, "said") || is_named(&call.func, "run") => {
+            call.args.first().and_then(string)
+        }
+        other => string(other),
+    }
+}
+
 /// `&<what>`'s `<what>`, or `what` itself.
 fn referenced(expression: &syn::Expr) -> &syn::Expr {
     match expression {
@@ -859,16 +871,18 @@ pub(super) const CHECKS: Rule = Rule {
             ),
             (
                 ENTRIES,
-                "const U: &str = \"u\";\npub static A: Entry = Entry { id: \"a\", check: \
-                 Some(&Check { item: \"storage.pool.<pool>\", rule: Rule::Bounds(&rows::R), \
-                 explanation: \"e\", unreadable: U }) };\npub static B: Entry = Entry { id: \
-                 \"b\", check: Some(&Check { item: \"time\", rule: Rule::States(&States { \
-                 because: \"w\", states: &[State { word: \"x\", verdict: Fine, remedy: None }, \
-                 State { word: \"y\", verdict: Fault, remedy: Some(\"r\") }], unlisted: \"l\", \
-                 vectors: &[(\"x\", Fine)] }), explanation: \"e\", unreadable: \"u\" }) };\npub static C: Entry = \
-                 Entry { id: \"c\", check: Some(&Check { item: \"hardware\", rule: \
-                 Rule::Marks(&Marks { because: \"w\", unmarked: \"m\", vectors: &[(M, Fine)] }), explanation: \
-                 \"e\", unreadable: \"u\" }) };\n",
+                "const U: Action = Action::run(\"u\", \"atomos status storage\");\npub static \
+                 A: Entry = Entry { id: \"a\", check: Some(&Check { item: \
+                 \"storage.pool.<pool>\", rule: Rule::Bounds(&rows::R), explanation: \"e\", \
+                 unreadable: U }) };\npub static B: Entry = Entry { id: \"b\", check: \
+                 Some(&Check { item: \"time\", rule: Rule::States(&States { because: \"w\", \
+                 states: &[State { word: \"x\", verdict: Fine, remedy: None }, State { word: \
+                 \"y\", verdict: Fault, remedy: Some(Action::said(\"r\")) }], unlisted: \
+                 Action::run(\"l\", \"atomos status time\"), vectors: &[(\"x\", Fine)] }), \
+                 explanation: \"e\", unreadable: Action::said(\"u\") }) };\npub static C: \
+                 Entry = Entry { id: \"c\", check: Some(&Check { item: \"hardware\", rule: \
+                 Rule::Marks(&Marks { because: \"w\", unmarked: \"m\", vectors: &[(M, Fine)] \
+                 }), explanation: \"e\", unreadable: \"u\" }) };\n",
             ),
         ],
         links: &[],
@@ -928,22 +942,22 @@ fn has_elements(expression: &syn::Expr) -> bool {
     matches!(referenced(expression), syn::Expr::Array(array) if !array.elems.is_empty())
 }
 
-/// A text of `check`: a string, or a constant of `file` that is one; none
-/// where it is empty.
+/// A text of `check`: a string or a text of what to do ([`remedy_text`]), or a
+/// constant of `file` that is one; none where it is empty.
 fn text(file: &syn::File, expression: Option<&syn::Expr>) -> Option<String> {
     let expression = expression?;
-    let said = string(expression).or_else(|| {
+    let text = remedy_text(expression).or_else(|| {
         let syn::Expr::Path(path) = expression else {
             return None;
         };
         file.items.iter().find_map(|item| match item {
             syn::Item::Const(constant) if path.path.is_ident(&constant.ident) => {
-                string(&constant.expr)
+                remedy_text(&constant.expr)
             }
             _ => None,
         })
     })?;
-    (!said.is_empty()).then_some(said)
+    (!text.is_empty()).then_some(text)
 }
 
 /// What is wrong with the check of the runtime entry `id`, by its rule.
@@ -998,7 +1012,7 @@ fn judged_by(id: &str, rule: &syn::Expr, rows: &BTreeSet<String>, problems: &mut
         ("unmarked", "why a reading without a mark is absent")
     };
     if field(rule, beyond)
-        .and_then(string)
+        .and_then(remedy_text)
         .is_none_or(|text| text.is_empty())
     {
         problems.push(format!("\"{id}\" says not {said}"));

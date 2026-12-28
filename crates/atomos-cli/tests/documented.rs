@@ -539,7 +539,7 @@ fn a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes() {
              machine that boots this image is on a different network than the one that built \
              it, so this is worth knowing and not worth stopping for. The image claims it can \
              reach this resolver, and that claim is checked on the machine itself",
-            "                                 from dns.upstream:58",
+            "  from dns.upstream:58",
         ]],
         "{said}"
     );

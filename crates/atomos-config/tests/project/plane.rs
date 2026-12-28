@@ -560,7 +560,7 @@ fn a_managed_project_without_its_plane_is_refused_naming_why_and_where() {
         said.contains("alpha serves lan; beta holds its site's backups"),
         "{said}"
     );
-    assert!(said.contains("   | plane: beta  # where"), "{said}");
+    assert!(said.contains("  | plane: beta  # where"), "{said}");
     assert!(said.contains("beta suits it best"), "{said}");
     assert!(
         !said.contains("Q-515"),

@@ -25,7 +25,11 @@ By the row `unit-restarts` of the [table of thresholds](README.md#the-table-of-t
 
 ## What to do
 
-- **warning:** The unit fails and is started again in a loop: its messages say why it ends, `atomos logs` shows them.
+- **warning:** The unit fails and is started again in a loop: its messages say why it ends, and this shows them.
+
+  ```text
+  atomos logs
+  ```
 - **unknown:** systemd's count of the unit's restarts could not be read: the agent's messages say why.
 
 ## Test vectors

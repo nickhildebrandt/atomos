@@ -238,15 +238,17 @@ pub enum Unmet {
     Minimum(String),
     /// Its hardware raises held findings -- below the recommended level, or
     /// of a rule -- the configuration does not acknowledge (decision 0154).
+    /// Its text names what to acknowledge by identifier alone; the lines to
+    /// copy are the command's to lay out from [`Unmet::unacknowledged`], a
+    /// block of their own beneath the text (CONTRIBUTING.md section 6b, "A
+    /// message keeps its shape"): a snippet inside a sentence is wrapped at
+    /// its spaces, and pasted it is another structure.
     #[error(
         "the machine's hardware raises what the configuration does not acknowledge -- {} -- \
-         mend it, or say why this machine is right anyway, `acknowledge: [{}]`",
+         mend it, or acknowledge in the machine's file, each with why this machine is right \
+         anyway: {}",
         said(.shortfalls, .findings),
-        identifiers(.shortfalls, .findings)
-            .iter()
-            .map(|id| format!("{{ warning: {id}, because: <the reason> }}"))
-            .collect::<Vec<_>>()
-            .join(", ")
+        identifiers(.shortfalls, .findings).join(", ")
     )]
     Unacknowledged {
         /// The shortfalls of the recommended level not acknowledged.
@@ -267,6 +269,23 @@ pub enum Unmet {
             .join("; ")
     )]
     Stale(Vec<String>),
+}
+
+impl Unmet {
+    /// What the configuration is to acknowledge for it to be held no more,
+    /// each by the identifier an acknowledgement names, once, in the order
+    /// raised: for [`Unmet::Unacknowledged`], its shortfalls' and findings';
+    /// none for another refusal, which no acknowledgement answers.
+    #[must_use]
+    pub fn unacknowledged(&self) -> Vec<String> {
+        match self {
+            Self::Unacknowledged {
+                shortfalls,
+                findings,
+            } => identifiers(shortfalls, findings),
+            Self::Minimum(_) | Self::Stale(_) => Vec::new(),
+        }
+    }
 }
 
 /// The shortfalls and findings, each as a person reads it.
@@ -612,7 +631,7 @@ fn disks(sizes: &[u64], said: fn(u64) -> String) -> String {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Dimension, Judgement, Shortfall, judged, judged_level};
+    use super::{Acknowledged, Dimension, Judgement, Shortfall, Unmet, held, judged, judged_level};
     use crate::capability::Capability;
     use crate::disk::Class;
     use crate::disk::tests::plain;
@@ -669,6 +688,53 @@ mod tests {
             ports: vec!["eno1".to_owned(), "eno2".to_owned()],
             flaws: Reading::Known(Known::read(Vec::new())),
         }
+    }
+
+    /// Requirement: the review of outputforms (finding 1), CONTRIBUTING.md
+    /// section 6b "A message keeps its shape" -- a refusal held until
+    /// acknowledged says what to acknowledge by identifier, and the lines to
+    /// copy are the command's to lay out as a block of their own, never YAML
+    /// inside the sentence a terminal wraps. Technique: partition of the
+    /// refusals -- held, below the minimum, an acknowledgement that answers
+    /// nothing. Oracle: the identifiers of the dimensions short, by
+    /// `Dimension::finding`.
+    #[test]
+    fn a_hold_names_what_to_acknowledge_as_data_and_its_text_holds_no_snippet() {
+        let short = Inventory {
+            cores: 1,
+            capabilities: known(&[Capability::MicroarchitectureLevel, Capability::Tpm2]),
+            ..machine()
+        };
+        let judgement = judged(&requirements(), Some(&TAKEN), &short);
+        let unmet = held(&judgement, &short, &Acknowledged::default()).expect_err("held");
+        let ids = unmet.unacknowledged();
+        assert_eq!(ids.len(), 2, "{ids:?}");
+        for dimension in [Dimension::Processors, Dimension::Capabilities] {
+            assert!(ids.contains(&dimension.finding()), "{ids:?}");
+        }
+        let text = unmet.to_string();
+        assert!(text.ends_with(&ids.join(", ")), "{text}");
+        assert!(
+            !text.contains('\n') && !text.contains("warning:") && !text.contains('`'),
+            "{text}"
+        );
+        let starved = Inventory {
+            memory: GIB,
+            ..machine()
+        };
+        let judgement = judged(&requirements(), Some(&TAKEN), &starved);
+        let unmet = held(&judgement, &starved, &Acknowledged::default()).expect_err("minimum");
+        assert!(matches!(unmet, Unmet::Minimum(_)), "{unmet:?}");
+        assert_eq!(unmet.unacknowledged(), Vec::<String>::new());
+        let judgement = judged(&requirements(), Some(&TAKEN), &machine());
+        let unmet = held(
+            &judgement,
+            &machine(),
+            &Acknowledged::of([Dimension::Processors.finding()]),
+        )
+        .expect_err("stale");
+        assert!(matches!(unmet, Unmet::Stale(_)), "{unmet:?}");
+        assert_eq!(unmet.unacknowledged(), Vec::<String>::new());
     }
 
     #[test]
