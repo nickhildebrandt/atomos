@@ -12,11 +12,7 @@ use atomos_error::said;
 use atomos_syscall::net::{AddressFamily, SocketType, socket};
 use atomos_syscall_process::Errno;
 
-use super::{Answer, value};
-
-/// What the filesystem answered of a path nothing is at: the raw answer an
-/// absence holds by (roadmap M0.268).
-const NOT_THERE: &str = "no such file or directory";
+use super::Answer;
 
 /// Where the kernel says of the thread that asks whether a system call
 /// filter holds it, in its `Seccomp:` line: a filter is a thread's
@@ -30,9 +26,7 @@ pub(super) const STATUS: &str = "/proc/thread-self/status";
 /// be absent.
 pub(super) fn absent(path: &Path) -> Answer {
     match std::fs::symlink_metadata(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            Answer::Ok(value(NOT_THERE))
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Answer::Ok,
         Err(error) => Answer::Failed(format!(
             "{} could not be looked at: {}",
             path.display(),
@@ -99,9 +93,7 @@ fn judged(family: u16, filtered: Option<String>, made: Result<(), Errno>) -> Ans
         ));
     }
     match made {
-        Err(errno) if errno == Errno::AFNOSUPPORT => {
-            Answer::Ok(value(format!("socket(2) of family {family}: {}", said(&errno))))
-        }
+        Err(errno) if errno == Errno::AFNOSUPPORT => Answer::Ok,
         Err(errno) => Answer::Failed(format!(
             "socket(2) of family {family} was refused with {}, not as a family the kernel \
              has not: the kernel has it",
@@ -117,12 +109,10 @@ fn judged(family: u16, filtered: Option<String>, made: Result<(), Errno>) -> Ans
 mod tests {
     use std::path::Path;
 
-    use atomos_error::said;
     use atomos_syscall::net::AddressFamily;
     use atomos_syscall_process::Errno;
 
-    use super::super::value;
-    use super::{Answer, NOT_THERE, STATUS, absent, family_unsupported, filtering, judged};
+    use super::{Answer, STATUS, absent, family_unsupported, filtering, judged};
 
     /// Verifies: REQ-PERIPHERAL-133. Technique: partition. Oracle:
     /// specification (lstat(2)).
@@ -133,7 +123,7 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let at = temporary.path();
-        assert_eq!(absent(&at.join("nothing")), Answer::Ok(value(NOT_THERE)));
+        assert_eq!(absent(&at.join("nothing")), Answer::Ok);
         std::fs::write(at.join("file"), b"").expect("written");
         std::os::unix::fs::symlink("nothing", at.join("dangling")).expect("linked");
         let failed = |name: &str| match absent(&at.join(name)) {
@@ -166,13 +156,7 @@ mod tests {
         );
         assert_eq!(filtering("Name:\ttestd\n"), Some("unknown".to_owned()));
 
-        assert_eq!(
-            judged(31, None, Err(Errno::AFNOSUPPORT)),
-            Answer::Ok(value(format!(
-                "socket(2) of family 31: {}",
-                said(&Errno::AFNOSUPPORT)
-            )))
-        );
+        assert_eq!(judged(31, None, Err(Errno::AFNOSUPPORT)), Answer::Ok);
         let failed =
             |filtered: Option<String>, made: Result<(), Errno>| match judged(31, filtered, made) {
                 Answer::Failed(why) => why,
