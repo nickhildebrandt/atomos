@@ -2,8 +2,9 @@
 
 **Date:** 2026-12-10 · **Status:** accepted 2026-12-10, under Q-339 (item 4
 of [code-structure.md](../planning/code-structure.md)'s "Decided under
-Q-339"); amended 2026-12-24 and 2026-12-27 (below) · **Paragraphs:** §4,
-§5d rules 31 and 52, §10 · finding S27, slice 8; archreview-r1 A9
+Q-339"); amended 2026-12-24, 2026-12-27 and 2026-12-28 (below) ·
+**Paragraphs:** §4, §5d rules 31 and 52, §10 · finding S27, slice 8;
+archreview-r1 A9
 
 ## Context
 
@@ -97,6 +98,14 @@ make a directory or a file, named once in the root's
   release host keeps both on one disk on purpose, and the tests that took
   the second for one failed there in stage 3 (archreview-r70 R70-13,
   archreview-r78 R78-4; CONTRIBUTING.md §5d rule 31).
+  *Amended 2026-12-28:* a test that needs what one file system keeps and
+  another may not -- a link's target of `PATH_MAX - 1` bytes, which tmpfs
+  keeps (a page with its NUL) and XFS refuses above 1,024 bytes -- makes
+  its directory under `/dev/shm` as well and asserts first, by
+  `fstatfs(2)`, that it is tmpfs: the system's temporary directory is XFS
+  on the release host on purpose, and the test that made its link there
+  failed in every round of stage 3 (archreview-r93 R93-3; CONTRIBUTING.md
+  §5d rule 31).
 - **The guard**: `disallowed-methods` in `clippy.toml` refuses
   `std::env::temp_dir` everywhere. Code outside the tests that needs the
   system's temporary directory says why in an `expect`: the testkit's
