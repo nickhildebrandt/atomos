@@ -926,6 +926,7 @@ dependencies = [
  "atomos-graph",
  "atomos-kernel-modules",
  "atomos-objects",
+ "atomos-program-manifest",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",

@@ -33,17 +33,34 @@ const ITEMS: &str = include_str!("../data/systemd-configuration-items.txt");
 /// reads past it by design (systemd.unit(5)), and it is known everywhere.
 #[must_use]
 pub fn systemd_knows(section: &str, directive: &str) -> bool {
-    if directive.starts_with("X-") {
-        return true;
-    }
+    directive.starts_with("X-") || systemd_directives(section).any(|name| name == directive)
+}
+
+/// Every directive [`SYSTEMD`] knows in a unit's `[section]`, in the order
+/// it prints them: none for a section it does not know.
+pub fn systemd_directives(section: &str) -> impl Iterator<Item = &'static str> {
+    systemd_forms(section).map(|(name, _)| name)
+}
+
+/// Every directive [`SYSTEMD`] knows in a unit's `[section]` with the form
+/// of its value as it prints it -- `PATH [ARGUMENT [...]]` for a command
+/// line, `SOCKET [...]` for what a socket listens on, a form ending in
+/// `[...]` for a list of what it names, `OTHER` where its table says
+/// nothing --, in the order it prints them: none for a section it does
+/// not know.
+pub fn systemd_forms(section: &str) -> impl Iterator<Item = (&'static str, &'static str)> {
     let header = format!("[{section}]");
     ITEMS
         .lines()
-        .skip_while(|line| *line != header)
+        .skip_while(move |line| *line != header)
         .skip(1)
         .take_while(|line| !line.starts_with('['))
-        .any(|line| {
-            line.split_once('=')
-                .is_some_and(|(name, _)| name == directive)
-        })
+        .filter_map(|line| line.split_once('='))
+}
+
+/// The form of `directive`'s value in a unit's `[section]` as [`SYSTEMD`]
+/// prints it ([`systemd_forms`]): none for one it does not know there.
+#[must_use]
+pub fn systemd_form(section: &str, directive: &str) -> Option<&'static str> {
+    systemd_forms(section).find_map(|(name, form)| (name == directive).then_some(form))
 }

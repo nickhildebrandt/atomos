@@ -14,7 +14,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
     Capability, ClockAccess, Device, Exception, Group, GroupAccess, Helpers, Mounting, Network,
-    PersonBus, ProgramManifest, Root, Screen, Session, SystemCalls, User, facts,
+    PersonBus, ProgramManifest, Root, Screen, Session, SystemCalls, User, Walls, facts,
 };
 use proptest::prelude::*;
 use proptest::sample::{select, subsequence};
@@ -169,6 +169,10 @@ proptest! {
             }
             let (directive, _) = line.split_once('=').expect("a directive's line");
             prop_assert!(
+                Walls::directives().any(|said| said == directive),
+                "{line} is not among the directives walls say (Walls::directives)"
+            );
+            prop_assert!(
                 facts::systemd_knows("Service", directive),
                 "{line} is not a directive {} knows in [Service]",
                 facts::SYSTEMD
@@ -244,4 +248,38 @@ fn the_shipped_systemd_is_the_recorded_one_and_knows_its_own_directives_alone() 
             "{directive}= in [{section}]"
         );
     }
+    // A section's directives, as the dump prints them: an automount's
+    // four, and none of a section systemd 257 has none of.
+    assert_eq!(
+        facts::systemd_directives("Automount").collect::<Vec<_>>(),
+        ["Where", "ExtraOptions", "DirectoryMode", "TimeoutIdleSec"]
+    );
+    assert_eq!(facts::systemd_directives("Nothing").count(), 0);
+    // Each directive's form as the dump prints it, by its section: a
+    // command line, a listener, a list, a scalar; none of a directive or a
+    // section systemd 257 has none of.
+    for (section, directive, form) in [
+        ("Service", "ExecStart", Some("PATH [ARGUMENT [...]]")),
+        ("Socket", "ExecStopPre", Some("PATH [ARGUMENT [...]]")),
+        ("Socket", "ListenUSBFunction", Some("SOCKET [...]")),
+        ("Service", "ReadWriteDirectories", Some("PATH [...]")),
+        ("Service", "ExecSearchPath", Some("PATH")),
+        ("Service", "OnCalendar", None),
+        ("Nothing", "Description", None),
+    ] {
+        assert_eq!(
+            facts::systemd_form(section, directive),
+            form,
+            "{directive}= in [{section}]"
+        );
+    }
+    assert_eq!(
+        facts::systemd_forms("Automount").collect::<Vec<_>>(),
+        [
+            ("Where", "PATH"),
+            ("ExtraOptions", "STRING"),
+            ("DirectoryMode", "MODE"),
+            ("TimeoutIdleSec", "OTHER")
+        ]
+    );
 }

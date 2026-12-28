@@ -251,6 +251,16 @@ impl SectionName {
     pub fn read(text: &str) -> Result<Self, Invalid> {
         identifier(text, "section name").map(Self)
     }
+
+    /// A section a caller names in its own source (`Service`), as
+    /// [`Self::read`] takes it: a name in its one spelling by
+    /// construction. A text [`Self::read`] would refuse breaks that
+    /// contract, and a test build says so at once.
+    #[must_use]
+    pub fn built(text: &'static str) -> Self {
+        debug_assert!(Self::read(text).is_ok(), "{text} is no section's name");
+        Self(text.to_owned())
+    }
 }
 
 /// A directive's name in systemd's unit syntax (`ExecStart`, `User`), by
@@ -268,6 +278,16 @@ impl DirectiveName {
     /// [`Invalid`] for a text that is not such a name.
     pub fn read(text: &str) -> Result<Self, Invalid> {
         identifier(text, "directive name").map(Self)
+    }
+
+    /// A directive a caller names in its own source (`User`), as
+    /// [`Self::read`] takes it: a name in its one spelling by
+    /// construction. A text [`Self::read`] would refuse breaks that
+    /// contract, and a test build says so at once.
+    #[must_use]
+    pub fn built(text: &'static str) -> Self {
+        debug_assert!(Self::read(text).is_ok(), "{text} is no directive's name");
+        Self(text.to_owned())
     }
 }
 
@@ -345,6 +365,36 @@ impl UnitType {
             Self::Scope => "scope",
         }
     }
+
+    /// The section a unit of the type reads beside `[Unit]` and
+    /// `[Install]` (systemd.unit(5)): none for a target and a device, which
+    /// have none of their own.
+    #[must_use]
+    pub fn section(self) -> Option<&'static str> {
+        match self {
+            Self::Service => Some("Service"),
+            Self::Socket => Some("Socket"),
+            Self::Mount => Some("Mount"),
+            Self::Automount => Some("Automount"),
+            Self::Swap => Some("Swap"),
+            Self::Path => Some("Path"),
+            Self::Timer => Some("Timer"),
+            Self::Slice => Some("Slice"),
+            Self::Scope => Some("Scope"),
+            Self::Target | Self::Device => None,
+        }
+    }
+
+    /// Whether systemd starts processes for a unit of the type, its own
+    /// section saying how they run (systemd.exec(5): "service, socket, mount
+    /// and swap units"); a scope's processes are started by another.
+    #[must_use]
+    pub fn executes(self) -> bool {
+        matches!(
+            self,
+            Self::Service | Self::Socket | Self::Mount | Self::Swap
+        )
+    }
 }
 
 /// A systemd unit's name, always with its type's suffix
@@ -394,6 +444,21 @@ impl UnitName {
             return Err(refused("its prefix is empty or it holds more than one @"));
         }
         Ok(Self(name))
+    }
+
+    /// The name of the file systemd loads it from when no file of its own
+    /// name is there: a template's instance's (`getty@tty1.service`) its
+    /// template's (`getty@.service`), any other unit's its own
+    /// (systemd.unit(5), "Description").
+    #[must_use]
+    pub fn file(&self) -> Self {
+        match self.0.split_once('@') {
+            Some((prefix, rest)) if !rest.starts_with('.') => {
+                let suffix = rest.rsplit_once('.').map_or("", |(_, suffix)| suffix);
+                Self(format!("{prefix}@.{suffix}"))
+            }
+            _ => self.clone(),
+        }
     }
 
     /// Its type, by its suffix.
@@ -1029,6 +1094,102 @@ mod tests {
             SectionName::read(&"S".repeat(256)).map_err(|error| error.what),
             Err("section name")
         );
+    }
+
+    /// Verifies: REQ-RESOURCE-53, REQ-RESOURCE-54. Technique: exhaustive
+    /// over the unit types. Oracle: specification (systemd.unit(5): the
+    /// sections each type reads beside `[Unit]` and `[Install]`;
+    /// systemd.exec(5): "service, socket, mount and swap units" start
+    /// processes their own section says how to run).
+    #[test]
+    fn each_unit_type_reads_its_own_section_and_four_execute() {
+        let read: Vec<(UnitType, Option<&str>, bool)> = UnitType::EVERY
+            .into_iter()
+            .map(|kind| (kind, kind.section(), kind.executes()))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                (UnitType::Service, Some("Service"), true),
+                (UnitType::Socket, Some("Socket"), true),
+                (UnitType::Device, None, false),
+                (UnitType::Mount, Some("Mount"), true),
+                (UnitType::Automount, Some("Automount"), false),
+                (UnitType::Swap, Some("Swap"), true),
+                (UnitType::Target, None, false),
+                (UnitType::Path, Some("Path"), false),
+                (UnitType::Timer, Some("Timer"), false),
+                (UnitType::Slice, Some("Slice"), false),
+                (UnitType::Scope, Some("Scope"), false),
+            ]
+        );
+    }
+
+    /// Verifies: REQ-RESOURCE-2. Technique: partition -- a section and a
+    /// directive named in source. Oracle: relation: a name built from a
+    /// text is the name [`SectionName::read`] and [`DirectiveName::read`]
+    /// take it as.
+    #[test]
+    fn a_name_built_in_source_is_the_name_its_text_reads_as() {
+        assert_eq!(
+            SectionName::read("Service"),
+            Ok(SectionName::built("Service"))
+        );
+        assert_eq!(
+            DirectiveName::read("ExecStart"),
+            Ok(DirectiveName::built("ExecStart"))
+        );
+    }
+
+    /// Verifies: REQ-RESOURCE-55. Technique: partition -- a drop-in of each
+    /// kind of target in its directory, and paths in none: one too short to
+    /// have a directory, one whose directory is no drop-in's, one whose
+    /// directory names no target, and a target's directory away from where
+    /// systemd reads it. Oracle: specification (systemd.unit(5),
+    /// systemd.link(5) and logind.conf(5): where each reads its drop-ins).
+    #[test]
+    fn a_path_in_a_drop_in_directory_names_the_target_it_changes() {
+        let holding = |text: &str| {
+            let path = crate::NormalPath::read(text)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            crate::DropInTarget::holding(&path).map(|target| target.to_string())
+        };
+        for (path, target) in [
+            (
+                "/etc/systemd/system/nftables.service.d/a.conf",
+                Some("nftables.service"),
+            ),
+            ("/etc/systemd/logind.conf.d/a.conf", Some("logind.conf")),
+            (
+                "/etc/systemd/network/99-default.link.d/a.conf",
+                Some("99-default.link"),
+            ),
+            ("/a.conf", None),
+            ("/etc/systemd/system/a.conf", None),
+            ("/etc/systemd/system/.service.d/a.conf", None),
+            ("/srv/nftables.service.d/a.conf", None),
+        ] {
+            assert_eq!(holding(path).as_deref(), target, "{path}");
+        }
+    }
+
+    /// Verifies: REQ-RESOURCE-53. Technique: partition. Oracle: specification.
+    ///
+    /// The classes of a unit's name -- a template's instance, its dots
+    /// among them, a template, a plain unit -- and the file systemd loads
+    /// each from (systemd.unit(5), "Description").
+    #[test]
+    fn a_unit_is_loaded_from_its_own_file_or_its_template_s() {
+        for (text, file) in [
+            ("getty@tty1.service", "getty@.service"),
+            ("a@b.c.socket", "a@.socket"),
+            ("getty@.service", "getty@.service"),
+            ("nftables.service", "nftables.service"),
+        ] {
+            let unit = UnitName::read(text)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            assert_eq!(unit.file().text(), file, "{text}");
+        }
     }
 
     /// Verifies: REQ-RESOURCE-1, REQ-RESOURCE-2. Technique: metamorphic (with

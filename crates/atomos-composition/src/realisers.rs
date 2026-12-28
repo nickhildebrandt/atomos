@@ -220,6 +220,8 @@ enum Of<'a> {
     Directory(&'a crate::resource::Directory),
     /// A download.
     Download(&'a crate::resource::Download),
+    /// An enablement.
+    Enablement(&'a crate::resource::Enablement),
 }
 
 impl Built {
@@ -239,6 +241,9 @@ impl Built {
             Resource::Download(download) if self.0 == ResourceKind::Download => {
                 Ok(Of::Download(download))
             }
+            Resource::Enablement(enablement) if self.0 == ResourceKind::Enablement => {
+                Ok(Of::Enablement(enablement))
+            }
             other => Err(Refusal::Unrealised(other.kind())),
         }
     }
@@ -252,7 +257,7 @@ impl Realiser for Built {
     fn makes(&self, resource: &Resource) -> Result<(), Refusal> {
         match self.of_its_kind(resource)? {
             Of::File(file) => crate::realiser_file::makes(file),
-            Of::Directory(_) | Of::Download(_) => Ok(()),
+            Of::Directory(_) | Of::Download(_) | Of::Enablement(_) => Ok(()),
         }
     }
 
@@ -261,6 +266,7 @@ impl Realiser for Built {
             Of::File(file) => crate::realiser_file::realise(file, view),
             Of::Directory(directory) => crate::realiser_directory::realise(directory, view),
             Of::Download(download) => crate::realiser_download::realise(download, view),
+            Of::Enablement(enablement) => crate::realiser_enablement::realise(enablement, view),
         }
     }
 }
@@ -283,8 +289,10 @@ impl Realisers {
     }
 
     /// The realisers this crate holds, one a kind: the file (lines and a
-    /// download's bytes), the directory and the download, each a resource
-    /// at a time (roadmap M3.139 and M3.144, their first parts), and the
+    /// download's bytes), the directory and the download (roadmap M3.139
+    /// and M3.144, their first parts), the enablement (roadmap M3.142;
+    /// the unit's and the drop-in's wait for their text to be rendered by
+    /// the unit module), each a resource at a time, and the
     /// kernel's parameters' and modules', each a set at a time (roadmap
     /// M3.138) -- each the kind of a module `realiser_<kind>` whose epoch
     /// the build script worked out ([`realised`]; a test holds the two
@@ -297,6 +305,7 @@ impl Realisers {
             ResourceKind::File,
             ResourceKind::Directory,
             ResourceKind::Download,
+            ResourceKind::Enablement,
         ]
         .into_iter()
         .map(|kind| Registered::One(Box::new(Built(kind))));
@@ -431,8 +440,8 @@ mod tests {
     use super::{Built, BuiltSet, Realiser, Realisers, Registered, epoch_in, realised};
     use crate::declaration::Resource;
     use crate::node::ResourceKind;
-    use crate::realise::Refusal;
-    use crate::resource::{Directory, Mode, Owner, Sysctl};
+    use crate::realise::{Nothing, Refusal};
+    use crate::resource::{Directory, Group, Identifier, Mode, Owner, Sysctl};
 
     /// A directory, root's.
     fn directory() -> Resource {
@@ -491,12 +500,13 @@ mod tests {
         assert_eq!(Built(ResourceKind::Sysctl).kind(), ResourceKind::Sysctl);
     }
 
-    /// Verifies: REQ-BUILD-728, REQ-RESOURCE-39, REQ-RESOURCE-63. Technique:
-    /// equivalence -- the registry the crate builds against the realisers'
-    /// modules its build script found. Oracle: decision 0275 point 7 (one
-    /// kind, one realiser, the function `realise` of its module
-    /// `realiser_<kind>`, whose reach is its epoch): every kind the crate
-    /// realises has its module and so its epoch, and every module its entry.
+    /// Verifies: REQ-BUILD-728, REQ-RESOURCE-39, REQ-RESOURCE-53,
+    /// REQ-RESOURCE-63. Technique: equivalence -- the registry the crate
+    /// builds against the realisers' modules its build script found.
+    /// Oracle: decision 0275 point 7 (one kind, one realiser, the function
+    /// `realise` of its module `realiser_<kind>`, whose reach is its epoch):
+    /// every kind the crate realises has its module and so its epoch, and
+    /// every module its entry, neither list without the other.
     #[test]
     fn the_crate_realises_exactly_the_kinds_whose_realiser_modules_it_has() {
         let mut registered: Vec<&str> =
@@ -505,11 +515,46 @@ mod tests {
         let mut found = realised();
         found.sort_unstable();
         assert_eq!(registered, found);
-        assert_eq!(found, ["directory", "download", "file", "kmod", "sysctl"]);
+        assert_eq!(
+            found,
+            [
+                "directory",
+                "download",
+                "enablement",
+                "file",
+                "kmod",
+                "sysctl"
+            ]
+        );
         assert_eq!(
             format!("{:?}", Registered::Set(Box::new(BuiltSet::Sysctl))),
             "Set(Sysctl)"
         );
+    }
+
+    /// Verifies: REQ-RESOURCE-53. Technique: partition -- a resource of
+    /// another kind than the realiser's, and one of a kind the crate's
+    /// realisers do not make. Oracle: decision 0275 point 7 (one kind, one
+    /// realiser): a realiser makes its own kind alone.
+    #[test]
+    fn a_realiser_of_the_crate_makes_its_own_kind_alone() -> Result<(), atomos_objects::Invalid> {
+        let group = Resource::Group(Group {
+            name: Name::read("staff")?,
+            gid: Identifier::Fixed(50),
+        });
+        assert_eq!(
+            Built(ResourceKind::Enablement).realise(&group, &mut Nothing),
+            Err(Refusal::Unrealised(ResourceKind::Group))
+        );
+        assert_eq!(
+            Built(ResourceKind::Group).realise(&group, &mut Nothing),
+            Err(Refusal::Unrealised(ResourceKind::Group))
+        );
+        assert_eq!(
+            Built(ResourceKind::Enablement).kind(),
+            ResourceKind::Enablement
+        );
+        Ok(())
     }
 
     /// Verifies: REQ-BUILD-728. Technique: partition -- a kind the table
