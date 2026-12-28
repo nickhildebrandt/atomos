@@ -1475,6 +1475,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-dns",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-journal",
  "atomos-namespace",
  "atomos-peer",
