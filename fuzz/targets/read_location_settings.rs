@@ -7,7 +7,9 @@
 //! machine stands (decision 0201's amendment of 2026-12-22).
 //!
 //! What reads is written again and reads back as itself; a line that would
-//! place the machine, `site` or `zone`, never reads.
+//! place the machine, `site` or `zone`, never reads, and nothing reads that
+//! names no lookup service -- no project chooses that nobody is asked
+//! (decision 0274, D-20261222-2231).
 //!
 //! Checksums: none.
 
@@ -26,6 +28,8 @@ fn exercise(data: &[u8]) {
             .lines()
             .any(|line| matches!(line.split(' ').next(), Some("site" | "zone")))
     );
+    assert!(text.lines().any(|line| line.starts_with("service ")));
+    assert!(text.lines().any(|line| line.starts_with("url ")));
     assert_eq!(Settings::read(&settings.written()), Ok(settings));
 }
 

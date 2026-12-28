@@ -428,9 +428,17 @@ fn unescaped(escaped: &str) -> Option<String> {
 /// 32 lowercase hexadecimal digits and `.service`.
 #[must_use]
 pub fn is_terminal(unit: &str) -> bool {
+    terminal_tab(unit).is_some()
+}
+
+/// The tab whose shell's unit `unit` is: the 32 lowercase hexadecimal
+/// digits between [`TERMINAL_PREFIX`] and `.service`, where `unit` is a
+/// terminal's shell's ([`is_terminal`]); `None` for any other unit.
+#[must_use]
+pub fn terminal_tab(unit: &str) -> Option<&str> {
     unit.strip_prefix(TERMINAL_PREFIX)
         .and_then(|rest| rest.strip_suffix(".service"))
-        .is_some_and(|digits| {
+        .filter(|digits| {
             digits.len() == 32
                 && digits
                     .bytes()
@@ -844,7 +852,7 @@ mod tests {
 
     use super::{
         APP_SLICE, AppId, Error, Installed, Placement, TERMINAL_PREFIX, app_named, app_of,
-        app_unit, app_unit_for, group, is_terminal, is_xdg_app_id, read,
+        app_unit, app_unit_for, group, is_terminal, is_xdg_app_id, read, terminal_tab,
     };
     use crate::Refusal;
 
@@ -1323,6 +1331,7 @@ mod tests {
     fn a_terminal_s_shell_is_the_host_and_nothing_like_it_is() {
         let shell = format!("{TERMINAL_PREFIX}{}.service", "0a".repeat(16));
         assert!(is_terminal(&shell));
+        assert_eq!(terminal_tab(&shell), Some("0a".repeat(16).as_str()));
         assert_eq!(app_named(&shell), None);
         assert_eq!(placed(&["app.slice"], &shell).app(), Ok(None));
         for unlike in [
@@ -1333,6 +1342,7 @@ mod tests {
             "app-atomos-console-shell-.service".to_owned(),
         ] {
             assert!(!is_terminal(&unlike), "{unlike}");
+            assert_eq!(terminal_tab(&unlike), None, "{unlike}");
             assert!(
                 matches!(placed(&["app.slice"], &unlike).app(), Err(Error::NoApp(_))),
                 "{unlike}"
