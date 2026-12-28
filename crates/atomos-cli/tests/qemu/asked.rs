@@ -31,6 +31,13 @@ const ANSWER: &str = "typed-on-the-serial-line";
 /// there: the end of what the line is read for in answer to it.
 const MARK: &str = "atomos-mark-after-the-carriage-return";
 
+/// What systemd says on the console once the boot's last job has ended:
+/// the test daemon's start, which ends once the daemon has said all it
+/// says after its summary -- every socket of the machine, on the serial
+/// line itself (docs/boot/testd.md, "What its sockets are"). Until then the
+/// line carries those, and systemd's word of each unit it starts.
+const BOOTED: &str = "systemd[1]: Startup finished in ";
+
 /// Requirement: REQ-LOGIN-169 -- no text login on any console, the serial
 /// line among them (D-20261226-1715). Technique: scenario -- after the whole
 /// boot, its vault opened by the passphrase typed on this line, a carriage
@@ -141,7 +148,8 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(&own);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    // The whole boot: its round, and its end ([`BOOTED`]).
+    let said = plain(&machine.until(&["TESTD summary", BOOTED], Timeout::Boot.duration()));
     assert!(
         reported(&said)
             .iter()
