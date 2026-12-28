@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-postscript's `Scanner` (its `lib.rs`) at upstream commit
-// abc33a272 by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR
-// MIT (ATTRIBUTION.md); the one reading method, which ends in a token, the
-// end or an error after which the lexer stays at its end, and the work it
-// spends of its budget are atomos's own.
 
+//! Follows `hayro-postscript`: `hayro-postscript/src/lib.rs`; the one reading
+//! method, which ends in a token, the end or an error after which the lexer
+//! stays at its end, and the work it spends of its budget are atomos's own.
+//!
 //! The lexer: the tokens of a PostScript program, one at a time.
 //!
 //! A program is lexed from the left (PostScript Language Reference, third

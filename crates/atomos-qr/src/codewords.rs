@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rqrr 0.11.0's `read_data`, `reserved_cell`, `mask_bit` and
-// `codestream_ecc` by WanzenBug, under the MIT licence, and quirc's
-// `decode.c` by Daniel Beer, under the ISC licence, whose notices are in
-// this crate's ATTRIBUTION.md: the placement, the masks and the
-// deinterleaving are theirs; the codewords held to the version's count
-// rather than a fixed buffer of the largest are atomos's own.
 
+//! Follows `quirc`: `lib/decode.c`; `rqrr`: `src/decode.rs`; the codewords held
+//! to the version's count rather than a fixed buffer of the largest are
+//! atomos's own.
+//!
 //! A symbol's codewords (ISO/IEC 18004:2015 sections 7.7 and 7.8): read
 //! from its modules two columns at a time, up and down from the bottom
 //! right, past every function pattern, the data mask undone; and its data

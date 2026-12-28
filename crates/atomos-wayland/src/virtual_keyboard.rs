@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! `zwp_virtual_keyboard_manager_v1` and `zwp_virtual_keyboard_v1`: keys
 //! typed by a program rather than a person (decision 0222). The input
 //! method makes one: a key it holds the keyboard for and does not turn into

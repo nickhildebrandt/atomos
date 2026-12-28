@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A thread's `stat` (`/proc/<pid>/task/<tid>/stat`, `proc_pid_stat(5)`),
 //! as far as the dispatch budget needs it: the time the thread spent in
 //! the kernel, its 15th field, and the processor it was last on, its 39th.

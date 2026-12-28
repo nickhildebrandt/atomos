@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! DMA-BUFs made of memory: `/dev/udmabuf` (`linux/udmabuf.h`) makes a
 //! DMA-BUF of a memfd's pages, which a GPU's driver imports as it imports
 //! one of its own -- what a client without a GPU of its own shares its

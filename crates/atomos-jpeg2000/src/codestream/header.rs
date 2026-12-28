@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `j2c::codestream` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); every list held of the budget, the step sizes and
-// precinct sizes kept in arrays of the most the standard allows, the exact
-// choice of the reduced resolution and the reading without a strict mode
-// are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/j2c/codestream.rs`; every list
+//! held of the budget, the step sizes and precinct sizes kept in arrays of the
+//! most the standard allows, the exact choice of the reduced resolution and the
+//! reading without a strict mode are atomos's own.
+//!
 //! The main header of a codestream (T.800 A.4 to A.9): the image and tile
 //! sizes of SIZ, the coding styles of COD and COC, the quantisation of QCD
 //! and QCC, the region shifts of RGN, the progression changes of POC and

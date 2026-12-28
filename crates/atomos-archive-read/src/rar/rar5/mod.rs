@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From rar-reader 0.1.0, adopted and changed for atomos as decision 0339
-// records, which ported libarchive's archive_read_support_format_rar5.c (libarchive 3.8.11): the
-// decompression functions (init_unpack, create_decode_tables, decode_number, parse_tables,
-// parse_block_header, parse_filter_data, parse_filter, decode_code_length, copy_string,
-// do_uncompress_block, process_block, apply_filters, run_filter, the delta, E8/E9 and ARM
-// filters, push_data and do_uncompress_file).
+// The notice of the upstream code this file follows, as its source
+// carries it:
 //
 // Copyright (c) 2018 Grzegorz Antoniak (http://antoniak.org)
 // Copyright (c) 2026 Josh Lambert
@@ -30,14 +26,19 @@
 // THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 // (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 // THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-//
-// Changed after libarchive 3.8.11 as libarchive 3.8.12 changed it: a
-// Huffman table is checked before it is built (#3909), and a solid
-// stream's window never shrinks and grows keeping its history (#3898).
 
+//! Follows `rar-reader`: `src/rar5/mod.rs`; `libarchive`:
+//! `libarchive/archive_read_support_format_rar5.c`; the window held to
+//! `Limits::memory` and a decoder that stands still stopped.
+//!
 //! The RAR 5 decoder: LZSS over a window of 128 KiB to 4 GiB, Huffman
 //! tables per block, and the delta, x86 and ARM filters -- its window, its
 //! tables and its distances carried on across the files of a solid stream.
+//!
+//! Where libarchive v3.8.12 changed v3.8.11, this follows v3.8.12: a
+//! Huffman table is checked before it is built (libarchive pull request
+//! 3909), and a solid stream's window never shrinks and grows keeping its
+//! history (libarchive pull request 3898).
 
 pub(crate) mod header;
 
@@ -190,9 +191,9 @@ impl DecodeTable {
     /// symbol not coded (libarchive's `create_decode_tables`, only the low
     /// four bits of a length counted). `false`, the table left as it was,
     /// where the lengths oversubscribe the code space -- checked before
-    /// the table is touched, as libarchive 3.8.12 does (#3909) -- or where
-    /// there are more lengths than the literal table's, which no RAR 5
-    /// table has.
+    /// the table is touched, as libarchive 3.8.12 does (libarchive pull
+    /// request 3909) -- or where there are more lengths than the literal
+    /// table's, which no RAR 5 table has.
     pub(crate) fn create(&mut self, lengths: &[u8]) -> bool {
         if lengths.len() > LITERALS {
             return false;
@@ -431,9 +432,8 @@ pub(crate) struct Decoder {
     memory: u64,
     /// How many bytes from the window's start may be other than zero:
     /// the bytes decoded since it was last zeroed, or all of it once it
-    /// grew. A new stream zeroes these alone (review finding 12: zeroing
-    /// the whole window for each of many small files is work no input
-    /// pays for).
+    /// grew. A new stream zeroes these alone: zeroing the whole window for
+    /// each of many small files is work no input pays for.
     touched: u64,
     /// Where in the stream the file being decoded begins.
     solid_offset: u64,
@@ -537,10 +537,11 @@ impl Decoder {
     /// The window grown to `window` bytes, held as [`Decoder::new`] holds
     /// it and, with the window it replaces, to the memory limit; the
     /// history moved to where the larger mask expects it (libarchive
-    /// 3.8.12, #3898): the byte at stream position `p` lies at `p & mask`,
-    /// so each of the last old-window's bytes before the position the
-    /// decoder stands at moves from `(position - i) & old_mask` to
-    /// `(position - i) & new_mask`, for `i` from 1 to the old length.
+    /// 3.8.12, libarchive pull request 3898): the byte at stream position
+    /// `p` lies at `p & mask`, so each of the last old-window's bytes
+    /// before the position the decoder stands at moves from
+    /// `(position - i) & old_mask` to `(position - i) & new_mask`, for `i`
+    /// from 1 to the old length.
     fn grow(&mut self, window: u64) -> Result<(), Error> {
         let old = self.window.len();
         let length = window_length(window, self.window_size(), self.memory)?;
@@ -592,8 +593,9 @@ impl Decoder {
     /// `solid` continues the stream of the file this decoder decoded
     /// before, and a dictionary of `window` bytes larger than its window
     /// grows it while a smaller one leaves it, as libarchive 3.8.12 does
-    /// (#3898); otherwise a new stream begins, as in a new decoder of
-    /// `window` bytes, whose window is reused where it fits.
+    /// (libarchive pull request 3898); otherwise a new stream begins, as
+    /// in a new decoder of `window` bytes, whose window is reused where it
+    /// fits.
     ///
     /// # Errors
     ///

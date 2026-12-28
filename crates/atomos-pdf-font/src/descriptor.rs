@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-font's `src/query.rs` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the request to the machine's fonts that the query becomes, with the
-// document's names and the script, is atomos's own.
 
+//! Follows `hayro-font`: `hayro-font/src/query.rs`,
+//! `hayro-font/src/standard_font.rs`; the request to the machine's fonts that
+//! the query becomes, with the document's names and the script, is atomos's
+//! own.
+//!
 //! What a font descriptor (ISO 32000-2 section 9.8) says of the font a
 //! document did not embed: its flags, weight, slant and names, read into
 //! the request that chooses its substitute.
