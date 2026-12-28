@@ -326,6 +326,18 @@ fn key_material(
     Ok((made, handed))
 }
 
+/// The project's CA root the binding found where it ends soon, of what
+/// it found lagging, said as it is found: only an administrator makes it
+/// anew (Q-485).
+fn ending_root_said(output: &Output, lagging: &[Warning]) {
+    for warning in lagging
+        .iter()
+        .filter(|warning| warning.entry.id == warnings::CA_ROOT_ENDING.id)
+    {
+        reading::warn(output, warning);
+    }
+}
+
 /// The steps before the route is known.
 fn ready(
     place: &Place,
@@ -390,16 +402,7 @@ fn ready(
     // authority's binding and the sockets', what the build makes of its own.
     let (claimed, (wants, made, handed, held)) =
         crate::claiming::bound(&display, &mut read, &binding, |read| {
-            // The project's CA root the binding found where it ends soon,
-            // said as it is found: only an administrator makes it anew
-            // (Q-485).
-            for warning in read
-                .lagging
-                .iter()
-                .filter(|warning| warning.entry.id == atomos_config::warnings::CA_ROOT_ENDING.id)
-            {
-                reading::warn(output, warning);
-            }
+            ending_root_said(output, &read.lagging);
             // The anchors that hold the organisation's authorities to the
             // project's domain where none is kept yet, made by the first
             // build that needs them and kept beside the project
