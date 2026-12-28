@@ -27,9 +27,11 @@
 //! OpenPGP signature packet, OpenSSH's SSHSIG ([`Sha2`]) -- and for a TLS
 //! 1.3 transcript under a suite that names one ([`transcript`]). SHA-512 is
 //! here too where atomos names a value by it: one value's own bytes, which
-//! a document of atomos's names so ([`content_sha512`]), and the pin a
-//! signed statement or a project's lock names a value by, which bytes are
-//! compared with ([`Pinned`]). Two digests are a format's names for
+//! a document of atomos's names so ([`content_sha512`]), a signed record
+//! named by a domain and its fields, framed as [`Framed`] frames them
+//! ([`framed_sha512`]), and the pin a signed statement or a project's lock
+//! names a value by, which bytes are compared with ([`Pinned`]). Two
+//! digests are a format's names for
 //! something and nothing verifies by them, so each is offered under a name
 //! that says which: SHA-1 as an OpenPGP v4 key fingerprint
 //! ([`sha1_fingerprint`]) and as Git's name for an object
@@ -509,8 +511,7 @@ impl Framed {
 
     /// `bytes` fed in as the next field.
     pub fn field(&mut self, bytes: &[u8]) -> &mut Self {
-        self.0.update(&(bytes.len() as u64).to_le_bytes());
-        self.0.update(bytes);
+        frame(bytes, |piece| self.0.update(piece));
         self
     }
 
@@ -559,6 +560,14 @@ impl Pinned {
     pub const fn bytes(&self) -> &[u8; 64] {
         &self.0
     }
+}
+
+/// `field` framed as [`Framed`] frames a field, fed to `feed`: its length in
+/// eight bytes, least significant first, then its bytes. The one framing
+/// of both digests, [`Framed`] and [`framed_sha512`].
+fn frame(field: &[u8], mut feed: impl FnMut(&[u8])) {
+    feed(&(field.len() as u64).to_le_bytes());
+    feed(field);
 }
 
 /// The [`Framed`] digest of `domain` and `fields`, at once.
@@ -661,6 +670,19 @@ impl Revoking {
             Self::Sha224 => MessageDigest::sha224(),
         }
     }
+}
+
+/// A SHA-512 over a domain and a list of fields, framed as [`Framed`]
+/// frames them: the standard's digest for the names of signed records
+/// (section 3.1, `SignedDigest`) -- a ledger's statement, and a body a
+/// statement names by its digest.
+#[must_use]
+pub fn framed_sha512(domain: &str, fields: &[&[u8]]) -> [u8; 64] {
+    let mut written = Vec::new();
+    for field in std::iter::once(domain.as_bytes()).chain(fields.iter().copied()) {
+        frame(field, |piece| written.extend_from_slice(piece));
+    }
+    atomos_openssl::sha::sha512(&written)
 }
 
 /// SHA-1 as a format's name for something, never as a signature's digest:
@@ -833,8 +855,8 @@ mod tests {
 
     use super::{
         Checksum, Checksummer, Framed, Hashing, HashingWriter, PIECE, Pinned, Revoking, Sha2,
-        Shared, SignatureFormat, Standard, content, content_sha512, framed, git_object_name,
-        md5_listed, sha1_fingerprint, shared, standard, transcript,
+        Shared, SignatureFormat, Standard, content, content_sha512, framed, framed_sha512,
+        git_object_name, md5_listed, sha1_fingerprint, shared, standard, transcript,
     };
 
     /// Verifies: a writer's hash, taken in turn, is the plain digest of what
@@ -1260,6 +1282,33 @@ mod tests {
         assert_eq!(
             hex::encode(framed("", &[])),
             "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+        );
+    }
+
+    #[test]
+    fn a_framed_sha512_is_the_sha512_of_the_same_framing() {
+        // Technique: known answer; oracle: the framing as specified for
+        // `framed`, fed to FIPS 180-4's SHA-512, whose answer for "abc" is
+        // its example C.1 -- the framing of no domain and no field is
+        // eight zero bytes, whose SHA-512 the second answer is.
+        let mut written = Vec::new();
+        for field in [&b"atomos test"[..], b"ab", b"", b"c"] {
+            written.extend_from_slice(&(field.len() as u64).to_le_bytes());
+            written.extend_from_slice(field);
+        }
+        assert_eq!(
+            framed_sha512("atomos test", &[b"ab", b"", b"c"]),
+            content_sha512(&written)
+        );
+        assert_eq!(
+            hex::encode(content_sha512(b"abc")),
+            "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a\
+             2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+        );
+        assert_eq!(
+            framed_sha512("", &[]),
+            content_sha512(&[0; 8]),
+            "the empty domain framed alone"
         );
     }
 
