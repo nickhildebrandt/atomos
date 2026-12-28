@@ -334,9 +334,10 @@ The judging is a program, as every job is: the driver's own,
 run reads of it -- whether the stage's log found something, and the tests
 in quarantine it said -- and what a reader of a red run reads of it -- the
 tests whose failure fails the job, `failed`, each by its `crate`, `program`
-and `test` (none for a program that failed naming no test): every failure
-its program lists but one judged quarantined, and nothing more of the test
--- beside the job's log (`<job>.verdict.json`),
+and `test` (none for a program that failed naming no test), and how it is
+repeated, `repeat` (below, "Repeating a red"): every failure its program
+lists but one judged quarantined, and nothing more of the test -- beside
+the job's log (`<job>.verdict.json`),
 held to what is left of the job's deadline and ended with its group, what
 its repetitions spend of the processor counted as the job's; a judging
 that fails, or writes no verdict that reads, fails its job.
@@ -374,12 +375,70 @@ run as often all the same, and its every outcome counted: failing in its
 repetitions, it leaves a job whose stage found nothing quarantined too, never
 passed; a job that failed with nothing found stays failed; a job that
 passed but for an allowed skip comes out quarantined, each skip said beside
-its test. `cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]`
-runs a test of a run's record again as its stage ran it -- its program
-whole, its sibling tests beside it, as cargo started it in that run, under
-the run's mask -- and reads the test's own result line; 300 passes in a
-row mend a test in quarantine, and the summary says that the stage's load
-is no part of what it reproduces.
+its test.
+
+**Repeating a red** (qualityconcept T3; REQ-CI-6133, REQ-CI-6134).
+`cargo xtask rerun <run> <test> [--job <stage>/<name>] [--program
+<kind>/<name>|<file>] [--times <n>]` runs a test of a run's record again as
+its stage ran it -- its program whole, its sibling tests beside it, as
+cargo started it in that run, under the run's mask -- and reads the test's
+own result line; 300 passes in a row mend a test in quarantine, and the
+summary says that the stage's load is no part of what it reproduces. The
+run is named by its directory's name below the build directory's `ci/`, or
+by its path; the test by its name, its job's log alone searched where
+`--job` names one, its program chosen by its target or its file where more
+than one ran the test. It exits 0 where every run passed, 1 where one
+failed, 3 for a command line that does not read, and 2 where it could not
+repeat the test as its run ran it, said: the run is gone (a build directory
+keeps its last 50 runs, and none once it is removed) or does not read, its
+logs name no such test, or name it in more than one program and none is
+chosen, the run kept no start of its program, its program is gone from its
+build directory, or the program or a binary its tests start was built
+again since -- the next build of a target writes the same path, and the
+runner records which file each was, by its device, inode and time of last
+write; a repetition never runs another build than the one that failed.
+
+Every test whose failure fails a job comes with the one command that
+repeats it: in the job's verdict, `repeat`; in the run's summary, a
+section listing each beside its stage, `<crate> <program> <test>: repeated
+by <command>`; and again as the run's last words, each after its job's
+failure on a line of its own, `error: <job>: <crate> <program> <test>:
+repeated by <command>` -- whole, where the summary's frame breaks a long
+command over its rows, so that it is taken from a log as it stands. The command names the run by its path -- which finds it from
+any directory, whatever build directory the shell names -- the test and its
+job, and its program only where the job's log names the test in more than
+one; the job's record is read once for all its failed tests, and only where
+one names a test, and each form is proven as the verdict is written, by the
+command's own lookup, to find the very program that failed, still the run's
+own build. A program that failed naming no test, one whose start the run did
+not keep, and one gone or built again since -- a binary its tests start
+relinked by a later job, say -- is said to be repeated by no command, and
+why. The command is the one to type in the shell that started the run: the
+driver reads `ATOMOS_CI_REPEAT_VIA`, the words that run a command in the
+run's tree from there, and begins each command with them; it hands them to
+the judging alone, so no test sees them. A build VM's gate sets it
+(`vm-gate.sh`, naming its own directory, the host it ran on and the
+worktree's path): there the run's last words read
+
+```text
+error: affected/legacy: atomos-files window window::closes: repeated by <coordination>/vm-run.sh --gate <host> <worktree> -- cargo xtask rerun <worktree>/target/ci/1767000000-4242 window::closes --job affected/legacy
+```
+
+and `vm-run.sh --gate <host> <worktree>` runs it in the worktree's gate
+tree on that host as the gate left it -- nothing synced, the gate
+directory's lock held, as the gate's own user (another's gate is refused,
+naming whose it is, never handed over), under the same nice and limit --
+in about a minute rather than a new stage 2; `--times 300` passes through. It holds
+while that host keeps the gate's target and the run's build: the next gate
+of the worktree there rebuilds what changed (the command then says its
+program was built again), and a target is pruned for room or lost with an
+evicted VM (`vm-run.sh` then says the gate's target is gone and exits 66)
+-- a host whose `/srv/work` is fuller than `VM_GATE_PRUNE_PCT` prunes every
+free gate target at the next gate's start there, so a red is repeated as
+soon as its gate has ended. On a person's own machine, with no such words
+named, the line is the command alone. A red is repeated by its line before anything is said of
+it: whether it fails again, alone and whole, is the first evidence of
+whose it is.
 
 ## What stops a landing
 
@@ -1613,14 +1672,18 @@ command of its own: `cargo xtask bless <package> <test>` for a test's
 goldens (below), and `cargo xtask ci coverage --write-gaps` for the list
 of coverage gaps, which hands its one job the writer's mode itself and is
 refused with a tier or another stage. The driver reads `ATOMOS_CI_CORES`
-and `ATOMOS_CI_HISTORY` itself, and hands its jobs the tier, the run's
-directory and the revision under names of its own.
+and `ATOMOS_CI_HISTORY` itself, and `ATOMOS_CI_REPEAT_VIA`, which it hands
+the judging of a test job's tests alone ("Repeating a red", above), and
+hands its jobs the tier, the run's directory and the revision under names
+of its own.
 
 ```text
 ATOMOS_CI_CORES: the cores the run is planned on, exactly (default: the machine's, at most CARGO_BUILD_JOBS)
   set for a machine shared with other runs
 ATOMOS_CI_HISTORY: where the times are kept, which the jobs' deadlines are drawn from (default: $XDG_STATE_HOME/atomos-ci/<machine>)
   set for a test or a machine that keeps its times apart
+ATOMOS_CI_REPEAT_VIA: the command words that run a command in the run's tree from the shell that started the run, which the command repeating each failed test begins with (default: none, the shell is the tree's)
+  set for a run started from another machine's shell, as a build VM's gate is
 ATOMOS_ACCEPTANCE_JOBS: how many acceptance tests run at once at most, their machines' memory counted all the same
   set for a machine whose processors the acceptance stage cannot weigh by itself
 ATOMOS_AFFECTED_BASE: the change's base, a commit HEAD is built on, which every job that compares with it is handed as the driver resolved it, and which sets the crates the commit and feature tiers take as affected (default: where HEAD parts from develop, or on develop its last commit's parent)

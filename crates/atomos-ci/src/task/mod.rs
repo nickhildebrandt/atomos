@@ -286,8 +286,11 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 verdict <job> <root> <run> <share>\n\
     \x20                    a test job's tests judged as a run starts it when the job's\n\
     \x20                    program ended: failed tests run again, the verdict written\n\
-    \x20 rerun <run> <test> [--program <kind>/<name>] [--times <n>]\n\
+    \x20 rerun <run> <test> [--job <stage>/<name>] [--program <kind>/<name>|<file>]\n\
+    \x20       [--times <n>]\n\
     \x20                    a test of a run's record run again as its stage ran it\n\
+    \x20                    (0 passed, 1 failed, 2 not repeated: the run, the test or\n\
+    \x20                    its program not found or ambiguous, gone or built again)\n\
     \x20 gating [--ignored [--module <module>]] <ignored>\n\
     \x20                    the tests a stage runs of a test program: its listing, read\n\
     \x20                    from standard input, less the --ignored listing in <ignored>;\n\
@@ -1340,6 +1343,9 @@ fn pipeline(
     // it, and what the run leaves out by ci/obsolete.tsv against it.
     let left = based(root, plan, output, &mut environment)?;
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
+    // What reaches the run's tree from the shell that started it, which the
+    // driver reads itself (a build VM's gate names it).
+    let repeat_via = inputs::repeat_via(std::env::var(inputs::REPEAT_VIA).ok());
     // The machine's load a core as the run starts, kept with its end's
     // beside a whole run's processor time, which rises with it.
     let (opened_under, began) = (times::load_now(), std::time::Instant::now());
@@ -1354,6 +1360,7 @@ fn pipeline(
         keep_going: plan.keep_going,
         deadline: &deadline_of,
         opening: opening.as_ref(),
+        repeat_via: repeat_via.as_deref(),
     };
     let ran = run::execute(plan, &setting).map_err(Error::Run)?;
     crate::obsolete::written(&directory, plan, &left).map_err(Error::Run)?;
@@ -1590,8 +1597,10 @@ fn summarised(
 /// The summary of the run of `plan` that came to `done`: a row each job,
 /// then a section of the checks that did not run and one of the tests in
 /// quarantine that failed sometimes, each beside its stage -- and those two
-/// lists, which the run's exit reads -- and the tests `left` out by the
-/// owner's decision, for days, which change no job's outcome.
+/// lists, which the run's exit reads -- the tests `left` out by the
+/// owner's decision, for days, which change no job's outcome, the failed
+/// tests that are the base's red, and every failed test with the one
+/// command that repeats it ([`crate::verdict::rerun::Repeater::repeated`]).
 fn summary_of(
     plan: &Plan,
     done: &[Done],
@@ -1653,27 +1662,56 @@ fn summary_of(
         ),
         &foreign,
     );
+    let failed: Vec<String> = plan
+        .jobs
+        .iter()
+        .zip(done)
+        .flat_map(|(job, done)| {
+            done.failed
+                .iter()
+                .map(move |failed| format!("{}: {failed}", job.stage))
+        })
+        .collect();
+    listed(
+        &mut summary,
+        format!(
+            "{} failed test(s), each with the one command that repeats it as its stage ran it, \
+             while the run's build directory keeps the run and the build that failed",
+            failed.len()
+        ),
+        &failed,
+    );
     (summary, skipped, quarantined)
 }
 
 /// What the run says of each job of `plan` that failed in `done`, every
 /// one of them -- a run that kept going may have several -- with where its
-/// log is and how to run it alone.
+/// log is and how to run it alone, and after it each test whose failure
+/// failed it with the command that repeats it: the summary's lines again,
+/// as the run's last words, which a log keeps whole where the summary's
+/// frame breaks a long command over its rows, so that the command is
+/// taken as it stands.
 fn failures_of(plan: &Plan, done: &[Done], directory: &Path) -> Vec<String> {
     plan.jobs
         .iter()
         .zip(done)
         .filter_map(|(job, done)| {
             done.outcome.failure().map(|why| {
-                format!(
+                std::iter::once(format!(
                     "the pipeline failed at {}: {why}; its log is above, and in {}; rerun it alone \
                      with: cargo xtask ci {}",
                     job.id(),
                     directory.display(),
                     job.stage
+                ))
+                .chain(
+                    done.failed
+                        .iter()
+                        .map(|failed| format!("{}: {failed}", job.id())),
                 )
             })
         })
+        .flatten()
         .collect()
 }
 
@@ -2069,10 +2107,7 @@ fn own_work() -> Result<(PathBuf, std::fs::File), Error> {
 ///
 /// [`Error::Unpruned`]: a run before could not be removed.
 fn run_directory(root: &Path) -> Result<PathBuf, Error> {
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .filter(|directory| !directory.is_empty())
-        .map_or_else(|| root.join("target"), PathBuf::from);
-    let runs = target.join("ci");
+    let runs = run::runs(root);
     let records_before = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()

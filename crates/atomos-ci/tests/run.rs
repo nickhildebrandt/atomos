@@ -172,6 +172,7 @@ fn held(
             keep_going,
             deadline,
             opening: None,
+            repeat_via: None,
         },
     )
 }
