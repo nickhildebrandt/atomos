@@ -13,7 +13,7 @@ use atomos_config::requirements::{
     UPDATER,
 };
 use atomos_config::schema::update::RAISE;
-use atomos_journal::message::keyring::{KEYRING_PASSPHRASE_REFUSED, KEYRING_STOPPED};
+use atomos_journal::message::keyring::KEYRING_PASSPHRASE_REFUSED;
 use atomos_provider_simulator::{Concentrator, Proof, Refusal};
 use atomos_qemu::machine::{self, Capture, Card, Credential};
 use atomos_test_image::fitting::Laid;

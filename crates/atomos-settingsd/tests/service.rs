@@ -67,6 +67,36 @@ fn supplies(sysfs: &Path, online: bool, energy: u64) {
     );
 }
 
+/// The power service's places on the machine under `root`: at 15 % on
+/// battery, the test's process in the person's session in front of the
+/// machine.
+fn on_battery(root: &Path) -> Places {
+    let sysfs = root.join("sys");
+    supplies(&sysfs, false, 7_500_000);
+    let user = std::fs::metadata(root).expect("the directory").uid();
+    let peers = atomos_testkit::peers::written(&root.join("peers"), (user, 0), &[], Some("active"));
+    atomos_testkit::peers::session(
+        &peers,
+        "c1",
+        user,
+        "CLASS=user\nSERVICE=atomos-desktop\nLEADER=7\nSTATE=active\nSEAT=seat0\nREMOTE=0\n",
+        &[std::process::id()],
+    );
+    std::fs::create_dir_all(root.join("state")).expect("its state's directory");
+    Places {
+        sysfs,
+        peers: atomos_peer::Roots {
+            groups: peers.groups,
+            users: peers.users,
+            sessions: peers.sessions,
+        },
+        remembered: root.join("state/profile"),
+        // No system bus: the empty battery is held longer than the test
+        // waits, and nothing is powered off.
+        manager: "unix:path=/nonexistent/dbus/system_bus_socket".to_owned(),
+    }
+}
+
 /// Requirement: the daemon's subscription made on the socket systemd holds
 /// before the service runs is served once systemd starts the service, and
 /// what the service says reaches the notices and the interface (decision
@@ -85,33 +115,8 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
         ..Setup::laptop()
     });
     let socket = OwnedFd::from(machine.held.take().expect("the socket systemd holds"));
-    // The service on the machine: at 15 % on battery, the test's process
-    // in the person's session in front of the machine.
-    let root = machine.directory.path().to_owned();
-    let sysfs = root.join("sys");
-    supplies(&sysfs, false, 7_500_000);
-    let user = std::fs::metadata(&root).expect("the directory").uid();
-    let peers = atomos_testkit::peers::written(&root.join("peers"), (user, 0), &[], Some("active"));
-    atomos_testkit::peers::session(
-        &peers,
-        "c1",
-        user,
-        "CLASS=user\nSERVICE=atomos-desktop\nLEADER=7\nSTATE=active\nSEAT=seat0\nREMOTE=0\n",
-        &[std::process::id()],
-    );
-    std::fs::create_dir_all(root.join("state")).expect("its state's directory");
-    let places = Places {
-        sysfs: sysfs.clone(),
-        peers: atomos_peer::Roots {
-            groups: peers.groups,
-            users: peers.users,
-            sessions: peers.sessions,
-        },
-        remembered: root.join("state/profile"),
-        // No system bus: the empty battery is held longer than the test
-        // waits, and nothing is powered off.
-        manager: "unix:path=/nonexistent/dbus/system_bus_socket".to_owned(),
-    };
+    let places = on_battery(machine.directory.path());
+    let sysfs = places.sysfs.clone();
     let (announcing, heard) = UnixStream::pair().expect("the kernel's announcements");
     let told = Told::default();
     let mut telling = told.clone();
