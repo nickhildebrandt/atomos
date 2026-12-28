@@ -255,7 +255,7 @@ pub const SOUND_PROGRAMS: [SoundProgram; 3] = [
 /// ends, a clean exit too (`Restart=always`): the person's `pkill
 /// pipewire`, which PipeWire answers by exiting 0, leaves no socket unit to
 /// start it again at the next client, and the person may not restart a
-/// unit of the system's -- a stop of the unit, her last login's end
+/// unit of the system's -- a stop of the unit, the person's last login's end
 /// passed on through `BindsTo=`, starts nothing again. Each starts after
 /// the person's own manager, whose socket the person's bus is until the
 /// bus leaves it (01-sessionunits2), as the session manager does. Each is told the
