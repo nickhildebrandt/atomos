@@ -101,7 +101,8 @@ fn resolvers_that_do_not_answer(
                         .parse::<IpAddr>()
                         .is_ok_and(|address| answering(SocketAddr::new(address, CLEAR_PORT)))
                 })
-                .collect();
+            })
+            .collect();
         asking
             .into_iter()
             .map(|asked| asked.join().unwrap_or(false))
