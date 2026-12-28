@@ -255,7 +255,7 @@ pub fn opened(dev: &Path, held: &Held) -> Result<Opened, Untested> {
     let node = dev.join(&held.name);
     let file = match atomos_syscall::fs::open(
         &node,
-        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC | OFlags::NOCTTY,
+        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY,
         Mode::empty(),
     ) {
         Ok(file) => file,
