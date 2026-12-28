@@ -1780,6 +1780,7 @@ can test.
 | `atomos-jpeg` | The one JPEG decoder (decisions 0247 and 0254, C-FORMATS-1): a JPEG's header read and its samples decoded by `zune-jpeg` for a screen or as its components, transformed or as stored, whole or at the smallest scale of the inverse DCT that holds a size, its damage refused or concealed, every byte reserved from a budget before the decode allocates it and its work spent once a row of blocks |
 | `atomos-pdf-image` | The image filters of PDF on atomos's codecs (decision 0254): `DCTDecode`, `JPXDecode`, `JBIG2Decode` and `CCITTFaxDecode` read with their parameters, the syntax's one codec of an image, made for one image and the size it is drawn at, each decode budgeted and fuelled |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6) |
+| `atomos-intrusion-detection` | The own intrusion detection engine's packet path (roadmap M5.256): a copy of each served network's frames read by AF_PACKET many to a call from sockets the reconciler hands it, decoded from Ethernet to TCP, UDP and ICMP with every anomaly a typed event, followed in one flow table for every network within a memory bound, and IPv4 and IPv6 fragments joined by the target's policy |
 | `atomos-wake-interface` | What the broker that wakes a suspended machine and a person's alarm service speak (decision 0138): where the broker listens, the one unit it answers, and the eight bytes of a request and the byte of its answer, written and read |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
@@ -2896,6 +2897,21 @@ inherited from the workspace, each by the crate it is:
   are said in and the scopes a host's address is judged by (decision
   0364). It runs on the target, the one writer of a machine's links, their
   addresses, routes and rules, and nothing from the build side reaches it.
+- `atomos-intrusion-detection` depends on `atomos-syscall` and
+  `atomos-syscall-process`, the packet sockets it reads many frames to a
+  call from, their fanout, statistics and tags, and the error number the
+  kernel answers with; on `atomos-varlink`, the connection the
+  reconciler hands its sockets on (roadmap M21.6), and `atomos-json`, the
+  one JSON its call's parameters are read and written in (decision 0007
+  as amended 2026-12-27); on `atomos-confinement`, by which it confines
+  itself before its first frame, its list restricted by arguments to its
+  connection and its journal (decision 0139); on `atomos-budget`, the
+  memory its flow table and its defragmenter reserve (decision 0254); on
+  `atomos-ip-address`, whose prefixes a network's `HOME_NET` and its
+  targets' policies are written in (decision 0364); on
+  `atomos-namespace`, its interface's name (decision 0319); and on
+  `atomos-journal` and `atomos-error`, as every program of atomos does. It runs on the target, a part of the
+  engine with no capability; nothing from the build side reaches it.
 - `atomos-location` depends on `atomos-varlink`, over which it serves
   `de.ts13.atomos.Location`, on `atomos-peer`, by which it judges a caller
   (decision 0216), on `atomos-syscall` and `atomos-syscall-process`, the
