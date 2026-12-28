@@ -21,7 +21,9 @@ use std::ptr;
 
 use libc::{c_int, c_long, c_void};
 
-use crate::asn1::{Asn1IntegerRef, Asn1ObjectRef, Asn1OctetStringRef, Asn1StringRef, Asn1TimeRef};
+use crate::asn1::{
+    Asn1IntegerRef, Asn1Object, Asn1ObjectRef, Asn1OctetStringRef, Asn1StringRef, Asn1TimeRef,
+};
 use crate::bio::MemBioSlice;
 use crate::error::ErrorStack;
 use crate::ex_data::Index;
@@ -481,6 +483,55 @@ impl X509Ref {
         // SAFETY: OS-4, OS-5: the stack is decoded for us, a
         // `GENERAL_NAMES`, whose one reference is ours.
         Some(unsafe { Stack::from_ptr(names.cast()) })
+    }
+
+    /// The purposes of the extended key usage extension (RFC 5280,
+    /// 4.2.1.12), in its order, or `None` where the certificate has none
+    /// (`X509_get_ext_d2i`).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error where the certificate holds the extension twice or
+    /// more, or one OpenSSL cannot decode -- no certificate of a purpose
+    /// stated once: empty where OpenSSL queued none, as for the extension
+    /// held twice.
+    pub fn extended_key_usage(&self) -> Result<Option<Stack<Asn1Object>>, ErrorStack> {
+        let mut found: c_int = 0;
+        // SAFETY: OS-3: the certificate is live for the borrow, `found` for
+        // the call, which writes -1 into it where the certificate has no
+        // such extension, -2 where it has several, and its critical flag
+        // otherwise; null for the index asks for the one extension of the
+        // kind.
+        let purposes = unsafe {
+            ffi::X509_get_ext_d2i(
+                self.as_ptr(),
+                Nid::EXT_KEY_USAGE.as_raw(),
+                &raw mut found,
+                ptr::null_mut(),
+            )
+        };
+        if purposes.is_null() {
+            // What OpenSSL queued is taken here, so that the next call that
+            // reads the queue does not take it for its own.
+            let queued = ErrorStack::get();
+            return if found == -1 { Ok(None) } else { Err(queued) };
+        }
+        // SAFETY: OS-4, OS-5: the stack is decoded for us, an
+        // `EXTENDED_KEY_USAGE`, a stack of `ASN1_OBJECT`, whose one
+        // reference is ours.
+        Ok(Some(unsafe { Stack::from_ptr(purposes.cast()) }))
+    }
+
+    /// Whether the certificate is an authority's: its `basicConstraints`
+    /// says `cA` (RFC 5280, 4.2.1.9; `X509_get_extension_flags`'s
+    /// `EXFLAG_CA`), whatever its key usage says.
+    #[must_use]
+    pub fn is_authority(&self) -> bool {
+        // SAFETY: OS-3: the certificate is live for the borrow; OpenSSL
+        // decodes its extensions into the certificate's own cache once,
+        // under the certificate's lock, and reads it.
+        let flags = unsafe { ffi::X509_get_extension_flags(self.as_ptr()) };
+        flags & ffi::EXFLAG_CA.cast_unsigned() != 0
     }
 
     /// The subject's public key (`X509_get_pubkey`).
