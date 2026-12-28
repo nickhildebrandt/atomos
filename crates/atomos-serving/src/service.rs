@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use atomos_event_loop::{EventLoop, LoopHandle, Signals, Stop, TimeoutAction, Timer};
-use atomos_journal::notify::Supervisor;
+use atomos_journal::notify::{Supervisor, last_words};
 use atomos_syscall_process::process::Signal;
 
 /// Why a service's loop could not be made, or ended in a failure.
@@ -92,10 +92,12 @@ impl<Data: 'static> Service<Data> {
     /// Serves until a stop signal comes or the service stops itself: the
     /// supervisor told `READY=1` first -- every source the service serves
     /// is in the loop by then --, `WATCHDOG=1` at half its watchdog's time
-    /// for as long as the loop turns, where it watches, and `STOPPING=1` at the end, however the run ended. `turn`
-    /// is the service's work between two waits, as [`EventLoop::run`]
-    /// hands it. The signals are read only by the run's dispatches, so
-    /// none is heard before it.
+    /// for as long as the loop turns, where it watches, and `STOPPING=1` at
+    /// the end, however the run ended, by [`last_words`]: what the service
+    /// says after goes by its stream (decision 0256 §1). `turn` is the
+    /// service's work between two waits, as [`EventLoop::run`] hands it.
+    /// The signals are read only by the run's dispatches, so none is heard
+    /// before it.
     ///
     /// # Errors
     ///
@@ -132,10 +134,13 @@ impl<Data: 'static> Service<Data> {
             }
             turn(data)
         });
-        supervisor.tell("STOPPING=1");
-        // The run's own timer leaves with it: a later run sets its own. A
-        // run that failed ended the loop, and its failure is the one said.
-        let removed = watching.map(|token| handle.remove(token));
+        // The stop told, by the one way a program tells it: what the
+        // service says from now on -- its last words, said by its caller as
+        // the run's end hands them -- goes by its stream, and keeps its
+        // unit though it ends at once (decision 0256 §1). The run's own
+        // timer leaves with it: a later run sets its own. A run that failed
+        // ended the loop, and its failure is the one said.
+        let removed = last_words(supervisor, || watching.map(|token| handle.remove(token)));
         ran?;
         removed.transpose()?;
         Ok(self

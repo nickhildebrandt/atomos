@@ -308,6 +308,10 @@ mod ids_kept;
 // claims it cannot hold.
 #[path = "qemu/without_settings.rs"]
 mod without_settings;
+// A service's last words, said as systemd stops it, found under its unit
+// though journald reads them after it ended (decision 0256 §1, M0.206).
+#[path = "qemu/stop_words.rs"]
+mod stop_words;
 
 use std::path::Path;
 
