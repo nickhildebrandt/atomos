@@ -49,6 +49,7 @@ fn off_the_record(needle: Option<&str>) -> Breaker {
             quoted(&script)
         ),
         mends: format!("mv /run/atomos-broken-firmware {FIRMWARE_RECORD}"),
+        outcome: atomos_test_world::answer::Outcome::Otherwise,
     }
 }
 

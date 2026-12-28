@@ -11,8 +11,8 @@ use proptest::prelude::*;
 
 use super::{
     A_32_BIT_PROGRAM, Breaker, Check, GREETER_SESSION_UNIT, GREETER_UNIT, KernelSetting, Origin,
-    UNPROFILED, confined_daemons, confinement_of, enforced_among, enforced_on, pattern_matches,
-    scan_service, setting_claimed, under_its_ceiling,
+    Outcome, UNPROFILED, confined_daemons, confinement_of, enforced_among, enforced_on,
+    pattern_matches, scan_service, setting_claimed, under_its_ceiling,
 };
 use crate::expectations::kernel_settings::{PtraceScope, kernel_settings};
 
@@ -359,7 +359,10 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
     assert_eq!(listening.check, Check::unit_active("atomos-scand.socket"));
     assert_eq!(
         listening.breaker,
-        Breaker::Stopped(crate::expectations::Stopped::units(["atomos-scand.socket"]))
+        Breaker::Stopped(crate::expectations::Stopped::units(
+            ["atomos-scand.socket"],
+            Outcome::Otherwise
+        ))
     );
     let at = claim("hardening:listening_at/atomos-scand.socket");
     assert_eq!(
@@ -376,9 +379,16 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
             needle: "Listen=/run/atomos-scand/de.ts13.atomos.Scanner (Stream)".to_owned(),
         }
     );
-    let Breaker::Commands { breaks, mends } = &at.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &at.breaker
+    else {
         panic!("{:?}", at.breaker);
     };
+    // A socket that listens elsewhere is another answer of systemd's.
+    assert_eq!(*outcome, Outcome::Otherwise);
     assert!(
         breaks.contains(
             "[Socket]\nListenStream=\nListenStream=/run/atomos-scand/de.ts13.atomos.Scanner.elsewhere\n"

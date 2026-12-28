@@ -8,16 +8,43 @@ use std::time::Duration;
 
 use super::clock::emulated;
 use super::crossing::echoed;
-use super::{ECHO, Prober, run};
+use super::{ECHO, PATIENCE, Prober};
 use crate::answer::{Answer, output_within, value};
+
+/// What a port, or an echo, asked of an address met.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reached {
+    /// It answered: the port is open, the echo came back.
+    Answered,
+    /// It was turned away: a reset, or an ICMP port unreachable for UDP --
+    /// nmap's `closed`.
+    TurnedAway,
+    /// Nothing came back: nmap's `filtered`, and for UDP `open|filtered`;
+    /// an echo with no reply.
+    Unanswered,
+}
+
+impl From<bool> for Reached {
+    /// Answered where something `answered`; else nothing came back -- an
+    /// echo, or a DHCP client, which nothing turns away.
+    fn from(answered: bool) -> Self {
+        if answered {
+            Self::Answered
+        } else {
+            Self::Unanswered
+        }
+    }
+}
 
 /// What a probe of one port found, from what `nmap -oG -` printed.
 ///
 /// `open` is open. `closed` -- something said no -- and `filtered` --
 /// nothing said anything -- are both not reachable, and for UDP so is
 /// `open|filtered`: a port that never answers a question in its own protocol
-/// is not one a client can use.
-pub(crate) fn open_in(greppable: &str, port: u16, protocol: &str) -> Result<bool, String> {
+/// is not one a client can use. nmap tells an ICMP error other than a UDP
+/// port's unreachable from nothing at all only in the reasons its
+/// greppable form leaves out: both are `filtered`, unanswered here.
+pub(crate) fn open_in(greppable: &str, port: u16, protocol: &str) -> Result<Reached, String> {
     let wanted = format!("{port}/");
     let found = greppable
         .lines()
@@ -25,7 +52,9 @@ pub(crate) fn open_in(greppable: &str, port: u16, protocol: &str) -> Result<bool
         .flat_map(|ports| ports.split(", "))
         .find(|entry| entry.starts_with(&wanted) && entry.split('/').nth(2) == Some(protocol));
     match found.and_then(|entry| entry.split('/').nth(1)) {
-        Some(state) => Ok(state == "open"),
+        Some("open") => Ok(Reached::Answered),
+        Some("closed") => Ok(Reached::TurnedAway),
+        Some(_) => Ok(Reached::Unanswered),
         None => Err(format!(
             "nmap said nothing about {port}/{protocol}: {}",
             greppable.trim()
@@ -67,16 +96,20 @@ fn scan_spec(listed: &[&str]) -> String {
     format!("T:1-65535,U:{}", udp.join(","))
 }
 
-/// What a scan found answering -- `open`, as [`open_ports`] reads it --
-/// with DHCP, where its server answers ([`Prober::dhcp_answers`]), held to
-/// `listed`: the ports that answer `asked` are those and no others, or,
-/// where not `should`, none of them.
+/// What a scan found answering -- `open`, as [`open_ports`] reads it from
+/// what nmap printed, `greppable` -- with DHCP, where its server answers
+/// ([`Prober::dhcp_answers`]), held to `listed`: the ports that answer
+/// `asked` are those and no others, or, where not `should`, none of them.
+/// Where the only fault is ports listed that did not answer, it is what
+/// they met: refused where each was turned away, no answer where none
+/// answered at all -- DHCP's server among them -- and otherwise another
+/// answer.
 fn scan_verdict(
-    mut open: Vec<String>,
-    dhcp: bool,
+    (greppable, dhcp): (&str, bool),
     (listed, should): (&[&str], bool),
     asked: &str,
 ) -> Answer {
+    let mut open = open_ports(greppable);
     if dhcp {
         open.push(DHCP.to_owned());
         open.sort();
@@ -85,13 +118,33 @@ fn scan_verdict(
         let mut wanted: Vec<String> = listed.iter().map(|port| (*port).to_owned()).collect();
         wanted.sort();
         if open == wanted {
-            Answer::Ok(value(said_of(&open)))
+            return Answer::Ok(value(said_of(&open)));
+        }
+        let why = format!(
+            "{} answer {asked}, where {} are to",
+            said_of(&open),
+            said_of(&wanted)
+        );
+        let missed: Vec<Option<Reached>> = wanted
+            .iter()
+            .filter(|port| !open.contains(port))
+            .map(|port| {
+                if port == DHCP {
+                    Some(Reached::Unanswered)
+                } else {
+                    unopened(greppable, port)
+                }
+            })
+            .collect();
+        let extra = open.iter().any(|port| !wanted.contains(port));
+        if extra || missed.is_empty() {
+            Answer::Failed(why)
+        } else if missed.iter().all(|met| *met == Some(Reached::TurnedAway)) {
+            Answer::Refused(why)
+        } else if missed.iter().all(|met| *met == Some(Reached::Unanswered)) {
+            Answer::Silent(why)
         } else {
-            Answer::Failed(format!(
-                "{} answer {asked}, where {} are to",
-                said_of(&open),
-                said_of(&wanted)
-            ))
+            Answer::Failed(why)
         }
     } else {
         let answering: Vec<String> = listed
@@ -218,6 +271,27 @@ pub(super) fn reaching(
     Ok(argv.into_iter().map(str::to_owned).collect())
 }
 
+/// What `port` (`tcp/22`) met where nmap's greppable output does not say it
+/// is open: the state of its own entry, or of the ports it left unlisted
+/// (`Ignored State: filtered (65530)`) -- none where it says neither.
+fn unopened(greppable: &str, port: &str) -> Option<Reached> {
+    let (protocol, number) = port.split_once('/')?;
+    let reached = if let Ok(reached) = open_in(greppable, number.parse().ok()?, protocol) {
+        reached
+    } else {
+        let ignored = greppable.lines().find_map(|line| {
+            let (_, ignored) = line.split_once("Ignored State: ")?;
+            ignored.split_whitespace().next()
+        })?;
+        match ignored {
+            "open" => Reached::Answered,
+            "closed" => Reached::TurnedAway,
+            _ => Reached::Unanswered,
+        }
+    };
+    (reached != Reached::Answered).then_some(reached)
+}
+
 /// The ports nmap's greppable output says are open, `tcp/22`, in order.
 pub(super) fn open_ports(greppable: &str) -> Vec<String> {
     let mut open: Vec<String> = greppable
@@ -244,25 +318,29 @@ fn said_of(ports: &[String]) -> String {
 }
 
 impl Prober {
-    /// Whether a TCP or UDP port answers at `address`, from inside
-    /// `namespace` -- or, for [`ECHO`], an echo.
+    /// What a TCP or UDP port at `address` met, asked from inside
+    /// `namespace` -- or, for [`ECHO`], an echo -- or, where it could not
+    /// be asked, the claim's failure: nmap killed at its patience is no
+    /// answer.
     pub(super) fn reachable(
         namespace: &str,
         address: Ipv4Addr,
         port: &str,
-    ) -> Result<bool, String> {
+    ) -> Result<Reached, Answer> {
         if port == ECHO {
-            return Ok(echoed(namespace, address));
+            return Ok(echoed(namespace, address).into());
         }
-        let (protocol, number) = port
-            .split_once('/')
-            .and_then(|(protocol, number)| Some((protocol, number.parse::<u16>().ok()?)))
-            .ok_or_else(|| format!("{port:?} is no port"))?;
-        let reached = reaching(protocol, number, address, emulated())?;
+        let (protocol, number) =
+            super::port(port).ok_or_else(|| Answer::Failed(format!("{port:?} is no port")))?;
+        let reached = reaching(protocol, number, address, emulated()).map_err(Answer::Failed)?;
         let mut argv = vec!["ip", "netns", "exec", namespace];
         argv.extend(reached.iter().map(String::as_str));
-        let printed = run(&argv)?;
-        open_in(&printed, number, protocol)
+        let ran = output_within(&argv, PATIENCE)?;
+        let said = ran.said.trim();
+        if !ran.worked {
+            return Err(Answer::Failed(format!("{}: {said}", argv.join(" "))));
+        }
+        open_in(&ran.printed, number, protocol).map_err(Answer::Failed)
     }
 
     /// Whether `port` answers at the machine's address on `on`, asked from
@@ -277,12 +355,13 @@ impl Prober {
     ) -> Answer {
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
-            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+            Err(why) => return Answer::Unasked(format!("not asked: {why}")),
         };
         // DHCP is asked as a client asks: whether the machine's server
         // hands the prober an address on the network it runs.
         let reached = if port == DHCP && network == on {
-            Ok(self.dhcp_answers(network, address, &from.namespace, afresh))
+            let answered = self.dhcp_answers(network, address, &from.namespace, afresh);
+            Ok(answered.into())
         } else {
             Self::reachable(&from.namespace, address, port)
         };
@@ -304,7 +383,7 @@ impl Prober {
     ) -> Answer {
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
-            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+            Err(why) => return Answer::Unasked(format!("not asked: {why}")),
         };
         let listed: Vec<&str> = ports.split(',').filter(|port| *port != "-").collect();
         let spec = scan_spec(&listed);
@@ -314,15 +393,14 @@ impl Prober {
         let printed = match output_within(&argv, SCANNING) {
             Ok(ran) if ran.worked => ran.printed,
             Ok(ran) => return Answer::Failed(format!("nmap failed: {}", ran.said.trim())),
-            Err(why) => return Answer::Failed(why),
+            Err(why) => return why.into(),
         };
         // A DHCP server answers a client on its own link alone, and the
         // prober asks it where it stood there as one -- never beside the
         // scan otherwise, whose wire a client of its own would share.
         let dhcp = network == on && self.dhcp_answers(network, address, &from.namespace, afresh);
         scan_verdict(
-            open_ports(&printed),
-            dhcp,
+            (&printed, dhcp),
             (&listed, should),
             &format!("at {address} from {network}"),
         )
@@ -330,28 +408,30 @@ impl Prober {
 }
 
 /// The answer to whether `port` at `address`, asked from `network`,
-/// answered -- `reached`, or why that could not be asked -- held to whether
-/// it `should`: where it held, whether it answers is its raw answer.
+/// answered as it `should`, by what it met -- `reached`, or the answer of an
+/// asking that could not be made: where it held, whether it answers is its
+/// raw answer; where it should and did not, refused where it was turned
+/// away and no answer where nothing came back; where it should not and did,
+/// another answer (M3.226).
 fn port_answered(
     (port, address, network): (&str, Ipv4Addr, &str),
-    reached: Result<bool, String>,
+    reached: Result<Reached, Answer>,
     should: bool,
 ) -> Answer {
-    match reached {
-        Ok(reached) if reached == should => Answer::Ok(value(if reached {
-            "answers"
-        } else {
-            "does not answer"
-        })),
-        Ok(reached) => Answer::Failed(format!(
-            "{port} at {address} {} from {network}",
-            if reached {
-                "answers"
-            } else {
-                "does not answer"
-            }
+    let asked = format!("{port} at {address}");
+    match (reached, should) {
+        (Err(unasked), _) => unasked,
+        (Ok(Reached::Answered), true) => Answer::Ok(value("answers")),
+        (Ok(Reached::TurnedAway | Reached::Unanswered), false) => {
+            Answer::Ok(value("does not answer"))
+        }
+        (Ok(Reached::Answered), false) => Answer::Failed(format!("{asked} answers from {network}")),
+        (Ok(Reached::TurnedAway), true) => Answer::Refused(format!(
+            "{asked} does not answer from {network}: the asker is turned away"
         )),
-        Err(why) => Answer::Failed(why),
+        (Ok(Reached::Unanswered), true) => {
+            Answer::Silent(format!("{asked} does not answer from {network}"))
+        }
     }
 }
 
@@ -360,7 +440,8 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::{
-        nmap_scanning, open_in, open_ports, port_answered, reaching, scan_spec, scan_verdict,
+        Reached, nmap_scanning, open_in, open_ports, port_answered, reaching, scan_spec,
+        scan_verdict, unopened,
     };
     use crate::answer::{Answer, value};
 
@@ -378,22 +459,65 @@ mod tests {
                 should,
             )
         };
-        assert_eq!(at(Ok(true), true), Answer::Ok(value("answers")));
-        assert_eq!(at(Ok(false), false), Answer::Ok(value("does not answer")));
         assert_eq!(
-            at(Ok(false), true),
-            Answer::Failed("tcp/22 at 192.168.10.1 does not answer from lan".to_owned())
+            at(Ok(Reached::Answered), true),
+            Answer::Ok(value("answers"))
+        );
+        for unreached in [Reached::TurnedAway, Reached::Unanswered] {
+            assert_eq!(
+                at(Ok(unreached), false),
+                Answer::Ok(value("does not answer"))
+            );
+        }
+        // A breaking run tells a port turned away from one that never
+        // answered and from one answering where it should not (M3.226).
+        assert_eq!(
+            at(Ok(Reached::TurnedAway), true),
+            Answer::Refused(
+                "tcp/22 at 192.168.10.1 does not answer from lan: the asker is turned away"
+                    .to_owned()
+            )
         );
         assert_eq!(
-            at(Ok(true), false),
+            at(Ok(Reached::Unanswered), true),
+            Answer::Silent("tcp/22 at 192.168.10.1 does not answer from lan".to_owned())
+        );
+        assert_eq!(
+            at(Ok(Reached::Answered), false),
             Answer::Failed("tcp/22 at 192.168.10.1 answers from lan".to_owned())
         );
         for should in [true, false] {
             assert_eq!(
-                at(Err("nmap said nothing about 22/tcp: ".to_owned()), should),
-                Answer::Failed("nmap said nothing about 22/tcp: ".to_owned())
+                at(
+                    Err(Answer::Silent(
+                        "nmap did not answer within 30 seconds".to_owned()
+                    )),
+                    should
+                ),
+                Answer::Silent("nmap did not answer within 30 seconds".to_owned())
             );
         }
+    }
+
+    /// Requirement: M3.226 -- what a port unlisted by nmap met is the
+    /// state it says the ports it left unlisted are in; an echo or a DHCP
+    /// client met an answer or nothing. Technique: partition by nmap's
+    /// ignored states. Oracle: nmap(1)'s port states.
+    #[test]
+    fn a_port_nmap_left_unlisted_met_what_its_ignored_state_says() {
+        let ignored =
+            |state: &str| format!("Host: 192.168.10.1 ()\tIgnored State: {state} (65530)\n");
+        assert_eq!(unopened(&ignored("open"), "tcp/443"), None);
+        assert_eq!(
+            unopened(&ignored("closed"), "tcp/443"),
+            Some(Reached::TurnedAway)
+        );
+        assert_eq!(
+            unopened(&ignored("filtered"), "tcp/443"),
+            Some(Reached::Unanswered)
+        );
+        assert_eq!(Reached::from(true), Reached::Answered);
+        assert_eq!(Reached::from(false), Reached::Unanswered);
     }
 
     #[test]
@@ -492,18 +616,20 @@ mod tests {
 
     #[test]
     fn dhcp_answers_a_scan_where_the_machine_s_server_answers() {
-        let found = || vec!["tcp/22".to_owned(), "udp/53".to_owned()];
+        let found = "Host: 192.168.10.1 ()\tPorts: 22/open/tcp//ssh///, 53/open/udp//domain///\t\
+                     Ignored State: filtered (65547)\n";
         let asked = "at 192.168.10.1 from lan";
         let listed = ["tcp/22", "udp/53", "udp/67"];
         // Handed one: the ports are the listed ones, in their order.
         assert_eq!(
-            scan_verdict(found(), true, (&listed, true), asked),
+            scan_verdict((found, true), (&listed, true), asked),
             Answer::Ok(value("tcp/22, udp/53, udp/67"))
         );
-        // Handed none: DHCP is missing, and said to be.
+        // Handed none: DHCP is missing, and said to be -- its server did not
+        // answer.
         assert_eq!(
-            scan_verdict(found(), false, (&listed, true), asked),
-            Answer::Failed(
+            scan_verdict((found, false), (&listed, true), asked),
+            Answer::Silent(
                 "tcp/22, udp/53 answer at 192.168.10.1 from lan, where tcp/22, udp/53, udp/67 \
                  are to"
                     .to_owned()
@@ -511,7 +637,7 @@ mod tests {
         );
         // Handed one where nothing was to answer: DHCP among the extra.
         assert_eq!(
-            scan_verdict(found(), true, (&["tcp/22", "udp/53"], true), asked),
+            scan_verdict((found, true), (&["tcp/22", "udp/53"], true), asked),
             Answer::Failed(
                 "tcp/22, udp/53, udp/67 answer at 192.168.10.1 from lan, where tcp/22, udp/53 \
                  are to"
@@ -519,22 +645,84 @@ mod tests {
             )
         );
         assert_eq!(
-            scan_verdict(Vec::new(), false, (&[], true), asked),
+            scan_verdict(("", false), (&[], true), asked),
             Answer::Ok(value("none"))
         );
         assert_eq!(
-            scan_verdict(vec!["tcp/80".to_owned()], false, (&[], true), asked),
+            scan_verdict(
+                (
+                    "Host: 192.168.10.1 ()\tPorts: 80/open/tcp//http///\n",
+                    false
+                ),
+                (&[], true),
+                asked
+            ),
             Answer::Failed("tcp/80 answer at 192.168.10.1 from lan, where none are to".to_owned())
         );
         // Where none of the listed is to answer: DHCP's answer is one.
         assert_eq!(
-            scan_verdict(found(), true, (&["udp/67", "tcp/443"], false), asked),
+            scan_verdict((found, true), (&["udp/67", "tcp/443"], false), asked),
             Answer::Failed("udp/67 answer at 192.168.10.1 from lan".to_owned())
         );
         assert_eq!(
-            scan_verdict(found(), false, (&["udp/67", "tcp/443"], false), asked),
+            scan_verdict((found, false), (&["udp/67", "tcp/443"], false), asked),
             Answer::Ok(value("tcp/22, udp/53"))
         );
+    }
+
+    #[test]
+    fn a_listed_port_a_scan_missed_is_refused_or_unanswered_as_nmap_found_it() {
+        // Requirement: a breaking run tells a port turned away from one
+        // that never answered and from one answering besides (M3.226).
+        // Technique: partition of what a listed port that is not open met --
+        // its own entry closed or filtered, or left among the ignored ports
+        // of either state -- and a fault beside it. Oracle: nmap's port
+        // states, `closed` a reset or a UDP port's unreachable, `filtered`
+        // nothing or another ICMP error.
+        let asked = "at 192.168.10.1 from lan";
+        let listed = ["tcp/22", "tcp/443"];
+        let scanned = |ports: &str, ignored: &str| {
+            format!(
+                "Host: 192.168.10.1 ()\tPorts: 22/open/tcp//ssh///{ports}\t\
+                 Ignored State: {ignored} (65530)\n"
+            )
+        };
+        let closed = scanned(", 443/closed/tcp//https///", "filtered");
+        assert!(matches!(
+            scan_verdict((&closed, false), (&listed, true), asked),
+            Answer::Refused(_)
+        ));
+        assert!(matches!(
+            scan_verdict((&scanned("", "closed"), false), (&listed, true), asked),
+            Answer::Refused(_)
+        ));
+        let filtered = scanned(", 443/filtered/tcp//https///", "closed");
+        assert!(matches!(
+            scan_verdict((&filtered, false), (&listed, true), asked),
+            Answer::Silent(_)
+        ));
+        assert!(matches!(
+            scan_verdict((&scanned("", "filtered"), false), (&listed, true), asked),
+            Answer::Silent(_)
+        ));
+        // One turned away and one unanswered, or one missing and another
+        // answering: another answer.
+        assert!(matches!(
+            scan_verdict(
+                (&scanned(", 443/closed/tcp//https///", "filtered"), false),
+                (&["tcp/22", "tcp/443", "tcp/80"], true),
+                asked
+            ),
+            Answer::Failed(_)
+        ));
+        assert!(matches!(
+            scan_verdict(
+                (&scanned(", 80/open/tcp//http///", "filtered"), false),
+                (&listed, true),
+                asked
+            ),
+            Answer::Failed(_)
+        ));
     }
 
     #[test]
@@ -558,11 +746,20 @@ mod tests {
                 "# Nmap 7.95 scan\nHost: 10.0.0.1 ()\tStatus: Up\nHost: 10.0.0.1 ()\tPorts: 22/{state}/{protocol}//ssh///\n"
             )
         };
-        assert_eq!(open_in(&line("open", "tcp"), 22, "tcp"), Ok(true));
-        for state in ["closed", "filtered", "open|filtered"] {
+        assert_eq!(
+            open_in(&line("open", "tcp"), 22, "tcp"),
+            Ok(Reached::Answered)
+        );
+        // Not open: turned away where something said no, unanswered where
+        // nothing said anything.
+        assert_eq!(
+            open_in(&line("closed", "tcp"), 22, "tcp"),
+            Ok(Reached::TurnedAway)
+        );
+        for state in ["filtered", "open|filtered"] {
             assert_eq!(
                 open_in(&line(state, "tcp"), 22, "tcp"),
-                Ok(false),
+                Ok(Reached::Unanswered),
                 "{state}"
             );
         }
@@ -572,7 +769,7 @@ mod tests {
         assert!(open_in("# Nmap done: 1 IP address (0 hosts up)", 22, "tcp").is_err());
         // Several ports on one line.
         let several = "Host: 10.0.0.1 ()\tPorts: 53/closed/udp//domain///, 123/open/udp//ntp///\n";
-        assert_eq!(open_in(several, 123, "udp"), Ok(true));
-        assert_eq!(open_in(several, 53, "udp"), Ok(false));
+        assert_eq!(open_in(several, 123, "udp"), Ok(Reached::Answered));
+        assert_eq!(open_in(several, 53, "udp"), Ok(Reached::TurnedAway));
     }
 }

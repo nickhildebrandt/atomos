@@ -268,6 +268,7 @@ fn end(own: &str, theirs: &str, peer: &str) -> String {
 /// tunnel up again, as nothing here runs it.
 fn held_broken_mended(claim: &atomos_config::expectations::Expectation, again: &str) -> String {
     use atomos_config::expectations::{Breaker, Check};
+    use atomos_test_world::answer::Outcome;
 
     let quoted = |argv: &[String]| {
         argv.iter()
@@ -285,9 +286,16 @@ fn held_broken_mended(claim: &atomos_config::expectations::Expectation, again: &
         Check::FileEquals { path, content } => format!("[ \"$(cat {path})\" = '{content}' ]"),
         other => panic!("{}: {other:?}", claim.id),
     };
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &claim.breaker
+    else {
         panic!("{}: {:?}", claim.id, claim.breaker);
     };
+    // Each asked on the machine itself: another answer.
+    assert_eq!(*outcome, Outcome::Otherwise, "{}", claim.id);
     let mends = if mends.starts_with("nmcli") {
         format!("ip link del ber-ham; ip link del lan; {again}")
     } else {

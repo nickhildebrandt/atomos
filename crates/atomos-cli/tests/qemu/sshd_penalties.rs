@@ -310,7 +310,7 @@ pub(super) fn guessing_is_penalised(
 ) {
     let (penalties, said) = Penalties::of(read);
     let guesses = 4 * penalties.refused_above.div_ceil(penalties.failed);
-    let Breaker::Commands { breaks, mends } = sshd_told_first("PerSourcePenalties no\n") else {
+    let Breaker::Commands { breaks, mends, .. } = sshd_told_first("PerSourcePenalties no\n") else {
         panic!("sshd's breaker is a breaker of commands");
     };
     told_and_restarted(machine, port, root, &breaks);

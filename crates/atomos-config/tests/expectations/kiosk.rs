@@ -258,7 +258,7 @@ fn a_drawing_kiosk_s_compositor_is_claimed_refused_every_card_as_it_runs() {
     );
     assert!(!argv[2].contains("--init-groups"), "{}", argv[2]);
     assert_eq!(cards.level, Level::Three);
-    let Breaker::Commands { breaks, mends } = &cards.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &cards.breaker else {
         panic!("commands: {:?}", cards.breaker);
     };
     assert!(

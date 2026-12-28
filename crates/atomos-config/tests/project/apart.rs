@@ -15,6 +15,7 @@ use atomos_config::expectations::{self, Check};
 use atomos_config::openings::{Hairpin, hairpins};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::Protocol;
+use atomos_test_world::answer::Outcome;
 
 use super::{OFFICE, ROUTER, office_of, refused};
 use crate::common::places::written;
@@ -118,9 +119,14 @@ fn a_machine_kept_apart_is_claimed_reached_on_what_it_opens_by_a_client_that_tak
         }
     );
     assert_eq!(claim.origin.field(), "networks.network");
-    let expectations::Breaker::Commands { breaks, .. } = &claim.breaker else {
+    let expectations::Breaker::Commands {
+        breaks, outcome, ..
+    } = &claim.breaker
+    else {
         panic!("broken by commands: {claim:?}");
     };
+    // Its probe's handshake dropped as it arrives: no answer.
+    assert_eq!(*outcome, Outcome::Silent);
     assert!(
         breaks.contains("nft insert rule inet atomos input iifname \'\"lan\"\' tcp dport 445 drop"),
         "{breaks}"
@@ -419,7 +425,7 @@ fn a_client_kept_apart_observes_its_network_and_claims_a_leak_said_with_the_prov
         }
     );
     assert_eq!(claim.origin.field(), "networks.network");
-    let expectations::Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let expectations::Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
         panic!("broken by commands: {claim:?}");
     };
     assert_eq!(

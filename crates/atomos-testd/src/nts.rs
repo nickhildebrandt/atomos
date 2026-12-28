@@ -9,11 +9,15 @@
 //! is judged by a client of the test's own. Run by the prober inside the
 //! namespace of the network it asks from, as `ask-nts <address> <name>
 //! <port> <roots>`, it says on one line what the answer said ([`Heard::written`]),
-//! which the prober judges against its true clock ([`judged`]).
+//! which the prober judges against its true clock ([`judged`]) -- or how it
+//! got no answer a client takes ([`Failing::written`]), which the prober
+//! fails the claim by.
 
+use std::cell::Cell;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, UdpSocket};
 use std::path::Path;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::nts::Key;
@@ -25,7 +29,7 @@ use atomos_ntp::packet::{self, NtpLeapIndicator, NtpPacket};
 use atomos_ntp::time::{NtpDuration, NtpTimestamp, PollInterval};
 use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
 
-use crate::answer::Answer;
+use crate::answer::{Answer, Failing, Outcome};
 
 /// How long the key exchange may take, and the time request: a server that
 /// answers does in milliseconds.
@@ -93,27 +97,35 @@ impl Heard {
 
 /// `ask-nts ADDRESS NAME PORT ROOTS`: the clock at `address` asked over NTS
 /// for `name`, its keys agreed on `port`, trusting the roots in the file
-/// `roots` alone, and what it answered said. The roots are the world's
-/// own, which no revocation list names: nothing is judged by one
+/// `roots` alone, and what it answered said ([`Heard::written`]) -- or how
+/// and why it answered nothing a client takes ([`Failing::written`]), which
+/// is an asking to its end too. The roots are the world's own, which no
+/// revocation list names: nothing is judged by one
 /// ([`Unchecked::TestAuthority`]).
 ///
 /// # Errors
 ///
-/// The clock was not asked to the end: why.
-pub(crate) fn ask(address: Ipv4Addr, name: &str, port: u16, roots: &Path) -> Result<(), String> {
-    asking((address, name, port, roots), key_exchange::NTP_PORT)
-}
-
-/// [`ask`], the time asked on `ntp` where the exchange names no port of its
-/// own.
+/// The clock could not be asked: why.
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
+pub(crate) fn ask(address: Ipv4Addr, name: &str, port: u16, roots: &Path) -> Result<(), String> {
+    let asked = asking((address, name, port, roots), key_exchange::NTP_PORT)?;
+    println!(
+        "{}",
+        asked.as_ref().map_or_else(Failing::written, Heard::written)
+    );
+    Ok(())
+}
+
+/// [`ask`]'s asking, the time asked on `ntp` where the exchange names no
+/// port of its own: what the clock answered, or how it did not -- or why it
+/// could not be asked.
 fn asking(
     (address, name, port, roots): (Ipv4Addr, &str, u16, &Path),
     ntp: u16,
-) -> Result<(), String> {
+) -> Result<Result<Heard, Failing>, String> {
     let roots =
         std::fs::read(roots).map_err(|error| format!("{}: {}", roots.display(), said(&error)))?;
     let client = NtsClient::trusting_only(
@@ -122,9 +134,7 @@ fn asking(
         Checked::Not(Unchecked::TestAuthority),
     )
     .map_err(|error| said(&error))?;
-    let heard = asked(&client, IpAddr::V4(address), name, (port, ntp))?;
-    println!("{}", heard.written());
-    Ok(())
+    Ok(asked(&client, IpAddr::V4(address), name, (port, ntp)))
 }
 
 /// The wall clock now, as NTP counts it: the asker's T1 and T4. Where the
@@ -150,44 +160,116 @@ type Failure = Box<dyn std::error::Error>;
 ///
 /// # Errors
 ///
-/// Why it answered nothing a client takes, at the step that failed.
+/// How and why it answered nothing a client takes, at the step that
+/// failed: no answer where a step was waited out, a refusal where the
+/// server turned it away -- its connection refused or reset, its request
+/// answered with NTS's negative acknowledgement -- and another answer
+/// where it answered what a client does not take.
 pub(crate) fn asked(
     client: &NtsClient,
     address: IpAddr,
     name: &str,
     (port, ntp): (u16, u16),
-) -> Result<Heard, String> {
+) -> Result<Heard, Failing> {
     let at = SocketAddr::new(address, port);
-    let stream = TcpStream::connect_timeout(&at, WITHIN)
-        .map_err(|error| format!("no connection to {at}: {}", said(&error)))?;
-    let (response, keys) = exchanged(client, name, stream)
-        .map_err(|error| format!("the key exchange at {at}: {}", said(&*error)))?;
+    let stream = TcpStream::connect_timeout(&at, WITHIN).map_err(|error| {
+        Failing::of(
+            Some(error.kind()),
+            format!("no connection to {at}: {}", said(&error)),
+        )
+    })?;
+    let mut bounded = Uninterrupted::new(stream, WITHIN);
+    bounded.set_deadline(Some(Instant::now() + WITHIN));
+    let (response, keys) = agreed(client, name, at, bounded)?;
     let server = match &response.server {
         None => address,
-        Some(named) => named
-            .parse()
-            .map_err(|_| format!("the key exchange at {at} named the server {named:?}"))?,
+        Some(named) => named.parse().map_err(|_| {
+            Failing::of(
+                None,
+                format!("the key exchange at {at} named the server {named:?}"),
+            )
+        })?,
     };
     let server = SocketAddr::new(server, response.port.unwrap_or(ntp));
     // An answer with no cookie is none `read` takes.
     let cookie = response.cookies.first().cloned().unwrap_or_default();
     timed(server, cookie, &keys)
-        .map_err(|error| format!("the time request to {server}: {}", said(&*error)))
+        .map_err(|failing| failing.after(&format!("the time request to {server}")))
+}
+
+/// The key exchange with the server at `at` over `stream`, as
+/// [`exchanged`] makes it -- or how and why it failed: as the stream
+/// failed where it did, a wait run out or a connection reset, which the
+/// handshake says only in OpenSSL's words; another answer where the server
+/// answered what a client does not take.
+fn agreed<S: Read + Write>(
+    client: &NtsClient,
+    name: &str,
+    at: SocketAddr,
+    stream: S,
+) -> Result<(key_exchange::Response, (Key, Key)), Failing> {
+    let failed = Rc::new(Cell::new(None));
+    let witnessed = Witnessed {
+        stream,
+        failed: Rc::clone(&failed),
+    };
+    exchanged(client, name, witnessed).map_err(|error| {
+        Failing::of(
+            failed.get(),
+            format!("the key exchange at {at}: {}", said(&*error)),
+        )
+    })
+}
+
+/// A stream that keeps the kind of the last error a read or a write on it
+/// failed with, in `failed`: what a TLS handshake over it says only in
+/// OpenSSL's words, so that a key exchange waited out, or reset, is told
+/// apart from one answered otherwise.
+struct Witnessed<S> {
+    stream: S,
+    failed: Rc<Cell<Option<std::io::ErrorKind>>>,
+}
+
+impl<S> Witnessed<S> {
+    /// What a step of the stream came to, how it failed kept where it did.
+    fn witnessed<T>(&self, done: Result<T, std::io::Error>) -> Result<T, std::io::Error> {
+        if let Err(error) = &done {
+            self.failed.set(Some(error.kind()));
+        }
+        done
+    }
+}
+
+impl<S: Read> Read for Witnessed<S> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let done = self.stream.read(buffer);
+        self.witnessed(done)
+    }
+}
+
+impl<S: Write> Write for Witnessed<S> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let done = self.stream.write(bytes);
+        self.witnessed(done)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let done = self.stream.flush();
+        self.witnessed(done)
+    }
 }
 
 /// The key exchange over `stream`, its server's certificate verified by
 /// `client` for `name`: what the server answered, and the keys to seal a
 /// request with and to open its answer with.
-fn exchanged(
+fn exchanged<S: Read + Write>(
     client: &NtsClient,
     name: &str,
-    stream: TcpStream,
+    stream: S,
 ) -> Result<(key_exchange::Response, (Key, Key)), Failure> {
-    let mut bounded = Uninterrupted::new(stream, WITHIN);
-    bounded.set_deadline(Some(Instant::now() + WITHIN));
     let (mut tls, _) = client.connect(
         name,
-        bounded,
+        stream,
         Dates {
             floor: 0,
             unsynchronised: false,
@@ -222,44 +304,58 @@ fn exchanged(
     Ok((response, keys))
 }
 
+/// Another answer, `error` what was met: a request that could not be
+/// made, or an answer a client does not take.
+fn otherwise(error: impl std::error::Error + 'static) -> Failing {
+    Failing::of(None, said(&error))
+}
+
 /// One time request to `server` over NTS, with `cookie`, sealed with the
 /// first of `keys` and its answer opened with the second: what it said.
 ///
 /// # Errors
 ///
-/// Why there is no answer a client takes: none in time, one whose
-/// authenticator does not open, one to another request, NTS's negative
-/// acknowledgement.
+/// Why there is no answer a client takes, and how: none in time, which is
+/// no answer; NTS's negative acknowledgement, or the request turned away,
+/// a refusal; one whose authenticator does not open, or one to another
+/// request, another answer.
 fn timed(
     server: SocketAddr,
     cookie: Vec<u8>,
     (sealing, opening): &(Key, Key),
-) -> Result<Heard, Failure> {
+) -> Result<Heard, Failing> {
+    let failed = |error: std::io::Error| Failing::of(Some(error.kind()), said(&error));
     let (request, identifier) =
-        NtpPacket::nts_request(cookie, 0, PollInterval::from_exponent(POLL))?;
-    let bytes = request.write(Some(sealing))?;
+        NtpPacket::nts_request(cookie, 0, PollInterval::from_exponent(POLL)).map_err(otherwise)?;
+    let bytes = request.write(Some(sealing)).map_err(otherwise)?;
     let unspecified = match server {
         SocketAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
         SocketAddr::V6(_) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
     };
-    let socket = UdpSocket::bind((unspecified, 0))?;
-    socket.connect(server)?;
+    let socket = UdpSocket::bind((unspecified, 0)).map_err(failed)?;
+    socket.connect(server).map_err(failed)?;
     let mut waiting = Uninterrupted::new(&socket, WITHIN);
     waiting.set_deadline(Some(Instant::now() + WITHIN));
     let sent = now();
-    socket.send(&bytes)?;
+    socket.send(&bytes).map_err(failed)?;
     let mut buffer = [0_u8; 1500];
     let length = waiting
         .received(|socket| socket.recv(&mut buffer))
-        .map_err(|error| format!("no answer: {}", said(&error)))?;
+        .map_err(|error| failed(error).after("no answer"))?;
     let received = now();
     let answer = packet::read(&buffer[..length], opening)
-        .map_err(|error| format!("no answer it takes: {}", said(&error)))?;
+        .map_err(|error| otherwise(error).after("no answer it takes"))?;
     if !answer.answers(&identifier) {
-        return Err("the answer carries another request's identifier or origin".into());
+        return Err(Failing::of(
+            None,
+            "the answer carries another request's identifier or origin".to_owned(),
+        ));
     }
     if answer.is_kiss_ntsn() {
-        return Err("answered with NTS's negative acknowledgement".into());
+        return Err(Failing {
+            outcome: Outcome::Refused,
+            why: "answered with NTS's negative acknowledgement".to_owned(),
+        });
     }
     let (asked, answered) = (
         answer.receive_timestamp() - sent,
@@ -382,7 +478,7 @@ mod tests {
     use atomos_time_record::{LeapSecond, Status};
 
     use super::{Heard, asked, asking, judged, leap_bits};
-    use crate::answer::Answer as Answered;
+    use crate::answer::{Answer as Answered, Failing, Outcome};
 
     /// A name the tests' servers are certified for.
     const NAME: &str = "time.test";
@@ -487,14 +583,19 @@ mod tests {
         let roots = directory.path().join("roots.pem");
         std::fs::write(&roots, &certificate).expect("written");
         let arguments = (Ipv4Addr::LOCALHOST, NAME, ports.0, roots.as_path());
-        assert_eq!(asking(arguments, ports.1), Ok(()));
-        // Trusting another's certificate alone: no key exchange.
+        assert!(matches!(
+            asking(arguments, ports.1),
+            Ok(Ok(heard)) if heard.stratum == 2
+        ));
+        // Trusting another's certificate alone: no key exchange, which the
+        // server answered with a certificate a client does not take.
         let (another, _) = NtsServer::self_certified(NAME).expect("another's");
         std::fs::write(&roots, &another).expect("written");
-        assert!(
-            asking(arguments, ports.1)
-                .is_err_and(|why| why.starts_with("the key exchange at 127.0.0.1:"))
-        );
+        assert!(matches!(
+            asking(arguments, ports.1),
+            Ok(Err(Failing { outcome: Outcome::Otherwise, why }))
+                if why.starts_with("the key exchange at 127.0.0.1:")
+        ));
         // The record made stale -- unsynchronised -- as its breaker makes it:
         // answered with the alarm, which no client takes, once the server
         // read it again after its second.
@@ -516,11 +617,16 @@ mod tests {
                 "the clock answers with the alarm, LI 3: a clock no client takes".to_owned()
             )
         );
-        // Nobody at a port, refused.
+        // Nobody at a port: turned away, a refusal.
         let (_held, refusing) = atomos_testkit::listening::refusing();
-        assert!(
-            asked(&client, localhost, NAME, (refusing.port(), 1))
-                .is_err_and(|why| why.starts_with("no connection to "))
+        assert!(matches!(
+            asked(&client, localhost, NAME, (refusing.port(), 1)),
+            Err(Failing { outcome: Outcome::Refused, why }) if why.starts_with("no connection to ")
+        ));
+        // The command says so on its one line, and has asked to its end.
+        assert_eq!(
+            super::ask(Ipv4Addr::LOCALHOST, NAME, refusing.port(), &roots),
+            Ok(())
         );
     }
 
@@ -698,10 +804,11 @@ mod tests {
     #[test]
     fn what_a_client_does_not_take_is_said_at_the_step_it_failed() {
         let localhost = IpAddr::V4(Ipv4Addr::LOCALHOST);
-        let failed = |wrong| {
+        let failing = |wrong| {
             let (ports, client, _held) = standing(wrong);
             asked(&client, localhost, NAME, ports).expect_err("not taken")
         };
+        let failed = |wrong| failing(wrong).why;
         let (ports, client, _held) = standing(Wrong::Not);
         let heard = asked(&client, localhost, NAME, ports).expect("answered");
         assert_eq!((heard.leap, heard.stratum), (0, 2));
@@ -716,8 +823,64 @@ mod tests {
             failed(Wrong::Another)
                 .ends_with("the answer carries another request's identifier or origin")
         );
-        assert!(failed(Wrong::Refusing).ends_with("answered with NTS's negative acknowledgement"));
-        assert!(failed(Wrong::Gone).contains(": no answer: "));
+        // NTS's negative acknowledgement, and a port that refuses the time
+        // request: each turned away, a refusal (M3.226).
+        let refused = failing(Wrong::Refusing);
+        assert!(
+            refused
+                .why
+                .ends_with("answered with NTS's negative acknowledgement")
+        );
+        assert_eq!(refused.outcome, Outcome::Refused);
+        let gone = failing(Wrong::Gone);
+        assert!(gone.why.contains(": no answer: "), "{gone:?}");
+        assert_eq!(gone.outcome, Outcome::Refused, "{gone:?}");
+    }
+
+    #[test]
+    fn a_key_exchange_that_failed_on_its_socket_is_said_by_the_socket_s_error() {
+        // Technique: fault injection below the TLS handshake -- a stream
+        // that fails as a socket waited out, and as one reset. Oracle: the
+        // outcome rules of M3.226: no answer, and a refusal, where
+        // OpenSSL says only that the handshake failed.
+        /// A socket that takes what is written and fails every read so.
+        struct Broken(std::io::ErrorKind);
+        impl std::io::Read for Broken {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(self.0.into())
+            }
+        }
+        impl std::io::Write for Broken {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let (certificate, _) = NtsServer::self_certified(NAME).expect("credentials");
+        let client = NtsClient::trusting_only(
+            certificate.as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
+        let at = std::net::SocketAddr::from((Ipv4Addr::LOCALHOST, 4460));
+        for (kind, outcome) in [
+            (std::io::ErrorKind::TimedOut, Outcome::Silent),
+            (std::io::ErrorKind::ConnectionReset, Outcome::Refused),
+        ] {
+            let Err(failing) = super::agreed(&client, NAME, at, Broken(kind)) else {
+                panic!("a key exchange agreed over a socket that never answers");
+            };
+            assert_eq!(failing.outcome, outcome, "{kind:?}: {failing:?}");
+            assert!(
+                failing
+                    .why
+                    .starts_with("the key exchange at 127.0.0.1:4460: "),
+                "{failing:?}"
+            );
+        }
     }
 
     #[test]

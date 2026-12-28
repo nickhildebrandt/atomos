@@ -105,7 +105,7 @@ impl Ended {
 mod tests {
     use std::path::Path;
 
-    use super::super::{ByItsKind, applied, by_its_kind};
+    use super::super::{ByItsKind, Outcome, applied, by_its_kind};
     use super::{ENDED_AFTER, ended};
     use crate::held;
 
@@ -124,7 +124,10 @@ mod tests {
         assert_eq!(ENDED_AFTER, atomos_test_image::layer::ENDED_AFTER);
         assert_eq!(
             by_its_kind("unit-steady", &["greeter.service"]),
-            Ok(ByItsKind::Ended("greeter.service".to_owned()))
+            Ok((
+                ByItsKind::Ended("greeter.service".to_owned()),
+                Outcome::Otherwise
+            ))
         );
         let manager = held::tests::StandIn::reading("");
         let units = manager.units();

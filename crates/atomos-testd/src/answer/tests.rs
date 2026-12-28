@@ -170,7 +170,9 @@ fn a_list_beneath_a_file_or_a_program_that_is_not_there_says_why() {
     let file = temporary.path().join("file");
     std::fs::write(&file, "x").expect("written");
     let beneath = format!("{}/x", file.display());
-    let why = super::acl_of(&beneath).expect_err("not a directory");
+    let Err(Answer::Failed(why)) = super::acl_of(&beneath) else {
+        panic!("a list beneath a file was read");
+    };
     assert!(
         why.starts_with(&format!("{beneath}'s access control list cannot be read: "))
             && why.ends_with("(os error 20)"),
@@ -239,8 +241,14 @@ fn an_access_control_list_is_read_as_getfacl_writes_it() {
 /// the daemon asks the machine's own shadow file.
 #[test]
 fn a_locked_password_is_asked_of_the_machine_s_own_shadow_file() {
-    let Answer::Failed(why) = about(&claim("password-locked", &["atomos-no-such-account"])) else {
-        panic!("no account of that name is on this machine");
+    // Read by root, it holds no entry of the name: another answer; by
+    // anybody else the system refuses the read: a refusal
+    // (M3.226).
+    let denied = std::fs::read("/etc/shadow")
+        .is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied);
+    let answer = about(&claim("password-locked", &["atomos-no-such-account"]));
+    let ((false, Answer::Failed(why)) | (true, Answer::Refused(why))) = (denied, &answer) else {
+        panic!("no account of that name is on this machine: {answer:?}");
     };
     assert!(why.starts_with("/etc/shadow "), "{why}");
 }
@@ -313,7 +321,8 @@ use atomos_accounts::Database;
 use proptest::prelude::{Just, Strategy as _, prop_assert_eq, proptest};
 
 use super::{
-    Answer, Listed, Owner, Said, about, content, in_walking_order, name_among, shorten, value,
+    Answer, Failing, Listed, Outcome, Owner, Said, about, content, in_walking_order, name_among,
+    shorten, value,
 };
 use crate::claim::Claim;
 
@@ -825,6 +834,7 @@ fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
             kind: Some("file-equals".to_owned()),
             asked: Some(Said::Whole("/etc/hostname\tgw01".to_owned())),
             at: Some(1_798_134_594_000),
+            outcome: Some(Outcome::Otherwise),
             ..Line::new(Speaker::Machine, Verdict::Failed, "area:facet", "field:1")
         }
     );
@@ -844,6 +854,27 @@ fn each_answer_is_said_on_the_line_the_specification_reads_with_its_values() {
         ),
         (Verdict::Ok, Some("lan"), "", None)
     );
+    // Each way of failing said on its line, and none where it held
+    // (M3.226).
+    assert_eq!(bare.outcome, None);
+    for (failed, outcome) in [
+        (Answer::Failed("why".to_owned()), Outcome::Otherwise),
+        (Answer::Refused("why".to_owned()), Outcome::Refused),
+        (Answer::Silent("why".to_owned()), Outcome::Silent),
+        (Answer::Stopped("why".to_owned()), Outcome::Stopped),
+    ] {
+        let read = Line::read(&failed.line(
+            Speaker::Prober,
+            &claim,
+            (None, took, 1_798_134_594_000),
+            &OWN,
+        ))
+        .expect("an answer line");
+        assert_eq!(
+            (read.verdict, read.outcome, read.reason.as_str()),
+            (Verdict::Failed, Some(outcome), "why")
+        );
+    }
     for (answer, verdict) in [
         (Answer::Elsewhere("the prober"), Verdict::Elsewhere),
         (Answer::Unbuilt("later".to_owned()), Verdict::Unbuilt),
@@ -1408,7 +1439,7 @@ fn a_log_directory_that_cannot_be_looked_at_is_not_a_pass() {
 }
 
 /// The first private key the walk under `root` finds, if any.
-fn key_under(root: &std::path::Path, own: &[&str]) -> Result<Option<String>, String> {
+fn key_under(root: &std::path::Path, own: &[&str]) -> Result<Option<String>, Answer> {
     super::private_key_under(root, own).map(|looked| looked.key)
 }
 
@@ -1513,13 +1544,19 @@ fn a_pipe_in_the_walk_is_passed_rather_than_waited_on() {
 #[test]
 fn a_command_that_does_not_answer_is_stopped_and_named() {
     let started = std::time::Instant::now();
-    let why = super::output_within(&["sleep", "30"], std::time::Duration::from_secs(1))
+    let unran = super::output_within(&["sleep", "30"], std::time::Duration::from_secs(1))
         .expect_err("it does not finish in time");
+    // No answer within its patience: the claim it answers met none
+    // (M3.226).
+    let super::Unran::Unanswered(why) = &unran else {
+        panic!("an end that never came was taken for another: {unran:?}");
+    };
     assert!(
         why.contains("sleep 30 did not answer within 1 seconds"),
         "{why}"
     );
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    assert!(matches!(Answer::from(unran), Answer::Silent(_)));
 }
 
 #[test]
@@ -2012,8 +2049,15 @@ fn only_a_server_s_answer_to_this_request_is_an_answer() {
             "not this request",
         ),
     ];
+    // Another answer than a server's to this request (M3.226).
     for (answer, why) in answers {
-        let refused = super::asked_for_the_time(a_clock(answer)).expect_err(why);
+        let Err(Failing {
+            outcome: Outcome::Otherwise,
+            why: refused,
+        }) = super::asked_for_the_time(a_clock(answer))
+        else {
+            panic!("{why}: taken for a server's answer, or for no answer");
+        };
         assert!(refused.contains(why), "{refused:?}");
     }
 }
@@ -2028,8 +2072,19 @@ fn a_clock_that_is_not_there_does_not_answer() {
         };
         at
     };
-    let why = super::asked_for_the_time(at).expect_err("nobody is there");
-    assert!(why.contains("no answer"), "{why}");
+    // Its port said unreachable, a refusal of the connected socket's
+    // question -- where the kernel's ICMP budget, which every test on
+    // the host shares, lets it be said; else no answer (both mapped by
+    // `Failing::of`'s own test). Either way it fails, and says what it
+    // asked.
+    let asked = super::asked_for_the_time(at);
+    let Err(failed) = &asked else {
+        panic!("nobody is there, and it answered: {asked:?}");
+    };
+    assert!(
+        failed.why.contains("for the time: its answer: "),
+        "{failed:?}"
+    );
 }
 
 #[test]
@@ -2566,4 +2621,178 @@ fn what_came_before_an_answer_is_said_after_its_reason() {
         format!("7 ms; {before}")
     );
     assert_eq!(reason(&Answer::Measured("7 ms".to_owned()), ""), "7 ms");
+}
+
+#[test]
+fn a_clock_that_hears_and_never_answers_is_no_answer() {
+    // Requirement: M3.226 -- a question nothing answers within
+    // its patience meets no answer. Technique: error guessing, a port
+    // bound and never read. Oracle: the variant, and what it says it
+    // asked.
+    let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
+    let std::net::SocketAddr::V4(at) = socket.local_addr().expect("its address") else {
+        panic!("bound to an IPv4 address");
+    };
+    let asked = super::asked_for_the_time(at);
+    let Err(Failing {
+        outcome: Outcome::Silent,
+        why,
+    }) = &asked
+    else {
+        panic!("a clock that never answers answered: {asked:?}");
+    };
+    assert!(why.contains("for the time: its answer: "), "{why}");
+    drop(socket);
+}
+
+/// A command with no program in it is not started: nothing ran, and it
+/// says so.
+#[test]
+fn a_command_with_no_program_is_not_started() {
+    let unran = super::ran_once(&[], atomos_testkit::timeout::Timeout::Answer.duration());
+    assert!(
+        matches!(&unran, Err(super::Unran::Unstarted(why)) if why.contains("no program")),
+        "{unran:?}"
+    );
+}
+
+/// Requirement: M3.226 -- what a caller says of a failure keeps
+/// how it failed. Technique: equivalence partitioning over the
+/// answers. Oracle: the same variant, its words said again; an answer
+/// with no words of its own left as it is.
+#[test]
+fn a_failure_said_again_keeps_how_it_failed() {
+    let again = |answer: Answer| answer.reworded(|why| format!("asked: {why}"));
+    for (before, after) in [
+        (
+            Answer::Failed("x".to_owned()),
+            Answer::Failed("asked: x".to_owned()),
+        ),
+        (
+            Answer::Refused("x".to_owned()),
+            Answer::Refused("asked: x".to_owned()),
+        ),
+        (
+            Answer::Silent("x".to_owned()),
+            Answer::Silent("asked: x".to_owned()),
+        ),
+        (
+            Answer::Stopped("x".to_owned()),
+            Answer::Stopped("asked: x".to_owned()),
+        ),
+        (
+            Answer::Measured("x".to_owned()),
+            Answer::Measured("asked: x".to_owned()),
+        ),
+        (
+            Answer::Unbuilt("x".to_owned()),
+            Answer::Unbuilt("asked: x".to_owned()),
+        ),
+        (
+            Answer::Unasked("x".to_owned()),
+            Answer::Unasked("asked: x".to_owned()),
+        ),
+        (
+            Answer::Unjudged("x".to_owned()),
+            Answer::Unjudged("asked: x".to_owned()),
+        ),
+        (
+            Answer::compared(false, "x".to_owned(), "1".to_owned(), "2".to_owned()),
+            Answer::compared(false, "asked: x".to_owned(), "1".to_owned(), "2".to_owned()),
+        ),
+        (Answer::Ok(value("x")), Answer::Ok(value("x"))),
+        (Answer::Elsewhere("who"), Answer::Elsewhere("who")),
+    ] {
+        assert_eq!(again(before.clone()), after, "{before:?}");
+    }
+}
+
+/// Requirement: M3.226 -- a path a claim could not read is not
+/// there where it is not, refused where the system denied it.
+/// Technique: equivalence partitioning over the errors a read meets.
+/// Oracle: the outcome rules, and the words of a missing file.
+#[test]
+fn a_path_that_cannot_be_read_is_missing_or_refused_as_the_system_says() {
+    let unread = |kind: std::io::ErrorKind| super::unread("/srv/x", &kind.into());
+    assert_eq!(
+        unread(std::io::ErrorKind::NotFound),
+        Answer::Failed("/srv/x is not there".to_owned())
+    );
+    assert_eq!(
+        unread(std::io::ErrorKind::NotADirectory),
+        Answer::Failed("/srv/x is not there".to_owned())
+    );
+    let Answer::Refused(why) = unread(std::io::ErrorKind::PermissionDenied) else {
+        panic!("a read the system denied was not refused");
+    };
+    assert!(why.starts_with("/srv/x could not be read: "), "{why}");
+    let Answer::Failed(why) = unread(std::io::ErrorKind::IsADirectory) else {
+        panic!("a directory read as a file is another answer");
+    };
+    assert!(why.starts_with("/srv/x could not be read: "), "{why}");
+    let Answer::Refused(why) = super::unlooked(
+        std::path::Path::new("/srv"),
+        &std::io::ErrorKind::PermissionDenied.into(),
+    ) else {
+        panic!("a walk the system denied was not refused");
+    };
+    assert!(why.starts_with("/srv could not be looked at: "), "{why}");
+}
+
+/// Requirement: M3.226 -- a path that is not there fails every kind
+/// that reads one, as another answer that names it; a clock nobody keeps
+/// fails its claim. Technique: equivalence partitioning over the kinds
+/// that read a path. Oracle: docs/boot/testd.md's kinds.
+#[test]
+fn a_path_that_is_not_there_fails_every_kind_that_reads_one() {
+    let missing = "/nonexistent/file";
+    for (kind, value) in [
+        ("file-equals", "x"),
+        ("file-mode", "644"),
+        ("file-owner", "root"),
+        ("file-group", "root"),
+    ] {
+        let answer = about(&claim(kind, &[missing, value]));
+        assert_eq!(
+            answer.outcome(),
+            Some(Outcome::Otherwise),
+            "{kind}: {answer:?}"
+        );
+        assert!(answer.detail().contains(missing), "{kind}: {answer:?}");
+    }
+    // TEST-NET-1 (RFC 5737): no clock is kept there.
+    let unkept = about(&claim("ntp-answers", &["192.0.2.1"]));
+    assert!(unkept.fails(), "{unkept:?}");
+}
+
+/// Requirement: M3.226 -- an error of the system is the failure
+/// it says: a refusal where the system or the one asked turned the
+/// asker away, no answer where nothing came in time, another answer
+/// else. Technique: equivalence partitioning over the kinds of
+/// `std::io::ErrorKind` the daemon meets. Oracle: the outcome rules
+/// of the breaking run.
+#[test]
+fn an_error_of_the_system_fails_a_claim_as_it_turned_the_asker_away() {
+    use std::io::ErrorKind;
+    let failed = |kind| Answer::failed_by(kind, "why".to_owned());
+    for kind in [
+        ErrorKind::PermissionDenied,
+        ErrorKind::ConnectionRefused,
+        ErrorKind::ConnectionReset,
+        ErrorKind::ConnectionAborted,
+        ErrorKind::HostUnreachable,
+        ErrorKind::NetworkUnreachable,
+    ] {
+        assert_eq!(failed(kind), Answer::Refused("why".to_owned()), "{kind:?}");
+    }
+    for kind in [ErrorKind::TimedOut, ErrorKind::WouldBlock] {
+        assert_eq!(failed(kind), Answer::Silent("why".to_owned()), "{kind:?}");
+    }
+    for kind in [
+        ErrorKind::NotFound,
+        ErrorKind::InvalidInput,
+        ErrorKind::IsADirectory,
+    ] {
+        assert_eq!(failed(kind), Answer::Failed("why".to_owned()), "{kind:?}");
+    }
 }

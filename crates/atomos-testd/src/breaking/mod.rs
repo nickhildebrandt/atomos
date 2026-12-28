@@ -30,10 +30,10 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_image_names::BREAK;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_test_world::answer::Takes;
+use atomos_test_world::answer::{Judged, Takes, astray};
 use atomos_test_world::refusal::Provoked;
 
-use crate::answer::{self, Answer, Asking};
+use crate::answer::{self, Answer, Asking, Outcome};
 use crate::claim::{Claim, unescape};
 use crate::held::{self, Held, Stop, Stopped};
 use crate::quorum::Kept;
@@ -72,16 +72,22 @@ pub(crate) fn asked() -> bool {
 /// How the build says a claim is broken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Declared {
-    /// As its module says -- the breaking taking this server's voter of its
+    /// As its module says, and the outcome the fault it plants makes of the
+    /// claim (M3.226) -- the breaking taking this server's voter of its
     /// cluster, where `voter` (decision 0148, amended 2026-12-26), and so
     /// run only once the other voters keep the quorum without it.
-    Module { module: Module, voter: bool },
-    /// The module's scripts, and the refusal of `AppArmor`'s the break
-    /// provokes: excused while it is broken, and wanted then (roadmap
-    /// M4.97).
+    Module {
+        module: Module,
+        outcome: Outcome,
+        voter: bool,
+    },
+    /// The module's scripts, the outcome the fault they plant makes of the
+    /// claim (M3.226), and the refusal of `AppArmor`'s the break provokes:
+    /// excused while it is broken, and wanted then (roadmap M4.97).
     Refusing {
         breaks: String,
         mends: String,
+        outcome: Outcome,
         provoked: Provoked,
     },
     /// None, and why.
@@ -111,10 +117,13 @@ enum Module {
 /// `<id>\tstopped\t<units>\t<breaks>\t<mends>` -- `stopped-alone` where
 /// the units that require them are left running, `stopped-by-script`
 /// where the script that breaks stops them; the units a space apart, at
-/// least one, a script empty where there is none -- each with `\tvoter`
-/// after it where the breaking takes this server's voter, the one word the
-/// build writes there, any other a line it does not write; /// `<id>\trefusing\t<breaks>\t<mends>\t<enforcer>\t<wall>\t<object>`; or
-/// `<id>\tunbreakable\t<why>`, a line each.
+/// least one, a script empty where there is none -- each with the
+/// outcome's word after it ([`Outcome::word`], M3.226), a line with any
+/// other or none a line the build does not write, and `\tvoter` after that
+/// where the breaking takes this server's voter, the one word the build
+/// writes there, any other a line it does not write;
+/// `<id>\trefusing\t<breaks>\t<mends>\t<outcome>\t<enforcer>\t<wall>\t<object>`;
+/// or `<id>\tunbreakable\t<why>`, a line each.
 fn declared(text: &str) -> BTreeMap<String, Declared> {
     text.split('\n')
         .filter_map(|line| {
@@ -123,36 +132,41 @@ fn declared(text: &str) -> BTreeMap<String, Declared> {
                 [id, kind, why] if kind == "unbreakable" => {
                     Some((id.clone(), Declared::Unbreakable(why.clone())))
                 }
-                [id, kind, breaks, mends, enforcer, wall, object] if kind == "refusing" => Some((
-                    id.clone(),
-                    Declared::Refusing {
-                        breaks: breaks.clone(),
-                        mends: mends.clone(),
-                        provoked: Provoked::of(enforcer, wall, object)?,
-                    },
-                )),
+                [id, kind, breaks, mends, outcome, enforcer, wall, object]
+                    if kind == "refusing" =>
+                {
+                    Some((
+                        id.clone(),
+                        Declared::Refusing {
+                            breaks: breaks.clone(),
+                            mends: mends.clone(),
+                            outcome: Outcome::read(outcome)?,
+                            provoked: Provoked::of(enforcer, wall, object)?,
+                        },
+                    ))
+                }
                 [id, kind, fields @ ..] => {
-                    let (module, takes) = if kind == "wireguard-peer-removed" {
-                        let [device, key, takes @ ..] = fields else {
+                    let (module, outcome, takes) = if kind == "wireguard-peer-removed" {
+                        let [device, key, outcome, takes @ ..] = fields else {
                             return None;
                         };
                         let module = Module::WireguardPeer {
                             device: device.clone(),
                             key: key.clone(),
                         };
-                        (module, takes)
+                        (module, outcome, takes)
                     } else if kind == "commands" {
-                        let [breaks, mends, takes @ ..] = fields else {
+                        let [breaks, mends, outcome, takes @ ..] = fields else {
                             return None;
                         };
                         let module = Module::Commands {
                             breaks: breaks.clone(),
                             mends: mends.clone(),
                         };
-                        (module, takes)
+                        (module, outcome, takes)
                     } else {
                         let stop = stop_of(kind)?;
-                        let [units, breaks, mends, takes @ ..] = fields else {
+                        let [units, breaks, mends, outcome, takes @ ..] = fields else {
                             return None;
                         };
                         let units = distinct(units);
@@ -165,14 +179,22 @@ fn declared(text: &str) -> BTreeMap<String, Declared> {
                             breaks: script(breaks),
                             mends: script(mends),
                         };
-                        (module, takes)
+                        (module, outcome, takes)
                     };
+                    let outcome = Outcome::read(outcome)?;
                     let voter = match takes {
                         [] => false,
                         [takes] if takes == Takes::Voter.word() => true,
                         _ => return None,
                     };
-                    Some((id.clone(), Declared::Module { module, voter }))
+                    Some((
+                        id.clone(),
+                        Declared::Module {
+                            module,
+                            outcome,
+                            voter,
+                        },
+                    ))
                 }
                 _ => None,
             }
@@ -448,11 +470,15 @@ enum ByItsKind {
     Ended(String),
 }
 
-/// How `kind` breaks a claim with `fields` -- the table of
+/// How `kind` breaks a claim with `fields`, and the outcome that fault makes
+/// of it -- the table of
 /// [the specification](../../../../docs/boot/testd.md#how-each-claim-is-broken)
-/// -- or why it says nothing.
-fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
-    Ok(match (kind, fields) {
+/// -- or why it says nothing. What changes a file, a link, a record or a
+/// setting the claim reads makes another answer; what drops a question on
+/// its way, no answer; what refuses it with a reset, a refusal; what lets in
+/// or answers what is to be turned away, another answer.
+fn by_its_kind(kind: &str, fields: &[&str]) -> Result<(ByItsKind, Outcome), String> {
+    let fault = match (kind, fields) {
         // Not built yet, and holding all the same: as the claim inside it.
         ("unbuilt", [_, inner, rest @ ..]) => return by_its_kind(inner, rest),
         // A probe refused on purpose: as the claim inside it.
@@ -516,6 +542,8 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             PathBuf::from("/etc/machine-id"),
             b"0123456789abcdef0123456789abcdef\n",
         ),
+        // The kinds the prober asks: what their fault makes of them is
+        // the network's to say.
         (
             kind @ ("port-open" | "port-closed" | "routes" | "forwards-port" | "no-route"
             | "echoed" | "not-echoed" | "http" | "http-node" | "tls" | "tls-audited"
@@ -540,7 +568,8 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
                  cannot"
             ));
         }
-    })
+    };
+    Ok((fault, Outcome::Otherwise))
 }
 
 /// Break a claim as its kind says to, and how to put it back: a unit's
@@ -832,8 +861,10 @@ impl<'a> OneByOne<'a> {
     }
 
     /// Break the claim `id` of `claims`, as its module says or its kind is:
-    /// why not, where it was not -- none of the machine's among them.
-    pub(crate) fn broke(&mut self, claims: &[Claim], id: &str) -> Result<(), String> {
+    /// the outcome the fault it planted makes of the claim, which whoever
+    /// asks it holds its answer to (M3.226) -- or why not, where it was
+    /// not, none of the machine's among them.
+    pub(crate) fn broke(&mut self, claims: &[Claim], id: &str) -> Result<Outcome, String> {
         let claim = crate::claim::by_id(claims, id).ok_or("no such claim")?;
         if self.mending.contains_key(&claim.id) {
             return Err("it is broken already".to_owned());
@@ -847,25 +878,43 @@ impl<'a> OneByOne<'a> {
             )),
             _ => None,
         };
-        let undo = match declared {
+        let (undo, outcome) = match declared {
             Some(Declared::Unbreakable(why)) => return Err(why.clone()),
-            Some(Declared::Module { module, voter }) => taken(*voter, self.kept)
-                .and_then(|()| systemd::forget(self.machine))
-                .and_then(|()| by_its_module(module, self.machine.units))
-                .map_err(|why| format!("it could not be broken: {why}"))?,
-            Some(Declared::Refusing { breaks, mends, .. }) => systemd::forget(self.machine)
-                .and_then(|()| scripted(breaks, mends.clone()))
-                .map_err(|why| format!("it could not be broken: {why}"))?,
+            Some(Declared::Module {
+                module,
+                outcome,
+                voter,
+            }) => (
+                taken(*voter, self.kept)
+                    .and_then(|()| systemd::forget(self.machine))
+                    .and_then(|()| by_its_module(module, self.machine.units))
+                    .map_err(|why| format!("it could not be broken: {why}"))?,
+                *outcome,
+            ),
+            Some(Declared::Refusing {
+                breaks,
+                mends,
+                outcome,
+                ..
+            }) => (
+                systemd::forget(self.machine)
+                    .and_then(|()| scripted(breaks, mends.clone()))
+                    .map_err(|why| format!("it could not be broken: {why}"))?,
+                *outcome,
+            ),
             None => {
                 let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-                let planned = by_its_kind(&claim.kind, &fields)?;
-                systemd::forget(self.machine)
-                    .and_then(|()| applied(planned, self.machine.units))
-                    .map_err(|why| format!("it could not be broken: {why}"))?
+                let (planned, outcome) = by_its_kind(&claim.kind, &fields)?;
+                (
+                    systemd::forget(self.machine)
+                        .and_then(|()| applied(planned, self.machine.units))
+                        .map_err(|why| format!("it could not be broken: {why}"))?,
+                    outcome,
+                )
             }
         };
         self.mending.insert(claim.id.clone(), (undo, window));
-        Ok(())
+        Ok(outcome)
     }
 
     /// Mend the claim `id` broke: why not, where it was not broken. Mended
@@ -909,11 +958,15 @@ fn by_its_module(module: &Module, units: held::Units<'_>) -> Result<Undo, String
 /// How one claim came out of being broken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Broken {
-    /// It failed while broken, for this reason, and held again once mended:
-    /// as it should.
+    /// It failed while broken as the fault it planted makes it fail, for
+    /// this reason, and held again once mended: as it should.
     Failed(String),
     /// It held while broken: it proves nothing.
     Held(String),
+    /// It failed while broken, but not as the fault it planted makes it
+    /// fail -- what was seen and why: it shows nothing of its breaker, and
+    /// the claim stays unproven (M3.226).
+    Unproven(String),
     /// It did not hold again once mended, or could not be broken: the
     /// breaker is wrong.
     Unmended(String),
@@ -926,6 +979,7 @@ impl Broken {
         match self {
             Self::Failed(_) => "failed",
             Self::Held(_) => "held",
+            Self::Unproven(_) => "unproven",
             Self::Unmended(_) => "unmended",
             Self::None(_) => "none",
         }
@@ -940,12 +994,14 @@ impl Broken {
     /// one line of the claim -- after another `took=` and how long
     /// breaking, asking, mending and asking again took, and after a third
     /// `at=` and when, so that the run's record of the claim says when its
-    /// breaking was judged (roadmap M0.268). Held or unmended, what the
-    /// machine's host took meanwhile, `hosted`, stands first in its why and
-    /// after `took=`, as a failed answer says it (roadmap M0.649).
+    /// breaking was judged (roadmap M0.268). Held, unproven or unmended,
+    /// what the machine's host took meanwhile, `hosted`, stands first in its
+    /// why and after `took=`, as a failed answer says it (roadmap M0.649).
     fn line(&self, claim: &Claim, (took, at): (u128, u64), hosted: &Hosted) -> String {
         let (why, taken) = match self {
-            Self::Held(why) | Self::Unmended(why) => (hosted.before(why), hosted.taken()),
+            Self::Held(why) | Self::Unproven(why) | Self::Unmended(why) => {
+                (hosted.before(why), hosted.taken())
+            }
             Self::Failed(why) | Self::None(why) => (why.clone(), None),
         };
         let taken = taken.map_or_else(String::new, |taken| format!("\t{}", taken.written()));
@@ -989,31 +1045,40 @@ fn broken(
         },
         _ => None,
     };
-    let undo = match declared {
+    let (undo, planted) = match declared {
         Some(Declared::Unbreakable(why)) => return Broken::None(why.clone()),
-        Some(Declared::Module { module, voter }) => {
+        Some(Declared::Module {
+            module,
+            outcome,
+            voter,
+        }) => {
             match taken(*voter, kept)
                 .and_then(|()| systemd::forget(machine))
                 .and_then(|()| by_its_module(module, machine.units))
             {
-                Ok(undo) => undo,
+                Ok(undo) => (undo, *outcome),
                 Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
             }
         }
-        Some(Declared::Refusing { breaks, mends, .. }) => {
-            match systemd::forget(machine).and_then(|()| scripted(breaks, mends.clone())) {
-                Ok(undo) => undo,
-                Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
-            }
-        }
+        Some(Declared::Refusing {
+            breaks,
+            mends,
+            outcome,
+            ..
+        }) => match systemd::forget(machine).and_then(|()| scripted(breaks, mends.clone())) {
+            Ok(undo) => (undo, *outcome),
+            Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
+        },
         // A kind that says how and a breaking that does not work is a
         // breaker that is wrong, as a module's script that fails is.
         None => {
             let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-            match by_its_kind(&claim.kind, &fields).map(|planned| {
-                systemd::forget(machine).and_then(|()| applied(planned, machine.units))
+            match by_its_kind(&claim.kind, &fields).map(|(planned, outcome)| {
+                systemd::forget(machine)
+                    .and_then(|()| applied(planned, machine.units))
+                    .map(|undo| (undo, outcome))
             }) {
-                Ok(Ok(undo)) => undo,
+                Ok(Ok(planned)) => planned,
                 Ok(Err(why)) => {
                     return Broken::Unmended(format!("it could not be broken: {why}"));
                 }
@@ -1021,13 +1086,20 @@ fn broken(
             }
         }
     };
-    let failed = why_failed(asked_until((claim, ask), patience.breaking, |answer| {
-        !answer.holds()
-    }));
+    // A claim about what is not built is asked as the claim inside it,
+    // whose answer says how it failed.
+    let asked = inside(claim);
+    // Asked until it fails as its fault makes it fail, within the
+    // patience: a failure of another kind before -- the first question
+    // asked while a service the breaker started again was still starting
+    // -- is no answer to the fault yet.
+    let while_broken = asked_until((&asked, ask), patience.breaking, |answer| {
+        answer.outcome() == Some(planted)
+    });
     // What the manager said of the units held stopped, read before the mend
     // starts them: what started one again, or asked to, where something did.
-    let said = match (&failed, &undo) {
-        (None, Undo::Release { held, .. }) => format!("; {}", held.said(machine.units)),
+    let said = match (while_broken.holds(), &undo) {
+        (true, Undo::Release { held, .. }) => format!("; {}", held.said(machine.units)),
         _ => String::new(),
     };
     // The refusal the break declares, wanted while it is broken -- before
@@ -1037,19 +1109,52 @@ fn broken(
         crate::refusals::excuse(machine.journal, after, provoked).map(drop)
     });
     let mended = mend(undo, machine);
-    let again = asked_until((claim, ask), patience.mending, Answer::holds);
-    match (failed, mended, again, refused) {
+    let again = asked_until((&asked, ask), patience.mending, Answer::holds);
+    match (mended, again, refused) {
         // Not mended, or what the breaker did is unknown: no verdict on it.
-        (_, Err(why), _, _) | (_, Ok(()), _, Err(Unexcused::Unread(why))) => Broken::Unmended(why),
-        (_, Ok(()), Answer::Elsewhere(whose), _) => {
+        (Err(why), _, _) | (Ok(()), _, Err(Unexcused::Unread(why))) => Broken::Unmended(why),
+        (Ok(()), Answer::Elsewhere(whose), _) => {
             Broken::Unmended(format!("it is asked elsewhere now: {whose}"))
         }
-        (_, Ok(()), again, _) if !again.holds() => {
+        (Ok(()), again, _) if !again.holds() => {
             Broken::Unmended(format!("it does not hold again: {}", again.detail()))
         }
-        (None, Ok(()), _, _) => Broken::Held(format!("it held while it was broken{said}")),
-        (Some(why), Ok(()), _, Ok(())) => Broken::Failed(why),
-        (Some(_), Ok(()), _, Err(Unexcused::Never(why))) => Broken::Held(why),
+        // Failed, and the refusal its break declares never came: the
+        // breaker is wrong, however it failed.
+        (Ok(()), _, Err(Unexcused::Never(why))) if !while_broken.holds() => Broken::Held(why),
+        (Ok(()), _, _) => judged(planted, &while_broken, &said),
+    }
+}
+
+/// The claim `claim` is asked as: the claim inside one about what is not
+/// built, which holds where it does -- and the claim itself otherwise.
+fn inside(claim: &Claim) -> Claim {
+    crate::answer::unbuilt_inside(claim).map_or_else(|| claim.clone(), |(_, inside)| inside)
+}
+
+/// What a claim's last answer while it was broken, `answer`, shows of a
+/// breaker whose fault makes `planted` of it (M3.226): failed as the
+/// fault makes it fail, as it should; held, which proves nothing -- with
+/// what the manager `said` of the units held stopped; failed otherwise,
+/// asked elsewhere, or not answered as asked -- not asked, or about what is
+/// not built -- which shows nothing of the breaker: unproven, with what was
+/// seen.
+fn judged(planted: Outcome, answer: &Answer, said: &str) -> Broken {
+    if let Answer::Elsewhere(whose) = answer {
+        return Broken::Unproven(format!(
+            "it was asked elsewhere while it was broken: {whose}"
+        ));
+    }
+    if !answer.holds() && answer.outcome().is_none() {
+        return Broken::Unproven(format!(
+            "it was not answered as asked while it was broken: {}",
+            answer.detail()
+        ));
+    }
+    match Judged::of(planted, answer.outcome()) {
+        Judged::Shown => Broken::Failed(answer.detail().to_owned()),
+        Judged::Held => Broken::Held(format!("it held while it was broken{said}")),
+        Judged::Astray(seen) => Broken::Unproven(astray(planted, seen, answer.detail())),
     }
 }
 
@@ -1064,16 +1169,6 @@ fn mend(undo: Undo, machine: systemd::Machine<'_>) -> Result<(), String> {
     undo.apply(machine.units)
         .and(forgotten)
         .and_then(|()| systemd::finished_starting(machine.startup))
-}
-
-/// Why `answer` says a claim failed: what it found instead, or whose
-/// question it is -- none where it holds.
-fn why_failed(answer: Answer) -> Option<String> {
-    match answer {
-        held if held.holds() => None,
-        Answer::Elsewhere(whose) => Some(format!("asked elsewhere: {whose}")),
-        failed => Some(failed.detail().to_owned()),
-    }
 }
 
 /// Ask `claim` as `ask` asks, in one asking, until `enough` is true of the
@@ -1154,7 +1249,7 @@ pub(crate) fn run_over(
         });
         match &came {
             Broken::Failed(_) => failed += 1,
-            Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
+            Broken::Held(_) | Broken::Unproven(_) | Broken::Unmended(_) => wrong += 1,
             Broken::None(_) => none += 1,
         }
         // The kernel's records of the refusal its breaker declares, which

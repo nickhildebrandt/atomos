@@ -4,6 +4,7 @@
 //! formats the firewall's page on the running machine.
 
 use atomos_config::expectations::{Breaker, Check, derive};
+use atomos_test_world::answer::Outcome;
 
 use super::built;
 
@@ -26,7 +27,11 @@ fn every_image_claims_man_nft_formats_its_page_and_a_breaker_moves_the_page_asid
         other => panic!("manuals:readable checks {other:?}"),
     }
     match &claim.breaker {
-        Breaker::Commands { breaks, mends } => {
+        Breaker::Commands {
+            breaks,
+            mends,
+            outcome: Outcome::Otherwise,
+        } => {
             assert_eq!(
                 breaks,
                 "mv /usr/share/man/man8/nft.8.gz /run/atomos-broken-nft.8.gz"
