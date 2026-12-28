@@ -312,6 +312,12 @@ atomos-test-image = { workspace = true }
 # A field escaped as the line the prober reads it in: the public keys a
 # test hands it (§5d rule 28).
 atomos-test-world = { workspace = true }
+# The tables the tests read -- the fixtures built without an administrator,
+# the desktop's memory budgets, the command line's gaps list -- by the one
+# reader of tab-separated values, each table's columns declared once; and a
+# field of the claims file and of what the daemons say, in the one escape of
+# a table's column (roadmap M0.296).
+atomos-tsv = { workspace = true }
 atomos-tui = { workspace = true }
 # The manifest `atomos publish` signs, and the push and the report, as the
 # machine reads them (decisions 0067 and 0098).
@@ -498,11 +504,6 @@ atomos-text-location = { workspace = true }
 # 2026-12-26): what a test seeds a machine's TPM with before its first
 # start, as atomos Setup leaves it.
 atomos-tpm-model = { workspace = true }
-# The tables the tests read -- the fixtures built without an administrator,
-# the desktop's memory budgets, the command line's gaps list -- by the one
-# reader of tab-separated values, each table's columns declared once
-# (roadmap M0.296).
-atomos-tsv = { workspace = true }
 # The alarm service's unit, which the alarms' acceptance stops and
 # starts by the name the broker answers (decision 0138).
 atomos-wake-interface = { workspace = true }
