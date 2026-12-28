@@ -74,6 +74,7 @@ mod gtk;
 mod hardening;
 mod helpers;
 mod inventory;
+mod journal_content;
 mod journal_readers;
 mod language;
 mod lengths;
@@ -431,7 +432,8 @@ pub enum Set {
     /// desktop's apps and its settings within GNOME's bound, a float drawn in
     /// a property test the one way, a window test's waits through the kit, no
     /// port a test writes bound on the network its binary shares, a program
-    /// that ends read by the identifier it says its lines under,
+    /// that ends read by the identifier it says its lines under, no app's
+    /// entry of the journal holding a person's content,
     /// every literal duration of a test a pause or its subject listed, the
     /// accuracy statement, every property test's failing cases kept beside
     /// it, and a format of ours naming itself with no number.
@@ -557,6 +559,7 @@ pub const RULES: &[Rule] = &[
     float_ranges::RULE,
     window_waits::RULE,
     journal_readers::RULE,
+    journal_content::RULE,
     lock::RULE,
     said_tests::RULE,
     written_ports::RULE,
@@ -916,6 +919,7 @@ mod tests {
         "C-TESTCODE-6",
         "C-WAITS-1",
         "C-JOURNAL-1",
+        "C-JOURNAL-2",
         "R22.61",
         "C-TESTCODE-7",
         "C-PORTS-1",
