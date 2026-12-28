@@ -816,6 +816,8 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let at = workspace();
     let configuration = vaulted(&at, |fixture| {
         let fixture = edited(&fixture, "unlock: hypervisor", "unlock: passphrase");
+        // A layout the kernel's own map is not: the question names it.
+        let fixture = edited(&fixture, "keyboard: us ", "keyboard: de ");
         // PAP admitted beside CHAP, acknowledged for `external` (A-7, Q-547's
         // answer), where the other machine admits CHAP alone: each profile
         // says what it was told, as its claims hold.
@@ -853,7 +855,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
             Some(captured(&line)),
         ),
     );
-    let question = "the passphrase of this machine's vault";
+    let question = "Enter the passphrase of the vault of ";
     // Typed once the console's password agent reads: it lets go of what was
     // typed before it began, as a person would see by waiting for it.
     // Waited for by the agent's own prompt, which it writes after its
@@ -862,6 +864,16 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // on build16 of a60c5cd08c, the prompt on the serial line's next line).
     let said = said_times(&machine, question, 1, Timeout::Boot.duration());
     assert!(said.contains(question), "it did not ask:\n{}", tail(&said));
+    // The layout named before the request, and that on this line -- the
+    // serial line, where no keymap of the machine's applies -- the
+    // terminal's types (S9 of the clarity review's fifth round).
+    assert!(
+        said.contains(&format!(
+            "Keyboard layout: de (on a serial line, the terminal's). {question}"
+        )),
+        "the question names no layout:\n{}",
+        tail(&said)
+    );
     #[expect(
         clippy::disallowed_methods,
         reason = "debt (ci/pauses.tsv): the console's password agent reading, a second after its prompt for the passphrase and before a line is typed: that it keeps what is typed from the moment its prompt is on the serial line is not proven; the event it should wait on instead: the agent's read itself, once its prompt is proven to follow it, the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"

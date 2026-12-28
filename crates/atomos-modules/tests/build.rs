@@ -1461,3 +1461,124 @@ fn a_units_step_that_says_no_days_to_keep_the_brake_s_ledger_for_stops() {
         atomos_config::schema::update::BRAKE_KEEP
     )));
 }
+
+/// A module that installs one service of its own that asks a person through
+/// the password agents, as the keyring's passphrase way does: the service
+/// named as the module, after the modules named.
+struct AsksAtTheConsole {
+    id: &'static str,
+    after: &'static [&'static str],
+}
+
+impl AsksAtTheConsole {
+    fn service(&self) -> atomos_modules::systemd::Service {
+        let mut program = atomos_program_manifest::ProgramManifest::new(self.id, "Ask")
+            .running(&[&format!("/usr/bin/{}", self.id)]);
+        program.writable = vec![atomos_program_manifest::PASSWORD_QUESTIONS.to_owned()];
+        program.leaves_nothing = Some("a question is taken away by its agent".to_owned());
+        atomos_modules::systemd::Service::declared(program)
+    }
+}
+
+impl atomos_modulekit::module::Module for AsksAtTheConsole {
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new(self.id)
+    }
+
+    fn after(&self) -> &'static [atomos_modulekit::module::ModuleId] {
+        Box::leak(
+            self.after
+                .iter()
+                .map(|&name| atomos_modulekit::module::ModuleId::new(name))
+                .collect(),
+        )
+    }
+
+    fn legacy(&self) -> Option<&dyn atomos_modulekit::module::Legacy> {
+        Some(self)
+    }
+}
+
+impl atomos_modulekit::module::Legacy for AsksAtTheConsole {
+    fn steps(
+        &self,
+        _: &Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
+        // Where systemd's units are: the unit, its links and the drop-in,
+        // whichever module's they are.
+        Ok(vec![
+            atomos_modulekit::step::Step::new(
+                atomos_modulekit::module::Module::id(self),
+                format!("the {} service", self.id),
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(atomos_modulekit::effects::Place::under("/etc/systemd")),
+        ])
+    }
+
+    fn run(
+        &self,
+        _: &atomos_modulekit::step::Step,
+        build: &mut Build<'_>,
+    ) -> Result<(), atomos_modulekit::module::Error> {
+        atomos_modules::systemd::install(
+            build.image,
+            atomos_modulekit::module::Module::id(self),
+            &self.service(),
+        )
+    }
+}
+
+/// Verifies: REQ-VAULT-352. Technique: combinatorial, two asking modules in one image.
+/// Oracle: §11c (a file has one writer, refused by the engine even with the
+/// same bytes) and systemd.unit(5) (every drop-in of a unit is read).
+/// The unit builder lays systemd's console agent's order after the keymap
+/// with every service that asks the password agents; two modules that each
+/// install one -- the keyring's passphrase and the next asker, a PIN's or
+/// Setup's console program -- build one image, each its own drop-in.
+#[test]
+fn two_modules_that_each_ask_at_the_console_build_one_image() {
+    let registry = atomos_modulekit::registry::Registry::new(
+        vec![
+            Box::new(AsksAtTheConsole {
+                id: "asks-first",
+                after: &[],
+            }),
+            Box::new(AsksAtTheConsole {
+                id: "asks-second",
+                after: &["asks-first"],
+            }),
+        ],
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
+    )
+    .unwrap_or_else(|error| panic!("registers: {}", atomos_error::said(&error)));
+    let config = machine_called("gw", "");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new())
+        .unwrap_or_else(|error| panic!("a plan: {}", atomos_error::said(&error)));
+    let mut workspace = Tree::new();
+    run::run(
+        &plan,
+        &registry,
+        workspace.rootfs(),
+        &common::nothing_to_read(),
+        &common::sandboxes::Nothing,
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("one image: {}", atomos_error::said(&error)));
+    for asker in ["asks-first", "asks-second"] {
+        let drop_in = workspace.read(&format!(
+            "etc/systemd/system/{}.d/{}-{asker}.conf",
+            atomos_modules::systemd::CONSOLE_AGENT,
+            atomos_modules::systemd::AGENT_AFTER_THE_KEYMAP
+        ));
+        assert!(
+            drop_in.ends_with(&format!(
+                "[Unit]\nWants={0}\nAfter={0}\n",
+                atomos_modules::systemd::KEYMAP_LOADED
+            )),
+            "{asker}: {drop_in}"
+        );
+    }
+}

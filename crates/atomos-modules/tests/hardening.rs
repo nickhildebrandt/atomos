@@ -1639,3 +1639,204 @@ fn every_example_s_emergency_and_rescue_mode_run_atomos_init_s_message() {
         "{why}"
     );
 }
+
+/// The units of `image` that take what is typed at a console, as their text
+/// says it, and are not ordered after the keymap's loader: each by its file
+/// under `/etc/systemd/system`. Read from the unit and its drop-ins as
+/// systemd merges them, independently of the builder's own rule: a unit
+/// asks where it may write the password agents' questions -- the directory
+/// or one above it, among its `ReadWritePaths=` or bound to write into a
+/// `/run` of its own (`BindPaths=`, decision 0327) --, reads the serial line
+/// (`DeviceAllow=/dev/ttyS0`) or holds a conversation on its terminal, its
+/// standard input and output both the terminal (`StandardInput=tty...`,
+/// `StandardOutput=tty`) -- a compositor's console's holder takes its
+/// terminal to hold it, and says nothing there;
+/// and systemd's console agent is one wherever any unit asks the agents.
+/// With every such unit found.
+fn unordered_after_the_keymap(image: &Rootfs) -> (Vec<String>, Vec<String>) {
+    use atomos_modules::systemd::{CONSOLE_AGENT, KEYMAP_LOADED};
+    use atomos_program_manifest::PASSWORD_QUESTIONS;
+    const UNITS: &str = "etc/systemd/system/";
+    let text_of = |path: &str| -> Option<String> {
+        match &image.entries().get(path)?.content {
+            atomos_modulekit::rootfs::Content::File(bytes) => {
+                Some(String::from_utf8_lossy(bytes).into_owned())
+            }
+            _ => None,
+        }
+    };
+    // A unit's text with every drop-in of its own over it.
+    let merged = |unit: &str| -> String {
+        let mut text = text_of(&format!("{UNITS}{unit}")).unwrap_or_default();
+        let drop_ins = format!("{UNITS}{unit}.d/");
+        for (path, _) in image.entries().range(drop_ins.clone()..) {
+            if !path.starts_with(&drop_ins) {
+                break;
+            }
+            text.push('\n');
+            text.push_str(&text_of(path).unwrap_or_default());
+        }
+        text
+    };
+    let values = |text: &str, directive: &str| -> Vec<String> {
+        let prefix = format!("{directive}=");
+        text.lines()
+            .filter_map(|line| line.strip_prefix(&prefix))
+            .flat_map(|value| {
+                value
+                    .split_whitespace()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    };
+    let asks_the_agents = |text: &str| {
+        values(text, "ReadWritePaths")
+            .iter()
+            .chain(&values(text, "BindPaths"))
+            .any(|path| {
+                let path = path.trim_start_matches('-').trim_end_matches('/');
+                PASSWORD_QUESTIONS == path || PASSWORD_QUESTIONS.starts_with(&format!("{path}/"))
+            })
+    };
+    let mut takers = Vec::new();
+    let mut agents_asked = false;
+    for (path, entry) in image.entries() {
+        let Some(unit) = path.strip_prefix(UNITS) else {
+            continue;
+        };
+        if unit.contains('/')
+            || !unit.ends_with(".service")
+            || !matches!(entry.content, atomos_modulekit::rootfs::Content::File(_))
+        {
+            continue;
+        }
+        let text = merged(unit);
+        let asks = asks_the_agents(&text);
+        agents_asked |= asks;
+        if asks
+            || values(&text, "DeviceAllow")
+                .iter()
+                .any(|device| device == "/dev/ttyS0")
+            || (values(&text, "StandardInput")
+                .iter()
+                .any(|input| input.starts_with("tty"))
+                && values(&text, "StandardOutput")
+                    .iter()
+                    .any(|output| output.starts_with("tty")))
+        {
+            takers.push((unit.to_owned(), text));
+        }
+    }
+    if agents_asked {
+        takers.push((CONSOLE_AGENT.to_owned(), merged(CONSOLE_AGENT)));
+    }
+    let found = takers.iter().map(|(unit, _)| unit.clone()).collect();
+    let unordered = takers
+        .into_iter()
+        .filter(|(_, text)| {
+            !values(text, "After")
+                .iter()
+                .any(|unit| unit == KEYMAP_LOADED)
+        })
+        .map(|(unit, _)| unit)
+        .collect();
+    (unordered, found)
+}
+
+/// Verifies: REQ-VAULT-352. Technique: exhaustive. Oracle: relation.
+/// S9 of the clarity review's fifth round: every unit of an
+/// example's image that asks a person at a console, or reads what is
+/// typed -- the keyring's and the early key's prompts, the serial line's
+/// agent, systemd's console agent, a kiosk's text session -- starts after
+/// the console's keymap is loaded, by an edge, never by timing. Technique:
+/// every example's every machine, each unit with its drop-ins read as
+/// systemd merges them; and its breakers, the edge taken out of the
+/// keyring's unit of the example that asks for a passphrase and the
+/// drop-in over the console agent taken away, which the same reading
+/// finds. Oracle: systemd.unit(5) -- `After=` orders a start
+/// -- and the loader's one name, `systemd::KEYMAP_LOADED`.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn every_unit_an_example_asks_at_a_console_with_starts_after_the_keymap_is_loaded() {
+    for machine in &common::every_example_machine() {
+        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        let (unordered, _) = unordered_after_the_keymap(&image);
+        assert_eq!(unordered, Vec::<String>::new(), "{machine}");
+    }
+    // Not vacuous: the studio's intranet asks for its vault's passphrase --
+    // its keyring, its early key where its first pool is encrypted, the
+    // serial line's agent and systemd's console agent are each found.
+    let (_, image) = common::example_in("studio/intranet.atomos.yaml", with_the_packages_groups());
+    let early = atomos_config::schema::vault::EARLY_UNIT;
+    let mut asking = vec![
+        "atomos-ask-password-serial.service",
+        "atomos-keyring.service",
+        "systemd-ask-password-console.service",
+    ];
+    if image.exists(&format!("/etc/systemd/system/{early}")) {
+        asking.push(early);
+    }
+    asking.sort_unstable();
+    let (_, mut found) = unordered_after_the_keymap(&image);
+    found.sort_unstable();
+    assert_eq!(found, asking);
+
+    // The breakers: the edge taken out of the keyring's `After=`, and the
+    // drop-in over systemd's console agent taken away, are each found.
+    let path = "/etc/systemd/system/atomos-keyring.service";
+    let loader = format!(" {}", atomos_modules::systemd::KEYMAP_LOADED);
+    let unit: String = text(&image, path)
+        .lines()
+        .map(|line| {
+            if line.starts_with("After=") {
+                format!("{}\n", line.replacen(&loader, "", 1))
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect();
+    assert_ne!(
+        unit,
+        text(&image, path),
+        "the keyring's edge is there to take"
+    );
+    // Past the tree's writers, as a hand would change it: systemd's
+    // directories are the unit builder's.
+    let mut entries = image.entries().clone();
+    entries.insert(
+        path.trim_start_matches('/').to_owned(),
+        atomos_modulekit::rootfs::Entry::file(unit, 0o644),
+    );
+    let broken = Rootfs::seeded(entries).expect("the image's tree");
+    assert_eq!(
+        unordered_after_the_keymap(&broken).0,
+        ["atomos-keyring.service"]
+    );
+    // Every service that asks lays one; all of them taken away.
+    let laid: Vec<String> = image
+        .entries()
+        .keys()
+        .filter(|path| path.contains("/systemd-ask-password-console.service.d/20-atomos-keymap-"))
+        .map(|path| format!("/{}", path.trim_start_matches('/')))
+        .collect();
+    assert!(
+        !laid.is_empty(),
+        "the console agent's drop-ins are there to take"
+    );
+    let mut entries = image.entries().clone();
+    for path in &laid {
+        assert!(
+            entries.remove(path.trim_start_matches('/')).is_some(),
+            "{path} is there to take"
+        );
+    }
+    let unlaid = Rootfs::seeded(entries).expect("the image's tree");
+    assert_eq!(
+        unordered_after_the_keymap(&unlaid).0,
+        ["systemd-ask-password-console.service"]
+    );
+}

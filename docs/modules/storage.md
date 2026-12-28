@@ -774,7 +774,8 @@ vault's unlock key, which the start has before the vault is open.
   otherwise what the
   passphrase gives -- Argon2id at the cost the vault's header in the
   verity-protected image says, the one derivation the start makes.
-- **`atomos-early-unlock.service`** — `atomos-keyring early <way>`, written by
+- **`atomos-early-unlock.service`** — `atomos-keyring early <way>` (told the
+  keyboard layout first where a person is asked), written by
   the [keyring](keyring.md) module, confined as the keyring is, with no
   device but the TPM where the TPM opens the vault — once the pool is
   imported opens the vault the way it opens (the unlock key the TPM keeps,

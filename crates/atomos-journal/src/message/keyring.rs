@@ -268,6 +268,20 @@ messages! {
         finding: None,
     };
 
+    /// The question for the vault's passphrase names no machine.
+    KEYRING_MACHINE_UNNAMED = Message {
+        id: 0xb245_fbb9_4d27_4c02_91bd_6789_f42f_e2e9,
+        name: "keyring-machine-unnamed",
+        subject: "The question for the passphrase names no machine",
+        explanation: "The keyring asks a person for the vault's passphrase by a question \
+                      that names the machine by the kernel's node name, and the kernel \
+                      gave none: the entry says why. The question names \"this machine\" \
+                      instead, and is asked as ever.",
+        remedy: "Nothing for the passphrase. A kernel that gives no node name is a fault \
+                 of the version: report the entry.",
+        finding: None,
+    };
+
 
     /// The device's key the early unit reached opens no master wrap.
     KEYRING_HANDED_KEY_OPENS_NO_VAULT = Message {

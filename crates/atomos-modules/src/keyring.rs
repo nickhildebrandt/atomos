@@ -58,7 +58,8 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit};
 use atomos_config::schema::vault::{
-    DEVICE_VAULT_MOUNT, EARLY_UNIT, KEYRING_UNIT, MEASURED_STATE_CHANGED, OPENED_UNIT, Unlock,
+    DEVICE_VAULT_MOUNT, EARLY_UNIT, KEYBOARD_OPTION, KEYRING_UNIT, MEASURED_STATE_CHANGED,
+    OPENED_UNIT, Unlock,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -153,6 +154,7 @@ impl Legacy for Keyring {
         let device_vault = config.device_vault_pool().is_some();
         let early = config.early_key_pool().map(|pool| pool.name.value.as_str());
         let failed = systemd::Failed::of(config);
+        let keyboard = config.keyboard.value.as_str();
         let mut units = systemd::Failed::carried(
             Step::new(
                 ID,
@@ -167,7 +169,14 @@ impl Legacy for Keyring {
         if let Some(pool) = early {
             units = units.with(EARLY_POOL, pool);
         }
-        for service in services(way, device_vault, early, failed) {
+        // The layout a person types the passphrase in, which the question
+        // names.
+        if way == Unlock::Passphrase {
+            units = units
+                .declared("keyboard", at(&config.keyboard))
+                .with(KEYBOARD, keyboard);
+        }
+        for service in services(way, device_vault, early, failed, keyboard) {
             for place in systemd::written_by(&service) {
                 units = units.writes(place);
             }
@@ -206,7 +215,19 @@ impl Legacy for Keyring {
         let device_vault = step.inputs.get(DEVICE_VAULT).map(String::as_str) == Some(KEPT);
         let early = step.inputs.get(EARLY_POOL).map(String::as_str);
         let failed = systemd::Failed::declared(step)?;
-        for service in services(way, device_vault, early, failed) {
+        let keyboard = match (way, step.inputs.get(KEYBOARD)) {
+            (Unlock::Passphrase, Some(keyboard)) => keyboard.as_str(),
+            (Unlock::Passphrase, None) => {
+                return Err(Error::Unsupported {
+                    module: ID,
+                    problem: "a vault asked for at boot with no keyboard layout to ask under, \
+                              which the planner does not produce"
+                        .to_owned(),
+                });
+            }
+            (Unlock::Hypervisor | Unlock::Tpm, _) => "",
+        };
+        for service in services(way, device_vault, early, failed, keyboard) {
             systemd::install(build.image, ID, &service)?;
         }
         if way == Unlock::Passphrase {
@@ -276,6 +297,10 @@ const EARLY_POOL: &str = "early key of";
 /// keyring alone.
 const IMPORTED: &str = "atomos.vault";
 
+/// The input the keyboard layout is under, where a person types the
+/// passphrase: the configuration's `keyboard`.
+const KEYBOARD: &str = "keyboard";
+
 /// The serial line's password agent, systemd's own, beside the console's.
 const SERIAL_AGENT: &str = atomos_config::expectations::SERIAL_PASSWORD_AGENT;
 
@@ -287,15 +312,17 @@ const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 /// keyring's, keeping the device vault where `device_vault`; the vault's gate,
 /// failing as `failed` says a failed check does on this machine; the early
 /// key's, where the first pool -- `early` -- is encrypted; and the serial
-/// line's password agent, where a person types the passphrase.
+/// line's password agent, where a person types the passphrase -- in the
+/// layout `keyboard`, which the question names.
 fn services(
     way: Unlock,
     device_vault: bool,
     early: Option<&str>,
     failed: systemd::Failed,
+    keyboard: &str,
 ) -> Vec<Service> {
-    let mut services = vec![keyring(way, device_vault), opened(failed)];
-    services.extend(early.map(|pool| early_key(way, pool)));
+    let mut services = vec![keyring(way, device_vault, keyboard), opened(failed)];
+    services.extend(early.map(|pool| early_key(way, pool, keyboard)));
     if way == Unlock::Passphrase {
         services.push(serial_agent());
     }
@@ -406,8 +433,8 @@ fn holding(program: ProgramManifest, way: Unlock) -> Service {
 /// tmpfiles, whichever way, which make the bus's directory the keyring is
 /// shown before it starts ([`BUS_DIRECTORY_RULE`]; decision 0327 as amended
 /// 2026-12-28).
-fn keyring(way: Unlock, device_vault: bool) -> Service {
-    let mut service = holding(manifest(way, device_vault), way)
+fn keyring(way: Unlock, device_vault: bool, keyboard: &str) -> Service {
+    let mut service = holding(manifest(way, device_vault, keyboard), way)
         .in_layer(Layer::Trust)
         .at_boot(
             Stage::MultiUser,
@@ -441,10 +468,12 @@ fn keyring(way: Unlock, device_vault: bool) -> Service {
 }
 
 /// atomos-keyring, as the build knows it (decision 0323): the program
-/// [`keyring`]'s unit runs.
-fn manifest(way: Unlock, device_vault: bool) -> ProgramManifest {
+/// [`keyring`]'s unit runs, asking under the layout `keyboard` where it
+/// asks.
+fn manifest(way: Unlock, device_vault: bool, keyboard: &str) -> ProgramManifest {
     let name = KEYRING_UNIT.trim_end_matches(".service");
-    let mut arguments = vec![way.word()];
+    let mut arguments = asking_under(way, keyboard);
+    arguments.push(way.word());
     if device_vault {
         arguments.push(DEVICE_VAULT_MOUNT);
     }
@@ -520,6 +549,17 @@ fn opened(failed: systemd::Failed) -> Service {
 /// How long the vault's gate may take: one look at a path.
 const GATE_LIMIT: &str = "10s";
 
+/// What the keyring is told before its other arguments where it asks a
+/// person -- `way` is the passphrase's -- the layout `keyboard` the question
+/// names ([`KEYBOARD_OPTION`]); nothing for a way that asks nobody.
+fn asking_under(way: Unlock, keyboard: &str) -> Vec<&str> {
+    if way == Unlock::Passphrase {
+        vec![KEYBOARD_OPTION, keyboard]
+    } else {
+        Vec::new()
+    }
+}
+
 /// The early unit (Q-399): `atomos-keyring early`, opening the vault the way
 /// it opens -- `way` -- before the local filesystems are mounted, deriving
 /// the early key from the unlock key that opened it, and giving it to the
@@ -532,14 +572,16 @@ const GATE_LIMIT: &str = "10s";
 /// ends with [`MEASURED_STATE_CHANGED`], declared its success, and the unit
 /// that loads the key is not started, by its condition on the socket that
 /// gives it (Q-499).
-fn early_key(way: Unlock, pool: &str) -> Service {
+fn early_key(way: Unlock, pool: &str, keyboard: &str) -> Service {
     let name = EARLY_UNIT.trim_end_matches(".service");
+    let mut arguments = asking_under(way, keyboard);
+    arguments.extend(["early", way.word()]);
     let mut program = holding_a_key(
         ProgramManifest::new(
             name,
             "Derive this machine's early key, which its vault needs first (Q-399)",
         )
-        .program(&atomos_programs::KEYRING, &["early", way.word()]),
+        .program(&atomos_programs::KEYRING, &arguments),
         Root::EarlyKey,
         way,
     );
@@ -677,6 +719,19 @@ mod tests {
     /// for: every way (decision 0258).
     const AT_BOOT: [Unlock; 3] = [Unlock::Hypervisor, Unlock::Passphrase, Unlock::Tpm];
 
+    /// The layout the tests' machine types its passphrase in.
+    const LAYOUT: &str = "de";
+
+    /// What the keyring is told before its other arguments where `way` asks a
+    /// person: the layout the question names.
+    fn told(way: Unlock) -> &'static str {
+        if way == Unlock::Passphrase {
+            "--keyboard de "
+        } else {
+            ""
+        }
+    }
+
     /// Requirement: decision 0327 -- what a holder of a key is shown of
     /// `/run` is its case's, chosen once: the keyring and the early key
     /// keep every path their holding shows, and add to it alone. Technique:
@@ -689,9 +744,9 @@ mod tests {
         let held = |case, way| shown(&holding_a_key(ProgramManifest::new("x", "x"), case, way));
         for way in AT_BOOT {
             for (holder, case) in [
-                (keyring(way, false), Root::Vault),
-                (keyring(way, true), Root::Vault),
-                (early_key(way, "data"), Root::EarlyKey),
+                (keyring(way, false, LAYOUT), Root::Vault),
+                (keyring(way, true, LAYOUT), Root::Vault),
+                (early_key(way, "data", LAYOUT), Root::EarlyKey),
             ] {
                 let own = shown(&holder.program);
                 assert!(
@@ -710,7 +765,7 @@ mod tests {
         assert_eq!(held(Root::EarlyKey, Unlock::Tpm), policy);
     }
 
-    /// The units `services(way, device_vault, early, failed)` names, installed
+    /// The units `services(way, device_vault, early, failed, LAYOUT)` names, installed
     /// into an empty image, and the serial line's agent's path unit where a
     /// person types the passphrase, as the step writes them: the vault's
     /// gate failing said, as on a machine no administrator signs versions
@@ -727,7 +782,7 @@ mod tests {
             crate::systemd::Failed::Said
         };
         let mut image = Rootfs::new();
-        for service in services(way, device_vault, early, failed) {
+        for service in services(way, device_vault, early, failed, LAYOUT) {
             crate::systemd::install(&mut image, super::ID, &service).unwrap_or_else(|error| {
                 panic!(
                     "the {} unit is written: {}",
@@ -832,9 +887,11 @@ mod tests {
                      systemd-pcrfs-root.service systemd-tmpfiles-setup.service",
                 ],
             ),
+            // Where it asks a person, after the console's keymap is
+            // loaded, which the unit builder orders, and its loader wanted.
             Unlock::Passphrase => (
                 vec!["Before=systemd-ask-password-wall.service"],
-                vec!["After=dbus.service systemd-tmpfiles-setup.service"],
+                vec!["After=dbus.service systemd-tmpfiles-setup.service keyboard-setup.service"],
             ),
             Unlock::Hypervisor => (
                 Vec::new(),
@@ -843,11 +900,12 @@ mod tests {
         };
         assert_eq!(set(unit, "Before"), before, "{unit}");
         assert_eq!(set(unit, "After"), after, "{unit}");
-        assert_eq!(
-            set(unit, "Wants"),
-            ["Wants=systemd-tmpfiles-setup.service"],
-            "{unit}"
-        );
+        let wants = if way == Unlock::Passphrase {
+            "Wants=systemd-tmpfiles-setup.service keyboard-setup.service"
+        } else {
+            "Wants=systemd-tmpfiles-setup.service"
+        };
+        assert_eq!(set(unit, "Wants"), [wants], "{unit}");
         assert_eq!(
             holds(unit, "DefaultDependencies=no"),
             way == Unlock::Tpm,
@@ -892,7 +950,11 @@ mod tests {
             let image = installed(way, false, None);
             let unit = unit(&image, "atomos-keyring.service");
             for wanted in [
-                format!("ExecStart=/usr/lib/atomos/atomos-keyring {}", way.word()),
+                format!(
+                    "ExecStart=/usr/lib/atomos/atomos-keyring {}{}",
+                    told(way),
+                    way.word()
+                ),
                 // Ready when the vault is open, or known not to; the cause
                 // on its console.
                 "Type=notify".to_owned(),
@@ -1028,20 +1090,23 @@ mod tests {
             let unit = unit(&image, "atomos-keyring.service");
             for wanted in [
                 format!(
-                    "ExecStart=/usr/lib/atomos/atomos-keyring {} /var/lib/atomos-keyring/vault",
+                    "ExecStart=/usr/lib/atomos/atomos-keyring {}{} /var/lib/atomos-keyring/vault",
+                    told(way),
                     way.word()
                 ),
                 "ProtectSystem=strict".to_owned(),
             ] {
                 assert!(holds(&unit, &wanted), "{wanted:?} in:\n{unit}");
             }
-            // The mount wanted, beside systemd's tmpfiles.
-            assert_eq!(
-                set(&unit, "Wants"),
-                ["Wants=systemd-tmpfiles-setup.service \
-                  var-lib-atomos\\x2dkeyring-vault.mount"],
-                "{unit}"
-            );
+            // The mount wanted, beside systemd's tmpfiles -- and the keymap's
+            // loader where it asks.
+            let wanted = if way == Unlock::Passphrase {
+                "Wants=systemd-tmpfiles-setup.service \
+                 var-lib-atomos\\x2dkeyring-vault.mount keyboard-setup.service"
+            } else {
+                "Wants=systemd-tmpfiles-setup.service var-lib-atomos\\x2dkeyring-vault.mount"
+            };
+            assert_eq!(set(&unit, "Wants"), [wanted], "{unit}");
             assert!(set(&unit, "Requires").is_empty(), "{unit}");
             // After the bus and the mount -- and, for the TPM, after every
             // unit of systemd's that measures into a PCR before
@@ -1054,9 +1119,13 @@ mod tests {
                      systemd-pcrfs-root.service systemd-tmpfiles-setup.service \
                      var-lib-atomos\\x2dkeyring-vault.mount"
                 }
-                Unlock::Hypervisor | Unlock::Passphrase => {
+                Unlock::Hypervisor => {
                     "After=dbus.service systemd-tmpfiles-setup.service \
                      var-lib-atomos\\x2dkeyring-vault.mount"
+                }
+                Unlock::Passphrase => {
+                    "After=dbus.service systemd-tmpfiles-setup.service \
+                     var-lib-atomos\\x2dkeyring-vault.mount keyboard-setup.service"
                 }
             };
             assert_eq!(set(&unit, "After"), [after], "{unit}");
@@ -1129,7 +1198,8 @@ mod tests {
                 // The vault opened and the early key derived: nothing read
                 // from the pool before it.
                 format!(
-                    "ExecStart=/usr/lib/atomos/atomos-keyring early {}",
+                    "ExecStart=/usr/lib/atomos/atomos-keyring {}early {}",
+                    told(way),
                     way.word()
                 ),
                 // Root, and nothing a root process could otherwise do.
@@ -1198,8 +1268,15 @@ mod tests {
                      systemd-pcrfs-root.service atomos-pool-import-data.service",
                     "Before=sysinit.target atomos-early-key.service shutdown.target",
                 ),
-                Unlock::Hypervisor | Unlock::Passphrase => (
+                Unlock::Hypervisor => (
                     "After=atomos-pool-import-data.service",
+                    "Before=atomos-early-key.service shutdown.target",
+                ),
+                // Where it asks a person, once the console's keymap is
+                // loaded, which needs no root of its own: Debian's unit runs
+                // before the local filesystems, as this one does.
+                Unlock::Passphrase => (
+                    "After=atomos-pool-import-data.service keyboard-setup.service",
                     "Before=atomos-early-key.service shutdown.target",
                 ),
             };
@@ -1307,6 +1384,10 @@ mod tests {
             "DeviceAllow=/dev/ttyS0 rw",
             "PrivateNetwork=yes",
             "RestrictAddressFamilies=AF_UNIX",
+            // What it reads is read once the console's keymap is loaded, as
+            // every reader of a question is: one rule, though the terminal
+            // at the line's other end types in its own layout.
+            "After=keyboard-setup.service",
         ] {
             assert!(holds(&unit, wanted), "{wanted:?} in:\n{unit}");
         }
@@ -1358,6 +1439,52 @@ mod tests {
         assert!(!handed.exists(&format!("{UNITS}/{agent}")));
         assert!(!handed.exists(&format!("{UNITS}/{watcher}")));
         assert!(!handed.exists(&link));
+    }
+
+    /// Verifies: REQ-VAULT-352. Technique: partition. Oracle: specification.
+    /// S9 of the clarity review's fifth round -- a passphrase is typed in
+    /// the machine's layout (REQ-VAULT-98's tries counted), so every unit
+    /// that asks for it or reads what is typed starts once the console's
+    /// keymap is loaded: the keyring's, the early key's, the serial line's
+    /// agent and systemd's console agent; and nothing is ordered so where
+    /// nobody is asked. Technique: equivalence partitioning over the ways a
+    /// vault opens at boot, with the early key. Oracle: systemd.unit(5) --
+    /// `After=` orders the start, in a unit or in a drop-in over a
+    /// package's -- and the loader's one name, `systemd::KEYMAP_LOADED`.
+    #[test]
+    fn a_person_types_the_passphrase_once_the_console_s_keymap_is_loaded() {
+        let agent = format!(
+            "{UNITS}/systemd-ask-password-console.service.d/20-atomos-keymap-atomos-keyring.conf"
+        );
+        let early = atomos_config::schema::vault::EARLY_UNIT;
+        for way in AT_BOOT {
+            let image = installed(way, true, Some("data"));
+            let asked = way == Unlock::Passphrase;
+            for file in ["atomos-keyring.service", early] {
+                let unit = unit(&image, file);
+                let after = set(&unit, "After");
+                assert_eq!(
+                    after.iter().any(|line| line
+                        .split(['=', ' '])
+                        .any(|unit| unit == crate::systemd::KEYMAP_LOADED)),
+                    asked,
+                    "{file}:\n{unit}"
+                );
+            }
+            match image.read(&agent) {
+                Some(drop_in) if asked => {
+                    let drop_in = String::from_utf8_lossy(drop_in);
+                    assert!(
+                        drop_in.contains(
+                            "\n[Unit]\nWants=keyboard-setup.service\nAfter=keyboard-setup.service\n"
+                        ),
+                        "{drop_in}"
+                    );
+                }
+                None if !asked => {}
+                other => panic!("{way:?}: {agent}: {other:?}"),
+            }
+        }
     }
 
     /// The step that writes the units, of the steps `config` plans: the one
@@ -1493,6 +1620,31 @@ mod tests {
             assert!(said.contains(&format!("{other:?}")), "{said}");
             assert!(image.changes().is_empty(), "{other}");
         }
+    }
+
+    /// Verifies: REQ-VAULT-353. Technique: error-guessing. Oracle: specification.
+    /// A units step for a vault asked for at boot that carries no keyboard
+    /// layout, which the planner never gives it: refused by name, nothing
+    /// written -- no question is asked under a layout nobody named.
+    #[test]
+    fn a_vault_asked_for_with_no_layout_to_ask_under_is_refused_and_writes_nothing() {
+        let mut step =
+            units_step(&configured(Unlock::Passphrase, Pool::None)).expect("the units step");
+        assert!(step.inputs.remove(super::KEYBOARD).is_some(), "{step:?}");
+        let mut image = Rootfs::new();
+        let mut build = Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &Refusing,
+            written: &Written::default(),
+        };
+        let said = atomos_error::said(
+            &Keyring
+                .run(&step, &mut build)
+                .expect_err("no layout is refused"),
+        );
+        assert!(said.contains("no keyboard layout"), "{said}");
+        assert!(image.changes().is_empty());
     }
 
     /// Requirement: section 11c -- one file has one writer, which the engine

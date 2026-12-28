@@ -68,7 +68,32 @@ What applies the layout at boot is `console-setup`'s two units:
 `keyboard-setup.service`, for `sysinit.target`, before the first login, and
 `console-setup.service`, for `multi-user.target`. The package's script
 enables both; `apt` takes that back, as it does for every package (Q-398),
-and the module enables them itself after the install.
+and the module enables them itself after the install. The first is the unit
+builder's one name of what loads the console's keymap,
+`systemd::KEYMAP_LOADED`: every unit that takes what is typed at a console --
+the vault's and the early key's prompts and the password agents -- starts
+after it, by an edge ([systemd-unit](systemd-unit.md), "What is typed at a
+console"), so that a passphrase is typed in this layout and not in the
+kernel's US map.
+
+**The font's error at every start without a screen.** console-setup's font
+script says `setfont: ERROR kdfontop.c:212 put_font_kdfontop: Unable to load
+such font with such kernel version` where a console has no driver that takes
+a font: kbd 2.7.1 prints it where the kernel answers `KDFONTOP` with
+`ENOSYS` (`src/libkfont/kdfontop.c:211-213`), which Linux 6.12 answers for a
+console whose driver has no `con_font_set` (`drivers/tty/vt/vt.c:4810`
+@v6.12.122), the dummy console's (`drivers/video/console/dummycon.c` names
+none). Seen in the QEMU captures of the clarity review's sixteenth round: a
+machine with no screen (`Console: colour dummy device 80x25`, no framebuffer
+at all), and a desktop's consoles while they were still on the dummy console
+under `fbcon=map:9`, before `bochs-drm` brought the framebuffer 0.6 s later;
+never on a real screen. It is no fault of the font chosen. Where the font is
+loaded from moves with the keymap to `systemd-vconsole-setup` (M24.21), whose
+`setfont` meets the same answer for a `FONT=` on such a console and which
+says it as a notice (`vconsole-setup.c:380-384`, systemd 257): which font,
+and on which consoles, is that move's to decide, its place `FONT=` in
+`/etc/vconsole.conf` (the coordinator, 2026-12-28; recorded on M24.21's row
+with these captures).
 
 **The keymap is compiled once, at build time** (M15.31). console-setup's
 script compiles it as the package is installed, with `ckbcomp`, into
