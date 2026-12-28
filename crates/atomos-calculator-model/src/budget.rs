@@ -7,10 +7,11 @@
 //! search provider: `9^9^9^9`, a factorial of millions or a user function
 //! that calls itself kept the program's thread busy until it ran out of
 //! memory or of stack (the porting specification, 13 #3 and #4). Here every
-//! evaluation is handed a [`Budget`]: a deadline, a flag the program sets to
-//! cancel, a count of steps and the [`Limits`] on sizes. The engine never
-//! starts a thread; a program evaluates on a thread of its own and cancels
-//! through the flag.
+//! evaluation is handed a [`Budget`]: a deadline -- a moment of the clock,
+//! or an amount of the evaluating thread's own processor time -- a flag the
+//! program sets to cancel, a count of steps and the [`Limits`] on sizes.
+//! The engine never starts a thread; a program evaluates on a thread of its
+//! own and cancels through the flag.
 //!
 //! A limit of zero is no limit, as upstream's are -- but for the bounds this
 //! port adds against the stack and the memory (`nesting`, `call_depth`,
@@ -32,11 +33,13 @@
 //! M12.108). What a long loop of quick steps does is left to the person's
 //! cancelling, as is the number of steps.
 
+use std::num::NonZeroI32;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use atomos_gettext::Message;
+use atomos_syscall::time::{self, ClockId};
 
 use crate::error::{Error, Kind};
 use crate::text::{self, Text};
@@ -204,12 +207,63 @@ impl Limits {
     }
 }
 
+/// When an evaluation's time is up.
+#[derive(Debug, Clone, Copy)]
+enum Deadline {
+    /// At a moment of the clock.
+    At(Instant),
+    /// Once the thread that made it has worked `work` since `began`: the
+    /// thread's ID and its processor time then ([`this_thread`]); none
+    /// where they could not be read, and the clock judges alone, as it does
+    /// for a check on another thread. Its processor time never runs ahead
+    /// of the clock, so it is read only from `not_before` on, the moment
+    /// `work` after it began.
+    OwnTime {
+        maker: Option<(NonZeroI32, Duration)>,
+        work: Duration,
+        not_before: Instant,
+    },
+}
+
+impl Deadline {
+    /// Whether the time is up.
+    fn passed(&self) -> bool {
+        match *self {
+            Self::At(deadline) => Instant::now() >= deadline,
+            Self::OwnTime {
+                maker,
+                work,
+                not_before,
+            } => {
+                Instant::now() >= not_before
+                    && maker.is_none_or(|(maker, began)| {
+                        this_thread()
+                            .filter(|&(thread, _)| thread == maker)
+                            .is_none_or(|(_, used)| used.saturating_sub(began) >= work)
+                    })
+            }
+        }
+    }
+}
+
+/// The calling thread's ID and the processor time it has used, as the
+/// scheduler counts it; none where the kernel does not say.
+fn this_thread() -> Option<(NonZeroI32, Duration)> {
+    let thread = atomos_syscall::thread::gettid().ok()?;
+    let read = time::clock_gettime(ClockId::ThreadCpuTime(thread)).ok()?;
+    let used = Duration::new(
+        u64::try_from(read.tv_sec).ok()?,
+        u32::try_from(read.tv_nsec).ok()?,
+    );
+    Some((thread.as_raw_nonzero(), used))
+}
+
 /// The work one evaluation may do: its limits, its deadline, its
 /// cancellation and the steps it has taken.
 #[derive(Debug, Clone)]
 pub struct Budget {
     limits: Limits,
-    deadline: Option<Instant>,
+    deadline: Option<Deadline>,
     cancelled: Option<Arc<AtomicBool>>,
     steps: u64,
 }
@@ -229,7 +283,28 @@ impl Budget {
     /// The same budget, ending at `deadline`.
     #[must_use]
     pub fn until(mut self, deadline: Instant) -> Self {
-        self.deadline = Some(deadline);
+        self.deadline = Some(Deadline::At(deadline));
+        self
+    }
+
+    /// The same budget, ending once the thread that makes it -- which
+    /// evaluates -- has done `work` of its own from now: its processor
+    /// time, which a wait for a processor does not move, so that a wait for
+    /// a processor on a loaded machine ends no evaluation (what the kernel
+    /// charges the thread with besides its work -- reclaiming memory, an
+    /// interrupt, a hypervisor's steal -- still counts). Where the thread's
+    /// time cannot be read, or the budget is checked on another thread, it
+    /// ends at the clock's moment `work` from now. A `work` past the
+    /// clock's range is no deadline.
+    #[must_use]
+    pub fn within_own_time(mut self, work: Duration) -> Self {
+        self.deadline = Instant::now()
+            .checked_add(work)
+            .map(|not_before| Deadline::OwnTime {
+                maker: this_thread(),
+                work,
+                not_before,
+            });
         self
     }
 
@@ -263,9 +338,7 @@ impl Budget {
             .cancelled
             .as_ref()
             .is_some_and(|flag| flag.load(Ordering::Relaxed));
-        let late = self
-            .deadline
-            .is_some_and(|deadline| Instant::now() >= deadline);
+        let late = self.deadline.is_some_and(|deadline| deadline.passed());
         if cancelled || late {
             return Err(Error::new(
                 Kind::TimedOut,

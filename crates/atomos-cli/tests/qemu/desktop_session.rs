@@ -669,15 +669,37 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     // the services are guaranteed their share of the floor. With the
     // compositor running and every app opened by its name on the session
     // bus, as a launcher opens it, none of them in swap at rest after the
-    // start: an SSH login of the person's own
-    // that fills its /tmp, /var/tmp and /dev/shm is killed at its fifth,
-    // inside its own scope, and the session keeps every process; a second
-    // account's service manager that runs more than its account may hold is
-    // killed at its account's own bound, the session untouched; then a
-    // program of the session that grows past everything the logins may hold
-    // goes to swap first and is killed at the logins' bound, alone -- the
-    // compositor, every app and every service untouched -- and every claim
+    // start: a program of the session that grows past everything the
+    // logins may hold goes to swap first and is killed at the logins'
+    // bound, alone -- the compositor, every app and every service
+    // untouched; then an SSH login of the person's own that fills its
+    // /tmp, /var/tmp and /dev/shm is killed at its fifth, inside its own
+    // scope, and the session keeps every process; then a second account's
+    // service manager that runs more than its account may hold is killed
+    // at its account's own bound, the session untouched -- and every claim
     // of the machine holds again.
+    //
+    // The program's step comes first, straight after the rest that holds
+    // nothing of the logins in swap: it is the one step that judges the
+    // swap, by the logins' `memory.swap.peak` rising, and a peak only
+    // rises while the swap has room. With every app of the kit open the
+    // session holds 1.3 to 1.5 GiB at rest, more than measurement 0193's
+    // 854 MiB, so the login's and the second account's steps press it into
+    // swap too: run before it, they left the logins' swap at its bound, or
+    // a few pages short of it, and the program's step passed only where
+    // its peak happened to rise by those pages -- 6 of 17 copies side by
+    // side (chancereds4, 2026-12-28). Pressed into swap first, the session
+    // leaves the later steps room in memory below the logins' bound; they
+    // judge kills, not the swap.
+    //
+    // What the order no longer holds: the second account's step meets a
+    // session of which some 406 MiB are in swap, not a full one in memory.
+    // With the session at rest at 1.3 to 1.5 GiB, a second account's
+    // quarter (718 MiB) no longer fits beside it below the logins' bound --
+    // an account meets its own bound first only while the session holds
+    // under about 1,006 MiB (roadmap M22.357) -- so the case of a second
+    // account beside a full session at rest, nothing of it in swap, is
+    // roadmap M22.717's test, not this one's.
     use acceptance::desktop_memory::{
         a_login_that_fills_memory_leaves_the_session,
         a_machine_at_rest_has_swapped_none_of_its_session,
@@ -737,9 +759,9 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     }
     every_claim_it_makes_about_itself(&said, &[], 30);
     a_machine_at_rest_has_swapped_none_of_its_session(&machine, port, (&key, &root));
+    a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
     a_login_that_fills_memory_leaves_the_session(&machine, port, (&key, &root));
     a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
-    a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
     let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
     every_claim_it_makes_about_itself(&again, &[], 30);
 }
