@@ -1452,6 +1452,19 @@ fn the_scan_service_is_where_the_configuration_claims_it() {
     );
 }
 
+/// Verifies: REQ-ARG-17. Technique: partition (the scan service's one
+/// start line, which no golden holds). Oracle: specification (the
+/// program's tree, `atomos_scand::command_line::COMMAND_LINE`, reads the
+/// words as a command to run).
+#[test]
+fn the_scan_service_s_start_line_is_read_by_its_program_s_tree() {
+    let argv = atomos_modules::desktop::scan_service().program.argv();
+    let (program, words) = argv.split_first().unwrap_or_else(|| panic!("{argv:?}"));
+    assert_eq!(program, atomos_programs::SCAND.path);
+    atomos_testkit::command_line::started(&atomos_scand::command_line::COMMAND_LINE, words)
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
 /// The scan service's unit as the desktop module writes it where the
 /// machine runs the service, in a tree of its own.
 fn scan_service_s_unit() -> atomos_modulekit::rootfs::Rootfs {
