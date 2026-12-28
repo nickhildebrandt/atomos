@@ -1791,7 +1791,7 @@ mod tests {
                  loaded ] && [ \"$(systemctl show -P ExecMainStartTimestampMonotonic \
                  atomos-update-raise.service 2>/dev/null)\" = 0 ] && exit 0; ",
                 " read at boot ${read:-unread}; ",
-                "said: $(/usr/lib/atomos/atomos-testd read-journal -b -o cat --no-pager -u \
+                "said: $(/usr/lib/atomos/atomos-testd read-journal -- -b -o cat --no-pager -u \
                  atomos-update-raise.service 2>&1 | grep -E '^\\[[a-z0-9-]+\\] |atomos-(update|time): ' | tail -n 1)",
             ] {
                 assert!(argv[4].contains(asked), "{id}: {asked}: {}", argv[4]);
