@@ -497,6 +497,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
+    use atomos_text_location::Location;
     use atomos_tsv::{Misfit, Refused};
     use proptest::prelude::*;
 
@@ -622,13 +623,13 @@ mod tests {
         assert_eq!(
             untabbed,
             Unlisted::Row(Refused {
-                line: 1,
-                misfit: Misfit::Missing("path")
+                at: Location::new(1, 3, 2),
+                misfit: Misfit::Missing("path".to_owned())
             })
         );
         assert_eq!(
             untabbed.to_string(),
-            "line 1 has no column `path`: write it, a tab before it"
+            "line 1, column 3 has no column `path`: write it, a tab before it"
         );
         for (line, why) in [
             ("aa\t/etc/passwd", Unlisted::Outside(2)),
@@ -636,8 +637,8 @@ mod tests {
             (
                 "aa\t",
                 Unlisted::Row(Refused {
-                    line: 2,
-                    misfit: Misfit::Empty("path"),
+                    at: Location::new(2, 4, 9),
+                    misfit: Misfit::Empty("path".to_owned()),
                 }),
             ),
             ("aa\ta//b", Unlisted::Outside(2)),
@@ -645,8 +646,8 @@ mod tests {
             (
                 "\ta",
                 Unlisted::Row(Refused {
-                    line: 2,
-                    misfit: Misfit::Empty("object"),
+                    at: Location::new(2, 1, 6),
+                    misfit: Misfit::Empty("object".to_owned()),
                 }),
             ),
         ] {

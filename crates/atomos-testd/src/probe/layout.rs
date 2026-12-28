@@ -11,7 +11,7 @@ use atomos_ip_address::Prefix;
 use super::{
     Address, BEYOND, DIALLED, Internet, LEASED, Network, PROVIDING, Provided, Side, Stand, Wire,
 };
-use crate::claim::unescape;
+use crate::claim::fields;
 
 /// The networks, as the file a test image carries says them.
 ///
@@ -24,7 +24,7 @@ pub(crate) fn networks(text: &str) -> Result<Vec<Network>, String> {
         if line.trim().is_empty() {
             continue;
         }
-        let fields: Vec<String> = line.split('\t').map(unescape).collect();
+        let fields = fields(line).map_err(|why| format!("networks, line {}: {why}", index + 1))?;
         let [
             name,
             role,
@@ -122,7 +122,7 @@ pub(crate) fn wires(text: &str) -> Result<Vec<Wire>, String> {
         if line.trim().is_empty() {
             continue;
         }
-        let fields: Vec<String> = line.split('\t').map(unescape).collect();
+        let fields = fields(line).map_err(|why| format!("wires, line {}: {why}", index + 1))?;
         let [network, mac, how] = &fields[..] else {
             return Err(format!(
                 "wires, line {}: {} field(s), and a wire is a network, a hardware address \
@@ -220,7 +220,8 @@ pub(crate) fn provided(text: &str) -> Result<Vec<Provided>, String> {
         .filter(|line| !line.trim().is_empty())
         .enumerate()
         .map(|(index, line)| {
-            let fields: Vec<String> = line.split('\t').map(unescape).collect();
+            let fields =
+                fields(line).map_err(|why| format!("provided, line {}: {why}", index + 1))?;
             match &fields[..] {
                 [network, found_by, another @ ..] if another.len() <= 1 => Ok(Provided {
                     network: network.clone(),
