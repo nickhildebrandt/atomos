@@ -43,6 +43,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use atomos_output::Output;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::netdevice::{InterfaceFlags, interface_flags, set_interface_flags};
 use atomos_syscall_process::process::close_on_exec_from;
@@ -243,8 +244,7 @@ impl Conditions {
 /// `cargo xtask flakes enter <conditions> -- <program> <argument>...`:
 /// the conditions set and the program become, or why not said and
 /// [`NOT_ENTERED`].
-pub fn main(arguments: &[String]) -> ExitCode {
-    let output = atomos_output::Output::new(false);
+pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     let failed = |error: &dyn std::error::Error| {
         output.error(&format!("{UNENTERED}: {}", atomos_error::said(error)));
         ExitCode::from(NOT_ENTERED)
