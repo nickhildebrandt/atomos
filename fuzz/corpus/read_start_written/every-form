@@ -1,0 +1,8 @@
+/etc/machine-id
+/etc/ld.so.cache	32
+/etc/ssh	28	copied
+/etc/empty		copied
+/etc/made		unread: a reason\twith a tab
+/etc/a\\tb	7
+/etc/machine-id\tx	0
+/etc/hostid\n1

@@ -30,6 +30,14 @@
 //! not the kernel's own ([`crate::suited`]): NFS emulates flock(2) with a
 //! lock of the process, and a collection in the build's own process would
 //! find the build's lease free, take it away, and release it.
+//!
+//! A lease's file names the build that holds it ([`Holder`]): a line of
+//! what its root is anchored at and a line of its command's project, each
+//! where it has one and each ended by its line break -- written before the
+//! lease is named ([`Holder::written`]), and read by every collection that
+//! finds it held ([`read`]), which refuses a file of any other form -- a
+//! line it cannot read, or one cut short before its line break --, the
+//! lease then held and naming nothing.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -95,18 +103,16 @@ impl Lease {
             // moment, asking whether anybody holds it.
             let file =
                 atomos_syscall_process::locked::Locked::exclusive(replacement.file().try_clone()?)?;
-            if let Some(anchor) = anchor {
-                let anchor = match anchor {
-                    Anchor::File(path) => Anchor::File(std::path::absolute(path)?),
-                    named @ Anchor::Named(_) => named.clone(),
-                };
-                file.file()
-                    .write_all(format!("{}\n", roots::anchor_line(&anchor)).as_bytes())?;
-            }
-            if let Some(project) = project {
-                file.file()
-                    .write_all(format!("{}\n", project_line(project)).as_bytes())?;
-            }
+            let holder = Holder {
+                anchor: anchor
+                    .map(|anchor| match anchor {
+                        Anchor::File(path) => std::path::absolute(path).map(Anchor::File),
+                        named @ Anchor::Named(_) => Ok(named.clone()),
+                    })
+                    .transpose()?,
+                project: project.map(str::to_owned),
+            };
+            file.file().write_all(holder.written().as_bytes())?;
             replacement.commit()?;
             Ok(file)
         };
@@ -135,25 +141,100 @@ pub(crate) struct Held {
     pub(crate) project: Option<String>,
 }
 
+/// What a lease's file says of the build that holds it: what its root is
+/// anchored at, and the project whose machines its command builds, each
+/// where it says one. Written by [`Holder::written`] when a lease is taken,
+/// read by [`read`] when a collection finds it held.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Holder {
+    /// What its build's root is anchored at, where it says.
+    pub anchor: Option<Anchor>,
+    /// The project whose machines its command builds, by its name, where
+    /// it says.
+    pub project: Option<String>,
+}
+
+impl Holder {
+    /// The lease's file, as [`read`] reads it: its anchor's line, as a
+    /// root's file writes it -- `anchor <path>`, the path's bytes in
+    /// hexadecimal, or `named <name>` -- then its project's line,
+    /// `project <name>`, the name's bytes in hexadecimal; each where it has
+    /// one, and each ended by its line break.
+    #[must_use]
+    pub fn written(&self) -> String {
+        let mut text = String::new();
+        if let Some(anchor) = &self.anchor {
+            text.push_str(&roots::anchor_line(anchor));
+            text.push('\n');
+        }
+        if let Some(project) = &self.project {
+            text.push_str(&project_line(project));
+            text.push('\n');
+        }
+        text
+    }
+}
+
 /// The line that names a lease's project: `project <name>`, the name's
 /// bytes in hexadecimal.
 fn project_line(project: &str) -> String {
     format!("project {}", atomos_hexadecimal::encode(project.as_bytes()))
 }
 
-/// What a held lease's file says: its anchor's line, then its project's,
-/// each where it has one; a line that is neither names nothing.
-fn said(text: &str) -> (Option<Anchor>, Option<String>) {
-    let mut lines = text.lines().peekable();
-    let anchor = lines
-        .next_if(|line| !line.starts_with("project "))
-        .and_then(|line| roots::anchor_read(line, 1).ok());
-    let project = lines
-        .next()
-        .and_then(|line| line.strip_prefix("project "))
-        .and_then(|name| atomos_hexadecimal::decode::<Vec<u8>>(name).ok())
-        .and_then(|name| String::from_utf8(name).ok());
-    (anchor, project)
+/// Why a lease's file names no holder: the line, from 1, that is not the
+/// line its place takes, or that no line break ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("line {line} of a lease is no line of one: {why}")]
+pub struct Unread {
+    /// The line's number, from 1.
+    pub line: usize,
+    /// What it is instead.
+    pub why: &'static str,
+}
+
+/// The holder a lease's file `text` names, as [`Holder::written`] writes
+/// it: its anchor's line, then its project's, each where it has one, and
+/// each ended by its line break -- the one form its writer writes.
+///
+/// # Errors
+///
+/// [`Unread`] at the first line that is neither -- an anchor no root can
+/// have, a project's name that is no hexadecimal or no text, a line after
+/// the project's -- or that no line break ends: a line a crash cut short,
+/// so that a project's name or an anchor's path cut short is never read as
+/// a shorter one. A lease whose file does not read is held all the same,
+/// and names nothing.
+pub fn read(text: &str) -> Result<Holder, Unread> {
+    let mut holder = Holder::default();
+    for (index, line) in text.split_inclusive('\n').enumerate() {
+        let refused = |why| Unread {
+            line: index + 1,
+            why,
+        };
+        let line = line
+            .strip_suffix('\n')
+            .ok_or_else(|| refused("no line break ends it"))?;
+        if holder.project.is_some() {
+            return Err(refused("a line after the project's"));
+        }
+        match line.strip_prefix("project ") {
+            Some(name) => {
+                let name = atomos_hexadecimal::decode::<Vec<u8>>(name)
+                    .ok()
+                    .and_then(|name| String::from_utf8(name).ok())
+                    .ok_or_else(|| refused("a project's name that is no text in hexadecimal"))?;
+                holder.project = Some(name);
+            }
+            None if index == 0 => {
+                holder.anchor = Some(
+                    roots::anchor_read(line, 1)
+                        .map_err(|_| refused("neither an anchor nor a project"))?,
+                );
+            }
+            None => return Err(refused("an anchor after the first line")),
+        }
+    }
+    Ok(holder)
 }
 
 /// Every lease of the cache at `cache` that a running build holds; where
@@ -177,9 +258,12 @@ pub(crate) fn held(cache: &Path, now: std::time::SystemTime, tidying: bool) -> V
         // started meanwhile carries a copy of is the build's to take again.
         match atomos_syscall_process::locked::Locked::try_shared(file) {
             Err(atomos_syscall_process::locked::Untaken::Held(_)) if !dotted => {
-                let (anchor, project) = std::fs::read_to_string(&path)
-                    .as_deref()
-                    .map_or((None, None), said);
+                // A file that does not read names nothing: the lease's
+                // lock is what holds, and its file only says for whom.
+                let Holder { anchor, project } = std::fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|text| read(&text).ok())
+                    .unwrap_or_default();
                 held.push(Held {
                     since: crate::used(&metadata),
                     anchor,
@@ -202,7 +286,7 @@ pub(crate) fn held(cache: &Path, now: std::time::SystemTime, tidying: bool) -> V
 mod tests {
     use std::path::PathBuf;
 
-    use super::{DIRECTORY, Lease, held};
+    use super::{DIRECTORY, Holder, Lease, held, read};
     use crate::roots::Anchor;
 
     fn workspace() -> tempfile::TempDir {
@@ -256,28 +340,80 @@ mod tests {
     #[test]
     fn a_lease_s_file_says_its_anchor_and_its_project_and_a_line_it_cannot_read_says_nothing() {
         // Technique: equivalence classes of a lease's lines. Oracle: the
-        // format `Lease::taken` writes, read by `said`.
+        // format `Holder::written` writes, read by `read`; a file that does
+        // not read names nothing where `held` finds it.
         let anchor = Anchor::File(PathBuf::from("/srv/gw.manifest.json"));
         let anchor_line = crate::roots::anchor_line(&anchor);
         let project = super::project_line("office");
-        assert_eq!(super::said(""), (None, None));
+        let holder = |anchor: Option<&Anchor>, project: Option<&str>| Holder {
+            anchor: anchor.cloned(),
+            project: project.map(str::to_owned),
+        };
+        assert_eq!(read(""), Ok(holder(None, None)));
         assert_eq!(
-            super::said(&format!("{anchor_line}\n")),
-            (Some(anchor.clone()), None)
+            read(&format!("{anchor_line}\n")),
+            Ok(holder(Some(&anchor), None))
         );
         assert_eq!(
-            super::said(&format!("{project}\n")),
-            (None, Some("office".to_owned()))
+            read(&format!("{project}\n")),
+            Ok(holder(None, Some("office")))
         );
         assert_eq!(
-            super::said(&format!("{anchor_line}\n{project}\n")),
-            (Some(anchor), Some("office".to_owned()))
+            read(&format!("{anchor_line}\n{project}\n")),
+            Ok(holder(Some(&anchor), Some("office")))
         );
         // Neither an anchor nor a project; a name that is no hexadecimal,
-        // or no text.
-        assert_eq!(super::said("held\n"), (None, None));
-        assert_eq!(super::said("project zz\n"), (None, None));
-        assert_eq!(super::said("project ff\n"), (None, None));
+        // or no text; a line after the project's, an anchor after the
+        // first line.
+        let refused = |line, why| Err(super::Unread { line, why });
+        assert_eq!(
+            read("held\n"),
+            refused(1, "neither an anchor nor a project")
+        );
+        let unnamed = "a project's name that is no text in hexadecimal";
+        assert_eq!(read("project zz\n"), refused(1, unnamed));
+        assert_eq!(read("project ff\n"), refused(1, unnamed));
+        assert_eq!(
+            read(&format!("held\n{project}\n")),
+            refused(1, "neither an anchor nor a project")
+        );
+        assert_eq!(
+            read(&format!("{project}\n{project}\n")),
+            refused(2, "a line after the project's")
+        );
+        assert_eq!(
+            read(&format!("{project}\n{anchor_line}\n")),
+            refused(2, "a line after the project's")
+        );
+        assert_eq!(
+            read(&format!("{anchor_line}\n{anchor_line}\n")),
+            refused(2, "an anchor after the first line")
+        );
+    }
+
+    #[test]
+    fn a_lease_s_file_is_its_lines_each_ended_and_a_line_cut_before_its_end_says_nothing() {
+        // Technique: boundary values -- each line whole, and cut a byte
+        // before its line break. Oracle: `read`'s documentation: a line
+        // counts only where its line break ends it, so that a name cut short
+        // is never read as a shorter one.
+        let anchor = Anchor::Named("scan".to_owned());
+        let both = Holder {
+            anchor: Some(anchor),
+            project: Some("office".to_owned()),
+        };
+        assert_eq!(both.written(), "named scan\nproject 6f6666696365\n");
+        assert_eq!(Holder::default().written(), "");
+        let cut = |line| {
+            Err(super::Unread {
+                line,
+                why: "no line break ends it",
+            })
+        };
+        assert_eq!(read("named scan"), cut(1));
+        assert_eq!(read("named scan\nproject 6f6666"), cut(2));
+        assert_eq!(read("project 6f6666696365"), cut(1));
+        assert_eq!(read(&both.written()), Ok(both));
     }
 
     #[test]
