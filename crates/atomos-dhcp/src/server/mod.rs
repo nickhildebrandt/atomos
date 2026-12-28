@@ -84,11 +84,12 @@ use std::fmt;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_packet::arp::Packet;
 
 use crate::Randomness;
 use crate::acd::{Probe, Probed};
-use crate::message::{HardwareAddress, Kind, Message, Op};
+use crate::message::{Kind, Message, Op};
 use crate::option;
 use kept::{HostName, Record};
 use network::Network;

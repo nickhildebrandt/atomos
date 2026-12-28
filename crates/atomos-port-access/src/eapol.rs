@@ -7,10 +7,10 @@
 //!
 //! A PDU is a header of four octets -- the Protocol Version, the Packet
 //! Type and the Packet Body Length -- and the body that length counts. It
-//! travels in an Ethernet frame of the PAE's `EtherType`,
-//! [`ETHER_TYPE`], addressed to the PAE group address, [`PAE_GROUP`], or to
-//! one station; the frame's addresses and type are the
-//! socket's, not this module's.
+//! travels in an Ethernet frame of the PAE's `EtherType`, 0x888e (IEEE
+//! 802.1X), addressed to the PAE group address, [`PAE_GROUP`], or to one
+//! station; the frame's addresses and type are the socket's, not this
+//! module's.
 //!
 //! Reading is validation: a PDU shorter than its header, or whose body
 //! length runs past the octets received, is no PDU; octets after the body
@@ -22,9 +22,7 @@
 
 use std::fmt;
 
-/// The `EtherType` of the Port Access Entity (IEEE 802.1X):
-/// every EAPOL frame's.
-pub const ETHER_TYPE: u16 = 0x888e;
+use atomos_hardware_address::HardwareAddress;
 
 /// The PAE group address (IEEE 802.1X), which an IEEE 802.1Q
 /// bridge does not forward and an unmanaged switch need not filter: where
@@ -54,13 +52,11 @@ impl Station {
     }
 }
 
+/// As the one hardware address writes its text (roadmap M3.339): six pairs
+/// of lower-case hexadecimal digits joined by colons.
 impl fmt::Display for Station {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let [first, second, third, fourth, fifth, sixth] = self.0;
-        write!(
-            formatter,
-            "{first:02x}:{second:02x}:{third:02x}:{fourth:02x}:{fifth:02x}:{sixth:02x}"
-        )
+        fmt::Display::fmt(&HardwareAddress(self.0), formatter)
     }
 }
 

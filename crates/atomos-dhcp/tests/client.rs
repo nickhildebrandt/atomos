@@ -16,9 +16,10 @@ use atomos_dhcp::Randomness;
 use atomos_dhcp::acd::Authority;
 use atomos_dhcp::client::{Client, Configuration, Destination, Input, Loss, Output, Probe};
 use atomos_dhcp::lease::{Lifetime, Link};
-use atomos_dhcp::message::{self, HardwareAddress, Kind, Message, Op};
+use atomos_dhcp::message::{self, Kind, Message, Op};
 use atomos_dhcp::option;
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
+use atomos_hardware_address::HardwareAddress;
 use atomos_publicsuffix::SuffixList;
 use proptest::prelude::*;
 
