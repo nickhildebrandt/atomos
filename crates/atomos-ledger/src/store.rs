@@ -147,6 +147,39 @@ impl Directory {
     /// Where the directory or its lock cannot be made or taken.
     pub fn open(root: &Path) -> Result<Self, io::Error> {
         fs::create_dir_all(root)?;
+        Self::held(root)
+    }
+
+    /// The store in `root` held by its writer as [`Directory::open`] holds
+    /// it, where a log was begun there -- it holds a head; none where `root`
+    /// is not there or holds no head, and then nothing made, neither the
+    /// directory nor its lock: what a writer opens that knows a log was
+    /// begun there, so that it never makes anything where one was lost.
+    ///
+    /// # Errors
+    ///
+    /// Where `root` or its head cannot be read, or its lock cannot be made
+    /// or taken.
+    pub fn begun(root: &Path) -> Result<Option<Self>, io::Error> {
+        let read = match Self::read_only(root) {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+            read => read?,
+        };
+        if read.head()?.is_none() {
+            return Ok(None);
+        }
+        Self::held(root).map(Some)
+    }
+
+    /// The store in the directory `root`, which is there, its lock taken --
+    /// waiting for a writer that holds it -- and whatever a writer cut off
+    /// left staged taken away.
+    ///
+    /// # Errors
+    ///
+    /// Where its lock cannot be made or taken, or its staging directory
+    /// made.
+    fn held(root: &Path) -> Result<Self, io::Error> {
         let lock = OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -500,6 +533,49 @@ mod tests {
                 .kind(),
             ErrorKind::NotFound
         );
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// A store opened where a log was begun: none, and nothing made --
+    /// neither the directory, nor its lock or staging directory -- where
+    /// the directory is not there or holds no head; held by its writer
+    /// where it holds one, a second writer waiting for it; a head that
+    /// cannot be read is no head that is not there.
+    #[test]
+    fn a_store_is_held_where_a_log_was_begun_and_nothing_is_made_where_none_was() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path().join("log");
+        assert!(Directory::begun(&root).expect("looked for").is_none());
+        assert!(!root.exists());
+        std::fs::create_dir(&root).expect("made");
+        assert!(Directory::begun(&root).expect("looked for").is_none());
+        assert_eq!(std::fs::read_dir(&root).expect("listed").count(), 0);
+
+        std::fs::create_dir(root.join(HEAD)).expect("in the way");
+        assert!(Directory::begun(&root).is_err());
+        std::fs::remove_dir(root.join(HEAD)).expect("out of the way");
+
+        let writer = Directory::open(&root).expect("a store");
+        assert_eq!(writer.swap(None, b"a").expect("swapped"), Swapped::Moved);
+        drop(writer);
+        let held = Directory::begun(&root)
+            .expect("opened")
+            .expect("a log begun");
+        assert_eq!(held.head().expect("read"), Some(b"a".to_vec()));
+        assert_eq!(
+            held.swap(Some(b"a"), b"b").expect("swapped"),
+            Swapped::Moved
+        );
+        assert!(root.join(STAGING).is_dir());
+        // Its lock is the writer's: another opening it fails to take it
+        // at once.
+        let lock = std::fs::File::open(root.join(super::LOCK)).expect("the lock");
+        assert!(matches!(
+            atomos_syscall_process::locked::Locked::try_exclusive(lock),
+            Err(atomos_syscall_process::locked::Untaken::Held(_))
+        ));
     }
 
     #[test]
