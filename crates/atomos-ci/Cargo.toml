@@ -107,6 +107,10 @@ atomos-syscall-process = { workspace = true }
 # daemon writes it by (roadmap M0.44, §5d rule 28). A crate that links
 # leaves alone, so that the driver still builds while the product does not.
 atomos-test-world = { workspace = true }
+# Where a QEMU test's workspaces lie, said to a script by `cargo xtask
+# workspaces` from the one place the harness makes them by (roadmap
+# M0.550): a leaf on atomos-crc.
+atomos-test-workspaces = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and
 # a refresh of the adopted code run under, by the one reader of the pin.

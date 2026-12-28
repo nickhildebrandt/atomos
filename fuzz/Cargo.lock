@@ -365,6 +365,7 @@ dependencies = [
  "atomos-statistics",
  "atomos-synthetic",
  "atomos-syscall-process",
+ "atomos-test-workspaces",
  "atomos-test-world",
  "atomos-toolchain-file",
  "atomos-tsv",
@@ -2968,6 +2969,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-workspaces"
+version = "0.1.0"
+dependencies = [
+ "atomos-crc",
+]
+
+[[package]]
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
@@ -3039,7 +3047,6 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-bus",
  "atomos-bus-policy",
- "atomos-crc",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-device-simulator",
@@ -3065,6 +3072,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-test-harness",
+ "atomos-test-workspaces",
  "atomos-test-world",
  "atomos-version",
  "flate2",

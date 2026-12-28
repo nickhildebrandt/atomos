@@ -8,6 +8,7 @@
 
 use std::io::{BufRead as _, Write as _};
 use std::path::Path;
+use std::sync::PoisonError;
 use std::time::Duration;
 
 use atomos_qemu::machine::{
@@ -16,14 +17,16 @@ use atomos_qemu::machine::{
 };
 use atomos_qemu::tpm::Tpm;
 use atomos_qemu::verdict::Verdict;
+use atomos_test_workspaces::{CHECKOUT, named_for, path_for, users};
 
-use super::workspaces::named_for;
 use super::{
     Firmware, Machine, PoweredOn, Served, asked, bench, beside, booted_from, card, connected,
     credential, deeper_than_an_address, described, emulated, enclosing, esp, failing, heard,
     journalled, manufactured, manufacturing_took, plain, prepared, prepared_in, serial_number,
     socket_opened, stopped, user_network, waited, whole_lines,
 };
+use crate::run::{Answer, Run};
+use crate::timeout::Timeout;
 
 /// A caller in a source file of its own, beside this one: the name of a
 /// workspace is made of its caller's file (`#[track_caller]`), which a
@@ -421,7 +424,7 @@ fn a_directory_deeper_than_an_address_is_made_below_wherever_it_is_asked_for() {
 fn machines_on_one_wire_are_started_in_the_deepest_directory_around_their_own() {
     // Each machine in a directory of the test's workspace: the wire in
     // the workspace, the test's own.
-    let workspace = Path::new("/var/tmp/atomos-qemu-0a1b2c-0123456789ab");
+    let workspace = Path::new("/var/tmp/atomos-qemu-1000/0a1b2c-0123456789ab");
     let (router, client) = (workspace.join("router"), workspace.join("client"));
     let (router, client) = (router.as_path(), client.as_path());
     assert_eq!(enclosing(&[router, client]), workspace);
@@ -1399,7 +1402,7 @@ fn golden(case: &str, machine: &atomos_qemu::machine::Machine) {
 fn the_harness_s_machines_are_told_to_qemu_as_their_golden_copies_say() {
     // Each as the acceptance tests compose one of the harness's parts,
     // in a directory of a workspace named as the harness names one.
-    let at = |name: &str| Path::new("/var/tmp/atomos-qemu-0a1b2c-0123456789ab").join(name);
+    let at = |name: &str| Path::new("/var/tmp/atomos-qemu-1000/0a1b2c-0123456789ab").join(name);
     // A router on its wires: a way out through this host with ssh
     // forwarded, a wire bound to a slot, credentials by their values --
     // one with a comma -- and a line to its daemon.
@@ -1833,119 +1836,453 @@ fn a_workspace_the_tester_cannot_take_away_is_taken_away_by_the_sandbox_or_said(
     super::workspaces::emptied(&path);
 }
 
-/// Whether `name` is six hexadecimal digits, a `-` and twelve.
-fn shaped(name: &str) -> bool {
-    name.split_once('-').is_some_and(|(checkout, test)| {
-        [(checkout, 6), (test, 12)].iter().all(|(digits, length)| {
-            digits.len() == *length
-                && digits
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        })
+/// The directory of this process's user's workspaces in `under`, as
+/// [`users`] names it.
+fn own(under: &Path) -> std::path::PathBuf {
+    users(under, atomos_syscall::process::geteuid().as_raw())
+}
+
+/// Verifies: REQ-CI-6120. Technique: partition, fault-injection. Oracle: specification.
+#[test]
+fn a_user_s_directory_of_workspaces_is_made_theirs_alone_and_anything_else_refused() {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+
+    // Made where it is missing: the user's, closed to everyone else.
+    let under = tempfile::tempdir().expect("a directory of the test's own");
+    let at = called::in_directory(under.path());
+    let made = std::fs::symlink_metadata(own(under.path())).expect("made");
+    assert!(made.is_dir());
+    assert_eq!(made.mode() & 0o777, 0o700);
+    assert_eq!(made.uid(), atomos_syscall::process::geteuid().as_raw());
+    assert_eq!(at.parent(), Some(own(under.path()).as_path()));
+    drop(at);
+    // Kept when the workspace goes: the user's other workspaces are in it.
+    assert!(own(under.path()).is_dir());
+
+    // Open to other users: refused, never closed by the test -- whoever
+    // opened it is to look at why.
+    std::fs::set_permissions(own(under.path()), std::fs::Permissions::from_mode(0o750))
+        .expect("opened");
+    let said = refused_in(under.path());
+    assert!(said.contains("is open to other users (mode 750)"), "{said}");
+    assert!(
+        said.contains(&own(under.path()).display().to_string()),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::symlink_metadata(own(under.path()))
+            .expect("there")
+            .mode()
+            & 0o777,
+        0o750,
+        "left as it was found"
+    );
+
+    // A link in its place, even to a directory of the user's own: never
+    // followed.
+    let linked = tempfile::tempdir().expect("a directory of the test's own");
+    let elsewhere = linked.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).expect("made");
+    std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o700)).expect("closed");
+    std::os::unix::fs::symlink(&elsewhere, own(linked.path())).expect("a link");
+    let said = refused_in(linked.path());
+    assert!(
+        said.contains("is no directory of the user's workspaces"),
+        "{said}"
+    );
+    assert!(
+        std::fs::read_dir(&elsewhere)
+            .expect("a directory")
+            .next()
+            .is_none(),
+        "nothing made through the link"
+    );
+
+    // A file in its place.
+    let filed = tempfile::tempdir().expect("a directory of the test's own");
+    std::fs::write(own(filed.path()), "").expect("a file");
+    let said = refused_in(filed.path());
+    assert!(
+        said.contains("is no directory of the user's workspaces"),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-CI-6120. Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_workspace_whose_name_holds_no_directory_is_refused_naming_it() {
+    // A file, or a link to a directory, where the workspace is to be: no
+    // workspace is made through either, and what refused it names it.
+    let under = tempfile::tempdir().expect("a directory of the test's own");
+    let name = named_for(
+        CHECKOUT,
+        called::FILE,
+        "atomos_testkit",
+        "qemu::tests::a_workspace_whose_name_holds_no_directory_is_refused_naming_it",
+    );
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+        .create(own(under.path()))
+        .expect("the user's directory");
+    let at = own(under.path()).join(&name);
+    std::fs::write(&at, "a file of the user's").expect("a file");
+    let said = refused_in(under.path());
+    assert!(said.contains("could not be made for the test"), "{said}");
+    assert!(said.contains(&at.display().to_string()), "{said}");
+    std::fs::remove_file(&at).expect("taken away");
+    let elsewhere = under.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).expect("made");
+    std::os::unix::fs::symlink(&elsewhere, &at).expect("a link");
+    let said = refused_in(under.path());
+    assert!(said.contains("could not be made for the test"), "{said}");
+    assert!(
+        std::fs::read_dir(&elsewhere)
+            .expect("a directory")
+            .next()
+            .is_none(),
+        "nothing made through the link"
+    );
+}
+
+/// Verifies: REQ-CI-6120. Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_workspace_is_made_and_locked_in_the_directory_judged_whatever_its_path_names() {
+    // The user's directory replaced after it was judged: its path naming
+    // another directory than the one opened. The workspace is made, opened
+    // and locked in the one judged, through its descriptor, never by its
+    // path in whatever the path names meanwhile.
+    let under = tempfile::tempdir().expect("a directory of the test's own");
+    let judged = under.path().join("judged");
+    let named = under.path().join("named");
+    std::fs::create_dir(&judged).expect("made");
+    std::fs::create_dir(&named).expect("made");
+    let opened = std::os::fd::OwnedFd::from(std::fs::File::open(&judged).expect("opened"));
+    let held = super::workspaces::held(&opened, "workspace", &named.join("workspace"));
+    assert!(judged.join("workspace").is_dir(), "made in the one judged");
+    assert!(
+        std::fs::read_dir(&named)
+            .expect("a directory")
+            .next()
+            .is_none(),
+        "nothing made by its path"
+    );
+    // Held: locked, and a second holder through the same directory refused.
+    let again = std::panic::catch_unwind(|| {
+        super::workspaces::held(&opened, "workspace", &named.join("workspace"))
     })
+    .expect_err("held already");
+    let said = again.downcast_ref::<String>().map_or_default(String::clone);
+    assert!(said.contains("could not be locked for the test"), "{said}");
+    drop(held);
 }
 
+/// Verifies: REQ-CI-6120. Technique: fault-injection. Oracle: specification.
 #[test]
-fn a_test_s_directory_is_named_for_its_checkout_its_file_its_program_and_its_test() {
-    const GATE: &str = "/home/someone/atomos-gate/crates/atomos-testkit";
-    const BLOCK: &str = "/home/someone/atomos/crates/atomos-testkit";
-    const FILE: &str = "crates/atomos-cli/tests/qemu.rs";
-    const JOURNAL: &str =
-        "a_machine_with_a_pool_keeps_its_journal_there_across_a_restart_of_journald";
-    let gate = named_for(GATE, FILE, "qemu", JOURNAL);
-    assert!(shaped(&gate), "{gate}");
-    assert!(!shaped("0a1b2c"), "no identity");
-    assert!(!shaped("0a1b2C-0123456789ab"), "upper case");
-    assert_eq!(
-        gate,
-        named_for(GATE, FILE, "qemu", JOURNAL),
-        "one checkout, one name, run after run"
-    );
-    let block = named_for(BLOCK, FILE, "qemu", JOURNAL);
-    assert_ne!(gate[..6], block[..6], "two checkouts, two prefixes");
-    assert_eq!(gate[6..], block[6..], "and one test, one identity");
-    // The case of 2026-12-22: the journal's pool test and the host key's,
-    // in a module of the same program, once both "built-sealed".
-    let key = named_for(
-        GATE,
-        "crates/atomos-cli/tests/qemu/sealed.rs",
-        "qemu",
-        "sealed::a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots",
-    );
-    assert_eq!(gate[..6], key[..6], "one checkout's");
-    assert_ne!(gate, key);
-    // Two packages' test programs of one name -- atomos-cli's and the
-    // test kit's `tests/qemu.rs` -- each with a test of one name: told
-    // apart by the file that asks.
-    assert_ne!(
-        gate,
-        named_for(GATE, "crates/atomos-testkit/tests/qemu.rs", "qemu", JOURNAL)
-    );
-    // One file in two programs, as a module of each.
-    assert_ne!(gate, named_for(GATE, FILE, "acceptance", JOURNAL));
-    // Told apart by its parts, never by where one ends.
-    assert_ne!(
-        named_for(GATE, FILE, "qemu", "x_test"),
-        named_for(GATE, FILE, "qemux", "_test")
-    );
-}
+fn a_workspace_taken_away_as_it_was_locked_is_made_anew_and_held() {
+    use std::os::unix::fs::MetadataExt as _;
 
-/// A test's directory is named by FNV-1a 64 of its parts, a NUL after
-/// each: the low 24 bits of the checkout's, the low 48 of the test's.
-///
-/// Verifies: REQ-CI-6091
-/// Technique: known answer.
-/// Oracle: FNV-1a 64 as the IETF draft draft-eastlake-fnv specifies it,
-/// computed apart from the workspace over the bytes
-/// `<checkout>\0` and `<file>\0qemu\0<test>\0`.
-#[test]
-fn a_test_s_directory_is_named_by_fnv_1a_of_its_parts() {
-    assert_eq!(
-        named_for(
-            "/home/someone/atomos-gate/crates/atomos-testkit",
-            "crates/atomos-cli/tests/qemu.rs",
-            "qemu",
-            "a_machine_with_a_pool_keeps_its_journal_there_across_a_restart_of_journald",
-        ),
-        "5cdfb4-bc16226e0d82"
-    );
-}
-
-proptest::proptest! {
-    #![proptest_config(crate::properties::configuration())]
-    // Property: a name's first six digits are the checkout's alone, and
-    // its last twelve differ wherever the file, the program or the test
-    // does -- two tests of a checkout share no directory. Programs as
-    // Cargo names a test program's crate, tests as the harness names
-    // them (paths of identifiers).
-    #[test]
-    fn a_test_s_directory_s_name_is_its_checkout_s_and_its_test_s_alone(
-        checkout in "/[a-z/-]{1,40}",
-        callers in proptest::collection::btree_set("[a-z/-]{1,20}\\.rs", 2),
-        programs in proptest::collection::btree_set("[a-z_][a-z0-9_]{0,12}", 2),
-        tests in proptest::collection::btree_set(
-            "[a-z_][a-z0-9_]{0,20}(::[a-z_][a-z0-9_]{0,20}){0,3}",
-            2,
-        ),
-    ) {
-        let mut names = std::collections::BTreeSet::new();
-        for caller in &callers {
-            for program in &programs {
-                for test in &tests {
-                    let name = named_for(&checkout, caller, program, test);
-                    proptest::prop_assert!(shaped(&name), "{}", name);
-                    proptest::prop_assert_eq!(
-                        &name[..6],
-                        &named_for(&checkout, "", "", "")[..6],
-                        "{}",
-                        name
-                    );
-                    names.insert(name);
-                }
-            }
+    // Another run of the test passed, and took its workspace away as it
+    // let it go -- after this run opened it, before it locked it: the
+    // lock taken then is of a directory no name leads to. Made anew and
+    // held, the one its path names.
+    let under = tempfile::tempdir().expect("a directory of the test's own");
+    let path = under.path().join("workspace");
+    let opened = std::os::fd::OwnedFd::from(std::fs::File::open(under.path()).expect("opened"));
+    let mut taken = 0;
+    let held = super::workspaces::held_after(&opened, "workspace", &path, || {
+        if taken == 0 {
+            std::fs::remove_dir(&path).expect("taken away by the other run");
         }
-        proptest::prop_assert_eq!(names.len(), 8, "{:?}", names);
+        taken += 1;
+    });
+    assert_eq!(taken, 2, "opened twice: again after it was taken away");
+    let locked = held.file().metadata().expect("the locked directory");
+    let named = std::fs::symlink_metadata(&path).expect("made anew");
+    assert_eq!((locked.dev(), locked.ino()), (named.dev(), named.ino()));
+    drop(held);
+
+    // Taken away each time: given up after a few, naming it.
+    let mut taken = 0;
+    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        super::workspaces::held_after(&opened, "workspace", &path, || {
+            std::fs::remove_dir(&path).expect("taken away by the other run");
+            taken += 1;
+        })
+    }))
+    .expect_err("given up");
+    let said = refused
+        .downcast_ref::<String>()
+        .map_or_default(String::clone);
+    assert!(
+        said.contains("was taken away as it was locked, each of 3 times it was made"),
+        "{said}"
+    );
+    assert!(said.contains(&path.display().to_string()), "{said}");
+    assert_eq!(taken, 3);
+}
+
+/// A directory of `/var/tmp`'s for the test, named `name` and a few
+/// characters: where a process of another user reaches it by its path
+/// (FHS 3.0, 5.15), as the workspaces are, while the test's own temporary
+/// directory may lie in one only its user may enter (CONTRIBUTING.md
+/// section 5d, rule 31). The person's alone until [`opened_to_all`].
+fn in_var_tmp(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(name)
+        .tempdir_in("/var/tmp")
+        .expect("a directory of the test's own")
+}
+
+/// The directory `path` opened to every user and keeping each user's own,
+/// as `/var/tmp` itself is (its sticky bit).
+fn opened_to_all(path: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o1777)).expect("opened to all");
+}
+
+/// A run as another user than the person: ID 1 of a user namespace that
+/// maps the person to its root and the person's subordinate IDs from 1 on
+/// (`unshare --map-root-user --map-auto`, through newuidmap and newgidmap,
+/// which a namespace of the test's own, mapping one ID, cannot map again:
+/// `ci/machine-bound.tsv`), started by `setpriv` with no group of the
+/// person's; the program and its arguments given after.
+fn as_the_other_user() -> Run {
+    Run::new("unshare")
+        .args(["--map-root-user", "--map-auto", "setpriv"])
+        .args(["--reuid=1", "--regid=1", "--clear-groups"])
+        .timeout(Timeout::Start)
+        .stderr_to_stdout()
+}
+
+/// The other user's directory of workspaces ([`as_the_other_user`]),
+/// taken away by the other when the test ends, passed or failed: the
+/// person may not take away what is in it, so the test's directory would
+/// be left in `/var/tmp`, with whatever the other's runs left there.
+struct TheOthers(std::path::PathBuf);
+
+impl Drop for TheOthers {
+    fn drop(&mut self) {
+        let removed = as_the_other_user()
+            .args(["rm", "-rf", "--one-file-system"])
+            .args([&self.0])
+            .output();
+        // A failed test's own panic is what it says; this one's only where
+        // the test passed.
+        if !std::thread::panicking() {
+            let removed = removed.expect("run");
+            assert!(
+                removed.status.success(),
+                "{}",
+                String::from_utf8_lossy(&removed.stdout)
+            );
+        }
     }
+}
+
+/// What refused a workspace taken in `under`.
+fn refused_in(under: &Path) -> String {
+    let refused = std::panic::catch_unwind(|| called::in_directory(under)).expect_err("refused");
+    refused
+        .downcast_ref::<String>()
+        .map_or_default(String::clone)
+}
+
+/// Verifies: REQ-CI-6120. Technique: fault-injection. Oracle: observation.
+#[test]
+fn a_name_of_the_user_s_that_another_user_took_first_is_refused_and_left() {
+    // The attack a directory every user may write to allows: another user
+    // makes the directory of the person's workspaces first, as one of the
+    // person's subordinate IDs ([`as_the_other_user`]). Refused, naming
+    // it, and left as it was for whoever looks at it.
+    let squatted = in_var_tmp("atomos-squatted-");
+    opened_to_all(squatted.path());
+    let theirs = own(squatted.path());
+    let _taken_away = TheOthers(theirs.clone());
+    let made = as_the_other_user()
+        .args(["mkdir", "-m", "700"])
+        .args([&theirs])
+        .output()
+        .expect("run");
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stdout)
+    );
+    let said = refused_in(squatted.path());
+    assert!(
+        said.contains("is another user's, who took the name first"),
+        "{said}"
+    );
+    assert!(said.contains(&theirs.display().to_string()), "{said}");
+    // Left as it was: the other's, empty, which the person, owning the
+    // directory it is in, takes away with the test's directory.
+    assert_eq!(
+        std::fs::remove_dir(&theirs).map_err(|error| error.kind()),
+        Ok(())
+    );
+}
+
+/// Set, to the directory of workspaces to take one in, where [`TWO_USERS`]
+/// runs as one of its two users.
+const ONE_USER_S: &str = "ATOMOS_TESTKIT_ONE_USER_S_WORKSPACES";
+
+/// The test of two users, by its name in this binary: the name both its
+/// users' runs take their workspaces under.
+const TWO_USERS: &str =
+    "qemu::tests::two_users_testing_one_checkout_side_by_side_meet_in_no_workspace";
+
+/// Verifies: REQ-CI-6120. Technique: scenario. Oracle: observation.
+#[test]
+fn two_users_testing_one_checkout_side_by_side_meet_in_no_workspace() {
+    // The fault of 2026-12-25 played: one test of one checkout run by two
+    // users of one machine -- the person, and one of the person's
+    // subordinate IDs ([`as_the_other_user`]), another user to the kernel
+    // as to the file system -- each run this test again, taking its
+    // workspace as one of them ([`held_until_its_input_has_ended`]).
+    // Side by side: the other's run takes one while the person's holds
+    // its own, which before met the person's lock. And one after the
+    // other, as on 2026-12-25: the person's run fails, its workspace kept
+    // as a failed test's, then the other's takes one, which before met
+    // the person's kept one, "is another user's". Each takes a workspace
+    // of its own, in its own directory, with the same name there.
+    if let Some(under) = std::env::var_os(ONE_USER_S) {
+        held_until_its_input_has_ended(Path::new(&under));
+        return;
+    }
+    let under = in_var_tmp("atomos-two-users-");
+    // The test's own program where the other user may start it, named as
+    // this one is, so that its runs name their workspaces as this one's;
+    // copied before the directory is opened to all.
+    let program = std::env::current_exe().expect("the test's own program");
+    let copied = crate::executable::alone(&program, &under.path().join("programs"));
+    opened_to_all(under.path());
+    let _taken_away = TheOthers(users(under.path(), 1));
+    let me = atomos_syscall::process::geteuid().as_raw();
+    let name = (CHECKOUT, called::FILE, "atomos_testkit", TWO_USERS);
+    let theirs = path_for(under.path(), 1, name);
+    let mine = path_for(under.path(), me, name);
+    let person = || Run::new(&program);
+    let other = {
+        let (program, under) = (copied.program().to_owned(), under.path().to_owned());
+        move || {
+            as_the_other_user()
+                .args([&program])
+                // A coverage run's profile, which the other user may not
+                // write where the person's go: in the test's directory,
+                // taken away with it. The lines it ran are the person's
+                // run's too.
+                .env("LLVM_PROFILE_FILE", under.join("%p.profraw"))
+        }
+    };
+
+    // Side by side.
+    let beside = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let first = one_user_s_run(person(), under.path(), "", {
+        let beside = std::sync::Arc::clone(&beside);
+        let (other, under) = (other.clone(), under.path().to_owned());
+        move || {
+            *beside.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some(one_user_s_run(other(), &under, "", || {}));
+        }
+    });
+    let second = beside
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
+        .unwrap_or_else(|| panic!("the other's run was never started: {first:?}"));
+    passed_in(&second, &theirs);
+    passed_in(&first, &mine);
+
+    // One after the other.
+    let failed = one_user_s_run(person(), under.path(), "fail", || {});
+    assert!(!failed.0, "{}", failed.1);
+    assert!(failed.1.contains("told to fail"), "{}", failed.1);
+    assert!(mine.join("own").is_file(), "kept as a failed test's");
+    passed_in(&one_user_s_run(other(), under.path(), "", || {}), &theirs);
+    passed_in(&one_user_s_run(person(), under.path(), "", || {}), &mine);
+
+    // The other's closed to the person as the person's to the other; and
+    // taken away, empty, by the person, who owns the test's directory.
+    let others = users(under.path(), 1);
+    assert_eq!(
+        std::fs::read_dir(&others)
+            .map(|_| ())
+            .map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::PermissionDenied),
+        "closed to the person"
+    );
+    assert_eq!(
+        std::fs::remove_dir(&others).map_err(|error| error.kind()),
+        Ok(())
+    );
+}
+
+/// One user's run of [`TWO_USERS`]: its workspace taken in `under`, a file
+/// of the run's own written in it, said, and held until its input has
+/// ended; told to fail, it fails, its workspace kept as a failed test's.
+fn held_until_its_input_has_ended(under: &Path) {
+    let held = called::in_directory(under);
+    std::fs::write(held.join("own"), "this run's").expect("a file of the run's own");
+    println!("held {}", held.display());
+    let mut input = String::new();
+    std::io::Read::read_to_string(&mut std::io::stdin(), &mut input).expect("its input");
+    assert_eq!(
+        std::fs::read_to_string(held.join("own")).ok().as_deref(),
+        Some("this run's"),
+        "nothing of it touched by the other's run"
+    );
+    assert_eq!(
+        input, "",
+        "told to fail: its workspace kept as a failed test's"
+    );
+}
+
+/// `run`, a program of this test's, run as one user of [`TWO_USERS`] in
+/// `under`: once it says it holds its workspace, `meanwhile` is done and
+/// `input` typed, standard input closed after it. Whether it passed, and
+/// what it said.
+fn one_user_s_run(
+    run: Run,
+    under: &Path,
+    input: &'static str,
+    meanwhile: impl FnOnce() + Send + 'static,
+) -> (bool, String) {
+    let mut meanwhile = Some(meanwhile);
+    let ran = run
+        .args(["--exact", TWO_USERS, "--nocapture"])
+        .env(ONE_USER_S, under)
+        .timeout(Timeout::Start)
+        .stderr_to_stdout()
+        .answering(move |said: &str| match (held_in(said), meanwhile.take()) {
+            (Some(_), Some(meanwhile)) => {
+                meanwhile();
+                Answer::Last(input.to_owned())
+            }
+            (_, unheld) => {
+                meanwhile = unheld;
+                Answer::Waiting
+            }
+        })
+        .output()
+        .expect("a user's run");
+    (
+        ran.status.success(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+    )
+}
+
+/// The path a user's run of [`TWO_USERS`] said it held, from all it said.
+fn held_in(said: &str) -> Option<std::path::PathBuf> {
+    said.lines()
+        .find_map(|line| line.strip_prefix("held "))
+        .map(std::path::PathBuf::from)
+}
+
+/// That a user's run, as [`one_user_s_run`] says it, passed and held the
+/// workspace `at`.
+fn passed_in((passed, said): &(bool, String), at: &Path) {
+    assert!(*passed, "{said}");
+    assert!(said.contains("test result: ok. 1 passed"), "{said}");
+    assert_eq!(held_in(said).as_deref(), Some(at), "{said}");
 }
 
 #[test]
@@ -1956,14 +2293,11 @@ fn a_test_s_workspace_lies_under_var_tmp_named_for_the_file_that_asks() {
     let at = called::under_var_tmp();
     assert_eq!(
         *at,
-        *Path::new("/var/tmp").join(format!(
-            "atomos-qemu-{}",
-            named_for(
-                super::workspaces::CHECKOUT,
-                called::FILE,
-                "atomos_testkit",
-                "qemu::tests::a_test_s_workspace_lies_under_var_tmp_named_for_the_file_that_asks"
-            )
+        *own(Path::new("/var/tmp")).join(named_for(
+            CHECKOUT,
+            called::FILE,
+            "atomos_testkit",
+            "qemu::tests::a_test_s_workspace_lies_under_var_tmp_named_for_the_file_that_asks"
         ))
     );
     let path = at.to_path_buf();
@@ -1984,16 +2318,13 @@ fn a_workspace_is_named_for_the_file_that_asks_for_it() {
         ))
     );
     assert_eq!(
-        at.strip_prefix(under.path()).ok(),
-        Some(Path::new(&format!(
-            "atomos-qemu-{}",
-            named_for(
-                super::workspaces::CHECKOUT,
-                called::FILE,
-                "atomos_testkit",
-                "qemu::tests::a_workspace_is_named_for_the_file_that_asks_for_it"
-            )
-        )))
+        *at,
+        *own(under.path()).join(named_for(
+            CHECKOUT,
+            called::FILE,
+            "atomos_testkit",
+            "qemu::tests::a_workspace_is_named_for_the_file_that_asks_for_it"
+        ))
     );
 }
 
@@ -2001,13 +2332,14 @@ fn a_workspace_is_named_for_the_file_that_asks_for_it() {
 fn the_file_beside_a_workspace_is_made_anew_never_written_through_a_link() {
     let test = "qemu::tests::the_file_beside_a_workspace_is_made_anew_never_written_through_a_link";
     let under = tempfile::tempdir().expect("a directory of the test's own");
-    let name = format!(
-        "atomos-qemu-{}",
-        named_for(super::workspaces::CHECKOUT, file!(), "atomos_testkit", test)
-    );
-    let beside = under.path().join(format!("{name}.test"));
-    // A link another left at the predictable name, to a file of the
-    // tester's: never written through.
+    let name = named_for(CHECKOUT, file!(), "atomos_testkit", test);
+    let own = own(under.path());
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+        .create(&own)
+        .expect("the user's directory");
+    let beside = own.join(format!("{name}.test"));
+    // A link left at the predictable name, to a file of the tester's:
+    // never written through.
     let theirs = under.path().join("theirs");
     std::fs::write(&theirs, "theirs").expect("written");
     std::os::unix::fs::symlink(&theirs, &beside).expect("a link");
@@ -2046,12 +2378,9 @@ fn a_test_s_workspace_is_named_for_it_and_held_by_it_alone() {
 
     let at = super::workspaces::workspace_in(under.path());
     assert_eq!(
-        at.strip_prefix(under.path()).ok(),
-        Some(Path::new(&format!(
-            "atomos-qemu-{}",
-            named_for(super::workspaces::CHECKOUT, file!(), "atomos_testkit", test)
-        ))),
-        "named for the checkout, this file, the test program's crate and this test"
+        *at,
+        *own(under.path()).join(named_for(CHECKOUT, file!(), "atomos_testkit", test)),
+        "named for the user, the checkout, this file, the test program's crate and this test"
     );
     // Beside it, whose it is, which its digits do not say.
     let named = at.with_extension("test");
@@ -2161,7 +2490,10 @@ fn a_workspace_is_taken_on_its_test_s_own_thread_in_a_directory_alone() {
         .downcast_ref::<String>()
         .map_or_default(String::clone);
     assert!(said.contains("could not be made for the test"), "{said}");
-    assert!(said.contains("a-file/atomos-qemu-"), "{said}");
+    assert!(
+        said.contains(&format!("{}", own(&file).display())),
+        "{said}"
+    );
 }
 
 #[test]
