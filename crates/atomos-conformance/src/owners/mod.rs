@@ -752,15 +752,18 @@ fn first_difference(file: &str, mended: &str) -> usize {
         + 1
 }
 
-/// Every place that names one of Clippy's three lints of the table in a
-/// file no row of the lint's kind grants, and every grant whose file names
-/// none.
-fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
-    let (table, origins, mut findings) = expanded(tree, table);
-    let table = &table;
-    let renames = renames(tree);
-    // Each lint's granted files, and the row that first grants each; and
-    // the lints a row grants test code by place.
+/// Each lint's granted files, and the row that first grants each; and the
+/// lints a row grants test code by place. A grant of a file that is not
+/// there, but one a row's pattern expanded to, is said in `findings`.
+fn granted_files<'a>(
+    tree: &Tree,
+    table: &'a Table,
+    origins: &Origins<'_>,
+    findings: &mut Vec<Finding>,
+) -> (
+    BTreeMap<&'static str, BTreeMap<&'a str, usize>>,
+    BTreeSet<&'static str>,
+) {
     let mut granted: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
     let mut by_place: BTreeSet<&str> = BTreeSet::new();
     for row in &table.rows {
@@ -785,6 +788,17 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
             }
         }
     }
+    (granted, by_place)
+}
+
+/// Every place that names one of Clippy's three lints of the table in a
+/// file no row of the lint's kind grants, and every grant whose file names
+/// none.
+fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
+    let (table, origins, mut findings) = expanded(tree, table);
+    let table = &table;
+    let renames = renames(tree);
+    let (granted, by_place) = granted_files(tree, table, &origins, &mut findings);
     let mut named: BTreeSet<(&str, &str)> = BTreeSet::new();
     // The rows whose function each file's lifts name.
     let mut reached: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
