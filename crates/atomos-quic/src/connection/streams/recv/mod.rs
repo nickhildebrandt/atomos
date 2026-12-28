@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/connection/streams/recv.rs), under the MIT
-// licence or the Apache License 2.0; its notice is in this crate's
-// ATTRIBUTION.md. Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/connection/streams/recv.rs`; a final size below
+//! the data received refused before the assembler, `received_reset` gone,
+//! `ReadError` and `ReadableError` named `Unread` and `Unreadable`.
+//!
 //! The receiving half of a stream: the data the peer sent on it, its
 //! flow-control credit and its final size (RFC 9000 sections 3.2 and 4), and
 //! the reads that hand its data to the application.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The generated files: where each item goes, what each file opens with,
 //! the imports it needs, and its formatting.
 //!

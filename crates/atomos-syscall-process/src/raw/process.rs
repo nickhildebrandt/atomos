@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The calls follow rustix 1.1.6's libc backend (`backend/libc/process`) by
-// Dan Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/process/syscalls.rs`,
+//! `src/process/prctl.rs`; the signals noted, `wait4` and `close_range` are
+//! atomos's own.
+//!
 //! A process's own calls: the signals it sends and notes, the children it
 //! waits for, the parent whose end it hears, its limits and its mask of
 //! permissions.

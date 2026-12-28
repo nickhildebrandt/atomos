@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
-// the Smithay contributors, under the MIT licence, whose notice is in this
-// crate's ATTRIBUTION.md; changed for atomos as decision 0112 records.
 
+//! Follows `smithay`: `src/wayland/compositor/handlers.rs`,
+//! `src/wayland/compositor/mod.rs`; changed for atomos.
+//!
 //! `wl_region`: a set of rectangles a client adds and subtracts in order,
 //! then hands to a surface as its opaque or its input region. A region is
 //! bounded by [`quota::REGION_RECTANGLES`]; a client that adds more is ended

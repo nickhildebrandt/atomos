@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `integer_decoder.rs` and `symbol_id_decoder.rs` at
-// upstream commit abc33a272 by Laurenz Stampfl and the hayro authors, under
-// Apache-2.0 OR MIT (ATTRIBUTION.md); the symbol ID contexts reserved from
-// the budget and the code base's names are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/integer_decoder.rs`,
+//! `hayro-jbig2/src/symbol_id_decoder.rs`; the symbol ID contexts reserved from
+//! the budget and the code base's names are atomos's own.
+//!
 //! The arithmetic integer decoders of T.88 Annex A: the integers of
 //! section A.2 (IADH, IADW, IAEX, IAAI, IADT, IAFS, IADS, IAIT, IARI,
 //! IARDW, IARDH, IARDX, IARDY) and the symbol IDs of section A.3 (IAID).

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `tests/integration.rs` at upstream commit
-// abc33a272 by Laurenz Stampfl and the hayro authors, under Apache-2.0 OR
-// MIT (ATTRIBUTION.md); its streams read through the colour space the
-// header gives in place of the `image` crate's colour management, and
-// the relations between them, are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/tests/integration.rs`; its streams
+//! read through the colour space the header gives in place of the `image`
+//! crate's colour management, and the relations between them, are atomos's own.
+//!
 //! The colour spaces a JP2 file names, read from the streams of
 //! upstream's `image` integration tests. Upstream converts each to sRGB
 //! with moxcms and compares with references made so; atomos hands the

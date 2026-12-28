@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-syntax's `object::origin` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the nesting bound taken from the document's limits and
-// the diagnostics recorded with the file's offsets, the document's budget
-// for a container's walk and a token's bytes are atomos's own, the
-// decryption state gone with the upstream cryptography.
 
-//! Where an object is read from, and so what its references mean.
+//! Follows `hayro-syntax`: `hayro-syntax/src/object/origin.rs`; the nesting
+//! bound taken from the document's limits, the diagnostics recorded with the
+//! file's offsets, and the document's budget for a container's walk and a
+//! token's bytes are atomos's own.
+//!
+//! Where an object is read from, and so what its references mean. The
+//! decryption state upstream's origin carries is gone with upstream's
+//! cryptography, which is not taken.
 //!
 //! The same bytes are different objects in different places: in a file,
 //! `12 0 R` is an indirect reference (ISO 32000-2 section 7.3.10) that the

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From quinn-proto 0.11.19 (src/transport_error.rs), under the MIT licence
-// or the Apache License 2.0; its notice is in this crate's ATTRIBUTION.md.
-// Adopted and changed for atomos as decision 0382 records.
 
+//! Follows `quinn-proto`: `src/transport_error.rs`; the error's text from one
+//! function through `thiserror` in place of a `Display` written by hand,
+//! `TransportError` and `u64` from a `Code` gone.
+//!
 //! The transport's errors (RFC 9000 section 20.1): the code a connection is
 //! closed with when a peer breaks the protocol, the frame that broke it and
 //! a reason for a person, each code with its constructor.

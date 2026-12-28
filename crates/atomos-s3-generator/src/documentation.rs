@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `s3s`: `codegen/src/v1/dto.rs`, `codegen/src/v1/rust.rs`; another's
+//! prose set apart as plain text, in ASCII.
+//!
 //! Documentation of the generated items: an attribute a line, which
 //! prettyplease writes as `///` or `//!`, and another's prose set apart as
 //! plain text, so that nothing in it is read as Markdown or as a link.
-//! Follows s3s's `codegen/src/v1/dto.rs`, which writes the model's prose as
-//! it is; here the prose of AWS's error table is kept, and the model's HTML
+//! s3s's generator writes the model's prose as it is (`rust.rs`'s
+//! `codegen_doc`, for each item `dto.rs` writes), its HTML mended word by
+//! word; here the prose of AWS's error table is kept, and the model's HTML
 //! is not copied. Documentation is written in ASCII: a Unicode space of
 //! the prose is made a plain one, and any other character outside
 //! printable ASCII is refused, never dropped -- the pins amend such a text.

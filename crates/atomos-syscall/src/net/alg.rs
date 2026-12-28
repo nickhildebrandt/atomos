@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The kernel's crypto API, `AF_ALG` (`algif_hash`): a digest computed by
 //! the kernel. It is the SHA-256 of a program that links the C library
 //! alone -- PID 1 (decision 0039) -- and the kernel's is the digest

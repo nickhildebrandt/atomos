@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// The call follows rustix 1.1.6's libc backend (`backend/libc/thread`) by
-// Dan Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md).
 
+//! Follows `rustix`: `src/backend/libc/thread/syscalls.rs`; changed by atomos
+//! as the crate's `ATTRIBUTION.md` says file by file.
+//!
 //! A thread's own call: the namespaces it leaves.
 
 use super::checked;

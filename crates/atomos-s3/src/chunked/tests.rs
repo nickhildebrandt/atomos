@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The decoder's tests: AWS's documented examples as known answers, the
 //! limit's boundaries, the chain's transitions, a partition of every
 //! refusal, and any fragmentation of a body against its one push.
@@ -300,8 +302,8 @@ fn a_limit_of_none_or_past_the_most_is_refused() {
     );
 }
 
-// Invariant (#895), oracle: memory bounded by the declared chunk, not by
-// the stream: chunks sent a byte at a time never make room for more than
+// Invariant (s3s pull request 895), oracle: memory bounded by the
+// declared chunk, not by the stream: chunks sent a byte at a time never make room for more than
 // the largest chunk declared.
 #[test]
 fn chunks_sent_a_byte_at_a_time_hold_no_more_than_the_declared_chunk() {

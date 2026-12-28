@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jpeg2000's `j2c::tile` at upstream commit abc33a272 by Laurenz
-// Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
-// the tiles kept only where a tile-part names them, every list held of the
-// budget, a work unit per tile-part and per tile-part header marker and
-// one per component a coding style or quantisation is set for, the
-// arithmetic that cannot overflow and the reading without a strict mode
-// are atomos's own.
 
+//! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/j2c/tile.rs`; the tiles kept
+//! only where a tile-part names them, every list held of the budget, a work
+//! unit per tile-part and per tile-part header marker and one per component a
+//! coding style or quantisation is set for, the arithmetic that cannot overflow
+//! and the reading without a strict mode are atomos's own.
+//!
 //! The tiles of a codestream (T.800 B.3) and their tile-parts (A.4.2):
 //! each tile's rectangle on the reference grid, the rectangles of its
 //! components and resolutions (B.5) and the precincts of each resolution

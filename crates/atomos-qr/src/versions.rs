@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From rqrr 0.11.0's `version_db` by WanzenBug, under the MIT licence, and
-// quirc's `version_db.c` by Daniel Beer, under the ISC licence, whose
-// notices are in this crate's ATTRIBUTION.md: the numbers are theirs, which
-// are ISO/IEC 18004's; the levels in the standard's order, the alignment
-// centres without their padding and the accessors are atomos's own.
 
+//! Follows `quirc`: `lib/version_db.c`; `rqrr`: `src/version_db.rs`; the levels
+//! in the standard's order, the alignment centres without their padding and the
+//! accessors are atomos's own.
+//!
 //! The forty versions of a QR code (ISO/IEC 18004:2015 tables 1 and 9,
 //! annex E): how many codewords each holds, how they are cut into blocks at
 //! each error correction level, and where its alignment patterns are.

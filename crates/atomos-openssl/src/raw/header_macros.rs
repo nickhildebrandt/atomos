@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// Written for atomos from OpenSSL 3.5's headers (Debian 13's libssl-dev,
-// /usr/include/openssl), which are under the Apache License 2.0; each item
-// names the header and the definition it follows.
 
+//! atomos's own.
+//!
 //! What OpenSSL's headers define as a macro or a `static inline` function,
 //! which bindgen cannot declare: there is no symbol to link. Each item here
 //! is the definition the header gives, in Rust -- a control call under the
 //! name of what it controls, a function's former name, a constant the
 //! header computes -- and nothing more.
+//!
+//! Written from OpenSSL 3.5's headers (Debian 13's libssl-dev,
+//! `/usr/include/openssl`); each item names the header and the definition
+//! it follows.
 
 #![expect(
     non_snake_case,

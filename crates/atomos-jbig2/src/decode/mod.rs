@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//
-// From hayro-jbig2's `decode/mod.rs` at upstream commit abc33a272 by
-// Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the lenient reading as the only one and the code
-// base's names are atomos's own.
 
+//! Follows `hayro-jbig2`: `hayro-jbig2/src/decode/mod.rs`; the lenient reading
+//! as the only one and the code base's names are atomos's own.
+//!
 //! The decoding procedures of T.88 section 6 and the region segments of
 //! section 7.4 that use them, with what they share: the region segment
 //! information field, the combination operators, the templates and their
