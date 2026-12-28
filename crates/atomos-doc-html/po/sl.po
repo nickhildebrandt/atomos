@@ -1,0 +1,166 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-doc-html\n"
+"Language: sl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n%100==1 ? 1 : n%100==2 ? 2 : n%100==3 || n%100==4 ? 3 : 0);\n"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Release document of the project"
+msgstr "Dokument izdaje projekta"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Rendered by atomos"
+msgstr "Ustvaril atomos"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Overall verdict"
+msgstr "Skupna ocena"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Sound"
+msgstr "V redu"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Sound with acknowledged weaknesses"
+msgstr "V redu s sprejetimi slabostmi"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Attention needed"
+msgstr "Potrebno je ukrepanje"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Not verifiable"
+msgstr "Ni mogoče preveriti"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "The risk analysis raises no finding."
+msgstr "Analiza tveganj ne izkazuje nobene ugotovitve."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Every finding of the risk analysis is acknowledged, each with where its reason stands, who signed it and until when."
+msgstr "Vsaka ugotovitev analize tveganj je sprejeta, pri vsaki je navedeno, kje je njena utemeljitev, kdo jo je podpisal in do kdaj."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Findings of the risk analysis stand without an acknowledgement."
+msgstr "Ugotovitve analize tveganj ostajajo brez sprejetja."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "This issue holds no risk analysis to judge the project by."
+msgstr "Ta izdaja ne vsebuje analize tveganj, po kateri bi bilo mogoče oceniti projekt."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "The verdict is judged from the risk analysis; the other chapters state what the configuration and the build say."
+msgstr "Ocena temelji na analizi tveganj; ostala poglavja navajajo, kar izkazujeta konfiguracija in gradnja."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Read the risk analysis"
+msgstr "Preberite analizo tveganj"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Key figures"
+msgstr "Ključni podatki"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Sites"
+msgstr "Lokacije"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Machines"
+msgstr "Stroji"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Findings without acknowledgement"
+msgstr "Ugotovitve brez sprejetja"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Acknowledged findings"
+msgstr "Sprejete ugotovitve"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A key figure: the count of claims the build carries, each a property of the image that a test breaks.
+msgid "Claims the build tests"
+msgstr "Trditve, ki jih preizkusi gradnja"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A key figure: the count of components in the images' software bills of materials (SBOM).
+msgid "Components in the bills of materials"
+msgstr "Komponente v kosovnicah"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Emergency contacts"
+msgstr "Kontakti za nujne primere"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Largest risks"
+msgstr "Največja tveganja"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's status: its risk accepted by the organisation, signed and until a day, or not.
+msgid "acknowledged"
+msgstr "sprejeto"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's status: its risk accepted by the organisation, signed and until a day, or not.
+msgid "not acknowledged"
+msgstr "ni sprejeto"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's severity.
+msgid "critical"
+msgstr "kritično"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's severity.
+msgid "high"
+msgstr "visoko"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's severity.
+msgid "medium"
+msgstr "srednje"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's severity.
+msgid "low"
+msgstr "nizko"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding the risk analysis gives no severity.
+msgid "not weighed"
+msgstr "ni uteženo"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "In an emergency"
+msgstr "V nujnem primeru"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Phone"
+msgstr "Telefon"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A way of reaching an emergency contact: electronic mail.
+msgid "Mail"
+msgstr "E-pošta"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Is this document genuine?"
+msgstr "Ali je ta dokument pristen?"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "This page cannot vouch for itself: anyone can change a copy of it. Compare the values below with those you received by another way, such as a contract's annex or a call."
+msgstr "Ta stran ne more sama jamčiti za svojo pristnost: vsakdo lahko spremeni njeno kopijo. Spodnje vrednosti primerjajte s tistimi, ki ste jih prejeli po drugi poti, na primer v prilogi pogodbe ali po telefonu."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "The model's SHA-512"
+msgstr "SHA-512 modela"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Short code, for looking the document up; never a proof by itself"
+msgstr "Kratka koda za iskanje dokumenta; sama po sebi nikoli ni dokaz"

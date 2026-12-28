@@ -83,8 +83,11 @@ const APPS: [&str; 15] = [
 /// every app binds beside its own. Its messages came after the corpus was
 /// written, and the goldens hold Pango's layout, not the text of the day,
 /// so the corpus has none of them; the live catalogues' comparison with
-/// the library's own layout reads its catalogue as it reads the apps'.
-const SHARED: [&str; 1] = ["../atomos-quantity-notation"];
+/// the library's own layout reads its catalogue as it reads the apps'. And
+/// the release document's page (decision 0314), whose first page speaks
+/// the desktop's languages in a browser, never laid out by the toolkit,
+/// so that the corpus has none of its strings either.
+const SHARED: [&str; 2] = ["../atomos-doc-html", "../atomos-quantity-notation"];
 
 /// The workspace's manifest, which lists its crates.
 const WORKSPACE: &str = "../../Cargo.toml";

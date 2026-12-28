@@ -1,0 +1,166 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-doc-html\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1)\n"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Release document of the project"
+msgstr "Document de publication du projet"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Rendered by atomos"
+msgstr "Généré par atomos"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Overall verdict"
+msgstr "Verdict global"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Sound"
+msgstr "Conforme"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Sound with acknowledged weaknesses"
+msgstr "Conforme avec des faiblesses acceptées"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Attention needed"
+msgstr "Action requise"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Not verifiable"
+msgstr "Non vérifiable"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "The risk analysis raises no finding."
+msgstr "L’analyse des risques ne relève aucun constat."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Every finding of the risk analysis is acknowledged, each with where its reason stands, who signed it and until when."
+msgstr "Chaque constat de l’analyse des risques est accepté, avec pour chacun l’emplacement de sa justification, ses signataires et sa date d’échéance."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Findings of the risk analysis stand without an acknowledgement."
+msgstr "Des constats de l’analyse des risques restent sans acceptation."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "This issue holds no risk analysis to judge the project by."
+msgstr "Cette édition ne contient aucune analyse des risques permettant d’évaluer le projet."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "The verdict is judged from the risk analysis; the other chapters state what the configuration and the build say."
+msgstr "Le verdict se fonde sur l’analyse des risques ; les autres chapitres exposent ce qu’indiquent la configuration et la construction."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Read the risk analysis"
+msgstr "Lire l’analyse des risques"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Key figures"
+msgstr "Chiffres clés"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Sites"
+msgstr "Sites"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Machines"
+msgstr "Machines"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Findings without acknowledgement"
+msgstr "Constats sans acceptation"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Acknowledged findings"
+msgstr "Constats acceptés"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A key figure: the count of claims the build carries, each a property of the image that a test breaks.
+msgid "Claims the build tests"
+msgstr "Assertions vérifiées par la construction"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A key figure: the count of components in the images' software bills of materials (SBOM).
+msgid "Components in the bills of materials"
+msgstr "Composants des nomenclatures logicielles"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Emergency contacts"
+msgstr "Contacts d’urgence"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Largest risks"
+msgstr "Risques les plus importants"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's status: its risk accepted by the organisation, signed and until a day, or not.
+msgid "acknowledged"
+msgstr "accepté"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's status: its risk accepted by the organisation, signed and until a day, or not.
+msgid "not acknowledged"
+msgstr "non accepté"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's severity.
+msgid "critical"
+msgstr "critique"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's severity.
+msgid "high"
+msgstr "élevé"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's severity.
+msgid "medium"
+msgstr "moyen"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's severity.
+msgid "low"
+msgstr "faible"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding the risk analysis gives no severity.
+msgid "not weighed"
+msgstr "non pondéré"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "In an emergency"
+msgstr "En cas d’urgence"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Phone"
+msgstr "Téléphone"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A way of reaching an emergency contact: electronic mail.
+msgid "Mail"
+msgstr "Courriel"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Is this document genuine?"
+msgstr "Ce document est-il authentique ?"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "This page cannot vouch for itself: anyone can change a copy of it. Compare the values below with those you received by another way, such as a contract's annex or a call."
+msgstr "Cette page ne peut pas garantir sa propre authenticité : n’importe qui peut en modifier une copie. Comparez les valeurs ci-dessous avec celles que vous avez reçues par un autre moyen, par exemple en annexe d’un contrat ou par téléphone."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "The model's SHA-512"
+msgstr "SHA-512 du modèle"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Short code, for looking the document up; never a proof by itself"
+msgstr "Code court, pour retrouver le document ; jamais une preuve à lui seul"

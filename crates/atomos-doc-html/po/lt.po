@@ -1,0 +1,166 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-doc-html\n"
+"Language: lt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Release document of the project"
+msgstr "Projekto leidimo dokumentas"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Rendered by atomos"
+msgstr "Sukurta naudojant atomos"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Overall verdict"
+msgstr "Bendras vertinimas"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Sound"
+msgstr "Tinkama"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Sound with acknowledged weaknesses"
+msgstr "Tinkama, su priimtomis silpnybėmis"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Attention needed"
+msgstr "Reikia dėmesio"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Not verifiable"
+msgstr "Neįmanoma patikrinti"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "The risk analysis raises no finding."
+msgstr "Rizikos analizė nenustato jokių radinių."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Every finding of the risk analysis is acknowledged, each with where its reason stands, who signed it and until when."
+msgstr "Kiekvienas rizikos analizės radinys yra priimtas, prie kiekvieno nurodyta, kur yra jo pagrindimas, kas jį pasirašė ir iki kada."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Findings of the risk analysis stand without an acknowledgement."
+msgstr "Rizikos analizėje yra nepriimtų radinių."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "This issue holds no risk analysis to judge the project by."
+msgstr "Šiame leidime nėra rizikos analizės, pagal kurią būtų galima įvertinti projektą."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "The verdict is judged from the risk analysis; the other chapters state what the configuration and the build say."
+msgstr "Vertinimas grindžiamas rizikos analize; kituose skyriuose pateikiama, ką rodo konfigūracija ir surinkimas."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Read the risk analysis"
+msgstr "Skaityti rizikos analizę"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Key figures"
+msgstr "Pagrindiniai rodikliai"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Sites"
+msgstr "Vietos"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Machines"
+msgstr "Mašinos"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Findings without acknowledgement"
+msgstr "Nepriimti radiniai"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Acknowledged findings"
+msgstr "Priimti radiniai"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A key figure: the count of claims the build carries, each a property of the image that a test breaks.
+msgid "Claims the build tests"
+msgstr "Teiginiai, kuriuos tikrina surinkimas"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A key figure: the count of components in the images' software bills of materials (SBOM).
+msgid "Components in the bills of materials"
+msgstr "Komponentai medžiagų sąrašuose"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Emergency contacts"
+msgstr "Kontaktai ekstremaliosioms situacijoms"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Largest risks"
+msgstr "Didžiausios rizikos"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's status: its risk accepted by the organisation, signed and until a day, or not.
+msgid "acknowledged"
+msgstr "priimta"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's status: its risk accepted by the organisation, signed and until a day, or not.
+msgid "not acknowledged"
+msgstr "nepriimta"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's severity.
+msgid "critical"
+msgstr "kritinė"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's severity.
+msgid "high"
+msgstr "didelė"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's severity.
+msgid "medium"
+msgstr "vidutinė"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding's severity.
+msgid "low"
+msgstr "maža"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A finding the risk analysis gives no severity.
+msgid "not weighed"
+msgstr "neįvertinta"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "In an emergency"
+msgstr "Ekstremaliosios situacijos atveju"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Phone"
+msgstr "Telefonas"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+#. A way of reaching an emergency contact: electronic mail.
+msgid "Mail"
+msgstr "El. paštas"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Is this document genuine?"
+msgstr "Ar šis dokumentas tikras?"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "This page cannot vouch for itself: anyone can change a copy of it. Compare the values below with those you received by another way, such as a contract's annex or a call."
+msgstr "Šis puslapis negali pats patvirtinti savo tikrumo: bet kas gali pakeisti jo kopiją. Palyginkite toliau pateiktas vertes su tomis, kurias gavote kitu būdu, pavyzdžiui, sutarties priede arba telefonu."
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "The model's SHA-512"
+msgstr "Modelio SHA-512"
+
+# atomos's translation, made with a language model; no native speaker has reviewed it yet.
+msgid "Short code, for looking the document up; never a proof by itself"
+msgstr "Trumpasis kodas dokumentui rasti; pats savaime niekada nėra įrodymas"

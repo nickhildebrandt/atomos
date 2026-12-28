@@ -1,0 +1,133 @@
+# German translation of the release document's first page (decision 0314).
+# The chapters are English; the first page follows the organisation's
+# language.
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-doc-html\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Release document of the project"
+msgstr "Release-Dokument des Projekts"
+
+msgid "Rendered by atomos"
+msgstr "Erstellt von atomos"
+
+msgid "Overall verdict"
+msgstr "Gesamturteil"
+
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Sound"
+msgstr "In Ordnung"
+
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Sound with acknowledged weaknesses"
+msgstr "In Ordnung mit quittierten Schwächen"
+
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Attention needed"
+msgstr "Handlungsbedarf"
+
+#. A step of the overall verdict's ladder: Sound, Sound with acknowledged weaknesses, Attention needed, Not verifiable.
+msgid "Not verifiable"
+msgstr "Nicht prüfbar"
+
+msgid "The risk analysis raises no finding."
+msgstr "Die Risikoanalyse ergibt keinen Befund."
+
+msgid "Every finding of the risk analysis is acknowledged, each with where its reason stands, who signed it and until when."
+msgstr "Jeder Befund der Risikoanalyse ist quittiert, jeder mit der Stelle seiner Begründung, seinen Unterzeichnern und seiner Frist."
+
+msgid "Findings of the risk analysis stand without an acknowledgement."
+msgstr "Befunde der Risikoanalyse stehen ohne Quittierung."
+
+msgid "This issue holds no risk analysis to judge the project by."
+msgstr "Diese Ausgabe enthält keine Risikoanalyse, nach der das Projekt beurteilt werden kann."
+
+msgid "The verdict is judged from the risk analysis; the other chapters state what the configuration and the build say."
+msgstr "Das Urteil stützt sich auf die Risikoanalyse; die übrigen Kapitel geben wieder, was Konfiguration und Build aussagen."
+
+msgid "Read the risk analysis"
+msgstr "Zur Risikoanalyse"
+
+msgid "Key figures"
+msgstr "Kennzahlen"
+
+msgid "Sites"
+msgstr "Standorte"
+
+msgid "Machines"
+msgstr "Maschinen"
+
+msgid "Findings without acknowledgement"
+msgstr "Unquittierte Befunde"
+
+msgid "Acknowledged findings"
+msgstr "Quittierte Befunde"
+
+#. A key figure: the count of claims the build carries, each a property of the image that a test breaks.
+msgid "Claims the build tests"
+msgstr "Zusicherungen, die der Build prüft"
+
+#. A key figure: the count of components in the images' software bills of materials (SBOM).
+msgid "Components in the bills of materials"
+msgstr "Komponenten in den Stücklisten"
+
+msgid "Emergency contacts"
+msgstr "Notfallkontakte"
+
+msgid "Largest risks"
+msgstr "Größte Risiken"
+
+#. A finding's status: its risk accepted by the organisation, signed and until a day, or not.
+msgid "acknowledged"
+msgstr "quittiert"
+
+#. A finding's status: its risk accepted by the organisation, signed and until a day, or not.
+msgid "not acknowledged"
+msgstr "nicht quittiert"
+
+#. A finding's severity.
+msgid "critical"
+msgstr "kritisch"
+
+#. A finding's severity.
+msgid "high"
+msgstr "hoch"
+
+#. A finding's severity.
+msgid "medium"
+msgstr "mittel"
+
+#. A finding's severity.
+msgid "low"
+msgstr "niedrig"
+
+#. A finding the risk analysis gives no severity.
+msgid "not weighed"
+msgstr "nicht gewichtet"
+
+msgid "In an emergency"
+msgstr "Im Notfall"
+
+msgid "Phone"
+msgstr "Telefon"
+
+#. A way of reaching an emergency contact: electronic mail.
+msgid "Mail"
+msgstr "E-Mail"
+
+msgid "Is this document genuine?"
+msgstr "Ist dieses Dokument echt?"
+
+msgid "This page cannot vouch for itself: anyone can change a copy of it. Compare the values below with those you received by another way, such as a contract's annex or a call."
+msgstr "Diese Seite kann sich nicht selbst beglaubigen: Jede Kopie kann verändert werden. Vergleichen Sie die Werte unten mit denen, die Sie auf anderem Weg erhalten haben, etwa in einer Vertragsanlage oder telefonisch."
+
+msgid "The model's SHA-512"
+msgstr "SHA-512 des Modells"
+
+msgid "Short code, for looking the document up; never a proof by itself"
+msgstr "Kurzcode zum Nachschlagen des Dokuments; allein nie ein Beweis"

@@ -82,6 +82,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-doc-model | yes | yes | yes | yes |
 | atomos-document-scanner | yes | yes | no -- what the scan service and a draft hand it is the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-document-scanner-model |
 | atomos-document-scanner-model | yes | yes | yes | yes |
+| atomos-doc-html | yes | yes | yes | no -- it reads no bytes: the page is written from the caller's typed model, and the one reader beneath it, of a face's tables, is skrifa's in atomos-font |
 | atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-files-model, and the pictures it shows are fuzzed with the decode helper, atomos-picture-loader |
 | atomos-files-model | yes | yes | yes | yes |
 | atomos-trash | yes | yes | yes | yes |
@@ -341,6 +342,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-motion | yes | no -- two curves and three constants, pure functions held by its unit and property tests; the desktop kit's motion test holds both curves to libadwaita's own easings, and the compositor's tests its overview and flash | yes | no -- reads nothing; a curve is a function of a number, held by its property test over every number |
 | atomos-layout | yes | yes | yes | no -- it reads nothing: a tree is built by the view runtime's code, never from bytes, and a leaf's measures are its content's, a paragraph's from atomos-text, which reads and fuzzes the text |
 | atomos-semantics | yes | yes | yes | no -- it reads nothing: a tree is read from the nodes of the app's own runtime, never from bytes, and its text is written, not read back; its wire form went with accessibility (decision 0393) |
+| atomos-srgb | yes | no -- two pure functions, a component's decoding and the ratio of two colours, held whole by their unit and property tests against the standards' values | yes | no -- it reads no input: its callers hand it colours they parsed themselves |
 | atomos-view | yes | yes | yes | no -- it reads no input: a view's state and elements are the program's own values, never bytes, and its changes are handed on, not read back |
 | atomos-watchdog | yes | no -- a watchdog and its thread, held by its unit tests against real threads and the kernel's word of them; the view runtime's time test and the desktop kit's window test mark it through each loop | no -- its one reckoning, the sleep until a wait's quarter second, is held by its boundary test at each tenth of it, on a clock the test moves | no -- it reads only what the kernel says of a thread of its own process in `proc(5)`, never a person's or a file's input |
 | atomos-namespace | yes | yes | yes | yes |

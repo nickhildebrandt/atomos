@@ -111,6 +111,8 @@ atomos-quantity-notation = { workspace = true }
 # accepts them (decision 0381): its accepting held in a loop of its own,
 # which the server's loop waits on.
 atomos-serving = { workspace = true }
+# WCAG's contrast ratio on sRGB's one transfer function (§5d rule 28).
+atomos-srgb = { workspace = true }
 # The frames' work at a percentile, by the one definition of a quantile
 # (decision 0343).
 atomos-statistics = { workspace = true }

@@ -96,6 +96,7 @@ members = [
     "crates/atomos-view",
     "crates/atomos-watchdog",
     "crates/atomos-layout",
+    "crates/atomos-srgb",
     "crates/atomos-xtask",
     "crates/atomos-ci",
     "crates/atomos-task-grammar",
@@ -412,6 +413,7 @@ members = [
     "crates/atomos-selinux-compiler",
     "crates/atomos-icon-pack",
     "crates/atomos-drawing-tablets",
+    "crates/atomos-doc-html",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -598,9 +600,9 @@ serde_core = { version = "1.0.228", default-features = false }
 # the code adopted from it (roadmap M3.104).
 serde_json = "1.0.158"
 # Every font program read -- the PDF engine's (decision 0254 section 5),
-# drawn unhinted, and the documents' typefaces measured by atomos-font
-# (decision 0314 section 5) -- by one reader of TrueType and OpenType.
-# No hinting, so no autohinter's shaping.
+# drawn unhinted, and the documents' typefaces measured and cut to a
+# page's characters by atomos-font (decision 0314 section 5) -- by one
+# reader of TrueType and OpenType. No hinting, so no autohinter's shaping.
 skrifa = { version = "0.50.0", default-features = false, features = ["std", "type1"] }
 # The table of a QUIC endpoint's connections, each by a handle that stays
 # its own (atomos-quic, quinn-proto adopted).
@@ -974,6 +976,7 @@ atomos-preferences-model = { path = "crates/atomos-preferences-model", version =
 atomos-programs = { path = "crates/atomos-programs", version = "0.1.0" }
 atomos-motion = { path = "crates/atomos-motion", version = "0.1.0" }
 atomos-layout = { path = "crates/atomos-layout", version = "0.1.0" }
+atomos-srgb = { path = "crates/atomos-srgb", version = "0.1.0" }
 atomos-namespace = { path = "crates/atomos-namespace", version = "0.1.0" }
 atomos-openapi = { path = "crates/atomos-openapi", version = "0.1.0" }
 atomos-ecmascript-pattern = { path = "crates/atomos-ecmascript-pattern", version = "0.1.0" }
