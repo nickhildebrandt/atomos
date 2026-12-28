@@ -7713,6 +7713,96 @@ unassertable list, and the `contract` stage when a module is named by no test.
 The `effect` stage runs the L3 and L4 tests themselves, and the `replay` stage
 fails a target that has no committed corpus.
 
+### One system for tests on machines
+
+Testing, measuring and debugging on a machine are one system, the same for
+a virtual machine and real hardware, for atomos's CI and for a person's
+`atomos test` ([decision
+0414](docs/decisions/0414-one-system-for-testing-measuring-and-debugging.md),
+the owner's D-20261227-1526-4). Every test that runs on a machine keeps
+these rules:
+
+- **A claim declares what it needs, and its needs come from its kind.**
+  Every test on a machine is a claim, and its need set -- a display, a
+  render node, a battery, a lid, a TPM, a network segment, a second
+  machine -- is derived from the claim's kind by an exhaustive `match`
+  with no wildcard arm, so that a new kind does not compile without its
+  needs. A target declares what it has: a QEMU machine from atomos-qemu's
+  one description of it, a lab device from atomos-hardware's reading at
+  each lease, a delivered machine from the claims its boot answers. **No
+  test probes its target** to decide whether it runs, and "is a virtual
+  machine" is no need.
+- **`unmet` is never a pass.** A claim whose needs the target lacks is
+  answered `unmet`, naming each need it lacks; a stage that requires the
+  claim fails on it, and no record writes it as passed.
+- **One device agent.** On every machine a test drives, atomos-testd
+  answers, laid by a test image's declared fitting alone -- in a QEMU test
+  image, and on a lab device by the lab fitting set -- and by no shipped
+  image. A test brings no agent, daemon or helper of its own onto a
+  machine of atomos's.
+- **Nothing is put onto a running machine for a test.** The state of a
+  running machine is never changed by hand (D-20261224-1421): what a test
+  needs there is in its image, by a declared fitting. The one copy for a
+  run is onto a foreign reference system that cannot carry a fitting
+  (decision 0414, point 2): `atomos test`'s runner copies atomos-testd
+  there for one run.
+- **One injector, the kernel's path.** Input reaches a session as a
+  person's does: through one uinput injector in one driver library, so
+  that libinput, the compositor and the shell see what a keyboard or a
+  pointer gives them -- never a compositor's input protocol, a portal
+  (Q-592), a hypervisor's keys or a toolkit's synthetic events on a
+  booted machine.
+- **The session road observes and starts nothing.** A test opens an app as
+  a person does, by typing into the overview's search, only after the
+  compositor's read-only observation says the session is unlocked and
+  the search focused, and waits on the observation's events -- the window
+  mapped, its first frame presented -- never on a pause (§5d rule 44).
+  On the machine under test nothing takes on a person's identity, nothing
+  starts a program in a person's session, and nothing asks the service
+  manager for a transient unit to open an app (§3, §15); what §15 grants
+  a test elsewhere -- QEMU and swtpm by `atomos test` (§15.9), a test's
+  program through `atomos_testkit::run` -- stands. A test whose purpose is
+  load in a person's session asks for a unit of the image's test
+  variant, declared by a fitting, which the person's own service manager
+  starts.
+- **A delivered machine is only read.** The debugger reads it through the
+  read door; stopping and stepping a program happen on a lab device or a
+  VM with the same image (D-20261227-1627-3). The bound is atomos's own
+  debugger's and its services': on a person's own computer the terminal
+  keeps ptrace and gdb on the person's own programs (D-20261227-2120,
+  Q-575).
+- **The existing forms are debts, each with its carrier and the last day
+  2027-03-22.** The test laptop's reach by [decision
+  0263](docs/decisions/0263-the-hardware-test-harness.md) -- the harness
+  copied over SSH into `/run` and `cargo xtask hardware`'s run and remote
+  code -- stands until 02-labagent (roadmap M3.330) removes it, its rows
+  on `ci/temporary-code.tsv` laid with the other standing stopgaps
+  (02-stopgapwords2). The QEMU desktop tests' QMP keys and polled screens,
+  their programs started in a person's session by `systemd-run --user` or
+  `systemctl --user` over SSH, and their apps opened by
+  `org.freedesktop.Application` called as the person go with 03-qemudrive.
+  The fixtures the acceptance tests put onto a booted machine over SSH --
+  scripts and drop-ins written into `/run`, a service's configuration
+  rewritten while it runs, a stand-in laid over a unit -- become declared
+  fittings of the test variant with 04-fixtureunits. No new test takes
+  any of these forms.
+
+**Enforcement:** a way a Rust program starts another by §3's owner
+table (`ci/owners.tsv`), and a pause in Rust by §5d rule 44's refusals --
+neither sees a command a test sends over SSH. A program started, a file
+written or a unit changed on the machine under test by such a command,
+and every other rule here, are held by review until the block of
+decision 0414 that builds it lands its check: the needs' exhaustive match
+by the compiler, and `unmet` written as no pass in any format, where the
+claim kinds take their needs (02-benchtargets, with 02-labagent for the
+lab's claims); no probe of a target, by the have sets the runner alone
+reads (02-benchtargets); the one agent and the lab fitting set by
+atomos-test-image's fittings and their digests (02-labagent); the
+injector's one place and the road (00-sessionroad, 03-qemudrive); nothing
+written onto a booted machine, by fixtures that exist only as fittings
+(04-fixtureunits); a delivered machine only read, by the read door's read
+services alone (01-readdoor, 03-atomosdebug).
+
 ## §7a The test strategy
 
 **Every test verifies a written requirement, by a named technique, against
@@ -8171,6 +8261,25 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     protocol's fuzz target as seeds. A peer the matrix gains brings its
     recording in the same block.
 
+### Measured on machines
+
+19. **A figure measured on a machine carries its environment, and names
+    the hardware it holds on** ([decision
+    0414](docs/decisions/0414-one-system-for-testing-measuring-and-debugging.md)
+    point 6). Every measured record carries what decides whether it says
+    anything: the image's root hash, the firmware, the kernel, the
+    renderer, the power source and charge, the thermal state at its start
+    and end, the frequency policy, the background load, the seat's input
+    counters, the boot id and the agent's version, each read from the
+    machine's one collector of its metrics. A run outside its claim's
+    declared conditions -- input at the seat during it from any device but
+    the agent's own included -- is `invalid` and made again, and its
+    figure is never read. A bound on speed or power names the class of
+    hardware it holds on and is judged there alone, by decision 0343's
+    statistics; in QEMU the same claim holds order and liveness only (§5d
+    rule 45). Start-up figures alternate the order of what they compare,
+    each sample a fresh start of the program.
+
 **Enforcement:** review holds this section until its gates land, each in
 the CI's driver with its breakers: the traceability check (M0.131),
 on the registry's reader of the trace line (M0.2) and never a second
@@ -8184,7 +8293,9 @@ code to every region from llvm-cov's export; the mutation thresholds
 rule 15; M0.155 converts the absence checks rule 17 does not keep, and
 review holds rule 17 for new ones; rule 18 is held by review: until M0.2
 (01-standardsregistry), whose check finds a recording for each peer of a
-matrix (class T). The test-kinds table and the lint
+matrix (class T); rule 19 is held by review until 04-measureenv builds
+the environment record and its invalidation in the one result record.
+The test-kinds table and the lint
 stage's rule that holds it to the tree ("§7 test kinds") stay beside them. Where the gates and this section disagree, this section is the rule and
 the gates the debt.
 

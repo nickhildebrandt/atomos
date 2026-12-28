@@ -8,7 +8,10 @@ and Q-586: the test laptop runs the hardware tests by itself) ·
 **Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md) ·
 **Amended by:** [0343](0343-the-statistics-of-every-measurement.md): the
 verdict `undecided`, a latency claim's run whose samples did not decide its
-budget, its runs on a machine and image combined by `cargo xtask hardware`
+budget, its runs on a machine and image combined by `cargo xtask hardware`;
+[0414](0414-one-system-for-testing-measuring-and-debugging.md): the claims
+answered by atomos-testd, the program's copy onto a machine of atomos's and
+its SSH controller gone with the block labagent
 
 > **Amended 2026-12-23** by [decision
 > 0256](0256-one-standard-of-logging-and-diagnosis.md) (the diagnostics
@@ -18,6 +21,43 @@ budget, its runs on a machine and image combined by `cargo xtask hardware`
 > the source that said it, its fields as below and the record whole; the
 > harness still sends it itself, so that a failed send is said to the
 > controller.
+
+> **Amended 2026-12-28** by [decision
+> 0414](0414-one-system-for-testing-measuring-and-debugging.md) (the
+> owner's D-20261227-1526-4: no single measuring program for the test
+> laptop; testing, measuring and debugging one system), its point 2: one
+> device agent. The claims of this record -- with their verdicts, which
+> become the one result record's, their captures and the privacy check
+> that guards them, and the statistics of decision 0343 -- move into
+> atomos-testd, which a lab device carries by the lab fitting set of a
+> test image: made by `atomos test` from the UKI a build wrote, its root
+> the shipped one byte for byte, signed by the lab project's key and
+> installed by the update path. The program copied over SSH into a
+> machine's `/run`, and `cargo xtask hardware`'s run and remote code, go
+> with the block labagent, which deletes the crate and that code; until it
+> lands they stand as the one existing form, a stopgap
+> (D-20261227-1526-3) whose row on `ci/temporary-code.tsv` the block
+> stopgapwords2 lays with the other standing stopgaps, and nothing new is
+> built into them. The
+> alternative "Claims of the test daemon" was refused below because the
+> daemon would then lie on the laptop's image, which a test image was
+> not; a lab image is a test image, its fitting declared and its root
+> unchanged, so that reason falls away. The reason given against a module
+> that installs the harness -- a root program that gives input in an image
+> a person uses -- holds for every shipped image, which never carries the
+> agent; the test laptop, on which "anything may be done"
+> (D-20261225-0413-2), carries it declared in its lab image, reached only
+> through the agent's own door and typing only into an unlocked session
+> whose search is focused. What stays of this record's form: the copy for one run onto a
+> foreign reference system that cannot carry a fitting -- GNOME on the
+> test laptop, measured against atomos (D-20261224-0540). The program
+> copied there is then atomos-testd, and what reaches the foreign system
+> and copies it is `atomos test`'s runner, which takes `compare` in as the
+> lab target's comparison of two systems; labagent builds that copy before
+> it deletes this one, so the comparison never loses its carrier. The
+> rows of the standing stopgap on `ci/temporary-code.tsv` name labagent's
+> roadmap row, M3.330. The record below is kept as the history of the
+> present form.
 
 ## Context
 

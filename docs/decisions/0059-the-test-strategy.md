@@ -39,7 +39,34 @@ releasesigner amend ·
 [0200](0200-the-ci-in-rust.md);
 [0259](0259-the-test-strategy-requirements-traced-designed-judged.md);
 D-20261223-0803 (2026-12-23: mutation); D-20261223-0229 and
-D-20261223-0652-2 (2026-12-23: the release key)
+D-20261223-0652-2 (2026-12-23: the release key);
+[0414](0414-one-system-for-testing-measuring-and-debugging.md) (2026-12-28:
+stage 3's lab job, the update from the newest published version)
+
+> **Amended 2026-12-28** by [decision
+> 0414](0414-one-system-for-testing-measuring-and-debugging.md) (the
+> owner's D-20261227-1526-4: testing, measuring and debugging one system,
+> for virtual machines and real hardware). **Stage 3 gains the lab job:**
+> on QA's stage-3 runner, `atomos test`'s lab target drives the test
+> laptop -- real hardware is
+> that one machine, no pool of devices is planned (D-20261228-0320-5) --
+> through atomos-testd's own door, after the image under test is
+> installed on it by the update path; it is the one place where a figure
+> bound to hardware is judged, while QEMU holds the same claims' order and
+> liveness on every change. Stage 1 gains nothing, and stage 2 runs a
+> block's own QEMU tests as before. Which claims the lab job runs, and how
+> often, is the coordinator's, to whom the owner gave the test system
+> whole (D-20261227-1953-6), within the quality concept the owner took
+> with D-20261228-0320-5: the laptop keeps what only hardware proves, and its
+> QEMU twin runs on every change. Until the block labagent lands, the laptop is
+> reached as decision 0263 reaches it. The *Release* row's "the test
+> laptop ... tests hardware" reads so. **Stage 3 gains the update from the
+> newest published version** (0414 point 10): every version, before it is
+> published, is updated from the newest published one, in QEMU and on the
+> test laptop, with its fallback forced and proven reached -- the check
+> stage 3's `outstanding` stage names today as not built
+> (`ci/skips-allowed.tsv`, "the update from the last release, with its
+> fallback"), which leaves that list when it is built (05-lastrelease).
 
 ## Context
 

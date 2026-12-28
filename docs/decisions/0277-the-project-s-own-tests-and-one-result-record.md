@@ -14,12 +14,40 @@ enters the roadmap with its block), M3.175 · **Paragraphs:**
 §4, §5, §6, §7, §10, §13a, §15.9 · **Amended by:**
 [0311](0311-no-plugins-and-no-webassembly.md) (a plugin's tests),
 [0371](0371-the-image-store.md) (a person's suites and software as
-finished container images, Q-709)
+finished container images, Q-709),
+[0414](0414-one-system-for-testing-measuring-and-debugging.md) (one runner
+and one record for every target, `--on`, a claim's needs and `unmet`,
+the machine-readable output)
 
 > **Amended 2026-12-23** (Nick, voice, 01:40, D-20261223-0140): the
 > database client is Diesel on Debian's libpq, no client of atomos's own;
 > what this record plans on `atomos-pgwire`'s codec is replaced by it (the
 > block atomosdb).
+
+> **Amended 2026-12-28** by [decision
+> 0414](0414-one-system-for-testing-measuring-and-debugging.md) (the
+> owner's D-20261227-1526-4: testing, measuring and debugging one system,
+> for atomos's CI and for a person's `atomos test` alike), its points 1,
+> 3, 5, 6, 7, 11, 12 and 13. **§5, where tests run,** gains the lab
+> device: `atomos test --on <machine>` drives a lab device of the person's
+> project through the agent's own door, admitted as the lab project's
+> `agent:<machine>`, with the same runner, claims and record as a QEMU
+> machine; on a delivered machine it only reads -- the claims its boot
+> answers and the debugger's reads. **§6, the one record,** gains the
+> outcomes a machine adds, each written in every format with its reason
+> and never as passed: `unmet`, a claim whose needs the target lacks,
+> naming each need; `invalid`, a measurement outside its declared
+> conditions, made again; `undecided` and `recorded` as decisions 0263
+> and 0343 define them. How each maps onto CTRF, JUnit and TAP is the one
+> result record's (the block testrecord). A measured result carries its
+> environment, and a lab device signs its record, bound to its attested
+> image identity. **§10, the agent side,** gains the interface's form:
+> every test and debug command writes JSON with a published schema, and a
+> local adapter over standard input and output serves AI assistants, its
+> reading tools on and its changing ones apart; the evidence stays
+> untrusted data. A red is explained by its record and evidence and the
+> command that repeats it, never by a command of its own
+> (D-20261227-2120-2).
 
 ## Context
 
