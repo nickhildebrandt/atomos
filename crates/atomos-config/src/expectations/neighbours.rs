@@ -112,11 +112,6 @@ fn answered(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// Where a claim's resolver is written for the moment it is bound over the
-/// machine's, in the namespace the claim asks in: one file per asking, as
-/// the claims of two networks may be asked at once.
-const ASKED: &str = "/run/atomos-named-$$.conf";
-
 /// This machine's own name, asked of each machine of its project that runs
 /// a network it is on: answered with its address on one of them -- on a
 /// machine on several, that of the lease that asked for it first, as the
@@ -172,21 +167,20 @@ fn named(config: &Config) -> Vec<Expectation> {
                 // Of the network's resolver alone: past the hosts file,
                 // which names the machine too, and past the resolvers of
                 // its other networks, which answer it with its address
-                // there -- told it in a mount namespace of the check's own.
-                // Any address answered that is the machine's on one of the
-                // networks that machine runs.
+                // there -- asked as the machine asks it, over TLS under its
+                // name there, its certificate checked against the machine's
+                // trust store (Q-634). Any address answered that is the
+                // machine's on one of the networks that machine runs.
                 check: Check::CommandSucceeds {
                     argv: vec![
-                        "unshare".to_owned(),
-                        "--mount".to_owned(),
                         "sh".to_owned(),
                         "-c".to_owned(),
                         format!(
-                            "echo 'nameserver {resolver}' > {ASKED} && mount --bind {ASKED} \
-                             /etc/resolv.conf && rm {ASKED} && for a in $(getent -s dns \
-                             ahostsv4 {name} | cut -d' ' -f1 | sort -u); do for d in {devices}; \
-                             do ip -4 -o address show dev \"$d\" | grep -qF \" inet $a/\" && exit \
-                             0; done; done; exit 1",
+                            "for a in $(dig +short +time=3 +tries=1 +tls +tls-ca \
+                             +tls-hostname={proven} @{resolver} {name} A | sort -u); do for d in \
+                             {devices}; do ip -4 -o address show dev \"$d\" | grep -qF \" inet \
+                             $a/\" && exit 0; done; done; exit 1",
+                            proven = runs.name,
                             devices = devices.join(" "),
                         ),
                     ],
@@ -198,13 +192,13 @@ fn named(config: &Config) -> Vec<Expectation> {
         .collect()
 }
 
-/// Every name this machine asks on `on` dropped before it leaves: over
-/// UDP, as the C library asks, and over TCP only for an answer too long for
-/// it. The claim's command meets another answer: it ends, under its own
+/// Every name this machine asks on `on` dropped before it leaves: over TLS
+/// on port 853, which is how it asks the project's resolver there (Q-634).
+/// The claim's command meets another answer: it ends, under its own
 /// patience, with no address.
 fn dropped_on_the_way(on: &str) -> Breaker {
     dropped_on_the_way_out(&format!(
-        "oifname '\"{on}\"' udp dport {}",
-        atomos_dns::PORT
+        "oifname '\"{on}\"' tcp dport {}",
+        atomos_dns::TLS_PORT
     ))
 }

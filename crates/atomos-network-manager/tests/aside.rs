@@ -655,7 +655,6 @@ fn engine_plan(sides: &[SideNetwork], place: Option<Place>) -> OrderedPlan {
                     place,
                     congestion: None,
                 }),
-                resolvers: Vec::new(),
             })
             .collect(),
         links: learnt
