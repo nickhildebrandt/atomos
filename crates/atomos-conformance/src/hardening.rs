@@ -16,9 +16,14 @@
 //!   name several directives: with one value it is each one's, with as many
 //!   values as directives they pair in order. Whether systemd then reads
 //!   each of them is the systemd oracle's question.
-//! - [`UNIT_WRITERS`]: no other source of the product writes a unit file's
-//!   section -- a string's line that is a section's header alone, `[Unit]`,
-//!   `[Service]`, `[Socket]`, `[Timer]` and the rest -- but the two
+//! - [`UNIT_WRITERS`]: no source of the product writes a unit file's
+//!   section as a string -- a string's line that is a section's header
+//!   alone, `[Unit]`, `[Service]`, `[Socket]`, `[Timer]` and the rest, read
+//!   as systemd reads a unit (`atomos-unit-file`) --, the unit module
+//!   neither, which writes every unit through that crate's typed form; and
+//!   no source outside the unit module renders a unit through the typed
+//!   form (`atomos_unit_file::written::Unit`, or the module `written`
+//!   itself), while a line or a part of it may be named anywhere -- but the
 //!   excepted: the test daemon's unit, in a test image's own layer, which
 //!   the baseline would stop from answering what it is asked; and the
 //!   claims' breakers, which lay a drop-in over a unit on a machine under
@@ -310,12 +315,27 @@ fn baseline(tree: &Tree) -> Vec<Finding> {
     findings
 }
 
-/// The section whose header is a line of `text` alone, where one is.
+/// The first section of a unit whose header `text` holds as a line of its
+/// own, read as systemd reads a unit file (`atomos_unit_file::statements`),
+/// where one is -- past a line systemd refuses too, which a string that is
+/// a piece of a unit may hold before a header.
 fn section(text: &str) -> Option<&'static str> {
-    text.lines().find_map(|line| {
-        let header = line.trim().strip_prefix('[')?.strip_suffix(']')?;
-        SECTIONS.iter().copied().find(|name| *name == header)
-    })
+    let mut rest = text;
+    loop {
+        let mut refused = None;
+        for statement in atomos_unit_file::statements(rest) {
+            match statement {
+                atomos_unit_file::Statement::Header { name, .. } => {
+                    if let Some(known) = SECTIONS.iter().copied().find(|known| *known == name) {
+                        return Some(known);
+                    }
+                }
+                atomos_unit_file::Statement::Refused(at) => refused = Some(at.at.offset()),
+                _ => {}
+            }
+        }
+        rest = rest.get(refused?..)?.split_once(['\n', '\r', '\0'])?.1;
+    }
 }
 
 /// What `rule` finds in the code outside its tests of every source of the
@@ -340,9 +360,11 @@ fn every_production_source(
     findings
 }
 
-/// §12 and §5a: every string of the product's code outside the unit module
-/// that writes a unit's section, and every exception that is gone or
-/// writes none.
+/// §12 and §5a: every string of the product's code that writes a unit's
+/// section -- the unit module's too, which writes every unit through
+/// atomos-unit-file's typed form --, every use outside the unit module of
+/// the typed form's rendering ([`names_the_rendering`]), and every exception
+/// that is gone or writes none.
 fn unit_writers(tree: &Tree) -> Vec<Finding> {
     let finding = |path: &str, line, column, message: String| Finding {
         path: path.to_owned(),
@@ -354,8 +376,9 @@ fn unit_writers(tree: &Tree) -> Vec<Finding> {
     let mut findings = every_production_source(
         tree,
         UNIT_WRITERS_ID,
-        |path| path.starts_with(UNIT_MODULE),
+        |_| false,
         |path, lexemes| {
+            let in_the_module = path.starts_with(UNIT_MODULE);
             let sections: Vec<(&Lexeme, &str)> = lexemes
                 .iter()
                 .filter_map(|lexeme| match &lexeme.kind {
@@ -363,8 +386,14 @@ fn unit_writers(tree: &Tree) -> Vec<Finding> {
                     _ => None,
                 })
                 .collect();
+            let typed: Vec<&Lexeme> = lexemes
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| !in_the_module && names_the_rendering(lexemes, *index))
+                .map(|(_, lexeme)| lexeme)
+                .collect();
             if EXCEPTED.contains(&path) {
-                return if sections.is_empty() {
+                return if sections.is_empty() && typed.is_empty() {
                     vec![finding(
                         path,
                         0,
@@ -384,13 +413,31 @@ fn unit_writers(tree: &Tree) -> Vec<Finding> {
                         path,
                         lexeme.line,
                         lexeme.column,
-                        format!(
-                            "writes a unit's [{name}] section itself (\u{a7}5a): a unit goes \
-                             through systemd::install, a packaged unit's conditions through \
-                             systemd::condition"
-                        ),
+                        if in_the_module {
+                            format!(
+                                "writes a unit's [{name}] section by hand (\u{a7}5a): the unit \
+                                 module writes every unit through atomos-unit-file's typed form, \
+                                 its text by text_or_refusal"
+                            )
+                        } else {
+                            format!(
+                                "writes a unit's [{name}] section itself (\u{a7}5a): a unit goes \
+                                 through systemd::install, a packaged unit's conditions through \
+                                 systemd::condition"
+                            )
+                        },
                     )
                 })
+                .chain(typed.into_iter().map(|lexeme| {
+                    finding(
+                        path,
+                        lexeme.line,
+                        lexeme.column,
+                        "renders a unit through atomos-unit-file's typed form itself \
+                         (\u{a7}5a): a unit goes through systemd::install"
+                            .to_owned(),
+                    )
+                }))
                 .collect()
         },
     );
@@ -410,6 +457,99 @@ fn unit_writers(tree: &Tree) -> Vec<Finding> {
             }),
     );
     findings
+}
+
+/// Whether the lexeme at `index` of `lexemes` reaches the rendering of
+/// atomos-unit-file's typed form, `written::Unit`, whose text is a unit's:
+/// the path `atomos_unit_file::written::Unit`, alone or in a group at any
+/// depth; the module `written` itself, named or renamed, from which the
+/// rendering is a step away; a glob over the crate or the module; or the
+/// crate under another name, `atomos_unit_file as u` or
+/// `atomos_unit_file::{self as u}`. A line of the form
+/// (`written::Line`), a part (`written::Part`) and the quoting may be named
+/// anywhere: only the unit module renders.
+fn names_the_rendering(lexemes: &[Lexeme], index: usize) -> bool {
+    if !matches!(lexemes.get(index).map(|lexeme| &lexeme.kind), Some(Kind::Name(name)) if name == "atomos_unit_file")
+    {
+        return false;
+    }
+    // Whether the path at hand, from the crate, reaches the rendering.
+    let renders = |path: &[String]| match path {
+        [module] => module == "written",
+        [module, item, ..] => module == "written" && item == "Unit",
+        [] => false,
+    };
+    // Whether the lexeme before begins a segment of the path: `::`, a
+    // group's opening, or a `,` inside one.
+    let mut begun = false;
+    // Whether the lexeme before is a `:` joined to the next.
+    let mut colon = false;
+    // Whether the item at hand is given another name (`as`).
+    let mut renamed = false;
+    // The path, from the crate, of each group the item at hand is inside,
+    // and the item's own path; none once the item was a group.
+    let mut groups: Vec<Vec<String>> = Vec::new();
+    let mut item: Option<Vec<String>> = Some(Vec::new());
+    // Whether the item just ended reaches the rendering: the module itself,
+    // or the crate under another name.
+    let ended = |item: &Option<Vec<String>>, renamed: bool| {
+        item.as_deref()
+            .is_some_and(|path| renders(path) || (renamed && path.is_empty()))
+    };
+    for (step, lexeme) in lexemes.iter().skip(index + 1).enumerate() {
+        match &lexeme.kind {
+            Kind::Name(name) if step == 0 && name == "as" => return true,
+            // `::`, whose second `:` is joined to a `*` or a `{` after it.
+            Kind::Punct(':', _) if colon => {
+                colon = false;
+                begun = true;
+            }
+            Kind::Punct(':', true) => colon = true,
+            Kind::Name(name) if begun => {
+                if name != "self"
+                    && let Some(path) = item.as_mut()
+                {
+                    path.push(name.clone());
+                    if path.len() > 1 && renders(path) {
+                        return true;
+                    }
+                }
+                begun = false;
+            }
+            Kind::Punct('*', _) if begun => {
+                return item
+                    .as_deref()
+                    .is_some_and(|path| path.is_empty() || renders(path));
+            }
+            // A group opens only right after `::`; any other edge closes
+            // one, or ends the path outside every group.
+            Kind::Edge if begun => groups.push(item.clone().unwrap_or_default()),
+            Kind::Edge if !groups.is_empty() => {
+                if ended(&item, renamed) {
+                    return true;
+                }
+                groups.pop();
+                if groups.is_empty() {
+                    return false;
+                }
+                item = None;
+                renamed = false;
+            }
+            Kind::Punct(',', _) if !groups.is_empty() => {
+                if ended(&item, renamed) {
+                    return true;
+                }
+                item = groups.last().cloned();
+                renamed = false;
+                begun = true;
+            }
+            Kind::Name(name) if !groups.is_empty() && name == "as" => renamed = true,
+            // The name `as` gives, inside a group.
+            _ if !groups.is_empty() => {}
+            _ => return ended(&item, renamed),
+        }
+    }
+    ended(&item, renamed)
 }
 
 /// Whether `text` holds a switch's name, in any case.
@@ -599,7 +739,9 @@ pub(crate) const BASELINE: Rule = Rule {
 pub(crate) const EXCEPTIONS: [(&str, &str); 4] = [
     (
         "crates/atomos-modules/src/systemd/timer.rs",
-        "pub const TIMER: &str = \"[Timer]\\nOnCalendar=daily\\n\";\n",
+        "use atomos_unit_file::written::{Part, Unit};\n\
+         pub fn timer() -> Unit {\n    let mut unit = Unit::new();\n    \
+         unit.push(Part::new(\"Timer\"));\n    unit\n}\n",
     ),
     (
         "crates/atomos-config/src/expectations/unit_files.rs",
@@ -619,11 +761,15 @@ pub(crate) const EXCEPTIONS: [(&str, &str); 4] = [
 pub(crate) const UNIT_WRITERS: Rule = Rule {
     id: UNIT_WRITERS_ID,
     paragraph: "\u{a7}12 one unit writer",
-    holds: "no source but the unit module and its three named exceptions writes a unit's section",
+    holds: "no source writes a unit's section as a string, and none but the unit module renders \
+            a unit through atomos-unit-file's typed form, but the three named exceptions",
     // A construction (decision 0279): the unit module is the one writer,
     // and this holds every other source to it -- the rule part of a mixed
-    // check (measurement 0182). The positive form, a typed Unit that only
-    // the unit module renders, is the unit module's to build.
+    // check (measurement 0182). The typed form of a unit is
+    // atomos-unit-file's (roadmap M3.340), which any crate may link: its
+    // lines and parts may be named anywhere -- a program's manifest hands
+    // the unit module its lines --, its rendering only in the unit module,
+    // which writes every unit through it and no section as a string.
     class: Class::Construction,
     set: Set::Lint,
     reach: Reach::File {
@@ -707,6 +853,39 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
             files: &[EXCEPTIONS[0], EXCEPTIONS[2], EXCEPTIONS[3]],
             links: &[],
         },
+        Case {
+            name: "the typed form's rendering, named alone, in a group, by a glob, as its module or under another name",
+            files: &[
+                EXCEPTIONS[0],
+                EXCEPTIONS[1],
+                EXCEPTIONS[2],
+                EXCEPTIONS[3],
+                (
+                    "crates/atomos-alpha/src/lib.rs",
+                    "use atomos_unit_file::written::Unit;\nuse atomos_unit_file::{written, UnitFile};\n\
+                     use atomos_unit_file::{command::{prefixes, Unread}, written as w};\n\
+                     use atomos_unit_file::*;\nuse atomos_unit_file as unit_file;\n\
+                     use atomos_unit_file::{self as u};\nuse atomos_unit_file::written::*;\n\
+                     use atomos_unit_file::written;\n\
+                     fn f() { atomos_unit_file::written::Unit::new(); }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the unit module writing a section by hand",
+            files: &[
+                EXCEPTIONS[0],
+                EXCEPTIONS[1],
+                EXCEPTIONS[2],
+                EXCEPTIONS[3],
+                (
+                    "crates/atomos-modules/src/systemd/user.rs",
+                    "pub fn f(user: &str) -> String {\n    format!(\"[Service]\\nUser={user}\\n\")\n}\n",
+                ),
+            ],
+            links: &[],
+        },
     ],
     passers: &[Case {
         name: "the unit module, its exceptions, and sections in tests, comments and prose",
@@ -721,6 +900,10 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                  /// \"[Unit]\\n\"\npub fn f(units: &[Service]) -> &str { \"no [Service] section\" }\n\
                  const A: &str = \"[Network]\\n\";\nconst B: &str = \"[Service\";\n\
                  const C: &str = \"[unit]\";\n\
+                 use atomos_unit_file::{UnitFile, command::{prefixes, written}};\n\
+                 use atomos_unit_file::statements;\n\
+                 use atomos_unit_file::written::{Line, Part, command_line};\n\
+                 use atomos_unit_file::{statements as s, written::{Line as L, Part}};\n\
                  #[cfg(test)]\nmod tests { const U: &str = \"[Unit]\\n\"; }\n",
             ),
             (
@@ -979,12 +1162,47 @@ mod tests {
                  (C-HARDENING-2, \u{a7}12 one unit writer)"
             ]
         );
+        // A path the lexemes end inside names nothing.
+        let lexemes = crate::helpers::production_lexemes(
+            "crates/atomos-alpha/src/lib.rs",
+            b"use atomos_unit_file::Unit;\n",
+            super::UNIT_WRITERS_ID,
+        )
+        .expect("read");
+        let ended = lexemes.get(..4).expect("`use`, the crate and `::`");
+        assert!(!super::names_the_rendering(ended, 1));
+        // A header past a line systemd refuses is found all the same; a
+        // refused header is none.
+        assert_eq!(super::section("[Broken\n[Install]\n"), Some("Install"));
+        assert_eq!(super::section("[Unit\n"), None);
+        assert_eq!(super::section("[Broken\n"), None);
         assert_eq!(
             said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[5].tree()),
             [
                 "crates/atomos-config/src/expectations/unit_files.rs:0:0: is excepted as a unit \
                  writer, and is not there: point the rule's list at where it went, or take it \
                  off (C-HARDENING-2, \u{a7}12 one unit writer)"
+            ]
+        );
+        let typed = |line: usize| {
+            format!(
+                "crates/atomos-alpha/src/lib.rs:{line}:{}: renders a unit through atomos-unit-file's \
+                 typed form itself (\u{a7}5a): a unit goes through systemd::install \
+                 (C-HARDENING-2, \u{a7}12 one unit writer)",
+                // The last line names it inside a function's body.
+                if line == 9 { 10 } else { 5 }
+            )
+        };
+        assert_eq!(
+            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[6].tree()),
+            (1..=9).map(typed).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[7].tree()),
+            [
+                "crates/atomos-modules/src/systemd/user.rs:2:13: writes a unit's [Service] section \
+                 by hand (\u{a7}5a): the unit module writes every unit through atomos-unit-file's \
+                 typed form, its text by text_or_refusal (C-HARDENING-2, \u{a7}12 one unit writer)"
             ]
         );
     }

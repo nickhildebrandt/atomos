@@ -252,6 +252,9 @@ atomos-time-record = { workspace = true }
 # threat feeds' loader tells it over: one place, as the ingress module's
 # names are with its loader (decision 0313).
 atomos-unbound-control = { workspace = true }
+# Every unit the modules write, written from its typed form and read back
+# by the one reader and writer of systemd's unit files: a leaf.
+atomos-unit-file = { workspace = true }
 # The updater's settings, written by the type it reads them as, and where
 # (decision 0367); and the program whose readers read the administrators
 # the updates module writes, and whose socket and generator its units name.

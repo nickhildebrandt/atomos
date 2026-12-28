@@ -36,7 +36,7 @@
 //! unit changes the table, and names there the check it opened.
 
 use atomos_config::expectations::CEILING;
-use atomos_modulekit::unit_file;
+use atomos_unit_file::UnitFile;
 
 /// One of systemd's checks: its `json_field`, its weight and its range,
 /// as `security_assessor_table` says them.
@@ -1109,10 +1109,10 @@ pub enum Reading {
 pub fn badnesses(texts: &[&str], reading: Reading) -> Vec<(&'static str, Option<u64>)> {
     let mut assessed = Assessed::new();
     for text in texts {
-        for (key, value) in unit_file::assignments(text, "Unit") {
+        for (key, value) in assigned(text, "Unit") {
             assessed.unit(&key, &value);
         }
-        for (key, value) in unit_file::assignments(text, "Service") {
+        for (key, value) in assigned(text, "Service") {
             assessed.service(&key, &value);
         }
     }
@@ -1147,19 +1147,14 @@ pub fn exposure_read(texts: &[&str], reading: Reading) -> Exposure {
     Exposure(u32::try_from(tenths).unwrap_or(u32::MAX))
 }
 
-/// The line a unit, or a drop-in over one, says its ceiling in: the
-/// exposure of `texts`, as [`exposure`] reads them.
-#[must_use]
-pub fn ceiling_line(texts: &[&str]) -> String {
-    format!("{CEILING}={}\n", exposure(texts))
-}
-
 /// The ceiling `text` -- a unit, or a drop-in over one -- says under
-/// [`CEILING`], as [`ceiling_line`] writes it: its last, as systemd reads a
-/// key said twice; none where it says none, or something that is no score.
+/// [`CEILING`], as the unit builder writes it (the [`exposure`] of its
+/// walls, a directive of its `[Service]`): its last, as systemd reads a key
+/// said twice; none where it says none, or something that is no score.
 #[must_use]
 pub fn said(text: &str) -> Option<Exposure> {
-    let value = unit_file::last(text, "Service", CEILING)?;
+    let read = UnitFile::read(text).ok()?;
+    let value = read.last("Service", CEILING)?;
     let (whole, tenth) = value.split_once('.')?;
     if tenth.len() != 1 {
         return None;
@@ -1169,21 +1164,34 @@ pub fn said(text: &str) -> Option<Exposure> {
     ))
 }
 
+/// The assignments of the sections of `text` named `section`, in order,
+/// as systemd reads them (`atomos-unit-file`): each key and its value, an
+/// empty value too; none of a text systemd would not load.
+fn assigned(text: &str, section: &str) -> Vec<(String, String)> {
+    UnitFile::read(text).map_or_else(
+        |_| Vec::new(),
+        |read| {
+            read.assigned(section)
+                .map(|assignment| (assignment.key.clone(), assignment.value.clone()))
+                .collect()
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        Assessed, Calls, Exposure, Reading, TABLE, c, capability_check, ceiling_line, exposure,
-        said, unit_file,
+        Assessed, Calls, Exposure, Reading, TABLE, assigned, c, capability_check, exposure, said,
     };
 
     /// What systemd's checks read of `text`, a unit's service and unit
     /// sections, once it has read them and patched the contexts.
     fn assessed(text: &str) -> Assessed {
         let mut assessed = Assessed::new();
-        for (key, value) in unit_file::assignments(text, "Unit") {
+        for (key, value) in assigned(text, "Unit") {
             assessed.unit(&key, &value);
         }
-        for (key, value) in unit_file::assignments(text, "Service") {
+        for (key, value) in assigned(text, "Service") {
             assessed.service(&key, &value);
         }
         assessed.patched()
@@ -1993,9 +2001,6 @@ mod tests {
         }
         assert_eq!(Exposure(8).to_string(), "0.8");
         assert_eq!(Exposure(100).to_string(), "10.0");
-        let line = ceiling_line(&["[Service]\nUser=root\n"]);
-        assert!(line.starts_with("X-AtomosExposure="), "{line}");
-        assert!(line.ends_with('\n'), "{line}");
         for wrong in ["1", "1.23", "a.b", "1.x", ""] {
             assert_eq!(
                 said(&format!("[Service]\nX-AtomosExposure={wrong}\n")),
@@ -2006,9 +2011,14 @@ mod tests {
         assert_eq!(said("[Service]\nUser=root\n"), None);
     }
 
-    /// The line [`ceiling_line`] writes for a score of `tenths`.
+    /// The line the unit builder writes for a score of `tenths`, its end
+    /// with it: a directive of the typed form, said as every unit is.
     fn ceiling_line_of(tenths: u32) -> String {
-        format!("{}={}\n", super::CEILING, Exposure(tenths))
+        let line = atomos_unit_file::written::Line::directive(
+            super::CEILING,
+            Exposure(tenths).to_string(),
+        );
+        format!("{}\n", line.text())
     }
 
     /// Requirement: every system call or group a unit of atomos's can name

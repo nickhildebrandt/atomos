@@ -36,16 +36,15 @@
 //! ([`NO_PERSON`]): a system account's manager skips them, which systemd
 //! counts no failure.
 
-use std::fmt::Write as _;
-
 use atomos_config::accounts::NO_PERSON;
 use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::AddressFamily;
+use atomos_unit_file::written::{Part, Unit};
 
-use super::ID;
 use super::person;
+use super::{ID, text_or_refusal};
 use crate::systemfile::SystemFile;
 
 /// What every confined user daemon carries, in this order.
@@ -143,91 +142,86 @@ fn drop_in_of(unit: &str) -> String {
 
 /// The `[Unit]` section that holds a unit to the people's accounts, its
 /// reason first.
-fn people_only(out: &mut String, unit: &str) {
-    let _ = writeln!(
-        out,
-        "[Unit]\n\
-         # {unit} serves a person: no system account's service manager -- root's,\n\
-         # nobody's -- starts it. A unit skipped for a condition is no failure."
-    );
+fn people_only(unit: &str) -> Part {
+    let mut part = Part::new("Unit");
+    part.comment(format!(
+        "{unit} serves a person: no system account's service manager -- root's,"
+    ))
+    .comment("nobody's -- starts it. A unit skipped for a condition is no failure.");
     for (accounts, _) in NO_PERSON {
-        let _ = writeln!(out, "ConditionUser=!{accounts}");
+        part.directive("ConditionUser", format!("!{accounts}"));
     }
+    part
 }
 
-/// The socket unit's drop-in's text: held to the people's accounts as its
-/// service is, and its service's locks made as it starts.
+/// The socket unit's drop-in: held to the people's accounts as its service
+/// is, and its service's locks made as it starts.
 #[must_use]
-fn rendered_socket(daemon: &UserDaemon<'_>, socket: &str) -> String {
-    let mut out = String::new();
-    people_only(&mut out, socket);
+fn socket_hardening(daemon: &UserDaemon<'_>, socket: &str) -> Unit {
+    let mut drop_in = Unit::new();
+    drop_in.push(people_only(socket));
     if !daemon.locks.is_empty() {
         let made: Vec<String> = daemon
             .locks
             .iter()
             .map(|lock| format!("%t/{lock}"))
             .collect();
-        let _ = writeln!(
-            out,
-            "\n[Socket]\n\
-             # {} locks each of its sockets by a file beside it,\n\
-             # which it cannot make in its read-only runtime directory: made here,\n\
-             # by the person's manager, with the sockets (decision 0220).\n\
-             ExecStartPre=/usr/bin/touch {}",
-            daemon.unit,
-            made.join(" ")
-        );
+        let mut part = Part::new("Socket");
+        part.comment(format!(
+            "{} locks each of its sockets by a file beside it,",
+            daemon.unit
+        ))
+        .comment("which it cannot make in its read-only runtime directory: made here,")
+        .comment("by the person's manager, with the sockets (decision 0220).")
+        .directive("ExecStartPre", format!("/usr/bin/touch {}", made.join(" ")));
+        drop_in.push(part);
     }
-    out
+    drop_in
 }
 
-/// The drop-in's text.
+/// The drop-in over the service: held to the people's accounts, and
+/// confined.
 #[must_use]
-fn rendered(daemon: &UserDaemon<'_>) -> String {
-    let mut out = String::new();
-    people_only(&mut out, daemon.unit);
-    out.push_str("\n[Service]\n");
+fn hardening(daemon: &UserDaemon<'_>) -> Unit {
+    let mut part = Part::new("Service");
     for line in daemon.because {
-        let _ = writeln!(out, "# {line}");
+        part.comment(*line);
     }
-    let _ = writeln!(
-        out,
-        "#\n# The unit is a package's, run by the person's own service manager; this is\n\
-         # what such a manager can lay on it that the service lives with (decision 0220)."
-    );
+    part.comment("")
+        .comment("The unit is a package's, run by the person's own service manager; this is")
+        .comment("what such a manager can lay on it that the service lives with (decision 0220).");
     for (directive, value) in USER_DAEMON_BASELINE {
-        let _ = writeln!(out, "{directive}={value}");
+        part.directive(*directive, *value);
     }
     // Where in the person's runtime directory the service writes; the rest
     // of it -- the session bus's socket and every other service's -- stays
     // read-only, so that none is unlinked and taken over.
     for directory in daemon.writes {
-        let _ = writeln!(out, "ReadWritePaths=%t/{directory}");
+        part.directive("ReadWritePaths", format!("%t/{directory}"));
     }
     // Every list reset first: systemd merges a drop-in's list with the
     // unit's, and the package's would otherwise decide the mode.
-    let _ = writeln!(
-        out,
-        "SystemCallArchitectures=\nSystemCallArchitectures=native"
-    );
-    let _ = writeln!(
-        out,
-        "SystemCallFilter=\nSystemCallFilter=@system-service\nSystemCallFilter=~@privileged"
-    );
-    let _ = writeln!(out, "SystemCallErrorNumber=EPERM");
-    let _ = writeln!(out, "RestrictAddressFamilies=");
     let families: Vec<&str> = daemon.families.iter().map(|family| family.word()).collect();
-    let _ = writeln!(out, "RestrictAddressFamilies={}", families.join(" "));
+    part.directive("SystemCallArchitectures", "")
+        .directive("SystemCallArchitectures", "native")
+        .directive("SystemCallFilter", "")
+        .directive("SystemCallFilter", "@system-service")
+        .directive("SystemCallFilter", "~@privileged")
+        .directive("SystemCallErrorNumber", "EPERM")
+        .directive("RestrictAddressFamilies", "")
+        .directive("RestrictAddressFamilies", families.join(" "));
     // A unix socket on a path is reached through the file system, from any
     // network namespace: a service that speaks no other family needs none
     // but an empty one of its own.
     if daemon.families == [AddressFamily::Unix] {
-        let _ = writeln!(out, "PrivateNetwork=yes");
+        part.directive("PrivateNetwork", "yes");
     }
     if let Some(state) = daemon.state {
-        let _ = writeln!(out, "StateDirectory={state}");
+        part.directive("StateDirectory", state);
     }
-    out
+    let mut drop_in = Unit::new();
+    drop_in.push(people_only(daemon.unit)).push(part);
+    drop_in
 }
 
 /// Lay the drop-in over a package's user unit.
@@ -245,20 +239,35 @@ pub fn harden_user(rootfs: &mut Rootfs, daemon: &UserDaemon<'_>) -> Result<(), E
             problem: format!("the hardening of the user unit {}: {problem}", daemon.unit),
         });
     }
+    // Both texts said before either is written.
+    let contents = text_or_refusal(
+        &hardening(daemon),
+        &format!("the hardening of the user unit {}", daemon.unit),
+    )?;
+    let socket = match daemon.socket_unit() {
+        Some(socket) => {
+            let contents = text_or_refusal(
+                &socket_hardening(daemon, &socket),
+                &format!("the hardening of the user unit {socket}"),
+            )?;
+            Some((socket, contents))
+        }
+        None => None,
+    };
     super::write_unit(
         rootfs,
         &SystemFile {
             path: daemon.drop_in(),
-            contents: rendered(daemon),
+            contents,
             because: format!("the hardening of the user unit {}", daemon.unit),
         },
     )?;
-    match daemon.socket_unit() {
-        Some(socket) => super::write_unit(
+    match socket {
+        Some((socket, contents)) => super::write_unit(
             rootfs,
             &SystemFile {
                 path: drop_in_of(&socket),
-                contents: rendered_socket(daemon, &socket),
+                contents,
                 because: format!("the hardening of the user unit {socket}"),
             },
         ),
@@ -302,7 +311,21 @@ mod tests {
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_program_manifest::AddressFamily;
 
-    use super::{UserDaemon, harden_user, rendered, rendered_socket};
+    use super::{UserDaemon, harden_user};
+
+    /// The text of the drop-in over `daemon`'s service.
+    fn rendered(daemon: &UserDaemon<'_>) -> String {
+        super::hardening(daemon)
+            .text()
+            .expect("the drop-in says itself")
+    }
+
+    /// The text of the drop-in over `daemon`'s socket unit `socket`.
+    fn rendered_socket(daemon: &UserDaemon<'_>, socket: &str) -> String {
+        super::socket_hardening(daemon, socket)
+            .text()
+            .expect("the drop-in says itself")
+    }
 
     const PLAIN: UserDaemon<'static> = UserDaemon {
         unit: "pipewire.service",

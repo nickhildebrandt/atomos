@@ -4,6 +4,8 @@
 //! lines its unit says, written once here, which the unit writer puts in
 //! the unit.
 
+use atomos_unit_file::written::Line;
+
 use crate::{
     AddressFamily, BASELINE, Capability, ClockAccess, Device, Exception, GroupAccess, Helpers,
     Kind, Mounting, Network, OPENS_BENEATH, Pids, ProgramManifest, Root, SystemCalls, User,
@@ -21,6 +23,15 @@ pub struct Walls<'a> {
     program: &'a ProgramManifest,
 }
 
+// A line of a program's unit is typed as the one writer of unit files
+// types it ([`Line`]), so that the unit writer puts each in the unit's
+// typed form as it is, and no text of one is read back.
+
+/// `lines`, each as text ([`Line::text`]).
+fn texts(lines: &[Line]) -> Vec<String> {
+    lines.iter().map(Line::text).collect()
+}
+
 impl<'a> Walls<'a> {
     /// The walls of `program`.
     pub(crate) fn of(program: &'a ProgramManifest) -> Self {
@@ -29,13 +40,13 @@ impl<'a> Walls<'a> {
 }
 
 impl Walls<'_> {
-    /// Every line of them, in the order its unit says them: what it reaches
-    /// ([`Self::reach`]), what its session holds of the machine and the
-    /// person's bus it is shown, and the baseline as it holds this program
-    /// ([`Self::decided`]).
+    /// Every line of them, typed, in the order its unit says them: what it
+    /// reaches ([`Self::reach`]), what its session holds of the machine and
+    /// the person's bus it is shown, and the baseline as it holds this
+    /// program ([`Self::decided`]).
     #[must_use]
-    pub fn lines(self) -> Vec<String> {
-        let mut lines = self.reach();
+    pub fn said(self) -> Vec<Line> {
+        let mut lines = self.reached();
         if let Some(session) = &self.program.session {
             lines.extend(session.confined());
         }
@@ -45,8 +56,14 @@ impl Walls<'_> {
         if let Some(console) = self.program.console {
             lines.extend(crate::session::console_reached(console));
         }
-        lines.extend(self.decided());
+        lines.extend(self.baseline());
         lines
+    }
+
+    /// Every line of them as text ([`Self::said`], [`Line::text`]).
+    #[must_use]
+    pub fn lines(self) -> Vec<String> {
+        texts(&self.said())
     }
 
     /// The families it opens beside its network's: for a session on the
@@ -87,17 +104,23 @@ impl Walls<'_> {
         families
     }
 
-    /// What it reaches, as its unit says it: the network, the families,
-    /// the capabilities and the devices -- each sorted and deduplicated,
-    /// since the same grant written two ways would read as two.
+    /// What it reaches, as its unit says it, as text ([`Line::text`]):
+    /// the network, the families, the capabilities and the devices -- each
+    /// sorted and deduplicated, since the same grant written two ways would
+    /// read as two.
     #[must_use]
     pub fn reach(self) -> Vec<String> {
+        texts(&self.reached())
+    }
+
+    /// What it reaches, typed ([`Self::reach`]).
+    fn reached(self) -> Vec<Line> {
         let mut lines = Vec::new();
         // A network namespace of its own for one that reaches no network,
         // and for one that reaches local sockets alone: a socket bound to a
         // path is reached across it, as a database's is.
         if self.program.network.namespaced() {
-            lines.push("PrivateNetwork=yes".to_owned());
+            lines.push(Line::directive("PrivateNetwork", "yes"));
         }
         // And no address at all, for one that opens no socket of IP's: said
         // where systemd scores it, and held by the kernel for every socket
@@ -109,20 +132,20 @@ impl Walls<'_> {
         // with its source, so an answer to a browse by multicast comes back
         // from a device's own address on those networks.
         if let Network::Local { networks, groups } = self.program.network {
-            lines.push("IPAddressDeny=any".to_owned());
+            lines.push(Line::directive("IPAddressDeny", "any"));
             let allowed: Vec<String> = networks
                 .iter()
                 .map(ToString::to_string)
                 .chain(groups.iter().map(ToString::to_string))
                 .collect();
-            lines.push(format!("IPAddressAllow={}", allowed.join(" ")));
+            lines.push(Line::directive("IPAddressAllow", allowed.join(" ")));
         } else if self.program.network == Network::Loopback {
             // The loopback's whole network, as the kernel holds every
             // address of it to the loopback's interface.
-            lines.push("IPAddressDeny=any".to_owned());
-            lines.push(format!("IPAddressAllow={LOOPBACK}"));
+            lines.push(Line::directive("IPAddressDeny", "any"));
+            lines.push(Line::directive("IPAddressAllow", LOOPBACK));
         } else if !self.program.network.reaches_ip() {
-            lines.push("IPAddressDeny=any".to_owned());
+            lines.push(Line::directive("IPAddressDeny", "any"));
         }
         // Nothing at all is said as `none` rather than left out: an absent
         // directive allows every family, and so would an empty one.
@@ -131,22 +154,22 @@ impl Walls<'_> {
             .into_iter()
             .map(AddressFamily::word)
             .collect();
-        lines.push(format!(
-            "RestrictAddressFamilies={}",
+        lines.push(Line::directive(
+            "RestrictAddressFamilies",
             if families.is_empty() {
                 "none".to_owned()
             } else {
                 families.join(" ")
-            }
+            },
         ));
 
         let mut capabilities = self.program.capabilities.clone();
         capabilities.sort_unstable();
         capabilities.dedup();
         let granted: Vec<&str> = capabilities.iter().map(|c| c.directive()).collect();
-        lines.push(format!("CapabilityBoundingSet={}", granted.join(" ")));
+        lines.push(Line::directive("CapabilityBoundingSet", granted.join(" ")));
         if !granted.is_empty() {
-            lines.push(format!("AmbientCapabilities={}", granted.join(" ")));
+            lines.push(Line::directive("AmbientCapabilities", granted.join(" ")));
         }
 
         // The same, for devices, under the baseline's closed policy: each line
@@ -158,23 +181,30 @@ impl Walls<'_> {
         let mut admitted: Vec<String> = Vec::new();
         for directive in devices.into_iter().flat_map(Device::directives) {
             if !admitted.contains(&directive) {
-                lines.push(format!("DeviceAllow={directive}"));
+                lines.push(Line::directive("DeviceAllow", directive.clone()));
                 admitted.push(directive);
             }
         }
         if self.program.private_devices {
-            lines.push("PrivateDevices=yes".to_owned());
+            lines.push(Line::directive("PrivateDevices", "yes"));
         }
         lines
     }
 
-    /// The baseline as this program's unit says it: every directive of
-    /// [`BASELINE`] but those its exception lifts, narrowed where its case
-    /// narrows one, with the system calls it makes beyond the baseline's
-    /// set and those it is refused after the filter -- and, as a comment,
-    /// each directive its grants leave out and why.
+    /// The baseline as this program's unit says it, as text
+    /// ([`Line::text`]): every directive of [`BASELINE`] but those its
+    /// exception lifts, narrowed where its case narrows one, with the system
+    /// calls it makes beyond the baseline's set and those it is refused
+    /// after the filter -- and, as a comment, each directive its grants
+    /// leave out and why.
     #[must_use]
     pub fn decided(self) -> Vec<String> {
+        texts(&self.baseline())
+    }
+
+    /// The baseline as this program's unit says it, typed
+    /// ([`Self::decided`]).
+    fn baseline(self) -> Vec<Line> {
         let mut lines = Vec::new();
         for (directive, value) in BASELINE {
             // An excepted unit is missing exactly the directives its case
@@ -195,17 +225,17 @@ impl Walls<'_> {
                 // (ProcSubset=pid). The console's holder, among the
                 // machine's processes to lead its own session, reads its
                 // own alone, which hidepid= leaves it.
-                lines.push(
-                    "# ProtectProc= left out: it reads the machine's processes by number, \
-                     which hidepid= would hide from it."
+                lines.push(Line::Comment(
+                    "ProtectProc= left out: it reads the machine's processes by number, which \
+                     hidepid= would hide from it."
                         .to_owned(),
-                );
+                ));
                 continue;
             }
             if *directive == "ProtectClock"
                 && let Some(why) = self.protect_clock_left_out()
             {
-                lines.push(format!("# ProtectClock= left out: {why}"));
+                lines.push(Line::Comment(format!("ProtectClock= left out: {why}")));
                 continue;
             }
             if *directive == "RestrictSUIDSGID"
@@ -214,13 +244,13 @@ impl Walls<'_> {
             {
                 // Only where it writes nowhere; any other unit of such a
                 // program the unit writer refuses before it writes it.
-                lines.push(format!(
-                    "# RestrictSUIDSGID= left out: {OPENS_BENEATH}; harmless, as it writes \
+                lines.push(Line::Comment(format!(
+                    "RestrictSUIDSGID= left out: {OPENS_BENEATH}; harmless, as it writes \
                      nowhere but what is its own unit's alone and gone when it stops -- \
                      ProtectSystem=strict, no writable path and no directory of its own -- \
                      so that no file it could make set-user-ID is there for another, and \
                      NoNewPrivileges=yes keeps whatever it runs from gaining by one."
-                ));
+                )));
                 continue;
             }
             let value = self
@@ -236,7 +266,7 @@ impl Walls<'_> {
             } else {
                 value
             };
-            lines.push(format!("{directive}={value}"));
+            lines.push(Line::directive(*directive, value));
             if *directive == "SystemCallFilter" {
                 lines.extend(self.system_calls());
             }
@@ -247,7 +277,7 @@ impl Walls<'_> {
     /// What follows the baseline's `SystemCallFilter=`: the calls its case
     /// makes beyond the set, `@mount` for one that mounts, `@sandbox` for one
     /// whose helpers confine themselves, and the groups it is refused.
-    fn system_calls(self) -> Vec<String> {
+    fn system_calls(self) -> Vec<Line> {
         let mut lines = Vec::new();
         if let Some(calls) = self
             .program
@@ -255,17 +285,20 @@ impl Walls<'_> {
             .map(Exception::calls)
             .filter(|calls| !calls.is_empty())
         {
-            lines.push(format!("SystemCallFilter={}", calls.join(" ")));
+            lines.push(Line::directive("SystemCallFilter", calls.join(" ")));
         }
         if self.program.clock == ClockAccess::Read
             || self.program.capabilities.contains(&Capability::SetClock)
         {
             // The clock's calls, which @system-service leaves out.
-            lines.push("SystemCallFilter=@clock".to_owned());
+            lines.push(Line::directive("SystemCallFilter", "@clock"));
         }
         if self.program.mounting == Mounting::OwnNamespace {
-            lines.push(format!("SystemCallFilter={}", SystemCalls::Mount.group()));
-            lines.push("PrivateMounts=yes".to_owned());
+            lines.push(Line::directive(
+                "SystemCallFilter",
+                SystemCalls::Mount.group(),
+            ));
+            lines.push(Line::directive("PrivateMounts", "yes"));
         }
         if self.program.helpers == Helpers::Confined {
             // A helper lays its own Landlock domain and seccomp filter
@@ -273,7 +306,7 @@ impl Walls<'_> {
             // `@sandbox`, which `@system-service` leaves out -- without it the
             // helper is refused them and ends before its work (initstudy
             // F-I1).
-            lines.push(format!("SystemCallFilter={}", Helpers::SANDBOX));
+            lines.push(Line::directive("SystemCallFilter", Helpers::SANDBOX));
         }
         // Refused groups, sorted and deduplicated as capabilities are.
         let mut groups = self.program.refused_calls.clone();
@@ -282,7 +315,7 @@ impl Walls<'_> {
         lines.extend(
             groups
                 .into_iter()
-                .map(|group| format!("SystemCallFilter=~{}", group.group())),
+                .map(|group| Line::directive("SystemCallFilter", format!("~{}", group.group()))),
         );
         lines
     }

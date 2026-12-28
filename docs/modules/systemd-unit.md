@@ -29,7 +29,12 @@ without being asked (STD-PERF-13), which the package's unit cannot say: it write
 on a comment line above it -- `# zed.service starts because ...` --, and links the unit as its own
 `[Install]` section says; after every install
 [`apt`](apt.md#a-plain-package-brings-programs) applies the preset to the
-units the packages ship (Q-398). The preset is a registry every such module
+units the packages ship (Q-398). The preset is written only of lines systemd
+reads as rules -- `enable`, `disable` or `ignore` and a unit's name or glob
+--, comments and blank lines, read by the one reader of preset files
+(`atomos_modulekit::preset::read`) before it is written: any other line is
+refused, the line said, as systemd would pass over it and the unit it meant
+would start or not by another line. The preset is a registry every such module
 adds to, so this module declares it replaceable, as the account files are.
 It contributes no build step of its own.
 
@@ -196,7 +201,9 @@ root loses by the stream too, now and then (decision 0256 as amended
 every image to it, whoever wrote it ([engine](../../crates/atomos-engine/src/audit.rs)).
 
 Every value a caller gives is written so that systemd reads it back as it was
-given, and each directive reads its value its own way: a command's words and an
+given, by the one quoting of `atomos-unit-file` (`written::command_line`,
+`quoted`, `listed`, `literal`; roadmap M3.340), and each directive reads its
+value its own way: a command's words and an
 `Environment=` assignment are unquoted with C escapes resolved, though `$` means
 something only in the first; `WorkingDirectory=` takes the rest of its line and
 only `%` means anything there; `ReadWritePaths=` and the directories are
@@ -862,6 +869,18 @@ keyring's units, the updater's and every other module's are `Service`
 records handed to `install`. `carried` drop-ins lie outside systemd's
 directories by its own refusal, where atomos-trial-generator reads them,
 and are rendered here and written as the system files they are.
+
+Each unit and drop-in is built as the typed form of `atomos-unit-file`, the
+one reader and writer of systemd's unit files (roadmap M3.340): its
+sections in order, each directive a name and a value, and the one text of
+that form, so that the same description gives the same bytes (§13) and a
+value its text could not carry as it is -- one that spans lines, has a
+blank at an end, ends in a backslash that would continue it or makes a line
+of systemd's `LONG_LINE_MAX` -- is refused
+by `install`, naming the service. Before a unit is placed, `write_unit`
+reads its text back with the same crate's reader, as systemd 257's parser
+reads it: a line systemd would refuse or pass over, or a directive it does
+not know in its section, is refused before anything is written.
 
 What a package brings there is the package's: its units and the links
 its scripts make come in by the package manager in the sandbox, or are

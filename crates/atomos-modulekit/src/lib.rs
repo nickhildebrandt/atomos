@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod boot_targets;
 pub mod build;
 pub mod declare;
 pub mod download;
@@ -27,6 +28,5 @@ pub mod rootfs;
 pub mod sandbox;
 pub mod sources;
 pub mod step;
-pub mod unit_file;
 pub mod upstream;
 pub mod written;
