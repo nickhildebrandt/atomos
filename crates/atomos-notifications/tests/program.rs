@@ -10,6 +10,8 @@
 //! and when a name of its own is another's, says why it cannot start, says
 //! its version, and links Debian's C library alone.
 
+mod common;
+
 use std::io::{BufRead as _, BufReader};
 use std::path::Path;
 use std::process::{Child, Stdio};
@@ -35,6 +37,8 @@ use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
+
+use common::TOKEN;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-notifications");
 
@@ -496,6 +500,104 @@ fn a_stranger_s_word_that_it_owns_the_shell_s_name_makes_it_no_shell() {
         "org.freedesktop.DBus.Error.AccessDenied"
     );
     assert_eq!(summaries(&mut shell), Vec::<String>::new());
+    bus_gone(&daemon.end(bus));
+}
+
+/// The specification's signals that came to `bus`, each its member and
+/// arguments, until one of `last`, or within [`PATIENCE`] at most.
+fn specification_signals(bus: &mut Connection, last: &str) -> Vec<(String, Vec<Value>)> {
+    let started = Instant::now();
+    let mut heard = Vec::new();
+    while heard.last().is_none_or(|(member, _)| member != last) {
+        let left = PATIENCE.saturating_sub(started.elapsed());
+        assert!(!left.is_zero(), "no {last} came, only {heard:?}");
+        let Some(message) = bus.receive(left).expect("received") else {
+            continue;
+        };
+        if message.kind() == Kind::Signal
+            && message
+                .interface()
+                .is_some_and(|interface| *interface == FREEDESKTOP)
+        {
+            heard.push((
+                message.member().map_or_default(ToString::to_string),
+                message.body().expect("a body").to_vec(),
+            ));
+        }
+    }
+    heard
+}
+
+#[test]
+fn the_sender_hears_the_token_of_the_person_s_act_right_before_the_action() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let bus = Bus::start("notifications");
+    let mut shell = the_shell(&bus);
+    let (daemon, _) = Daemon::start(&bus, state.path());
+    let mut app = bus.connect();
+    // A bystander that asks for every signal of the specification's,
+    // without eavesdropping.
+    let mut bystander = bus.connect();
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .interface(FREEDESKTOP.word())
+        .expect("an interface");
+    bystander
+        .add_match(&rule, PATIENCE)
+        .expect("the rule added");
+    let mut body = notification("A reply");
+    body[5] = Array::new(Type::String, vec!["default".into(), "Open".into()])
+        .expect("its actions")
+        .into();
+    let id = call(&mut app, FREEDESKTOP_PATH, FREEDESKTOP, "Notify", body)[0]
+        .uint32()
+        .expect("a number");
+    // The person clicks its banner: the shell hands the compositor's token
+    // for the press with the default action.
+    let _ = call(
+        &mut shell,
+        PATH,
+        INTERFACE,
+        "Invoke",
+        vec![id.into(), "".into(), TOKEN.into()],
+    );
+    assert_eq!(
+        specification_signals(&mut app, "NotificationClosed"),
+        [
+            (
+                "ActivationToken".to_owned(),
+                vec![Value::Uint32(id), Value::from(TOKEN)]
+            ),
+            (
+                "ActionInvoked".to_owned(),
+                vec![Value::Uint32(id), Value::from("default")]
+            ),
+            (
+                "NotificationClosed".to_owned(),
+                vec![Value::Uint32(id), Value::Uint32(2)]
+            ),
+        ]
+    );
+    // The bystander's call is answered after anything that was broadcast:
+    // it heard none of it.
+    let _ = call(
+        &mut bystander,
+        FREEDESKTOP_PATH,
+        FREEDESKTOP,
+        "GetCapabilities",
+        Vec::new(),
+    );
+    let mut overheard = Vec::new();
+    while let Some(message) = bystander.receive(Duration::ZERO).expect("received") {
+        if message.kind() == Kind::Signal
+            && message
+                .interface()
+                .is_some_and(|interface| *interface == FREEDESKTOP)
+        {
+            overheard.extend(message.member().map(ToString::to_string));
+        }
+    }
+    assert_eq!(overheard, Vec::<String>::new());
     bus_gone(&daemon.end(bus));
 }
 

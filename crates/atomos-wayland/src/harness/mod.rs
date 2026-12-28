@@ -4,7 +4,13 @@
 //!
 //! A reference compositor and a wire driver, for the fuzz targets that
 //! drive each protocol of this crate from a client's side (§7: every parser
-//! boundary). Compiled only with the `harness` feature; no program has it.
+//! boundary), and for the pair tests of other crates whose clients meet a
+//! compositor -- atomos-notifications' `tests/activation.rs`, which relies
+//! on [`Harness`] granting an activation token for its latest serial, the
+//! press the token was asked for, and activating the surface it is handed
+//! back with. Compiled only
+//! with the `harness` feature, a development dependency there; no program
+//! has it.
 //!
 //! - [`Harness`] is a compositor state that serves every protocol of the
 //!   crate and answers as a compositor would: it configures what asks to

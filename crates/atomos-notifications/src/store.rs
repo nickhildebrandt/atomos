@@ -28,6 +28,8 @@
 //! goes, closed with the reason "undefined", as the specification's
 //! servers do with what they cannot keep.
 
+use std::fmt;
+
 use crate::markup;
 
 /// The most notifications kept.
@@ -183,6 +185,36 @@ impl Notification {
     }
 }
 
+/// The compositor's xdg-activation token for an act of the person's, which
+/// the shell asked for and handed with it: what lets the window it is
+/// handed to take the focus. Never empty -- an empty one is none
+/// ([`ActivationToken::given`]) --, carried as it was handed, and never
+/// printed: its `Debug` withholds it, as the compositor's own does (§5d
+/// rule 48).
+#[derive(Clone, PartialEq, Eq)]
+pub struct ActivationToken(String);
+
+impl ActivationToken {
+    /// The token `handed`, as the shell hands it; none where it is empty,
+    /// which is how the shell says it has none.
+    #[must_use]
+    pub fn given(handed: &str) -> Option<Self> {
+        (!handed.is_empty()).then(|| Self(handed.to_owned()))
+    }
+
+    /// The token, as it was handed.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for ActivationToken {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ActivationToken(..)")
+    }
+}
+
 /// What a change means for the shell and the sender.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
@@ -209,12 +241,18 @@ pub enum Change {
         notification: Notification,
         /// The action's key.
         key: String,
+        /// The compositor's token for the person's act, which lets the
+        /// sender's window take the focus; none where the shell had none.
+        activation_token: Option<ActivationToken>,
     },
     /// The person opened the notification, which has no default action:
     /// its application is brought up.
     Opened {
         /// It, as it was.
         notification: Notification,
+        /// The compositor's token for the person's act, as
+        /// [`Change::Invoked`]'s.
+        activation_token: Option<ActivationToken>,
     },
 }
 
@@ -498,8 +536,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ACTIONS, BODY_BYTES, BODY_READ_BYTES, Change, KEPT, NAME_BYTES, Notification, Origin,
-        PER_APP, Reason, SUMMARY_BYTES, Store, Urgency, bound, cut,
+        ACTIONS, ActivationToken, BODY_BYTES, BODY_READ_BYTES, Change, KEPT, NAME_BYTES,
+        Notification, Origin, PER_APP, Reason, SUMMARY_BYTES, Store, Urgency, bound, cut,
     };
 
     /// A notification of `app` from `sender`.
@@ -810,6 +848,14 @@ mod tests {
         store.next = 2;
         let (id, _) = store.add(sent("b", ":1.5"), 0, 0);
         assert_eq!(id, 3);
+    }
+
+    #[test]
+    fn an_activation_token_is_none_where_empty_kept_whole_and_never_printed() {
+        assert_eq!(ActivationToken::given(""), None);
+        let token = ActivationToken::given("4a0c6e1f9b2d8a7c5e3f1b0d9c8a7e6f").expect("a token");
+        assert_eq!(token.as_str(), "4a0c6e1f9b2d8a7c5e3f1b0d9c8a7e6f");
+        assert_eq!(format!("{token:?}"), "ActivationToken(..)");
     }
 
     #[test]

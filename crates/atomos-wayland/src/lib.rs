@@ -51,7 +51,8 @@
 //!
 //! With the `harness` feature, its `harness` module holds a reference compositor
 //! and a client driven from bytes, which the fuzz targets drive each
-//! protocol with; no program enables it.
+//! protocol with, and which another crate's pair test runs real clients
+//! against; no program enables it.
 //!
 //! What it does not do: draw. Pixels are the compositor's, through
 //! `atomos-graphics`; this crate holds no `unsafe` code and maps no client
