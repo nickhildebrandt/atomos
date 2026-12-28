@@ -182,6 +182,10 @@ impl super::Overview {
 impl ObjectImpl for Overview {
     fn constructed(&self) {
         self.parent_constructed();
+        self.dock
+            .update_property(&[gtk::accessible::Property::Label(&crate::messages::text(
+                &crate::messages::DOCK,
+            ))]);
         let overview = self.obj().clone();
         // The results follow the search's text; Enter launches the first
         // result of what is typed, though GTK says the text changed a

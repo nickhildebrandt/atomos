@@ -19,19 +19,19 @@ Window GtkWindow
             Label GtkLabel "Power Off" [named]
           Button GtkButton
             Generic GtkBox
-              Label GtkLabel "Suspend" [named]
+              Label GtkLabel "_Suspend" [named]
               Label GtkLabel "Not allowed on this computer" [named]
           Button GtkButton
             Generic GtkBox
-              Label GtkLabel "Restart\u{2026}" [named]
+              Label GtkLabel "_Restart" [named]
               Label GtkLabel "Not allowed on this computer" [named]
           Button GtkButton
             Generic GtkBox
-              Label GtkLabel "Power Off\u{2026}" [named]
+              Label GtkLabel "_Power Off" [named]
               Label GtkLabel "Not allowed on this computer" [named]
           Separator GtkSeparator
           Button GtkButton
-            Label GtkLabel "Log Out\u{2026}" [named]
+            Label GtkLabel "_Log Out" [named]
       Generic GtkBox
         Button GtkButton [named]
           Presentation GtkImage

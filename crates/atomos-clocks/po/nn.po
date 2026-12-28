@@ -114,13 +114,13 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "_Slett"
 
 msgid "Stopwatch Menu"
 msgstr ""
 
 msgid "Lap"
-msgstr ""
+msgstr "Runde"
 
 msgid "Reset"
 msgstr "Tilbakestill"
@@ -217,7 +217,7 @@ msgid "New Timer"
 msgstr "Ny nedteljing"
 
 msgid "_Start"
-msgstr ""
+msgstr "St_art"
 
 msgid "Clocks"
 msgstr "Klokke"
@@ -244,7 +244,7 @@ msgid "Clock"
 msgstr "Klokke"
 
 msgid "Stopwatch"
-msgstr ""
+msgstr "Stoppeklokke"
 
 msgid "Alarm Ringing"
 msgstr "Alarmen ringer"
@@ -527,7 +527,7 @@ msgid "Total"
 msgstr ""
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tastatursnarvegar"
 
 msgid "translator-credits"
 msgstr "Roy-Magne Mo"
@@ -623,7 +623,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Avbryt"
 
 msgid "Finished"
 msgstr ""
@@ -680,7 +680,7 @@ msgid "Edit Timer"
 msgstr ""
 
 msgid "Timer"
-msgstr ""
+msgstr "Nedteljing"
 
 msgid "Edit Alarm"
 msgstr "Rediger alarm"
@@ -744,6 +744,12 @@ msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
 msgstr ""
 
 #. Translators: %s is how many were deleted, such as 3.
@@ -858,32 +864,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "Verdsklokker"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "Legg til verdsklokke"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "Alarm"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "Legg til alarm"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "Stoppeklokke"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "Tilbakestill"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "Pause"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -892,10 +878,6 @@ msgstr "Nedteljing"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "Set alt på pause"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "Ny nedteljing"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

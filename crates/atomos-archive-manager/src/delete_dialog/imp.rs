@@ -11,6 +11,9 @@ use crate::window::operations::Which;
 #[derive(Debug, Default, gtk::CompositeTemplate)]
 #[template(file = "../../data/ui/delete_dialog.ui")]
 pub struct DeleteDialog {
+    /// The choice, which says that a deletion is final.
+    #[template_child]
+    pub(super) choice_group: TemplateChild<adw::PreferencesGroup>,
     /// Cancel.
     #[template_child]
     pub(super) cancel_button: TemplateChild<gtk::Button>,

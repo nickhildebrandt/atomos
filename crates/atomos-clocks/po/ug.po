@@ -114,13 +114,13 @@ msgid "E_xport Laps"
 msgstr ""
 
 msgid "_Delete"
-msgstr ""
+msgstr "_ئۆچۈر"
 
 msgid "Stopwatch Menu"
 msgstr ""
 
 msgid "Lap"
-msgstr ""
+msgstr "ئايلانما(L)"
 
 msgid "Reset"
 msgstr "ئەسلىگە قايتۇر"
@@ -217,7 +217,7 @@ msgid "New Timer"
 msgstr "يېڭى ۋاقىت خاتىرىلىگۈچ"
 
 msgid "_Start"
-msgstr ""
+msgstr "باشلا(_A)"
 
 msgid "Clocks"
 msgstr "سائەت"
@@ -244,7 +244,7 @@ msgid "Clock"
 msgstr "سائەت"
 
 msgid "Stopwatch"
-msgstr ""
+msgstr "دەقىقە سائەت(S)"
 
 msgid "Alarm Ringing"
 msgstr "قوڭغۇراق جىرىڭلاش"
@@ -522,7 +522,7 @@ msgid "Total"
 msgstr ""
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "ھەرپتاختا تېزلەتمىسى(K)"
 
 msgid "translator-credits"
 msgstr ""
@@ -620,7 +620,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "ۋاز كەچ(C)"
 
 msgid "Finished"
 msgstr ""
@@ -673,7 +673,7 @@ msgid "Edit Timer"
 msgstr ""
 
 msgid "Timer"
-msgstr ""
+msgstr "ۋاقىت خاتىرىلىگۈچ(T)"
 
 msgid "Edit Alarm"
 msgstr "قوڭغۇراق تەھرىر"
@@ -736,6 +736,12 @@ msgid "Slowest"
 msgstr ""
 
 msgid "_Undo"
+msgstr ""
+
+msgid "Stopwatch reset"
+msgstr ""
+
+msgid "_Undo Reset"
 msgstr ""
 
 #. Translators: %s is how many were deleted, such as 3.
@@ -845,32 +851,12 @@ msgid "Delete the Selected Items"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "World Clocks"
-msgstr "دۇنيا سائىتى"
-
-msgctxt "shortcut window"
-msgid "Add a World Clock"
-msgstr "دۇنيا سائىتى قوش"
-
-msgctxt "shortcut window"
-msgid "Alarm"
-msgstr "قوڭغۇراق"
-
-msgctxt "shortcut window"
-msgid "Add an Alarm"
-msgstr "قوڭغۇراق قوش"
-
-msgctxt "shortcut window"
 msgid "Stopwatch"
 msgstr "دەقىقە سائەت"
 
 msgctxt "shortcut window"
-msgid "Reset"
-msgstr "ئەسلىگە قايتۇر"
-
-msgctxt "shortcut window"
-msgid "New Stopwatch"
-msgstr ""
+msgid "Pause"
+msgstr "ۋاقىتلىق توختا"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -879,10 +865,6 @@ msgstr "ۋاقىت ئۆلچىگۈچ"
 msgctxt "shortcut window"
 msgid "Pause All"
 msgstr "ھەممىنى ۋاقىتلىق توختات"
-
-msgctxt "shortcut window"
-msgid "New Timer"
-msgstr "يېڭى ۋاقىت خاتىرىلىگۈچ"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"

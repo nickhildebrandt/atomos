@@ -380,7 +380,7 @@ msgid "%u:%02u.%02u"
 msgstr "%u:%02u.%02u"
 
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Scorciatoie da tastiera"
 
 msgid "translator-credits"
 msgstr ""
@@ -481,7 +481,7 @@ msgid "Operations"
 msgstr ""
 
 msgid "Cancel"
-msgstr ""
+msgstr "Annulla"
 
 msgid "Finished"
 msgstr ""
@@ -659,11 +659,11 @@ msgctxt "shortcuts dialog"
 msgid "Processes"
 msgstr "Processi"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Search"
 msgstr "Cerca"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Aggiorna"
 
@@ -671,7 +671,7 @@ msgctxt "shortcuts dialog"
 msgid "Dependencies"
 msgstr "Dipendenze"
 
-msgctxt "shortcuts dialog"
+msgctxt "shortcut window"
 msgid "Properties"
 msgstr "Proprietà"
 

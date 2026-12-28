@@ -17,137 +17,133 @@
 //! operations indicator.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_desktop_vocabulary::acts;
+use atomos_desktop_vocabulary::key::Key;
 
 use crate::messages;
 
 /// The Archive Manager's own keys, in the order of the shortcuts dialog,
 /// after the kit's common rows.
-pub const TABLE: [Shortcut; 21] = [
-    Shortcut::action(
-        messages::SECTION_ARCHIVE,
-        messages::SHORTCUT_NEW,
-        "app.new",
-        &["<Control>n"],
-    ),
+pub const TABLE: [Shortcut; 20] = [
     Shortcut::action(
         messages::SECTION_ARCHIVE,
         messages::SHORTCUT_OPEN,
         "app.open",
-        &["<Control>o"],
+        acts::OPEN.keys,
     ),
     Shortcut::action(
         messages::SECTION_ARCHIVE,
         messages::SHORTCUT_EXTRACT,
         "win.extract-files",
-        &["<Control>e"],
+        &[Key::named("e").control()],
     ),
     Shortcut::action(
         messages::SECTION_ARCHIVE,
         messages::SHORTCUT_ADD,
         "win.add-files",
-        &["<Control>plus"],
+        &[Key::named("plus").control()],
     ),
     Shortcut::action(
         messages::SECTION_ARCHIVE,
         messages::SHORTCUT_SAVE_AS,
         "win.save-as",
-        &["<Shift><Control>s"],
+        acts::SAVE_AS.keys,
     ),
     Shortcut::action(
         messages::SECTION_ARCHIVE,
         messages::SHORTCUT_PROPERTIES,
         "win.view-properties",
-        &["<Alt>Return"],
+        acts::PROPERTIES.keys,
     ),
     Shortcut::action(
         messages::SECTION_ARCHIVE,
         messages::SHORTCUT_RENAME,
         "win.rename",
-        &["F2"],
+        acts::RENAME.keys,
     ),
     Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_SIDEBAR,
         "win.view-sidebar",
-        &["F9"],
+        &[Key::named("F9")],
     ),
     Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_FLAT,
         "win.list-mode::all-files",
-        &["<Control>1"],
+        &[Key::named("1").control()],
     ),
     Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_AS_FOLDER,
         "win.list-mode::as-folder",
-        &["<Control>2"],
+        &[Key::named("2").control()],
     ),
     Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_HIDDEN,
         "win.show-hidden",
-        &["<Control>h"],
+        acts::SHOW_HIDDEN_FILES.keys,
     ),
     Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_RELOAD,
         "win.reload",
-        &["<Control>r"],
+        acts::REFRESH.keys,
     ),
     Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_LOCATION,
         "win.focus-location",
-        &["<Control>l"],
+        acts::ENTER_LOCATION.keys,
     ),
     Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_BACK,
         "win.go-back",
-        &["<Alt>Left"],
+        acts::BACK.keys,
     ),
     Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_FORWARD,
         "win.go-forward",
-        &["<Alt>Right"],
+        acts::FORWARD.keys,
     ),
     Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_UP,
         "win.go-up",
-        &["<Alt>Up"],
+        acts::UP.keys,
     ),
     Shortcut::action(
         messages::SECTION_VIEW,
         messages::SHORTCUT_HOME,
         "win.go-home",
-        &["<Alt>Home"],
+        acts::HOME.keys,
     ),
     Shortcut::action(
         messages::SECTION_COMMON,
         messages::SHORTCUT_FIND,
         "win.find",
-        &["<Control>f"],
+        acts::SEARCH.keys,
     ),
     Shortcut::action(
         messages::SECTION_COMMON,
         messages::SHORTCUT_SELECT_ALL,
         "win.select-all",
-        &["<Control>a"],
+        acts::SELECT_ALL.keys,
     ),
     Shortcut::action(
         messages::SECTION_COMMON,
         messages::SHORTCUT_DESELECT_ALL,
         "win.deselect-all",
-        &["<Shift><Control>a"],
+        acts::SELECT_NONE.keys,
     ),
     // A key of the list, not an accelerator: an accelerator would take it
     // from every entry.
     Shortcut::focused(
         messages::SECTION_COMMON,
         messages::SHORTCUT_DELETE,
-        &["Delete"],
+        &[Key::named("Delete")],
     ),
 ];
