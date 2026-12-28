@@ -859,7 +859,7 @@ checksum = \"03351d0f1c066c114015408dc6a3e101f080fc03ef9d8d799aa58ec760cac5a6\"\
 
 /// A registry that serves `files` and counts what it is asked: crates.io
 /// or Go's proxy.
-fn serving(files: BTreeMap<String, Vec<u8>>) -> Registry {
+fn registry_serving(files: BTreeMap<String, Vec<u8>>) -> Registry {
     Registry::of(files)
 }
 
@@ -875,7 +875,7 @@ fn a_rust_project_s_crates_are_laid_as_the_directory_source_cargo_takes_crates_i
     let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
     let cache = Cache::at(workspace.path().join("cache")).expect("a usable cache");
     let files = crates_io();
-    let served = serving(files.clone());
+    let served = registry_serving(files.clone());
     let first = workspace.path().join("first");
     let supplied = ecosystem::cargo(
         (&cache, &|url, largest| served.fetch(url, largest)),
@@ -940,7 +940,7 @@ fn a_rust_project_s_crates_are_laid_as_the_directory_source_cargo_takes_crates_i
     );
     assert!(!laying(&first).exists());
 
-    let gone = serving(BTreeMap::new());
+    let gone = registry_serving(BTreeMap::new());
     let second = workspace.path().join("second");
     ecosystem::cargo(
         (&cache, &|url, largest| gone.fetch(url, largest)),
@@ -965,7 +965,7 @@ fn a_rust_project_s_crates_are_laid_as_the_directory_source_cargo_takes_crates_i
 #[test]
 fn a_refused_lock_fetches_nothing_and_a_crate_that_does_not_unpack_lays_nothing() {
     let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
-    let served = serving(crates_io());
+    let served = registry_serving(crates_io());
     let git = PARITY_LOCK.replace(
         "name = \"path-dedot\"\nversion = \"4.0.1\"\n\
          source = \"registry+https://github.com/rust-lang/crates.io-index\"\n\
@@ -1004,7 +1004,7 @@ fn a_refused_lock_fetches_nothing_and_a_crate_that_does_not_unpack_lays_nothing(
     let mut files = crates_io();
     let changed = format!("{CRATES}/once_cell/once_cell-1.21.3.crate");
     files.get_mut(&changed).expect("served").push(0);
-    let served = serving(files);
+    let served = registry_serving(files);
     let error = ecosystem::cargo(
         (&Cache::none(), &|url, largest| served.fetch(url, largest)),
         PARITY_LOCK.as_bytes(),
@@ -1026,7 +1026,7 @@ fn a_refused_lock_fetches_nothing_and_a_crate_that_does_not_unpack_lays_nothing(
     );
     let mut files = crates_io();
     files.insert(format!("{CRATES}/path-dedot/path-dedot-4.0.1.crate"), bogus);
-    let served = serving(files);
+    let served = registry_serving(files);
     let error = ecosystem::cargo(
         (&Cache::none(), &|url, largest| served.fetch(url, largest)),
         lock.as_bytes(),
@@ -1054,7 +1054,7 @@ fn a_refused_lock_fetches_nothing_and_a_crate_that_does_not_unpack_lays_nothing(
 #[test]
 fn a_crate_that_cannot_be_written_is_said_by_its_place_and_nothing_laid() {
     let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
-    let served = serving(crates_io());
+    let served = registry_serving(crates_io());
     let into = workspace.path().join("laid");
     let crates = laying(&into).join("crates");
     let error = ecosystem::cargo(
@@ -1126,7 +1126,7 @@ fn cargo_runs_offline_from_the_home_atomos_laid() {
 fn cargo_builds_a_real_rust_project_without_a_network_from_what_atomos_laid() {
     let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
     let laid = workspace.path().join("cargo");
-    let served = serving(crates_io());
+    let served = registry_serving(crates_io());
     ecosystem::cargo(
         (&Cache::none(), &|url, largest| served.fetch(url, largest)),
         PARITY_LOCK.as_bytes(),
@@ -1285,7 +1285,7 @@ fn a_go_project_s_modules_are_laid_as_a_module_proxy_s_files() {
     let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
     let cache = Cache::at(workspace.path().join("cache")).expect("a usable cache");
     let files = modules();
-    let served = serving(files.clone());
+    let served = registry_serving(files.clone());
     let first = workspace.path().join("first");
     // v0.9.0's `go.mod`, the very file v0.9.1's is, pinned by its hash.
     let summed = format!(
@@ -1327,7 +1327,7 @@ fn a_go_project_s_modules_are_laid_as_a_module_proxy_s_files() {
             format!("{}\n", versions.join("\n"))
         );
     }
-    let gone = serving(BTreeMap::new());
+    let gone = registry_serving(BTreeMap::new());
     ecosystem::go(
         (&cache, &|url, largest| gone.fetch(url, largest)),
         (PARITY_GO_SUM.as_bytes(), PARITY_GO_MOD.as_bytes()),
@@ -1351,7 +1351,7 @@ fn a_module_that_is_not_the_files_pinned_or_a_refused_lock_lays_nothing() {
     let other =
         files["https://proxy.golang.org/github.com/!one!of!one/xxhash/@v/v1.2.8.zip"].clone();
     files.insert(zip, other);
-    let served = serving(files);
+    let served = registry_serving(files);
     let into = workspace.path().join("laid");
     let error = ecosystem::go(
         (&Cache::none(), &|url, largest| served.fetch(url, largest)),
@@ -1368,7 +1368,7 @@ fn a_module_that_is_not_the_files_pinned_or_a_refused_lock_lays_nothing() {
     );
     assert!(!into.exists() && !laying(&into).exists(), "nothing laid");
 
-    let served = serving(modules());
+    let served = registry_serving(modules());
     let error = ecosystem::go(
         (&Cache::none(), &|url, largest| served.fetch(url, largest)),
         (PARITY_GO_SUM.as_bytes(), b"require (\n"),
@@ -1418,7 +1418,7 @@ fn go_runs_from_the_proxy_atomos_laid_and_asks_nothing_else() {
 fn the_go_command_builds_a_real_go_project_without_a_network_from_what_atomos_laid() {
     let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
     let proxy = workspace.path().join("go");
-    let served = serving(modules());
+    let served = registry_serving(modules());
     ecosystem::go(
         (&Cache::none(), &|url, largest| served.fetch(url, largest)),
         (PARITY_GO_SUM.as_bytes(), PARITY_GO_MOD.as_bytes()),
