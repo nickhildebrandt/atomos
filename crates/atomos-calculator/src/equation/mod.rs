@@ -27,7 +27,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_calculator_model::form::{Form, Shown};
+use atomos_calculator_model::form::{Form, OVERLINE, Shown};
 use atomos_calculator_model::number::Number;
 use atomos_calculator_model::session::{Outcome, PROGRESS_DELAY};
 use atomos_calculator_model::text::Text;
@@ -66,6 +66,8 @@ pub struct Answer {
     pub number: Number,
     /// The base the answer is written in.
     pub base: u32,
+    /// The form the display shows the answer in first (Q-601).
+    pub form: Form,
     /// The solve's number among the display's solves, by which the
     /// display's result names its calculation (Q-601).
     pub solve: u64,
@@ -101,7 +103,10 @@ impl Equation {
         let buffer = self.buffer();
         buffer.set_enable_undo(false);
         buffer.set_highlight_matching_brackets(true);
-        buffer.tag_table().add(&self.imp().ans_tag);
+        let imp = self.imp();
+        for tag in [&imp.ans_tag, &imp.period_tag, &imp.overline_tag] {
+            buffer.tag_table().add(tag);
+        }
         buffer.connect_insert_text(glib::clone!(
             #[weak(rename_to = equation)]
             self,
@@ -166,7 +171,8 @@ impl Equation {
     }
 
     /// Rewrites the buffer from the editor: its text, cursor, selection, the
-    /// answer's bold and the failure's span, and the properties that follow.
+    /// answer's bold, a recurring decimal's period overlined (Q-601) and the
+    /// failure's span, and the properties that follow.
     fn mirror(&self) {
         let imp = self.imp();
         let buffer = self.buffer();
@@ -186,6 +192,20 @@ impl Equation {
                     &iter_at(&buffer, ans.end),
                 );
             }
+        }
+        for tag in [&imp.period_tag, &imp.overline_tag] {
+            buffer.remove_tag(tag, &buffer.start_iter(), &buffer.end_iter());
+        }
+        for (place, _) in text
+            .chars()
+            .enumerate()
+            .filter(|(_, character)| *character == OVERLINE)
+        {
+            let tagged = |tag, start| {
+                buffer.apply_tag(tag, &iter_at(&buffer, start), &iter_at(&buffer, start + 1));
+            };
+            tagged(&imp.overline_tag, place);
+            tagged(&imp.period_tag, place.saturating_sub(1));
         }
         match editor.error_span() {
             Some(span) => {

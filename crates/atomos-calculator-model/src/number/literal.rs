@@ -10,7 +10,9 @@
 //! U+2044 FRACTION SLASH and digits, with a whole part and U+2009 THIN
 //! SPACE before it where it is a mixed number (`1\u{2009}3\u{2044}4`, the
 //! forms [`crate::form`] writes, so that every result read back is its
-//! value); its base is a subscript suffix (`1010\u{2082}`), a
+//! value); or a recurring decimal as that module writes one, the fraction
+//! digits of its period each followed by U+0305 COMBINING OVERLINE at the
+//! end of its fraction (`0.16\u{305}` is 1/6); its base is a subscript suffix (`1010\u{2082}`), a
 //! prefix (`0b`, `0o`, `0x`) or the default, and suffix and prefix must
 //! agree. A literal with a degree sign is sexagesimal: degrees, minutes and
 //! seconds (`1\u{b0}30\u{2032}`), its value in degrees. Every number read is
@@ -19,7 +21,7 @@
 
 use atomos_multiprecision::{Integer, Rational};
 
-use crate::form::{FRACTION_SLASH, WHOLE_SEPARATOR};
+use crate::form::{FRACTION_SLASH, OVERLINE, WHOLE_SEPARATOR};
 use crate::number::Number;
 
 /// The text is no number of the base.
@@ -319,13 +321,9 @@ pub fn read(text: &str, default_base: u32, precision: u32) -> Result<Number, Mal
         }
     }
     if has_fraction {
-        let (numerator, after_fraction) = digits_of_base(&characters, index, base);
-        let places = u32::try_from(after_fraction - index).map_err(|_| Malformed)?;
+        let (fraction, after_fraction) = recurring_fraction(&characters, index, base)?;
         index = after_fraction;
-        value += Rational::fraction(
-            numerator,
-            Integer::natural_power(base, places).ok_or(Malformed)?,
-        );
+        value += fraction;
     }
     if index != end {
         return Err(Malformed);
@@ -342,6 +340,50 @@ fn digits_of_base(characters: &[char], start: usize, base: u32) -> (Integer, usi
         .collect();
     let end = start + digits.len();
     (integer_of_digits(&digits, base), end)
+}
+
+/// The fraction's digits after a radix point, from `start` on, as a
+/// rational, and where they end: digits of the base, the last of them each
+/// followed by U+0305 where the digits recur -- the digits `d` before the
+/// period, `m` of them, and the `k` digits `r` of the period making
+/// `d/b^m + r/(b^m (b^k - 1))`.
+///
+/// # Errors
+///
+/// A power of the base is beyond what GMP is handed.
+fn recurring_fraction(
+    characters: &[char],
+    start: usize,
+    base: u32,
+) -> Result<(Rational, usize), Malformed> {
+    let (_, after_digits) = digits_of_base(characters, start, base);
+    let recurs = after_digits > start && characters.get(after_digits) == Some(&OVERLINE);
+    let period_start = if recurs {
+        after_digits - 1
+    } else {
+        after_digits
+    };
+    let (digits, _) = digits_of_base(&characters[..period_start], start, base);
+    let places = u32::try_from(period_start - start).map_err(|_| Malformed)?;
+    let scale = Integer::natural_power(base, places).ok_or(Malformed)?;
+    let mut value = Rational::fraction(digits, scale.clone());
+    let mut end = period_start;
+    let mut period = Vec::new();
+    while let (Some(digit), Some(&OVERLINE)) = (
+        characters
+            .get(end)
+            .and_then(|digit| digit_of_base(*digit, base)),
+        characters.get(end + 1),
+    ) {
+        period.push(digit);
+        end += 2;
+    }
+    if !period.is_empty() {
+        let length = u32::try_from(period.len()).map_err(|_| Malformed)?;
+        let repeat = Integer::natural_power(base, length).ok_or(Malformed)? - Integer::from(1);
+        value += Rational::fraction(integer_of_digits(&period, base), scale * repeat);
+    }
+    Ok((value, end))
 }
 
 /// A fraction written as Unicode defines one, and nothing else: digits of

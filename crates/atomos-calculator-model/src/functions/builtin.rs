@@ -9,11 +9,26 @@
 //! ends in `\u{2026}` takes any number from one. The inverse trigonometric
 //! functions are written with a superscript minus one (`sin\u{207b}\u{b9}`),
 //! which `asin` and its kin stand for too.
+//!
+//! The fractions' functions are atomos's (roadmap M12.83, Q-601), named as
+//! the table names its own -- a short lower-case word, as `frac`, `ncr` and
+//! `modexp` are -- after the names other calculators and number theory's
+//! systems give them: `cfrac`, after LaTeX's `\cfrac` and PARI/GP's
+//! `contfrac`, for the continued fraction (Giac writes `dfc`, Mathematica
+//! `ContinuedFraction`, `SymPy` `continued_fraction`); `fromcfrac` for its
+//! inverse, after Mathematica's `FromContinuedFraction` (Giac `dfc2f`,
+//! `SymPy` `continued_fraction_reduce`); and `bestfrac` for the best fraction
+//! within a bound on the denominator, PARI/GP's `bestappr` and Python's
+//! `Fraction.limit_denominator`. A calculation that is one call of such a
+//! function shows its result in the form the function is about
+//! ([`Builtin::form`]); inside a longer one its value is an ordinary
+//! number.
 
 use atomos_gettext::Message;
 
 use crate::budget::Budget;
 use crate::error::Error;
+use crate::form::Form;
 use crate::number::{AngleUnit, Number};
 
 /// One built-in function.
@@ -25,6 +40,10 @@ pub struct Builtin {
     pub description: Message,
     /// The names of its arguments; a last `\u{2026}` takes any number more.
     pub arguments: &'static [&'static str],
+    /// The form a calculation that is one call of the function shows its
+    /// result in: the decimal, as every result first, but for a function
+    /// about another form.
+    pub form: Form,
 }
 
 /// The built-in functions of one kind, under the kind's name.
@@ -41,16 +60,29 @@ const ONE: &[&str] = &["x"];
 /// Any number of arguments, at least one.
 const SEVERAL: &[&str] = &["x\u{2081}", "x\u{2082}", "\u{2026}"];
 
-/// A built-in function of a name, a description and its arguments.
+/// A built-in function of a name, a description and its arguments, whose
+/// result is first shown as a decimal.
 const fn builtin(
     name: &'static str,
     description: &'static str,
     arguments: &'static [&'static str],
 ) -> Builtin {
+    shown_as(name, description, arguments, Form::Decimal)
+}
+
+/// A built-in function of a name, a description, its arguments and the
+/// form its call shows its result in.
+const fn shown_as(
+    name: &'static str,
+    description: &'static str,
+    arguments: &'static [&'static str],
+    form: Form,
+) -> Builtin {
     Builtin {
         name,
         description: Message::new(description),
         arguments,
+        form,
     }
 }
 
@@ -99,6 +131,24 @@ pub const CATEGORIES: &[Category] = &[
             builtin("ceil", "Ceiling", ONE),
             builtin("int", "Integer Component", ONE),
             builtin("frac", "Fractional Component", ONE),
+        ],
+    },
+    Category {
+        name: Message::new("Fractions"),
+        functions: &[
+            shown_as("cfrac", "Continued Fraction", ONE, Form::ContinuedFraction),
+            shown_as(
+                "fromcfrac",
+                "Value of a Continued Fraction",
+                &["a\u{2080}", "a\u{2081}", "\u{2026}"],
+                Form::ImproperFraction,
+            ),
+            shown_as(
+                "bestfrac",
+                "Best Fraction with Denominator at Most n",
+                &["x", "n"],
+                Form::ImproperFraction,
+            ),
         ],
     },
     Category {
@@ -207,6 +257,9 @@ pub(crate) fn evaluate(
         "ceil" => x.ceiling()?,
         "int" => x.integer_component(),
         "frac" => x.fractional_component(),
+        "cfrac" => x.continued_fraction()?,
+        "fromcfrac" => Number::of_continued_fraction(arguments, budget)?,
+        "bestfrac" => x.best_fraction(second(), budget)?,
         "sum" => Number::sum(arguments),
         "sumsq" => Number::sum_of_squares(arguments, budget)?,
         "average" => Number::average(arguments),
@@ -254,9 +307,11 @@ pub(crate) fn messages() -> Vec<Message> {
 #[cfg(test)]
 mod tests {
     use super::{CATEGORIES, ONE, builtin};
+    use crate::form::Form;
 
     #[test]
     fn the_table_helper_builds_what_the_table_holds() {
         assert_eq!(builtin("sin", "Sine", ONE), CATEGORIES[0].functions[0]);
+        assert_eq!(CATEGORIES[0].functions[0].form, Form::Decimal);
     }
 }

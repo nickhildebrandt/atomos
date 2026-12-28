@@ -257,6 +257,10 @@ pictures:
     source: crates/atomos-calculator/tests/golden/failure/window.png
     alt: "The expression 1÷0 in red in the display, its 0 marked, and under it in red: Division by zero is undefined."
     caption: "A calculation that fails keeps its expression in the display and says why under it, so that you can correct it."
+  - id: calculator-fractions
+    source: crates/atomos-calculator/tests/golden/fractions/recurring.png
+    alt: "Calculator in the Basic view with 0.142857 in the display, a line over all six digits, and the fraction button beside it."
+    caption: "The button beside the result switches it between its forms: here one seventh as a recurring decimal, the line over the digits that repeat."
   - id: calculator-history
     source: crates/atomos-calculator/tests/golden/history/wide.png
     alt: "A wide Calculator window in the Basic view with 1024 in the display and the history pane at the right listing 1024, 42 and 2 over their expressions."

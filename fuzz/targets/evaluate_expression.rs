@@ -8,11 +8,13 @@
 //!   bits: it ends in a value or an error, never in a panic; an error's
 //!   span lies within the text; where it took more steps than the budget
 //!   holds, it ended in the budget's failure; a value is written in every
-//!   format, each a text or an error, and shown in every form it offers
-//!   (Q-601): a fraction never marked approximate and read back as its exact
-//!   value, a value without its exact rational marked, and an exact
-//!   value's decimal marked exactly where its digits, read by this target's
-//!   own rational arithmetic, are another;
+//!   format, each a text or an error, and shown in every form (Q-601): a
+//!   fraction or a recurring decimal never marked approximate and read
+//!   back as its exact value, a value without its exact rational marked,
+//!   an exact value's decimal marked exactly where its digits, read by
+//!   this target's own rational arithmetic, are another, and an exact
+//!   value's continued fraction whole, its terms folded by this target's
+//!   own arithmetic the value, or cut and marked after its bound of terms;
 //! - an assignment or a definition it makes is applied and the text
 //!   evaluated again with it;
 //! - the text is evaluated as the program evaluates it: under
@@ -41,7 +43,7 @@ use atomos_calculator_model::budget::{Budget, Limits, STACK_BYTES};
 use atomos_calculator_model::editor::{CursorGravity, Editor, NumberMode};
 use atomos_calculator_model::equation::{self, ENGLISH_KEYWORDS, Effect, Environment, Settings};
 use atomos_calculator_model::error::Kind;
-use atomos_calculator_model::form::{Form, Shown};
+use atomos_calculator_model::form::{Form, Shown, TERM_BOUND};
 use atomos_calculator_model::functions::Functions;
 use atomos_calculator_model::number::{AngleUnit, DEFAULT_PRECISION, Number, literal};
 use atomos_calculator_model::serialiser::{Format, Serialiser};
@@ -138,16 +140,43 @@ fn evaluate_once(
     }
 }
 
-/// A value shown in a form is the value (Q-601): a fraction is exact and
-/// reads back as the value's exact rational; a value without its exact
-/// rational is marked; and a decimal of an exact value, written in decimal,
-/// is marked exactly where its digits -- read by [`decimal_value`], this
-/// target's own reading, not the serialiser's -- are another value.
+/// A value shown in a form is the value (Q-601): a fraction or a recurring
+/// decimal is exact and reads back as the value's exact rational; a value
+/// without its exact rational is marked; a decimal of an exact value,
+/// written in decimal, is marked exactly where its digits -- read by
+/// [`decimal_value`], this target's own reading, not the serialiser's --
+/// are another value; and an exact value's continued fraction is unmarked
+/// and its terms, folded by [`continued_fraction_value`], are the value,
+/// unless it is cut, marked, after [`TERM_BOUND`] terms.
 fn shown_as_its_value(serialiser: &Serialiser, value: &Number, shown: &Shown) {
     assert!(!shown.text.is_empty(), "a value is shown as something");
     let precision = value.precision();
-    if shown.form.is_fraction() {
-        assert!(!shown.approximate, "a fraction is exact");
+    if shown.form == Form::ContinuedFraction && value.exact().is_some() {
+        let cut = shown.text.strip_suffix(", \u{2026}]");
+        assert_eq!(
+            shown.approximate,
+            cut.is_some(),
+            "an exact value's continued fraction is marked exactly where cut"
+        );
+        match cut {
+            Some(terms) => assert_eq!(
+                terms.split([';', ',']).count(),
+                TERM_BOUND,
+                "{:?} is cut at the bound",
+                shown.text
+            ),
+            None => assert_eq!(
+                continued_fraction_value(&shown.text).as_ref(),
+                value.exact(),
+                "{:?} folds to its value",
+                shown.text
+            ),
+        }
+    } else if shown.form.is_exact() {
+        assert!(
+            !shown.approximate,
+            "a fraction or a recurring decimal is exact"
+        );
         let read = literal::read(&shown.text, 10, precision)
             .ok()
             .and_then(|number| number.exact().cloned());
@@ -177,6 +206,32 @@ fn shown_as_its_value(serialiser: &Serialiser, value: &Number, shown: &Shown) {
             Some(_) => {}
         }
     }
+}
+
+/// The value of a continued fraction as the serialiser writes it,
+/// `[a; b, c]` with a minus sign U+2212 on the first term, folded from its
+/// last term by rational arithmetic; nothing for any other text.
+fn continued_fraction_value(text: &str) -> Option<Rational> {
+    let inner = text.strip_prefix('[')?.strip_suffix(']')?;
+    let (first, rest) = inner.split_once("; ").unwrap_or((inner, ""));
+    let integer = |term: &str| {
+        let (negative, digits) = match term.strip_prefix('\u{2212}') {
+            Some(digits) => (true, digits),
+            None => (false, term),
+        };
+        let value = Integer::read(digits, 10).ok()?;
+        Some(if negative { -value } else { value })
+    };
+    let mut terms = vec![integer(first)?];
+    if !rest.is_empty() {
+        for term in rest.split(", ") {
+            terms.push(integer(term)?);
+        }
+    }
+    let last = Rational::from(terms.pop()?);
+    Some(terms.into_iter().rev().fold(last, |value, term| {
+        Rational::from(term) + value.reciprocal()
+    }))
 }
 
 /// The value a decimal stands for, read by rational arithmetic: a sign

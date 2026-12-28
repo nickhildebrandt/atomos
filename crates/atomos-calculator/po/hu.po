@@ -674,6 +674,9 @@ msgstr "Főmenü"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr "Egy munkalap legfeljebb %s függvényt tartalmazhat: előbb töröljön egyet"
@@ -707,6 +710,12 @@ msgstr "Avogadro-szám"
 
 msgid "Bars"
 msgstr "Bar"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "Bit"
@@ -779,6 +788,12 @@ msgstr "Összehasonlítás (Kronecker-delta)"
 
 msgid "Complex"
 msgstr "Komplex"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "Köbméter"
@@ -891,6 +906,9 @@ msgstr "A lefelé kerekítés csak valós számokra van meghatározva"
 
 msgid "Foot-Pounds"
 msgstr "Láb-font"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "Gyakoriság"
@@ -1415,6 +1433,9 @@ msgstr "A számok nulladik gyöke nincs meghatározva"
 msgid "Thermodynamics"
 msgstr "Termodinamika"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "Tonna"
 
@@ -1447,6 +1468,9 @@ msgstr "Ismeretlen mértékegység: „%s”"
 
 msgid "Unknown variable “%s”"
 msgstr "Ismeretlen változó: „%s”"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "Térfogat"
@@ -2476,6 +2500,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

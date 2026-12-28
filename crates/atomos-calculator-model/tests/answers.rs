@@ -190,7 +190,7 @@ fn the_search_answers_every_built_in_function_row_in_its_settings_as_upstream_ex
             ));
         }
     }
-    assert_eq!(count, 59, "the rows the search's settings meet");
+    assert_eq!(count, 65, "the rows the search's settings meet");
     assert!(
         failures.is_empty(),
         "{} of {count} rows:\n{}",

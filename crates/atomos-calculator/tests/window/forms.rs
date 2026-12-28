@@ -5,7 +5,10 @@
 //! improper fraction and a mixed number, and a value marked "\u{2248}"
 //! where its text is not its value -- by the switch beside the display
 //! and its key, into the history and the worksheet, drawn in every style,
-//! in German and at the narrowest width. GNOME Calculator had neither.
+//! in German and at the narrowest width; and roadmap M12.83's second part,
+//! the recurring decimal as a fourth form and the continued fraction and
+//! the best fraction that the functions `cfrac` and `bestfrac` show. GNOME
+//! Calculator had none of them.
 
 use std::path::Path;
 
@@ -195,6 +198,12 @@ pub(crate) fn marked_where_rounded() {
     assert!(!marker(&window).is_visible(), "a fraction is exact");
     assert_eq!(on(&window).equation().display(), "1\u{2044}3");
     switched(&window);
+    assert!(
+        !marker(&window).is_visible(),
+        "a recurring decimal is exact"
+    );
+    assert_eq!(on(&window).equation().display(), "0.3\u{305}");
+    switched(&window);
     assert!(marker(&window).is_visible());
     on(&window).equation().insert("+1");
     drained();
@@ -269,11 +278,127 @@ pub(crate) fn drawn_in_every_style() {
     compared(&dark.1, "marked-dark.png");
 }
 
+/// Solves an expression typed into the emptied display, and the display's
+/// text.
+fn answer_shown(window: &Window, expression: &str) -> String {
+    on(window).equation().clear();
+    on(window).equation().insert(expression);
+    drained();
+    keyed(window, "=");
+    on(window).equation().display()
+}
+
+/// The window with 1/7 switched to its recurring decimal, drawn.
+fn drawn_recurring() -> gtk::gdk::Texture {
+    let window = window(View::Basic);
+    keyed(&window, "1\u{f7}7=");
+    switched(&window);
+    switched(&window);
+    assert_eq!(
+        on(&window).equation().display(),
+        "0.1\u{305}4\u{305}2\u{305}8\u{305}5\u{305}7\u{305}",
+        "1/7's period"
+    );
+    let row = descendants(on(&window).history_view().upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<HistoryEntry>().ok())
+        .map(|entry| {
+            part::<gtk::Label>(&entry, "answer_label")
+                .label()
+                .to_string()
+        })
+        .next();
+    assert_eq!(
+        row.as_deref(),
+        Some("0.142857"),
+        "the row draws the period by a line, not by its marks"
+    );
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.destroy();
+    drawn
+}
+
+/// The window with the continued fraction of \u{3c0}, drawn.
+fn drawn_continued() -> gtk::gdk::Texture {
+    let window = window(View::Basic);
+    assert_eq!(
+        answer_shown(&window, "cfrac(\u{3c0})"),
+        "[3; 7, 15, 1, 292, \u{2026}]"
+    );
+    assert!(marker(&window).is_visible(), "a cut continued fraction");
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    on(&window).equation().clear();
+    super::history::activated(&window, 0);
+    assert_eq!(
+        on(&window).equation().display(),
+        "fromcfrac(3; 7; 15; 1; 292)",
+        "the row goes back as a calculation takes it"
+    );
+    window.destroy();
+    drawn
+}
+
+/// Verifies: M12.83 part 2 (Q-601's first set: continued fractions, the
+/// best fraction, recurring decimals). Technique: state transition -- a
+/// continued fraction asked for by `cfrac`, the switch leaving it for the
+/// decimal and cycling without it, the best fraction `bestfrac` shows, the
+/// history's row drawn and put back; and reference pictures, a recurring
+/// decimal and a cut
+/// continued fraction in the light and the dark style. Oracle: the forms'
+/// documentation: 7/4 is `[1; 1, 3]` unmarked, \u{3c0} `[3; 7, 15, 1, 292,
+/// \u{2026}]` marked at nine digits, the best fraction of \u{3c0} with a
+/// denominator at most 1000 is 355/113 (its convergent), 1/7's period is
+/// 142857, and a continued fraction's row goes back as the call of
+/// `fromcfrac` on its terms; the reviewed reference pictures.
+pub(crate) fn continued_best_and_recurring_drawn() {
+    let window = window(View::Basic);
+    assert_eq!(answer_shown(&window, "cfrac(7\u{f7}4)"), "[1; 1, 3]");
+    assert!(!marker(&window).is_visible(), "an exact continued fraction");
+    assert_eq!(
+        (
+            switch(&window).tooltip_text().as_deref().map(str::to_owned),
+            display_and_newest(&window).2
+        ),
+        (Some("Show as Decimal".to_owned()), Form::ContinuedFraction)
+    );
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        switched(&window);
+        seen.push(on(&window).equation().display());
+    }
+    assert_eq!(
+        seen,
+        ["1.75", "7\u{2044}4", "1\u{2009}3\u{2044}4", "1.75"],
+        "the switch leaves the continued fraction for the forms it cycles"
+    );
+    assert_eq!(
+        answer_shown(&window, "bestfrac(\u{3c0};1000)"),
+        "355\u{2044}113"
+    );
+    assert_eq!(display_and_newest(&window).2, Form::ImproperFraction);
+    window.destroy();
+    let light = (drawn_recurring(), drawn_continued());
+    let styles = adw::StyleManager::default();
+    styles.set_color_scheme(adw::ColorScheme::ForceDark);
+    drained();
+    let dark = (drawn_recurring(), drawn_continued());
+    styles.set_color_scheme(adw::ColorScheme::Default);
+    drained();
+    compared(&light.0, "recurring.png");
+    compared(&light.1, "continued.png");
+    compared(&dark.0, "recurring-dark.png");
+    compared(&dark.1, "continued-dark.png");
+}
+
 /// Verifies: Q-601 in the person's language (R9.3, R9.4), as the German
 /// result format's test goes on (`conformance::result_format_german`).
 /// Technique: partition, the German catalogue. Oracle: the German
 /// catalogue's translations: the switch says the form it switches to, the
-/// marker "Ungef\u{e4}hr", and the drawn window shows them. The numbers
+/// marker "Ungef\u{e4}hr", and the drawn window shows them, with 22/7 as
+/// its recurring decimal; the Fractions functions' refusals (`cfrac` of a
+/// complex number, `bestfrac` past its float's precision) are German. The numbers
 /// are written as the C locale writes them until the test kit's private
 /// locale has German numbers (roadmap M12.107); till then the decimal
 /// comma is the model's to prove (`tests/form.rs`, every format with the
@@ -289,22 +414,45 @@ pub(crate) fn in_german() {
     let window = window(View::Basic);
     keyed(&window, "22\u{f7}7=");
     let mut labels = vec![switch(&window).tooltip_text().map(String::from)];
-    switched(&window);
-    labels.push(switch(&window).tooltip_text().map(String::from));
-    switched(&window);
-    labels.push(switch(&window).tooltip_text().map(String::from));
+    for _ in 0..3 {
+        switched(&window);
+        labels.push(switch(&window).tooltip_text().map(String::from));
+    }
+    let recurring = on(&window).equation().display();
     let marker_tooltip = marker(&window).tooltip_text().map(String::from);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let drawn = picture::rendered(&window);
+    let refusal = |expression: &str| {
+        answer_shown(&window, expression);
+        let equation = on(&window).equation();
+        super::until("the refusal", || !equation.status().is_empty());
+        equation.status()
+    };
+    let refusals = [refusal("cfrac(i)"), refusal("bestfrac(\u{3c0};10^700)")];
     window.destroy();
     application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
+    assert_eq!(
+        refusals[0], "Kettenbruch ist nur f\u{fc}r reelle Zahlen definiert",
+        "a refusal of the Fractions category, translated"
+    );
+    assert!(
+        refusals[1]
+            .starts_with("Diese Zahl bestimmt ihren besten Bruch nur bis zu einem Nenner von "),
+        "the refusal past the float's precision, translated: {}",
+        refusals[1]
+    );
     assert_eq!(
         labels,
         [
             Some("Als Bruch anzeigen".to_owned()),
             Some("Als gemischte Zahl anzeigen".to_owned()),
+            Some("Als periodische Dezimalzahl anzeigen".to_owned()),
             Some("Als Dezimalzahl anzeigen".to_owned()),
         ]
+    );
+    assert_eq!(
+        recurring, "3.1\u{305}4\u{305}2\u{305}8\u{305}5\u{305}7\u{305}",
+        "22/7's period"
     );
     assert_eq!(marker_tooltip.as_deref(), Some("Ungef\u{e4}hr"));
     compared(
