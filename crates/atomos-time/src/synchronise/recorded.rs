@@ -142,7 +142,7 @@ impl Synchroniser {
     /// ([`Synchroniser::round`]) -- a machine nothing can set may wait on
     /// nothing for [`super::LAST_RETRY`], and its waiters would hold
     /// `time-sync.target` that long.
-    pub(super) fn unsettable_marked(&self, journal: &mut dyn Write) {
+    pub(super) fn unsettable_marked(&self, journal: &mut dyn Journal) {
         self.marker(
             atomos_time_record::waiting::UNSETTABLE,
             self.unsettable(),

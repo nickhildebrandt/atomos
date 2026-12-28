@@ -28,7 +28,7 @@ use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_NOT_SERVED, COMPOSITOR_QUESTION_REFUSED, COMPOSITOR_QUESTIONS_GIVEN_UP,
-    COMPOSITOR_SWITCH_NOT_MADE,
+    COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_NOT_MADE,
 };
 use atomos_json::{Value, json};
 use atomos_testkit::timeout::Timeout;
@@ -1124,7 +1124,7 @@ fn leaving_the_front_ends_every_question_and_is_told() {
     let stream = daemon.open(&mut world, "q1");
     let (mut dialog, _window) = question(&mut world, stream);
     fake.say(Say::Active(false, true));
-    let _said = said_by_logind_until(&mut world.session, "the session left the front");
+    let _said = said_by_logind_until(&mut world.session, &COMPOSITOR_SESSION_AWAY);
     assert!(!world.session.desktop().is_prompting());
     let (cancelled, _) = daemon.next_of(&mut world, "Cancelled");
     assert_eq!(text(&cancelled, "cookie"), "q1");
@@ -1343,7 +1343,7 @@ proptest! {
                     if !away {
                         fake.say(Say::Active(false, true));
                         let _said =
-                            said_by_logind_until(&mut world.session, "the session left the front");
+                            said_by_logind_until(&mut world.session, &COMPOSITOR_SESSION_AWAY);
                         away = true;
                         cancelled.extend(
                             open.drain(..).map(|(cookie, _, _)| (cookie, "switched".to_owned())),
@@ -1357,7 +1357,7 @@ proptest! {
                         // it said before it: a question refused while away
                         // (measurement 0476).
                         let _said =
-                            said_by_logind_until(&mut world.session, "the session is in front again");
+                            said_by_logind_until(&mut world.session, &COMPOSITOR_SESSION_IN_FRONT);
                         away = false;
                     }
                 }

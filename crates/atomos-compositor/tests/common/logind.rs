@@ -20,6 +20,7 @@ use atomos_dbus::message::Message;
 use atomos_dbus::specified::{BUS, BUS_PATH, INVALID_ARGS, PROPERTIES};
 use atomos_dbus::value::Value;
 use atomos_journal::Said;
+use atomos_journal::message::Message as JournalMessage;
 use atomos_namespace::ReverseDomainName;
 use atomos_testkit::bus::{Call, Record};
 use atomos_testkit::logind::{
@@ -584,14 +585,16 @@ pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<Said> {
     }
 }
 
-/// What `session` said once it read what logind said, until it said
-/// `wanted`: a line it said before the change -- a question refused while
-/// away, say -- is no word of the change, and a test that took it for one
-/// went on before the session had read logind (measurement 0476).
+/// What `session` said once it read what logind said, until it said an
+/// entry of `wanted`: a line it said before the change -- a question
+/// refused while away, say -- is no word of the change, and a test that
+/// took it for one went on before the session had read logind (measurement
+/// 0476). The entry is found by its message, never by its prose (decision
+/// 0256).
 pub(crate) fn said_by_logind_until<S: Screen>(
     session: &mut Session<S>,
-    wanted: &str,
-) -> Vec<(Priority, String)> {
+    wanted: &JournalMessage,
+) -> Vec<Said> {
     let started = Instant::now();
     let mut said = Vec::new();
     loop {
@@ -599,12 +602,16 @@ pub(crate) fn said_by_logind_until<S: Screen>(
             .read_logind(session.now_us().expect("the clock"))
             .expect("logind read");
         said.extend(session.take_said());
-        if said.iter().any(|(_, line)| line == wanted) {
+        if said
+            .iter()
+            .any(|(_, message, _)| message.name == wanted.name)
+        {
             return said;
         }
         assert!(
             started.elapsed() < Timeout::Answer.duration(),
-            "never said {wanted}: {said:?}"
+            "never said {}: {said:?}",
+            wanted.name
         );
     }
 }

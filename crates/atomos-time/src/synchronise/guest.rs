@@ -651,7 +651,7 @@ mod tests {
             .path()
             .join(atomos_time_record::waiting::UNSETTABLE);
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let (marked, _, _) = steering(directory.path(), (&behind, EPOCH), || {
             let mut synchroniser = synchroniser(&[], true, directory.path());
             synchroniser.round(
@@ -661,7 +661,7 @@ mod tests {
             );
             unsettable.exists()
         });
-        assert!(marked, "{}", said(&journal));
+        assert!(marked, "{journal:?}");
     }
 
     /// Verifies: REQ-TIME-42, REQ-TIME-199, M5.189, M5.250. Technique: state-transition. Oracle: specification.
