@@ -19,7 +19,10 @@
 //! by the package each is ([`workspace::Workspace::every_edge`]) -- onto a
 //! program to what its linker is: one of the tasks, or a row of [`LIST`],
 //! an edge older than the rule that M3.262 moves onto an interface crate
-//! or into the program's own tests, which only shrinks.
+//! or into the program's own tests, which only shrinks. A program's edge
+//! onto itself is its own targets linking its library -- a development
+//! dependency on itself, by which its tests turn on a feature of it --
+//! and so no finding.
 //!
 //! The rule is positive (decision 0279, class P): it states what each
 //! crate that links a program is, against the workspace's members as the
