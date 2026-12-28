@@ -149,12 +149,12 @@ fn a_second_object_of_one_surface_is_refused() {
 
 #[test]
 fn the_global_is_served_at_its_version() {
-    let display = wayland_server::Display::<Server>::new().expect("a display");
+    let display = atomos_wayland_server::Display::<Server>::new().expect("a display");
     let state = FractionalScaleState::new::<Server>(&display.handle());
     let info = display
         .handle()
         .backend_handle()
-        .global_info(state.global())
+        .global_info(&state.global())
         .expect("the global");
     assert_eq!(
         (info.interface.name, info.version),

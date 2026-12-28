@@ -55,8 +55,10 @@ use atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gesture_swip
 use atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gestures_v1::{
     self, ZwpPointerGesturesV1,
 };
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, ClientId, DataInit, Dispatch, DisplayHandle, GlobalDispatch, GlobalId, Make, New,
+    ObjectId, Resource, Taken,
+};
 
 use super::{Inner, SeatState, is_full};
 use crate::compositor::exhausted;
@@ -140,7 +142,7 @@ impl Object {
         }
     }
 
-    fn id(&self) -> wayland_server::backend::ObjectId {
+    fn id(&self) -> ObjectId {
         match self {
             Self::Swipe(object) => object.id(),
             Self::Pinch(object) => object.id(),
@@ -374,6 +376,7 @@ impl<D> GlobalDispatch<ZwpPointerGesturesV1, PointerGesturesData, D> for Pointer
 where
     D: GlobalDispatch<ZwpPointerGesturesV1, PointerGesturesData>
         + Dispatch<ZwpPointerGesturesV1, PointerGesturesData>
+        + Make<ZwpPointerGesturesV1, PointerGesturesData>
         + 'static,
 {
     fn bind(
@@ -383,48 +386,70 @@ where
         resource: New<ZwpPointerGesturesV1>,
         global_data: &PointerGesturesData,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(
-            resource,
-            PointerGesturesData {
-                seat: Arc::clone(&global_data.seat),
-            },
-        );
+    ) -> Taken {
+        data_init
+            .init(
+                resource,
+                PointerGesturesData {
+                    seat: Arc::clone(&global_data.seat),
+                },
+            )
+            .1
     }
 }
 
 impl<D> Dispatch<ZwpPointerGesturesV1, PointerGesturesData, D> for PointerGesturesState
 where
-    D: Dispatch<ZwpPointerGesturesV1, PointerGesturesData>
-        + Dispatch<ZwpPointerGestureSwipeV1, GestureData>
+    D: Dispatch<ZwpPointerGesturesV1, PointerGesturesData> + 'static,
+{
+    fn request(
+        _state: &mut D,
+        _client: &Client,
+        _gestures: &ZwpPointerGesturesV1,
+        request: zwp_pointer_gestures_v1::Request,
+        _data: &PointerGesturesData,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        match request {
+            // The destructor: the objects it made live on.
+            zwp_pointer_gestures_v1::Request::Release => {}
+        }
+    }
+}
+
+impl<D> Make<ZwpPointerGesturesV1, PointerGesturesData, D> for PointerGesturesState
+where
+    D: Dispatch<ZwpPointerGestureSwipeV1, GestureData>
         + Dispatch<ZwpPointerGesturePinchV1, GestureData>
         + Dispatch<ZwpPointerGestureHoldV1, GestureData>
         + 'static,
 {
-    fn request(
+    fn make(
         _state: &mut D,
         client: &Client,
         _gestures: &ZwpPointerGesturesV1,
-        request: zwp_pointer_gestures_v1::Request,
+        making: zwp_pointer_gestures_v1::Making,
         data: &PointerGesturesData,
         handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
-    ) {
+    ) -> Taken {
         let made = || GestureData {
             seat: Arc::clone(&data.seat),
         };
-        let object = match request {
-            zwp_pointer_gestures_v1::Request::GetSwipeGesture { id, .. } => {
-                Object::Swipe(data_init.init(id, made()))
+        let (object, taken) = match making {
+            zwp_pointer_gestures_v1::Making::GetSwipeGesture { id, .. } => {
+                let (swipe, taken) = data_init.init(id, made());
+                (Object::Swipe(swipe), taken)
             }
-            zwp_pointer_gestures_v1::Request::GetPinchGesture { id, .. } => {
-                Object::Pinch(data_init.init(id, made()))
+            zwp_pointer_gestures_v1::Making::GetPinchGesture { id, .. } => {
+                let (pinch, taken) = data_init.init(id, made());
+                (Object::Pinch(pinch), taken)
             }
-            zwp_pointer_gestures_v1::Request::GetHoldGesture { id, .. } => {
-                Object::Hold(data_init.init(id, made()))
+            zwp_pointer_gestures_v1::Making::GetHoldGesture { id, .. } => {
+                let (hold, taken) = data_init.init(id, made());
+                (Object::Hold(hold), taken)
             }
-            // The destructor: the objects it made live on.
-            zwp_pointer_gestures_v1::Request::Release => return,
         };
         let mut inner = locked(&data.seat);
         if is_full(&inner, &client.id()) {
@@ -433,15 +458,16 @@ where
                 handle,
                 "a client made more gesture objects than it may",
             );
-            return;
+            return taken;
         }
         inner.gestures.objects.push(object);
+        taken
     }
 }
 
 /// The object of `id` forgotten by the seat of `data`, and by the gesture
 /// under way.
-fn forget(data: &GestureData, id: &wayland_server::backend::ObjectId) {
+fn forget(data: &GestureData, id: &ObjectId) {
     let mut inner = locked(&data.seat);
     inner.gestures.objects.retain(|held| held.id() != *id);
     if let Some(under_way) = &mut inner.gestures.under_way {
@@ -481,10 +507,11 @@ where
 #[macro_export]
 macro_rules! delegate_pointer_gestures {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gestures_v1::ZwpPointerGesturesV1: $crate::seat::PointerGesturesData] => $crate::seat::PointerGesturesState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gestures_v1::ZwpPointerGesturesV1: $crate::seat::PointerGesturesData] => $crate::seat::PointerGesturesState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1: $crate::seat::GestureData] => $crate::seat::PointerGesturesState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1: $crate::seat::GestureData] => $crate::seat::PointerGesturesState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gesture_hold_v1::ZwpPointerGestureHoldV1: $crate::seat::GestureData] => $crate::seat::PointerGesturesState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gestures_v1::ZwpPointerGesturesV1: $crate::seat::PointerGesturesData] => $crate::seat::PointerGesturesState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gestures_v1::ZwpPointerGesturesV1: $crate::seat::PointerGesturesData] => $crate::seat::PointerGesturesState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gestures_v1::ZwpPointerGesturesV1: $crate::seat::PointerGesturesData] => $crate::seat::PointerGesturesState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gesture_swipe_v1::ZwpPointerGestureSwipeV1: $crate::seat::GestureData] => $crate::seat::PointerGesturesState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gesture_pinch_v1::ZwpPointerGesturePinchV1: $crate::seat::GestureData] => $crate::seat::PointerGesturesState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gesture_hold_v1::ZwpPointerGestureHoldV1: $crate::seat::GestureData] => $crate::seat::PointerGesturesState);
     };
 }

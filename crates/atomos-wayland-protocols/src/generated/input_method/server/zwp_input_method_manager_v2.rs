@@ -19,9 +19,12 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::input_method::interfaces::ZWP_INPUT_METHOD_MANAGER_V2_INTERFACE;
 use crate::input_method::server::zwp_input_method_v2;
@@ -39,21 +42,9 @@ pub const REQUEST_DESTROY_SINCE: u32 = 1;
 /// This request's opcode on the wire.
 pub const REQUEST_DESTROY_OPCODE: u16 = 1;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
-    /// request an input method object
-    ///
-    /// ```text
-    /// Request a new input zwp_input_method_v2 object associated with a given
-    /// seat.
-    /// ```
-    GetInputMethod {
-        /// The `wl_seat`.
-        seat: wl_seat::WlSeat,
-        /// The new `zwp_input_method_v2`.
-        input_method: New<zwp_input_method_v2::ZwpInputMethodV2>,
-    },
     /// destroy the input method manager
     ///
     /// ```text
@@ -71,8 +62,34 @@ impl Request {
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
-            Self::GetInputMethod { .. } => 0,
             Self::Destroy => 1,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
+    /// request an input method object
+    ///
+    /// ```text
+    /// Request a new input zwp_input_method_v2 object associated with a given
+    /// seat.
+    /// ```
+    GetInputMethod {
+        /// The `wl_seat`.
+        seat: wl_seat::WlSeat,
+        /// The new `zwp_input_method_v2`.
+        input_method: New<zwp_input_method_v2::ZwpInputMethodV2>,
+    },
+}
+
+impl Making {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::GetInputMethod { .. } => 0,
         }
     }
 }
@@ -141,6 +158,8 @@ impl std::hash::Hash for ZwpInputMethodManagerV2 {
 impl Resource for ZwpInputMethodManagerV2 {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -163,7 +182,7 @@ impl Resource for ZwpInputMethodManagerV2 {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -180,8 +199,8 @@ impl Resource for ZwpInputMethodManagerV2 {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -197,8 +216,9 @@ impl Resource for ZwpInputMethodManagerV2 {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -206,8 +226,8 @@ impl Resource for ZwpInputMethodManagerV2 {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => read_get_input_method(display, arguments),
-            1 => Some(Request::Destroy),
+            0 => read_get_input_method(display, permit, arguments).map(Parsed::Making),
+            1 => Some(Parsed::Request(Request::Destroy)),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -232,8 +252,9 @@ impl Resource for ZwpInputMethodManagerV2 {
 /// `get_input_method`, read from its arguments; none where they are not what its table says.
 fn read_get_input_method(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (Some(Argument::Object(seat)), Some(Argument::NewId(input_method))) = (
         arguments.next(),
         arguments.next(),
@@ -241,20 +262,38 @@ fn read_get_input_method(
         return None;
     };
     let seat = wl_seat::WlSeat::from_id(display, seat).ok()?;
-    let input_method = New::wrap(
-        zwp_input_method_v2::ZwpInputMethodV2::from_id(display, input_method).ok()?,
-    );
-    Some(Request::GetInputMethod {
+    let input_method = permit
+        .new_object(
+            zwp_input_method_v2::ZwpInputMethodV2::from_id(display, input_method).ok()?,
+        );
+    Some(Making::GetInputMethod {
         seat,
         input_method,
     })
 }
 
+impl<U, D: Make<Self, U>> Served<U, D> for ZwpInputMethodManagerV2 {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
+}
+
 impl ZwpInputMethodManagerV2 {}
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: ZWP_INPUT_METHOD_MANAGER_V2_INTERFACE.name,
         opcode,

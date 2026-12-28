@@ -87,8 +87,8 @@ use atomos_wayland::compositor::surface_tree;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
-use wayland_server::Resource as _;
-use wayland_server::backend::ObjectId;
+use atomos_wayland_server::ObjectId;
+use atomos_wayland_server::Resource as _;
 
 use super::{Changed, Desktop, Drawn, Held};
 use crate::paint::{self, View};

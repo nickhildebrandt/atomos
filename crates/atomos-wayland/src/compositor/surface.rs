@@ -14,14 +14,15 @@ use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_protocols::wayland::server::wl_compositor::{self, WlCompositor};
 use atomos_wayland_protocols::wayland::server::wl_region::WlRegion;
 use atomos_wayland_protocols::wayland::server::wl_surface::{self, WlSurface};
-use wayland_server::backend::ClientId;
-use wayland_server::{
-    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
+use atomos_wayland_server::ClientId;
+use atomos_wayland_server::protocol::WEnum;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
 
 use crate::compositor::{
-    BufferAssignment, CompositorHandler, CompositorState, Damage, Held, Inner, Layer, RegionData,
-    add_damage, commit, data_of, exhausted, with_inner,
+    BufferAssignment, CompositorHandler, CompositorState, Damage, Held, Inner, Layer, NO_MEMORY,
+    RegionData, add_damage, commit, data_of, with_inner,
 };
 use crate::geometry::{Point, Rectangle, Size};
 use crate::locking::locked;
@@ -53,7 +54,10 @@ impl SurfaceData {
 
 impl<D> GlobalDispatch<WlCompositor, (), D> for CompositorState
 where
-    D: GlobalDispatch<WlCompositor, ()> + Dispatch<WlCompositor, ()> + 'static,
+    D: GlobalDispatch<WlCompositor, ()>
+        + Dispatch<WlCompositor, ()>
+        + Make<WlCompositor, ()>
+        + 'static,
 {
     fn bind(
         _state: &mut D,
@@ -62,8 +66,8 @@ where
         resource: New<WlCompositor>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
@@ -77,25 +81,49 @@ where
         + 'static,
 {
     fn request(
-        state: &mut D,
+        _state: &mut D,
         _client: &Client,
         _compositor: &WlCompositor,
         request: wl_compositor::Request,
         _data: &(),
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
         match request {
-            wl_compositor::Request::CreateSurface { id } => {
-                let surface = data_init.init(id, SurfaceData::new());
-                state.new_surface(&surface);
-            }
-            wl_compositor::Request::CreateRegion { id } => {
-                data_init.init(id, RegionData::default());
-            }
             // The destructor: the backend ends the object, and what it made
             // lives on.
             wl_compositor::Request::Release => {}
+        }
+    }
+}
+
+impl<D> Make<WlCompositor, (), D> for CompositorState
+where
+    D: Make<WlCompositor, ()>
+        + Dispatch<WlSurface, SurfaceData>
+        + Make<WlSurface, SurfaceData>
+        + Dispatch<WlRegion, RegionData>
+        + CompositorHandler
+        + 'static,
+{
+    fn make(
+        state: &mut D,
+        _client: &Client,
+        _compositor: &WlCompositor,
+        making: wl_compositor::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {
+            wl_compositor::Making::CreateSurface { id } => {
+                let (surface, taken) = data_init.init(id, SurfaceData::new());
+                state.new_surface(&surface);
+                taken
+            }
+            wl_compositor::Making::CreateRegion { id } => {
+                data_init.init(id, RegionData::default()).1
+            }
         }
     }
 }
@@ -139,7 +167,7 @@ where
         request: wl_surface::Request,
         data: &SurfaceData,
         handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
         match request {
             wl_surface::Request::Attach { buffer, x, y } => {
@@ -185,9 +213,6 @@ where
                 );
                 recount(state, client, handle, data);
             }
-            wl_surface::Request::Frame { callback } => {
-                asked_frame(data, client, handle, data_init, callback);
-            }
             wl_surface::Request::SetOpaqueRegion { region } => {
                 let region =
                     region.and_then(|region| region.data::<RegionData>().map(RegionData::snapshot));
@@ -221,9 +246,6 @@ where
             }
             wl_surface::Request::Offset { x, y } => {
                 locked(&data.inner).pending.buffer_delta = Some(Point::new(x, y));
-            }
-            wl_surface::Request::GetRelease { callback } => {
-                asked_release(data, client, handle, data_init, callback);
             }
             wl_surface::Request::Commit => {
                 if unbuffered_release(data) {
@@ -288,6 +310,26 @@ where
     }
 }
 
+impl<D> Make<WlSurface, SurfaceData, D> for CompositorState
+where
+    D: Make<WlSurface, SurfaceData> + Dispatch<WlCallback, ()> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        _surface: &WlSurface,
+        making: wl_surface::Making,
+        data: &SurfaceData,
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        match making {
+            wl_surface::Making::Frame { callback } => asked_frame(data, data_init, callback),
+            wl_surface::Making::GetRelease { callback } => asked_release(data, data_init, callback),
+        }
+    }
+}
+
 /// What `data`'s surface holds of its client's counted again
 /// ([`Inner::retained_bytes`]): past [`quota::RETAINED_BYTES`], the client
 /// is ended with `wl_display.no_memory`. The count is taken with the
@@ -319,14 +361,14 @@ fn damaged<Kind>(
 }
 
 /// A frame callback asked for, held in the pending state where the
-/// surface's bound allows it; the client ended as out of memory otherwise.
+/// surface's bound allows it; refused, the client ended as out of memory,
+/// otherwise.
 fn asked_frame<D>(
     data: &SurfaceData,
-    client: &Client,
-    handle: &DisplayHandle,
     data_init: &mut DataInit<'_, D>,
     callback: New<WlCallback>,
-) where
+) -> Taken
+where
     D: Dispatch<WlCallback, ()> + 'static,
 {
     let mut inner = locked(&data.inner);
@@ -340,47 +382,46 @@ fn asked_frame<D>(
             .map_or(0, |cached| cached.state.frame_callbacks.len());
     if held >= quota::FRAME_CALLBACKS {
         drop(inner);
-        exhausted(
-            client,
-            handle,
-            &format!(
+        return data_init.refuse_on_display(
+            callback,
+            NO_MEMORY,
+            format!(
                 "a surface may hold {} frame callbacks not yet applied",
                 quota::FRAME_CALLBACKS
             ),
         );
-        return;
     }
-    let callback = data_init.init(callback, ());
+    let (callback, taken) = data_init.init(callback, ());
     inner.pending.frame_callbacks.push(callback);
+    taken
 }
 
 /// A release callback asked for (`wl_surface.get_release`), held in the
-/// pending state with the buffer it attaches where the bound allows it; the
-/// client ended as out of memory otherwise.
+/// pending state with the buffer it attaches where the bound allows it;
+/// refused, the client ended as out of memory, otherwise.
 fn asked_release<D>(
     data: &SurfaceData,
-    client: &Client,
-    handle: &DisplayHandle,
     data_init: &mut DataInit<'_, D>,
     callback: New<WlCallback>,
-) where
+) -> Taken
+where
     D: Dispatch<WlCallback, ()> + 'static,
 {
     let mut inner = locked(&data.inner);
     if inner.pending.release_callbacks.len() >= quota::RELEASE_CALLBACKS {
         drop(inner);
-        exhausted(
-            client,
-            handle,
-            &format!(
+        return data_init.refuse_on_display(
+            callback,
+            NO_MEMORY,
+            format!(
                 "a surface may ask for {} release callbacks in one commit",
                 quota::RELEASE_CALLBACKS
             ),
         );
-        return;
     }
-    let callback = data_init.init(callback, ());
+    let (callback, taken) = data_init.init(callback, ());
     inner.pending.release_callbacks.push(callback);
+    taken
 }
 
 /// Whether the pending state asks for release callbacks and attaches no

@@ -45,7 +45,10 @@
 //!   `src/main.rs` under `crates/`, is that crate's item;
 //! - one of any other crate but `std`, `core` and `alloc` is a foreign
 //!   item: below the crate root it is a finding, and at the root it is one
-//!   without a comment on the line above it, past its attributes.
+//!   without a comment on the line above it, past its attributes; and in a
+//!   library, one beneath a foreign path a module a caller reaches
+//!   re-exports too -- an item of a foreign module re-exported beside the
+//!   module -- is a second path.
 //!
 //! A binary's surface is no caller's: only its re-exports of other crates
 //! are judged. The modules are walked from each crate's `src/lib.rs` and
@@ -326,6 +329,16 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 ("crates/atomos-beta/src/lib.rs", "pub struct B;\n"),
             ],
+            links: &[],
+        },
+        Case {
+            name: "a foreign item re-exported at the root beside the foreign module that holds \
+                   it, re-exported too",
+            files: &[(
+                "crates/atomos-alpha/src/lib.rs",
+                "// Its vocabulary.\npub use serde::de;\n// One word of it.\n\
+                 pub use serde::de::Error;\n",
+            )],
             links: &[],
         },
     ],
@@ -1310,6 +1323,34 @@ fn absolute(module: &Module, segments: &[String]) -> Option<Vec<String>> {
     }
 }
 
+/// Whether `export`, of `module`, names a foreign crate's item: none of
+/// the crate's own, the workspace's or the standard library's.
+fn is_foreign(module: &Module, export: &Export, workspace: &BTreeSet<String>) -> bool {
+    absolute(module, &export.segments).is_none()
+        && export
+            .segments
+            .first()
+            .is_some_and(|first| !workspace.contains(first) && !STANDARD.contains(&first.as_str()))
+}
+
+/// The public path of the foreign `export` as the re-export of a foreign
+/// module above it makes it, `modules` the foreign paths the library
+/// `name`'s reached modules re-export, each with the path of the module
+/// that does; none where none is above it.
+fn beneath(name: &str, export: &Export, modules: &[(&[String], &[String])]) -> Option<String> {
+    let (prefix, at) = modules.iter().find(|(prefix, _)| {
+        prefix.len() < export.segments.len()
+            && export.segments.starts_with(prefix)
+            && prefix.last().is_some_and(|last| last != "*")
+    })?;
+    let below = export.segments.get(prefix.len() - 1..)?;
+    let public: Vec<&str> = std::iter::once(name)
+        .chain(at.iter().map(String::as_str))
+        .chain(below.iter().map(String::as_str))
+        .collect();
+    Some(public.join("::"))
+}
+
 /// What is wrong with `export`, of `module`, as another crate's item:
 /// another workspace crate's, a foreign one below the root, or one at the
 /// root without its comment; none where it is the crate's own or the
@@ -1475,9 +1516,33 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 message: wrong.said(named),
             });
         };
+        // A library's foreign modules re-exported where a caller reaches
+        // them: an item beneath one, re-exported too, is public twice.
+        let reached = if *library {
+            reachable(&top)
+        } else {
+            Vec::new()
+        };
+        let above: Vec<(&[String], &[String])> = reached
+            .iter()
+            .flat_map(|module| {
+                module
+                    .exports
+                    .iter()
+                    .filter(|export| is_foreign(module, export, &workspace))
+                    .map(|export| (export.segments.as_slice(), module.path.as_slice()))
+            })
+            .collect();
         for module in modules(&top) {
+            let caller_reaches = reached.iter().any(|other| std::ptr::eq(*other, module));
             for export in &module.exports {
-                if let Some(wrong) = foreign(module, export, &workspace) {
+                let wrong = caller_reaches
+                    .then(|| beneath(&name, export, &above))
+                    .flatten()
+                    .filter(|_| is_foreign(module, export, &workspace))
+                    .map(Wrong::Twice)
+                    .or_else(|| foreign(module, export, &workspace));
+                if let Some(wrong) = wrong {
                     said(&export.file, export.at, &export.segments.join("::"), &wrong);
                 }
             }
@@ -1503,7 +1568,7 @@ mod tests {
     use super::{
         ItemKind, Module, RULE, Unwalked, absolute, commented, public_items, root, walked,
     };
-    use crate::Tree;
+    use crate::{Finding, Tree};
 
     /// A library of every kind of item, public and not, in a module of its
     /// file, an inline one and a private one it re-exports from.
@@ -1671,6 +1736,31 @@ mod tests {
         assert_eq!(binary.len(), 2, "{binary:?}");
         assert!(binary[0].contains("re-exports clap::Parser below the crate root"));
         assert!(binary[1].contains("re-exports atomos_beta::B, another workspace crate's item"));
+    }
+
+    /// Verifies: REQ-CI-49. Technique: boundary. Oracle: specification
+    /// (finding 10 of wlbackend's review: atomos-wayland-server re-exported
+    /// wayland-backend's `protocol` and `protocol::WEnum` both). An item of
+    /// a foreign module re-exported beside the module is public by two
+    /// paths; the module re-exported alone is not.
+    #[test]
+    fn a_foreign_item_re_exported_beside_its_foreign_module_is_a_second_path() {
+        assert_eq!(
+            said(21),
+            [
+                "crates/atomos-alpha/src/lib.rs:4:1: re-exports serde::de::Error, which is public \
+                 as atomos_alpha::de::Error too: an item has one public path; drop the re-export \
+                 and call it by its module, or make the module private (C-SURFACE-1, \u{a7}5d \
+                 rule 11)"
+            ]
+        );
+        let mut alone = Tree::new();
+        alone.insert(
+            "crates/atomos-alpha/src/lib.rs",
+            "// Its vocabulary.\npub use serde::de;\n// A word of another module.\n\
+             pub use serde::Serialize;\n",
+        );
+        assert_eq!((RULE.check)(&alone), Vec::<Finding>::new());
     }
 
     /// Verifies: REQ-CI-49. Technique: partition. Oracle: specification.

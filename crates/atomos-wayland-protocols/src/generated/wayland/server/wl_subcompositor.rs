@@ -19,9 +19,12 @@
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::wayland::interfaces::WL_SUBCOMPOSITOR_INTERFACE;
 use crate::wayland::server::{wl_subsurface, wl_surface};
@@ -88,7 +91,7 @@ pub const REQUEST_GET_SUBSURFACE_SINCE: u32 = 1;
 /// This request's opcode on the wire.
 pub const REQUEST_GET_SUBSURFACE_OPCODE: u16 = 1;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// unbind from the subcompositor interface
@@ -101,6 +104,21 @@ pub enum Request {
     ///
     /// A destructor: once it is received, the object is gone.
     Destroy,
+}
+
+impl Request {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::Destroy => 0,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
     /// give a surface the role sub-surface
     ///
     /// ```text
@@ -134,12 +152,11 @@ pub enum Request {
     },
 }
 
-impl Request {
+impl Making {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
-            Self::Destroy => 0,
             Self::GetSubsurface { .. } => 1,
         }
     }
@@ -223,6 +240,8 @@ impl std::hash::Hash for WlSubcompositor {
 impl Resource for WlSubcompositor {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -245,7 +264,7 @@ impl Resource for WlSubcompositor {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -262,8 +281,8 @@ impl Resource for WlSubcompositor {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -279,8 +298,9 @@ impl Resource for WlSubcompositor {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -288,8 +308,8 @@ impl Resource for WlSubcompositor {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => Some(Request::Destroy),
-            1 => read_get_subsurface(display, arguments),
+            0 => Some(Parsed::Request(Request::Destroy)),
+            1 => read_get_subsurface(display, permit, arguments).map(Parsed::Making),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -314,8 +334,9 @@ impl Resource for WlSubcompositor {
 /// `get_subsurface`, read from its arguments; none where they are not what its table says.
 fn read_get_subsurface(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (
         Some(Argument::NewId(id)),
         Some(Argument::Object(surface)),
@@ -323,21 +344,38 @@ fn read_get_subsurface(
     ) = (arguments.next(), arguments.next(), arguments.next()) else {
         return None;
     };
-    let id = New::wrap(wl_subsurface::WlSubsurface::from_id(display, id).ok()?);
+    let id = permit.new_object(wl_subsurface::WlSubsurface::from_id(display, id).ok()?);
     let surface = wl_surface::WlSurface::from_id(display, surface).ok()?;
     let parent = wl_surface::WlSurface::from_id(display, parent).ok()?;
-    Some(Request::GetSubsurface {
+    Some(Making::GetSubsurface {
         id,
         surface,
         parent,
     })
 }
 
+impl<U, D: Make<Self, U>> Served<U, D> for WlSubcompositor {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
+}
+
 impl WlSubcompositor {}
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: WL_SUBCOMPOSITOR_INTERFACE.name,
         opcode,

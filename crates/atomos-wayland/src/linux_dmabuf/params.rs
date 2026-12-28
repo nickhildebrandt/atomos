@@ -11,10 +11,12 @@ use atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_buffer_params_v1::
     self, Error, Flags, ZwpLinuxBufferParamsV1,
 };
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, New, Resource};
+use atomos_wayland_server::protocol::WEnum;
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, Kept, Make, Resource, Taken,
+};
 
 use super::{Dmabuf, DmabufHandler, DmabufState, Format, Served};
-use crate::descriptors::{DescriptorHandler, Descriptors, Kept};
 use crate::geometry::{Buffer, Size};
 use crate::locking::locked;
 
@@ -240,19 +242,11 @@ impl ParamsData {
     }
 }
 
-/// How a client asked for its buffer: told by an event, or made at once
-/// with the id it chose.
-enum Asked {
-    Create,
-    Immediately(New<WlBuffer>),
-}
-
 impl<D> Dispatch<ZwpLinuxBufferParamsV1, ParamsData, D> for DmabufState
 where
     D: Dispatch<ZwpLinuxBufferParamsV1, ParamsData>
         + Dispatch<WlBuffer, Dmabuf>
         + DmabufHandler
-        + DescriptorHandler
         + 'static,
 {
     fn request(
@@ -262,9 +256,9 @@ where
         request: zwp_linux_buffer_params_v1::Request,
         data: &ParamsData,
         handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        let (asked, width, height, fourcc, flags) = match request {
+        match request {
             zwp_linux_buffer_params_v1::Request::Add {
                 fd,
                 plane_idx: index,
@@ -274,108 +268,135 @@ where
                 modifier_lo,
             } => {
                 let modifier = u64::from(modifier_hi) << 32 | u64::from(modifier_lo);
-                add(
-                    (state.descriptors(), client, handle),
-                    params,
-                    data,
-                    (fd, index),
-                    (offset, stride, modifier),
-                );
-                return;
+                add(params, data, (fd, index), (offset, stride, modifier));
             }
             zwp_linux_buffer_params_v1::Request::Create {
                 width,
                 height,
                 format,
                 flags,
-            } => (Asked::Create, width, height, format, flags),
-            zwp_linux_buffer_params_v1::Request::CreateImmed {
-                buffer_id,
-                width,
-                height,
-                format,
-                flags,
-            } => (Asked::Immediately(buffer_id), width, height, format, flags),
+            } => match built(state, client, data, (width, height, format, flags)) {
+                Ok(dmabuf) => {
+                    // The client is alive while its request is dispatched,
+                    // so its buffer is always made: there is no other
+                    // outcome to tell it.
+                    client
+                        .create_resource::<WlBuffer, Dmabuf, D>(handle, 1, dmabuf)
+                        .iter()
+                        .for_each(|buffer| params.created(buffer));
+                }
+                Err((Some(error), why)) => params.post_error(error, why),
+                Err((None, _)) => params.failed(),
+            },
             // Destroy: the planes go with the object's data. Since version
             // 6 alone, which is not served, set_sampling_device never
             // arrives.
-            _ => return,
-        };
-        let mut gathered = locked(&data.gathered);
-        if gathered.used {
-            params.post_error(Error::AlreadyUsed, "a params object makes one buffer");
-            return;
+            _ => {}
         }
-        gathered.used = true;
-        let planes = std::mem::take(&mut gathered.planes);
-        drop(gathered);
-        let added = planes.each_ref().map(|plane| {
-            plane.as_ref().map(|adding| Added {
-                offset: adding.plane.offset,
-                stride: adding.plane.stride,
-                modifier: adding.modifier,
-                length: atomos_syscall::dmabuf::length(adding.plane.fd()),
-            })
-        });
-        let checked = check_params(
-            &added,
-            Size::new(width, height),
-            fourcc,
-            u32::from(flags),
-            |format| data.served.table.contains(format),
-        );
-        let made = checked
-            .map_err(|refused| (refused.error(), atomos_error::said(&refused)))
-            .and_then(|checked| {
-                let dmabuf = Dmabuf {
-                    id: data.served.next.fetch_add(1, Ordering::Relaxed),
-                    size: checked.size,
-                    format: checked.format,
-                    planes: planes
-                        .into_iter()
-                        .flatten()
-                        .map(|adding| adding.plane)
-                        .collect(),
-                    y_inverted: checked.y_inverted,
-                    holds: AtomicUsize::new(0),
-                };
-                match state.import_dmabuf(client, &dmabuf) {
-                    Some(Ok(())) => Ok(dmabuf),
-                    Some(Err(error)) => Err((None, atomos_error::said(&error))),
-                    None => Err((None, NOT_IMPORTING.to_owned())),
-                }
-            });
-        match (made, asked) {
-            (Ok(dmabuf), Asked::Create) => {
-                // The client is alive while its request is dispatched, so
-                // its buffer is always made: there is no other outcome to
-                // tell it.
-                client
-                    .create_resource::<WlBuffer, Dmabuf, D>(handle, 1, dmabuf)
-                    .iter()
-                    .for_each(|buffer| params.created(buffer));
-            }
-            (Ok(dmabuf), Asked::Immediately(id)) => {
-                data_init.init(id, dmabuf);
-            }
-            (Err((Some(error), why)), _) => params.post_error(error, why),
-            (Err((None, _)), Asked::Create) => params.failed(),
-            (Err((None, why)), Asked::Immediately(_)) => {
-                params.post_error(Error::InvalidWlBuffer, why);
+    }
+}
+
+impl<D> Make<ZwpLinuxBufferParamsV1, ParamsData, D> for DmabufState
+where
+    D: Make<ZwpLinuxBufferParamsV1, ParamsData>
+        + Dispatch<WlBuffer, Dmabuf>
+        + DmabufHandler
+        + 'static,
+{
+    fn make(
+        state: &mut D,
+        client: &Client,
+        params: &ZwpLinuxBufferParamsV1,
+        making: zwp_linux_buffer_params_v1::Making,
+        data: &ParamsData,
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let zwp_linux_buffer_params_v1::Making::CreateImmed {
+            buffer_id,
+            width,
+            height,
+            format,
+            flags,
+        } = making;
+        // A buffer that cannot be made is refused on the params object, as
+        // the protocol has `create_immed` fail.
+        match built(state, client, data, (width, height, format, flags)) {
+            Ok(dmabuf) => data_init.init(buffer_id, dmabuf).1,
+            Err((Some(error), why)) => data_init.refuse_on(buffer_id, &params.id(), error, why),
+            Err((None, why)) => {
+                data_init.refuse_on(buffer_id, &params.id(), Error::InvalidWlBuffer, why)
             }
         }
     }
 }
 
-/// `zwp_linux_buffer_params_v1.add`: the plane `fd` at `index`, kept
+/// The buffer the planes of `data` make at `width` by `height`, of
+/// `fourcc` and `flags`, checked and imported: the params object used up
+/// either way. Refused with the protocol's error where one is named for
+/// why, and with none where the compositor could not import it.
+fn built<D: DmabufHandler>(
+    state: &mut D,
+    client: &Client,
+    data: &ParamsData,
+    (width, height, fourcc, flags): (i32, i32, u32, WEnum<Flags>),
+) -> Result<Dmabuf, (Option<Error>, String)> {
+    let mut gathered = locked(&data.gathered);
+    if gathered.used {
+        return Err((
+            Some(Error::AlreadyUsed),
+            "a params object makes one buffer".to_owned(),
+        ));
+    }
+    gathered.used = true;
+    let planes = std::mem::take(&mut gathered.planes);
+    drop(gathered);
+    let added = planes.each_ref().map(|plane| {
+        plane.as_ref().map(|adding| Added {
+            offset: adding.plane.offset,
+            stride: adding.plane.stride,
+            modifier: adding.modifier,
+            length: atomos_syscall::dmabuf::length(adding.plane.fd()),
+        })
+    });
+    let checked = check_params(
+        &added,
+        Size::new(width, height),
+        fourcc,
+        u32::from(flags),
+        |format| data.served.table.contains(format),
+    );
+    checked
+        .map_err(|refused| (refused.error(), atomos_error::said(&refused)))
+        .and_then(|checked| {
+            let dmabuf = Dmabuf {
+                id: data.served.next.fetch_add(1, Ordering::Relaxed),
+                size: checked.size,
+                format: checked.format,
+                planes: planes
+                    .into_iter()
+                    .flatten()
+                    .map(|adding| adding.plane)
+                    .collect(),
+                y_inverted: checked.y_inverted,
+                holds: AtomicUsize::new(0),
+            };
+            match state.import_dmabuf(client, &dmabuf) {
+                Some(Ok(())) => Ok(dmabuf),
+                Some(Err(error)) => Err((None, atomos_error::said(&error))),
+                None => Err((None, NOT_IMPORTING.to_owned())),
+            }
+        })
+}
+
+/// `zwp_linux_buffer_params_v1.add`: the plane `fd` at `index`, kept --
+/// counted against its client's descriptors as the request handed it --
 /// where the params object is unused, the index free and in range, its
-/// modifier every other plane's (from version 5), and its client, `client`
-/// of `handle`, keeps fewer descriptors than it may in `descriptors`.
+/// modifier every other plane's (from version 5).
 fn add(
-    (descriptors, client, handle): (&Descriptors, &Client, &DisplayHandle),
     params: &ZwpLinuxBufferParamsV1,
     data: &ParamsData,
-    (fd, index): (OwnedFd, u32),
+    (fd, index): (Kept<OwnedFd>, u32),
     (offset, stride, modifier): (u32, u32, u64),
 ) {
     let mut gathered = locked(&data.gathered);
@@ -407,9 +428,6 @@ fn add(
         );
         return;
     }
-    let Some(fd) = descriptors.keep_or_end(client, handle, fd) else {
-        return;
-    };
     *place = Some(Adding {
         plane: Plane { fd, offset, stride },
         modifier,

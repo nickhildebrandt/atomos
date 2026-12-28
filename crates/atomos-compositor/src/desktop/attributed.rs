@@ -9,7 +9,7 @@ use atomos_wayland::access::{self, Access};
 use atomos_wayland::compositor::{self, Role, role};
 use atomos_wayland::naming::ClientName;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::Resource as _;
+use atomos_wayland_server::Resource as _;
 
 use super::Desktop;
 use crate::attribution::{Attribution, Outcome, Summary, Surface};
