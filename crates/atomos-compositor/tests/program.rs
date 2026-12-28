@@ -1574,7 +1574,18 @@ fn a_desktop_whose_lock_s_record_cannot_be_stored_is_not_served() {
     // restart only to let it go.
     let directory = atomos_testkit::shallow::directory("notify").expect("a directory");
     let path = directory.path().join("notify");
-    drop(UnixDatagram::bind(&path).expect("bound"));
+    // A socket's file no socket was ever bound to: one bound and closed
+    // here stays bound while a neighbour test's spawn holds a copy of its
+    // descriptor, until that child's exec, and took the record in 1511 of
+    // 20,000 tries beside four spawning threads (2026-12-28).
+    atomos_syscall::fs::mknodat(
+        atomos_syscall::fs::CWD,
+        &path,
+        atomos_syscall::fs::FileType::Socket,
+        atomos_syscall::fs::Mode::from_raw_mode(0o600),
+        0,
+    )
+    .expect("a socket's file");
     let refused = format!(
         "<3>the lock's record could not be kept at {}; the session is not served without it: \
          Connection refused (os error 111)\n",
@@ -1605,7 +1616,12 @@ fn a_desktop_whose_lock_s_record_cannot_be_stored_is_not_served() {
             "{screen:?}: {said}"
         );
         assert!(!said.contains("<6>serving "), "{said}");
-        assert!(!runtime.path().join("wayland-0").exists());
+        // Nothing made where it would serve: no socket of any name -- a
+        // desktop's first is `wayland-1` -- nor its lock.
+        let made: Vec<_> = std::fs::read_dir(runtime.path())
+            .expect("its runtime directory")
+            .collect();
+        assert!(made.is_empty(), "{screen:?}: {made:?}");
     }
 }
 
