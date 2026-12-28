@@ -192,7 +192,6 @@ name = "atomos-base-line"
 version = "0.1.0"
 dependencies = [
  "atomos-graph",
- "atomos-hardware",
  "atomos-recipe",
  "atomos-zfs-model",
 ]
@@ -297,6 +296,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-encoding",
  "atomos-gettext",
+ "atomos-matching",
  "thiserror",
 ]
 
@@ -381,6 +381,7 @@ dependencies = [
  "atomos-matching",
  "atomos-palette",
  "atomos-places",
+ "atomos-syscall-process",
  "jiff",
  "thiserror",
 ]
@@ -474,6 +475,7 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-archive-decoder",
  "atomos-backup-moment",
  "atomos-brake",
  "atomos-catalogue",
@@ -494,6 +496,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-lease-names-definition",
  "atomos-mdns",
  "atomos-namespace",
  "atomos-network-plan",
@@ -502,6 +505,7 @@ dependencies = [
  "atomos-password-policy",
  "atomos-program-manifest",
  "atomos-programs",
+ "atomos-replication",
  "atomos-test-world",
  "atomos-text-location",
  "atomos-tpm-model",
@@ -1088,6 +1092,8 @@ dependencies = [
  "atomos-kiosk-options",
  "atomos-kms",
  "atomos-kubernetes",
+ "atomos-lease-names",
+ "atomos-lease-names-definition",
  "atomos-ledger",
  "atomos-location",
  "atomos-login",
@@ -1260,6 +1266,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-json",
+ "atomos-matching",
  "atomos-namespace",
  "serde",
  "thiserror",
@@ -1379,6 +1386,7 @@ name = "atomos-ingress-definition"
 version = "0.1.0"
 dependencies = [
  "atomos-programs",
+ "hex",
  "thiserror",
 ]
 
@@ -1557,6 +1565,31 @@ dependencies = [
  "atomos-json",
  "jiff",
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-lease-names"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-error",
+ "atomos-ingress-definition",
+ "atomos-journal",
+ "atomos-lease-names-definition",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-unbound-control",
+ "atomos-version",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-lease-names-definition"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-ingress-definition",
  "thiserror",
 ]
 
@@ -2106,8 +2139,8 @@ name = "atomos-plugin-registries"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-json",
  "serde",
- "serde_json",
  "thiserror",
 ]
 
@@ -2859,6 +2892,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-bus",
  "atomos-bus-policy",
+ "atomos-cargo",
  "atomos-crc",
  "atomos-cryptography",
  "atomos-dbus",
