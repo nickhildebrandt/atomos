@@ -2,7 +2,10 @@
 
 //! What the build tells the time service, in a file of its own, [`FILE`]:
 //! the servers it keeps time from, whether it reads its hypervisor's clock,
-//! and the image's date, before which no clock is ever set. Written by the
+//! the image's date, before which no clock is ever set, and -- where the
+//! machine's own resolver forwards every name to the project's resolvers
+//! over TLS -- those resolvers and the root they are proven against, which
+//! it asks its servers' names of itself ([`NamesOverTls`]). Written by the
 //! build with [`Configuration::written`] and read by the program with
 //! [`Configuration::read`] -- one format, both sides (CONTRIBUTING §7,
 //! "generated configuration is validated by the tool that reads it").
@@ -16,6 +19,11 @@
 //!   - name: ptbtime4.ptb.de
 //! hypervisor: kvm
 //! epoch: 1765843200
+//! names_over_tls:
+//!   root: /usr/local/share/ca-certificates/atomos-instance.crt
+//!   resolvers:
+//!     - address: 192.168.10.1
+//!       name: gw.lan.example.com
 //! ```
 //!
 //! **Agreement is counted per operator** (decision 0207, the owner's
@@ -35,6 +43,8 @@
 //! majority of operators that agree elsewhere.
 
 use std::fmt::Write as _;
+use std::net::IpAddr;
+use std::path::Path;
 
 use atomos_ntp::key_exchange;
 use atomos_publicsuffix::SuffixList;
@@ -57,6 +67,36 @@ pub struct Configuration {
     /// The image's date, in seconds since 1970 (Q-244): no clock is set
     /// before it, and a certificate is judged at no earlier moment.
     pub epoch: i64,
+    /// The resolvers its servers' names are asked of over TLS, where the
+    /// machine's own resolver forwards every name to them (decision 0207,
+    /// "names over TLS"); none where it asks the machine's resolver.
+    #[serde(default)]
+    pub names_over_tls: Option<NamesOverTls>,
+}
+
+/// The resolvers the time service asks its servers' names of over TLS, on
+/// port 853, itself (decision 0207, "names over TLS"): the project's that
+/// the machine's own resolver forwards every name to, each under its name,
+/// and the root they are proven against -- the project's, the one the
+/// machine's resolver proves them by, never the machine's store of the
+/// world's authorities.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamesOverTls {
+    /// The file of the root they are proven against, an absolute path.
+    pub root: String,
+    /// The resolvers, in the order they are asked; one at least.
+    pub resolvers: Vec<ResolverOverTls>,
+}
+
+/// A resolver asked over TLS.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResolverOverTls {
+    /// Its address, IPv4's or IPv6's.
+    pub address: String,
+    /// The name its certificate proves.
+    pub name: String,
 }
 
 /// A server to keep time from.
@@ -115,6 +155,28 @@ pub enum Error {
         /// The date written.
         epoch: i64,
     },
+    /// Names over TLS of no resolver, or of a root that is no absolute
+    /// path.
+    #[error(
+        "{FILE}: names over TLS need a resolver at least and a root by its absolute path, not \
+         {root:?}"
+    )]
+    Unasked {
+        /// The root written.
+        root: String,
+    },
+    /// A resolver over TLS whose address is none, or whose name no
+    /// certificate could prove.
+    #[error(
+        "{FILE}: the resolver {name:?} at {address:?} is no name and address a resolver over TLS \
+         could have"
+    )]
+    Unresolving {
+        /// The address written.
+        address: String,
+        /// The name written.
+        name: String,
+    },
 }
 
 impl Configuration {
@@ -123,7 +185,9 @@ impl Configuration {
     /// # Errors
     ///
     /// [`Error`]: the text is not atomos's YAML of this type, a server's
-    /// name is none, a server is named twice, or the date lies before 1970.
+    /// name is none, a server is named twice, the date lies before 1970, or
+    /// names over TLS name no resolver, a resolver no name and address one
+    /// could have, or a root by no absolute path.
     pub fn read(text: &str) -> Result<Self, Error> {
         let configuration: Self = atomos_yaml::read(text)?;
         for (index, server) in configuration.servers.iter().enumerate() {
@@ -145,6 +209,23 @@ impl Configuration {
             return Err(Error::Undated {
                 epoch: configuration.epoch,
             });
+        }
+        if let Some(names) = &configuration.names_over_tls {
+            if names.resolvers.is_empty() || !Path::new(&names.root).is_absolute() {
+                return Err(Error::Unasked {
+                    root: names.root.clone(),
+                });
+            }
+            for resolver in &names.resolvers {
+                if resolver.address.parse::<IpAddr>().is_err()
+                    || !key_exchange::host_name(&resolver.name)
+                {
+                    return Err(Error::Unresolving {
+                        address: resolver.address.clone(),
+                        name: resolver.name.clone(),
+                    });
+                }
+            }
         }
         Ok(configuration)
     }
@@ -172,6 +253,21 @@ impl Configuration {
             let _ = writeln!(out, "hypervisor: {}", hypervisor.word());
         }
         let _ = writeln!(out, "epoch: {}", self.epoch);
+        if let Some(names) = &self.names_over_tls {
+            let _ = writeln!(out, "names_over_tls:\n  root: {}", names.root);
+            if names.resolvers.is_empty() {
+                out.push_str("  resolvers: []\n");
+            } else {
+                out.push_str("  resolvers:\n");
+            }
+            for resolver in &names.resolvers {
+                let _ = writeln!(
+                    out,
+                    "    - address: {}\n      name: {}",
+                    resolver.address, resolver.name
+                );
+            }
+        }
         out
     }
 
@@ -259,7 +355,9 @@ mod tests {
     use atomos_publicsuffix::SuffixList;
     use proptest::prelude::{prop_assert_eq, proptest};
 
-    use super::{Configuration, Error, Hypervisor, Server, operator};
+    use super::{
+        Configuration, Error, Hypervisor, NamesOverTls, ResolverOverTls, Server, operator,
+    };
 
     /// The rules the tests' names end in, as the Public Suffix List writes
     /// them: `se` and `nl` with nothing under them, and suffixes deeper.
@@ -288,6 +386,7 @@ mod tests {
             ],
             hypervisor: Some(Hypervisor::Kvm),
             epoch: 1_765_843_200,
+            names_over_tls: None,
         };
         let written = configuration.written();
         assert!(written.starts_with("# Written by atomos"), "{written}");
@@ -299,6 +398,7 @@ mod tests {
             servers: Vec::new(),
             hypervisor: None,
             epoch: 0,
+            names_over_tls: None,
         };
         let written = bare.written();
         assert!(written.contains("servers: []\n"), "{written}");
@@ -399,8 +499,9 @@ mod tests {
             servers,
             hypervisor,
             epoch,
+            names_over_tls,
         } = Configuration::read(&format!(
-            "{server}    nearby: true\nhypervisor: kvm\nepoch: 1\n"
+            "{server}    nearby: true\nhypervisor: kvm\nepoch: 1\n{NAMES}"
         ))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let [Server { name, nearby }] = servers.as_slice() else {
@@ -410,6 +511,130 @@ mod tests {
             (name.as_str(), *nearby, hypervisor, epoch),
             ("ptbtime1.ptb.de", true, Some(Hypervisor::Kvm), 1)
         );
+        // Where the names are asked, never how a server is: the root they
+        // are proven by, and the resolvers asked over TLS.
+        let Some(NamesOverTls { root, resolvers }) = names_over_tls else {
+            panic!("names over TLS");
+        };
+        let [ResolverOverTls { address, name }] = resolvers.as_slice() else {
+            panic!("one resolver: {resolvers:?}");
+        };
+        assert_eq!(
+            (root.as_str(), address.as_str(), name.as_str()),
+            (ROOT, "192.168.10.1", "gw.lan.example.com")
+        );
+        // Nor does a field beside them turn TLS off.
+        let error = Configuration::read(&format!("epoch: 1\n{NAMES}  tls: false\n"))
+            .expect_err("no such field");
+        assert!(
+            matches!(error, Error::Unread(_)),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+
+    /// The project's root, where the trust module puts it.
+    const ROOT: &str = "/usr/local/share/ca-certificates/atomos-instance.crt";
+
+    /// Names over TLS of one resolver, as the file writes them.
+    const NAMES: &str = "names_over_tls:\n  root: \
+                         /usr/local/share/ca-certificates/atomos-instance.crt\n  resolvers:\n    - \
+                         address: 192.168.10.1\n      name: gw.lan.example.com\n";
+
+    /// Verifies: REQ-TIME-259. Technique: partition. Oracle: relation.
+    ///
+    /// The resolvers asked over TLS and their root, written as the build
+    /// writes them, read back as themselves -- two resolvers, in their
+    /// order; and a file without them reads as one that asks the machine's
+    /// resolver.
+    #[test]
+    fn names_over_tls_written_read_back_as_themselves() {
+        let configuration = Configuration {
+            servers: vec![server("gw.lan.example.com", true)],
+            hypervisor: None,
+            epoch: 1_765_843_200,
+            names_over_tls: Some(NamesOverTls {
+                root: ROOT.to_owned(),
+                resolvers: [
+                    ("192.168.10.1", "gw.lan.example.com"),
+                    ("10.0.0.1", "gw.wan.example.com"),
+                ]
+                .map(|(address, name)| ResolverOverTls {
+                    address: address.to_owned(),
+                    name: name.to_owned(),
+                })
+                .to_vec(),
+            }),
+        };
+        let written = configuration.written();
+        assert!(
+            written.ends_with(
+                "names_over_tls:\n  root: /usr/local/share/ca-certificates/atomos-instance.crt\n  \
+                 resolvers:\n    - address: 192.168.10.1\n      name: gw.lan.example.com\n    - \
+                 address: 10.0.0.1\n      name: gw.wan.example.com\n"
+            ),
+            "{written}"
+        );
+        assert_eq!(
+            Configuration::read(&written)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            configuration
+        );
+        let read = Configuration::read(&format!("epoch: 1\n{NAMES}"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            read.names_over_tls.map(|names| names.resolvers.len()),
+            Some(1)
+        );
+        assert_eq!(
+            Configuration::read("epoch: 1\n")
+                .expect("a file")
+                .names_over_tls,
+            None
+        );
+    }
+
+    /// Verifies: REQ-TIME-259. Technique: partition, syntax. Oracle: specification.
+    ///
+    /// Names over TLS that could ask nobody, or under no root: no resolver,
+    /// a root by a relative path, an address that is none, a name no
+    /// certificate could prove -- each refused, naming what was written.
+    #[test]
+    fn names_over_tls_of_nobody_or_under_no_root_are_refused() {
+        let names = |root: &str, resolvers: &str| {
+            format!("epoch: 1\nnames_over_tls:\n  root: {root}\n  resolvers:{resolvers}")
+        };
+        let one =
+            |address: &str, name: &str| format!("\n    - address: {address}\n      name: {name}\n");
+        for (text, unasked) in [
+            (names(ROOT, " []\n"), true),
+            (
+                names(
+                    "atomos-instance.crt",
+                    &one("192.168.10.1", "gw.example.com"),
+                ),
+                true,
+            ),
+            (names(ROOT, &one("192.168.10.300", "gw.example.com")), false),
+            (names(ROOT, &one("gw.example.com", "gw.example.com")), false),
+            (names(ROOT, &one("192.168.10.1", "gw_1.example.com")), false),
+        ] {
+            let error = Configuration::read(&text).expect_err(&text);
+            assert_eq!(
+                (
+                    matches!(error, Error::Unasked { .. }),
+                    matches!(error, Error::Unresolving { .. })
+                ),
+                (unasked, !unasked),
+                "{text}: {}",
+                atomos_error::said(&error)
+            );
+            assert!(
+                error.to_string().starts_with(super::FILE),
+                "{}",
+                atomos_error::said(&error)
+            );
+        }
     }
 
     /// Verifies: REQ-TIME-177, REQ-TIME-183. Technique: boundary, partition. Oracle: specification.
@@ -439,6 +664,7 @@ mod tests {
             servers: names.iter().map(|name| server(name, false)).collect(),
             hypervisor: None,
             epoch: 0,
+            names_over_tls: None,
         };
         let list = suffixes();
         assert_eq!(of(&[]).quorum(&list), 0);
@@ -509,6 +735,7 @@ mod tests {
                 .to_vec(),
             hypervisor: None,
             epoch: 0,
+            names_over_tls: None,
         };
         assert_eq!(configuration.quorum(&list), 1);
     }
@@ -527,7 +754,12 @@ mod tests {
                 let name = format!("s{index}.{name}");
                 servers.push(server(&name, nearby[index]));
             }
-            let configuration = Configuration { servers, hypervisor: None, epoch };
+            let configuration = Configuration {
+                servers,
+                hypervisor: None,
+                epoch,
+                names_over_tls: None,
+            };
             let read = Configuration::read(&configuration.written());
             prop_assert_eq!(read.ok(), Some(configuration));
         }

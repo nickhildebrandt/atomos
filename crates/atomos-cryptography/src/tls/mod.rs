@@ -26,7 +26,10 @@
 //! `ntske/1` agreed by ALPN, which judges a certificate's dates by the
 //! image's [`Dates`] while the clock is not set, and the exporter its keys
 //! come from ([`Stream::exported`]); and its server ([`NtsServer`]), which
-//! requires `ntske/1`.
+//! requires `ntske/1`. And the server of DNS over TLS ([`ResolverServer`],
+//! RFC 7858), which agrees `dot` where a client offers it, and its client
+//! ([`ResolverClient`]), which trusts the roots it is given alone and judges
+//! a certificate's dates by the image's [`Dates`] as an [`NtsClient`] does.
 //!
 //! Moved here from `atomos-https` (decision 0074), call for call: every
 //! handshake offers what it offered. `atomos-https` keeps HTTP. The
@@ -42,6 +45,7 @@ mod device;
 mod mutual;
 pub mod nonblocking;
 mod nts;
+mod resolver;
 mod server;
 pub mod trust;
 mod uninterrupted;
@@ -61,6 +65,7 @@ pub use certified::Certified;
 pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
 pub use nts::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, Validity, Window};
+pub use resolver::{DOT_PROTOCOL, ResolverClient, ResolverServer};
 pub use server::Server;
 pub use uninterrupted::{Socket, Uninterrupted};
 

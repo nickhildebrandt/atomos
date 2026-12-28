@@ -43,7 +43,8 @@
 //! | `update @<set>.seen { ip saddr }`, and over IPv6 `@<set>.6.seen`, in an opening, after its port | Accepted by recording the sender in a plain set beside its ceiling's: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted. Not on the network the internet reaches into, where forged senders would fill the set and a refusing one would take every public service away |
 //! | `ip saddr <subnet>` and `ip6 saddr fe80::/10` in an opening, on a network the internet is behind and does not reach into | An inward service there is accepted from the network's own IPv4 subnet and its link's IPv6 neighbours alone (Q-330): behind a router that translates addresses, IPv4 is shielded and IPv6 often is not, and a machine never relies on somebody else's firewall alone |
 //! | `meta skuid "atomos-scand" ip daddr 224.0.0.251 udp dport 5353 update @scans.asked { ip saddr . udp sport }` in `output`, and `udp sport 5353 ip saddr { <the local networks> } ip daddr . udp dport @scans.asked accept` in `input`, each over IPv6 too, on a machine with a desktop session | The answers to the scan service's browse (decision 0224): a responder answers a question from a port of the browse's own by unicast, from its address, to that port (RFC 6762 section 6.7), which the tracker ties to no question sent to a group. Let in for the address and port a question of the service's account went out from -- the account by its name, which nftables reads as a uid from the image's account database as the ruleset loads -- for the browse's window, from port 5353 of the local networks alone. Not by the socket's control group: nftables resolves its path as the ruleset loads, when the service its socket starts has none, and the ruleset would not load |
-//! | `meta skuid "unbound" oifname <the ways out> ip daddr { <named> } meta l4proto { tcp, udp } th dport 53 accept`, then the same without the addresses logged with `atomos-in-the-clear unbound.service:` ten a second at most, and counted (`clear.unbound`) and dropped, in `output`, on a machine that runs its own resolver and has a way out | The resolver asks in the clear beyond the house the servers its configuration names for it -- the project's resolvers, and the operator's where `dns.tls_name: none` says so -- and nobody else: a second wall behind its configuration, whose holes beneath its zones of a policy's once sent names to the root's servers in the clear (rootleak, 2026-12-26). By its account, which nftables reads as a uid from the image's account database as the ruleset loads: no other program's traffic, and nothing inside the house, is held. The proof before the version follows the output hook since (decision 0309, amended 2026-12-26) |
+//! | `meta skuid "unbound" oifname <the ways out> ip daddr { <named> } meta l4proto { tcp, udp } th dport 53 accept`, then the same without the addresses logged with `atomos-in-the-clear unbound.service:` ten a second at most, and counted (`clear.unbound`) and dropped, in `output`, on a machine that runs its own resolver and has a way out | The resolver asks in the clear beyond the house the servers its configuration names for it -- the operator's where `dns.tls_name: none` says so, never the project's, which it asks over TLS alone (M5.132) -- and nobody else: a second wall behind its configuration, whose holes beneath its zones of a policy's once sent names to the root's servers in the clear (rootleak, 2026-12-26). By its account, which nftables reads as a uid from the image's account database as the ruleset loads: no other program's traffic, and nothing inside the house, is held. The proof before the version follows the output hook since (decision 0309, amended 2026-12-26) |
+//! | `oifname "lo" tcp sport 8853 meta skuid != "unbound" drop` and its `udp` twin, then `oifname "lo" meta l4proto { tcp, udp } th dport 8853 meta skuid "atomos-resolver-tls" accept`, then the same port's connections' first packets' (`tcp flags & (syn\|ack) == syn`) `reject with tcp reset`, and its datagrams' of every other account the way their exchange began (`meta skuid != "atomos-resolver-tls" ct direction original`) `drop`, in `output`, on a machine that serves DNS over TLS | Unbound's port of the resolver's front takes the PROXY header its connections and its datagrams begin with from whoever sends them (measured on Unbound 1.26.3, 2026-12-28 and 2026-12-29; it listens there over UDP too, which no option of an interface's turns off): the front's account alone reaches it, by its name, as the scan service's above; every other account's connection is reset and its datagram dropped, root's among them, over IPv4 and IPv6; and what another account bound to the port while Unbound is down sends from it is dropped. What root or an account holding `CAP_NET_RAW` (Kea's, `_kea`, today) writes by a packet socket passes no output hook; for `127.0.0.1` it is a martian while `accept_local` and `route_localnet` are 0 on every interface (`dns:proxied_frames_martian`). Loaded before Unbound opens the port (`nftables.service` before NetworkManager, which `Requires=` and is `After=` it and is `Before=network.target`, and Unbound `After=network.target`) |
 //! | *no other ICMP rule* | Any other ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already covered by `related`, which is why this is an absence rather than a rule |
 //!
 //! ## What crosses between networks
@@ -114,6 +115,7 @@
 
 mod proof;
 mod reach;
+mod reserved;
 mod resolver;
 mod table;
 
@@ -303,7 +305,7 @@ table inet atomos {
 \t\t# Outbound is allowed. What this machine says is its own business;
 \t\t# what reaches it is not.
 \t\ttype filter hook output priority filter; policy accept;
-{{ browse_asked }}{{ walled }}\t}
+{{ reserved }}{{ browse_asked }}{{ walled }}\t}
 {{ translation }}}
 {{ floor }}{{ pods }}";
 
@@ -337,6 +339,7 @@ const SLOTS: &[&str] = &[
     "browse_answers",
     "walled",
     "walled_counted",
+    "reserved",
     "pods",
 ];
 
@@ -696,6 +699,10 @@ impl Legacy for Firewall {
         .with("browse_answers", browse.answers)
         .with("walled", walled.rules)
         .with("walled_counted", walled.counted)
+        .with(
+            "reserved",
+            reserved::reserved(crate::unbound::reserved(config)),
+        )
         .with("openings", written(config, &openings))
         .with("guards", guards(config, &openings))
         .with("sets", sets(config, &openings))
@@ -1452,6 +1459,7 @@ fn administrators(config: &Config) -> Vec<WayIn<'_>> {
             Of::WireGuard(_)
             | Of::Resolver
             | Of::ResolverOverTcp
+            | Of::ResolverOverTls
             | Of::Dhcp
             | Of::Clock
             | Of::ClockKeys
@@ -1791,6 +1799,7 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
     let set = match opening.of() {
         Of::Resolver => format!("served.dns.{from}"),
         Of::ResolverOverTcp => format!("served.dns_tcp.{from}"),
+        Of::ResolverOverTls => format!("served.dns_tls.{from}"),
         Of::Dhcp => format!("served.dhcp.{from}"),
         Of::Clock => format!("served.ntp.{from}"),
         Of::ClockKeys => format!("served.nts.{from}"),

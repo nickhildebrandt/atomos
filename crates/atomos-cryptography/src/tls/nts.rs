@@ -32,7 +32,7 @@ use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::PKey;
 use atomos_openssl::ssl::{
     SslAcceptor, SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, SslVersion, Unagreed,
-    select_next_proto,
+    Unfinished, select_next_proto,
 };
 use atomos_openssl::x509::{X509, X509StoreContextRef};
 use atomos_secret::SecretString;
@@ -343,25 +343,12 @@ impl NtsClient {
         dates: Dates,
         now: i64,
     ) -> Result<(Stream<S>, Validity), Error> {
-        let mut configured = self.connector.configure().map_err(unmade)?;
-        configured.param_mut().set_time(dates.moment(now));
-        let judged = Arc::new(Judged::new());
-        if dates.unsynchronised {
-            // Every verdict OpenSSL reaches is handed here, one a
-            // certificate of the chain at least, and judged by the dates'
-            // rule.
-            let told = Arc::clone(&judged);
-            configured.set_verify_callback(SslVerifyMode::PEER, move |verified, context| {
-                dates.stands(verified, context, &told)
-            });
-        }
-        let stream = configured
-            .connect(host, stream)
-            .map(Stream)
-            .map_err(|error| Error::Unmet {
+        let (stream, validity) = dated(&self.connector, (host, stream), (dates, now), |error| {
+            Error::Unmet {
                 host: host.to_owned(),
                 why: unmet(error),
-            })?;
+            }
+        })?;
         // OpenSSL's client refuses a protocol it did not offer, so what
         // is left is a server that agreed none.
         if stream.protocol() != Some(NTS_PROTOCOL) {
@@ -369,13 +356,48 @@ impl NtsClient {
                 host: host.to_owned(),
             });
         }
-        let validity = if dates.unsynchronised {
-            judged.validity()
-        } else {
-            Validity::Current
-        };
         Ok((stream, validity))
     }
+}
+
+/// The handshake of a client `connector` makes for `host` over `stream`,
+/// the server's chain judged by `dates`, the machine's clock reading `now`
+/// -- the rule of [`Dates`], an [`NtsClient`]'s and a
+/// [`super::ResolverClient`]'s alike: the connection and how its chain was
+/// taken, or the error `refused` makes of OpenSSL's word on why there is
+/// none.
+///
+/// # Errors
+///
+/// [`Error::Unmade`] where OpenSSL would not configure the connection, and
+/// what `refused` makes of a handshake that failed.
+pub(super) fn dated<S: Read + Write>(
+    connector: &SslConnector,
+    (host, stream): (&str, S),
+    (dates, now): (Dates, i64),
+    refused: impl FnOnce(Unfinished<S>) -> Error,
+) -> Result<(Stream<S>, Validity), Error> {
+    let mut configured = connector.configure().map_err(unmade)?;
+    configured.param_mut().set_time(dates.moment(now));
+    let judged = Arc::new(Judged::new());
+    if dates.unsynchronised {
+        // Every verdict OpenSSL reaches is handed here, one a certificate
+        // of the chain at least, and judged by the dates' rule.
+        let told = Arc::clone(&judged);
+        configured.set_verify_callback(SslVerifyMode::PEER, move |verified, context| {
+            dates.stands(verified, context, &told)
+        });
+    }
+    let stream = configured
+        .connect(host, stream)
+        .map(Stream)
+        .map_err(refused)?;
+    let validity = if dates.unsynchronised {
+        judged.validity()
+    } else {
+        Validity::Current
+    };
+    Ok((stream, validity))
 }
 
 /// A server of NTS's key exchange, showing one certificate and its chain.
@@ -478,7 +500,7 @@ fn agreed(offered: &[u8]) -> Option<&[u8]> {
 
 /// The machine's clock, in seconds since 1970: nought for a clock before
 /// it, which no clock of a machine that runs is.
-fn now() -> i64 {
+pub(super) fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| {
@@ -500,7 +522,7 @@ fn builder() -> Result<SslConnectorBuilder, Error> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::io::Read;
     use std::net::TcpListener;
     use std::sync::mpsc;
@@ -523,11 +545,11 @@ mod tests {
     use crate::tls::{Error, Uninterrupted, trust};
 
     /// A day, in seconds.
-    const DAY: i64 = 86_400;
+    pub(in crate::tls) const DAY: i64 = 86_400;
 
     /// A key of P-256 and a certificate it signs itself for `name`, valid
     /// from `from` to `until`, seconds since 1970: its own root.
-    fn certified(name: &str, from: i64, until: i64) -> (X509, PKey<Private>) {
+    pub(in crate::tls) fn certified(name: &str, from: i64, until: i64) -> (X509, PKey<Private>) {
         let curve = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256");
         let key = PKey::from_ec_key(EcKey::generate(&curve).expect("a key")).expect("a key");
         let mut subject = X509NameBuilder::new().expect("a name");
@@ -574,7 +596,7 @@ mod tests {
     /// `until`, issued by `authority`: a server's, as a public authority
     /// issues it under its root -- or, where `issuing`, an intermediate
     /// authority's, which issues servers' in turn.
-    fn issued(
+    pub(in crate::tls) fn issued(
         name: &str,
         (from, until): (i64, i64),
         authority: (&X509, &PKey<Private>),

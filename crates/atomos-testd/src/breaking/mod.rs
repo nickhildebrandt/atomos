@@ -2442,14 +2442,7 @@ mod tests {
                 "200",
                 "10",
             ],
-            &[
-                "private",
-                "wiki.example",
-                "private",
-                "internal",
-                "443",
-                "page",
-            ],
+            &["private", "wiki.example", "private", "443", "page"],
             &["private", "private", "tcp/443", "5"],
         ];
         for kind in every.iter().filter(|kind| **kind != "unbuilt") {

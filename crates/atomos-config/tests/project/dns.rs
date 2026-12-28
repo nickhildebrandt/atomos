@@ -2,7 +2,7 @@
 
 //! The name a machine asks of the network another machine runs.
 
-use super::{BOUND_DESK, DESK, KIOSK, ROUTER, SERVER, office, routed};
+use super::{BOUND_DESK, DESK, KIOSK, ROUTER, SERVER, office, office_of, routed};
 
 #[test]
 fn a_machine_on_two_of_a_router_s_networks_asks_its_name_of_it_once() {
@@ -28,8 +28,7 @@ fn a_machine_on_two_of_a_router_s_networks_asks_its_name_of_it_once() {
     assert_eq!(named.len(), 1, "{named:?}");
     assert_eq!(named[0].0, "networks:named/lan");
     assert!(
-        named[0].1.contains("echo 'nameserver 192.168.10.1' > ")
-            && named[0].1.contains("for d in 'lan' 'guests';"),
+        named[0].1.contains(" @192.168.10.1 ") && named[0].1.contains("for d in 'lan' 'guests';"),
         "{named:?}"
     );
 }
@@ -119,12 +118,14 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
     let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a command: {:?}", claim.check);
     };
-    // Asked of the router's address on `lan`, the network's resolver.
+    // Asked of the router's address on `lan`, the network's resolver, over
+    // TLS under its name there (Q-634).
     let asked = argv.last().expect("a script");
     assert!(
-        asked.contains("echo 'nameserver 192.168.10.1' > ")
-            && asked.contains("ahostsv4 'desk.office.example.com'")
-            && asked.contains("for d in 'lan';"),
+        asked.contains(
+            "dig +short +time=3 +tries=1 +tls +tls-ca +tls-hostname=gw.lan.office.example.com \
+             @192.168.10.1 'desk.office.example.com' A"
+        ) && asked.contains("for d in 'lan';"),
         "{argv:?}"
     );
     // A class's device asks by the name it made itself at boot, as its
@@ -145,9 +146,9 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
         panic!("a command: {:?}", kiosk.check);
     };
     assert!(
-        argv.last().is_some_and(
-            |asked| asked.contains("ahostsv4 \"$(hostname)\".'lan.office.example.com' |")
-        ),
+        argv.last()
+            .is_some_and(|asked| asked
+                .contains("@192.168.10.1 \"$(hostname)\".'lan.office.example.com' A |")),
         "{argv:?}"
     );
 }
@@ -183,7 +184,7 @@ fn a_name_is_asked_unqualified_of_a_single_machine_of_no_domain_alone() {
     };
     assert!(
         argv.last()
-            .is_some_and(|asked| asked.contains("ahostsv4 'desk' |")),
+            .is_some_and(|asked| asked.contains("@192.168.10.1 'desk' A |")),
         "{argv:?}"
     );
 }
@@ -373,18 +374,21 @@ fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
 }
 
 #[test]
-fn the_wires_claim_names_the_resolver_of_the_project_s_machine_that_runs_a_network_alone() {
+fn every_machine_of_the_project_asks_its_router_over_tls_under_its_name_there() {
     // Verifies: STD-SEC-59
     // Class: P.
-    // The `dns-project` row's declaration (Q-634, M5.132): a machine asks
-    // the resolver of its project's router on the network the two share,
-    // and the claim of its wires names that address -- nobody's else.
-    // Technique: equivalence partitioning of the office's machines -- the
-    // router, which runs `lan` and joins `uplink`, nobody's in the project;
-    // a server at a fixed address and a desk by DHCP on `lan` -- and a
-    // breaker: the server's network run by a router of no project of its
-    // (oracle: the project's derivation, `networks.named_by`).
+    // Q-634 and D-20261224-0545 (from 2027-01-15 always encrypted): a
+    // machine on a network its project's router runs, naming no resolvers
+    // and running no network, asks its own resolver, which asks the router
+    // every name over TLS under the router's name there -- whatever its
+    // address on the network -- and its wires' claim declares names asked
+    // over TLS alone. Technique: equivalence partitioning of the office's
+    // machines -- the router, which runs `lan`; a server at a fixed
+    // address and a desk and a kiosk by DHCP on `lan` -- and a breaker: the
+    // server's network run by a router of no project of its, where it asks
+    // nobody (oracle: the project's derivation, `networks.named_by`).
     use atomos_config::expectations::traffic::{CLAIM, NamesAsked};
+    use atomos_config::schema::dns::{Forwarding, ProjectResolver, Resolution};
     let mut machines = office(&[
         ("gw", ROUTER),
         ("files", SERVER),
@@ -400,35 +404,112 @@ fn the_wires_claim_names_the_resolver_of_the_project_s_machine_that_runs_a_netwo
         let atomos_config::expectations::Check::WiresEncrypted(declared) = claim.check else {
             panic!("the wires' claim: {:?}", claim.check);
         };
-        (declared.names, declared.project_resolvers)
+        declared.names
     };
-    let router = std::net::Ipv4Addr::new(192, 168, 10, 1);
+    let router = ProjectResolver {
+        address: "192.168.10.1".to_owned(),
+        name: "gw.lan.office.example.com".to_owned(),
+    };
     assert_eq!(
-        machines.iter().map(declared).collect::<Vec<_>>(),
+        machines
+            .iter()
+            .map(|machine| (
+                declared(machine),
+                matches!(machine.resolution(), Resolution::Local(Forwarding::Project)),
+                machine.project_resolvers()
+            ))
+            .collect::<Vec<_>>(),
         [
-            (NamesAsked::OverTls, vec![]),
-            (NamesAsked::OfTheNetwork, vec![router]),
-            (NamesAsked::OfTheNetwork, vec![router]),
-            (NamesAsked::OfTheNetwork, vec![router]),
+            (NamesAsked::OverTls, false, vec![]),
+            (NamesAsked::OverTls, true, vec![router.clone()]),
+            (NamesAsked::OverTls, true, vec![router.clone()]),
+            (NamesAsked::OverTls, true, vec![router.clone()]),
         ]
+    );
+    assert_eq!(
+        router.forwarded_to(),
+        "192.168.10.1@853#gw.lan.office.example.com"
     );
     // Breaker: the network run by a router of no project of the server's.
     machines[1].networks[0].named_by = None;
-    assert_eq!(declared(&machines[1]).1, Vec::<std::net::Ipv4Addr>::new());
+    assert_eq!(machines[1].project_resolvers(), Vec::new());
+    assert!(matches!(machines[1].resolution(), Resolution::Absent));
 }
 
 #[test]
-fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_zones_alone() {
+fn a_machine_another_s_network_hands_a_resolver_asks_that_one_as_it_is_told() {
+    // The project's resolvers alone where every network that tells the
+    // machine a resolver is the project's (the coordinator's ruling of
+    // 2026-12-28 on the clientdns review's second finding): a server on
+    // `lan`, which the router runs, with a DHCP uplink of somebody else's
+    // -- whose router may be the one way out the server has -- asks what
+    // the uplink hands it, as it did, never the project's router alone,
+    // which may have no way out (Q-268). Technique: equivalence
+    // partitioning of the networks that tell a resolver -- the project's
+    // alone, the project's and another's (oracle: `Config::resolution`).
+    use atomos_config::schema::dns::{Forwarding, Resolution};
+    let machines = office(&[
+        ("gw", ROUTER),
+        (
+            "files",
+            &format!("{SERVER}  - network: uplink\n    role: consumer\n    address: dhcp\n"),
+        ),
+        ("desk", BOUND_DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    assert!(
+        matches!(machines[1].resolution(), Resolution::Assigned),
+        "{:?}",
+        machines[1].resolution()
+    );
+    // Its project's router is known all the same, on the network it runs.
+    assert_eq!(machines[1].project_resolvers().len(), 1);
+    // The review's own case: the project's LAN isolated -- its router runs
+    // it and nothing else, no way out -- and the server's DHCP uplink the one
+    // way it has to the internet: it asks what the uplink hands it.
+    let isolated = office_of(
+        "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+         Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
+         range: 192.168.10.0/24\n    vlan: 10\n    subdomain: lan\n    dhcp: \
+         192.168.10.100-192.168.10.200\n\
+         machines:\n  - name: gw\n    instances: one\n  - name: files\n    instances: one\n",
+        &[
+            (
+                "gw",
+                "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n",
+            ),
+            (
+                "files",
+                &format!("{SERVER}  - network: uplink\n    role: consumer\n    address: dhcp\n"),
+            ),
+        ],
+    )
+    .expect("the isolated office assembles");
+    assert!(
+        matches!(isolated[1].resolution(), Resolution::Assigned),
+        "{:?}",
+        isolated[1].resolution()
+    );
+    // The project's network alone: its router, over TLS.
+    let alone = office(&[("gw", ROUTER), ("files", SERVER)]).expect("the office assembles");
+    assert!(matches!(
+        alone[1].resolution(),
+        Resolution::Local(Forwarding::Project)
+    ));
+}
+
+#[test]
+fn a_machine_that_runs_its_own_resolver_asks_the_project_s_zones_over_tls_alone() {
     // Verifies: STD-SEC-59
     // Class: P.
-    // The way of asking names the wires' claim declares is the machine's
-    // own (`Config::resolution`): a server that provides no network but
-    // forwards to the resolvers its `dns` block names runs a resolver of
-    // its own, asks over TLS, and asks the project's router on `lan` for
-    // the project's names alone -- the instance's domain and `lan`'s
-    // reverse zone (the owner's answer of 2026-12-22 to item 11.8).
-    // Technique: equivalence partitioning by resolution, against
-    // `of-the-network` above (oracle: `Config::project_zones`).
+    // A server that provides no network but forwards to the resolvers its
+    // `dns` block names runs a resolver of its own, asks over TLS, and asks
+    // the project's router on `lan` for the project's names -- the
+    // instance's domain and `lan`'s reverse zone (the owner's answer of
+    // 2026-12-22 to item 11.8) -- over TLS under the router's name there
+    // (Q-634). Technique: equivalence partitioning by resolution, against
+    // the project's alone above (oracle: `Config::project_zones`).
     let machines = office(&[
         ("gw", ROUTER),
         (
@@ -442,41 +523,42 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_zon
         ("kiosk", KIOSK),
     ])
     .expect("the office assembles");
-    let claim = atomos_config::expectations::derive(&machines[1])
-        .into_iter()
-        .find(|claim| claim.id == atomos_config::expectations::traffic::CLAIM)
-        .expect("the wires' claim");
-    let atomos_config::expectations::Check::WiresEncrypted(declared) = claim.check else {
-        panic!("the wires' claim: {:?}", claim.check);
+    let router = atomos_config::schema::dns::ProjectResolver {
+        address: "192.168.10.1".to_owned(),
+        name: "gw.lan.office.example.com".to_owned(),
     };
     assert_eq!(
-        (
-            declared.names,
-            declared.project_resolvers,
-            declared.project_zones
-        ),
-        (
-            atomos_config::expectations::traffic::NamesAsked::OverTls,
-            vec![std::net::Ipv4Addr::new(192, 168, 10, 1)],
-            vec![
-                "10.168.192.in-addr.arpa".to_owned(),
-                "office.example.com".to_owned()
-            ]
-        )
+        machines[1]
+            .project_zones()
+            .into_iter()
+            .map(|zone| (zone.zone, zone.resolvers))
+            .collect::<Vec<_>>(),
+        [
+            ("office.example.com".to_owned(), vec![router.clone()]),
+            ("10.168.192.in-addr.arpa".to_owned(), vec![router]),
+        ]
     );
+    // Its own resolver forwards to its block's: the project's are asked
+    // for the project's zones alone.
+    assert!(matches!(
+        machines[1].resolution(),
+        atomos_config::schema::dns::Resolution::Local(
+            atomos_config::schema::dns::Forwarding::Upstream(_)
+        )
+    ));
 }
 
 /// Verifies: REQ-UNBOUND-6. Technique: partition. Oracle: specification.
 ///
-/// A machine that asks over TLS and asks the project's router for the
-/// project's names in the clear by design claims nothing else leaves for
-/// port 53: the claim neither cuts nor counts what goes to the project's
-/// resolver, so that a client's question of a project's name, forwarded
-/// meanwhile, reads as no leak. Partitioned by a machine with the project's
-/// zones -- the server on `lan` -- and the same machine with none, its
-/// network run by a router of no project of its.
+/// A machine that asks over TLS claims nothing leaves it for port 53 --
+/// the project's resolver, which it asks over TLS too (M5.132,
+/// D-20261224-0545), as little as any other: the claim cuts and counts
+/// every packet to port 53 and resets every connection to port 853, the
+/// project's router's included. Partitioned by a machine with the
+/// project's zones -- the server on `lan` -- and the same machine with
+/// none, its network run by a router of no project of its: one claim.
 #[test]
-fn the_claim_that_nothing_leaves_in_the_clear_lets_the_project_s_resolver_be_asked() {
+fn the_claim_that_nothing_leaves_in_the_clear_holds_the_project_s_resolver_too() {
     let mut machines = office(&[
         ("gw", ROUTER),
         (
@@ -502,20 +584,127 @@ fn the_claim_that_nothing_leaves_in_the_clear_lets_the_project_s_resolver_be_ask
     };
     let asking = command(&machines[1]);
     for rule in [
-        "out oifname != lo ip daddr != { 192.168.10.1 } meta l4proto '{ tcp, udp }' th dport 53 \
-         counter name clear drop",
-        "out oifname != lo ip daddr != { 192.168.10.1 } tcp dport 853 reject with tcp reset",
-    ] {
-        assert!(asking.contains(rule), "{rule}\nin {asking}");
-    }
-    // Breaker: no project's router runs its network, so it asks no
-    // project's resolver, and nothing is let pass.
-    machines[1].networks[0].named_by = None;
-    let alone = command(&machines[1]);
-    for rule in [
         "out oifname != lo meta l4proto '{ tcp, udp }' th dport 53 counter name clear drop",
         "out oifname != lo tcp dport 853 reject with tcp reset",
     ] {
-        assert!(alone.contains(rule), "{rule}\nin {alone}");
+        assert!(asking.contains(rule), "{rule}\nin {asking}");
     }
+    // No project's router runs its network, so it asks no project's
+    // resolver: the same claim, word for word.
+    machines[1].networks[0].named_by = None;
+    assert_eq!(command(&machines[1]), asking);
+}
+
+#[test]
+fn a_machine_that_asks_the_project_alone_claims_a_name_resolved_through_its_own_resolver() {
+    // Q-634: a server on `lan` alone, which asks the project's router every
+    // name over TLS, claims the whole chain once -- a name asked as every
+    // program asks it, of its own resolver, answered with the router's
+    // address -- beside `dns:reaches/<address>`, which asks the router
+    // straight. Broken by its resolver stopped. A machine told a resolver
+    // by somebody else's network claims none of it.
+    use atomos_config::expectations::{Breaker, Check, Level};
+    let alone = office(&[("gw", ROUTER), ("files", SERVER)]).expect("the office assembles");
+    let claims = atomos_config::expectations::derive(&alone[1]);
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "dns:resolves_by_the_project")
+        .expect("claimed");
+    assert_eq!(claim.level, Level::Four);
+    assert_eq!(
+        claim.check,
+        Check::CommandSucceeds {
+            argv: [
+                "sh",
+                "-c",
+                "dig +short +time=3 +tries=1 \"$0\" A | grep -qxF -e '192.168.10.1'",
+                "gw.lan.office.example.com",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        }
+    );
+    let Breaker::Stopped(stopped) = &claim.breaker else {
+        panic!("{:?}", claim.breaker);
+    };
+    assert_eq!(stopped.units, ["unbound.service"]);
+    // And the router asked straight, over TLS under its name: held by its
+    // address on a line of its own, never by a needle -- `dig` names the
+    // address in its own words where nothing answers (`communications
+    // error to 192.168.10.1#853`), which passed the claim while the router
+    // served no TLS (the machine test `served_over_tls`, 2026-12-28).
+    let reached = claims
+        .iter()
+        .find(|claim| claim.id == "dns:reaches/192.168.10.1")
+        .expect("claimed");
+    assert_eq!(
+        reached.check,
+        Check::CommandSucceeds {
+            argv: [
+                "sh",
+                "-c",
+                "dig +time=3 +tries=1 +short +tls +tls-ca +tls-hostname=\"$0\" @'192.168.10.1' \
+                 \"$0\" A | grep -qxF '192.168.10.1'",
+                "gw.lan.office.example.com",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        }
+    );
+    let told = office(&[
+        ("gw", ROUTER),
+        (
+            "files",
+            &format!("{SERVER}  - network: uplink\n    role: consumer\n    address: dhcp\n"),
+        ),
+    ])
+    .expect("the office assembles");
+    assert!(
+        !atomos_config::expectations::derive(&told[1])
+            .iter()
+            .any(|claim| claim.id == "dns:resolves_by_the_project")
+    );
+}
+
+#[test]
+fn a_machine_on_two_networks_one_router_runs_asks_that_router_alone() {
+    // The first finding of the clientdns review as ruled, on a client of
+    // two networks the same router runs, each handing it an address: the
+    // router is told it once, on the first network, the second its `also`
+    // -- and both are the project's, so the client asks the router alone,
+    // over TLS (found by the machine test `served_over_tls`, whose client
+    // asked as told while the second network read as somebody else's).
+    // Technique: equivalence partitioning of how the project's networks
+    // are told (oracle: `Config::resolution`).
+    use atomos_config::schema::dns::{Forwarding, Resolution};
+    let machines = atomos_config::recommended::by_name(
+        "name: home\ndomain: home.arpa\nnetworks:\n  - name: private\n    range: \
+         192.168.10.0/24\n    vlan: 10\n    dhcp: 192.168.10.100-192.168.10.200\n  - name: \
+         guests\n    range: 192.168.20.0/24\n    vlan: 20\n    dhcp: \
+         192.168.20.100-192.168.20.200\nmachines:\n  - name: gw\n    instances: one\n  - name: \
+         desk\n    instances: one\n",
+        &[
+            (
+                "gw",
+                "vault:\n  unlock: passphrase\nnetworks:\n  - network: private\n    role: \
+                 provider\n  - network: guests\n    role: provider\n",
+            ),
+            (
+                "desk",
+                "networks:\n  - network: private\n    role: consumer\n    address: dhcp\n  - \
+                 network: guests\n    role: consumer\n    address: dhcp\n",
+            ),
+        ],
+    )
+    .unwrap_or_else(|error| panic!("the project assembles: {}", atomos_error::said(&error)));
+    let desk = machines
+        .iter()
+        .find(|config| config.name.value == "desk")
+        .expect("the desk");
+    assert!(
+        matches!(desk.resolution(), Resolution::Local(Forwarding::Project)),
+        "{:?}",
+        desk.resolution()
+    );
+    assert_eq!(desk.project_resolvers().len(), 1);
 }

@@ -869,7 +869,7 @@ impl Evaluation {
                         trail.accepted_by.push(place.clone());
                         accepted.push((class, trail));
                     }
-                    Term::Verdict(Verdict::Drop) => outcomes.push(Outcome {
+                    Term::Verdict(Verdict::Drop | Verdict::Reset) => outcomes.push(Outcome {
                         class,
                         fate: Fate::Dropped(place.clone()),
                         trail: assumed,
@@ -1647,7 +1647,9 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
         ) if leaving => refused(
             "the routing table asked of the interface a packet came in on, on a hook it leaves by",
         ),
-        Term::Verdict(Verdict::Drop) if base.is_some_and(|base| !may_drop(base)) => {
+        Term::Verdict(Verdict::Drop | Verdict::Reset)
+            if base.is_some_and(|base| !may_drop(base)) =>
+        {
             refused(DROP_UNFOLLOWED)
         }
         Term::Verdict(Verdict::Synproxy)

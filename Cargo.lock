@@ -3962,6 +3962,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-resolver-tls"
+version = "0.1.0"
+dependencies = [
+ "atomos-accounts",
+ "atomos-config",
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-engine",
+ "atomos-error",
+ "atomos-ip-address",
+ "atomos-journal",
+ "atomos-modules",
+ "atomos-netlink",
+ "atomos-secret",
+ "atomos-serving",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-revision"
 version = "0.1.0"
 dependencies = [
@@ -4799,6 +4824,7 @@ name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-catalogue",
  "atomos-code-coverage",
  "atomos-config",
  "atomos-confinement",

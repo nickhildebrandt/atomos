@@ -503,6 +503,13 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`reflector-loop-failed`](#reflector-loop-failed) | `atomos-reflect` | The reflector's loop failed |
 | [`reflector-cards-changed`](#reflector-cards-changed) | `atomos-reflect` | A network's card changed, and the reflector starts again |
 | [`reflector-counts`](#reflector-counts) | `atomos-reflect` | What the reflector heard and sent |
+| [`dns-over-tls-serving`](#dns-over-tls-serving) | `atomos-resolver-tls` | The router serves DNS over TLS |
+| [`dns-over-tls-stopped`](#dns-over-tls-stopped) | `atomos-resolver-tls` | The router's DNS over TLS stopped |
+| [`dns-over-tls-crowded`](#dns-over-tls-crowded) | `atomos-resolver-tls` | A connection over TLS was closed at once, its place full |
+| [`dns-over-tls-given-way`](#dns-over-tls-given-way) | `atomos-resolver-tls` | A connection over TLS waiting for a query gave way |
+| [`dns-over-tls-client-ended`](#dns-over-tls-client-ended) | `atomos-resolver-tls` | A connection over TLS ended on its client's side |
+| [`dns-over-tls-unanswered`](#dns-over-tls-unanswered) | `atomos-resolver-tls` | A query over TLS was not answered by Unbound |
+| [`dns-over-tls-threadless`](#dns-over-tls-threadless) | `atomos-resolver-tls` | A connection over TLS was closed at once, no thread made |
 | [`search-started-wrongly`](#search-started-wrongly) | `atomos-search` | The search service was started wrongly |
 | [`search-not-serving`](#search-not-serving) | `atomos-search` | The search service ended for a failure |
 | [`search-serving`](#search-serving) | `atomos-search` | The search service serves the person's home |
@@ -6807,6 +6814,90 @@ Once a minute where anything was counted, and as it ends, the reflector says wha
 ### What to do
 
 Nothing. Many over a budget mean a client floods its network; many not sent, a card that refuses to send; many not read, a socket that holds errors on reading.
+
+## dns-over-tls-serving
+
+**The router serves DNS over TLS.** · Said by `atomos-resolver-tls` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=06f8481d4c284a03ae499010f7e4107a`
+
+### What it says
+
+atomos-resolver-tls took the sockets systemd binds for it on port 853, its certificate and key, and Unbound's account from the account database, and serves DNS over TLS: each query is asked of Unbound on the loopback, over a connection whose other end Unbound's account holds, as many connections at once as the entry says, shared among the served networks it names.
+
+### What to do
+
+Nothing.
+
+## dns-over-tls-stopped
+
+**The router's DNS over TLS stopped.** · Said by `atomos-resolver-tls` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=db015a68fccb44fd8bea6054de3d6f68`
+
+### What it says
+
+atomos-resolver-tls ended with status 1, for the reason the entry gives: systemd handed it no socket, its certificate or key was not given or not one, Unbound's account is not in the account database, a socket's thread could not be made, or a socket accepts no more. Clients that ask over TLS are not answered until it starts again; systemd starts it again, and port 53 answers meanwhile.
+
+### What to do
+
+Read the reason. A certificate not given is the keyring's: see its entries of the same start, and whether the vault is open. A socket that accepts no more, again and again, lacks a resource of the kernel's.
+
+## dns-over-tls-crowded
+
+**A connection over TLS was closed at once, its place full.** · Said by `atomos-resolver-tls` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2a6c20270d4a447b8d8e2af86271dbfd`
+
+### What it says
+
+A client's connection to port 853 was closed before its handshake, as the entry says: the client already holds as many connections as one client may, or its network's share of Unbound's connections is full with none waiting that could give way.
+
+### What to do
+
+Nothing, where it is seldom. Where one client says it often, see what it runs: a client that opens many connections and keeps them is one too many for its network's share.
+
+## dns-over-tls-given-way
+
+**A connection over TLS waiting for a query gave way.** · Said by `atomos-resolver-tls` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=62e8fc8cd2be4445a19061ea80b53687`
+
+### What it says
+
+Its network's share of Unbound's connections was full, and a new connection of the network's took the place of this one, which had waited longest for a query. Its client opens a new connection when it next asks.
+
+### What to do
+
+Nothing, where it is seldom; often, the network's clients keep more connections open than its share holds.
+
+## dns-over-tls-client-ended
+
+**A connection over TLS ended on its client's side.** · Said by `atomos-resolver-tls` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=40d25d0a2ffd4fad908aa172503c3e97`
+
+### What it says
+
+A client's connection ended before the client closed it as a DNS client does, for the reason the entry gives: its handshake failed or came too late, it was cut short inside a query, or a query took longer than its deadline to arrive.
+
+### What to do
+
+Nothing, where it is seldom: a client that leaves or a network that drops a packet ends one. Where one client says it often, see its clock and its TLS library: a handshake it fails again and again is a client's that trusts no certificate of the project's.
+
+## dns-over-tls-unanswered
+
+**A query over TLS was not answered by Unbound.** · Said by `atomos-resolver-tls` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3f915bbcfa584a7faad4f18bc6c5a6a0`
+
+### What it says
+
+A client's connection ended with its query unanswered, for the reason the entry gives: Unbound refused the connection or did not take it in five seconds, ended it twice, or answered too late -- or the other end of the connection was not held by Unbound's account, so that nothing was sent to it; or the connection's own addresses could not be read. Nothing else is asked, in the clear or otherwise.
+
+### What to do
+
+See whether Unbound runs (`systemctl status unbound.service`). Where the entry says the other end was another account's, a program of that account bound Unbound's port of the loopback while Unbound was stopped: find it by the port and stop it.
+
+## dns-over-tls-threadless
+
+**A connection over TLS was closed at once, no thread made.** · Said by `atomos-resolver-tls` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d80d9d135f61494fb8bd58087a288135`
+
+### What it says
+
+A client's connection to port 853 was closed before its handshake: the thread that serves it could not be made, as the entry says.
+
+### What to do
+
+The machine or the service lacks memory or threads: see its other entries, and the unit's limits.
 
 ## search-started-wrongly
 

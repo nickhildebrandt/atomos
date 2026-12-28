@@ -15,6 +15,7 @@ keyboard	Set keyboard layout: de
 locale	Set system locale: de_DE.UTF-8
 media	Install the sound stack, and confine the sound services
 networks	Install NetworkManager to manage the interfaces
+networks	Configure DNS forwarding (Unbound) over TLS to the project's resolvers: gw-berlin.berlin.meridian.example.com
 packages	Install packages: firefox-esr
 ingress	Compile the XDP ingress program and attach it: 1:berlin-office/10=early
 journal	Configure the journal: in memory, 90 days

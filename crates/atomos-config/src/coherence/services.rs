@@ -291,17 +291,20 @@ pub(super) fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
             .find(|network| network.name.value == opening.network())
     };
     match opening.of() {
-        Of::Resolver | Of::ResolverOverTcp | Of::Dhcp | Of::Clock | Of::ClockKeys => {
-            network().map(|network| Anchor {
-                file: None,
-                location: location(&network.role),
-                field: "networks.role".to_owned(),
-                note: format!(
-                    "provider: this machine serves {} its resolver, its addresses and its clock",
-                    network.name.value
-                ),
-            })
-        }
+        Of::Resolver
+        | Of::ResolverOverTcp
+        | Of::ResolverOverTls
+        | Of::Dhcp
+        | Of::Clock
+        | Of::ClockKeys => network().map(|network| Anchor {
+            file: None,
+            location: location(&network.role),
+            field: "networks.role".to_owned(),
+            note: format!(
+                "provider: this machine serves {} its resolver, its addresses and its clock",
+                network.name.value
+            ),
+        }),
         Of::Ssh => config.ssh.as_ref().and_then(|ssh| {
             ssh.reachable_from
                 .value

@@ -48,9 +48,11 @@ fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_an
     };
     assert_eq!(
         ports("private"),
-        ["tcp/22", "tcp/53", "tcp/4460", "udp/53", "udp/123"],
-        "SSH, the resolver both ways, the clock and its NTS keys: no DHCP where nothing is \
-         handed out"
+        [
+            "tcp/22", "tcp/53", "tcp/853", "tcp/4460", "udp/53", "udp/123"
+        ],
+        "SSH, the resolver both ways and over TLS, the clock and its NTS keys: no DHCP where \
+         nothing is handed out"
     );
     assert!(
         ports("external").is_empty(),

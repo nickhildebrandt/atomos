@@ -68,9 +68,43 @@ pub(crate) const DEFERRING: &str = "TESTD deferred until asked";
 /// directory and the settings file.
 pub(crate) fn the_router_s_project(router_at: &Path) -> (PathBuf, PathBuf) {
     let project = with_its_vault(WIRED, &WIRED_FILES, &router_at.join("wired"));
+    (project, the_router_s_settings(router_at))
+}
+
+/// [`the_router_s_project`], its router opening its vault by a passphrase
+/// asked on its console (Q-115) where its hypervisor hands it none: the
+/// fixture copied into `router_at` with that one line changed first.
+pub(crate) fn the_router_s_project_asking(router_at: &Path) -> (PathBuf, PathBuf) {
+    let fixture = router_at.join("asking");
+    std::fs::create_dir_all(&fixture).expect("a directory for the fixture");
+    for file in WIRED_FILES {
+        let text = std::fs::read_to_string(Path::new(WIRED).join(file)).expect("the fixture");
+        let text = if file == "router.atomos.yaml" {
+            let asking = text.replace("  unlock: hypervisor\n", "  unlock: passphrase\n");
+            assert_ne!(
+                asking, text,
+                "the router's vault is handed by its hypervisor"
+            );
+            asking
+        } else {
+            text
+        };
+        std::fs::write(fixture.join(file), text).expect("the fixture, copied");
+    }
+    let project = with_its_vault(
+        &fixture.display().to_string(),
+        &WIRED_FILES,
+        &router_at.join("wired"),
+    );
+    (project, the_router_s_settings(router_at))
+}
+
+/// The settings file that binds the router's networks to its cards, in
+/// `router_at`.
+fn the_router_s_settings(router_at: &Path) -> PathBuf {
     let settings = router_at.join("machine.settings.yaml");
     std::fs::write(&settings, wired_router_settings()).expect("a writable settings file");
-    (project, settings)
+    settings
 }
 
 /// The router's test of its own that takes the first card of its bond,
@@ -131,16 +165,17 @@ pub(crate) fn router_building(router_at: &Path, project: &Path, settings: &Path)
 /// certificate is beside the project. The router carries a vault of its
 /// own, made from the project's, bound to its cards by its settings; the
 /// client binds its networks itself, to the slots its cards are in. The
-/// prober is the image every test with a world builds for it. The router
-/// asks a card of its bond plugged in again by a test of its own
-/// ([`card_returned_asked`]). The router's file, and its own passphrase,
-/// which its hypervisor hands it.
+/// prober is the image every test with a world builds for it. The router's
+/// project and settings are `project`: [`the_router_s_project`]'s, or
+/// [`the_router_s_project_asking`]'s. The router asks a card of its bond
+/// plugged in again by a test of its own ([`card_returned_asked`]). The
+/// router's file, and its own passphrase, which its hypervisor hands it.
 pub(crate) fn router_client_and_world_built(
+    (project, settings): (PathBuf, PathBuf),
     router_at: &Path,
     client_at: &Path,
     world_at: &Path,
 ) -> (PathBuf, String) {
-    let (project, settings) = the_router_s_project(router_at);
     // The router asks a card of its bond plugged in again by a test of its
     // own, written here.
     let file = project.join("router.atomos.yaml");

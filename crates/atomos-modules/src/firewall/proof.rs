@@ -740,6 +740,51 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-4. Technique: mutation of a real ruleset, the
+    /// reset of other accounts' connections to Unbound's port of the
+    /// resolver's front widened from their first packet to every packet to
+    /// the port. Oracle: specification (V2: an administrator on the
+    /// internet whose own port is that one has sshd's answers leave -- out
+    /// by the loopback where its address may be one the machine is handed
+    /// on a way out, which only the running machine knows).
+    #[test]
+    fn a_mutant_that_resets_every_packet_to_the_front_s_port_is_refused() {
+        // The router of `crates/atomos-cli/data/machines/uplinks`: out by a
+        // fibre at a fixed address and by LTE at a handed one, SSH reached
+        // by both, the provider of a network of its own.
+        let config = configured(
+            "domain: home.arpa\nnetworks:\n  - name: fibre\n    internet: exposed\n  - name: \
+             lte\n    internet: exposed\n    range: 100.70.0.0/24\n  - name: lan\n    range: \
+             192.168.42.0/24\n    vlan: 42\n",
+            &format!(
+                "vault:\n  unlock: passphrase\nnetworks:\n  - network: fibre\n    address: \
+                 5.1.0.20/24\n    gateway: 5.1.0.1\n    priority: 1\n  - network: lte\n    \
+                 address: dhcp\n    priority: 2\n  - network: lan\n    role: provider\ndns:\n  \
+                 upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: lan\n      \
+                 to: fibre\n    - from: lan\n      to: lte\n{}",
+                ssh("fibre, lte")
+            ),
+        );
+        let (step, text) = written(&config);
+        let first = "oifname \"lo\" tcp dport 8853 tcp flags & (syn|ack) == syn reject with tcp \
+                     reset";
+        assert!(text.contains(first), "{text}");
+        let said = refused(
+            &config,
+            &step,
+            &text.replace(first, "oifname \"lo\" tcp dport 8853 reject with tcp reset"),
+        );
+        assert!(
+            said.contains("V2, the administrators' way in")
+                && said.contains("does not leave -- tcp from ")
+                && said.contains(" port 22 to ")
+                && said.contains(" port 8853 (")
+                && said.contains("out on lo, sent by root, dropped at line")
+                && said.contains("(`oifname \"lo\" tcp dport 8853 reject with tcp reset`)"),
+            "{said}"
+        );
+    }
+
     /// Verifies: REQ-FIREWALL-2. Technique: mutation of a real ruleset, an
     /// outgoing interface read before the routing decision. Oracle:
     /// specification (what the evaluation does not follow is refused, never

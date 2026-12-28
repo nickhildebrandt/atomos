@@ -25,7 +25,8 @@
 //!   every other server of atomos's is.
 //! - A server is met as its clients meet it: the clock's key exchange with
 //!   `ntske/1` offered by ALPN at every handshake, and that protocol agreed
-//!   (RFC 8915 section 4).
+//!   (RFC 8915 section 4); the resolver on port 853 with `dot`, and `dot`
+//!   agreed (RFC 7858, the protocol IANA registers for it).
 //! - The certificate is for the name, within its lifetime now, and chains
 //!   to the root its clients trust, where the prober holds it; its key is EC
 //!   of 256 bits or more, RSA of 3072 or more, or Ed25519 or Ed448; nothing
@@ -93,11 +94,15 @@ const FALLBACK: &str = "x25519";
 const LISTED_NOT_SHARED: &str = "X25519MLKEM768:*X25519";
 
 /// The usage `audit-tls` says when it is called otherwise.
-const USAGE: &str = "audit-tls: <address> <port> <name> <root|-> <page|bare|nts>";
+const USAGE: &str = "audit-tls: <address> <port> <name> <root|-> <page|bare|nts|dot>";
 
 /// What NTS's key exchange is asked for by ALPN, as ALPN's list writes it:
 /// `ntske/1` after the byte of its length (RFC 8915 section 4).
 const NTS_KE: &[u8] = b"\x07ntske/1";
+
+/// What DNS over TLS is asked for by ALPN, as ALPN's list writes it: `dot`
+/// after the byte of its length, as IANA registers it for RFC 7858.
+const DOT: &[u8] = b"\x03dot";
 
 /// What a server speaks once its handshake is made, as `audit-tls` is told
 /// it by the claim that knows which server it audits: how it is met. Every
@@ -112,15 +117,20 @@ enum Served {
     /// its clients meet it, `ntske/1` offered by ALPN, and held to agreeing
     /// it.
     Nts,
+    /// DNS over TLS (RFC 7858), the router's resolver on port 853, served by
+    /// `atomos-resolver-tls`: met as its clients meet it, `dot` offered by
+    /// ALPN, and held to agreeing it.
+    Dot,
 }
 
 impl Served {
-    /// What `audit-tls` is told, read: `page`, `bare`, `nts`.
+    /// What `audit-tls` is told, read: `page`, `bare`, `nts`, `dot`.
     fn written(what: &str) -> Option<Self> {
         match what {
             "page" => Some(Self::Page),
             "bare" => Some(Self::Bare),
             "nts" => Some(Self::Nts),
+            "dot" => Some(Self::Dot),
             _ => None,
         }
     }
@@ -129,12 +139,13 @@ impl Served {
     fn protocols(self) -> Option<&'static [u8]> {
         match self {
             Self::Nts => Some(NTS_KE),
+            Self::Dot => Some(DOT),
             Self::Page | Self::Bare => None,
         }
     }
 }
 
-/// `audit-tls <address> <port> <name> <root|-> <page|bare|nts>`:
+/// `audit-tls <address> <port> <name> <root|-> <page|bare|nts|dot>`:
 /// what the server at the address shows a client for the name, said finding
 /// by finding.
 #[expect(
@@ -199,7 +210,12 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
                     .to_owned(),
             );
         }
-        Served::Nts | Served::Bare => {}
+        Served::Dot if met.protocol() != Some(&DOT[1..]) => {
+            found.push(
+                "dot is not agreed by ALPN, which a client of DNS over TLS asks for".to_owned(),
+            );
+        }
+        Served::Nts | Served::Dot | Served::Bare => {}
     }
     // Closed before the next is opened: a server that takes one connection
     // at a time would otherwise refuse each by keeping it waiting.
@@ -867,11 +883,45 @@ mod tests {
     }
 
     #[test]
+    fn the_resolver_over_tls_is_met_with_dot_and_held_to_agreeing_it() {
+        // `atomos-resolver-tls`'s handshake, as OpenSSL's server stands for
+        // it: TLS 1.3, the hybrid first beside X25519, `dot` agreed by ALPN
+        // -- held to all of it, and found nothing.
+        let temporary = directory("dot");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:gw.lan.test", &["-days", "2"]);
+        let root = at.join("server.crt");
+        let found = |alpn: &[&str]| {
+            let server = Server::start(
+                at,
+                &[&["-tls1_3", "-groups", "X25519MLKEM768/X25519:P-256"], alpn].concat(),
+            );
+            findings(server.at(), "gw.lan.test", Some(&root), Served::Dot)
+        };
+        assert_eq!(found(&["-alpn", "dot"]), Vec::<String>::new());
+        // A server that speaks no protocol by ALPN: it completes the
+        // handshake, and agrees none.
+        assert_eq!(
+            found(&[]),
+            ["dot is not agreed by ALPN, which a client of DNS over TLS asks for"]
+        );
+        // A server of another protocol refuses a client that offers only
+        // `dot`, as it refuses one offering only `ntske/1`.
+        let refused = found(&["-alpn", "ntske/1"]);
+        assert!(
+            matches!(&refused[..], [one] if one.starts_with("TLS 1.3 is not agreed: ")
+                && one.contains("no application protocol")),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
     fn each_server_is_met_as_its_claim_writes_it() {
         for (written, served, protocols) in [
             ("page", Served::Page, None),
             ("bare", Served::Bare, None),
             ("nts", Served::Nts, Some(&b"\x07ntske/1"[..])),
+            ("dot", Served::Dot, Some(&b"\x03dot"[..])),
         ] {
             assert_eq!(Served::written(written), Some(served));
             assert_eq!(served.protocols(), protocols);

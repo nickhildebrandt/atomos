@@ -1695,6 +1695,18 @@ fn a_tls_server_audited_is_its_network_its_name_where_its_port_and_what_it_speak
         written.ends_with("\ttls-audited\toffice\tgw.office.example.com\toffice\t4460\tnts\n"),
         "{written}"
     );
+    // The resolver over TLS, met with `dot` (Q-634).
+    let written = write(&[claim(Check::TlsAudited(crate::expectations::TlsFrom {
+        network: "office".to_owned(),
+        on: "office".to_owned(),
+        name: "gw.office.example.com".to_owned(),
+        port: 853,
+        speaks: crate::expectations::Speaks::Dot,
+    }))]);
+    assert!(
+        written.ends_with("\ttls-audited\toffice\tgw.office.example.com\toffice\t853\tdot\n"),
+        "{written}"
+    );
 }
 
 #[test]
@@ -1849,15 +1861,12 @@ fn a_mode_is_written_the_way_it_is_read() {
 }
 
 /// A declaration of a machine that answers on no port, asks names over
-/// TLS, provides no link and asks no resolver of its project, for no
-/// zone.
+/// TLS and provides no link.
 fn declaring_nothing() -> crate::expectations::traffic::Declared {
     crate::expectations::traffic::Declared {
         answers: Vec::new(),
         names: crate::expectations::traffic::NamesAsked::OverTls,
         provides: Vec::new(),
-        project_resolvers: Vec::new(),
-        project_zones: Vec::new(),
     }
 }
 

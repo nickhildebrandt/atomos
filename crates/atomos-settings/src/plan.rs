@@ -194,22 +194,11 @@ fn planned(plan: &mut Plan, network: &Declared, binding: Bound<'_>) -> Result<()
     } else {
         None
     };
-    // Resolvers beside an address of its own: a learnt network and a
-    // session are told theirs.
-    let resolvers = match addressing {
-        Addressing::Fixed => network
-            .resolvers
-            .iter()
-            .map(|resolver| address(name, resolver))
-            .collect::<Result<_, _>>()?,
-        Addressing::Learnt | Addressing::Session => Vec::new(),
-    };
     plan.networks.push(Network {
         name: own,
         link,
         addressing,
         way_out,
-        resolvers,
     });
     Ok(())
 }

@@ -570,6 +570,37 @@ pub static UNIT_RESTARTING: Entry = Entry {
     }),
 };
 
+/// The project's resolver, which the machine asks over TLS alone, not
+/// reached (roadmap M5.132).
+pub static PROJECT_RESOLVER_UNREACHED: Entry = Entry {
+    id: "project-resolver-unreached",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("resolver, by its address"),
+    title: "The project's resolver cannot be reached over TLS",
+    impact: None,
+    check: Some(&Check {
+        item: "network.resolver.<resolver>",
+        evaluator: "project_resolver_unreached",
+        inputs: &[
+            "the tries of the resolver that failed since it last answered, as `unbound-control \
+             dump_infra` says them of its address on port 853",
+        ],
+        rule: Rule::Bounds(&rows::PROJECT_RESOLVER_FAILURES),
+        explanation: "The machine asks the project's resolver over TLS alone, under its name, \
+                      and nobody else in its stead (D-20261224-0545): where the resolver does \
+                      not answer over TLS -- the handshake failed, the certificate is for \
+                      another name or of an authority the machine does not trust, or nothing \
+                      answers on port 853 -- every name it was to answer fails (SERVFAIL), and \
+                      none is asked in the clear instead.",
+        unreadable: Action::said(
+            "Unbound's account of the resolver could not be read: see whether \
+             unbound.service runs; its messages say why.",
+        ),
+    }),
+};
+
 /// Every runtime entry, in the order of their pages.
 pub static ENTRIES: &[&Entry] = &[
     &POOL_ROOM,
@@ -584,6 +615,7 @@ pub static ENTRIES: &[&Entry] = &[
     &TEMPERATURE_HIGH,
     &UNIT_FAILED,
     &UNIT_RESTARTING,
+    &PROJECT_RESOLVER_UNREACHED,
 ];
 
 /// The runtime entry `id`.

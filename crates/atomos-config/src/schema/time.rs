@@ -448,6 +448,7 @@ mod tests {
         .expect("parses");
         let named = |clock: Option<&str>| crate::project::NamedBy {
             resolver: "10.0.0.1".to_owned(),
+            name: "gw.example.com".to_owned(),
             entered: crate::error::Location { line: 1, column: 1 },
             also: Vec::new(),
 

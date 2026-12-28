@@ -141,6 +141,19 @@ const A_32_BIT_PROGRAM: &str = "\\177\\105\\114\\106\\001\\001\\001\\000\\000\\0
 /// becoming its own account took before (2.1).
 pub const RESOLVER_EXPOSURE: u32 = 19;
 
+/// The ceiling for the resolver's service of DNS over TLS,
+/// `atomos-resolver-tls.service` (Q-634), in tenths: its own account,
+/// `atomos-resolver-tls`, which the firewall names (the coordinator's ruling
+/// of 2026-12-28), with no capability at all, its sockets systemd's, handed
+/// to it, and the loopback alone to reach -- Unbound's port there -- scoring
+/// 1.4, as the user of the moment it ran as before did (systemd 257,
+/// `systemd-analyze security --offline`, 2026-12-28, atomos-modules'
+/// oracle `systemd_verifies_and_scores_the_resolver_s_service_of_dns_over_tls`):
+/// more than the clock's server's 0.7, for it opens a socket of the
+/// internet's address family to the loopback. 1.7 leaves the room a systemd
+/// update moving a weight needs, as the other ceilings do.
+pub const RESOLVER_TLS_EXPOSURE: u32 = 17;
+
 /// Where [`RESOLVER_UNIT`] is written: the one unit of Unbound's in an
 /// image (Q-091, the owner, 2026-12-23 07:20).
 #[must_use]
@@ -1680,6 +1693,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("nm-priv-helper.service"),
     unprofiled(SUPPLICANT_UNIT),
     unprofiled(RESOLVER_UNIT),
+    unprofiled(crate::schema::dns::SERVED_UNIT),
     unprofiled("zfs-zed.service"),
     unprofiled(crate::schema::storage::ARC_UNIT),
     unprofiled(crate::schema::firewall::TABLE_UNIT),
@@ -2322,6 +2336,14 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         crate::schema::dns::Resolution::Local(_)
     ) {
         daemons.push((RESOLVER_UNIT.to_owned(), RESOLVER_EXPOSURE));
+    }
+    // And its service of DNS over TLS, where it serves the networks it runs
+    // so (Q-634).
+    if crate::schema::time::certified_names(config).is_some() {
+        daemons.push((
+            crate::schema::dns::SERVED_UNIT.to_owned(),
+            RESOLVER_TLS_EXPOSURE,
+        ));
     }
     // And the DHCP server of each network it serves with a pool, one Kea
     // each (decision 0086).

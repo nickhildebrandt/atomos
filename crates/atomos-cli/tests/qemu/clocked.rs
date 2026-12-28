@@ -86,10 +86,9 @@ use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::{assembled, changed_in_its_project, root_logs_in};
 use crate::common::microseconds;
 use journal::{JournalEntry, entries_read_by_root, kept_on_the_stream};
-use said::{
-    Fed, each_held, fed, the_entry_started, the_feed_asked, the_feed_s_instances,
-    the_time_service_s,
-};
+use said::{Fed, each_held, fed, the_entry_started, the_feed_asked, the_feed_s_instances};
+
+pub(crate) use said::the_time_service_s;
 
 /// The words of the steerer's entry of each step it makes, as a console
 /// shows them -- the step follows, in nanoseconds: what a machine with no
@@ -1272,7 +1271,7 @@ fn a_saved_time_s_world_is_dated_so_that_it_lies_after_the_image_s_date_and_neve
 
 /// The image's date of the build in `at`, as its record says it: the date
 /// of the archive's state it was built from (Q-277).
-fn the_image_s_date(at: &Path) -> SystemTime {
+pub(crate) fn the_image_s_date(at: &Path) -> SystemTime {
     let epoch = record_of(at)["archive"]["epoch"]
         .as_u64()
         .unwrap_or_else(|| panic!("the build in {} names no archive's date", at.display()));

@@ -171,7 +171,6 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
         way_out: false,
         place: None,
         gateway: None,
-        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     });
@@ -741,19 +740,18 @@ fn a_fixed_address_on_the_way_out_leaves_through_the_router_beside_it() {
     let files = profiles(&fixed(), &settings("gw01")).expect("bound");
     let office = &file(&files, &format!("{KEYFILES}/office.nmconnection")).contents;
     assert!(
-        office.contains(
-            "[ipv4]\nmethod=manual\naddress1=198.51.100.20/24\ngateway=198.51.100.1\n\
-             dns=9.9.9.9;149.112.112.112;\n"
-        ),
+        office.contains("[ipv4]\nmethod=manual\naddress1=198.51.100.20/24\ngateway=198.51.100.1\n"),
         "{office}"
     );
     assert!(!office.contains("never-default"), "{office}");
     // And only there: a network this machine runs names none.
     let private = &file(&files, &format!("{KEYFILES}/private.nmconnection")).contents;
     assert!(!private.contains("gateway="), "{private}");
-    // Nor resolvers: it asks its own, and a network handed an address is
-    // told them.
-    assert!(!private.contains("dns="), "{private}");
+    // No network names a resolver: the machine asks its own, and a network
+    // handed an address is told them.
+    for file in &files {
+        assert!(!file.contents.contains("dns="), "{}", file.contents);
+    }
 }
 
 #[test]
@@ -774,7 +772,7 @@ fn one_of_several_ways_out_routes_by_a_table_of_its_own_in_its_place() {
     let office = &file(&files, &format!("{KEYFILES}/office.nmconnection")).contents;
     assert!(
         office.contains(
-            "dns=9.9.9.9;149.112.112.112;\nroute-metric=200\nroute-table=1002\n\
+            "gateway=198.51.100.1\nroute-metric=200\nroute-table=1002\n\
              routing-rule1=priority 33002 table 1002 suppress_prefixlength 0\n\
              routing-rule2=priority 34002 fwmark 1002 table 1002\n\
              routing-rule3=priority 35002 table 1002\n\n[ipv6]"

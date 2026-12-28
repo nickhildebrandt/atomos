@@ -635,6 +635,7 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
         "browse_answers",
         "walled",
         "walled_counted",
+        "reserved",
         "pods",
     ] {
         step = step.with(slot, "");

@@ -2,16 +2,19 @@
 
 //! A time server's addresses asked of a resolver the test stands up on the
 //! loopback (decision 0207): over UDP, over TCP where the answer came
-//! truncated, with checking disabled, and every way a resolver can fail.
+//! truncated, over TLS where the project's resolvers are asked so (names
+//! over TLS), with checking disabled, and every way a resolver can fail.
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use atomos_cryptography::tls::Uninterrupted;
+use atomos_cryptography::tls::{
+    Dates, NtsServer, ResolverClient, ResolverServer, Uninterrupted, Validity,
+};
 use atomos_testkit::timeout::Timeout;
-use atomos_time::lookup::{Error, Malformed, addresses};
+use atomos_time::lookup::{Error, Malformed, OverTls, addresses, over_tls};
 
 /// `asked` answered with `flags` and an address record of each of
 /// `addresses` whose type is the one asked for.
@@ -343,4 +346,189 @@ fn strays_that_keep_coming_end_the_wait_at_its_bound() {
     // stopped.
     assert!(took < within * 6, "{took:?}");
     straying.join().expect("strayed");
+}
+
+/// A resolver over TLS on a port of the loopback's, bound to port 0 and
+/// held (§5d rule 37), presenting a certificate for `name` its own key
+/// signs and answering every question of one connection with the records
+/// of `given` of the type asked: its address, the certificate a client
+/// trusts it by, and the questions it was asked.
+fn over_tls_on_the_loopback(
+    name: &str,
+    given: Vec<IpAddr>,
+) -> (SocketAddr, String, JoinHandle<Vec<Vec<u8>>>) {
+    let (certificate, key) = NtsServer::self_certified(name).expect("credentials");
+    let server = ResolverServer::presenting(certificate.as_bytes(), key.expose_secret().as_bytes())
+        .expect("a resolver");
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+    let address = listener.local_addr().expect("its address");
+    let answering = std::thread::spawn(move || {
+        let (accepted, _) = listener.accept().expect("a connection");
+        let mut asked = Vec::new();
+        let Ok(mut stream) =
+            server.accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
+        else {
+            return asked;
+        };
+        let mut size = [0_u8; 2];
+        while stream.read_exact(&mut size).is_ok() {
+            let mut question = vec![0_u8; usize::from(u16::from_be_bytes(size))];
+            stream.read_exact(&mut question).expect("the question");
+            let whole = answer(&question, [0x81, 0x80], &given);
+            let mut framed = u16::try_from(whole.len())
+                .expect("short")
+                .to_be_bytes()
+                .to_vec();
+            framed.extend_from_slice(&whole);
+            stream.write_all(&framed).expect("answered");
+            asked.push(question);
+        }
+        asked
+    });
+    (address, certificate, answering)
+}
+
+/// The dates of a machine whose image is of 1970 and whose clock is set,
+/// or not.
+const fn of_an_image_of_1970(unsynchronised: bool) -> Dates {
+    Dates {
+        epoch: 0,
+        unsynchronised,
+    }
+}
+
+/// Verifies: REQ-TIME-255. Technique: scenario. Oracle: specification.
+///
+/// The project's resolver asked over TLS under its name: both families
+/// asked with checking disabled, over the one connection, and how its
+/// chain was taken said -- current by a clock that is set, within its
+/// window by one that is not.
+#[test]
+fn both_families_are_asked_of_the_project_s_resolver_over_tls() {
+    let given = vec![
+        IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)),
+        IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1)),
+    ];
+    for (unsynchronised, current) in [(false, true), (true, false)] {
+        let (address, certificate, answering) = over_tls_on_the_loopback("gw.test", given.clone());
+        let over = OverTls::new(
+            vec![(address, "gw.test".to_owned())],
+            ResolverClient::trusting_only(certificate.as_bytes()).expect("a client"),
+        );
+        let (found, validity) = over_tls(
+            "nts.example",
+            &over,
+            of_an_image_of_1970(unsynchronised),
+            Timeout::Answer.duration(),
+            &mut counting(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(found, given);
+        assert_eq!(validity == Validity::Current, current, "{validity:?}");
+        assert!(matches!(
+            validity,
+            Validity::Current | Validity::Within { .. }
+        ));
+        let asked = answering.join().expect("asked");
+        assert_eq!(asked.len(), 2);
+        for question in asked {
+            // Recursion desired, checking disabled (RFC 4035 §3.2.2).
+            assert_eq!(question[2..4], [0x01, 0x10]);
+        }
+    }
+    // An address is itself, and asks nobody.
+    let (certificate, _) = NtsServer::self_certified("gw.test").expect("credentials");
+    let nobody = OverTls::new(
+        Vec::new(),
+        ResolverClient::trusting_only(certificate.as_bytes()).expect("a client"),
+    );
+    assert_eq!(
+        over_tls(
+            "192.0.2.7",
+            &nobody,
+            of_an_image_of_1970(true),
+            Timeout::Answer.duration(),
+            &mut counting(),
+        )
+        .expect("an address"),
+        (
+            vec![IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7))],
+            Validity::Current
+        )
+    );
+}
+
+/// Verifies: REQ-TIME-257, REQ-TIME-258. Technique: fault-injection. Oracle: specification.
+///
+/// A resolver that takes no connection, and one whose certificate is not
+/// the trusted one's, are each said by name and address -- and the next
+/// is asked in turn, which answers; asked alone, each fails the lookup.
+#[test]
+fn a_resolver_over_tls_that_does_not_answer_or_is_not_proven_is_said_and_the_next_asked() {
+    let given = vec![IpAddr::V4(Ipv4Addr::new(192, 0, 2, 3))];
+    let (_held, refusing) = atomos_testkit::listening::refusing();
+    let (address, certificate, answering) = over_tls_on_the_loopback("gw.test", given.clone());
+    let (impostor, _, refused) = over_tls_on_the_loopback("gw.test", given.clone());
+    let client = || ResolverClient::trusting_only(certificate.as_bytes()).expect("a client");
+    let over = OverTls::new(
+        vec![
+            (SocketAddr::V4(refusing), "gw.test".to_owned()),
+            (impostor, "gw.test".to_owned()),
+            (address, "gw.test".to_owned()),
+        ],
+        client(),
+    );
+    let (found, _) = over_tls(
+        "nts.example",
+        &over,
+        of_an_image_of_1970(true),
+        Timeout::Answer.duration(),
+        &mut counting(),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(found, given);
+    assert_eq!(answering.join().expect("asked").len(), 2);
+    // The impostor's certificate was refused before anything was asked.
+    assert_eq!(refused.join().expect("refused"), Vec::<Vec<u8>>::new());
+    let silent = OverTls::new(
+        vec![(SocketAddr::V4(refusing), "gw.test".to_owned())],
+        client(),
+    );
+    let error = over_tls(
+        "nts.example",
+        &silent,
+        of_an_image_of_1970(true),
+        Timeout::Answer.duration(),
+        &mut counting(),
+    )
+    .expect_err("nobody answers");
+    assert!(
+        matches!(error, Error::Unreached { .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(
+        error.to_string(),
+        format!("the resolver gw.test at {refusing} did not answer over TLS")
+    );
+    let (impostor, _, _) = over_tls_on_the_loopback("gw.test", given);
+    let unproven = OverTls::new(vec![(impostor, "gw.test".to_owned())], client());
+    let error = over_tls(
+        "nts.example",
+        &unproven,
+        of_an_image_of_1970(true),
+        Timeout::Answer.duration(),
+        &mut counting(),
+    )
+    .expect_err("another certificate");
+    assert!(
+        matches!(error, Error::Unproven { .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(
+        atomos_error::said(&error).contains("certificate verify failed"),
+        "{}",
+        atomos_error::said(&error)
+    );
 }

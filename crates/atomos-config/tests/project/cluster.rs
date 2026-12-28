@@ -894,8 +894,9 @@ fn a_member_s_pods_ask_the_resolver_it_runs_itself_or_nobody() {
         Some("this machine's own, on lab at 10.9.1.12")
     );
     // The member that serves `lab` answers its pods with the resolver its
-    // network's clients ask; the members it tells its own address ask that
-    // one themselves, and their pods nobody.
+    // network's clients ask; the members on its network run a resolver of
+    // their own, which asks it over TLS alone (M5.132, Q-634), and answer
+    // their pods with that.
     let router = files[1].replace(
         "    address: 10.9.1.12\n",
         "    role: provider\n    address: 10.9.1.12\n",
@@ -906,7 +907,12 @@ fn a_member_s_pods_ask_the_resolver_it_runs_itself_or_nobody() {
     let served = cluster_lab(&tagged, [&files[0], &router, &files[2]]).expect("the lab assembles");
     assert_eq!(
         pods(&served),
-        [None, Some("10.9.1.12".to_owned()), None, None]
+        [
+            Some("10.9.1.11".to_owned()),
+            Some("10.9.1.12".to_owned()),
+            Some("10.9.1.13".to_owned()),
+            None,
+        ]
     );
 }
 
