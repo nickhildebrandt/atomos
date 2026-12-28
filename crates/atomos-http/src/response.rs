@@ -165,7 +165,7 @@ impl fmt::Display for StatusLine {
 }
 
 /// The three digits of `status`, one from 100 to 999.
-fn digits(status: u16) -> [u8; 3] {
+pub(crate) fn digits(status: u16) -> [u8; 3] {
     // Each digit is below ten, and so fits a byte.
     let digit = |value: u16| b'0' + u8::try_from(value % 10).unwrap_or(0);
     [digit(status / 100), digit(status / 10), digit(status)]

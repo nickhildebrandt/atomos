@@ -178,6 +178,9 @@ disallowed-methods = [
     # client: its driver, atomos-http-agent, drives atomos-http's client
     # machine, and no other crate makes one (decision 0405).
     { path = "atomos_http::client::Idle::new", reason = "an HTTP/1.1 client's machine is driven by atomos-http-agent alone, the one client's driver (decision 0405); atomos-http's own tests and fuzz target exercise it", allow-invalid = true },
+    # The same for HTTP/2's client machine (decision 0436): the one client's
+    # driver drives it, once it offers `h2` by ALPN.
+    { path = "atomos_http::http2::Client::new", reason = "an HTTP/2 client's machine is driven by the one client's driver alone (decisions 0405 and 0436); atomos-http's own tests and fuzz target exercise it", allow-invalid = true },
     # Decision 0319: a name atomos coins is fixed as the program is compiled,
     # a name it relays is the one read off the wire, and the types say which
     # is which. An error's name is made from a text by atomos-dbus alone, as

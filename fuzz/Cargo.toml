@@ -601,10 +601,15 @@ atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # messages its state machines read (decision 0395): a request as a server
 # reads it (`read_http_request`), a response as a client reads it
 # (`read_http_response`), a chunked content (`read_http_chunks`) and its
-# trailers (`read_http_trailers`); a registry's challenges, read and
-# written back (`read_names`); and both directions of a connection as the
-# intrusion detection engine observes them (`read_http_observed`).
-atomos-http = { path = "../crates/atomos-http" }
+# trailers (`read_http_trailers`); HTTP/2's connections (decision 0436), a
+# server's fed a client's bytes (`read_http2_requests`) and a client's fed a
+# server's (`read_http2_responses`), a server's driven by a script of frames
+# and commands (`drive_http2_server`), and their field blocks through
+# HPACK's decoder alone, by the `harness` feature (`read_http2_field_block`);
+# a registry's challenges, read and written back (`read_names`); and both
+# directions of a connection as the intrusion detection engine observes
+# them (`read_http_observed`).
+atomos-http = { path = "../crates/atomos-http", features = ["harness"] }
 # A URI reference as the one reader of them reads it, written back and
 # resolved against a base (`read_uri_reference`, RFC 3986); percent-encoding
 # and a `file` URI, read and written by their one codec (`read_percent`,
@@ -1309,6 +1314,22 @@ path = "targets/read_http_trailers.rs"
 [[bin]]
 name = "read_multipart_form_data"
 path = "targets/read_multipart_form_data.rs"
+
+[[bin]]
+name = "read_http2_requests"
+path = "targets/read_http2_requests.rs"
+
+[[bin]]
+name = "read_http2_responses"
+path = "targets/read_http2_responses.rs"
+
+[[bin]]
+name = "drive_http2_server"
+path = "targets/drive_http2_server.rs"
+
+[[bin]]
+name = "read_http2_field_block"
+path = "targets/read_http2_field_block.rs"
 
 [[bin]]
 name = "read_tcp_segment"
