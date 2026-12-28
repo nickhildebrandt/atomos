@@ -8,7 +8,7 @@ use std::path::Path;
 use std::str::FromStr as _;
 
 use atomos_text_editor_model::session::{
-    self as model, DraftId, Position, Selection, Size, State, Uri,
+    self as model, Draft, DraftId, Position, Selection, Size, State, Title, Uri,
 };
 use gio::prelude::FileExt as _;
 
@@ -55,6 +55,36 @@ pub(super) fn uri(path: &Path) -> Uri {
 /// The draft identifier `word`.
 pub(super) fn draft(word: &str) -> DraftId {
     DraftId::from_str(word).unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// Lists the draft `id` in `state`, titled `title`, of the file at `uri`
+/// where it has one, stashed at `stashed`: no remnant's, showing no codes.
+pub(super) fn listed(
+    state: &mut State,
+    id: &str,
+    title: Option<Title>,
+    uri: Option<Uri>,
+    stashed: i64,
+) {
+    stash(
+        state,
+        Draft {
+            id: draft(id),
+            title,
+            uri,
+            stashed,
+            remnant: false,
+            codes: false,
+        },
+    );
+}
+
+/// Lists `listed` in `state`'s drafts.
+pub(super) fn stash(state: &mut State, listed: Draft) {
+    state
+        .drafts
+        .stash(listed)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// The position at `line` and `column`, from zero.
