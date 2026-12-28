@@ -33,9 +33,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error};
 use atomos_output::{Output, Summary, Verbatim};
 
-use crate::command_line::arguments::{Created, Keys, RecoveryWriting, Rehearsal, Retired, Rotated};
+use crate::command_line::arguments::{Created, Keys, RecoveryWriting, Retired, Rotated};
 use crate::derived;
-use crate::vault::{self, Asking};
+use crate::vault::{self, Asking, Performance};
 use crate::{admin, material, reading, ssh_hosts};
 
 /// `atomos key <verb> <key>`: each verb, for the kind it names, in the
@@ -46,7 +46,6 @@ use crate::{admin, material, reading, ssh_hosts};
 /// A flag of another kind than the one named, no project, and whatever the
 /// act refuses.
 pub(crate) fn command(what: &Keys, yes: bool, output: &Output) -> Result<(), Error> {
-    let asking = Asking::new(yes);
     match what {
         Keys::Create {
             key,
@@ -57,20 +56,21 @@ pub(crate) fn command(what: &Keys, yes: bool, output: &Output) -> Result<(), Err
             rehearsal,
         } => {
             let project = reading::found(project.project.as_deref())?;
+            let performance = Performance::of(*rehearsal, yes);
             match key {
                 Created::Recovery => {
                     alone(
                         "recovery",
                         &[("--machine", machine.is_some()), ("--keys", keys.is_some())],
                     )?;
-                    admin::recovery::made(&project, written(writing), (*rehearsal, &asking), output)
+                    admin::recovery::made(&project, written(writing), &performance, output)
                 }
                 Created::PcrPolicy => {
                     alone("pcr-policy", &recovery_flags(writing))?;
                     let machine = machine.as_deref().context(
                         "a PCR policy key is a machine's own: name the machine with --machine",
                     )?;
-                    pcr_policy(&project, (machine, keys.as_deref()), *rehearsal, output)
+                    pcr_policy(&project, (machine, keys.as_deref()), &performance, output)
                 }
                 Created::SecureBootDb => {
                     alone("secure-boot-db", &recovery_flags(writing))?;
@@ -78,7 +78,7 @@ pub(crate) fn command(what: &Keys, yes: bool, output: &Output) -> Result<(), Err
                         "a Secure Boot db key is kept with a machine's keys: name the machine \
                          with --machine",
                     )?;
-                    secure_boot_db(&project, (machine, keys.as_deref()), *rehearsal, output)
+                    secure_boot_db(&project, (machine, keys.as_deref()), &performance, output)
                 }
             }
         }
@@ -89,6 +89,7 @@ pub(crate) fn command(what: &Keys, yes: bool, output: &Output) -> Result<(), Err
             at_once,
             writing,
         } => {
+            let asking = Asking::new(yes);
             let project = reading::found(project.project.as_deref())?;
             let derived_flags = [("--of", of.is_some()), ("--at-once", *at_once)];
             match key {
@@ -118,7 +119,9 @@ pub(crate) fn command(what: &Keys, yes: bool, output: &Output) -> Result<(), Err
         Keys::Retire { key, project } => {
             let project = reading::found(project.project.as_deref())?;
             match key {
-                Retired::Administrator => admin::renew::renew(&project, true, &asking, output),
+                Retired::Administrator => {
+                    admin::renew::renew(&project, true, &Asking::new(yes), output)
+                }
                 Retired::SshHostAuthority => ssh_hosts::retire(&project, output),
             }
         }
@@ -176,14 +179,14 @@ pub(crate) fn word(kind: impl clap::ValueEnum + Copy) -> String {
 fn pcr_policy(
     project: &Path,
     (machine, keys): (&str, Option<&Path>),
-    rehearsal: Rehearsal,
+    performance: &Performance,
     output: &Output,
 ) -> Result<(), Error> {
     let reading::Located { places, .. } = reading::located(Some(project))?;
     let directory = keys_of(places, (machine, keys))?;
     let file = directory.join(material::PCR_POLICY_KEY);
     material::no_pcr_policy_key(&directory)?;
-    let title = if rehearsal.dry_run {
+    let title = if performance.rehearsed() {
         "PCR policy key would be made"
     } else {
         let route = output.route(format!("Make {machine}'s PCR policy key"));
@@ -242,7 +245,7 @@ fn keys_of(
 fn secure_boot_db(
     project: &Path,
     (machine, keys): (&str, Option<&Path>),
-    rehearsal: Rehearsal,
+    performance: &Performance,
     output: &Output,
 ) -> Result<(), Error> {
     let reading::Located { places, .. } = reading::located(Some(project))?;
@@ -254,7 +257,7 @@ fn secure_boot_db(
     // project's `.gitignore` before the private key is written into it, by
     // `atomos init`'s writer: a copy begun by no `init` says it nowhere yet.
     let the_project_s = material::beside(project);
-    let (title, ignored) = if rehearsal.dry_run {
+    let (title, ignored) = if performance.rehearsed() {
         ("Secure Boot db key would be made", None)
     } else {
         let route = output.route(format!("Make {machine}'s Secure Boot db key"));
