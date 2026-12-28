@@ -25,6 +25,7 @@ pub mod drivers;
 pub mod dyndns;
 pub mod files;
 pub mod firewall;
+pub mod fonts;
 pub mod generations;
 pub mod hardening;
 pub mod health;
