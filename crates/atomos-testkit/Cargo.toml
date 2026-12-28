@@ -32,6 +32,12 @@ required-features = ["network", "qemu"]
 harness = false
 name = "card"
 
+# A control group namespace of the test process's own, rooted at its own
+# group: its `main` enters it before any thread is made (peers::rooted).
+[[test]]
+harness = false
+name = "rooted"
+
 [dependencies]
 # A package's files told apart by kind, as the build's reader of its data.tar
 # gives them, and the ZIP archives the scan's tests are published, by
