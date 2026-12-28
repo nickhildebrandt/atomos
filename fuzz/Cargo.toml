@@ -97,7 +97,8 @@ atomos-bus = { path = "../crates/atomos-bus" }
 atomos-bus-policy = { path = "../crates/atomos-bus-policy" }
 # A root of the cache, and a step's references (`read_cache_root`); a
 # manifest of the base's store and a record of its output index
-# (`read_cache_manifest`).
+# (`read_cache_manifest`); an entry's header (`read_cache_entry_header`)
+# and a lease (`read_cache_lease`).
 atomos-cache = { path = "../crates/atomos-cache" }
 # A person's dashboard file, read as hostile input and rewritten
 # (`read_grafana_dashboard`, roadmap M5.167).
@@ -142,9 +143,11 @@ atomos-instance-listener = { path = "../crates/atomos-instance-listener" }
 # sanitizers' reports, their runs' record and their finds
 # (`read_sanitizer_report`, `read_sanitizer_finds`, decision 0259 §10),
 # what the coverage stage's settlement reads (`read_coverage`,
-# measurement 0243), and an upstream's archive, a crate's `.crate` or a
-# Git revision's, as the upstream watch reads it in memory
-# (`read_upstream_archive`, roadmap M24.101).
+# measurement 0243), an upstream's archive, a crate's `.crate` or a Git
+# revision's, as the upstream watch reads it in memory
+# (`read_upstream_archive`, roadmap M24.101), and how cargo started a
+# step's programs as the driver recorded it standing in as its runner
+# (`read_runner_recording`, decision 0144).
 atomos-ci = { path = "../crates/atomos-ci" }
 # A person's software's coverage, LCOV's tracefile and V8's JSON, as the
 # coverage run of `atomos test` reads them (`read_lcov`, `read_v8_coverage`;
@@ -238,6 +241,10 @@ atomos-dyndns = { path = "../crates/atomos-dyndns" }
 # What a server reads of its cluster's etcd (`read_etcd_answers`): its
 # members, its metrics, a lease and a transaction's answer.
 atomos-etcd = { path = "../crates/atomos-etcd" }
+# A step's layer (`apply_layer`), an entry of the store behind its seal
+# (`open_store_entry`), and the sandbox's record of what was staged and its
+# manifest of owners (`read_sandbox_staged`, `read_sandbox_ownership`),
+# beside the build's other files.
 atomos-engine = { path = "../crates/atomos-engine" }
 # MET Norway's answer, a call to the forecast service, and what it keeps
 # (`read_forecasts_answer`, `read_forecasts_call`, `read_forecasts_kept`,
@@ -424,9 +431,14 @@ atomos-network-plan = { path = "../crates/atomos-network-plan" }
 # `read_nftables_commit`; roadmap M21.19); a WireGuard device's dump
 # (`read_wireguard_device`; roadmap M21.10).
 atomos-netlink = { path = "../crates/atomos-netlink" }
-# A power supply's uevent file (`read_power_supply`) and the calls on the
-# power service's socket (`read_power_call`), as atomos-power reads them.
+# A power supply's uevent file (`read_power_supply`), the calls on the
+# power service's socket (`read_power_call`) and the profile it remembers
+# (`read_power_profile`), as atomos-power reads them.
 atomos-power = { path = "../crates/atomos-power" }
+# A device the USB service kept at a lock (`read_hotplug_lock`) and the
+# latch on a person's presence (`read_presence_latch`), as atomos-hotplug
+# reads them when it starts again (decision 0310).
+atomos-hotplug = { path = "../crates/atomos-hotplug" }
 # The Public Suffix List, read (`read_public_suffix_list`), and the drive of
 # the DHCP client the suffixes it refuses (`drive_dhcp4_client`).
 atomos-publicsuffix = { path = "../crates/atomos-publicsuffix" }
@@ -611,8 +623,9 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # a desktop session's manual pages as its claims read them
 # (`read_manual_page`), and libwayland's log of a client's messages as
-# `read-cost` reads it (`follow_wayland_log`): the test daemon's library,
-# which holds those alone.
+# `read-cost` reads it (`follow_wayland_log`), and the record of what a
+# start wrote (`read_start_written`): the test daemon's library, which
+# holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # What two targets drive of the test kit (`drive_compositor`,
 # `hold_zfs_answers`), and a leak search and a list of open descriptors
@@ -809,7 +822,8 @@ atomos-qr = { path = "../crates/atomos-qr" }
 # with its check words recomputed by the harness, past them.
 atomos-recovery = { path = "../crates/atomos-recovery", features = ["harness"] }
 # The messages between the Archive Manager's engine and its reader
-# (`read_archive_answer`, `serve_archive`).
+# (`read_archive_answer`, `serve_archive`), and a mark of its register of
+# what a process leaves half-written (`list_register_mark`).
 atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model" }
 # An archive the Archive Manager's reader identifies, lists and reads
 # (`serve_archive`).
@@ -860,6 +874,9 @@ atomos-wayland-server = { path = "../crates/atomos-wayland-server" }
 # (`scan_modeline`, `read_editorconfig`, `read_gitignore`, `read_session`,
 # `read_position`).
 atomos-text-editor-model = { path = "../crates/atomos-text-editor-model" }
+# What the updater reads of a push, a machine's report and the lock's file
+# of the one publication (`read_publication_holder`, decision 0098), among
+# its other readers.
 atomos-update = { path = "../crates/atomos-update" }
 # The grammar of a version an os-release states (`read_os_release`).
 atomos-update-interface = { path = "../crates/atomos-update-interface" }
@@ -997,8 +1014,11 @@ serde = { version = "1.0.228", features = ["derive"] }
 # workspace's version.
 netlink-packet-route = { version = "0.34.0", default-features = false }
 # The table of which of NetworkManager's secrets are which vault entries
-# (`read_secret_table`, decision 0032), and the keyring's configuration
-# (`read_keyring_configuration`, Q-266).
+# (`read_secret_table`, decision 0032), the keyring's configuration
+# (`read_keyring_configuration`, Q-266), what a unit hands it to keep and
+# its answer (`read_keep_request`, Q-128), and the name systemd gives its
+# end of a connection that asks for a credential
+# (`read_credential_request`, decision 0033).
 atomos-keyring = { path = "../crates/atomos-keyring" }
 # The S3 protocol as atomos serves it (decision 0348): SigV4's parts and a
 # whole request's verification (`read_s3_signature`, `verify_s3_request`),
@@ -1090,6 +1110,18 @@ path = "targets/read_metadata.rs"
 [[bin]]
 name = "apply_layer"
 path = "targets/apply_layer.rs"
+
+[[bin]]
+name = "open_store_entry"
+path = "targets/open_store_entry.rs"
+
+[[bin]]
+name = "read_sandbox_staged"
+path = "targets/read_sandbox_staged.rs"
+
+[[bin]]
+name = "read_sandbox_ownership"
+path = "targets/read_sandbox_ownership.rs"
 
 [[bin]]
 name = "read_control_group_files"
@@ -1358,6 +1390,14 @@ path = "targets/verify_detached.rs"
 [[bin]]
 name = "read_keyring"
 path = "targets/read_keyring.rs"
+
+[[bin]]
+name = "read_keep_request"
+path = "targets/read_keep_request.rs"
+
+[[bin]]
+name = "read_credential_request"
+path = "targets/read_credential_request.rs"
 
 [[bin]]
 name = "write_btrfs"
@@ -1647,6 +1687,10 @@ name = "read_machine_report"
 path = "targets/read_machine_report.rs"
 
 [[bin]]
+name = "read_publication_holder"
+path = "targets/read_publication_holder.rs"
+
+[[bin]]
 name = "read_os_release"
 path = "targets/read_os_release.rs"
 
@@ -1829,6 +1873,10 @@ name = "read_power_call"
 path = "targets/read_power_call.rs"
 
 [[bin]]
+name = "read_power_profile"
+path = "targets/read_power_profile.rs"
+
+[[bin]]
 name = "read_model_snapshot"
 path = "targets/read_model_snapshot.rs"
 
@@ -1877,8 +1925,20 @@ name = "read_cache_manifest"
 path = "targets/read_cache_manifest.rs"
 
 [[bin]]
+name = "read_cache_entry_header"
+path = "targets/read_cache_entry_header.rs"
+
+[[bin]]
+name = "read_cache_lease"
+path = "targets/read_cache_lease.rs"
+
+[[bin]]
 name = "read_world"
 path = "targets/read_world.rs"
+
+[[bin]]
+name = "read_start_written"
+path = "targets/read_start_written.rs"
 
 [[bin]]
 name = "read_world_clock"
@@ -2131,6 +2191,10 @@ path = "targets/serve_archive.rs"
 [[bin]]
 name = "read_archive_answer"
 path = "targets/read_archive_answer.rs"
+
+[[bin]]
+name = "list_register_mark"
+path = "targets/list_register_mark.rs"
 
 [[bin]]
 name = "check_texture_upload"
@@ -2689,6 +2753,10 @@ name = "judge_ci_times"
 path = "targets/judge_ci_times.rs"
 
 [[bin]]
+name = "read_runner_recording"
+path = "targets/read_runner_recording.rs"
+
+[[bin]]
 name = "read_tool_list"
 path = "targets/read_tool_list.rs"
 
@@ -3183,6 +3251,14 @@ path = "targets/cut_ek_certificate.rs"
 [[bin]]
 name = "read_usb_descriptors"
 path = "targets/read_usb_descriptors.rs"
+
+[[bin]]
+name = "read_hotplug_lock"
+path = "targets/read_hotplug_lock.rs"
+
+[[bin]]
+name = "read_presence_latch"
+path = "targets/read_presence_latch.rs"
 
 [[bin]]
 name = "frame_link_response"
