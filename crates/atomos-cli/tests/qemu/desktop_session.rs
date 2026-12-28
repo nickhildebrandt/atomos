@@ -73,7 +73,6 @@ use crate::acceptance::desktop::{
     a_desktop_built_choosing, a_desktop_built_in, a_desktop_machine, a_desktop_machine_asking,
     a_desktop_machine_attacked, a_desktop_machine_on, a_desktop_machine_showing,
     a_desktop_machine_showing_asking, a_desktop_started,
-    a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, as_ada, every_app_draws, from_power_on,
     handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, spread,
     the_compositor_s_cost, until_logged_in,
@@ -114,10 +113,12 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     // is killed once, and comes back as its lock's record kept by systemd
     // says (S3); ada, whose process it is, then tries every way to the
     // record the compositor holds at 3 and to the session's seat (decision
-    // 0365). Then the session is made to fail for good, and the consoles
-    // take the screen: no failure leaves the logo standing -- and started
-    // anew with a drawing unit that fails, as a GPU's driver crashing in it
-    // would, the consoles take it again, the compositor never run.
+    // 0365). Its starts are bounded: one only slow still comes, one that
+    // never serves is given up to the consoles with systemd's word, and a
+    // crash at every start gives them the screen too -- no failure leaves
+    // the logo standing -- as does, started anew, a drawing unit that
+    // fails as a GPU's driver crashing in it would, the compositor never
+    // run.
     let at = workspace();
     let powered_on = a_desktop_machine(&at);
     let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
@@ -133,11 +134,9 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     the_compositor_s_cost(port, &root);
     a_killed_compositor_takes_its_lock_s_record_back(&machine, port, (&key, &root));
     no_program_of_hers_reaches_the_lock_s_record(port, &key);
-    a_session_that_cannot_start_gives_the_screen_to_the_consoles(&machine, port, &key);
+    acceptance::desktop_start::its_starts_are_bounded(&machine, port, (&key, &root));
     acceptance::desktop_shell::a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
-        &machine,
-        port,
-        &at.join("keys/ssh-root"),
+        &machine, port, &root,
     );
     // Its power-off, the last stop, judged as every stop before it.
     powered_off_and_judged(&mut machine);
