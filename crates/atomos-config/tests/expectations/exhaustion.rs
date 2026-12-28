@@ -6,6 +6,7 @@
 //! its canary's bound, the same run throughout.
 
 use atomos_config::expectations::{Breaker, Check, GRANT_ANSWERS_WITHIN_MS, Level, derive};
+use atomos_test_world::answer::Overrun;
 
 use super::built;
 
@@ -414,7 +415,7 @@ fn an_attack_says_how_its_claim_was_run_however_it_ends() {
     let printed = String::from_utf8_lossy(&ran.stdout);
     assert_eq!(ran.status.code(), Some(124), "{printed}");
     assert!(
-        printed.contains("noted: the claim ran out of its time: the workload held ")
+        printed.contains("noted: the claim was ended by a TERM: the workload held ")
             && printed.contains(said),
         "{printed}{}",
         String::from_utf8_lossy(&ran.stderr)
@@ -1227,5 +1228,64 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
                 if outer { "$outer and " } else { "" },
             );
         }
+    }
+}
+
+/// Verifies: REQ-BOOT-222. Technique: decision-table. Oracle: specification.
+#[test]
+fn each_attack_is_watched_for_the_proof_its_breaker_shows_and_none_without_one() {
+    // Requirement: decision 0152, amended 2026-12-27 -- the test daemon
+    // ends an attack's claim at the first sight of the attacker outside its
+    // bound's reach: the attackers its breaker places in the base by their
+    // groups outside the workload's slice, the thread bomb whose breaker
+    // lifts the workload's tasks by the workload's tasks past its
+    // configuration's bound; an attack with no bound whose reach is seen
+    // left, or whose breaker takes away no bound the daemon reads -- the
+    // flood, the files' attacker, which its own script fails at once past
+    // its bound, a pool filled, the realtime grant beside the fork bomb,
+    // whose breaker moves the grant and not the attacker -- is watched for
+    // nothing. Technique: decision table over the catalogue's rows, each
+    // against its breaker's own words. Oracle: the catalogue,
+    // docs/boot/exhaustion-attacks.md. A desktop's, which runs the grant.
+    let claims = derive(&built(&format!(
+        "pools:\n  - name: data\n    disks: 1\n    datasets:\n      - name: srv\n        \
+         path: /srv\n{A_DESKTOP}"
+    )));
+    let watched = |id: &str| {
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id} claimed"));
+        let Check::Attack { overrun, .. } = claim.check else {
+            panic!("{id}: {:?}", claim.check);
+        };
+        let breaks = match &claim.breaker {
+            Breaker::Commands { breaks, .. } => breaks.clone(),
+            other => panic!("{id}: {other:?}"),
+        };
+        (overrun, breaks)
+    };
+    for id in [
+        "exhaustion:fork_bomb",
+        "exhaustion:memory_bomb",
+        "exhaustion:memory_files",
+    ] {
+        let (overrun, breaks) = watched(id);
+        assert_eq!(overrun, Overrun::Slice, "{id}");
+        assert!(breaks.contains("Slice=base-agent.slice"), "{id}: {breaks}");
+    }
+    let (overrun, breaks) = watched("exhaustion:thread_bomb");
+    assert_eq!(overrun, Overrun::Tasks);
+    assert!(
+        breaks.contains("workload.slice") && breaks.contains("TasksMax=infinity"),
+        "{breaks}"
+    );
+    for id in [
+        "exhaustion:file_descriptors",
+        "exhaustion:log_flood",
+        "exhaustion:disk_fill",
+        "exhaustion:realtime_grant_beside_fork_bomb",
+    ] {
+        assert_eq!(watched(id).0, Overrun::Unwatched, "{id}");
     }
 }
