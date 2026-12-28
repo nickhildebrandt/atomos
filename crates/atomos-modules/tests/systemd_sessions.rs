@@ -719,7 +719,7 @@ fn of_the_person_s_session() -> ProgramManifest {
 /// settings' notification file -- and the places of the home it is given,
 /// read-only where it only reads, and nothing else of the home the baseline
 /// hides (D-20261222-2030, D-20261223-0720-3); and it is weighed for
-/// memory as it is told, where nothing else says a weight. Technique: the
+/// memory as it is told, where a service told nothing says its layer's. Technique: the
 /// unit read back, directive by directive; a base two places are below
 /// said once.
 /// Oracle: systemd.exec(5)'s binds and systemd.resource-control(5)'s
@@ -735,9 +735,11 @@ fn a_program_of_a_person_s_session_sees_their_runtime_and_settings_below_its_own
     // again one by one by the session's unit.
     assert!(!unit.contains("OOMPolicy="), "{unit}");
     assert_eq!(rendered["OOMScoreAdjust"], "0");
-    assert!(
-        !unit_of(&Service::declared(plain())).contains("OOMScoreAdjust="),
-        "a service told no weight says one"
+    // A service told no weight says its layer's, the workload's for a
+    // declared one (decision 0152 §5 as amended 2026-12-27).
+    assert_eq!(
+        directives(&unit_of(&Service::declared(plain())))["OOMScoreAdjust"],
+        "500"
     );
     assert_eq!(rendered["User"], "ada");
     // Its own runtime directory, the person's below it.
