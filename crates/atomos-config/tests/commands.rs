@@ -63,7 +63,6 @@ const PROGRAMS: &[(&str, &str)] = &[
     // systemd's own Varlink client, which calls a service on its socket as
     // any other client does (`power:answers`).
     ("varlinkctl", "systemd"),
-    ("wg", "wireguard-tools"),
 ];
 
 #[test]

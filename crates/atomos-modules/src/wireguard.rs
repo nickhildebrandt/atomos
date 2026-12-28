@@ -14,11 +14,11 @@
 //! counts the flows a peer starts, and lets the peers beside a wire reach what
 //! the wire's clients reach.
 //!
-//! What this module adds is what the access needs of the machine itself:
+//! What this module adds is what the access needs of the machine itself --
+//! never `wg`: the claims ask the kernel through the test daemon over
+//! WireGuard's generic family (`atomos_netlink::wireguard`, roadmap M21.10),
+//! and `wg` is the tests' oracle alone:
 //!
-//! - **`wg`**, from `wireguard-tools`, which shows what the kernel holds — the
-//!   port, the key, each peer and when it last shook hands — and which the
-//!   claims ask with.
 //! - **Loose reverse-path filtering on each tunnel's interface** (master prompt
 //!   §27): every other interface keeps the hardening's strict mode, and what a
 //!   tunnel carries beside an ordinary network is routed asymmetrically by its
@@ -48,9 +48,6 @@ use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("wireguard");
-
-/// What shows the kernel's `WireGuard` state.
-const TOOLS: &str = "wireguard-tools";
 
 /// What asks a link's other end whether the link carries (Q-274), on an end
 /// of one.
@@ -94,22 +91,24 @@ impl Legacy for WireGuard {
             .filter(|network| config.beside(network).is_some())
             .map(|network| network.name.value.as_str())
             .collect();
-        let packages = packages(!config.links.is_empty());
+        let step = Step::new(
+            ID,
+            format!("Configure WireGuard: {}", accesses(config).join(", ")),
+            crate::limits::INSTALLS,
+        );
+        // `ping` where the machine is an end of a link, and nothing to
+        // install for an access alone. Into the key, as whether the machine
+        // is an end of a link is no input of its own: the run installs what
+        // the step declared.
+        let step = if config.links.is_empty() {
+            step.with("packages", "")
+        } else {
+            apt::installing(step, [PING]).with("packages", PING)
+        };
         Ok(vec![
-            apt::installing(
-                Step::new(
-                    ID,
-                    format!("Configure WireGuard: {}", accesses(config).join(", ")),
-                    crate::limits::INSTALLS,
-                ),
-                packages.clone(),
-            )
-            // Into the key, as whether the machine is an end of a link is no
-            // input of its own: the run installs what the step declared.
-            .with("packages", packages.join(" "))
-            .declared(declared.0, declared.1)
-            .writes(Place::path(SYSCTL))
-            .with("proxied", proxied.join(" ")),
+            step.declared(declared.0, declared.1)
+                .writes(Place::path(SYSCTL))
+                .with("proxied", proxied.join(" ")),
         ])
     }
 
@@ -134,15 +133,6 @@ impl Legacy for WireGuard {
                 because: "a tunnel beside a wire is answered for on it".to_owned(),
             },
         )
-    }
-}
-
-/// What is installed: `wg`, and `ping` where the machine is an end of a link.
-fn packages(linked: bool) -> Vec<&'static str> {
-    if linked {
-        vec![TOOLS, PING]
-    } else {
-        vec![TOOLS]
     }
 }
 
