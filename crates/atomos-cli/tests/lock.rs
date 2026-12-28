@@ -168,6 +168,7 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
             "atomos-setup",
             "atomos-power",
             "atomos-node-health",
+            "atomos-node",
         ],
     );
     let (code, said) = exited_and_said(
@@ -205,6 +206,7 @@ fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothi
             "atomos-setup",
             "atomos-power",
             "atomos-node-health",
+            "atomos-node",
         ],
     );
     // A lock list of nothing: no state of the archive.
@@ -260,6 +262,7 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
             "atomos-setup",
             "atomos-power",
             "atomos-node-health",
+            "atomos-node",
         ],
     );
     let (code, said) = exited_and_said(

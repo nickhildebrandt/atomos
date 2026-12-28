@@ -41,14 +41,15 @@ use atomos_syscall_process::Errno;
 use atomos_time_record::{BootMoment, Status};
 
 use crate::steering::MOST_FREQUENCY;
-use crate::synchronise::LAST_RETRY;
 
-/// How old a record may be and still be trusted: twice the longest
-/// `synchronise` waits between two records ([`LAST_RETRY`]), so that a live
+/// How old a record may be and still be trusted: the record's one bound,
+/// [`atomos_time_record::STALE_AFTER`], which the status agent reads too --
+/// twice the longest `synchronise` waits between two records
+/// ([`LAST_RETRY`](crate::synchronise::LAST_RETRY)), so that a live
 /// synchroniser is never taken for a dead one, while one that died is
 /// found within 35 minutes -- the root dispersion said meanwhile grew by
 /// [`PHI`] for every second of it, 31 ms at the most.
-pub const STALE_AFTER: Duration = Duration::from_secs(2 * LAST_RETRY.as_secs());
+pub const STALE_AFTER: Duration = atomos_time_record::STALE_AFTER;
 
 /// How far ahead of now a record's moment may lie and still be trusted. A
 /// record is dated by the clock it is read against, so it lies ahead only

@@ -60,7 +60,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-kubernetes | yes | yes | yes | yes |
 | atomos-cargo | yes | no -- it reads text it is handed and the files it is named; its unit tests read the resolved features and the workspace's configuration of Cargo's, and atomos-epoch's, the driver's -- the deps stage holds a tree's configurations to it -- and the repository's processor rule (atomos-conformance) holds the workspace's to it in every stage 1 | yes | yes |
 | atomos-cargo-workspace | yes | yes | yes | yes |
-| atomos-catalogue | yes | yes | yes | no -- reads nothing |
+| atomos-catalogue | yes | yes | yes | yes |
 | atomos-ci | yes | yes | yes | yes |
 | atomos-clipboard-history | yes | yes | yes | no -- it reads the compositor's events, which wayland-client reads and the compositor's side of which `drive_clipboard_history` and `drive_data_control` fuzz, and a copy's bytes, which it only counts against its bound and asks std whether they are UTF-8; any order of those events, and any bytes of a copy, are held by its property tests, and the bound by its unit tests |
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-clocks-model |

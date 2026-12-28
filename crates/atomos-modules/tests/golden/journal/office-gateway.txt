@@ -3587,6 +3587,22 @@ The isolation leak said earlier for the network ATOMOS_NETWORK names has ended: 
 
 What to do: Nothing, where the switch or access point was set to keep its ports apart. Where nothing was changed, the kernel forgot the device that reached this machine, and the leak is said again when it reaches it directly once more.
 
+-- a1c79f357e22c597b965a4369f66277f
+Subject: A finding of the machine's own checks cleared
+Defined-By: atomos
+
+atomos-node, which judges the machine's status by the runtime checks of atomos's catalogue, found a problem it had raised mended: its check judged the item fine or a notice again, or the item is no longer there. ATOMOS_FINDING names the check's entry, ATOMOS_ITEM the item of `atomos status` it is about, ATOMOS_VERDICT the verdict it was open at last and ATOMOS_RAISED when it was raised, in RFC 3339.
+
+What to do: Nothing: the problem is no longer there. Where it comes and goes, the entries of the same finding say how often, and its entry's page among atomos's warnings what it means.
+
+-- 413b2afa42eafee01121950b0215a7f2
+Subject: A finding of the machine's own checks raised
+Defined-By: atomos
+
+atomos-node, which judges the machine's status by the runtime checks of atomos's catalogue, found a problem: a check judged its item a warning or a fault, for the first time or at another verdict than before. ATOMOS_FINDING names the check's entry, ATOMOS_ITEM the item of `atomos status` it is about, ATOMOS_VERDICT the verdict and ATOMOS_RAISED when it was first raised, in RFC 3339. It stays open until an entry of finding-cleared names it.
+
+What to do: Do what `atomos status` says to do of the item, run as root for every value: the check's own text, by its verdict.
+
 -- f16c96e426681fa8ce908d0d3759bcd8
 Subject: A memory controller's error counts can be read again
 Defined-By: atomos
@@ -7237,6 +7253,10 @@ enable zfs.target
 enable remote-fs.target
 # systemd-pstore.service starts because what a crash left in the firmware's store is kept, and the store emptied for the next
 enable systemd-pstore.service
+
+# The units the telemetry module runs:
+enable atomos-node-status.service
+enable atomos-node-status.socket
 
 # The units the threats module runs:
 enable atomos-feeds-load.path

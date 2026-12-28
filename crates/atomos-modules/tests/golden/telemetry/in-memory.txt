@@ -167,7 +167,80 @@ X-AtomosExposure=1.7
 [Install]
 WantedBy=multi-user.target
 X-AtomosStartedBecause=the journal is shipped as it is written, which nothing asks for
+== /etc/systemd/system/atomos-node-status.service  file, 0644, 0:0
+# Written by atomos: the atomos-node-status service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Judge the machine's status and answer de.ts13.atomos.Status
+StartLimitIntervalSec=0
+Requires=atomos-node-status.socket
+After=atomos-node-status.socket
+
+[Service]
+Type=notify
+Slice=base-agent.slice
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-node serve-status
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+WatchdogSec=2min
+DynamicUser=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.8
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=what the machine is judged by is judged whether anyone asks or not, and a finding is raised in the journal as it is found
+== /etc/systemd/system/atomos-node-status.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-node-status service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Judge the machine's status and answer de.ts13.atomos.Status
+
+[Socket]
+ListenStream=/run/atomos-node/de.ts13.atomos.Status
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
 == /etc/systemd/system/multi-user.target.wants/atomos-node-journal.service  link to ../atomos-node-journal.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-node-status.service  link to ../atomos-node-status.service, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-node-status.socket  link to ../atomos-node-status.socket, 0777, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -229,6 +302,8 @@ enable systemd-pstore.service
 
 # The units the telemetry module runs:
 enable atomos-node-journal.service
+enable atomos-node-status.service
+enable atomos-node-status.socket
 
 # The units the time module runs:
 enable atomos-time-steer.socket

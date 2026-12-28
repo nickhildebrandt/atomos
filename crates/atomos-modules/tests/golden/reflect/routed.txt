@@ -312,6 +312,10 @@ enable remote-fs.target
 # systemd-pstore.service starts because what a crash left in the firmware's store is kept, and the store emptied for the next
 enable systemd-pstore.service
 
+# The units the telemetry module runs:
+enable atomos-node-status.service
+enable atomos-node-status.socket
+
 # The units the threats module runs:
 enable atomos-feeds-load.path
 enable atomos-feeds-sets.path

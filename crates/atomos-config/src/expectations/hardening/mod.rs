@@ -213,8 +213,10 @@ pub const SESSION_MANAGER_UNIT: &str = "atomos-session-manager.service";
 pub const CEILING: &str = "X-AtomosExposure";
 
 /// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
-/// decision 0323 as amended 2026-12-29) -- the ARC's sizing, and the device
-/// vault's two units (D-20261225-0413-3): each runs under its profile,
+/// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
+/// vault's two units (D-20261225-0413-3), and the status agent every machine
+/// runs (decision 0302; the coordinator's ruling of 2026-12-30: no debt row,
+/// a profile of its own): each runs under its profile,
 /// loaded into the kernel by a unit of its own before it starts
 /// ([`atomos_program_manifest::facts::profile_loader`]) and attached by
 /// `AppArmorProfile=` without `-`, so that it never runs unconfined -- each
@@ -226,6 +228,7 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::storage::ARC_UNIT,
     crate::schema::vault::RECORD_UNIT,
     crate::schema::vault::KEPT_UNIT,
+    crate::schema::telemetry::STATUS_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs.
@@ -1914,7 +1917,8 @@ fn radios(config: &Config) -> Vec<String> {
 /// The shipper of the journal, where it is shipped, and of the metrics of
 /// atomos's own programs, where one reports them, each with its ceiling.
 fn shipping(config: &Config) -> Vec<String> {
-    let mut daemons = Vec::new();
+    // The status agent, on every machine (decision 0302).
+    let mut daemons = vec![crate::schema::telemetry::STATUS_UNIT.to_owned()];
     if config.ships_its_journal() {
         daemons.push(crate::schema::telemetry::UNIT.to_owned());
         if !crate::schema::telemetry::providers(config).is_empty() {

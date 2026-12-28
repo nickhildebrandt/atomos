@@ -1628,6 +1628,9 @@ mod tests {
         assert_eq!(retry_after(4), FIRST_RETRY * 8);
         assert_eq!(retry_after(9), LAST_RETRY);
         assert_eq!(retry_after(u32::MAX), LAST_RETRY);
+        // Every reader of the record takes it for stale after two of the
+        // longest waits between two records, and no sooner.
+        assert_eq!(atomos_time_record::STALE_AFTER, LAST_RETRY * 2);
     }
 
     /// Verifies: REQ-TIME-244. Technique: partition. Oracle: specification.

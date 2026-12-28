@@ -357,11 +357,12 @@ fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)>
         "{:?}",
         read.keys()
     );
-    // The time service, atomos Setup's install program, the power service
-    // and the health watch, which every machine's modules run (decision
-    // 0207, roadmap M8.29, roadmap M12.104, roadmap M7.16) -- what every
-    // image carries but the init, which the engine lays -- read for each;
-    // said apart from those a condition brings.
+    // The time service, atomos Setup's install program, the power service,
+    // the health watch and the agent, which every machine's modules run
+    // (decision 0207, roadmap M8.29, roadmap M12.104, roadmap M7.16,
+    // decision 0302) -- what every image carries but the init, which the
+    // engine lays -- read for each; said apart from those a condition
+    // brings.
     for every in atomos_programs::every_image() {
         if every != &atomos_programs::INIT {
             assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
@@ -475,7 +476,8 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
         ]
     );
     // A machine of a project that names a receiver, whose vault opens
-    // at boot, ships its journal.
+    // at boot, ships its journal -- by the agent every machine runs,
+    // said above.
     let shipping = atomos_config::recommended::on(
         "domain: office.example.com\ntelemetry:\n  to: \
              https://telemetry.office.example.com:4318\n",
@@ -484,10 +486,7 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
     .expect("it reads");
     assert_eq!(
         shipped(&shipping),
-        [
-            service(&atomos_programs::KEYRING, 0o755),
-            service(&atomos_programs::NODE, 0o755)
-        ]
+        [service(&atomos_programs::KEYRING, 0o755)]
     );
     // One that keeps its domain by DynDNS, over its uplink.
     let keeping = atomos_config::recommended::on(
@@ -561,8 +560,8 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
              datasets:\n      - name: srv\n        path: /srv\n",
     )
     .expect("parses");
-    // The time service's, Setup's and the power service's programs
-    // there, the pools' not.
+    // The time service's, Setup's, the power service's, the health
+    // watch's and the agent's programs there, the pools' not.
     let at = tempfile::tempdir().expect("a directory of the test's own");
     let missing = atomos_testkit::programs::laid(
         &at.path().join("programs"),
@@ -581,6 +580,10 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
             ),
             (
                 atomos_programs::NODE_HEALTH.name,
+                std::path::Path::new("/bin/true"),
+            ),
+            (
+                atomos_programs::NODE.name,
                 std::path::Path::new("/bin/true"),
             ),
         ],
@@ -1584,8 +1587,8 @@ fn names(lists: &atomos_engine::sbom::crates::Lists) -> Vec<(String, String)> {
 
 /// The programs `names` taken, each with what every machine's modules
 /// run: every image's programs but the init, which the boot carries --
-/// the time service, atomos Setup's install program and the power
-/// service.
+/// the time service, atomos Setup's install program, the power service,
+/// the health watch and the agent.
 fn taken(names: &[&str]) -> atomos_engine::deliver::Programs {
     names
         .iter()
@@ -1646,24 +1649,31 @@ fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none
         names(&lists),
         [
             ("atomos-init".to_owned(), "thiserror".to_owned()),
+            ("atomos-node".to_owned(), "prost".to_owned()),
             ("atomos-pools".to_owned(), "libc".to_owned()),
             ("atomos-power".to_owned(), "rustix".to_owned()),
             ("atomos-time".to_owned(), "serde".to_owned())
         ]
     );
     // Taken, its list is read; the pools not taken, theirs is not.
-    let programs = taken(&[&beside[..], &[atomos_programs::NODE.name]].concat());
+    let programs = taken(&[&beside[..], &[atomos_programs::REFLECT.name]].concat());
     let lists = super::built_from(&asked, (&booted, &programs)).expect("read");
     assert_eq!(
         lists.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["atomos-init", "atomos-node", "atomos-power", "atomos-time"]
+        [
+            "atomos-init",
+            "atomos-node",
+            "atomos-power",
+            "atomos-reflect",
+            "atomos-time"
+        ]
     );
-    // Only what every machine's modules run taken, the time service and
-    // the power service: their lists and the init's.
+    // Only what every machine's modules run taken, the time service,
+    // the power service and the agent: their lists and the init's.
     let lists = super::built_from(&asked, (&booted, &taken(&[]))).expect("read");
     assert_eq!(
         lists.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["atomos-init", "atomos-power", "atomos-time"]
+        ["atomos-init", "atomos-node", "atomos-power", "atomos-time"]
     );
     // The desktop's programs, by the lists in the same directory: the
     // compositor's read, the other programs' -- with none written --
@@ -1680,6 +1690,7 @@ fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none
         [
             ("atomos-compositor".to_owned(), "smallvec".to_owned()),
             ("atomos-init".to_owned(), "thiserror".to_owned()),
+            ("atomos-node".to_owned(), "prost".to_owned()),
             ("atomos-power".to_owned(), "rustix".to_owned()),
             ("atomos-time".to_owned(), "serde".to_owned())
         ]
@@ -1693,6 +1704,7 @@ fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none
         names(&lists),
         [
             ("atomos-init".to_owned(), "thiserror".to_owned()),
+            ("atomos-node".to_owned(), "prost".to_owned()),
             ("atomos-power".to_owned(), "rustix".to_owned()),
             ("atomos-reflect".to_owned(), "hex".to_owned()),
             ("atomos-time".to_owned(), "serde".to_owned())

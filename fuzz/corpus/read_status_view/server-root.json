@@ -1,0 +1,418 @@
+{
+ "machine": "store",
+ "version": "20261216T0200Z",
+ "via": {
+  "answered": "report",
+  "received_on": "workstation"
+ },
+ "tier": "root",
+ "read_at": "2026-12-26T14:02:00Z",
+ "agent": {
+  "answered": true
+ },
+ "summary": {
+  "all_well": false,
+  "exit_code": 4,
+  "faults": 4,
+  "warnings": 2,
+  "unknown": 1,
+  "unknown_for_the_agent": 0,
+  "notices": 0,
+  "absent": 1,
+  "withheld": 0
+ },
+ "items": [
+  {
+   "id": "machine",
+   "category": "machine",
+   "title": "Machine",
+   "verdict": "fine",
+   "facts": [
+    {
+     "term": "role",
+     "kind": "word",
+     "value": "file and database server"
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "machine.place",
+   "category": "machine",
+   "title": "Place",
+   "verdict": "fine",
+   "facts": [
+    {
+     "term": "site",
+     "kind": "name",
+     "value": "berlin"
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "image",
+   "category": "image",
+   "title": "Image",
+   "verdict": "fine",
+   "facts": [
+    {
+     "term": "version",
+     "kind": "name",
+     "value": "20261216T0200Z"
+    },
+    {
+     "term": "secure boot",
+     "kind": "word",
+     "value": "on"
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "update",
+   "category": "update",
+   "title": "Update",
+   "verdict": "warning",
+   "facts": [
+    {
+     "term": "offered",
+     "kind": "name",
+     "value": "20261223T0130Z"
+    },
+    {
+     "term": "taken",
+     "kind": "word",
+     "value": "no"
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "as_of": "2026-12-26T12:02:00Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "project",
+   "category": "project",
+   "title": "Project",
+   "verdict": "fine",
+   "facts": [
+    {
+     "term": "claims holding",
+     "kind": "count",
+     "value": 198
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "health",
+   "category": "health",
+   "title": "Health",
+   "verdict": "fault",
+   "facts": [
+    {
+     "term": "failed units",
+     "kind": "count",
+     "value": 1
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "health.units.atomos-backup-offsite.service",
+   "category": "health",
+   "title": "Failed unit",
+   "verdict": "fault",
+   "facts": [
+    {
+     "term": "state",
+     "kind": "word",
+     "value": "failed"
+    },
+    {
+     "term": "since",
+     "kind": "name",
+     "value": "11:52"
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "services",
+   "category": "services",
+   "title": "Services",
+   "verdict": "fine",
+   "facts": [
+    {
+     "term": "offered",
+     "kind": "name",
+     "value": "SMB, PostgreSQL, SSH"
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "network",
+   "category": "network",
+   "title": "Network",
+   "verdict": "fine",
+   "facts": [
+    {
+     "term": "networks up",
+     "kind": "count",
+     "value": 1
+    },
+    {
+     "term": "link",
+     "kind": "bytes_per_second",
+     "value": 1250000000
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "time",
+   "category": "time",
+   "title": "Time",
+   "verdict": "fine",
+   "facts": [
+    {
+     "term": "clock",
+     "kind": "word",
+     "value": "synchronised"
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "security",
+   "category": "security",
+   "title": "Security",
+   "verdict": "fine",
+   "facts": [
+    {
+     "term": "secure boot",
+     "kind": "word",
+     "value": "on"
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "security.certificates.files.example.org",
+   "category": "security",
+   "title": "Certificate",
+   "verdict": "warning",
+   "facts": [
+    {
+     "term": "expires in",
+     "kind": "duration",
+     "value": {
+      "nanoseconds": 0,
+      "seconds": 1814400
+     }
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "storage",
+   "category": "storage",
+   "title": "Storage",
+   "verdict": "fine",
+   "facts": [
+    {
+     "term": "pools",
+     "kind": "count",
+     "value": 1
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "storage.pool.tank",
+   "category": "storage",
+   "title": "Pool",
+   "verdict": "fault",
+   "facts": [
+    {
+     "term": "state",
+     "kind": "word",
+     "value": "degraded"
+    },
+    {
+     "term": "used",
+     "kind": "ratio",
+     "value": {
+      "part": 83,
+      "whole": 100
+     }
+    },
+    {
+     "term": "disks faulted",
+     "kind": "count",
+     "value": 1
+    },
+    {
+     "term": "resilver",
+     "kind": "word",
+     "value": "not started"
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [
+    {
+     "term": "disk",
+     "kind": "name",
+     "value": "slot 4: 112 read errors"
+    },
+    {
+     "term": "permanent errors",
+     "kind": "name",
+     "value": "/srv/files/report.ods"
+    },
+    {
+     "term": "size",
+     "kind": "bytes",
+     "value": 8026324992000
+    }
+   ],
+   "details_withheld": 0,
+   "dependents": [
+    "backup.copies.offsite"
+   ]
+  },
+  {
+   "id": "backup",
+   "category": "backup",
+   "title": "Backup",
+   "verdict": "fine",
+   "facts": [
+    {
+     "term": "backups",
+     "kind": "count",
+     "value": 1
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "backup.copies.offsite",
+   "category": "backup",
+   "title": "Backup",
+   "verdict": "fault",
+   "facts": [
+    {
+     "term": "last good copy",
+     "kind": "moment",
+     "value": "2026-12-23T14:02:00Z"
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "backup.journal",
+   "category": "backup",
+   "title": "Journal shipping",
+   "verdict": null,
+   "absent": {
+    "because": "the journal is shipped by the agent, which keeps its cursor",
+    "look": "the agent"
+   },
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "people",
+   "category": "people",
+   "title": "People",
+   "verdict": "fine",
+   "facts": [
+    {
+     "term": "sessions",
+     "kind": "count",
+     "value": 2
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "hardware",
+   "category": "hardware",
+   "title": "Hardware",
+   "verdict": "unknown",
+   "unknown": {
+    "cause": "unreadable",
+    "why": "the disk collector has not reported since 11:50"
+   },
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  },
+  {
+   "id": "messages",
+   "category": "messages",
+   "title": "Messages",
+   "verdict": "fine",
+   "facts": [
+    {
+     "term": "errors in a day",
+     "kind": "count",
+     "value": 14
+    }
+   ],
+   "read_at": "2026-12-26T14:01:55Z",
+   "details": [],
+   "details_withheld": 0,
+   "dependents": []
+  }
+ ]
+}
