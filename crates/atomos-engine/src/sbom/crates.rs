@@ -101,10 +101,8 @@ pub fn read(text: &str) -> Result<Vec<Crate>, Error> {
         {
             return Err(Error::Digest { line });
         }
-        let scope = match scope {
-            "required" => Scope::Required,
-            "excluded" => Scope::Excluded,
-            _ => return Err(Error::Scope { line }),
+        let Some(scope) = Scope::ALL.into_iter().find(|known| known.word() == scope) else {
+            return Err(Error::Scope { line });
         };
         if crates
             .iter()
