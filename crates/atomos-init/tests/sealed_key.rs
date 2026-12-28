@@ -5,6 +5,7 @@
 //! anything opens them (decisions 0065, 0258): held to credentials systemd
 //! 257 sealed itself, every way it seals one (`atomos_testkit::credentials`).
 
+use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
@@ -15,6 +16,7 @@ use atomos_init::sealed_key::{
 use atomos_testkit::credentials::{
     HOST, HOST_AND_TPM2_WITH_PUBLIC_KEY, NULL, POLICY_KEY, SEALED as SEALED_SO, STAGED, TPM2,
 };
+use atomos_testkit::decision_table::{Condition, judge_by};
 use proptest::prelude::*;
 
 /// Where the fixture sealed as atomos seals holds each field this reads,
@@ -888,4 +890,155 @@ fn another_esp_s_id_and_seal_are_read_no_further_than_their_bounds() {
         atomos_error::said(&error)
     );
     assert!(unchanged);
+}
+
+/// The conditions of a sealed credential's headers, for
+/// [`a_secret_is_taken_only_sealed_as_atomos_seals_it_and_the_vault_s_also_as_setup_stages_it`].
+const SEALED_CONDITIONS: [Condition<'static>; 6] = [
+    Condition {
+        name: "secret",
+        levels: &["SSH host key", "vault"],
+    },
+    Condition {
+        name: "sealing",
+        levels: &[
+            "tpm2-with-public-key",
+            "null",
+            "host",
+            "tpm2",
+            "host+tpm2-with-public-key",
+            "an ID systemd may add",
+        ],
+    },
+    Condition {
+        name: "bound",
+        levels: &["7+12", "7", "12", "7+11+12"],
+    },
+    Condition {
+        name: "bank",
+        levels: &["SHA-256", "SHA-1"],
+    },
+    Condition {
+        name: "policed",
+        levels: &["11", "none", "11+14"],
+    },
+    Condition {
+        name: "key",
+        levels: &["the image's", "another"],
+    },
+];
+
+/// What PID 1's check answers the credential `rule` names: each sealing as
+/// systemd 257 made it (`sealings`, in [`SEALED_CONDITIONS`]' order), the
+/// headers of the one atomos seals by changed as the rule says, held to the
+/// image's key or `other_key`; a refusal by the header it names.
+fn sealed_as(rule: &[usize], sealings: &[Vec<u8>], other_key: &[u8]) -> Result<Form, &'static str> {
+    /// The PCR masks a header may bind or police.
+    const BINDINGS: [u64; 4] = [BOUND, 1 << 7, 1 << 12, (1 << 7) | (1 << 11) | (1 << 12)];
+    const POLICIES: [u64; 3] = [POLICED, 0, (1 << 11) | (1 << 14)];
+    let kept = [&HOST_KEY, &VAULT][rule[0]];
+    let mut credential = sealings[rule[1]].clone();
+    if rule[1] == 5 {
+        // The sealing's ID, one bit changed: none systemd 257 has.
+        credential[0] ^= 1;
+    }
+    // The TPM's and the public key's headers, where the credential sealed
+    // as atomos seals has them; the other sealings are refused by their ID
+    // before any of it is read.
+    if rule[1] == 0 || rule[1] == 5 {
+        credential[TPM_HEADER..TPM_HEADER + 8].copy_from_slice(&BINDINGS[rule[2]].to_le_bytes());
+        let bank: u16 = [SHA256, 0x0004][rule[3]];
+        credential[TPM_HEADER + 8..TPM_HEADER + 10].copy_from_slice(&bank.to_le_bytes());
+        credential[KEY_HEADER..KEY_HEADER + 8].copy_from_slice(&POLICIES[rule[4]].to_le_bytes());
+    }
+    let key = [POLICY_KEY, other_key][rule[5]];
+    check(&encoded(&credential), key, kept).map_err(|refused| match refused {
+        Refusal::Sealed(_) => "sealed",
+        Refusal::Bound(_) => "bound",
+        Refusal::Bank(_) => "bank",
+        Refusal::Policed(_) => "policed",
+        Refusal::OtherKey => "key",
+        _ => "other",
+    })
+}
+
+/// What REQ-BOOT-95 and REQ-VAULT-118 answer the credential `rule` names --
+/// `tpm2-with-public-key`, PCR 7 and 12 by SHA-256 value, the policy for
+/// PCR 11, the image's key byte for byte -- and REQ-VAULT-302: the vault's
+/// sealed to PCR 7 alone, staged; anything else refused and said, by any
+/// header that departs. A credential sealed otherwise has none of the
+/// other headers to depart.
+fn sealed_as_specified(rule: &[usize]) -> Result<Form, BTreeSet<&'static str>> {
+    if rule[1] != 0 {
+        return Err(BTreeSet::from(["sealed"]));
+    }
+    let mut departs = BTreeSet::new();
+    let form = match (rule[0], rule[2]) {
+        (_, 0) => Some(Form::Full),
+        (1, 1) => Some(Form::Staged),
+        _ => None,
+    };
+    if form.is_none() {
+        departs.insert("bound");
+    }
+    if rule[3] != 0 {
+        departs.insert("bank");
+    }
+    if rule[4] != 0 {
+        departs.insert("policed");
+    }
+    if rule[5] != 0 {
+        departs.insert("key");
+    }
+    match form {
+        Some(form) if departs.is_empty() => Ok(form),
+        _ => Err(departs),
+    }
+}
+
+/// Verifies: REQ-BOOT-95, REQ-VAULT-118, REQ-VAULT-302. Technique: decision-table, exhaustive. Oracle: specification.
+/// Every combination of what a credential's unencrypted headers say -- each
+/// way systemd 257 seals one and an ID it may add, the PCRs bound by value,
+/// their bank, the PCRs the signed policy is for and the public key -- for
+/// the SSH host key and for the vault's passphrase: taken in full where it
+/// is sealed exactly as atomos seals it, staged where it is the vault's
+/// sealed to PCR 7 alone as atomos Setup stages it, and every other
+/// refused, said by a header that departs.
+/// A credential sealed otherwise, planted on the unsigned ESP, is the
+/// class that was opened before PID 1 read the headers.
+#[test]
+fn a_secret_is_taken_only_sealed_as_atomos_seals_it_and_the_vault_s_also_as_setup_stages_it() {
+    // Each sealing as systemd 257 made it; the last, the one atomos seals
+    // by, its ID changed by `sealed_as`.
+    let sealings: Vec<Vec<u8>> = [
+        SEALED_SO,
+        NULL,
+        HOST,
+        TPM2,
+        HOST_AND_TPM2_WITH_PUBLIC_KEY,
+        SEALED_SO,
+    ]
+    .iter()
+    .map(|sealed| base64(sealed).expect("base64"))
+    .collect();
+    let other_key = String::from_utf8(POLICY_KEY.to_vec())
+        .expect("PEM")
+        .replacen('A', "B", 1);
+    let judged = judge_by(
+        &SEALED_CONDITIONS,
+        |rule| sealed_as(rule, &sealings, other_key.as_bytes()),
+        sealed_as_specified,
+        |answered, expected| match (answered, expected) {
+            (Ok(form), Ok(expected)) => form == expected,
+            (Err(header), Err(departing)) => departing.contains(header),
+            _ => false,
+        },
+    )
+    .unwrap_or_else(|disagreement| panic!("{}", atomos_error::said(&disagreement)));
+    assert_eq!(judged.rules(), 576);
+    // Every condition turns a pair of rules, in the code's answer and
+    // the specification's outcome both.
+    if let Err(undecided) = judged.pairs() {
+        panic!("{}", atomos_error::said(&undecided));
+    }
 }
