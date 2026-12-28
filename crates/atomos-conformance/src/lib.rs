@@ -44,6 +44,7 @@
 
 mod accuracy;
 mod attributes;
+pub mod bench_base;
 mod beneath;
 mod binaries;
 pub mod bindings;
@@ -496,25 +497,25 @@ pub enum Set {
     /// requirements, no conflict's marker, every type the configuration's
     /// reader reads reached from a file a person writes, an index's id naming
     /// one row, a text format's refusal naming its place, the one table of
-    /// budgets, no `unwrap` or `expect` outside the tests, an error's form, how
-    /// a test is written, the inventory of the tests held to the tables and
-    /// lists that name it, one public path an item, no file longer than the
-    /// limit and no path of the test build's directory but those listed, the
-    /// macros held to their list, generated code in its one directory, every
-    /// claim the protection matrix names one the derivation makes, the
-    /// suppressions' reasons, the attributes and macros that hide nothing, the
-    /// modules' and items' docs, the names of §5d rules 14 to 19, the helpers
-    /// written once, the hardening of the units atomos writes, and the rules of
-    /// the licence headers, the processor level, the language, the data's
-    /// places, the desktop's apps and its settings within GNOME's bound, a
-    /// float drawn in a property test the one way, a window test's waits
-    /// through the kit, no port a test writes bound on the network its binary
-    /// shares, a program that ends read by the identifier it says its lines
-    /// under, every literal duration of a test a pause or its subject listed,
-    /// the accuracy statement, every property test's failing cases kept beside
-    /// it, a format of ours naming itself with no number, the escape ledger
-    /// in the words of a fault, and every formal model's announcements in
-    /// their form.
+    /// budgets, the bench's pinned base, no `unwrap` or `expect` outside the
+    /// tests, an error's form, how a test is written, the inventory of the
+    /// tests held to the tables and lists that name it, one public path an
+    /// item, no file longer than the limit and no path of the test build's
+    /// directory but those listed, the macros held to their list, generated
+    /// code in its one directory, every claim the protection matrix names one
+    /// the derivation makes, the suppressions' reasons, the attributes and
+    /// macros that hide nothing, the modules' and items' docs, the names of §5d
+    /// rules 14 to 19, the helpers written once, the hardening of the units
+    /// atomos writes, and the rules of the licence headers, the processor
+    /// level, the language, the data's places, the desktop's apps and its
+    /// settings within GNOME's bound, a float drawn in a property test the one
+    /// way, a window test's waits through the kit, no port a test writes bound
+    /// on the network its binary shares, a program that ends read by the
+    /// identifier it says its lines under, every literal duration of a test a
+    /// pause or its subject listed, the accuracy statement, every property
+    /// test's failing cases kept beside it, a format of ours naming itself with
+    /// no number, the escape ledger in the words of a fault, and every formal
+    /// model's announcements in their form.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -650,6 +651,7 @@ pub const RULES: &[Rule] = &[
     properties::RULE,
     catalogue::RULE,
     budgets::ROWS,
+    bench_base::RULE,
     surfaces::RULE,
     lengths::RULE,
     formal_models::RULE,
@@ -1204,6 +1206,7 @@ mod tests {
         "C-TESTCODE-5",
         "C-BEHAVIOUR-1",
         "C-BUDGETS-1",
+        "C-BENCH-2",
         "C-SURFACE-1",
         "C-LENGTH-1",
         "C-MODELS-1",
@@ -2586,6 +2589,7 @@ mod tests {
             tree.insert("crates/atomos-ci/src/bytes.rs", bytes.clone());
             tree.insert("crates/atomos-ci/src/bench/scenario.rs", bytes);
             tree.insert("ci/budgets.tsv", text.as_bytes());
+            tree.insert("ci/bench-base.tsv", text.as_bytes());
             tree.insert("docs/planning/roadmap.md", text.as_bytes());
             tree.insert("docs/modules/any.md", text.as_bytes());
             // The gtk-rs macros' list, which R6.5 finds absent otherwise,
@@ -2626,6 +2630,7 @@ mod tests {
                     finding.path.starts_with("crates/")
                         || finding.path.starts_with("docs/")
                         || finding.path == "ci/budgets.tsv"
+                        || finding.path == "ci/bench-base.tsv"
                         || [owners::TABLE, owners::CLIPPY, owners::DENY]
                             .contains(&finding.path.as_str())
                         || absent
