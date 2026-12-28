@@ -38,7 +38,7 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 | --- | --- |
 | `.linux` | `/boot/vmlinuz-<version>`, **taken out of** the image being built |
 | `.initrd` | Built here: first the processor microcode, where the kernel's early loader looks for it, then `atomos-init`, the command line again at `atomos/cmdline` and the drivers that find the slot, read it through dm-verity and mount the root |
-| `.cmdline` | `atomos.upper_size=50%`, and the words that harden the kernel — `lockdown=integrity module.sig_enforce=1` and what the Kernel Self-Protection Project recommends that an atomos machine can afford ([hardening](../modules/hardening.md#the-kernels-command-line)); `pstore.backend=efi_pstore`, the firmware's variable store as the one place a kernel that panics writes its record ([decision 0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)); `sysctl.kernel.pid_max=4194304`, the most process IDs set by the kernel before its first program, so that systemd works every share of tasks out against one figure ([layers](../modules/layers.md)); for a virtual machine the console on `tty0` and `ttyS0`; and a serial console when the build was told this one is for a test |
+| `.cmdline` | `atomos.upper_size=50%`, and the words that harden the kernel — `lockdown=integrity module.sig_enforce=1` and what the Kernel Self-Protection Project recommends that an atomos machine can afford ([hardening](../modules/hardening.md#the-kernels-command-line)); `pstore.backend=efi_pstore`, the firmware's variable store as the one place a kernel that panics writes its record ([decision 0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)); `sysctl.kernel.pid_max=4194304`, the most process IDs set by the kernel before its first program, so that systemd works every share of tasks out against one figure ([layers](../modules/layers.md)); for a virtual machine the console on `tty0` and `ttyS0`; and, in the image a test boots of one that names no console, a serial console of the test's own, `ttyS1`, and the first virtual terminal after it, still `/dev/console` ([below](#a-test-image-is-made-from-the-image-that-ships)) |
 | `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/identity.md) wrote and the build, after every module, stamped with the version, `IMAGE_VERSION=` -- the moment of the build's locked inputs (Q-325) -- and, for a machine that takes updates, `ATOMOS_DECLARATION_SHA256=`, the SHA-256 of the project's declaration lines: the administrators, the recovery key and the velocity brake's limits ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)) |
 | `.uname` | The kernel version, taken from the name of the kernel that was installed |
 | `.claims`, `.nets`, `.world` | Derived from the configuration, in the formats [the test daemon's specification](../boot/testd.md) gives: the same claims a test image carries for its daemon, on every image, because an image is tested where it is, not only where it was built |
@@ -97,8 +97,15 @@ that makes it (`atomos_test_image::fitting::Fitting`), and the test image is
 the shipped image and exactly the fittings a test asks for: its tests read
 the shipped image's sections back profile by profile and hold the test
 image to them and to the declaration. Its command
-line is the test fitting's, a serial console and the journal on it -- in
-`.cmdline` and over the initramfs's copy alike
+line is the image's own and the test fitting's after it -- every console
+the image names kept; where it names no serial console, a serial console
+of the test's own, `ttyS1`, named before the console the machine shows
+(the first virtual terminal, which the kernel takes where none is named),
+so that `/dev/console` stays the screen and the first serial line the
+machine's own, as it ships, and the journal and the test's units are
+written to `ttyS1` by name; a virtual machine's `ttyS0` is the harness's
+itself, as Linux binds one serial port; and the journal on the console --
+in `.cmdline` and over the initramfs's copy alike
 ([below](#the-command-line-carried-twice)); its signed PCR policy is not
 carried at all, so that nothing a test makes opens what a machine sealed
 ([below](#the-signed-pcr-policy)); and its initrd is the shipped one with

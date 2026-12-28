@@ -442,10 +442,10 @@ fn early_key(way: Unlock, pool: &str) -> Service {
 
 /// The serial line's password agent, systemd's own, beside the console's
 /// (Q-115): started with the keyring, where the first serial line is there
-/// and the kernel's console is not it -- a virtual machine's, a test's,
-/// where the console's agent already asks there, and two on one line would
-/// ask twice. Root's ([`Root::PasswordAgent`]), with the line its one
-/// device and local sockets alone.
+/// and the kernel's console is not it -- a virtual machine's, and the test
+/// image's made from one, where the console's agent already asks there,
+/// and two on one line would ask twice. Root's ([`Root::PasswordAgent`]),
+/// with the line its one device and local sockets alone.
 fn serial_agent() -> Service {
     let mut program = ProgramManifest::new(
         SERIAL_AGENT,

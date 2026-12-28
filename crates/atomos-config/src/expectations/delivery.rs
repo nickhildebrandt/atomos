@@ -52,14 +52,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     // A virtual machine's console is where a pipeline reads it: the serial
     // line. Asked of the kernel's own command line on the running machine,
-    // because that is what the kernel was actually started with.
+    // because that is what the kernel was actually started with -- in a
+    // test, the image's own words, which the test's line keeps whole, the
+    // harness reading this same line (archreview-r9 item 3). Broken by the line
+    // bound over with its first serial console another, as every claim of
+    // the line is.
     if target == Target::Vm {
         out.push(Expectation {
-            breaker: Breaker::Unbreakable(
-                Why::SetAtStart,
-                "the command line the kernel was started with, which nothing changes while it \
-                 runs",
-            ),
+            breaker: the_command_line_saying("console=ttyS", "9"),
             id: "target:vm/serial_console".to_owned(),
             level: Level::Two,
             origin,

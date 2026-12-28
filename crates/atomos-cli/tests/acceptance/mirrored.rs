@@ -5,9 +5,10 @@
 //! then with it back, and then filled.
 //!
 //! The machine installed on a mirror of two disks
-//! (`data/machines/mirrored`), its vault opened by a passphrase typed at its
-//! console, is started three times from one boot disk and the same two
-//! members:
+//! (`data/machines/mirrored`), its vault opened by a passphrase typed on its
+//! own serial line -- where the keyring's agent of that line asks, its
+//! console being its screen (decision 0031) -- is started three times from
+//! one boot disk and the same two members:
 //!
 //! 1. **whole** -- its first start creates the mirror on both, and every
 //!    claim holds;
@@ -89,11 +90,11 @@ const RECORDINGS: &str = "ATOMOS_ZPOOL_RECORDINGS";
 
 /// What a start said, and what it left to read: the console, and what root
 /// read on the machine.
-struct Start {
-    machine: Machine,
-    port: u16,
-    root: PathBuf,
-    said: String,
+pub(crate) struct Start {
+    pub(crate) machine: Machine,
+    pub(crate) port: u16,
+    pub(crate) root: PathBuf,
+    pub(crate) said: String,
     workspace: PathBuf,
 }
 
@@ -133,9 +134,9 @@ impl Start {
 
 /// The machine in `at` started from `disk` with `members` beside it,
 /// in a workspace of its own called `name`, `failing` handed to its daemon:
-/// typed its own passphrase, `own`, at its console once it asks; every
-/// claim answered once; root logged in.
-fn started(
+/// typed its own passphrase, `own`, on its own serial line once the agent
+/// there asks; every claim answered once; root logged in.
+pub(crate) fn started(
     (at, disk, own): (&Path, &Path, &str),
     members: &[PathBuf],
     name: &str,
@@ -153,12 +154,15 @@ fn started(
                 cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
                 credentials: failing(failing_here).into_iter().collect(),
                 ports: vec![asked(&workspace)],
-                ..atomos_testkit::qemu::described(&workspace)
+                // An installation's, whose console is its screen.
+                ..atomos_testkit::qemu::described_with_a_harness_line(&workspace)
             },
         )
     });
-    // Typed once the console's password agent reads: it lets go of what
-    // was typed before it began.
+    // Typed once the serial line's password agent reads: it lets go of
+    // what was typed before it began. Its console is its screen, so the
+    // keyring's agent of the serial line asks there (decision 0031), as on
+    // the machine that ships.
     let asking = "Starting password query on /dev/ttyS0";
     let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
     assert!(
@@ -166,12 +170,7 @@ fn started(
         "{name}: it did not ask for its passphrase:\n{}",
         tail(&said)
     );
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the agent asks before it reads the console, and no line says it reads: the passphrase is typed a second after the question"
-    )]
-    std::thread::sleep(Duration::from_secs(1));
-    machine.type_line(own);
+    typed_once_read(&machine, own);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
@@ -186,13 +185,34 @@ fn started(
     start
 }
 
-/// The machine built in `at` on a mirror of two disks, and started
-/// whole, with its second disk absent, and with it back, as the module says.
+/// Types `line` on `machine`'s own serial line, where a password agent
+/// asked: a second after its question, as the agent asks before it reads
+/// the line, and no line says it reads -- what is typed before it does is
+/// let go of.
+pub(crate) fn typed_once_read(machine: &Machine, line: &str) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the agent asks before it reads the console, and no line says it reads: what it asked for is typed a second after the question"
+    )]
+    std::thread::sleep(Duration::from_secs(1));
+    machine.type_line(line);
+}
+
+/// The machine installed on a mirror of two disks, built in `at`: its boot
+/// disk laid around its UKI, its pool's two members, and its own
+/// passphrase, which its vault opens by.
+pub(crate) struct MirrorLaid {
+    pub(crate) disk: PathBuf,
+    pub(crate) members: Vec<PathBuf>,
+    pub(crate) own: String,
+}
+
+/// The machine of `data/machines/mirrored` built in `at`.
 ///
 /// # Panics
 ///
-/// Where any of that is not so, naming what was found.
-pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
+/// Where it is not built.
+pub(crate) fn mirror_laid(at: &Path) -> MirrorLaid {
     let configuration = changed_in_its_project(at, CONFIGURATION, |fixture| fixture);
     admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
@@ -211,6 +231,17 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         pool_listed(POOL, 2).as_bytes(),
         Starting::Built(&output(at, "efi")),
     );
+    MirrorLaid { disk, members, own }
+}
+
+/// The machine built in `at` on a mirror of two disks, and started
+/// whole, with its second disk absent, and with it back, as the module says.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was found.
+pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
+    let MirrorLaid { disk, members, own } = mirror_laid(at);
     let machine = (at, disk.as_path(), own.as_str());
 
     let mut whole = started(machine, &members, "whole", &[]);

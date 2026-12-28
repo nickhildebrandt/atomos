@@ -139,6 +139,12 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // within what the requirements count it by (measurement 0240).
     let uki = its_uki(&output(&at, "manifest.json"));
     every_part_held_within_its_share(&mut machine, "vaulted", VAULTED, uki);
+    // REQ-LOGIN-169 where the serial line is the kernel's console, a
+    // virtual machine's, on which a getty would answer were the generator's
+    // mask lost. Root writes the window's mark over SSH, once it is let in.
+    let root = at.join("keys/ssh-root");
+    crate::acceptance::vm::root_logs_in(&machine, port, &root);
+    crate::asked::nothing_answers_on_the_line(&machine, port, &root);
     // Read once the keyring gave NetworkManager the password the provider
     // took.
     let journal = its_journal_and_powered_off(&at, &mut machine, port);
@@ -498,8 +504,10 @@ fn built_without_an_ordering_cycle(said: &str) {
 #[test]
 fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // Q-115's other way: nobody hands the machine its passphrase, so it asks
-    // on its console -- here the serial line -- through systemd's password
-    // agents, and asks again when what was typed does not open the vault.
+    // on its console -- a virtual machine's, the first serial line, which
+    // its test image keeps its console and the harness reads it on (Q-075,
+    // archreview-r9 item 3) -- through systemd's password agents, and asks
+    // again when what was typed there does not open the vault.
     let at = workspace();
     let configuration = vaulted(&at, |fixture| {
         let fixture = edited(&fixture, "unlock: hypervisor", "unlock: passphrase");
@@ -567,6 +575,15 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
         &["TESTD summary", "Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
+    // Asked twice on its own serial line, where both answers were typed:
+    // the console's agent asks on every console the kernel has, a virtual
+    // machine's first serial line among them.
+    let own = plain(&machine.said_on_its_own_line());
+    assert!(
+        own.matches(question).count() >= 2,
+        "the passphrase was not asked twice on the serial line:\n{}",
+        tail(&own)
+    );
     for claim in [
         "vault:held_open/passphrase",
         "vault:opened_by/passphrase",

@@ -29,7 +29,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Bus, Disk, Reboot};
 use atomos_testkit::qemu::{
-    Machine, booted_from, card, described, plain, serial_number, user_network, workspace,
+    Machine, booted_from, card, described_with_a_harness_line, plain, serial_number, user_network,
+    workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -180,7 +181,8 @@ fn booted_into_setup(at: &Path, keys: &Path, entry: &str, disks: Vec<Disk>) -> M
             disks,
             cards: vec![card("52:54:00:00:03:01", Some(0x10), user_network())],
             reboot: Reboot::Ends,
-            ..described(at)
+            // An installation's, whose console is its screen.
+            ..described_with_a_harness_line(at)
         },
     );
     // The medium's menu waits for a choice: Enter on the entry the one-shot
@@ -194,10 +196,11 @@ fn booted_into_setup(at: &Path, keys: &Path, entry: &str, disks: Vec<Disk>) -> M
 }
 
 /// The machine's medium menu drawn, waiting for a choice, and showing
-/// `title`: what it said by then. systemd-boot draws its menu on a line it
-/// never ends, whose last entry on OVMF is the firmware's own.
+/// `title`: what it said by then on its own serial line, where its
+/// firmware's console is. systemd-boot draws its menu on a line it never
+/// ends, whose last entry on OVMF is the firmware's own.
 fn menu_shown(machine: &Machine, title: &str) -> String {
-    let said = plain(&machine.until_asked(
+    let said = plain(&machine.until_asked_on_its_own_line(
         "Reboot Into Firmware Interface",
         &[],
         Timeout::Boot.duration(),
@@ -461,7 +464,7 @@ fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
                 named_by_its_serial(&target, machine::Format::Raw),
             ],
             reboot: Reboot::Ends,
-            ..described(&run)
+            ..described_with_a_harness_line(&run)
         },
     );
     let said = menu_shown(&machine, "atomos Setup: box");

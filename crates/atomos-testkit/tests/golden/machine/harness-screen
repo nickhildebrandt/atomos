@@ -23,7 +23,7 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 -display
 none
 -chardev
-socket,id=serial,path=serial.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/kiosk/serial.log
+socket,id=serial,path=own-line.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/kiosk/serial.log
 -serial
 chardev:serial
 -chardev

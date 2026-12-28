@@ -147,11 +147,12 @@ pub(crate) fn the_system_came_up(said: &str) {
         "systemd did not finish starting:\n{}",
         tail(said)
     );
-    // The system's own name, out of os-release: atomos and its release, the
-    // `identity` module's statement (M24.56), which systemd greets with.
-    let welcome = format!("Welcome to atomos {}!", atomos_version::VERSION);
+    // The system's own name, out of os-release, the `identity` module's
+    // statement (M24.56), which systemd greets with on `/dev/console` alone:
+    // the machine's screen, as it ships (archreview-r9 §8), and not the
+    // harness's line. Its claims `identity:named` and
+    // `identity:hostnamectl` hold it on the machine.
     for what in [
-        welcome.as_str(),
         // The hostname, from `hostname`.
         "gw01",
         // The host key made on the machine rather than in the build

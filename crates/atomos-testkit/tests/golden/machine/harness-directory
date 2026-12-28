@@ -23,7 +23,7 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 -display
 none
 -chardev
-socket,id=serial,path=serial.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/initless/serial.log
+socket,id=serial,path=own-line.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/initless/serial.log
 -serial
 chardev:serial
 -chardev
@@ -40,3 +40,5 @@ tpm-crb,tpmdev=tpm0
 if=none,id=disk0,format=raw,file.driver=vvfat,file.dir=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/initless/esp,file.rw=on
 -device
 ide-hd,drive=disk0,bus=ide.0
+-device
+VGA,addr=0x01

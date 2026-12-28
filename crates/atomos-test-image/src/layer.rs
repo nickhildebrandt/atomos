@@ -32,6 +32,28 @@ use atomos_test_world::TEST_SLICE;
 
 use crate::fitting::{Aired, Fitting, TestFitting};
 
+/// Where journald is told, in a test image read on its second serial line,
+/// to forward what it forwards to the console there by name
+/// ([`journal_on_the_harness_line`]).
+pub const JOURNAL_ON_THE_HARNESS_LINE: &str = "/etc/systemd/journald.conf.d/95-atomos-test.conf";
+
+/// What [`JOURNAL_ON_THE_HARNESS_LINE`] says: the console journald forwards
+/// to is the line the harness reads ([`atomos_image_names::HARNESS_TTY`]),
+/// not `/dev/console`, which is the machine's screen there
+/// ([`Fitting::Console`]). So the journal -- systemd's word of each unit,
+/// and what every unit of the test's says, whose `journal+console` journald
+/// forwards (journald.conf(5), `TTYPath=`) -- reaches the harness, and the
+/// screen shows what the machine as it ships shows.
+#[must_use]
+pub fn journal_on_the_harness_line() -> String {
+    format!(
+        "# Written by atomos for a test: the journal on the harness's serial line, the\n\
+         # machine's console its screen.\n\
+         [Journal]\nTTYPath={}\n",
+        atomos_image_names::HARNESS_TTY
+    )
+}
+
 /// Where the assertion daemon goes in a test image: where a claim's script
 /// runs it.
 const DAEMON: &str = atomos_config::expectations::reading::TESTD;
@@ -198,7 +220,9 @@ impl std::fmt::Debug for Entry {
 
 /// Every entry of the test's layer for `fitting`, of an image that says
 /// `said` of itself in its sections, its test line `line` -- in the order the archive holds
-/// them: the daemon and its parts, the tunnels' profiles with the test's
+/// them: the daemon and its parts -- journald told the harness's line where
+/// `line` has the harness read the second serial line
+/// ([`JOURNAL_ON_THE_HARNESS_LINE`]) --, the tunnels' profiles with the test's
 /// devices, the world's trust, the keyring's short periods, the updater's
 /// words, the vault, the radios,
 /// the stand-in for Setup, the files a test stands in with, the fixtures,
@@ -225,6 +249,16 @@ pub fn entries(
     };
     for (path, mode, content) in daemon(fitting.daemon, said) {
         lay(Fitting::Daemon, &path, mode, content);
+    }
+    // Where the harness reads the second serial line, the journal forwarded
+    // there by name, the machine's console staying its screen.
+    if !crate::fitting::read_on_its_serial_console(line) {
+        lay(
+            Fitting::Daemon,
+            JOURNAL_ON_THE_HARNESS_LINE,
+            0o644,
+            Content::File(journal_on_the_harness_line().into_bytes()),
+        );
     }
     for profile in the_tests_profiles(said.world)? {
         lay(
@@ -400,8 +434,9 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 10] {
          # attack the killer answered by taking the daemon). Everything it\n\
          # starts runs at any process's weight again (its `weighed`).\n\
          OOMScoreAdjust=-1000\n\
-         # On the console as well as in the journal: the harness reads a\n\
-         # serial line and cannot log in to ask.\n\
+         # On the console as well as in the journal -- journald's console,\n\
+         # the harness's serial line: the harness reads a serial line and\n\
+         # cannot log in to ask.\n\
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
          # Every line it says reaches the harness: no rate of the journal's\n\
@@ -921,7 +956,8 @@ mod tests {
     use atomos_engine::deliver::{TEST_LAYER, Testable};
 
     use super::{
-        JOURNAL_DEVICE, KEYRING_HELD_BACK, LIFTED, entries, journal_unit, vault_opened_late,
+        JOURNAL_DEVICE, JOURNAL_ON_THE_HARNESS_LINE, KEYRING_HELD_BACK, LIFTED, entries,
+        journal_on_the_harness_line, journal_unit, vault_opened_late,
     };
     use crate::fitting::{Fitting, TestFitting};
 
@@ -1026,5 +1062,48 @@ mod tests {
             [(format!("{TEST_LAYER}{KEYRING_HELD_BACK}"), 0o644)]
         );
         assert_eq!(held_back(""), []);
+    }
+
+    /// Verifies: REQ-TESTIMAGE-14. Technique: partition -- a test line read
+    /// on the first serial line (a virtual machine's), one read on the
+    /// second. Oracle: journald.conf(5), `TTYPath=` the console it forwards
+    /// to, `/dev/console` where unset; and the coordinator's ruling of
+    /// 2026-12-28 on archreview-r9 §8: the machine's console stays its
+    /// screen, the harness's output goes to `ttyS1` by name. Where the
+    /// harness reads the first line, it is the console, and nothing is told.
+    #[test]
+    fn the_journal_is_forwarded_to_the_harness_s_line_by_name_where_it_is_the_second() {
+        let told = |line: &str| {
+            let said = Testable {
+                claims: "",
+                networks: "",
+                world: "",
+                breakers: "",
+            };
+            entries(&TestFitting::alone(b"the daemon"), said, line)
+                .expect("laid")
+                .into_iter()
+                .filter(|entry| entry.path.contains("journald.conf.d"))
+                .map(|entry| (entry.fitting, entry.path, entry.mode, entry.content))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            told("roothash=x console=ttyS1 console=tty0 systemd.journald.forward_to_console=1"),
+            [(
+                Fitting::Daemon,
+                format!("{TEST_LAYER}{JOURNAL_ON_THE_HARNESS_LINE}"),
+                0o644,
+                atomos_image::initramfs::Content::File(journal_on_the_harness_line().into_bytes())
+            )]
+        );
+        assert!(
+            journal_on_the_harness_line().ends_with("[Journal]\nTTYPath=/dev/ttyS1\n"),
+            "{}",
+            journal_on_the_harness_line()
+        );
+        assert_eq!(
+            told("roothash=x console=tty0 console=ttyS0 systemd.journald.forward_to_console=1"),
+            []
+        );
     }
 }

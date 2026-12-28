@@ -86,11 +86,23 @@ impl Machine {
                 "type=1,manufacturer=atomos,product=bench,version=1".to_owned(),
             ]);
         }
+        // Its serial lines in the order a PC numbers its ports: QEMU gives
+        // the first `-serial` the first port, `ttyS0`, the second `ttyS1`.
         told.extend([
             "-chardev".to_owned(),
-            self.serial.told(&self.directory)?,
+            self.serial.told(&self.directory, "serial")?,
             "-serial".to_owned(),
             "chardev:serial".to_owned(),
+        ]);
+        if let Some(harness) = &self.harness_line {
+            told.extend([
+                "-chardev".to_owned(),
+                harness.told(&self.directory, "harness")?,
+                "-serial".to_owned(),
+                "chardev:harness".to_owned(),
+            ]);
+        }
+        told.extend([
             "-chardev".to_owned(),
             format!(
                 "socket,id=monitor,path={},server=on,wait=off",
@@ -329,17 +341,17 @@ impl Machine {
 }
 
 impl Serial {
-    /// What its character device, `serial`, is told, QEMU started in
+    /// What its character device, called `id`, is told, QEMU started in
     /// `directory`.
-    fn told(&self, directory: &Path) -> Result<String, Error> {
+    fn told(&self, directory: &Path, id: &str) -> Result<String, Error> {
         Ok(match self {
-            Self::Logged { log } => format!("file,id=serial,path={}", quoted(log)?),
+            Self::Logged { log } => format!("file,id={id},path={}", quoted(log)?),
             Self::Socket {
                 socket,
                 log,
                 listens,
             } => format!(
-                "socket,id=serial,path={},{},logfile={}",
+                "socket,id={id},path={},{},logfile={}",
                 self::socket(directory, socket)?,
                 if *listens {
                     "server=on,wait=off"

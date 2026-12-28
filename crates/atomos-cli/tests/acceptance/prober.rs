@@ -311,6 +311,8 @@ pub(crate) fn the_world(
         disks: vec![booted_from(&started_from(world_at))],
         cards: vec![card(its_card, None, wire(world_at, 0, true))],
         handed,
+        // It stands for the world, and nothing shows on its screen.
+        display: machine::Display::None,
         ..described(world_at)
     }
 }

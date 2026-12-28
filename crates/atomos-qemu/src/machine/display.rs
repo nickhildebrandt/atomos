@@ -33,15 +33,18 @@ impl Display {
 }
 
 impl Display {
-    /// The adapter of a machine something shows on the screen of, where
-    /// `shows` says something does -- a kiosk's page, a desktop's sessions
-    /// -- and none for one nothing shows on: chosen here once, for `atomos
-    /// test` and the acceptance tests alike, so that a machine's screen is
-    /// asked of the same card wherever it is tested.
-    #[must_use]
-    pub const fn for_screen(shows: bool) -> Self {
-        if shows { Self::Vga } else { Self::None }
-    }
+    /// The adapter every machine a test boots an image on has: a screen, as
+    /// the machine it stands for has one -- hardware's console is its
+    /// screen, the first virtual terminal its kernel takes where its line
+    /// names no console, and a virtual machine's is the screen and the
+    /// serial line (Q-075), the screen a hypervisor gives every machine
+    /// unless told not to (KubeVirt's `autoattachGraphicsDevice`) --
+    /// whatever shows on it or does not: what the console's password agent
+    /// asks and a failure says there is on a screen, as on the machine
+    /// (archreview-r9 item 3a). Chosen here once, for `atomos test` and the
+    /// acceptance tests alike, so that a machine's screen is asked of the
+    /// same card wherever it is tested.
+    pub const OF_A_MACHINE: Self = Self::Vga;
 }
 
 /// The most heads a virtio GPU has, `VIRTIO_GPU_MAX_SCANOUTS` of the
@@ -97,14 +100,24 @@ mod tests {
     use crate::machine::tests::{bare, told};
     use crate::machine::{Error, HEADS, Machine, Start};
 
+    /// Verifies: REQ-TESTIMAGE-13. Technique: partition. Oracle: the
+    /// kiosk's and the desktop's acceptance tests, which ask their screens
+    /// of a VGA card, and the kernel's console of a machine whose line names
+    /// none, the first virtual terminal: every machine a test boots an image
+    /// on has a card QEMU plugs in, in the display's slot.
     #[test]
-    fn a_machine_something_shows_on_the_screen_of_gets_a_vga_card_and_another_none() {
-        // Technique: equivalence classes -- something shown, nothing.
-        // Oracle: the kiosk's and the desktop's acceptance tests, which ask
-        // their screens of a VGA card: `atomos test` starts them with the
-        // same, through this one choice.
-        assert_eq!(Display::for_screen(true), Display::Vga);
-        assert_eq!(Display::for_screen(false), Display::None);
+    fn every_machine_a_test_boots_has_a_vga_card_in_its_display_s_slot() {
+        let machine = Machine {
+            display: Display::OF_A_MACHINE,
+            ..bare()
+        };
+        assert_eq!(Display::OF_A_MACHINE.device(), Some("VGA"));
+        assert!(machine.slots().expect("placed").display.is_some());
+        assert!(
+            told(&machine).contains(" -device VGA,"),
+            "{}",
+            told(&machine)
+        );
     }
 
     /// A machine with `count` monitors on its virtio GPU, their bus's

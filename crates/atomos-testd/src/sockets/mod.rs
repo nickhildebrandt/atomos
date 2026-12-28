@@ -1101,17 +1101,26 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<crate::answer::Answer
     about_read(kind, fields, machine::read)
 }
 
-/// The serial line the harness reads every machine on: the first serial
-/// port, the console a test image's command line names (`console=ttyS0`).
-/// The lines are written to it, not to the daemon's console, so that they
-/// reach it whatever else the machine's console is -- a kiosk's screen
-/// too (the coordinator's ruling on the review of roadmap M3.170).
+/// The serial line the harness reads the machine on, by the kernel's own
+/// command line (`atomos_image_names::harness_tty`): the first serial port
+/// where it names that one a console, a virtual machine's, and else the
+/// second, which a test image names for the harness -- the machine's
+/// console its screen there (archreview-r9 §8). The lines are written to
+/// it, not to the daemon's console, so that they reach it whatever else
+/// the machine's console is -- a kiosk's screen too (the coordinator's
+/// ruling on the review of roadmap M3.170).
 #[cfg(not(test))]
-const SERIAL: &str = "/dev/ttyS0";
+fn serial() -> std::path::PathBuf {
+    std::path::PathBuf::from(atomos_image_names::harness_tty(
+        &std::fs::read_to_string("/proc/cmdline").unwrap_or_default(),
+    ))
+}
 /// The serial line of the daemon's own tests: none, so that they never
 /// write to the host's.
 #[cfg(test)]
-const SERIAL: &str = "/nonexistent/ttyS0";
+fn serial() -> std::path::PathBuf {
+    std::path::PathBuf::from("/nonexistent/ttyS0")
+}
 
 /// The longest a line is said, its newline apart: a serial console loses
 /// what it loses a block at a time, and a line of a record never holds
@@ -1141,7 +1150,7 @@ fn bounded(line: &str) -> String {
 /// claims of the sockets declare them. Where the line cannot be written,
 /// why is said on the daemon's own console and journal.
 pub(crate) fn said(after: &str, claims: &[crate::claim::Claim]) {
-    said_to(after, claims, std::path::Path::new(SERIAL));
+    said_to(after, claims, &serial());
 }
 
 /// What [`said`] does, the lines said on `serial`.

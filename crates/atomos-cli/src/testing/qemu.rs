@@ -221,9 +221,12 @@ pub(crate) struct Machine<'a> {
     pub(crate) lines: Lines,
     /// The blank disks it is started with beside its own.
     pub(crate) beside: Beside,
-    /// Its display adapter: one for a machine something shows on the
-    /// screen of, as its image's world says, none for the rest.
+    /// Its display adapter: a machine's screen for a machine of the
+    /// project's, none for the prober, which nothing shows on.
     pub(crate) display: Display,
+    /// Whether the harness reads it on its first serial line, which its image
+    /// names a console ([`atomos_test_image::fitting::read_on_its_serial_console`]).
+    pub(crate) serial_console: bool,
 }
 
 /// The blank disks a machine is started with beside its own: raw files of
@@ -265,7 +268,8 @@ pub(crate) enum Opened<'a> {
     /// which only this user can read -- never on QEMU's command line, which
     /// every user of the machine can.
     Credential(&'a Path),
-    /// Typed on its serial line each time it asks.
+    /// Typed on its own serial line each time it asks, as a person at it
+    /// types it there.
     Typed(&'a SecretBox<str>),
     /// The credential `atomos.test.setup`, from such a file, which the
     /// stand-in for atomos Setup seals to the TPM at the first start, and
@@ -274,10 +278,18 @@ pub(crate) enum Opened<'a> {
     Staged(&'a Path),
 }
 
-/// What systemd's console agent says each time it asks for a password: the
-/// passphrase is typed [`READ_AFTER`] later, once the agent reads the line
-/// -- what arrives before it does is lost.
+/// What systemd's password agent on the machine's own serial line says in
+/// the journal, forwarded to the harness's line, each time it asks there
+/// (decision 0031): the passphrase is typed there [`READ_AFTER`] later, once
+/// the agent reads it -- what arrives before it does is lost.
 const ASKED: &str = "Starting password query on /dev/ttyS0";
+
+/// The file of the line the harness reads a machine on, after its name.
+const HARNESS_LOG: &str = "serial.log";
+
+/// The file of a machine's own serial line, after its name, where the
+/// harness reads it on another: what its firmware and password agent said.
+const OWN_LINE_LOG: &str = "own-line.serial.log";
 
 /// How long after it asked the console agent reads the line: a second.
 const READ_AFTER: Duration = Duration::from_secs(1);
@@ -423,10 +435,7 @@ impl Machine<'_> {
             .port(TESTD_PORT)
             .and_then(|port| Some((port.socket()?.to_owned(), None)));
         self.timekept(directory, &described)?;
-        let (serial, socket) = match described.serial {
-            Serial::Socket { socket, log, .. } => (log, Some(socket)),
-            Serial::Logged { log } => (log, None),
-        };
+        let (serial, socket) = self.read_and_typed(at, described.serial);
         Ok(Running {
             name: self.name.to_owned(),
             directory: opened,
@@ -446,6 +455,21 @@ impl Machine<'_> {
             }),
             secure_boot: (self.firmware.secure_boot, readied.variables),
         })
+    }
+
+    /// Its file of `kind` in `at`, named after it.
+    fn file_in(&self, at: &Path, kind: &str) -> PathBuf {
+        at.join(format!("{}.{kind}", self.name))
+    }
+
+    /// The file in `at` the harness reads it by ([`HARNESS_LOG`]), and the
+    /// socket of its own line, `serial`, where a passphrase is typed at one.
+    fn read_and_typed(&self, at: &Path, serial: Serial) -> (PathBuf, Option<PathBuf>) {
+        let socket = match serial {
+            Serial::Socket { socket, .. } => Some(socket),
+            Serial::Logged { .. } => None,
+        };
+        (self.file_in(at, HARNESS_LOG), socket)
     }
 
     /// What it starts on, in `at`: its firmware's variables, written, and
@@ -471,8 +495,10 @@ impl Machine<'_> {
     /// disk, never written, first in its firmware's order, the disks the
     /// test stands in for its mounts after it, and the `NVMe` disk its floor
     /// asks for after them; its cards; a reboot it asks
-    /// for ending QEMU (a disturbance starts it again in place); its serial
-    /// line a socket as well where its passphrase is typed at it.
+    /// for ending QEMU (a disturbance starts it again in place); its first
+    /// serial line, its own, a socket as well where its passphrase is typed,
+    /// read ([`Running::said`]) where its image names it a console; and else
+    /// the harness's line second (`atomos_image_names::HARNESS_CONSOLE`), read.
     pub(super) fn described(
         &self,
         directory: &Path,
@@ -480,8 +506,13 @@ impl Machine<'_> {
         variables: &Path,
         tpm: &Tpm,
     ) -> machine::Machine {
-        let file = |kind: &str| at.join(format!("{}.{kind}", self.name));
-        let log = file("serial.log");
+        let file = |kind: &str| self.file_in(at, kind);
+        // Its own line the harness's where its image names it a console.
+        let own = file(if self.serial_console {
+            HARNESS_LOG
+        } else {
+            OWN_LINE_LOG
+        });
         let mut credentials: Vec<Credential> = Vec::new();
         if let Some(Opened::Credential(file) | Opened::Staged(file)) = self.vault {
             credentials.push(Credential::File(file.to_owned()));
@@ -536,12 +567,17 @@ impl Machine<'_> {
             tpm: Some(tpm.clone()),
             serial: match self.vault {
                 Some(Opened::Typed(_)) => Serial::Socket {
-                    socket: file("serial.sock"),
-                    log,
+                    socket: file("own-line.sock"),
+                    log: own,
                     listens: true,
                 },
-                Some(Opened::Credential(_) | Opened::Staged(_)) | None => Serial::Logged { log },
+                Some(Opened::Credential(_) | Opened::Staged(_)) | None => {
+                    Serial::Logged { log: own }
+                }
             },
+            harness_line: (!self.serial_console).then(|| Serial::Logged {
+                log: file(HARNESS_LOG),
+            }),
             // Its hypervisor, which a disturbance asks (Q-187): its cables,
             // its reset button, what a reboot does.
             monitor: self.monitor_in(at),
@@ -857,7 +893,7 @@ impl Running {
         loop {
             let said = self.said()?;
             self.answer(&said)
-                .with_context(|| format!("typing at {}'s console", self.name))?;
+                .with_context(|| format!("typing at {}'s serial line", self.name))?;
             self.past_the_staged_start(&said)?;
             if enough(&said) {
                 return Ok(Watched::Enough(said));
@@ -1388,6 +1424,7 @@ pub(super) mod tests {
             lines: Lines::default(),
             beside: super::Beside::default(),
             display: Display::None,
+            serial_console: false,
         }
     }
 
@@ -1559,9 +1596,15 @@ pub(super) mod tests {
                 variables: PathBuf::from("/run/gw.vars.fd"),
                 // With its TPM (decision 0063), as the harness's.
                 tpm: Some(tpm),
+                // Its own serial line, kept, its passphrase typed at none;
+                // the harness's after it, which its test image names its
+                // console (REQ-TESTIMAGE-14).
                 serial: Serial::Logged {
-                    log: PathBuf::from("/run/gw.serial.log")
+                    log: PathBuf::from("/run/gw.own-line.serial.log")
                 },
+                harness_line: Some(Serial::Logged {
+                    log: PathBuf::from("/run/gw.serial.log")
+                }),
                 monitor: PathBuf::from("/run/gw.qmp.sock"),
                 disks: vec![
                     // Its one disk, never written, and first in the
@@ -1912,6 +1955,34 @@ pub(super) mod tests {
         assert_eq!(refused, "gw: card 0 and card 1 are both bound to slot 0x10");
     }
 
+    /// Verifies: REQ-TESTIMAGE-14. Technique: partition. Oracle: a virtual
+    /// machine's image names its first line a console, read with no second
+    /// (the kernel binds one serial port); one naming none on the second (below).
+    #[test]
+    fn a_machine_is_read_on_its_serial_console_where_its_image_names_one() {
+        let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
+        let machine = Machine {
+            serial_console: true,
+            ..gateway(&FIRMWARE)
+        };
+        let run = Path::new("/run");
+        let described = machine.described(run, run, Path::new("/run/gw.vars.fd"), &tpm);
+        let read = PathBuf::from("/run/gw.serial.log");
+        let logged = Serial::Logged { log: read.clone() };
+        assert_eq!(
+            (&described.serial, &described.harness_line),
+            (&logged, &None)
+        );
+        assert_eq!(machine.read_and_typed(run, logged), (read.clone(), None));
+        let socket = PathBuf::from("/run/gw.own-line.sock");
+        let typed_at = Serial::Socket {
+            socket: socket.clone(),
+            log: PathBuf::from("/run/gw.own-line.serial.log"),
+            listens: true,
+        };
+        assert_eq!(machine.read_and_typed(run, typed_at), (read, Some(socket)));
+    }
+
     #[test]
     fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
         let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
@@ -1943,10 +2014,12 @@ pub(super) mod tests {
                 Credential::File(PathBuf::from("/run/left-out.credential"))
             ]
         );
+        // Its own line kept, and the harness's read from its second line
+        // either way (REQ-TESTIMAGE-14).
         assert_eq!(
             credited.serial,
             Serial::Logged {
-                log: PathBuf::from("/run/gw.serial.log")
+                log: PathBuf::from("/run/gw.own-line.serial.log")
             }
         );
         let line = SecretBox::new(Box::from("the run's passphrase"));
@@ -1954,11 +2027,19 @@ pub(super) mod tests {
         assert_eq!(
             typed.serial,
             Serial::Socket {
-                socket: PathBuf::from("/run/gw.serial.sock"),
-                log: PathBuf::from("/run/gw.serial.log"),
+                socket: PathBuf::from("/run/gw.own-line.sock"),
+                log: PathBuf::from("/run/gw.own-line.serial.log"),
                 listens: true,
             }
         );
+        for described in [&credited, &typed] {
+            assert_eq!(
+                described.harness_line,
+                Some(Serial::Logged {
+                    log: PathBuf::from("/run/gw.serial.log")
+                })
+            );
+        }
         assert_eq!(typed.credentials, []);
         let told = typed.arguments().expect("told").join(" ");
         assert!(!told.contains("the run's passphrase"), "{told}");
@@ -1973,11 +2054,11 @@ pub(super) mod tests {
         );
         assert_eq!(staged.reboot, Reboot::Restarts);
         // Typed where its console is a socket, and nowhere else.
-        let socket = || Some(PathBuf::from("/run/gw.serial.sock"));
+        let socket = || Some(PathBuf::from("/run/gw.own-line.sock"));
         let typing = super::Typing::at(Some(Opened::Typed(&line)), socket()).expect("typed");
         assert_eq!(
             (typing.socket.as_path(), typing.answered, typing.asked),
-            (Path::new("/run/gw.serial.sock"), 0, None)
+            (Path::new("/run/gw.own-line.sock"), 0, None)
         );
         assert_eq!(typing.line.expose_secret(), "the run's passphrase");
         assert!(super::Typing::at(Some(Opened::Typed(&line)), None).is_none());
@@ -1996,7 +2077,7 @@ pub(super) mod tests {
         assert_eq!(
             staged.serial,
             Serial::Logged {
-                log: PathBuf::from("/run/gw.serial.log")
+                log: PathBuf::from("/run/gw.own-line.serial.log")
             }
         );
     }
@@ -2031,7 +2112,7 @@ pub(super) mod tests {
         // QEMU, started there, binds it by its name.
         let run = deep_run(&temporary);
         let at = run.as_path();
-        let socket = at.join(format!("beside/{}.serial.sock", longest_name()));
+        let socket = at.join(format!("beside/{}.own-line.sock", longest_name()));
         let directory = Directory::open(at).expect("the run's directory");
         let listener =
             std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
@@ -2575,7 +2656,7 @@ pub(super) mod tests {
         let sockets = [
             described.monitor.clone(),
             tpm,
-            beside.join(format!("{name}.serial.sock")),
+            beside.join(format!("{name}.own-line.sock")),
             beside.join(format!("{name}.asked.sock")),
             beside.join(format!("{name}.clock.sock")),
             run.join("lan-0.card.sock"),

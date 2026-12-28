@@ -261,7 +261,7 @@ pub(crate) mod tests {
         // socket's suffix.
         let serial = deep
             .join("beside")
-            .join(format!("{}.serial.sock", "m".repeat(63)));
+            .join(format!("{}.own-line.sock", "m".repeat(63)));
         let address = directory.address(&serial).expect("an address");
         assert!(
             address.starts_with("/proc/self/fd/"),
