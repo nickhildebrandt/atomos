@@ -250,7 +250,7 @@ pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
 
 /// [`a_desktop_built_choosing`], its test image laying `laid` over its root
 /// at boot where there is anything to lay ([`laying`]).
-fn a_desktop_built_laying(at: &Path, choice: &str, laid: &[Laid]) -> PathBuf {
+pub(crate) fn a_desktop_built_laying(at: &Path, choice: &str, laid: &[Laid]) -> PathBuf {
     a_desktop_built_of(at, choice, &["socat"], BOUNDED_LOCALE, laid)
 }
 

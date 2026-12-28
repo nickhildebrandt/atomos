@@ -287,6 +287,11 @@ mod ids_kept;
 // time, and a hundred crashes of one (roadmap M22.32, measurement 0380).
 #[path = "qemu/started.rs"]
 mod started;
+// Emergency mode where a start fails off trial: what failed, the version
+// and the step a person can take, with no login and no shell
+// (D-20261226-1715).
+#[path = "qemu/emergency.rs"]
+mod emergency;
 
 use std::path::Path;
 

@@ -22,7 +22,7 @@ pub const LAST_TRIGGER: Property<u64> = Property::new(TIMER, "LastTriggerUSec", 
 pub const RESULT: Property<String> = Property::new(TIMER, "Result", text);
 
 /// `value` as microseconds, `t`.
-const fn microseconds(value: &Value) -> Option<u64> {
+pub(crate) const fn microseconds(value: &Value) -> Option<u64> {
     match value {
         Value::Uint64(microseconds) => Some(*microseconds),
         _ => None,

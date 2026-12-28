@@ -156,6 +156,25 @@ pub struct Console {
 /// nothing else on it.
 pub const CONSOLE_HOLDER_RUNS: &[&str] = &[atomos_programs::INIT.path, "hold-the-console"];
 
+/// What emergency mode runs in place of systemd's `systemd-sulogin-shell`,
+/// whose words invite a login no console has and whose `sulogin` opens
+/// none (D-20261226-1715): `atomos-init`, which every image carries in its
+/// root, saying the mode (`atomos_init::emergency`) -- laid over systemd's
+/// `emergency.service` by the drop-in [`MESSAGE_DROP_IN`] of every image's.
+/// Its word is `atomos_init::emergency::Mode::Emergency`'s, held equal to
+/// it by the engine's test.
+pub const EMERGENCY_RUNS: &[&str] = &[atomos_programs::INIT.path, "emergency"];
+
+/// What rescue mode runs, as [`EMERGENCY_RUNS`] for emergency mode.
+pub const RESCUE_RUNS: &[&str] = &[atomos_programs::INIT.path, "rescue"];
+
+/// The drop-in, without `.conf`, over `emergency.service` and
+/// `rescue.service` that runs [`EMERGENCY_RUNS`] and [`RESCUE_RUNS`]: the
+/// hardening module's, on every image. A desktop machine's
+/// `20-atomos-consoles` before it puts the consoles on the screen first
+/// (decision 0269).
+pub const MESSAGE_DROP_IN: &str = "30-atomos-message";
+
 /// What a person at the console sees of a session's holder.
 const HELD_FOR_ITS_SESSION: &str = "the console of a compositor's session, held for it by \
                                     atomos-init, which opens no login there and shows nothing: \
@@ -166,17 +185,21 @@ const HELD_FOR_ITS_SESSION: &str = "the console of a compositor's session, held 
 pub const CONSOLES: &[Console] = &[
     Console {
         unit: "emergency.service",
-        carries: "emergency mode: systemd's words for it, then sulogin's refusal -- root's \
-                  account is locked, so no shell opens -- and, on Enter, the machine's own \
-                  start again",
-        runs: &["-/usr/lib/systemd/systemd-sulogin-shell", "emergency"],
+        carries: "emergency mode, in atomos-init's words on the screen and every console the \
+                  kernel writes to: the version that runs, the units that failed and the step \
+                  a person can take -- the boot menu's version before or its atomos Setup -- \
+                  with no login and no shell; and, on Enter, the machine's start again, or on \
+                  a version on trial the machine started again",
+        runs: EMERGENCY_RUNS,
         every_image: true,
     },
     Console {
         unit: "rescue.service",
-        carries: "rescue mode, as emergency mode: systemd's words, sulogin's refusal and the \
-                  start again",
-        runs: &["-/usr/lib/systemd/systemd-sulogin-shell", "rescue"],
+        carries: "rescue mode, which only a request starts, in atomos-init's words on the \
+                  screen and every console the kernel writes to: that it was asked for, the \
+                  version that runs and the units that failed, with no login and no shell; and, \
+                  on Enter, the machine's start again",
+        runs: RESCUE_RUNS,
         every_image: true,
     },
     Console {
@@ -214,11 +237,13 @@ pub const CONSOLES: &[Console] = &[
 ];
 
 /// The claims of the consoles on the running machine: logind's file, and
-/// what logind itself holds, read from it. The generator's mask is
-/// [`super::MASKED_GENERATORS`]'s claim; that no prompt comes on the serial
-/// line is the QEMU acceptance's.
+/// what logind itself holds, read from it; and what emergency and rescue
+/// mode run, as the manager holds it with every drop-in read -- a
+/// generator's in `/run` too, which no audit of the image sees. The
+/// generator's mask is [`super::MASKED_GENERATORS`]'s claim; that no prompt
+/// comes on the serial line is the QEMU acceptance's.
 pub(super) fn consoles() -> Vec<Expectation> {
-    vec![
+    let mut claims = vec![
         Expectation {
             breaker: Breaker::OfItsKind,
             id: "hardening:consoles/logind-file".to_owned(),
@@ -260,5 +285,43 @@ pub(super) fn consoles() -> Vec<Expectation> {
                 needle: "u 0".to_owned(),
             },
         },
-    ]
+    ];
+    claims.extend(
+        [("emergency", EMERGENCY_RUNS), ("rescue", RESCUE_RUNS)]
+            .map(|(mode, runs)| mode_runs(mode, runs)),
+    );
+    claims
+}
+
+/// Where a breaker of a mode's claim lays its drop-in: the manager's own
+/// runtime directory, which a generator's output is read beside.
+const BROKEN_MODES: &str = "/run/systemd/system";
+
+/// The claim that `mode`'s unit runs `runs` as the manager holds it
+/// (`systemctl show -p ExecStart`, which writes each command's `argv[]`
+/// whole and ends it with ` ;`). Broken by a drop-in in `/run` that runs
+/// `systemd-sulogin-shell` again, as a generator's could, the manager told
+/// to read its units again, and mended by taking it away.
+fn mode_runs(mode: &str, runs: &[&str]) -> Expectation {
+    let unit = format!("{mode}.service");
+    let drop_in = format!("{BROKEN_MODES}/{unit}.d/99-atomos-broken.conf");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mkdir -p {BROKEN_MODES}/{unit}.d && printf '[Service]\\nExecStart=\\n\
+                 ExecStart=-/usr/lib/systemd/systemd-sulogin-shell {mode}\\n' > {drop_in} && \
+                 systemctl daemon-reload"
+            ),
+            mends: format!("rm {drop_in} && systemctl daemon-reload"),
+        },
+        id: format!("hardening:consoles/{mode}"),
+        level: Level::Three,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandOutputContains {
+            argv: ["systemctl", "show", "--property=ExecStart", unit.as_str()]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: format!("argv[]={} ;", runs.join(" ")),
+        },
+    }
 }

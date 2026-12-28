@@ -19,6 +19,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The connection to systemd's manager's private socket, in emergency and
+# rescue mode, where no bus runs.
+atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # Where the initramfs carries the image's own command line and a test's
 # layer, written once for the build, the test fitting and PID 1 alike: a
@@ -39,6 +42,14 @@ atomos-syscall = { workspace = true }
 # entry's counted name moved without replacing another (rename(2)'s
 # RENAME_NOREPLACE, the one move, atomos_syscall_process::replacement).
 atomos-syscall-process = { workspace = true }
+# systemd's manager asked in emergency and rescue mode -- the units it
+# holds failed, and the start tried again -- by the one client of
+# org.freedesktop.systemd1.
+atomos-systemd-client = { workspace = true }
+# Another's text as a terminal shows it, escaped by the one classification
+# (archreview R26-9): the descriptions of the failed units emergency and
+# rescue mode say on a console.
+atomos-terminal-text = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

@@ -1540,3 +1540,102 @@ fn a_member_s_kubelet_keys_are_said_to_be_the_kubelet_s_in_their_file() {
     );
     assert!(!alone.contains("0148"), "{alone}");
 }
+
+// --- emergency and rescue mode (D-20261226-1715) ------------------------
+
+/// systemd's units of emergency and rescue mode, as Debian's `systemd`
+/// 257.13 ships them, cut to what is read of them: what the drop-ins are
+/// laid over.
+const SHIPPED_MODES: [(&str, &str); 2] = [
+    (
+        "/usr/lib/systemd/system/emergency.service",
+        "[Service]\nExecStart=-/usr/lib/systemd/systemd-sulogin-shell emergency\n\
+         Type=idle\nStandardInput=tty-force\nStandardOutput=inherit\n",
+    ),
+    (
+        "/usr/lib/systemd/system/rescue.service",
+        "[Service]\nExecStart=-/usr/lib/systemd/systemd-sulogin-shell rescue\n\
+         Type=idle\nStandardInput=tty-force\nStandardOutput=inherit\n",
+    ),
+];
+
+/// `image` with systemd's units of the two modes beside what the modules
+/// wrote, but for the files at `taken` -- laid and taken past the tree's
+/// writers, as the package and a module's change would leave them, since
+/// systemd's directories are the unit builder's and the packages' -- judged
+/// by the image's audit of its consoles: each unit read as systemd reads
+/// it, every drop-in over it in the order of their names.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn the_modes_as_systemd_reads_them(image: Rootfs, taken: &[&str]) -> Result<(), String> {
+    let mut entries = image.into_entries();
+    for (path, contents) in SHIPPED_MODES {
+        entries.insert(
+            path.trim_start_matches('/').to_owned(),
+            atomos_modulekit::rootfs::Entry::file(contents, 0o644),
+        );
+    }
+    for path in taken {
+        assert!(
+            entries.remove(path.trim_start_matches('/')).is_some(),
+            "{path} is there to take"
+        );
+    }
+    let image = Rootfs::seeded(entries).expect("the image's tree");
+    atomos_engine::audit::every_console_is_declared(&image)
+        .map_err(|refused| atomos_error::said(&refused))
+}
+
+/// Verifies: REQ-LOGIN-169, REQ-BOOT-229 -- emergency and rescue mode say
+/// what failed, the version and the step a person can take, and invite no
+/// login (D-20261226-1715, the brief emergencywords). Technique: every example
+/// machine; breaker, the drop-in taken away. Oracle: the image's audit of
+/// its consoles over systemd's own units, `atomos_config::expectations`'
+/// `EMERGENCY_RUNS` and `RESCUE_RUNS`.
+#[test]
+fn every_example_s_emergency_and_rescue_mode_run_atomos_init_s_message() {
+    use atomos_config::expectations::{EMERGENCY_RUNS, MESSAGE_DROP_IN, RESCUE_RUNS};
+    use atomos_modules::hardening::{MESSAGES, message_drop_in};
+
+    assert_eq!(
+        MESSAGES,
+        [
+            ("emergency.service", EMERGENCY_RUNS),
+            ("rescue.service", RESCUE_RUNS)
+        ]
+    );
+    let machines = common::every_example_machine();
+    for machine in &machines {
+        let (_, image) = common::example(machine);
+        for (unit, runs) in MESSAGES {
+            let path = message_drop_in(unit);
+            assert_eq!(
+                path,
+                format!("/etc/systemd/system/{unit}.d/{MESSAGE_DROP_IN}.conf")
+            );
+            let written = text(&image, &path);
+            assert!(
+                written.ends_with(&format!(
+                    "[Service]\nExecStart=\nExecStart={}\n",
+                    runs.join(" ")
+                )),
+                "{machine}: {path}:\n{written}"
+            );
+        }
+        the_modes_as_systemd_reads_them(image, &[])
+            .unwrap_or_else(|why| panic!("{machine}: {why}"));
+    }
+    // Breaker: without the drop-in, the mode runs systemd's
+    // `systemd-sulogin-shell`, which the audit refuses.
+    let (_, image) = common::example(&machines[0]);
+    let why = the_modes_as_systemd_reads_them(image, &[&message_drop_in("emergency.service")])
+        .expect_err("refused");
+    assert!(
+        why.contains("emergency.service")
+            && why.contains("systemd-sulogin-shell")
+            && why.contains("D-20261226-1715"),
+        "{why}"
+    );
+}

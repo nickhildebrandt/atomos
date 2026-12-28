@@ -1,0 +1,1 @@
+atomos cannot start: mounting the root filesystem failed (No such device (os error 19)); choose the version before or its atomos Setup in the boot menu, which holding the space bar shows as the machine starts; if neither starts, start the machine from an atomos installation medium.

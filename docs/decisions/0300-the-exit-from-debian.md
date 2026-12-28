@@ -302,8 +302,11 @@ commands (0299) are estimated in their own record.
    - **Not built, each for the decision that answers its question in
      another way:** agetty, login and sulogin, since no console has a
      text log-in, the serial line included, and administration is by SSH
-     (D-20261226-1715; sulogin is `emergency.service`'s log-in on the
-     console, and needs crypt(), `configure.ac:2525`); login, runuser and
+     (D-20261226-1715; sulogin ~~is~~ was `emergency.service`'s log-in on
+     the console, and needs crypt(), `configure.ac:2525` *(Amended
+     2026-12-28, emergencywords: emergency and rescue mode run atomos-init's
+     message, which offers no log-in, and nothing of the image runs
+     sulogin)*); login, runuser and
      su, which util-linux builds only with PAM (`configure.ac:2477, 2535,
      2546` at the tag require `security/pam_appl.h`), since PAM is to be
      replaced by atomos's own log-in (D-20261227-1044), so the claims

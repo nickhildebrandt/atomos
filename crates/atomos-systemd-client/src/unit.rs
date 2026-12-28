@@ -377,6 +377,11 @@ pub const SUB_STATE: Property<String> = Property::new(UNIT, "SubState", text);
 /// `freezing`, `frozen` or `thawing`.
 pub const FREEZER_STATE: Property<String> = Property::new(UNIT, "FreezerState", text);
 
+/// What the manager does with the machine once the unit has ended well
+/// (`SuccessAction`): `none`, or a restart or power-off of some force,
+/// as `systemd.unit(5)` names them.
+pub const SUCCESS_ACTION: Property<String> = Property::new(UNIT, "SuccessAction", text);
+
 /// `value` as text.
 pub(crate) fn text(value: &Value) -> Option<String> {
     value.string().map(str::to_owned)
