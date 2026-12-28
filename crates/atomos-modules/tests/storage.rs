@@ -36,6 +36,25 @@ pools:
         path: /var/lib/metrics
 ";
 
+/// The rule of the owners' file that removes the diagnostic record's
+/// directory in the journal's, where a pool is and the image raises no
+/// detail (decision 0352).
+const RECORD_REMOVED: &str = "R /var/log/journal/%m.atomos-record";
+
+/// The rule of the owners' file that links the diagnostic record's
+/// directory in the journal's to its dataset, where the image raises
+/// detail (decision 0352).
+const RECORD_LINKED: &str = "L+ /var/log/journal/%m.atomos-record - - - - /var/log/atomos-record";
+
+/// [`INSTALLED`], raising the detail of everything until a month after
+/// today.
+fn raising_everything() -> String {
+    format!(
+        "{INSTALLED}diagnostics:\n  debug: everything\n  expires: {}\n",
+        atomos_vault::administrator::Day::of(std::time::SystemTime::now()).days_later(30)
+    )
+}
+
 /// The rule of the owners' file the flagship's build writes for `place`.
 fn owned_as(place: &atomos_config::state::Place) -> String {
     format!(
@@ -131,13 +150,15 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
     );
     // Kea's leases, the threat feeds', the clock's saved time and the
     // timers' records, each once: every place the flagship keeps, and no
-    // other.
+    // other -- beside the diagnostic record's directory, removed, as the
+    // flagship raises no detail (decision 0352).
     let rules: Vec<&str> = owners
         .lines()
         .filter(|line| !line.starts_with('#'))
         .collect();
     let places = built.config.state_places();
-    assert_eq!(rules.len(), places.len(), "{owners}");
+    assert_eq!(rules.len(), places.len() + 1, "{owners}");
+    assert_eq!(rules[0], RECORD_REMOVED, "{owners}");
     assert_eq!(places.len(), 4, "{places:?}");
     for place in places {
         assert!(owners.contains(&owned_as(place)), "{owners}");
@@ -155,7 +176,7 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
 
     // A machine whose pool keeps no service's state but the clock's saved
     // time and systemd's timers' records, which every machine keeps, has
-    // those places' rules alone to write.
+    // those places' rules alone to write, and the record's removal.
     let image = build(INSTALLED, &Recording::default());
     let owners = text(&image, atomos_modules::storage::OWNERS);
     let rules: Vec<&str> = owners
@@ -165,10 +186,60 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
     assert_eq!(
         rules,
         [
+            RECORD_REMOVED,
             "d /var/lib/systemd/timers 0755 root root -",
             "d /var/lib/systemd/timesync 0755 atomos-time atomos-time -"
         ],
         "{owners}"
+    );
+}
+
+/// Verifies: decision 0352 (the review's findings 2 and 3). Technique:
+/// equivalence-partitioning: raised on a pool, not raised on a pool, no
+/// pool. Oracle: specification, tmpfiles.d(5)'s `L+` and `R`.
+///
+/// journald's namespace keeps the record in a directory named by the
+/// machine's ID, which no mount of a build can name: where the image
+/// raises detail, the storage module links that directory to the record's
+/// own dataset at every start; where a pool is and it raises none, it
+/// removes the directory with whatever an earlier image's record kept;
+/// without a pool it says nothing of it.
+#[test]
+fn the_record_s_directory_is_its_dataset_where_raised_and_removed_where_not() {
+    let raised = build(&raising_everything(), &Recording::default());
+    let owners = text(&raised, atomos_modules::storage::OWNERS);
+    let rules: Vec<&str> = owners.lines().collect();
+    assert!(rules.contains(&RECORD_LINKED), "{owners}");
+    assert!(!rules.contains(&RECORD_REMOVED), "{owners}");
+    // The dataset journald's, as systemd gives a namespace's directory,
+    // though nothing was said into it yet.
+    assert!(
+        rules.contains(&"d /var/log/atomos-record 2755 root systemd-journal -"),
+        "{owners}"
+    );
+    let mount = text(
+        &raised,
+        "/etc/systemd/system/var-log-atomos\\x2drecord.mount",
+    );
+    assert!(
+        mount.contains("What=system/atomos-record\n")
+            && mount.lines().any(|line| {
+                line.strip_prefix("Options=")
+                    .is_some_and(|options| options.split(',').any(|one| one == "noexec"))
+            }),
+        "{mount}"
+    );
+    let unraised = build(INSTALLED, &Recording::default());
+    let owners = text(&unraised, atomos_modules::storage::OWNERS);
+    assert!(
+        owners.lines().any(|line| line == RECORD_REMOVED),
+        "{owners}"
+    );
+    assert!(!owners.contains(RECORD_LINKED), "{owners}");
+    assert!(
+        unraised
+            .entry("/etc/systemd/system/var-log-atomos\\x2drecord.mount")
+            .is_none()
     );
 }
 
@@ -254,6 +325,8 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
     std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
     std::fs::create_dir_all(root.join("var/lib")).expect("made");
     std::fs::write(&file, &owners).expect("written");
+    // The machine's ID, which the record's rule names its directory by.
+    std::fs::write(root.join("etc/machine-id"), format!("{MACHINE_ID}\n")).expect("written");
     let name = file.file_name().expect("a name").to_owned();
     // The places the flagship keeps: those its rule names.
     let places: Vec<atomos_config::state::Place> =
@@ -296,6 +369,65 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
     assert!(!unknown.status.success(), "{said}");
     assert!(
         said.contains(&format!("Failed to resolve user '{}'", places[0].user)),
+        "{said}"
+    );
+}
+
+/// A machine's ID, as `/etc/machine-id` holds it, for a root of a test's.
+const MACHINE_ID: &str = "0123456789abcdef0123456789abcdef";
+
+/// Verifies: decision 0352 (the review's finding 2). Technique: one case,
+/// a pool raised to debug. Oracle: the image's systemd-tmpfiles -- Debian's,
+/// pinned (decision 0077) -- in a root of the test's own with a machine's
+/// ID: the record's directory in the journal's, named by that ID, would be
+/// made a link to the record's dataset.
+#[test]
+#[ignore = "an oracle: needs the pinned systemd-tmpfiles, and the mechanism stage runs it"]
+fn systemd_tmpfiles_links_the_record_s_directory_by_the_machine_s_id() {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-record-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = temporary.path();
+    let raised = raising_everything();
+    let image = build(&raised, &Recording::default());
+    let file = root.join(
+        atomos_modules::storage::OWNERS
+            .strip_prefix('/')
+            .expect("absolute"),
+    );
+    std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
+    std::fs::create_dir_all(root.join("var/log/journal")).expect("made");
+    std::fs::write(&file, text(&image, atomos_modules::storage::OWNERS)).expect("written");
+    std::fs::write(root.join("etc/machine-id"), format!("{MACHINE_ID}\n")).expect("written");
+    // Every place's account and group, which the other rules name.
+    let (mut accounts, mut groups) = (String::new(), String::new());
+    for (id, place) in (101..).zip(common::alone(&raised).state_places()) {
+        let _ = writeln!(accounts, "{}:x:{id}:{id}::/:/bin/false", place.user);
+        let _ = writeln!(groups, "{}:x:{id}:", place.group);
+    }
+    // The record's, journald's group's.
+    accounts.push_str("root:x:0:0::/root:/bin/false\n");
+    groups.push_str("root:x:0:\nsystemd-journal:x:99:\n");
+    std::fs::write(root.join("etc/passwd"), accounts).expect("written");
+    std::fs::write(root.join("etc/group"), groups).expect("written");
+    let read = atomos_testkit::run::pinned("systemd-tmpfiles")
+        .arg(format!("--root={}", root.display()))
+        .args(["--dry-run", "--create"])
+        .arg(file.file_name().expect("a name"))
+        .output()
+        .expect("systemd-tmpfiles runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&read.stdout),
+        String::from_utf8_lossy(&read.stderr)
+    );
+    assert!(read.status.success(), "{said}");
+    assert!(
+        said.contains(&format!(
+            "{}/var/log/journal/{MACHINE_ID}.atomos-record",
+            root.display()
+        )) && said.contains("/var/log/atomos-record"),
         "{said}"
     );
 }
