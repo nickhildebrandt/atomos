@@ -526,7 +526,7 @@ fn alt_tab_lists_and_raises_a_window_of_another_workspace_showing_it() {
         .windows()
         .iter()
         .find(|window| {
-            use wayland_server::Resource as _;
+            use atomos_wayland_server::Resource as _;
             window.toplevel.wl_surface().id().protocol_id() == id(&large.surface)
         })
         .expect("the large window")

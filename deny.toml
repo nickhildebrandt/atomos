@@ -174,10 +174,11 @@ deny = [
     # generated once, by `cargo xtask generate wayland`, into the files
     # atomos-wayland-protocols checks in -- never at build time by a macro, which
     # no reader of the repository can read and no review sees change.
-    # wayland-client and wayland-server run the scanner for their own core
-    # modules inside themselves; no other crate depends on it, and none on
-    # wayland-protocols, whose modules are the scanner's output.
-    { crate = "wayland-scanner", wrappers = ["wayland-client", "wayland-server"], reason = "generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74)" },
+    # wayland-client runs the scanner for its own core modules inside itself;
+    # no other crate depends on it, and none on wayland-protocols, whose modules
+    # are the scanner's output. wayland-server, which ran it too, is adopted as
+    # atomos-wayland-server (M22.5) and gone from the graph.
+    { crate = "wayland-scanner", wrappers = ["wayland-client"], reason = "generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74)" },
     { crate = "wayland-protocols", reason = "protocol code the scanner generates at build time: atomos-wayland-protocols checks its code in (M22.74)" },
     # STD-SEC-40 (foreign input is hostile and bounded): a C decoder's binding
     # is reached only through the safe crate built on it, which the reader of
@@ -253,7 +254,7 @@ deny = [
     { crate = "base64ct", reason = "base64: replaced by its one owner, atomos-cryptography::base64 (Q-205: base64, its unpadded and URL forms, through OpenSSL in atomos-cryptography's base64 module; PID 1's own reader of its sealed key is a needed difference (decision 0074: PID 1 links no OpenSSL)) (C-TECHNOLOGIES-1)" },
     { crate = "data-encoding", reason = "base64: replaced by its one owner, atomos-cryptography::base64 (Q-205: base64, its unpadded and URL forms, through OpenSSL in atomos-cryptography's base64 module; PID 1's own reader of its sealed key is a needed difference (decision 0074: PID 1 links no OpenSSL)) (C-TECHNOLOGIES-1)" },
     { crate = "nix", reason = "the kernel's interface: replaced by its one owner, atomos-syscall (decision 0200 and roadmap M4.77: atomos-syscall is the one wrapper of the system calls -- nix's exec family safe to call, rustix replaced (decision 0200 rejected both) --, rustix linked only beneath tempfile and Wayland's crates) (C-TECHNOLOGIES-1)" },
-    { crate = "rustix", wrappers = ["tempfile", "wayland-backend", "wayland-client", "wayland-server"], reason = "the kernel's interface: replaced by its one owner, atomos-syscall (decision 0200 and roadmap M4.77: atomos-syscall is the one wrapper of the system calls -- nix's exec family safe to call, rustix replaced (decision 0200 rejected both) --, rustix linked only beneath tempfile and Wayland's crates) (C-TECHNOLOGIES-1)" },
+    { crate = "rustix", wrappers = ["tempfile", "wayland-backend", "wayland-client"], reason = "the kernel's interface: replaced by its one owner, atomos-syscall (decision 0200 and roadmap M4.77: atomos-syscall is the one wrapper of the system calls -- nix's exec family safe to call, rustix replaced (decision 0200 rejected both) --, rustix linked only beneath tempfile and Wayland's crates) (C-TECHNOLOGIES-1)" },
     { crate = "async-executor", reason = "the event loop: replaced by its one owner, atomos-event-loop (decisions 0149 and 0381: one loop, one kind of source and one store of timers, atomos-reactor its many-thread driver; atomos is synchronous, with threads (§14): no executor of its own beside GLib's main loop, whose futures-executor is GLib's alone until GLib leaves) (C-TECHNOLOGIES-1)" },
     { crate = "async-io", reason = "the event loop: replaced by its one owner, atomos-event-loop (decisions 0149 and 0381: one loop, one kind of source and one store of timers, atomos-reactor its many-thread driver; atomos is synchronous, with threads (§14): no executor of its own beside GLib's main loop, whose futures-executor is GLib's alone until GLib leaves) (C-TECHNOLOGIES-1)" },
     { crate = "async-std", reason = "the event loop: replaced by its one owner, atomos-event-loop (decisions 0149 and 0381: one loop, one kind of source and one store of timers, atomos-reactor its many-thread driver; atomos is synchronous, with threads (§14): no executor of its own beside GLib's main loop, whose futures-executor is GLib's alone until GLib leaves) (C-TECHNOLOGIES-1)" },

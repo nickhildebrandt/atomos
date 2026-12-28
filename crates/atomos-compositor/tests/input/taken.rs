@@ -104,7 +104,7 @@ struct Taking {
     seated: Seated,
     guest: Guest,
     /// The guest's client.
-    theirs: wayland_server::backend::ClientId,
+    theirs: atomos_wayland_server::ClientId,
     manager: WlDataDeviceManager,
     device: WlDataDevice,
     /// The host's window, 60 x 60.
@@ -353,7 +353,7 @@ impl Taking {
     /// sizes the clients drew and the windows' order, bottom to top -- and
     /// no other.
     fn click(&mut self, acts: &[Act]) {
-        use wayland_server::Resource as _;
+        use atomos_wayland_server::Resource as _;
         let (x, y) = window_of(&self.world, &self.theirs).expect("the guest's window shown");
         let at = (x + 100, y + 80);
         let to_guest = self
@@ -549,9 +549,9 @@ fn the_next_click_reaches_its_window(acts: &[Act]) {
 /// The client of the window whose toplevel's surface is `surface`.
 fn client_of(
     world: &World,
-    surface: &wayland_server::backend::ObjectId,
-) -> Option<wayland_server::backend::ClientId> {
-    use wayland_server::Resource as _;
+    surface: &atomos_wayland_server::ObjectId,
+) -> Option<atomos_wayland_server::ClientId> {
+    use atomos_wayland_server::Resource as _;
     world
         .session
         .desktop()
@@ -563,8 +563,8 @@ fn client_of(
 }
 
 /// Where the window of `client` has its geometry's corner.
-fn window_of(world: &World, client: &wayland_server::backend::ClientId) -> Option<(i32, i32)> {
-    use wayland_server::Resource as _;
+fn window_of(world: &World, client: &atomos_wayland_server::ClientId) -> Option<(i32, i32)> {
+    use atomos_wayland_server::Resource as _;
     world
         .session
         .desktop()

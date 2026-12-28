@@ -33,8 +33,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use atomos_syscall::fs::MemfdFlags;
 use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
-use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface};
-use wayland_server::{Client, Display};
+use atomos_wayland_server::protocol::{AllowNull, ArgumentType, Interface};
+use atomos_wayland_server::{Client, Display};
 
 use crate::access::{Access, ClientAccess};
 use crate::harness::{Act, Harness};
@@ -60,7 +60,7 @@ pub fn globals() -> Vec<&'static Interface> {
         wl_output::WlOutput, wl_seat::WlSeat, wl_shm::WlShm, wl_subcompositor::WlSubcompositor,
     };
     use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
-    use wayland_server::Resource as _;
+    use atomos_wayland_server::Resource as _;
     vec![
         WlCompositor::interface(),
         WlSubcompositor::interface(),
@@ -652,13 +652,17 @@ mod tests {
     use atomos_wayland_protocols::wayland::interfaces::WL_REGISTRY_INTERFACE;
     use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
     use atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice;
-    use wayland_server::Resource as _;
-    use wayland_server::backend::protocol::{AllowNull, ArgumentType};
+    use atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface;
+    use atomos_wayland_server::Resource as _;
+    use atomos_wayland_server::protocol::{AllowNull, ArgumentType};
 
     use super::{ACT_BASE, Bytes, Driver, Ending, Held, frame, globals_of, new_ids};
     use crate::access::Access;
     use crate::activation::{ActivationHandler as _, TokenData};
+    use crate::compositor::IMPLEMENTATION;
+    use crate::locking::locked;
     use crate::selection::SelectionHandler;
+    use crate::xdg::XdgSurfaceData;
 
     /// An event's arguments found by their types: a string's and an
     /// array's padded bytes passed over, a descriptor taking none, and the
@@ -670,7 +674,7 @@ mod tests {
         body.extend([7, 0, 0, 0]);
         body.extend(42u32.to_ne_bytes());
         let signature = [
-            ArgumentType::Str(wayland_server::backend::protocol::AllowNull::No),
+            ArgumentType::Str(atomos_wayland_server::protocol::AllowNull::No),
             ArgumentType::Array,
             ArgumentType::Fd,
             ArgumentType::Int,
@@ -800,6 +804,46 @@ mod tests {
             Ending::Ended(Some(("xdg_surface".to_owned(), 4)))
         );
         assert!(driver.is_still_serving());
+    }
+
+    /// Verifies: R22.32. Technique: error guessing -- the role state's slot
+    /// of an `xdg_surface` emptied before a role object is asked of it,
+    /// which no client can do: the slot is filled as the object is made
+    /// and emptied as it goes. Oracle: specification -- asking for a
+    /// window or a popup then is the compositor's fault, and the client is
+    /// ended with `wl_display.error` `implementation`; the neighbour is
+    /// served on.
+    #[test]
+    fn a_role_object_asked_of_an_xdg_surface_without_its_role_state_ends_the_client() {
+        // The window's first two requests, and a positioner made
+        // (xdg_wm_base.create_positioner, the client's object 4); then
+        // xdg_surface.get_toplevel, or get_popup of no parent placed by
+        // that positioner.
+        let made = [&WINDOW[..5], &[1, 1]].concat();
+        for asked in [&[3_u8, 1][..], &[3, 2, 0, 4]] {
+            let mut driver = driver();
+            assert_eq!(driver.run(&made), Ending::Served);
+            let handle = driver.display.handle();
+            let object = handle
+                .backend_handle()
+                .object_for_protocol_id(
+                    &driver.client().id(),
+                    XdgSurface::interface(),
+                    driver.objects[3].id,
+                )
+                .expect("the xdg_surface");
+            let xdg_surface = XdgSurface::from_id(&handle, object).expect("an xdg_surface");
+            let data = xdg_surface
+                .data::<XdgSurfaceData>()
+                .expect("an xdg_surface's data");
+            assert!(locked(&data.role).take().is_some());
+            assert_eq!(
+                driver.run(asked),
+                Ending::Ended(Some(("wl_display".to_owned(), IMPLEMENTATION)))
+            );
+            assert_eq!(driver.harness().toplevels.len(), 0, "no window made");
+            assert!(driver.is_still_serving());
+        }
     }
 
     /// The seeds of `drive_selections` reach what each is named for: an

@@ -54,10 +54,13 @@ use atomos_wayland_protocols::ext_data_control::server::ext_data_control_source_
 };
 use atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1;
 use atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::access::{Privilege, permits};
+use crate::compositor::IMPLEMENTATION;
 use crate::data_device::Clipboard;
 use crate::locking::locked;
 use crate::primary_selection::Primary;
@@ -227,6 +230,7 @@ impl<D> GlobalDispatch<ExtDataControlManagerV1, (), D> for DataControlState
 where
     D: GlobalDispatch<ExtDataControlManagerV1, ()>
         + Dispatch<ExtDataControlManagerV1, ()>
+        + Make<ExtDataControlManagerV1, ()>
         + 'static,
 {
     fn bind(
@@ -236,8 +240,8 @@ where
         resource: New<ExtDataControlManagerV1>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 
     fn can_view(client: Client, _global_data: &()) -> bool {
@@ -247,31 +251,57 @@ where
 
 impl<D> Dispatch<ExtDataControlManagerV1, (), D> for DataControlState
 where
-    D: Dispatch<ExtDataControlManagerV1, ()>
+    D: Dispatch<ExtDataControlManagerV1, ()> + 'static,
+{
+    fn request(
+        _state: &mut D,
+        _client: &Client,
+        _manager: &ExtDataControlManagerV1,
+        request: ext_data_control_manager_v1::Request,
+        _data: &(),
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        match request {
+            // The destructor: what the manager made stays valid.
+            ext_data_control_manager_v1::Request::Destroy => {}
+        }
+    }
+}
+
+impl<D> Make<ExtDataControlManagerV1, (), D> for DataControlState
+where
+    D: Make<ExtDataControlManagerV1, ()>
         + Dispatch<ExtDataControlSourceV1, ControlSourceData>
         + Dispatch<ExtDataControlDeviceV1, ControlDeviceData>
         + Dispatch<ExtDataControlOfferV1, ControlOfferData>
         + 'static,
 {
-    fn request(
+    fn make(
         _state: &mut D,
         client: &Client,
         _manager: &ExtDataControlManagerV1,
-        request: ext_data_control_manager_v1::Request,
+        making: ext_data_control_manager_v1::Making,
         _data: &(),
         handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
-    ) {
-        match request {
-            ext_data_control_manager_v1::Request::CreateDataSource { id } => {
-                data_init.init(id, ControlSourceData::default());
+    ) -> Taken {
+        match making {
+            ext_data_control_manager_v1::Making::CreateDataSource { id } => {
+                data_init.init(id, ControlSourceData::default()).1
             }
-            ext_data_control_manager_v1::Request::GetDataDevice { id, seat } => {
+            ext_data_control_manager_v1::Making::GetDataDevice { id, seat } => {
                 let Some(shared) = selection::seat_of(client, handle, &seat) else {
-                    return;
+                    // The client was ended for the seat already: the
+                    // device is refused with the same words.
+                    return data_init.refuse_on_display(
+                        id,
+                        IMPLEMENTATION,
+                        crate::data_device::NO_SEAT_OF_OURS,
+                    );
                 };
                 let inner = Arc::clone(shared.inner());
-                let device = data_init.init(
+                let (device, taken) = data_init.init(
                     id,
                     ControlDeviceData {
                         shared,
@@ -281,9 +311,8 @@ where
                 locked(&inner)
                     .selections
                     .add_control(client, handle, device);
+                taken
             }
-            // The destructor: what the manager made stays valid.
-            ext_data_control_manager_v1::Request::Destroy => {}
         }
     }
 }
@@ -415,13 +444,13 @@ where
                 still_controlled::<Clipboard>(&data.seat, source),
                 source,
                 mime_type,
-                fd.as_fd(),
+                fd.get().as_fd(),
             ),
             Held::Primary(source) => selection::forward::<Primary>(
                 still_controlled::<Primary>(&data.seat, source),
                 source,
                 mime_type,
-                fd.as_fd(),
+                fd.get().as_fd(),
             ),
         }
     }
@@ -432,10 +461,11 @@ where
 #[macro_export]
 macro_rules! delegate_data_control {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::ext_data_control::server::ext_data_control_manager_v1::ExtDataControlManagerV1: ()] => $crate::data_control::DataControlState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::ext_data_control::server::ext_data_control_manager_v1::ExtDataControlManagerV1: ()] => $crate::data_control::DataControlState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::ext_data_control::server::ext_data_control_source_v1::ExtDataControlSourceV1: $crate::data_control::ControlSourceData] => $crate::data_control::DataControlState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::ext_data_control::server::ext_data_control_device_v1::ExtDataControlDeviceV1: $crate::data_control::ControlDeviceData] => $crate::data_control::DataControlState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::ext_data_control::server::ext_data_control_offer_v1::ExtDataControlOfferV1: $crate::data_control::ControlOfferData] => $crate::data_control::DataControlState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::ext_data_control::server::ext_data_control_manager_v1::ExtDataControlManagerV1: ()] => $crate::data_control::DataControlState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::ext_data_control::server::ext_data_control_manager_v1::ExtDataControlManagerV1: ()] => $crate::data_control::DataControlState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::ext_data_control::server::ext_data_control_manager_v1::ExtDataControlManagerV1: ()] => $crate::data_control::DataControlState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::ext_data_control::server::ext_data_control_source_v1::ExtDataControlSourceV1: $crate::data_control::ControlSourceData] => $crate::data_control::DataControlState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::ext_data_control::server::ext_data_control_device_v1::ExtDataControlDeviceV1: $crate::data_control::ControlDeviceData] => $crate::data_control::DataControlState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::ext_data_control::server::ext_data_control_offer_v1::ExtDataControlOfferV1: $crate::data_control::ControlOfferData] => $crate::data_control::DataControlState);
     };
 }

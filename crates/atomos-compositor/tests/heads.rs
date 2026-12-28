@@ -487,7 +487,7 @@ fn a_window_opens_on_the_monitor_the_pointer_is_on() {
 /// primary shows nothing of it: never hidden, never suspended.
 #[test]
 fn a_window_shown_on_a_second_lit_monitor_stays_unsuspended() {
-    use wayland_server::Resource as _;
+    use atomos_wayland_server::Resource as _;
     let mut world = pair();
     world.point(480.0, 100.0);
     let _window = world.shown(40, 30, 0xff00_00ff);
@@ -1143,7 +1143,7 @@ fn a_frame_on_its_way_as_its_monitor_goes_is_never_taken_for_a_frame_of_the_moni
 
 #[test]
 fn a_window_floating_again_on_a_monitor_unplugged_before_its_answer_lands_on_the_primary() {
-    use wayland_server::Resource as _;
+    use atomos_wayland_server::Resource as _;
     let mut world = pair();
     world.point(480.0, 100.0);
     let window = world.shown(40, 30, 0xff00_00ff);
@@ -1180,7 +1180,7 @@ fn a_window_floating_again_on_a_monitor_unplugged_before_its_answer_lands_on_the
 
 #[test]
 fn a_window_waiting_for_its_answer_on_the_primary_keeps_its_place_when_another_monitor_goes() {
-    use wayland_server::Resource as _;
+    use atomos_wayland_server::Resource as _;
     let mut world = pair();
     world.point(100.0, 100.0);
     let window = world.shown(40, 30, 0xff00_00ff);

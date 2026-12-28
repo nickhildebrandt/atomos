@@ -20,10 +20,13 @@ use std::ffi::CString;
 use std::os::unix::io::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use atomos_wayland_server::{
+
+    Client, DataInit, DisplayHandle, InvalidId, Kept, Make, New, ObjectId, Parsed,
+    Permit, Resource, ResourceData, Served, Taken, Unread, Weak, WeakHandle,
+};
 use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interface};
-use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
-use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
 use crate::WireString;
 use crate::input_method::interfaces::ZWP_INPUT_METHOD_V2_INTERFACE;
@@ -161,7 +164,7 @@ pub const EVENT_UNAVAILABLE_SINCE: u32 = 1;
 /// This event's opcode on the wire.
 pub const EVENT_UNAVAILABLE_OPCODE: u16 = 6;
 
-/// What a client asks of the object.
+/// What a client asks of the object that makes no object.
 #[derive(Debug)]
 pub enum Request {
     /// commit string
@@ -277,6 +280,35 @@ pub enum Request {
         /// `serial`.
         serial: u32,
     },
+    /// destroy the text input
+    ///
+    /// ```text
+    /// Destroys the zwp_text_input_v2 object and any associated child
+    /// objects, i.e. zwp_input_popup_surface_v2 and
+    /// zwp_input_method_keyboard_grab_v2.
+    /// ```
+    ///
+    /// A destructor: once it is received, the object is gone.
+    Destroy,
+}
+
+impl Request {
+    /// The message's opcode on the wire.
+    #[must_use]
+    pub fn opcode(&self) -> u16 {
+        match self {
+            Self::CommitString { .. } => 0,
+            Self::SetPreeditString { .. } => 1,
+            Self::DeleteSurroundingText { .. } => 2,
+            Self::Commit { .. } => 3,
+            Self::Destroy => 6,
+        }
+    }
+}
+
+/// What a client asks of the object that makes an object, to be made or refused.
+#[derive(Debug)]
+pub enum Making {
     /// create popup surface
     ///
     /// ```text
@@ -313,30 +345,15 @@ pub enum Request {
         /// The new `zwp_input_method_keyboard_grab_v2`.
         keyboard: New<zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2>,
     },
-    /// destroy the text input
-    ///
-    /// ```text
-    /// Destroys the zwp_text_input_v2 object and any associated child
-    /// objects, i.e. zwp_input_popup_surface_v2 and
-    /// zwp_input_method_keyboard_grab_v2.
-    /// ```
-    ///
-    /// A destructor: once it is received, the object is gone.
-    Destroy,
 }
 
-impl Request {
+impl Making {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
         match self {
-            Self::CommitString { .. } => 0,
-            Self::SetPreeditString { .. } => 1,
-            Self::DeleteSurroundingText { .. } => 2,
-            Self::Commit { .. } => 3,
             Self::GetInputPopupSurface { .. } => 4,
             Self::GrabKeyboard { .. } => 5,
-            Self::Destroy => 6,
         }
     }
 }
@@ -584,6 +601,8 @@ impl std::hash::Hash for ZwpInputMethodV2 {
 impl Resource for ZwpInputMethodV2 {
     type Request = Request;
 
+    type Making = Making;
+
     type Event<'event> = Event;
 
     #[inline]
@@ -606,7 +625,7 @@ impl Resource for ZwpInputMethodV2 {
         self.data
             .as_ref()
             .and_then(|data| data.downcast_ref::<ResourceData<Self, U>>())
-            .map(|data| &data.udata)
+            .map(ResourceData::udata)
     }
 
     #[inline]
@@ -623,8 +642,8 @@ impl Resource for ZwpInputMethodV2 {
         if !same_interface(id.interface(), Self::interface()) && !id.is_null() {
             return Err(InvalidId);
         }
-        let version = display.object_info(id.clone()).map_or(0, |info| info.version);
-        let data = display.get_object_data(id.clone()).ok();
+        let version = display.object_info(&id).map_or(0, |info| info.version);
+        let data = display.get_object_data(&id).ok();
         Ok(Self {
             id,
             version,
@@ -640,8 +659,9 @@ impl Resource for ZwpInputMethodV2 {
 
     fn parse_request(
         display: &DisplayHandle,
-        message: Message<ObjectId, OwnedFd>,
-    ) -> Result<(Self, Self::Request), DispatchError> {
+        message: Message<ObjectId, Kept<OwnedFd>>,
+        permit: Permit,
+    ) -> Result<(Self, Parsed<Self::Request, Self::Making>), Unread> {
         let sender_id = message.sender_id;
         let opcode = message.opcode;
         let Ok(me) = Self::from_id(display, sender_id.clone()) else {
@@ -649,13 +669,16 @@ impl Resource for ZwpInputMethodV2 {
         };
         let arguments = message.args.into_iter();
         let message = match opcode {
-            0 => read_commit_string(arguments),
-            1 => read_set_preedit_string(arguments),
-            2 => read_delete_surrounding_text(arguments),
-            3 => read_commit(arguments),
-            4 => read_get_input_popup_surface(display, arguments),
-            5 => read_grab_keyboard(display, arguments),
-            6 => Some(Request::Destroy),
+            0 => read_commit_string(arguments).map(Parsed::Request),
+            1 => read_set_preedit_string(arguments).map(Parsed::Request),
+            2 => read_delete_surrounding_text(arguments).map(Parsed::Request),
+            3 => read_commit(arguments).map(Parsed::Request),
+            4 => {
+                read_get_input_popup_surface(display, permit, arguments)
+                    .map(Parsed::Making)
+            }
+            5 => read_grab_keyboard(display, permit, arguments).map(Parsed::Making),
+            6 => Some(Parsed::Request(Request::Destroy)),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -712,7 +735,7 @@ impl Resource for ZwpInputMethodV2 {
 
 /// `commit_string`, read from its arguments; none where they are not what its table says.
 fn read_commit_string(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Str(Some(text))) = arguments.next() else {
         return None;
@@ -723,7 +746,7 @@ fn read_commit_string(
 
 /// `set_preedit_string`, read from its arguments; none where they are not what its table says.
 fn read_set_preedit_string(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (
         Some(Argument::Str(Some(text))),
@@ -742,7 +765,7 @@ fn read_set_preedit_string(
 
 /// `delete_surrounding_text`, read from its arguments; none where they are not what its table says.
 fn read_delete_surrounding_text(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let (Some(Argument::Uint(before_length)), Some(Argument::Uint(after_length))) = (
         arguments.next(),
@@ -758,7 +781,7 @@ fn read_delete_surrounding_text(
 
 /// `commit`, read from its arguments; none where they are not what its table says.
 fn read_commit(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
 ) -> Option<Request> {
     let Some(Argument::Uint(serial)) = arguments.next() else {
         return None;
@@ -769,19 +792,22 @@ fn read_commit(
 /// `get_input_popup_surface`, read from its arguments; none where they are not what its table says.
 fn read_get_input_popup_surface(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let (Some(Argument::NewId(id)), Some(Argument::Object(surface))) = (
         arguments.next(),
         arguments.next(),
     ) else {
         return None;
     };
-    let id = New::wrap(
-        zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2::from_id(display, id).ok()?,
-    );
+    let id = permit
+        .new_object(
+            zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2::from_id(display, id)
+                .ok()?,
+        );
     let surface = wl_surface::WlSurface::from_id(display, surface).ok()?;
-    Some(Request::GetInputPopupSurface {
+    Some(Making::GetInputPopupSurface {
         id,
         surface,
     })
@@ -790,19 +816,38 @@ fn read_get_input_popup_surface(
 /// `grab_keyboard`, read from its arguments; none where they are not what its table says.
 fn read_grab_keyboard(
     display: &DisplayHandle,
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
+    permit: Permit,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, Kept<OwnedFd>>>,
+) -> Option<Making> {
     let Some(Argument::NewId(keyboard)) = arguments.next() else {
         return None;
     };
-    let keyboard = New::wrap(
-        zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2::from_id(
-                display,
-                keyboard,
-            )
-            .ok()?,
-    );
-    Some(Request::GrabKeyboard { keyboard })
+    let keyboard = permit
+        .new_object(
+            zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2::from_id(
+                    display,
+                    keyboard,
+                )
+                .ok()?,
+        );
+    Some(Making::GrabKeyboard { keyboard })
+}
+
+impl<U, D: Make<Self, U>> Served<U, D> for ZwpInputMethodV2 {
+    fn make(
+        state: &mut D,
+        client: &Client,
+        resource: &Self,
+        making: Making,
+        data: &U,
+        display: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        <D as Make<
+            Self,
+            U,
+        >>::make(state, client, resource, making, data, display, data_init)
+    }
 }
 
 impl ZwpInputMethodV2 {
@@ -989,8 +1034,8 @@ impl ZwpInputMethodV2 {
 }
 
 /// A request that is not what the interface's table says it is.
-fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {
-    DispatchError::BadMessage {
+fn malformed(sender_id: ObjectId, opcode: u16) -> Unread {
+    Unread::BadMessage {
         sender_id,
         interface: ZWP_INPUT_METHOD_V2_INTERFACE.name,
         opcode,
