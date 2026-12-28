@@ -123,8 +123,11 @@ identity or fields, from its one `say` (rule 27):
   program's text never counts --, which every reader of an entry's
   identity goes through. A test image needs no such thing:
   journald forwards every entry to its console there
-  (`systemd.journald.forward_to_console=1`), where the tests read the
-  updater's and the test daemon's lines. A program that ends when its
+  (`systemd.journald.forward_to_console=1`; *amended 2026-12-28, roadmap
+  M4.222: by a drop-in of journald's, `ForwardToConsole=yes`, which the
+  test daemon takes away for the attack round, when only the lines of a
+  unit that hands its stream to the console reach it, its own among
+  them*), where the tests read the updater's and the test daemon's lines. A program that ends when its
   work is done -- the updater's oneshots, the pools helper, the ingress
   program, the feeds' fetcher, the search feed's instance for one
   connection -- keeps the stream too (**amended 2026-12-26**: by its unit,
