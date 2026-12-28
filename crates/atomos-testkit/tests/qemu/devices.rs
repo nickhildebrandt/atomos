@@ -182,6 +182,8 @@ pub(super) fn placed(described: &machine::Machine) -> BTreeMap<u8, (u16, u16)> {
         match place {
             machine::Place::Virtio(slot) => put(*slot, (VIRTIO, 0x1001)),
             machine::Place::Nvme(slot) => put(*slot, (0x1b36, 0x0010)),
+            // virtio-scsi, transitional.
+            machine::Place::Scsi(slot) => put(*slot, (VIRTIO, 0x1004)),
             machine::Place::Sata(_) | machine::Place::Usb(_) => {}
         }
     }
