@@ -10,6 +10,8 @@
 //! - [`document`]: a file opened -- its cross-reference data, its pages,
 //!   its version.
 //! - [`object`]: the objects of section 7.3, read lazily from the file's bytes.
+//! - [`content`]: the operations of a content stream (section 7.8.2), each
+//!   with the bytes it was read from, inline images found in linear time.
 //! - [`cross_reference`]: the cross-reference data of section 7.5 -- tables, streams,
 //!   hybrids, object streams, incremental updates -- the [revisions] of a
 //!   file with the offset each ends at, and the one repair.
@@ -46,6 +48,7 @@ mod reader;
 mod scan;
 mod trivia;
 
+pub mod content;
 pub mod context;
 pub mod cross_reference;
 pub mod diagnostic;
@@ -76,6 +79,9 @@ const _: Shared<document::Version> = Shared(core::marker::PhantomData);
 const _: Shared<cross_reference::CrossReference> = Shared(core::marker::PhantomData);
 const _: Shared<cross_reference::Entry> = Shared(core::marker::PhantomData);
 const _: Shared<cross_reference::Revision> = Shared(core::marker::PhantomData);
+const _: Shared<content::Operations<'static>> = Shared(core::marker::PhantomData);
+const _: Shared<content::Operator> = Shared(core::marker::PhantomData);
+const _: Shared<content::Stop> = Shared(core::marker::PhantomData);
 const _: Shared<context::Context> = Shared(core::marker::PhantomData);
 const _: Shared<context::Limits> = Shared(core::marker::PhantomData);
 const _: Shared<diagnostic::Diagnostics> = Shared(core::marker::PhantomData);

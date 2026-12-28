@@ -217,13 +217,17 @@ impl Colour {
 impl ColourSpace {
     /// `pixels` of the space, as many components each as it has, in sRGB:
     /// red, green and blue, three to a pixel, into `out`; an ICC space's
-    /// pixels transformed together, by its transform in `store`.
+    /// pixels transformed together, by its transform in `store`. The
+    /// rasteriser converts an image's pixels so at its item; a producer
+    /// whose raster cannot carry the space's components and an alpha
+    /// besides (an image of four components and a soft mask) converts
+    /// them so before it hands the raster on.
     ///
     /// # Errors
     ///
     /// The budget's refusal of an ICC space's transform, which the store
     /// no longer kept.
-    pub(crate) fn pixels_srgb(
+    pub fn pixels_srgb(
         &self,
         pixels: &[f32],
         out: &mut [f32],

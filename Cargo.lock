@@ -3445,6 +3445,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-pdf-interpret"
+version = "0.1.0"
+dependencies = [
+ "atomos-budget",
+ "atomos-checksum",
+ "atomos-error",
+ "atomos-oci",
+ "atomos-output",
+ "atomos-paint",
+ "atomos-pdf-font",
+ "atomos-pdf-image",
+ "atomos-pdf-lab",
+ "atomos-pdf-syntax",
+ "atomos-resample",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-pdf-lab"
 version = "0.1.0"
 dependencies = [
