@@ -23,7 +23,7 @@
 //! or none: only a service it writes can be written so. What another unit
 //! orders, or a drop-in adds, is the image's to audit as a whole.
 
-use atomos_modulekit::unit_file::{NETWORK_ONLINE, THE_BOOT_S};
+use atomos_modulekit::boot_targets::{NETWORK_ONLINE, THE_BOOT_S};
 
 use super::{Ordering, Service};
 
@@ -130,7 +130,9 @@ mod tests {
     fn a_service_waited_for_by_no_target_still_starts_after_basic_target() {
         let mut wanted = service(Some(Stage::MultiUser), &[NETWORK_ONLINE], false);
         wanted.requires = vec!["atomos-example-before.service".to_owned()];
-        let unit = crate::systemd::render(&wanted.waited_for_by_no_target());
+        let unit = crate::systemd::render(&wanted.waited_for_by_no_target())
+            .text()
+            .expect("it says itself");
         for line in [
             "DefaultDependencies=no\n",
             "Requires=basic.target atomos-example-before.service\n",

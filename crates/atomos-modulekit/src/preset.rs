@@ -246,6 +246,15 @@ pub enum Error {
         /// The line, and why.
         source: Unread,
     },
+    /// A unit file systemd loads nothing of, whose `[Install]` it cannot
+    /// read.
+    #[error("{file}")]
+    Unit {
+        /// The unit's file, as the image has it.
+        file: String,
+        /// Where in it, and why.
+        source: atomos_unit_file::Refused,
+    },
     /// A unit enabled whose links this reader cannot make as systemd
     /// would.
     #[error("{unit}: {why}")]
@@ -383,13 +392,18 @@ pub struct Install {
 
 impl Install {
     /// The `[Install]` section of the unit file `text`, as systemd reads
-    /// one ([`crate::unit_file::assignments`]): each list's words added and
-    /// an empty assignment emptying it.
-    #[must_use]
-    pub fn read(text: &str) -> Self {
+    /// one ([`atomos_unit_file::UnitFile`]): each list's words added and an
+    /// empty assignment emptying it.
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_unit_file::Refused`] for a unit file systemd loads nothing
+    /// of.
+    pub fn read(text: &str) -> Result<Self, atomos_unit_file::Refused> {
         let mut install = Self::default();
-        for (key, value) in crate::unit_file::assignments(text, "Install") {
-            let list = match key.as_str() {
+        for assignment in atomos_unit_file::UnitFile::read(text)?.assigned("Install") {
+            let value = assignment.value.clone();
+            let list = match assignment.key.as_str() {
                 "WantedBy" => &mut install.wanted_by,
                 "RequiredBy" => &mut install.required_by,
                 "UpheldBy" => &mut install.upheld_by,
@@ -407,7 +421,7 @@ impl Install {
                 list.extend(value.split_whitespace().map(str::to_owned));
             }
         }
-        install
+        Ok(install)
     }
 
     /// Whether `systemctl enable` makes any link of it: a unit that says
@@ -473,6 +487,7 @@ pub struct Applied {
 ///
 /// # Errors
 ///
+/// [`Error::Unit`] for a unit systemd loads nothing of, its place named,
 /// [`Error::Unlinkable`] for an enabled unit whose links this reader cannot
 /// make as systemd would, and [`Error::Tree`] for a link the image refuses.
 ///
@@ -493,7 +508,7 @@ pub fn apply(
         if masked(image, unit) {
             continue;
         }
-        let Some((_, text)) = unit_file(image, unit) else {
+        let Some((path, text)) = unit_file(image, unit) else {
             continue;
         };
         match presets.verdict(unit) {
@@ -503,6 +518,7 @@ pub fn apply(
                 // takes that one's links and makes them again.
                 disabled.extend(
                     Install::read(&text)
+                        .map_err(unreadable(&path))?
                         .also
                         .into_iter()
                         .filter(|also| !matches!(presets.verdict(also), Verdict::Enable(_))),
@@ -521,7 +537,7 @@ pub fn apply(
         let Some((path, text)) = unit_file(image, &unit) else {
             continue;
         };
-        let install = Install::read(&text);
+        let install = Install::read(&text).map_err(unreadable(&path))?;
         for (link, target) in links_of(&unit, &path, &install, &instances)? {
             image
                 .place_unit(&link, Entry::symlink(target.clone()), grant)
@@ -535,6 +551,15 @@ pub fn apply(
     applied.made.sort();
     applied.made.dedup();
     Ok(applied)
+}
+
+/// What a unit file systemd loads nothing of is said as: its `path`, and
+/// where in it.
+fn unreadable(path: &str) -> impl FnOnce(atomos_unit_file::Refused) -> Error {
+    move |source| Error::Unit {
+        file: path.to_owned(),
+        source,
+    }
 }
 
 /// What the image refusing a change is said as: `doing`, naming the link.
@@ -1077,7 +1102,8 @@ mod tests {
             "[Unit]\nWantedBy=not-here.target\n\n[Install]\n# a comment\nWantedBy=a.target \\\n  b.target\n\
              RequiredBy=c.target\nUpheldBy=d.target\nAlias=e.service\nAlso=f.service\nAlso=\n\
              Also=g.service\nDefaultInstance=tty1\nUnknown=x\n[Service]\nWantedBy=nor-here.target\n",
-        );
+        )
+        .expect("systemd loads it");
         assert_eq!(
             install,
             Install {
@@ -1090,9 +1116,15 @@ mod tests {
             }
         );
         assert!(install.links());
-        assert!(!Install::read("[Install]\nAlso=x.service\nDefaultInstance=\n").links());
+        assert!(
+            !Install::read("[Install]\nAlso=x.service\nDefaultInstance=\n")
+                .expect("systemd loads it")
+                .links()
+        );
         assert_eq!(
-            Install::read("[Install]\nDefaultInstance=\n").default_instance,
+            Install::read("[Install]\nDefaultInstance=\n")
+                .expect("systemd loads it")
+                .default_instance,
             None
         );
         // A comment inside a continued line is no part of it, and one that
@@ -1101,8 +1133,14 @@ mod tests {
             Install::read(
                 "[Service]\n# the last \\\n[Install]\nWantedBy=a.target \\\n# a note\n  b.target\n"
             )
+            .expect("systemd loads it")
             .wanted_by,
             ["a.target", "b.target"]
+        );
+        // A unit systemd loads nothing of is refused at its place.
+        assert_eq!(
+            Install::read("[Install\nWantedBy=a.target\n").map_err(|refused| refused.to_string()),
+            Err("1:1: the section header \"[Install\" does not end in `]`".to_owned())
         );
     }
 
@@ -1347,6 +1385,28 @@ mod tests {
             ),
             "{why}"
         );
+    }
+
+    #[test]
+    fn a_unit_systemd_loads_nothing_of_is_refused_whether_enabled_or_disabled() {
+        for verb in ["enable", "disable"] {
+            let mut image = image(&[("bad.service", "WantedBy=multi-user.target\n[Broken")]);
+            let error = apply(
+                &mut image,
+                &presets(&format!("{verb} *\n")),
+                &names(&["bad.service"]),
+                granted(),
+            )
+            .expect_err("refused");
+            assert!(matches!(error, Error::Unit { .. }), "{verb}");
+            let said = atomos_error::said(&error);
+            assert!(
+                said.ends_with(
+                    "bad.service: 9:1: the section header \"[Broken\" does not end in `]`"
+                ),
+                "{verb}: {said}"
+            );
+        }
     }
 
     #[test]

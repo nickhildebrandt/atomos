@@ -900,6 +900,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-unit-file",
  "hex",
  "proptest",
  "serde",
@@ -1061,6 +1062,7 @@ dependencies = [
  "atomos-roadmap",
  "atomos-testkit",
  "atomos-tsv",
+ "atomos-unit-file",
  "atomos-xml",
  "jiff",
  "memchr",
@@ -1609,6 +1611,7 @@ dependencies = [
  "atomos-toolchain-file",
  "atomos-tree-digest",
  "atomos-tsv",
+ "atomos-unit-file",
  "atomos-uri",
  "atomos-yaml",
  "flate2",
@@ -2831,6 +2834,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-unit-file",
  "proptest",
  "tempfile",
  "thiserror",
@@ -2907,6 +2911,7 @@ dependencies = [
  "atomos-time",
  "atomos-time-record",
  "atomos-unbound-control",
+ "atomos-unit-file",
  "atomos-update",
  "atomos-vault",
  "atomos-wake-interface",
@@ -3680,6 +3685,7 @@ dependencies = [
  "atomos-ip-address",
  "atomos-programs",
  "atomos-testkit",
+ "atomos-unit-file",
  "proptest",
 ]
 
@@ -5149,6 +5155,18 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-unit-file"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-text-location",
  "proptest",
  "tempfile",
  "thiserror",

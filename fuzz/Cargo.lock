@@ -430,6 +430,7 @@ dependencies = [
  "atomos-graph",
  "atomos-kernel-modules",
  "atomos-objects",
+ "atomos-unit-file",
  "hex",
  "serde",
  "thiserror",
@@ -556,6 +557,7 @@ dependencies = [
  "atomos-error",
  "atomos-roadmap",
  "atomos-tsv",
+ "atomos-unit-file",
  "atomos-xml",
  "jiff",
  "memchr",
@@ -848,6 +850,7 @@ dependencies = [
  "atomos-toolchain-file",
  "atomos-tree-digest",
  "atomos-tsv",
+ "atomos-unit-file",
  "atomos-uri",
  "atomos-yaml",
  "hex",
@@ -1265,6 +1268,7 @@ dependencies = [
  "atomos-trusted-list",
  "atomos-tsv",
  "atomos-unbound-control",
+ "atomos-unit-file",
  "atomos-update",
  "atomos-update-interface",
  "atomos-uri",
@@ -1854,6 +1858,7 @@ dependencies = [
  "atomos-ingress-definition",
  "atomos-objects",
  "atomos-programs",
+ "atomos-unit-file",
  "thiserror",
 ]
 
@@ -2400,6 +2405,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-ip-address",
  "atomos-programs",
+ "atomos-unit-file",
 ]
 
 [[package]]
@@ -3223,6 +3229,14 @@ name = "atomos-unbound-control"
 version = "0.1.0"
 dependencies = [
  "atomos-dns",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-unit-file"
+version = "0.1.0"
+dependencies = [
+ "atomos-text-location",
  "thiserror",
 ]
 

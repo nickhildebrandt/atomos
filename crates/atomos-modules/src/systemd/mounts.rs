@@ -11,8 +11,9 @@ use atomos_config::schema::mounts::escaped_path;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::{Owner, Rootfs};
+use atomos_unit_file::written::{Part, literal};
 
-use super::{DIRECTORY, ID};
+use super::{DIRECTORY, ID, text_or_refusal, unit_of};
 use crate::systemfile::SystemFile;
 
 /// A filesystem mounted at boot: a mount unit, which is how this project says
@@ -97,32 +98,37 @@ pub fn mount(rootfs: &mut Rootfs, module: ModuleId, mount: &Mount) -> Result<(),
         return Err(refused(format!("{option:?} is not one mount option")));
     }
 
-    // The device's wait, from udev's coldplug: the mount waits for nothing
-    // else, so it is the mount's too.
-    let device = format!("{}.device", escaped_path(&mount.what));
-    super::write_unit(
-        rootfs,
-        &SystemFile {
-            path: format!("{DIRECTORY}/{device}.d/10-atomos-patience.conf"),
-            contents: format!(
-                "[Unit]\nAfter={DEVICES_TOLD}\nJobRunningTimeoutSec={MOUNT_PATIENCE}\n"
-            ),
-            because: format!("how long {} is waited for", mount.what),
-        },
-    )?;
-    lay_place(rootfs, &mount.path)?;
     let mut options: Vec<&str> = MOUNT_OPTIONS.to_vec();
     options.extend(mount.options.iter().map(String::as_str));
-    mount_unit(
-        rootfs,
-        module,
+    // Both texts said before anything is written.
+    let unit = mount_text(
         &mount.path,
         &mount.because,
         (&mount.what, &mount.kind),
         &options.join(","),
         Waits::OnItsDevice,
-    )
-    .map(drop)
+    )?;
+    // The device's wait, from udev's coldplug: the mount waits for nothing
+    // else, so it is the mount's too.
+    let device = format!("{}.device", escaped_path(&mount.what));
+    let mut patience = Part::new("Unit");
+    patience
+        .directive("After", DEVICES_TOLD)
+        .directive("JobRunningTimeoutSec", MOUNT_PATIENCE);
+    let patience = text_or_refusal(
+        &unit_of([patience]),
+        &format!("the mount at {}", mount.path),
+    )?;
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{device}.d/10-atomos-patience.conf"),
+            contents: patience,
+            because: format!("how long {} is waited for", mount.what),
+        },
+    )?;
+    lay_place(rootfs, &mount.path)?;
+    mount_unit(rootfs, module, &mount.path, unit, Waits::OnItsDevice).map(drop)
 }
 
 /// What a mount unit waits for, and how long.
@@ -240,20 +246,19 @@ pub fn dataset(rootfs: &mut Rootfs, module: ModuleId, dataset: &Dataset) -> Resu
     {
         return Err(refused(format!("{option:?} is not one mount option")));
     }
-    lay_place(rootfs, &dataset.path)?;
     let mut options: Vec<&str> = MOUNT_OPTIONS.to_vec();
     options.extend(dataset.options.iter().map(String::as_str));
     let needs = dataset.needs.join(" ");
-    mount_unit(
-        rootfs,
-        module,
+    let waits = Waits::For(&needs, dataset.keyed, &dataset.held);
+    let unit = mount_text(
         &dataset.path,
         &dataset.because,
         (&dataset.name, "zfs"),
         &options.join(","),
-        Waits::For(&needs, dataset.keyed, &dataset.held),
-    )
-    .map(drop)
+        waits,
+    )?;
+    lay_place(rootfs, &dataset.path)?;
+    mount_unit(rootfs, module, &dataset.path, unit, waits).map(drop)
 }
 
 /// Whether `name` is a dataset of a pool as ZFS names one: `data/srv`.
@@ -333,15 +338,15 @@ pub fn held(rootfs: &mut Rootfs, module: ModuleId, held: &Held) -> Result<String
     }
     let mut options: Vec<&str> = MOUNT_OPTIONS.to_vec();
     options.extend(held.options.iter().map(String::as_str));
-    mount_unit(
-        rootfs,
-        module,
+    let waits = Waits::While(&held.holder);
+    let unit = mount_text(
         &held.path,
         &held.because,
         (&held.name, "zfs"),
         &options.join(","),
-        Waits::While(&held.holder),
-    )
+        waits,
+    )?;
+    mount_unit(rootfs, module, &held.path, unit, waits)
 }
 
 /// Whether `unit` is a unit's name as one is written in another's
@@ -385,16 +390,14 @@ pub fn in_memory(
         });
     }
     // `%%`: a unit reads `%` as the start of a specifier.
-    mount_unit(
-        rootfs,
-        module,
+    let unit = mount_text(
         path,
         because,
         ("tmpfs", "tmpfs"),
         &format!("{},size={share}%%,mode=0700", MOUNT_OPTIONS.join(",")),
         Waits::Nothing,
-    )
-    .map(drop)
+    )?;
+    mount_unit(rootfs, module, path, unit, Waits::Nothing).map(drop)
 }
 
 /// A BPF file system of its own at `path`, mounted at boot and for the boot
@@ -423,9 +426,7 @@ pub fn bpf(
         });
     }
     let (uid, gid) = owner;
-    mount_unit(
-        rootfs,
-        module,
+    let unit = mount_text(
         path,
         because,
         ("bpf", "bpf"),
@@ -434,8 +435,8 @@ pub fn bpf(
             MOUNT_OPTIONS.join(",")
         ),
         Waits::Nothing,
-    )
-    .map(drop)
+    )?;
+    mount_unit(rootfs, module, path, unit, Waits::Nothing).map(drop)
 }
 
 /// What a mount unit cannot say of `path` and the lines beside it, if
@@ -458,86 +459,109 @@ fn unmountable<'a>(path: &'a str, lines: impl IntoIterator<Item = &'a str>) -> O
         .map(|line| format!("{line:?} cannot be one line of a unit"))
 }
 
-/// Write the unit that mounts `what` at `path` and, unless it is held for
-/// what needs it, enable it for the local filesystems; say its name.
-fn mount_unit(
-    rootfs: &mut Rootfs,
-    module: ModuleId,
+/// The text of the unit that mounts `what` at `path`, with the options
+/// `options`, waiting as `waits` says.
+fn mount_text(
     path: &str,
     because: &str,
     (what, kind): (&str, &str),
     options: &str,
     waits: Waits<'_>,
 ) -> Result<String, Error> {
-    let (canonical, name) = mount_named(path);
+    let (canonical, _) = mount_named(path);
+    let mut about = Part::new("Unit");
+    about.directive("Description", because);
+    match waits {
+        Waits::OnItsDevice => {}
+        Waits::Nothing => {
+            about.directive("JobRunningTimeoutSec", MOUNT_PATIENCE);
+        }
+        // Bound to what makes it, after it; stopped before it, once nothing
+        // needs it, and at the machine's stop.
+        Waits::While(holder) => {
+            about
+                .directive("DefaultDependencies", "no")
+                .directive("BindsTo", holder)
+                .directive("After", format!("local-fs-pre.target {holder}"))
+                .directive("StopWhenUnneeded", "yes")
+                .directive("Conflicts", "umount.target")
+                .directive("Before", "umount.target");
+        }
+        // Not from when it is asked for: the import before it waits for the
+        // pool's disks, and a key for whoever types the vault's passphrase.
+        // Held where the pool lost it: its act's fact of that there.
+        Waits::For(units, false, held) => {
+            outside_setup(&mut about);
+            about
+                .directive("Requires", units)
+                .directive("After", units)
+                .directive("AssertPathExists", format!("!{held}"));
+        }
+        // Stopped before the machine's own filesystems are, as every mount
+        // is; not ordered before them.
+        Waits::For(units, true, held) => {
+            outside_setup(&mut about);
+            about
+                .directive("DefaultDependencies", "no")
+                .directive("Requires", units)
+                .directive("After", format!("local-fs-pre.target {units}"))
+                .directive("Conflicts", "umount.target")
+                .directive("Before", "umount.target")
+                .directive("AssertPathExists", format!("!{held}"));
+        }
+    }
+    let mut mounted = Part::new("Mount");
+    mounted
+        .directive("What", what)
+        .directive("Where", canonical);
+    if !kind.is_empty() {
+        mounted.directive("Type", kind);
+    }
+    mounted.directive("Options", options);
+    match waits {
+        Waits::For(..) => {
+            mounted.directive("TimeoutSec", DATASET_PATIENCE);
+        }
+        // The directories above the place root's alone.
+        Waits::While(_) => {
+            mounted
+                .directive("DirectoryMode", "0700")
+                .directive("TimeoutSec", DATASET_PATIENCE);
+        }
+        Waits::OnItsDevice | Waits::Nothing => {}
+    }
+    match waits {
+        // Enabled by nothing: started by what needs it.
+        Waits::While(_) => {
+            text_or_refusal(&unit_of([about, mounted]), &format!("the mount at {path}"))
+        }
+        Waits::OnItsDevice | Waits::Nothing | Waits::For(..) => {
+            let mut install = Part::new("Install");
+            install.directive("WantedBy", "local-fs.target");
+            text_or_refusal(
+                &unit_of([about, mounted, install]),
+                &format!("the mount at {path}"),
+            )
+        }
+    }
+}
+
+/// Write the unit `text` that mounts at `path` and, unless it is held for
+/// what needs it (`waits`), enable it for the local filesystems; say its
+/// name.
+fn mount_unit(
+    rootfs: &mut Rootfs,
+    module: ModuleId,
+    path: &str,
+    text: String,
+    waits: Waits<'_>,
+) -> Result<String, Error> {
+    let (_, name) = mount_named(path);
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{name}"),
-            contents: format!(
-                "[Unit]\n\
-                 Description={because}\n\
-                 {}\
-                 \n\
-                 [Mount]\n\
-                 What={what}\n\
-                 Where={canonical}\n\
-                 {}Options={options}\n\
-                 {}\
-                 {}",
-                match waits {
-                    Waits::OnItsDevice => String::new(),
-                    Waits::Nothing => format!("JobRunningTimeoutSec={MOUNT_PATIENCE}\n"),
-                    // Bound to what makes it, after it; stopped before it,
-                    // once nothing needs it, and at the machine's stop.
-                    Waits::While(holder) => format!(
-                        "DefaultDependencies=no\n\
-                         BindsTo={holder}\n\
-                         After=local-fs-pre.target {holder}\n\
-                         StopWhenUnneeded=yes\n\
-                         Conflicts=umount.target\n\
-                         Before=umount.target\n"
-                    ),
-                    // Not from when it is asked for: the import before it
-                    // waits for the pool's disks, and a key for whoever
-                    // types the vault's passphrase. Held where the pool lost
-                    // it: its act's fact of that there.
-                    Waits::For(units, false, held) => format!(
-                        "{}Requires={units}\nAfter={units}\nAssertPathExists=!{held}\n",
-                        outside_setup()
-                    ),
-                    // Stopped before the machine's own filesystems are, as
-                    // every mount is; not ordered before them.
-                    Waits::For(units, true, held) => format!(
-                        "{}DefaultDependencies=no\n\
-                         Requires={units}\n\
-                         After=local-fs-pre.target {units}\n\
-                         Conflicts=umount.target\n\
-                         Before=umount.target\n\
-                         AssertPathExists=!{held}\n",
-                        outside_setup()
-                    ),
-                },
-                if kind.is_empty() {
-                    String::new()
-                } else {
-                    format!("Type={kind}\n")
-                },
-                match waits {
-                    Waits::For(..) => format!("TimeoutSec={DATASET_PATIENCE}\n"),
-                    // The directories above the place root's alone.
-                    Waits::While(_) =>
-                        format!("DirectoryMode=0700\nTimeoutSec={DATASET_PATIENCE}\n"),
-                    Waits::OnItsDevice | Waits::Nothing => String::new(),
-                },
-                match waits {
-                    // Enabled by nothing: started by what needs it.
-                    Waits::While(_) => String::new(),
-                    Waits::OnItsDevice | Waits::Nothing | Waits::For(..) => {
-                        "\n[Install]\nWantedBy=local-fs.target\n".to_owned()
-                    }
-                },
-            ),
+            contents: text,
             because: format!("the mount at {path}"),
         },
     )?;
@@ -556,11 +580,11 @@ fn mount_unit(
 }
 
 /// The line that keeps a dataset's mount from starting in atomos Setup,
-/// where no pool is imported ([`super::outside_setup`]): every unit of a
-/// pool's is kept from starting there alike.
-fn outside_setup() -> String {
+/// where no pool is imported ([`super::outside_setup`]), said in `part`:
+/// every unit of a pool's is kept from starting there alike.
+fn outside_setup(part: &mut Part) {
     let (directive, value) = super::outside_setup();
-    format!("{directive}={}\n", super::literal(&value))
+    part.directive(directive, literal(&value));
 }
 
 /// The path a mount at `path` is at as systemd writes it -- no empty part,

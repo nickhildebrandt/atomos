@@ -6,15 +6,17 @@
 //! with how systemd runs it.
 
 use atomos_program_manifest::Command;
+use atomos_unit_file::written::{Part, command_line};
 
-use super::escaping::command_line;
-
-/// `command` as the unit says it after `directive`: its prefix before its
-/// words, where it may fail. None runs outside the unit's confinement: the
-/// builder has no `+`.
-pub(super) fn said(command: &Command, directive: &str) -> String {
+/// `command` said by `directive`, after the other lines of `part`: its
+/// prefix before its words, where it may fail. None runs outside the
+/// unit's confinement: the builder has no `+`.
+pub(super) fn said(part: &mut Part, command: &Command, directive: &'static str) {
     let prefix = if command.may_fail { "-" } else { "" };
-    format!("{directive}={prefix}{}\n", command_line(&command.argv))
+    part.directive(
+        directive,
+        format!("{prefix}{}", command_line(&command.argv)),
+    );
 }
 
 #[cfg(test)]
@@ -24,8 +26,20 @@ mod tests {
     //! manual's table of `ExecStart=` prefixes).
 
     use atomos_program_manifest::Command;
+    use atomos_unit_file::written::{Part, Unit};
 
-    use super::said;
+    /// The line `command` is said in after `directive`, as a unit's text
+    /// says it.
+    fn said(command: &Command, directive: &'static str) -> String {
+        let mut part = Part::new("Service");
+        super::said(&mut part, command, directive);
+        let mut unit = Unit::new();
+        unit.push(part);
+        let text = unit.text().expect("a unit's text");
+        text.strip_prefix("[Service]\n")
+            .expect("its header first")
+            .to_owned()
+    }
 
     #[test]
     fn each_way_a_command_runs_is_said_by_the_prefix_systemd_reads_it_by() {

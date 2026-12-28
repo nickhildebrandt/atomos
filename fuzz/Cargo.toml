@@ -305,6 +305,10 @@ atomos-kernel-modules = { path = "../crates/atomos-kernel-modules" }
 # (`read_login_call`).
 atomos-login = { path = "../crates/atomos-login" }
 atomos-modulekit = { path = "../crates/atomos-modulekit" }
+# A unit file, a drop-in or a manager's configuration, read by the one
+# reader of systemd's unit files, written again from its typed form and its
+# values read as command lines (`read_unit_file`, roadmap M3.340).
+atomos-unit-file = { path = "../crates/atomos-unit-file" }
 # The moment the health watch keeps over a restart of its unit, read back
 # as it starts (`read_kept_observation`, roadmap M7.16).
 atomos-node-health = { path = "../crates/atomos-node-health" }
@@ -2997,6 +3001,10 @@ path = "targets/read_kernel_uevent.rs"
 [[bin]]
 name = "read_unit_presets"
 path = "targets/read_unit_presets.rs"
+
+[[bin]]
+name = "read_unit_file"
+path = "targets/read_unit_file.rs"
 
 [[bin]]
 name = "read_lcov"
