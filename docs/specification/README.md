@@ -119,6 +119,7 @@ status, quality, level and verification beside them.
 | SERVING | The event loop every program that waits on more than one thing waits on, and the serving loop on it of the socket services that serve on it: its accepting and backoff, its caps, its connections' interest, its stop and its word to the service manager | `REQ-SERVING-<n>` | [serving.md](serving.md) | `atomos-event-loop`, `atomos-serving` |
 | REVOCATION | Revocation: whether a certificate a program verifies is revoked -- Mozilla's CRLite filters and OneCRL in the machine's one list, the admission register's table of standing, and the one call's verdict | `REQ-REVOCATION-<n>` | [revocation.md](revocation.md) | `atomos-revocation`, `atomos-clubcard` |
 | SCENE | The user interface's scene: its closed set of drawing primitives, its fragments by node and its serial form | `REQ-SCENE-<n>` | [scene.md](scene.md) | `atomos-scene` |
+| RENDERER | The user interface's renderer: a scene drawn into a buffer on OpenGL ES 3, its programs, bands, clips, groups and damage | `REQ-RENDERER-<n>` | [renderer.md](renderer.md) | `atomos-renderer` |
 
 ## The integrity level of every module
 
@@ -1364,17 +1365,19 @@ at the rates that measurement assumes.
 | crates/atomos-graphics/ | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | the one place atomos talks to Mesa; a fault is a black or wrong frame, visible |
 | crates/atomos-graphics/src/age.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | a back buffer's age; a fault redraws too little, visibly |
 | crates/atomos-graphics/src/cursor.rs | major | [0289](../decisions/0289-the-pointer-on-the-cursor-plane-committed-at-the-latch-s-deadline.md) | the pointer's buffer on a GPU's cursor plane, by GBM; a fault shows no pointer or a wrong one, visibly |
+| crates/atomos-graphics/src/context.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md); [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md) | the OpenGL ES 3 context applications draw through, and the floor of a graphics unit; a fault is a window drawn wrongly or not at all, visible |
 | crates/atomos-graphics/src/display.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | an EGL display, surfaceless or on a GBM device |
 | crates/atomos-graphics/src/dmabuf.rs | critical | [0113](../decisions/0113-the-graphics-exception-crate.md) | imports another process's DMA-BUFs as textures by the planes layout.rs checked; a buffer imported past its bounds lets a client corrupt the compositor's memory |
 | crates/atomos-graphics/src/error.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | what can go wrong talking to Mesa |
 | crates/atomos-graphics/src/format.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | the four wl_shm pixel formats |
 | crates/atomos-graphics/src/gbm.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | the GBM device and the surfaces scanned out; a fault is a black screen |
 | crates/atomos-graphics/src/geometry.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | sizes, rectangles and colours in an output's pixels |
+| crates/atomos-graphics/src/khronos.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | the numbers of the Khronos headers the foreign calls are handed; a wrong one asks Mesa for what was not meant, a GL error or a wrong frame |
 | crates/atomos-graphics/src/layout.rs | critical | [0113](../decisions/0113-the-graphics-exception-crate.md) | checks where each plane of a client's DMA-BUF lies before EGL sees it, a check of memory safety; a miss lets a client read or write past its buffer |
 | crates/atomos-graphics/src/lib.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | the crate's surface |
 | crates/atomos-graphics/src/raw.rs | critical | [0113](../decisions/0113-the-graphics-exception-crate.md); CONTRIBUTING §3 | the foreign calls into Mesa, the crate's one unsafe module; a wrong argument corrupts the compositor's memory |
 | crates/atomos-graphics/src/readback.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md); [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md) | pixels read back through a pack buffer and two fences, waited for by a thread of its own: a capture never holds the compositor's thread for the GPU |
-| crates/atomos-graphics/src/renderer.rs | critical | [0113](../decisions/0113-the-graphics-exception-crate.md); REQ-GRAPHICS-10; REQ-GRAPHICS-9 | the GLES 2 renderer drawing where damaged; it implements critical requirements |
+| crates/atomos-graphics/src/renderer.rs | critical | [0113](../decisions/0113-the-graphics-exception-crate.md); REQ-GRAPHICS-10; REQ-GRAPHICS-9 | the compositor's renderer drawing where damaged; it implements critical requirements |
 | crates/atomos-graphics/src/revision.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | what changed in a texture; a fault uploads a stale region, visibly |
 | crates/atomos-graphics/src/shader.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | the renderer's three GLSL programs |
 | crates/atomos-graphics/src/upload.rs | critical | [0113](../decisions/0113-the-graphics-exception-crate.md) | checks that a client's pixels fit what they claim with every product overflow-checked; a miss lets another process overflow the compositor's buffers |
@@ -2300,6 +2303,7 @@ at the rates that measurement assumes.
 | crates/atomos-register/src/standing.rs | critical | [0379](../decisions/0379-one-admission-register-of-signed-acts-certified-by-the-majority.md); Q-480; D-20261224-1353; D-20261224-1452-2 | the one rule of who signs what; a wrong verdict lets one key do what four eyes must |
 | crates/atomos-removal/ | major | CONTRIBUTING §5d | takes directories away whole for the publish store and the manual's build |
 | crates/atomos-removal/src/lib.rs | critical | CONTRIBUTING §5d; [0098](../decisions/0098-versions-pushed-without-a-management-server.md) | sorts out which names are leftovers to remove, so an error removes a version the publish store keeps |
+| crates/atomos-renderer/ | major | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md); D-20261226-1714 | draws every application's window on the graphics unit; a fault is a window drawn wrongly or not at all, visible |
 | crates/atomos-replication/ | major | [0127](../decisions/0127-volumes-replicated-by-atomos.md) | the decisions of atomos's own replication; nearly every module is critical and named below |
 | crates/atomos-replication/src/clock.rs | critical | [0127](../decisions/0127-volumes-replicated-by-atomos.md) | the boot clock a belief in a Lease rests on, so an error lets two holders write a volume at once |
 | crates/atomos-replication/src/copies.rs | critical | [0127](../decisions/0127-volumes-replicated-by-atomos.md) | decides what a copy pulls and from whom, so an error pulls an older copy over a newer one |

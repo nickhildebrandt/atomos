@@ -56,8 +56,8 @@
 //! and its mapping are. Every integrated GPU beside a processor atomos runs
 //! on -- x86-64-v3 (`docs/building.md`) -- has it; an old discrete card
 //! whose Mesa driver stops at 2.0 (nv30, nv40, r300) does not, and there
-//! every read back is refused as it starts, while nothing else of the
-//! renderer needs it.
+//! no context is made at all: every context is one of OpenGL ES 3.0 or
+//! newer (GR-22, D-20261224-1343).
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -73,7 +73,7 @@ use atomos_syscall::event::{EventfdFlags, eventfd};
 use crate::error::{Error, Operation};
 use crate::geometry::Rect;
 use crate::raw;
-use crate::renderer::{Context, Offscreen, Renderer, checked, in_context, made_here};
+use crate::renderer::{EglContext, Offscreen, Renderer, checked, in_context, made_here};
 
 /// How long a read back's fence may take to signal: the longest a GPU's
 /// scheduler lets a job run before it resets it, whose fence then signals
@@ -113,7 +113,7 @@ enum Stage {
 /// thread's, destroyed there once its wait ended (GR-19).
 #[derive(Debug)]
 struct PackBuffer {
-    context: Rc<Context>,
+    context: Rc<EglContext>,
     name: u32,
     length: usize,
 }
@@ -121,7 +121,7 @@ struct PackBuffer {
 impl PackBuffer {
     /// A buffer of `context`, current, for `length` bytes: its name made,
     /// its storage given when the copy is sent.
-    fn new(context: &Rc<Context>, length: usize) -> Self {
+    fn new(context: &Rc<EglContext>, length: usize) -> Self {
         Self {
             context: Rc::clone(context),
             name: raw::create_buffer(),
@@ -175,10 +175,7 @@ impl Shared {
 /// ([`AsFd`]) is readable. It is `!Send`, as its renderer is.
 #[derive(Debug)]
 pub struct Readbacks {
-    context: Rc<Context>,
-    /// The context's version, where it is older than OpenGL ES 3.0: every
-    /// read back refused.
-    refused: Option<String>,
+    context: Rc<EglContext>,
     pending: BTreeMap<Ticket, Stage>,
     next: u64,
     shared: Arc<Shared>,
@@ -193,8 +190,6 @@ impl Readbacks {
     ///
     /// [`Error::Waiter`] where the descriptor or the thread cannot be made.
     pub fn new(renderer: &Renderer) -> Result<Self, Error> {
-        let version = renderer.version();
-        let refused = (!reads_back(version)).then(|| version.to_owned());
         let told =
             eventfd(0, EventfdFlags::NONBLOCK).map_err(|errno| Error::Waiter(errno.into()))?;
         let shared = Arc::new(Shared {
@@ -219,7 +214,6 @@ impl Readbacks {
             .map_err(Error::Waiter)?;
         Ok(Self {
             context: Rc::clone(&renderer.context),
-            refused,
             pending: BTreeMap::new(),
             next: 0,
             shared,
@@ -236,9 +230,7 @@ impl Readbacks {
     ///
     /// # Errors
     ///
-    /// [`Error::GlVersion`] where the renderer's context is older than
-    /// OpenGL ES 3.0; and when another renderer made the target or the read
-    /// backs, the rectangle does not lie inside the target, the fence
+    /// When another renderer made the target or the read backs, the rectangle does not lie inside the target, the fence
     /// cannot be made, or the waiting thread has ended.
     pub fn start(
         &mut self,
@@ -246,11 +238,6 @@ impl Readbacks {
         target: Offscreen,
         rect: Rect,
     ) -> Result<Ticket, Error> {
-        if let Some(version) = &self.refused {
-            return Err(Error::GlVersion {
-                version: version.clone(),
-            });
-        }
         made_here(&renderer.context, &self.context, "readbacks")?;
         made_here(&renderer.context, &target.context, "offscreen target")?;
         if !rect.is_inside(target.size) {
@@ -372,17 +359,6 @@ fn signalled(waited: Waited) -> Result<(), Error> {
     }
 }
 
-/// Whether a context whose `GL_VERSION` says `version` reads back without
-/// waiting: OpenGL ES 3.0 or newer -- `OpenGL ES 3.2 Mesa 25.0.7` does, an
-/// ES 2.0 context or a string not of that form does not.
-fn reads_back(version: &str) -> bool {
-    version
-        .strip_prefix("OpenGL ES ")
-        .and_then(|rest| rest.split_once('.'))
-        .and_then(|(major, _)| major.parse::<u32>().ok())
-        .is_some_and(|major| major >= 3)
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs::File;
@@ -391,30 +367,8 @@ mod tests {
     use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags, eventfd, poll};
     use atomos_syscall::time::Timespec;
 
-    use super::{FINISHED_WITHIN, Readbacks, Shared, Ticket, reads_back, signalled};
+    use super::{FINISHED_WITHIN, Readbacks, Shared, Ticket, signalled};
     use crate::{Display, Error, Rect, Renderer, Size};
-
-    #[test]
-    fn a_context_reads_back_from_opengl_es_3_0() {
-        for reads in [
-            "OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1",
-            "OpenGL ES 3.0 Mesa 10.0",
-            "OpenGL ES 31.0",
-        ] {
-            assert!(reads_back(reads), "{reads:?}");
-        }
-        for not in [
-            "",
-            "OpenGL ES 2.0 Mesa 10.1",
-            "OpenGL ES",
-            "OpenGL ES 3",
-            "OpenGL ES x.0",
-            "4.6 (Core Profile) Mesa 25.0.7",
-            "OpenGL ES-CM 1.1",
-        ] {
-            assert!(!reads_back(not), "{not:?}");
-        }
-    }
 
     #[test]
     fn a_read_back_goes_on_only_once_its_fence_signalled() {
@@ -455,26 +409,6 @@ mod tests {
         ));
         assert!(!readable(&shared));
         assert!(shared.take().is_empty());
-    }
-
-    #[test]
-    fn on_a_context_older_than_es_3_every_read_back_is_refused_as_it_starts() {
-        let display = Display::surfaceless().expect("the surfaceless display");
-        let mut renderer = Renderer::new(&display).expect("a renderer");
-        let size = Size {
-            width: 4,
-            height: 4,
-        };
-        let mut readbacks = Readbacks::new(&renderer).expect("read backs");
-        assert_eq!(readbacks.refused, None);
-        // What `new` keeps for a context whose version says 2.0.
-        readbacks.refused = Some("OpenGL ES 2.0 Mesa 10.1".to_owned());
-        let target = renderer.offscreen(size).expect("an offscreen");
-        assert!(matches!(
-            readbacks.start(&mut renderer, target, Rect::of(size)),
-            Err(Error::GlVersion { version }) if version == "OpenGL ES 2.0 Mesa 10.1"
-        ));
-        assert!(readbacks.pending.is_empty());
     }
 
     #[test]
