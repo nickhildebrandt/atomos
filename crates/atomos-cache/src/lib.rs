@@ -71,6 +71,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
+use crate::header::Header;
 use crate::usage::Usage;
 
 pub mod arriving;
@@ -101,6 +102,134 @@ const HEADER: usize = MAGIC.len() + 8;
 /// frame that follows, and the length of the bytes it holds -- what a
 /// reader allocates, and holds the frame to.
 const COMPRESSED_HEADER: usize = COMPRESSED.len() + 16;
+
+/// The header every entry of a store starts with, read by
+/// [`crate::header::read`] alone and written by
+/// [`crate::header::Header::written`] alone: `atomos-cache` and a line
+/// feed, then the length of the payload that follows, eight bytes
+/// little-endian; or, for an entry kept compressed
+/// ([`crate::Store::put_compressed`]), `atomos-cache-zstd` and a line
+/// feed, then the length of the Zstandard frame that follows and the length
+/// of the bytes it holds, eight bytes little-endian each. Neither magic
+/// begins the other, so that an entry's first bytes say which header they
+/// begin.
+///
+/// Every look at an entry reads its header here -- an entry served, sought
+/// in, asked whether it holds a length, judged broken, or asked by a
+/// collection whether it is an entry at all -- from its first bytes: as
+/// many as the longest header has, or as the file holds. What a header
+/// says is held to the length of its file by whoever reads the payload:
+/// the first bytes do not say it.
+pub mod header {
+    use super::{COMPRESSED, COMPRESSED_HEADER, HEADER, MAGIC};
+
+    /// What an entry's header says: how its payload is kept, and how long
+    /// it is.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Header {
+        /// An entry kept as it is: its payload the `holds` bytes after the
+        /// header.
+        Plain {
+            /// How many bytes its payload holds.
+            holds: u64,
+        },
+        /// An entry kept compressed: its payload a Zstandard frame of
+        /// `frame` bytes after the header, of the `holds` bytes it was made
+        /// of -- what a reader allocates, and holds the frame to.
+        Compressed {
+            /// How long its frame is.
+            frame: u64,
+            /// How many bytes its frame holds.
+            holds: u64,
+        },
+    }
+
+    /// Why an entry's first bytes give no [`Header`].
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+    pub enum Error {
+        /// They begin with neither magic whole: no entry of a store's. A
+        /// file of somebody else's, or one shorter than a magic, which
+        /// nothing tells from an entry a crash cut before its magic was
+        /// whole: a store leaves it where it is, as nobody's.
+        #[error("no entry of a store: it begins with neither magic an entry begins with")]
+        Foreign,
+        /// They begin with a magic and end before the lengths after it do:
+        /// an entry of a store's whose header a crash cut short, a broken
+        /// entry, which a store takes away.
+        #[error("an entry of a store whose header is cut short")]
+        Cut,
+    }
+
+    impl Header {
+        /// The header as an entry starts with it, its payload after it:
+        /// its magic, then each of its lengths, eight bytes little-endian.
+        #[must_use]
+        pub fn written(&self) -> Vec<u8> {
+            match *self {
+                Self::Plain { holds } => [&MAGIC[..], &holds.to_le_bytes()].concat(),
+                Self::Compressed { frame, holds } => {
+                    [&COMPRESSED[..], &frame.to_le_bytes(), &holds.to_le_bytes()].concat()
+                }
+            }
+        }
+
+        /// How long it is: where in its entry the payload starts.
+        #[must_use]
+        pub const fn start(&self) -> u64 {
+            match self {
+                Self::Plain { .. } => HEADER as u64,
+                Self::Compressed { .. } => COMPRESSED_HEADER as u64,
+            }
+        }
+
+        /// How many bytes its payload holds, kept compressed or not.
+        #[must_use]
+        pub const fn holds(&self) -> u64 {
+            match *self {
+                Self::Plain { holds } | Self::Compressed { holds, .. } => holds,
+            }
+        }
+
+        /// How many bytes its payload takes in its entry after it: its
+        /// frame, or the bytes it holds.
+        pub(crate) const fn stored(&self) -> u64 {
+            match *self {
+                Self::Plain { holds } => holds,
+                Self::Compressed { frame, .. } => frame,
+            }
+        }
+    }
+
+    /// The header `bytes` begin with -- an entry's first bytes, its payload
+    /// after them or not -- as [`Header::written`] writes it: what follows
+    /// the header is not read.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Foreign`] where they begin with neither magic whole, and
+    /// [`Error::Cut`] where they begin with one and end before its header
+    /// does.
+    pub fn read(bytes: &[u8]) -> Result<Header, Error> {
+        let field = |rest: &[u8], at: usize| {
+            rest.get(at..)
+                .and_then(|rest| rest.first_chunk::<8>())
+                .map(|field| u64::from_le_bytes(*field))
+                .ok_or(Error::Cut)
+        };
+        if let Some(rest) = bytes.strip_prefix(COMPRESSED) {
+            return Ok(Header::Compressed {
+                frame: field(rest, 0)?,
+                holds: field(rest, 8)?,
+            });
+        }
+        match bytes.strip_prefix(MAGIC) {
+            Some(rest) => Ok(Header::Plain {
+                holds: field(rest, 0)?,
+            }),
+            None => Err(Error::Foreign),
+        }
+    }
+}
 
 /// How old a half-written file has to be before it is taken for one a crash
 /// left: far longer than any write, short enough that the leftovers of a
@@ -612,7 +741,7 @@ impl Store {
     /// As [`Store::mark_used`].
     pub fn mark_held(&self, key: &str, length: u64) -> Result<bool, Error> {
         match self.opened(key)? {
-            Some((file, path)) if header_of(&file).is_some_and(|header| header.holds == length) => {
+            Some((file, path)) if header_of(&file).is_ok_and(|header| header.holds() == length) => {
                 self.used(&file, key, &path).map(|()| true)
             }
             _ => Ok(false),
@@ -839,11 +968,14 @@ impl Writing<'_> {
                 directory.display()
             ))));
         }
-        let length = self.length;
         let header = match self.compressed {
-            None => [&MAGIC[..], &length.to_le_bytes()].concat(),
-            Some(holds) => [&COMPRESSED[..], &length.to_le_bytes(), &holds.to_le_bytes()].concat(),
-        };
+            None => Header::Plain { holds: self.length },
+            Some(holds) => Header::Compressed {
+                frame: self.length,
+                holds,
+            },
+        }
+        .written();
         let finish = || -> std::io::Result<Placed> {
             written?;
             self.file.flush()?;
@@ -957,11 +1089,12 @@ impl std::io::Seek for Payload {
     }
 }
 
-/// Whether the file at `path` is an entry of a store: it begins as one.
-/// Asked of what a collection is about to take away, so that a file of the
-/// right name and somebody else's is left where it is.
+/// Whether the file at `path` is an entry of a store: it begins as one,
+/// its header whole or cut short. Asked of what a collection is about to
+/// take away, so that a file of the right name and somebody else's is left
+/// where it is.
 pub(crate) fn an_entry(path: &Path) -> bool {
-    std::fs::File::open(path).is_ok_and(|file| begins_as_an_entry(&file))
+    std::fs::File::open(path).is_ok_and(|file| header_of(&file) != Err(header::Error::Foreign))
 }
 
 /// What is in `directory`, with what the system says of each -- never
@@ -1103,19 +1236,15 @@ pub(crate) fn abandoned_by(metadata: &std::fs::Metadata, now: std::time::SystemT
         .is_some_and(|day_ago| used(metadata) < day_ago)
 }
 
-/// The length of the payload of a stored file, read from its header, if
-/// it begins as an entry: a length that claims more than the file holds
-/// is a miss, however large it is. The file is left behind the header.
-fn length_of(mut file: &std::fs::File) -> Option<u64> {
-    let mut header = [0u8; HEADER];
-    file.read_exact(&mut header).ok()?;
-    let (magic, length) = header.split_at(MAGIC.len());
-    if magic != MAGIC {
+/// The length of the payload of the entry `file`, read from its header,
+/// where it is kept as it is ([`Header::Plain`]): a length that claims
+/// more than the file holds is a miss, however large it is.
+fn length_of(file: &std::fs::File) -> Option<u64> {
+    let Ok(Header::Plain { holds }) = header_of(file) else {
         return None;
-    }
-    let length = u64::from_le_bytes(length.try_into().ok()?);
+    };
     let held = file.metadata().ok()?.len().saturating_sub(HEADER as u64);
-    (length <= held).then_some(length)
+    (holds <= held).then_some(holds)
 }
 
 /// Whether the open `file`, which gave no payload asked as of `asked` bytes
@@ -1124,46 +1253,20 @@ fn length_of(mut file: &std::fs::File) -> Option<u64> {
 /// another length is whole and was asked wrongly, and stays.
 fn broken(file: &std::fs::File, asked: Option<u64>) -> bool {
     match header_of(file) {
-        None => begins_as_an_entry(file),
-        Some(header) => asked.is_none_or(|asked| asked == header.holds),
+        Ok(header) => asked.is_none_or(|asked| asked == header.holds()),
+        Err(error) => error == header::Error::Cut,
     }
 }
 
-/// What the header of an entry says.
-struct Header {
-    /// Where its payload starts.
-    start: u64,
-    /// How long its Zstandard frame is, where it is kept compressed.
-    frame: Option<u64>,
-    /// How many bytes its payload holds.
-    holds: u64,
-}
-
-/// The header of the entry `file`: none where it is no entry of a store's,
-/// or its header is cut short.
-fn header_of(file: &std::fs::File) -> Option<Header> {
+/// The header of the entry `file` ([`header::read`]), read from its first
+/// bytes: as many as the longest header has, or as the file holds. A file
+/// that cannot be read says nothing of being an entry, and is read as one
+/// of no bytes, nobody's ([`header::Error::Foreign`]): a miss, left where
+/// it is.
+fn header_of(file: &std::fs::File) -> Result<Header, header::Error> {
     let mut bytes = [0u8; COMPRESSED_HEADER];
-    let read = std::os::unix::fs::FileExt::read_at(file, &mut bytes, 0).ok()?;
-    let field = |at: usize| {
-        bytes[at..]
-            .first_chunk::<8>()
-            .map(|field| u64::from_le_bytes(*field))
-    };
-    if bytes.starts_with(COMPRESSED) && read == COMPRESSED_HEADER {
-        return Some(Header {
-            start: COMPRESSED_HEADER as u64,
-            frame: Some(field(COMPRESSED.len())?),
-            holds: field(COMPRESSED.len() + 8)?,
-        });
-    }
-    (bytes.starts_with(MAGIC) && read >= HEADER)
-        .then(|| field(MAGIC.len()))
-        .flatten()
-        .map(|holds| Header {
-            start: HEADER as u64,
-            frame: None,
-            holds,
-        })
+    let read = std::os::unix::fs::FileExt::read_at(file, &mut bytes, 0).unwrap_or(0);
+    header::read(&bytes[..read])
 }
 
 /// The payload of the entry `file` as a reader of it, how many bytes it holds
@@ -1178,32 +1281,20 @@ fn payload_reader(
     file: &std::fs::File,
     expected: Option<u64>,
 ) -> Option<(Box<dyn std::io::Read>, u64, bool)> {
-    let header = header_of(file)?;
-    let stored = file.metadata().ok()?.len().saturating_sub(header.start);
-    if header.frame.unwrap_or(header.holds) > stored
-        || expected.is_some_and(|expected| expected != header.holds)
-    {
+    let header = header_of(file).ok()?;
+    let after = file.metadata().ok()?.len().saturating_sub(header.start());
+    if header.stored() > after || expected.is_some_and(|expected| expected != header.holds()) {
         return None;
     }
     let mut copy = file.try_clone().ok()?;
-    copy.seek(std::io::SeekFrom::Start(header.start)).ok()?;
-    Some(match header.frame {
-        Some(frame) => (
-            Box::new(content::inflating(copy.take(frame), header.holds)),
-            header.holds,
+    copy.seek(std::io::SeekFrom::Start(header.start())).ok()?;
+    Some(match header {
+        Header::Compressed { frame, holds } => (
+            Box::new(content::inflating(copy.take(frame), holds)),
+            holds,
             true,
         ),
-        None => (Box::new(copy.take(header.holds)), header.holds, false),
-    })
-}
-
-/// Whether the open `file` begins as an entry of a store: [`an_entry`]'s
-/// look, at the file already open rather than at its name again.
-fn begins_as_an_entry(file: &std::fs::File) -> bool {
-    [&MAGIC[..], &COMPRESSED[..]].into_iter().any(|magic| {
-        let mut begins = vec![0u8; magic.len()];
-        std::os::unix::fs::FileExt::read_exact_at(file, &mut begins, 0)
-            .is_ok_and(|()| begins == magic)
+        Header::Plain { holds } => (Box::new(copy.take(holds)), holds, false),
     })
 }
 
@@ -1285,7 +1376,75 @@ impl std::io::Read for Streamed<'_> {
 mod tests {
     use std::path::Path;
 
+    use super::header::{self, Header};
     use super::{Error, Store, suited, suited_by};
+
+    #[test]
+    fn an_entry_s_header_is_its_magic_then_its_lengths_and_reads_back_whatever_follows_it() {
+        // Technique: known answer, the bytes of each header. Oracle: the
+        // format the header module states -- the magic, then each length,
+        // eight bytes little-endian -- and what follows it never read.
+        let plain = Header::Plain { holds: 5 };
+        let compressed = Header::Compressed {
+            frame: 2,
+            holds: 0x0102,
+        };
+        assert_eq!(plain.written(), b"atomos-cache\n\x05\0\0\0\0\0\0\0");
+        assert_eq!(
+            compressed.written(),
+            b"atomos-cache-zstd\n\x02\0\0\0\0\0\0\0\x02\x01\0\0\0\0\0\0"
+        );
+        assert_eq!((plain.start(), plain.holds()), (21, 5));
+        assert_eq!((compressed.start(), compressed.holds()), (34, 0x0102));
+        for each in [plain, compressed] {
+            let mut entry = each.written();
+            assert_eq!(header::read(&entry), Ok(each));
+            entry.extend_from_slice(b"atomos-cache-zstd\n and a payload");
+            assert_eq!(header::read(&entry), Ok(each));
+        }
+    }
+
+    #[test]
+    fn bytes_without_a_whole_magic_are_nobody_s_and_a_magic_without_its_lengths_is_cut_short() {
+        // Technique: equivalence classes and their boundaries -- nothing, a
+        // magic cut, the one magic's beginning of the other's, another
+        // file's bytes; a magic with none of its lengths or all but their
+        // last byte. Oracle: `header::read`'s two refusals, as its
+        // documentation states them.
+        let compressed = Header::Compressed { frame: 1, holds: 2 }.written();
+        let foreign: [&[u8]; 6] = [
+            b"",
+            b"atomos-cach",
+            b"atomos-cache-",
+            b"atomos-cache-zstd",
+            b"ATOMOS-CACHE\n\0\0\0\0\0\0\0\0",
+            b"\x28\xb5\x2f\xfd a Zstandard frame",
+        ];
+        for bytes in foreign {
+            assert_eq!(
+                header::read(bytes),
+                Err(header::Error::Foreign),
+                "{bytes:?}"
+            );
+        }
+        let cut: [&[u8]; 4] = [
+            b"atomos-cache\n",
+            b"atomos-cache\n\x01\0\0\0\0\0\0",
+            b"atomos-cache-zstd\n",
+            &compressed[..compressed.len() - 1],
+        ];
+        for bytes in cut {
+            assert_eq!(header::read(bytes), Err(header::Error::Cut), "{bytes:?}");
+        }
+        assert_eq!(
+            header::Error::Foreign.to_string(),
+            "no entry of a store: it begins with neither magic an entry begins with"
+        );
+        assert_eq!(
+            header::Error::Cut.to_string(),
+            "an entry of a store whose header is cut short"
+        );
+    }
 
     #[test]
     fn a_file_arrives_under_a_name_of_its_key_in_the_staging_folder_and_nowhere_else() {
