@@ -37,6 +37,7 @@ use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
+use super::derived::{Availability, Derivation, Derived};
 use super::observation::Metrics;
 use super::units::{Duration, Program, Share, Size, named};
 use super::{at, once, validate_absolute_path};
@@ -136,7 +137,7 @@ pub struct Workload {
     /// any value at all, so that a file that writes it is refused saying
     /// where it follows from, whatever it writes.
     #[serde(default)]
-    pub availability: Option<Spanned<serde::de::IgnoredAny>>,
+    pub availability: Option<Spanned<Derived<Availability>>>,
 }
 
 /// What a workload's minimum business continuity objective asks back first
@@ -500,10 +501,7 @@ impl Described for Workload {
                     availability,
                     "availability",
                     Kind::Consequence,
-                    Absence::Derived(
-                        "derived from `tolerable_downtime` by BSI 200-2's scale, never written: \
-                            a file that writes it is refused, saying where it follows from",
-                    ),
+                    Absence::Derived(Availability::FOLLOWS),
                     "The protection need of its availability.",
                 ),
             ],
@@ -796,10 +794,7 @@ pub(crate) fn validate(path: &str, workloads: &[Workload]) -> Result<(), Error> 
                     "no such line: it follows from `tolerable_downtime`",
                 ),
                 "`availability` written".to_owned(),
-                "take it out: BSI 200-2 defines the availability category by the tolerable \
-                 downtime -- more than 24 hours normal, one to 24 hours high, less than one hour \
-                 very high -- so it is derived from `tolerable_downtime` and printed, never \
-                 said twice (decision 0084)",
+                &format!("take it out: {}", Availability::FOLLOWS),
             ));
         }
     }

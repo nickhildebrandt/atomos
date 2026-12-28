@@ -17,6 +17,7 @@ pub mod buckets;
 pub mod cache;
 pub mod database_clusters;
 mod delivery;
+pub mod derived;
 pub mod desktop;
 pub mod dns;
 pub mod dyndns;

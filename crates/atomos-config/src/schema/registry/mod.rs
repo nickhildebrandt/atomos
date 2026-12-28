@@ -384,8 +384,11 @@ impl Field {
     ///
     /// Where `T` may be left out -- an `Option`, a removed key -- and
     /// `absence` says it has to be written, and where `kind` is
-    /// [`Kind::Removed`] and `T` is no removed key's or the other way round:
-    /// in the const that describes the block, which then does not build.
+    /// [`Kind::Removed`] and `T` is no removed key's or the other way round,
+    /// and where `T` is a derived key's ([`super::derived::Derived`]) and
+    /// `kind` no [`Kind::Consequence`], or the other way round for a
+    /// consequence of a refused shape: in the const that describes the
+    /// block, which then does not build.
     #[must_use]
     pub const fn of<T: Shaped>(
         _field: Option<&T>,
@@ -399,8 +402,15 @@ impl Field {
             "a field its type lets a file leave out is described as one it has to write"
         );
         assert!(
-            matches!(kind, Kind::Removed) == matches!(T::SHAPE, Shape::Refused),
-            "a removed key is described by its kind and read by its type alike"
+            matches!(T::SHAPE, Shape::Refused)
+                == (matches!(kind, Kind::Removed)
+                    || (matches!(kind, Kind::Consequence) && T::DERIVED)),
+            "a refused shape is a removed key's, or a derived consequence's, and each of them \
+             is read by a type of that shape"
+        );
+        assert!(
+            !T::DERIVED || matches!(kind, Kind::Consequence),
+            "a derived key is described as a consequence"
         );
         Self {
             key,
@@ -480,6 +490,9 @@ pub trait Shaped {
     /// Whether a file may leave a field of it out whatever serde's
     /// attributes say: an `Option`, a removed key.
     const OPTIONAL: bool = false;
+    /// Whether it is a key that follows from others, never written
+    /// ([`super::derived::Derived`]).
+    const DERIVED: bool = false;
 }
 
 /// A block's type, described: the type a file's block is read into.
@@ -629,11 +642,13 @@ impl<T: Described> Shaped for T {
 impl<T: Shaped> Shaped for Option<T> {
     const SHAPE: Shape = T::SHAPE;
     const OPTIONAL: bool = true;
+    const DERIVED: bool = T::DERIVED;
 }
 
 impl<T: Shaped> Shaped for atomos_yaml::Spanned<T> {
     const SHAPE: Shape = T::SHAPE;
     const OPTIONAL: bool = T::OPTIONAL;
+    const DERIVED: bool = T::DERIVED;
 }
 
 impl<T: Shaped> Shaped for Vec<T> {
@@ -657,11 +672,12 @@ impl Shaped for String {
     const SHAPE: Shape = Shape::Value(Value::Text);
 }
 
-/// A key read as any value at all, so that a file that writes it is
-/// refused saying where it follows from, whatever it writes: a
-/// consequence never written (a workload's `availability`).
-impl Shaped for serde::de::IgnoredAny {
-    const SHAPE: Shape = Shape::Value(Value::Datum);
+/// A key that follows from others: refused wherever a file writes it,
+/// as a removed key is, and described as a consequence.
+impl<D> Shaped for super::derived::Derived<D> {
+    const SHAPE: Shape = Shape::Refused;
+    const OPTIONAL: bool = true;
+    const DERIVED: bool = true;
 }
 
 /// A machine's name is text the project chooses.
