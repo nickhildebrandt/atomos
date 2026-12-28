@@ -24,7 +24,9 @@ pub enum Malformed {
          letter, at most 64 characters"
     )]
     Name(String),
-    /// No [`Https`] address.
+    /// No [`Https`] address: the text as [`Https::stripped`] says it, without
+    /// a query or user information, either of which can hold a token or a
+    /// password (the coordinator's ruling of 2026-12-28).
     #[error("{0:?} is no HTTPS address: https://, a host's name, and a path of printable ASCII")]
     Https(String),
     /// No [`Sha256`].
@@ -121,6 +123,33 @@ impl fmt::Display for Name {
 pub struct Https(String);
 
 impl Https {
+    /// `text`, an address or what was written as one, as a refusal says
+    /// it: without its user information -- what stands before an `@` in
+    /// the part after `://` -- and without its query and what follows it,
+    /// either of which can hold a token or a password. The address itself
+    /// says them, where it is fetched.
+    #[must_use]
+    pub fn stripped(text: &str) -> String {
+        let without_query = |text: &str| {
+            text.split_once('?')
+                .map_or(text, |(before, _)| before)
+                .to_owned()
+        };
+        let Some((scheme, rest)) = text.split_once("://") else {
+            return without_query(text);
+        };
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        // A password may hold a `/`, a `?` or a `#` where the address is
+        // malformed: past a `user:` the information ends at the last `@`,
+        // more taken away rather than less.
+        let after_user = match authority.rfind('@') {
+            Some(at) => rest.get(at + 1..),
+            None if authority.contains(':') => rest.rfind('@').and_then(|at| rest.get(at + 1..)),
+            None => None,
+        };
+        format!("{scheme}://{}", without_query(after_user.unwrap_or(rest)))
+    }
+
     /// The last part of its path: the file it names, if it names one.
     #[must_use]
     pub fn file(&self) -> Option<&str> {
@@ -142,7 +171,7 @@ impl TryFrom<String> for Https {
         if well_formed {
             Ok(Self(text))
         } else {
-            Err(Malformed::Https(text))
+            Err(Malformed::Https(Self::stripped(&text)))
         }
     }
 }
@@ -710,6 +739,28 @@ mod tests {
             "https://a.org/x y",
         ] {
             assert!(https(refused).is_err(), "{refused:?}");
+        }
+        // A refused address is said without its user information and its
+        // query, which can hold a password or a token.
+        for (refused, stripped) in [
+            ("https://ada:hunter2@a.org/x?y", "https://a.org/x"),
+            ("https://token@a.org", "https://a.org"),
+            ("http://a.org/x?key=hunter2#part", "http://a.org/x"),
+            ("ftp://a@b@c.org/#x@y", "ftp://c.org/#x@y"),
+            ("https://deploy:s3cr/et@git.a.org/x", "https://git.a.org/x"),
+            ("https://u:p?ss@h.org/", "https://h.org/"),
+            ("https://u:p#ss@h.org/", "https://h.org/"),
+            ("a.org/x?hunter2", "a.org/x"),
+            ("https://a b/", "https://a b/"),
+        ] {
+            assert_eq!(
+                https(refused).map_err(|refused| refused.to_string()),
+                Err(format!(
+                    "{stripped:?} is no HTTPS address: https://, a host's name, and a path of \
+                     printable ASCII"
+                )),
+                "{refused:?}"
+            );
         }
         let digest = "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03";
         assert_eq!(
