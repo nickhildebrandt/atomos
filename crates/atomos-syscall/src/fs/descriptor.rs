@@ -115,6 +115,36 @@ pub fn ioctl_vt_openqry(console: impl AsFd) -> Result<u32, Errno> {
     raw::fs::ioctl_int(console.as_fd(), raw::fs::IntRequest::FreeConsole)
 }
 
+/// `ioctl(VT_ACTIVATE)`: the virtual console `number`, numbered from 1,
+/// brought to the front, asked of a console. The kernel grants it to a
+/// process whose controlling terminal the console is, or one with
+/// `CAP_SYS_TTY_CONFIG`; atomos's consoles are switched by logind alone
+/// (decision 0293), and the call is the test kit's, which races for a
+/// console as a person's process would (`ci/owners.tsv`).
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a file no console;
+/// [`Errno::PERM`] for a caller the console is not the terminal of;
+/// [`Errno::NXIO`] for a console out of the kernel's range.
+pub fn ioctl_vt_activate(console: impl AsFd, number: u32) -> Result<(), Errno> {
+    raw::fs::ioctl_vt_activate(console.as_fd(), number.into())
+}
+
+/// `ioctl(TIOCNOTTY)`: the caller's controlling terminal given up, asked
+/// of that terminal. A session's leader that gives it up sends `SIGHUP`
+/// and `SIGCONT` to the terminal's foreground group, which its own group
+/// is where it reads the terminal. As [`ioctl_vt_activate`], the test
+/// kit's (`ci/owners.tsv`).
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a file that is not the
+/// caller's controlling terminal -- one no terminal at all among them.
+pub fn ioctl_tiocnotty(terminal: impl AsFd) -> Result<(), Errno> {
+    raw::fs::ioctl_tiocnotty(terminal.as_fd())
+}
+
 /// `lseek(2)`: the offset moved, and where it is now.
 ///
 /// # Errors
@@ -342,6 +372,77 @@ mod tests {
         assert_eq!(super::ioctl_vt_openqry(&file), Err(Errno::NOTTY));
         let (reader, _writer) = std::io::pipe().expect("a pipe");
         assert_eq!(super::ioctl_vt_openqry(&reader), Err(Errno::NOTTY));
+    }
+
+    #[test]
+    fn only_a_console_is_asked_to_switch_the_consoles() {
+        // Technique: partition -- a file, a pipe and a pseudo-terminal,
+        // none a virtual console. Oracle: specification, `vt_ioctl` is a
+        // console's alone: every other file answers ENOTTY. The switch a
+        // console grants or refuses is the QEMU test's, on a machine's
+        // console (atomos-testkit's `console_race`).
+        let (_directory, file) = temporary();
+        assert_eq!(super::ioctl_vt_activate(&file, 1), Err(Errno::NOTTY));
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(super::ioctl_vt_activate(&reader, 1), Err(Errno::NOTTY));
+        let terminal = crate::pseudo_terminal::open().expect("a pseudo-terminal");
+        let side = super::super::open(
+            terminal.path(),
+            OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("its terminal side");
+        assert_eq!(super::ioctl_vt_activate(&side, 1), Err(Errno::NOTTY));
+    }
+
+    #[test]
+    fn a_controlling_terminal_is_given_up_once_and_only_by_its_session() {
+        // Technique: state-transition -- in a child that leads a session of
+        // its own, a pseudo-terminal opened without O_NOCTTY becomes its
+        // controlling terminal; given up, it is none, and asked again the
+        // kernel finds no terminal to give up. Oracle: specification,
+        // tty_ioctl(4)'s TIOCNOTTY and /proc/self/stat's tty_nr. The child
+        // blocks SIGHUP first: the leader that gives its terminal up sends
+        // it to the terminal's foreground group, its own.
+        let terminal = crate::pseudo_terminal::open().expect("a pseudo-terminal");
+        let path = terminal.path();
+        let status = crate::raw::process::forked(|| {
+            let hung_up = crate::signal::SignalSet::empty()
+                .with(atomos_syscall_process::process::Signal::HUP)
+                .expect("a set of SIGHUP");
+            crate::signal::pthread_sigmask(crate::signal::Masking::Block, hung_up)
+                .expect("SIGHUP blocked");
+            crate::process::setsid().expect("a session of its own");
+            let side = super::super::open(&path, OFlags::RDWR | OFlags::CLOEXEC, Mode::empty())
+                .expect("its terminal side, taken as the session's terminal");
+            let held = controlling_terminal() != 0;
+            let given_up = super::ioctl_tiocnotty(&side);
+            held && given_up.is_ok()
+                && controlling_terminal() == 0
+                && super::ioctl_tiocnotty(&side) == Err(Errno::NOTTY)
+        });
+        assert_eq!(status, 0);
+        // Not the caller's terminal: no terminal of this process's, and a
+        // file no terminal at all.
+        let side = super::super::open(
+            &path,
+            OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("its terminal side");
+        assert_eq!(super::ioctl_tiocnotty(&side), Err(Errno::NOTTY));
+        let (_directory, file) = temporary();
+        assert_eq!(super::ioctl_tiocnotty(&file), Err(Errno::NOTTY));
+    }
+
+    /// The device number of this process's controlling terminal, as
+    /// `/proc/self/stat`'s seventh field says it: 0 for none.
+    fn controlling_terminal() -> u64 {
+        let stat = std::fs::read_to_string("/proc/self/stat").expect("its own status");
+        stat.rsplit_once(") ")
+            .and_then(|(_, fields)| fields.split(' ').nth(4))
+            .and_then(|number| number.parse().ok())
+            .expect("a terminal's number")
     }
 
     #[test]
