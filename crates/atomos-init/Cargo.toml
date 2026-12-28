@@ -37,7 +37,9 @@ atomos-kernel-modules = { workspace = true }
 # The system calls PID 1 makes -- mount(2), finit_module(2), the
 # device-mapper's requests, the kernel's SHA-256 over AF_ALG, chroot(2),
 # execv(3), dup2(2), reboot(2) -- safe to call, and the unsafe code that
-# makes them kept there (decision 0125).
+# makes them kept there (decision 0125); and the record of the verified
+# layer's device a program maps a file of the image by, as `mm` reads it
+# (decision 0061, amended 2026-12-27).
 atomos-syscall = { workspace = true }
 # The kernel's error numbers as atomos-syscall answers them: `ENODEV`, a
 # module written for hardware the machine does not have; and a boot
