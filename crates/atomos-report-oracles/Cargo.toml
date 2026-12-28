@@ -28,7 +28,7 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The SHA-256 CTRF's own examples are pinned by (decision 0074).
 atomos-cryptography = { workspace = true }
-hex = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 
 [lints]
 workspace = true

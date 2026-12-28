@@ -116,29 +116,14 @@ impl Id {
     /// lowercase hexadecimal digits, and nothing else.
     #[must_use]
     pub fn read(written: &str) -> Option<Self> {
-        hexadecimal(written).map(Self)
+        atomos_hexadecimal::decode(written).ok().map(Self)
     }
 }
 
 impl fmt::Display for Id {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
-}
-
-/// The 32 bytes `written` says in lowercase hexadecimal, its one writing:
-/// none where it is anything else.
-pub(crate) fn hexadecimal(written: &str) -> Option<[u8; 32]> {
-    if written.len() != 64
-        || !written
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    {
-        return None;
-    }
-    let mut bytes = [0; 32];
-    hex::decode_to_slice(written, &mut bytes).ok()?;
-    Some(bytes)
 }
 
 #[cfg(test)]

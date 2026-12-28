@@ -16,12 +16,12 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A manifest's digest in an entry, the one way atomos writes hexadecimal
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The log the ledger is, of the one engine (decision 0307; R8-5), over the
 # store its host hands it.
 atomos-ledger = { workspace = true }
-# A manifest's digest in an entry, the one way atomos writes hexadecimal
-# (decision 0053).
-hex = { workspace = true }
 # A refusal said as every error of atomos is.
 thiserror = { workspace = true }
 

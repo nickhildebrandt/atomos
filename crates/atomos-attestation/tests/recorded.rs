@@ -40,8 +40,8 @@ fn pcrs(text: &str) -> Vec<(u32, [u8; 32])> {
     text.lines()
         .map(|line| {
             let (pcr, value) = line.split_once(' ').expect("a PCR and its value");
-            let mut bytes = [0; 32];
-            hex::decode_to_slice(value, &mut bytes).expect("32 bytes as hexadecimal");
+            let bytes: [u8; 32] =
+                atomos_hexadecimal::decode(value).expect("32 bytes as hexadecimal");
             (pcr.parse().expect("a PCR's number"), bytes)
         })
         .collect()
@@ -169,8 +169,8 @@ fn pcr_7_after_the_2023_update_is_the_one_the_2011_start_s_log_predicts() {
     assert_eq!(
         before
             .predicted(&changes, Components::Vouched)
-            .map(hex::encode),
-        Ok(hex::encode(pcr_7(&pcrs(PCRS_2023))))
+            .map(atomos_hexadecimal::encode),
+        Ok(atomos_hexadecimal::encode(pcr_7(&pcrs(PCRS_2023))))
     );
     // Unvouched for, the update is refused: db allows more, and what the
     // firmware refused at the 2011 start is in no log.
@@ -182,8 +182,10 @@ fn pcr_7_after_the_2023_update_is_the_one_the_2011_start_s_log_predicts() {
     );
     // And no change predicts the PCR 7 the 2011 start read.
     assert_eq!(
-        before.predicted(&[], Components::Unknown).map(hex::encode),
-        Ok(hex::encode(pcr_7(&pcrs(PCRS_2011))))
+        before
+            .predicted(&[], Components::Unknown)
+            .map(atomos_hexadecimal::encode),
+        Ok(atomos_hexadecimal::encode(pcr_7(&pcrs(PCRS_2011))))
     );
 }
 
@@ -201,8 +203,8 @@ fn the_2011_start_s_log_held_to_the_2023_start_s_pcr_7_parts_after_its_authority
         before.verify(&[(7, read_2023)]),
         Err(Disagreement::Value {
             pcr: 7,
-            read: hex::encode(read_2023),
-            replayed: hex::encode(pcr_7(&pcrs(PCRS_2011))),
+            read: atomos_hexadecimal::encode(read_2023),
+            replayed: atomos_hexadecimal::encode(pcr_7(&pcrs(PCRS_2011))),
             last: Some(authority),
         })
     );

@@ -178,8 +178,11 @@ mod tests {
 
     fn private(seed: &str) -> PrivateKey {
         PrivateKey {
-            key: PKey::private_key_from_raw_bytes(&hex::decode(seed).expect("hex"), Id::ED25519)
-                .expect("a key"),
+            key: PKey::private_key_from_raw_bytes(
+                &atomos_hexadecimal::decode::<Vec<u8>>(seed).expect("hex"),
+                Id::ED25519,
+            )
+            .expect("a key"),
         }
     }
 
@@ -195,9 +198,11 @@ mod tests {
         // verifying is the proof that every derivation is byte for byte
         // the one before.
         let stanza = Stanza {
-            share: hex::decode("fa9c2aa0397a2e81adf137faa2dde4554ecfd816b0d3464b1c9a7ab552b6062d")
-                .expect("hex"),
-            body: hex::decode(
+            share: atomos_hexadecimal::decode::<Vec<u8>>(
+                "fa9c2aa0397a2e81adf137faa2dde4554ecfd816b0d3464b1c9a7ab552b6062d",
+            )
+            .expect("hex"),
+            body: atomos_hexadecimal::decode::<Vec<u8>>(
                 "47f4eb6cb258b11b4921cd50c8cd1c8e87c51df5fdff5a3587327a92f2237710\
                  d5111137da49672f32f7310a5dc9491e",
             )
@@ -205,7 +210,7 @@ mod tests {
         };
         let opened = unwrap(&private(SEED), LABEL, &stanza).expect("it opens");
         assert_eq!(
-            hex::encode(opened.expose_secret()),
+            atomos_hexadecimal::encode(opened.expose_secret()),
             "f2ede98408e83e02fb26700735f342f70e0316c82899d748d9e29bb8696fe921"
         );
         assert!(

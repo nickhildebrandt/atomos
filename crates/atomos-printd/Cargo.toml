@@ -23,6 +23,8 @@ atomos-cryptography = { workspace = true }
 atomos-dns = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A job's UUID written as hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The one HTTPS client, its client for a device taken by its key.
 atomos-https = { workspace = true }
 # IPP's one encoding, a printer's description, a job's ticket, and the
@@ -42,8 +44,6 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# A job's UUID written as hexadecimal (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

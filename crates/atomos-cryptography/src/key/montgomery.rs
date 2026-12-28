@@ -115,8 +115,11 @@ mod tests {
 
     fn private(seed: &str) -> PrivateKey {
         PrivateKey {
-            key: PKey::private_key_from_raw_bytes(&hex::decode(seed).expect("hex"), Id::ED25519)
-                .expect("a key"),
+            key: PKey::private_key_from_raw_bytes(
+                &atomos_hexadecimal::decode::<Vec<u8>>(seed).expect("hex"),
+                Id::ED25519,
+            )
+            .expect("a key"),
         }
     }
 
@@ -124,8 +127,10 @@ mod tests {
     fn the_base_point_maps_to_u_9() {
         // RFC 7748, section 4.1: Ed25519's base point, y = 4/5, is
         // Curve25519's u = 9.
-        let base = hex::decode("5866666666666666666666666666666666666666666666666666666666666666")
-            .expect("hex");
+        let base = atomos_hexadecimal::decode::<Vec<u8>>(
+            "5866666666666666666666666666666666666666666666666666666666666666",
+        )
+        .expect("hex");
         let mut nine = [0u8; 32];
         nine[0] = 9;
         assert_eq!(public(&base).montgomery().expect("mapped"), nine);
@@ -157,12 +162,18 @@ mod tests {
                 .expect("a key"),
             };
             assert_eq!(
-                hex::encode(half.key.raw_public_key().expect("raw")),
+                atomos_hexadecimal::encode(half.key.raw_public_key().expect("raw")),
                 ed25519
             );
-            assert_eq!(hex::encode(half.montgomery().expect("mapped")), x25519);
+            assert_eq!(
+                atomos_hexadecimal::encode(half.montgomery().expect("mapped")),
+                x25519
+            );
             let own = key.montgomery().expect("its X25519 key");
-            assert_eq!(hex::encode(own.public().expect("public")), x25519);
+            assert_eq!(
+                atomos_hexadecimal::encode(own.public().expect("public")),
+                x25519
+            );
         }
     }
 

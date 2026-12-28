@@ -47,7 +47,7 @@ impl Digest {
 /// Lowercase hexadecimal, as atomos writes every digest (decision 0053).
 impl fmt::Display for Digest {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
 }
 

@@ -33,6 +33,9 @@ atomos-dbus = { workspace = true }
 atomos-directories = { workspace = true }
 # A failure said whole, each cause under it once (§5d rule 39).
 atomos-error = { workspace = true }
+# A result's identifier percent-encoded, its digits by the one codec,
+# atomos-hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The priority of the program's lines (§5d rule 27).
 atomos-journal = { workspace = true }
 # The one folding and score every search of the desktop ranks by (decision
@@ -51,9 +54,6 @@ atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# A result's identifier percent-encoded, its digits the hex crate's, the
-# one place bytes are written as hexadecimal (decision 0053).
-hex = { workspace = true }
 # The scan of every folded name for a query's longest word, vectorised
 # (decision 0205).
 memchr = { workspace = true }

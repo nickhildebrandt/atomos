@@ -79,7 +79,7 @@ impl Declaration<'_> {
     /// `ATOMOS_DECLARATION_SHA256=<hex>`.
     #[must_use]
     pub fn release_line(&self) -> String {
-        format!("{FIELD}={}", hex::encode(self.digest()))
+        format!("{FIELD}={}", atomos_hexadecimal::encode(self.digest()))
     }
 }
 
@@ -137,7 +137,7 @@ mod tests {
             declaration.release_line(),
             format!(
                 "{FIELD}={}",
-                hex::encode(atomos_cryptography::digest::sha256(lines.as_bytes()))
+                atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(lines.as_bytes()))
             )
         );
     }

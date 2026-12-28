@@ -160,7 +160,10 @@ impl KeyId {
     pub fn of(cluster: &Cluster, generation: Generation, kek: &Kek) -> Result<Self, Underived> {
         let mut tag = [0; 32];
         derive::subkey(kek.0.expose_secret(), KEY_ID_LABEL, &mut tag)?;
-        Ok(Self(format!("{cluster}.{generation}.{}", hex::encode(tag))))
+        Ok(Self(format!(
+            "{cluster}.{generation}.{}",
+            atomos_hexadecimal::encode(tag)
+        )))
     }
 
     /// The key ID as the API server is told it.
@@ -280,7 +283,10 @@ mod tests {
         let id =
             KeyId::of(&Cluster::new("c").expect("a name"), Generation::FIRST, &kek).expect("an ID");
         assert_ne!(sealing.expose_secret(), &[0x2a; KEY]);
-        assert!(!id.as_str().ends_with(&hex::encode(sealing.expose_secret())));
+        assert!(
+            !id.as_str()
+                .ends_with(&atomos_hexadecimal::encode(sealing.expose_secret()))
+        );
         // The same key derives the same key that seals, every time.
         assert_eq!(
             kek.sealing().expect("again").expose_secret(),

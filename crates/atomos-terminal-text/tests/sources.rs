@@ -49,7 +49,7 @@ fn every_file_of_the_database_is_unicode_s_by_its_digest() {
         );
         let bytes = std::fs::read(directory().join(file)).expect("the file");
         assert_eq!(
-            hex::encode(atomos_cryptography::digest::sha256(&bytes)),
+            atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(&bytes)),
             as_held,
             "{file} is the file recorded"
         );

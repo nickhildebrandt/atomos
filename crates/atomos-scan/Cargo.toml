@@ -45,6 +45,8 @@ atomos-debian = { workspace = true }
 atomos-engine = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A digest written as hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The one HTTPS client the feeds are fetched over.
 atomos-https = { workspace = true }
 # The one upstream watch's intake rule, which weighs a release by the
@@ -61,8 +63,6 @@ atomos-security-documents = { workspace = true }
 # atomos takes it.
 # A feed's JSON packed with gzip before it is kept, by Debian's zlib.
 flate2 = { workspace = true }
-# A digest written as hexadecimal (decision 0053).
-hex = { workspace = true }
 # The moment a feed's content is of, as each publisher writes it: RFC 3339
 # at any offset and to any fraction of a second, and HTTP's date.
 jiff = { workspace = true }

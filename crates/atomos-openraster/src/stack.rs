@@ -709,8 +709,7 @@ fn extension(element: &Element) -> Result<Option<Extension>, Error> {
         let value = attribute.value.clone();
         match attribute.name.as_str() {
             "rendered-sha256" => {
-                let mut digest = [0u8; 32];
-                hex::decode_to_slice(&value, &mut digest).map_err(|_| {
+                let digest: [u8; 32] = atomos_hexadecimal::decode(&value).map_err(|_| {
                     refused(
                         "layer",
                         "atomos:rendered-sha256",
@@ -872,7 +871,11 @@ fn written_extension(
     extension: &Extension,
 ) -> Result<(), Unwritable> {
     if let Some(rendered) = extension.rendered {
-        let _ = write!(out, " atomos:rendered-sha256=\"{}\"", hex::encode(rendered));
+        let _ = write!(
+            out,
+            " atomos:rendered-sha256=\"{}\"",
+            atomos_hexadecimal::encode(rendered)
+        );
     }
     for (attribute, file) in [
         ("original", &extension.original),

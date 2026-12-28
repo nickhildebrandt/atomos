@@ -149,7 +149,7 @@ fn said(display: &str, prebuilt: &Prebuilt) -> Vec<Vec<String>> {
     }
     rows.push(row(&["Steps run", &prebuilt.steps.to_string()]));
     for asked in &prebuilt.asked {
-        let key = hex::encode(asked.digest);
+        let key = atomos_hexadecimal::encode(asked.digest);
         let made = match asked.made {
             Made::Kept => "in the cache",
             Made::Built => "built, and kept in the cache",

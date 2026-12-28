@@ -129,7 +129,10 @@ pub(crate) struct Updated {
 pub(crate) fn verified(uki: &[u8]) -> String {
     let root_hash = atomos_update::release::root_hash(uki)
         .expect("the UKI's signed command line names its root hash");
-    format!("through dm-verity, root hash {}", hex::encode(root_hash))
+    format!(
+        "through dm-verity, root hash {}",
+        atomos_hexadecimal::encode(root_hash)
+    )
 }
 
 /// A machine started, and the port of the loopback QEMU forwards to its
@@ -916,8 +919,9 @@ fn held_by_its_record(image: &Path, format: &str, bytes: &[u8]) {
         .iter_mut()
         .find(|output| output["format"] == format)
         .unwrap_or_else(|| panic!("the record names its {format}"));
-    output["sha256"] =
-        serde_json::Value::String(hex::encode(atomos_cryptography::digest::sha256(bytes)));
+    output["sha256"] = serde_json::Value::String(atomos_hexadecimal::encode(
+        atomos_cryptography::digest::sha256(bytes),
+    ));
     output["bytes"] = serde_json::Value::from(bytes.len());
     std::fs::write(&record_at, record.to_string()).expect("the record");
 }

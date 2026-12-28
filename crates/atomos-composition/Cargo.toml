@@ -17,11 +17,11 @@ kind = "own"
 [dependencies]
 atomos-cryptography = { workspace = true }
 atomos-graph = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 # A kernel's modules, read by their one reader, whose edges the derivations
 # `kernel-dependency`, `softdep`, `weakdep` and `firmware` draw (roadmap
 # M15.71).
 atomos-kernel-modules = { workspace = true }
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -19,7 +19,7 @@
 use atomos_cryptography::digest::sha512;
 use atomos_ledger::decimal;
 
-use crate::{Word, digest};
+use crate::Word;
 
 /// The timestamp's first line: what the note is.
 pub const HEADER: &str = "atomos release timestamp";
@@ -87,7 +87,7 @@ impl Timestamp {
             self.expires,
             self.index.version,
             self.index.size,
-            hex::encode(self.index.sha512)
+            atomos_hexadecimal::encode(self.index.sha512)
         )
     }
 }
@@ -146,7 +146,7 @@ fn named(text: &str) -> Option<Named> {
     let mut fields = text.split(' ');
     let version = decimal::read(fields.next()?)?;
     let size = decimal::read(fields.next()?)?;
-    let sha512 = digest(fields.next()?)?;
+    let sha512 = atomos_hexadecimal::decode(fields.next()?).ok()?;
     fields.next().is_none().then_some(Named {
         version,
         size,

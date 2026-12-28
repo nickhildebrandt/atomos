@@ -13,7 +13,7 @@
 //!
 //! let digest = hash(MessageDigest::sha256(), b"abc").expect("a digest");
 //! assert_eq!(
-//!     hex::encode(&*digest),
+//!     atomos_hexadecimal::encode(&*digest),
 //!     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 //! );
 //! ```
@@ -288,8 +288,8 @@ mod tests {
     /// The digest of `data`, a hexadecimal text, under `algorithm`, in
     /// hexadecimal.
     fn digest(algorithm: MessageDigest, data: &str) -> String {
-        let data = hex::decode(data).expect("hexadecimal");
-        hex::encode(&*hash(algorithm, &data).expect("a digest"))
+        let data = atomos_hexadecimal::decode_either_case::<Vec<u8>>(data).expect("hexadecimal");
+        atomos_hexadecimal::encode(&*hash(algorithm, &data).expect("a digest"))
     }
 
     #[test]
@@ -407,7 +407,7 @@ mod tests {
         hasher.update(&[0x42, 0xF4]).expect("fed");
         hasher.update(&[0x97, 0xE0]).expect("fed");
         assert_eq!(
-            hex::encode(&*hasher.finish().expect("a digest")),
+            atomos_hexadecimal::encode(&*hasher.finish().expect("a digest")),
             "7c430f178aefdf1487fee7144e9641e2"
         );
         let bytes: Vec<u8> = (0..=255).cycle().take(1000).collect();

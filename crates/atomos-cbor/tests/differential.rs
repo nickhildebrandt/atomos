@@ -252,13 +252,13 @@ fn the_readers_differ_only_where_the_page_says() {
                 theirs.and_then(from_ciborium),
                 Some(as_ciborium_holds(&ours.value)),
                 "{}",
-                hex::encode(&input)
+                atomos_hexadecimal::encode(&input)
             ),
             Err(error) if refused_where_ciborium_reads(error.fault) => {}
             Err(error) => assert!(
                 theirs.is_none(),
                 "{}: {}",
-                hex::encode(&input),
+                atomos_hexadecimal::encode(&input),
                 atomos_error::said(&error)
             ),
         }

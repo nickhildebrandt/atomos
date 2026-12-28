@@ -193,7 +193,7 @@ fn key(msap: &Msap) -> Map<String, Value> {
     );
     key.insert(
         "chassisIdentifier".to_owned(),
-        Value::String(hex::encode(&msap.chassis.value)),
+        Value::String(atomos_hexadecimal::encode(&msap.chassis.value)),
     );
     key.insert(
         "portSubtype".to_owned(),
@@ -201,7 +201,7 @@ fn key(msap: &Msap) -> Map<String, Value> {
     );
     key.insert(
         "portIdentifier".to_owned(),
-        Value::String(hex::encode(&msap.port.value)),
+        Value::String(atomos_hexadecimal::encode(&msap.port.value)),
     );
     key
 }

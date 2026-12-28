@@ -76,8 +76,8 @@ fn conversed(name: &str, shows: &str, program: &str, arguments: &[&str], session
         bus: written,
     };
     assert_eq!(
-        hex::encode(transcript.replayed()),
-        hex::encode(&transcript.bus),
+        atomos_hexadecimal::encode(transcript.replayed()),
+        atomos_hexadecimal::encode(&transcript.bus),
         "{name}: replayed, the bus writes back what it wrote"
     );
     atomos_testkit::golden::held_by(golden(name), transcript.write(), |_| {

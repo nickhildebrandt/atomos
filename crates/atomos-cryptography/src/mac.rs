@@ -126,7 +126,7 @@ mod tests {
             let key = Key::new(&bytes(key)).expect("a key");
             let mac = key.sign(message).expect("signed");
             assert_eq!(mac.len(), LENGTH);
-            assert_eq!(hex::encode(&mac), expected);
+            assert_eq!(atomos_hexadecimal::encode(&mac), expected);
             assert_eq!(key.verify(message, &mac).ok(), Some(true));
             let mut forged = mac.clone();
             forged[LENGTH - 1] ^= 1;
@@ -149,9 +149,10 @@ mod tests {
             .expect("derived");
         // The derived key's secret is the chain's last MAC: a MAC made under
         // it is the MAC under a key of those bytes.
-        let expected =
-            hex::decode("f4780e2d9f65fa895f9c67b32ce1baf0b0d8a43505a000a1a9e090d414db404d")
-                .expect("hex");
+        let expected = atomos_hexadecimal::decode::<Vec<u8>>(
+            "f4780e2d9f65fa895f9c67b32ce1baf0b0d8a43505a000a1a9e090d414db404d",
+        )
+        .expect("hex");
         let under_expected = Key::new(&bytes(&expected)).expect("a key");
         assert_eq!(
             signing.sign(b"a message").expect("signed"),

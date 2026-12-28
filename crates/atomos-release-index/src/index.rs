@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 
 use atomos_ledger::decimal;
 
-use crate::{Word, digest};
+use crate::Word;
 
 /// The index's first line: what the note is.
 pub const HEADER: &str = "atomos release index";
@@ -189,8 +189,8 @@ impl Index {
                 name.to_string(),
                 entry.version.to_string(),
                 entry.released.to_string(),
-                hex::encode(entry.kept_under),
-                hex::encode(entry.sha256),
+                atomos_hexadecimal::encode(entry.kept_under),
+                atomos_hexadecimal::encode(entry.sha256),
             ]
             .join(" ");
             text.push_str(&line);
@@ -266,8 +266,8 @@ fn recipe(line: &str) -> Option<(Word, Entry)> {
     let name = Word::new(fields.next()?)?;
     let version = Word::new(fields.next()?)?;
     let released = decimal::read(fields.next()?)?;
-    let kept_under = digest(fields.next()?)?;
-    let sha256 = digest(fields.next()?)?;
+    let kept_under = atomos_hexadecimal::decode(fields.next()?).ok()?;
+    let sha256 = atomos_hexadecimal::decode(fields.next()?).ok()?;
     fields.next().is_none().then_some((
         name,
         Entry {

@@ -67,10 +67,13 @@ impl Secret {
                 ("base64", base64_within(value, 0)),
                 ("base64 after one byte", base64_within(value, 1)),
                 ("base64 after two bytes", base64_within(value, 2)),
-                ("hexadecimal", hex::encode(value).into_bytes()),
+                (
+                    "hexadecimal",
+                    atomos_hexadecimal::encode(value).into_bytes(),
+                ),
                 (
                     "hexadecimal in capitals",
-                    hex::encode_upper(value).into_bytes(),
+                    atomos_hexadecimal::encode_upper(value).into_bytes(),
                 ),
             ],
         }
@@ -378,7 +381,7 @@ mod tests {
             b"the control, then ".as_slice(),
             value,
             b" and ",
-            hex::encode(value).as_bytes(),
+            atomos_hexadecimal::encode(value).as_bytes(),
         ]
         .concat();
         let said = refused(

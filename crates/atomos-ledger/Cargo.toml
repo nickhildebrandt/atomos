@@ -29,12 +29,12 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # What a test or an oracle says of an error, whole (§5d rule 39).
 atomos-error = { workspace = true }
+# The known answers of C2SP's and RFC 9162's vectors, as their documents
+# write them (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-# The known answers of C2SP's and RFC 9162's vectors, as their documents
-# write them (decision 0053).
-hex = { workspace = true }
 # A log's laws over any entries, and its readers over any input (§7); the
 # afl targets are fuzz/targets/read_ledger_*.rs.
 proptest = { workspace = true }

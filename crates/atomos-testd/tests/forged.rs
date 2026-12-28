@@ -112,7 +112,8 @@ fn said<'a>(steps: &'a str, name: &str) -> &'a str {
 
 /// The segment the daemon saw at the step `name`.
 fn seen(steps: &str, name: &str) -> Segment {
-    let packet = hex::decode(said(steps, name)).expect("a packet in hexadecimal");
+    let packet =
+        atomos_hexadecimal::decode::<Vec<u8>>(said(steps, name)).expect("a packet in hexadecimal");
     segment::read(&packet).expect("a segment")
 }
 

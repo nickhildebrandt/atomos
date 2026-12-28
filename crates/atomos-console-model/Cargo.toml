@@ -22,6 +22,9 @@ source = "git+https://gitlab.gnome.org/GNOME/console"
 version = "51.0"
 
 [dependencies]
+# A link's bytes escaped as RFC 3986's upper-case hexadecimal (decision
+# 0053).
+atomos-hexadecimal = { workspace = true }
 # The console host's name on the bus, built from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
@@ -30,9 +33,6 @@ atomos-namespace = { workspace = true }
 # (R22.35), which the permission service holds an app's unit by too
 # (decision 0274).
 atomos-systemd-client = { workspace = true }
-# A link's bytes escaped as RFC 3986's upper-case hexadecimal (decision
-# 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

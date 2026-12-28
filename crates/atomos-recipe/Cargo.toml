@@ -33,6 +33,8 @@ atomos-graph = { workspace = true }
 # The processor's level every recipe is compiled for: the one baseline of
 # all of atomos (decision 0301).
 atomos-hardware = { workspace = true }
+# A pin written and read as hexadecimal: atomos-hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # What a linker reads of a shared library -- its dynamic section and
 # symbols, by the one ELF reader (roadmap M15.62) -- for an artefact's
 # interface digest, which keys the recipes that link against it; and what
@@ -41,8 +43,6 @@ atomos-image = { workspace = true }
 # A recipe read by the reader the image's configuration is read with, so
 # that every YAML file of the project is one dialect (decision 0282).
 atomos-yaml = { workspace = true }
-# A pin written and read as hexadecimal: the `hex` crate (decision 0053).
-hex = { workspace = true }
 # A release's moment read as RFC 3339 writes it in UTC, by the workspace's
 # one reader of time.
 jiff = { workspace = true }

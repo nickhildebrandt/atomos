@@ -872,8 +872,8 @@ mod tests {
             assert_eq!(file.entries(), said.len() as u64);
             for (index, (seqnum, realtime, monotonic)) in said.iter().enumerate() {
                 let stamp = stamp_of(&mut file, index as u64);
-                assert_eq!(hex::encode(stamp.sequence), sequence);
-                assert_eq!(hex::encode(stamp.boot_id), BOOT);
+                assert_eq!(atomos_hexadecimal::encode(stamp.sequence), sequence);
+                assert_eq!(atomos_hexadecimal::encode(stamp.boot_id), BOOT);
                 assert_eq!(
                     (stamp.seqnum, stamp.realtime, stamp.monotonic),
                     (*seqnum, *realtime, *monotonic),
@@ -897,7 +897,7 @@ mod tests {
             assert_eq!(*file.source(), bytes);
         }
         assert_eq!(
-            hex::encode(opened(ACTIVE).id()),
+            atomos_hexadecimal::encode(opened(ACTIVE).id()),
             "3ce75642ab594a20adde176d606950a7"
         );
     }

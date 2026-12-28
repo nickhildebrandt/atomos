@@ -1002,7 +1002,10 @@ fn painted(what: &str, attribute: &str, opacity: &str, paint: Paint) -> Result<S
                     "has a paint whose opacity is out of 0 to 1",
                 ));
             }
-            let mut out = format!(" {attribute}=\"#{}\"", hex::encode([red, green, blue]));
+            let mut out = format!(
+                " {attribute}=\"#{}\"",
+                atomos_hexadecimal::encode([red, green, blue])
+            );
             if alpha.to_bits() != 1.0_f64.to_bits() {
                 let _ = write!(out, " {opacity}=\"{}\"", written(alpha));
             }

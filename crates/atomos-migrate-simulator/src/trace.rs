@@ -327,7 +327,7 @@ fn tape_text(tape: &[u8]) -> String {
     if tape.is_empty() {
         "-".to_owned()
     } else {
-        hex::encode(tape)
+        atomos_hexadecimal::encode(tape)
     }
 }
 

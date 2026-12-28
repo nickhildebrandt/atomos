@@ -417,7 +417,7 @@ mod tests {
             let (sum, name) = line.split_once("  ").expect("a sum and a name");
             let bytes = std::fs::read(fixtures().join(name)).expect("vendored");
             assert_eq!(
-                hex::encode(atomos_cryptography::digest::sha256(&bytes)),
+                atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(&bytes)),
                 sum,
                 "{name}"
             );

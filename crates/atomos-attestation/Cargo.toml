@@ -18,12 +18,12 @@ kind = "own"
 # SHA-256, the digest of the bank replayed and of an event's data (decision
 # 0074).
 atomos-cryptography = { workspace = true }
+# A PCR's value said as the kernel says it, in an error (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The one extend of a PCR and the SHA-256 bank's identifier (`pcr`), the
 # firmware's signature databases a prediction reads (`signature_list`) and
 # the GUIDs they and the log hold (`gpt::Guid`).
 atomos-image = { workspace = true }
-# A PCR's value said as the kernel says it, in an error (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

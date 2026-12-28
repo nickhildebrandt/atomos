@@ -173,9 +173,8 @@ pub fn decoded(text: &str) -> Result<Vec<u8>, Undecoded> {
     while let Some(&byte) = bytes.get(at) {
         if byte == b'%' {
             let digits = bytes.get(at + 1..at + 3).ok_or(Undecoded)?;
-            let mut value = [0_u8; 1];
-            hex::decode_to_slice(digits, &mut value).map_err(|_| Undecoded)?;
-            out.push(value[0]);
+            let [value] = atomos_hexadecimal::decode_either_case(digits).map_err(|_| Undecoded)?;
+            out.push(value);
             at += 3;
         } else {
             out.push(byte);
@@ -202,7 +201,7 @@ pub fn uri_encoded(out: &mut String, bytes: &[u8], slash: Slash) {
             out.push(char::from(byte));
         } else {
             out.push('%');
-            out.push_str(&hex::encode_upper([byte]));
+            out.push_str(&atomos_hexadecimal::encode_upper([byte]));
         }
     }
 }
@@ -307,7 +306,7 @@ pub fn header_line<'a>(values: impl Iterator<Item = &'a str>) -> String {
 pub fn string_to_sign(date: AmzDate, scope: &Scope, canonical_request: &str) -> String {
     format!(
         "{ALGORITHM}\n{date}\n{scope}\n{}",
-        hex::encode(digest::sha256(canonical_request.as_bytes()))
+        atomos_hexadecimal::encode(digest::sha256(canonical_request.as_bytes()))
     )
 }
 

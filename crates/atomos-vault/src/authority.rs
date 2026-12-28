@@ -773,7 +773,10 @@ impl Cluster {
             .first()
             .map_or("", |(_, certificate)| certificate.as_str());
         if secure(token)
-            != Some(hex::encode(atomos_cryptography::digest::sha256(servers.as_bytes())).as_str())
+            != Some(
+                atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(servers.as_bytes()))
+                    .as_str(),
+            )
         {
             return Err(unreadable(
                 "its token names the hash of another servers' authority".to_owned(),
@@ -876,8 +879,8 @@ fn token(servers: &str) -> Result<SecretString, Error> {
         .map_err(failed("drawing a cluster's token"))?;
     Ok(SecretString::from(format!(
         "K10{}::server:{}",
-        hex::encode(digest),
-        hex::encode(secret.expose_secret())
+        atomos_hexadecimal::encode(digest),
+        atomos_hexadecimal::encode(secret.expose_secret())
     )))
 }
 

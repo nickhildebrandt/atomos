@@ -44,6 +44,8 @@ memchr = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Bytes written as hexadecimal digits: the one place (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The workspace's one fetch scheduler, which the lab's store is filled
 # through.
 atomos-oci = { workspace = true }
@@ -57,8 +59,6 @@ atomos-pdf-lab = { workspace = true }
 # A bound on reading counted in the reading thread's own time, in the
 # categories of §7 (§5d rules 35 and 45).
 atomos-testkit = { workspace = true }
-# Bytes written as hexadecimal digits: the one place (decision 0053).
-hex = { workspace = true }
 # Any bytes read without a panic, and the round trips of §7.
 proptest = { workspace = true }
 

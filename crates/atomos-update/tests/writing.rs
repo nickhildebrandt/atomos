@@ -794,7 +794,7 @@ fn uki_saying(osrel: Option<&str>, cmdline: &str) -> Vec<u8> {
 
 /// The command line that names `root_hash`.
 fn rooted(root_hash: &[u8; 32]) -> String {
-    format!("roothash={}", hex::encode(root_hash))
+    format!("roothash={}", atomos_hexadecimal::encode(root_hash))
 }
 
 /// Requirement: decision 0078 -- an update's UKI starts the system its
@@ -820,7 +820,7 @@ fn a_uki_is_held_to_its_manifest_by_its_root_hash() {
         let error = written::starts_its_system(&uki_saying(Some(&release), &cmdline), manifest)
             .expect_err("another system");
         assert!(
-            matches!(&error, Error::RootHash { named, .. } if *named == hex::encode(manifest.root_hash)),
+            matches!(&error, Error::RootHash { named, .. } if *named == atomos_hexadecimal::encode(manifest.root_hash)),
             "{cmdline}: {}",
             atomos_error::said(&error)
         );
@@ -890,7 +890,7 @@ fn a_uki_is_held_to_its_manifest_by_what_its_image_declares() {
     let manifest = &update.manifest;
     let declared = &manifest.declared;
     let line = rooted(&manifest.root_hash);
-    let named = hex::encode(declared.declaration().digest());
+    let named = atomos_hexadecimal::encode(declared.declaration().digest());
     written::starts_its_system(
         &uki_saying(Some(&common::os_release(NEWER, declared)), &line),
         manifest,
@@ -916,7 +916,7 @@ fn a_uki_is_held_to_its_manifest_by_what_its_image_declares() {
         ..declared.clone()
     };
     for carried in [&more, &recovered, &limited] {
-        let digest = hex::encode(carried.declaration().digest());
+        let digest = atomos_hexadecimal::encode(carried.declaration().digest());
         let error = written::starts_its_system(
             &uki_saying(Some(&common::os_release(NEWER, carried)), &line),
             manifest,

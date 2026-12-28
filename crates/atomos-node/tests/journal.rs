@@ -230,11 +230,11 @@ fn compared(read: &Entry, exported: &Exported, place: &str) -> usize {
         "{place}"
     );
     assert_eq!(
-        hex::encode(read.sequence).as_bytes(),
+        atomos_hexadecimal::encode(read.sequence).as_bytes(),
         value(exported, "__SEQNUM_ID"),
         "{place}"
     );
-    let boot = hex::encode(read.boot_id);
+    let boot = atomos_hexadecimal::encode(read.boot_id);
     assert_eq!(boot.as_bytes(), value(exported, "_BOOT_ID"), "{place}");
     // journalctl lists the entry's `_BOOT_ID` with its own fields, from the
     // entry's header, and leaves the field out where the entry holds it.
@@ -364,7 +364,12 @@ fn every_entry_journald_writes_reads_as_journalctl_exports_it() {
         let ours: Vec<(Vec<u8>, u64)> = batch
             .entries
             .iter()
-            .map(|entry| (hex::encode(entry.sequence).into_bytes(), entry.seqnum))
+            .map(|entry| {
+                (
+                    atomos_hexadecimal::encode(entry.sequence).into_bytes(),
+                    entry.seqnum,
+                )
+            })
             .collect();
         assert_eq!(ours, theirs, "{}", journal.display());
         // Nothing said but each entry with a field nothing here unpacks:

@@ -26,10 +26,10 @@ thiserror = { workspace = true }
 atomos-cyclonedx = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), and the goldens' one mode (§5d rule 32).
 atomos-testkit = { workspace = true }
-hex = { workspace = true }
 # Models of every shape, held to their schema and read back (§7).
 proptest = { workspace = true }
 # The oracle's inputs read as any JSON reader reads them, and the documents

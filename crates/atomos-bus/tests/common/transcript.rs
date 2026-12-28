@@ -50,10 +50,10 @@ impl Transcript {
                 "pid" => transcript.pid = value.parse().expect("a process"),
                 ">" => transcript
                     .client
-                    .extend(hex::decode(value).expect("hexadecimal")),
+                    .extend(atomos_hexadecimal::decode::<Vec<u8>>(value).expect("hexadecimal")),
                 "<" => transcript
                     .bus
-                    .extend(hex::decode(value).expect("hexadecimal")),
+                    .extend(atomos_hexadecimal::decode::<Vec<u8>>(value).expect("hexadecimal")),
                 other => panic!("a transcript has no key {other}"),
             }
         }
@@ -65,7 +65,7 @@ impl Transcript {
         let mut text = format!("# {}\nuid {}\npid {}\n", self.shows, self.uid, self.pid);
         for (mark, bytes) in [('>', &self.client), ('<', &self.bus)] {
             for line in bytes.chunks(32) {
-                let _ = writeln!(text, "{mark} {}", hex::encode(line));
+                let _ = writeln!(text, "{mark} {}", atomos_hexadecimal::encode(line));
             }
         }
         text

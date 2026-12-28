@@ -19,11 +19,11 @@ kind = "own"
 # (decision 0074, RFC 10073 section 3.2), and SHA-512, which names an index
 # in its timestamp.
 atomos-cryptography = { workspace = true }
+# A digest written and read as hexadecimal: atomos-hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The signed note, its one signing and its one trust, and C2SP's decimal
 # (decision 0307): one envelope for every note atomos signs.
 atomos-ledger = { workspace = true }
-# A digest written and read as hexadecimal: the `hex` crate (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

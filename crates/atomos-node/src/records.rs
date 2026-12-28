@@ -70,7 +70,11 @@ fn nanoseconds(field: &[u8]) -> Option<u64> {
 /// identity in hexadecimal, and its number in sixteen hexadecimal digits.
 #[must_use]
 pub fn uid(entry: &Entry) -> String {
-    format!("{}-{:016x}", hex::encode(entry.sequence), entry.seqnum)
+    format!(
+        "{}-{:016x}",
+        atomos_hexadecimal::encode(entry.sequence),
+        entry.seqnum
+    )
 }
 
 /// The record of `entry`.

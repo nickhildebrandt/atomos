@@ -129,6 +129,10 @@ deny = [
     # 0039).
     { crate = "sha1dc", reason = "a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068)" },
     { crate = "zlib-rs", reason = "a zlib beside Debian's, which atomos links (decision 0039, decision 0068)" },
+    # The codec of hexadecimal atomos replaced (decision 0053, amended
+    # 2026-12-27): hex, unmaintained since 2021, whose place
+    # atomos-hexadecimal took; mdBook's renderer alone still brings it.
+    { crate = "hex", wrappers = ["mdbook-html"], reason = "bytes written and read as hexadecimal are atomos-hexadecimal's, the one codec: hex is mdBook's renderer's alone (decision 0053)" },
     # The four compressions' libraries, each its encoder and its decoder in one
     # crate (decision 0114, amended 2026-12-24; roadmap M12.90): a decoder
     # parses whatever bytes it is handed, so only the crates named may link

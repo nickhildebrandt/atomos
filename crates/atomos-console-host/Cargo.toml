@@ -40,6 +40,9 @@ atomos-console-model = { workspace = true }
 atomos-dbus = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A shell's unit named by random bytes written as hexadecimal (decision
+# 0053).
+atomos-hexadecimal = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
 # The unit the caller's process runs in, read by its pidfd as every
@@ -59,9 +62,6 @@ atomos-systemd-client = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }
-# A shell's unit named by random bytes written as hexadecimal (decision
-# 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

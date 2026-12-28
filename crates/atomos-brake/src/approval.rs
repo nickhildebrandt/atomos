@@ -190,7 +190,7 @@ impl Approval {
             let _ = writeln!(
                 text,
                 "statement {} by {}",
-                hex::encode(statement.digest),
+                atomos_hexadecimal::encode(statement.digest),
                 statement.actor
             );
             for act in &statement.acts {
@@ -532,7 +532,7 @@ pub enum Error {
 /// it: none where it is not a digest, `by` and a name.
 fn statement_line(line: &str) -> Option<([u8; 32], String)> {
     let (digest, actor) = line.split_once(" by ")?;
-    let digest = crate::names::digest(digest)?;
+    let digest = atomos_hexadecimal::decode(digest).ok()?;
     crate::names::is_token(actor).then(|| (digest, actor.to_owned()))
 }
 

@@ -100,7 +100,7 @@ pub enum Error {
 /// `value` says, and [`Error::Value`] where `value` is not [`SIZE`] bytes.
 pub fn read(public: &str, value: Option<&[u8]>) -> Result<Option<u64>, Error> {
     let found = named_of(public, INDEX).unwrap_or_default();
-    let expected = hex::encode(name(value.is_some()));
+    let expected = atomos_hexadecimal::encode(name(value.is_some()));
     if found != expected {
         return Err(Error::Foreign { found, expected });
     }
@@ -169,7 +169,7 @@ mod tests {
         format!(
             "{INDEX:#x}:\n  name: {}\n  hash algorithm:\n    friendly: sha256\n    value: 0xB\n  \
              attributes:\n    value: {attributes:#x}\n  size: 8\n",
-            hex::encode(named)
+            atomos_hexadecimal::encode(named)
         )
     }
 

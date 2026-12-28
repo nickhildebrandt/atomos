@@ -19,14 +19,14 @@ kind = "own"
 # key ID and the key that seals are derived by, chosen in the one place
 # atomos chooses cryptography (decision 0074).
 atomos-cryptography = { workspace = true }
+# A key ID's derived bytes written in hexadecimal.
+atomos-hexadecimal = { workspace = true }
 # The plugin's messages read and written by the workspace's one protocol
 # buffers' wire format (decision 0384).
 atomos-protobuf = { workspace = true }
 # The key encryption key and every seed held in the box every secret is
 # held in, wiped and never printed.
 atomos-secret = { workspace = true }
-# A key ID's derived bytes written in hexadecimal.
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

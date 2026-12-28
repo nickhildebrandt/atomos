@@ -118,17 +118,17 @@ impl Guid {
     ///
     /// [`Error::Guid`] for anything but 32 hexadecimal digits.
     pub fn read(text: &str) -> Result<Self, Error> {
-        let mut bytes = [0_u8; 16];
-        hex::decode_to_slice(text, &mut bytes).map_err(|_| Error::Guid {
-            text: text.to_owned(),
-        })?;
-        Ok(Self(bytes))
+        atomos_hexadecimal::decode_either_case(text)
+            .map(Self)
+            .map_err(|_| Error::Guid {
+                text: text.to_owned(),
+            })
     }
 }
 
 impl fmt::Display for Guid {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
 }
 
@@ -198,7 +198,7 @@ fn split(line: &str) -> Result<(&str, Option<&str>), Error> {
 
 /// `text` decoded from hexadecimal, empty for none.
 fn decoded(line: &str, text: Option<&str>) -> Result<Vec<u8>, Error> {
-    hex::decode(text.unwrap_or_default())
+    atomos_hexadecimal::decode_either_case::<Vec<u8>>(text.unwrap_or_default())
         .map_err(|_| malformed(line, "its data is not hexadecimal"))
 }
 
@@ -253,7 +253,7 @@ impl fmt::Display for Command {
                 if let Some(mechanism) = mechanism {
                     write!(formatter, " {mechanism}")?;
                     if let Some(response) = response {
-                        write!(formatter, " {}", hex::encode(response))?;
+                        write!(formatter, " {}", atomos_hexadecimal::encode(response))?;
                     }
                 }
                 Ok(())
@@ -271,7 +271,7 @@ impl fmt::Display for Command {
 fn data_line(formatter: &mut fmt::Formatter<'_>, data: &[u8]) -> Result<(), fmt::Error> {
     formatter.write_str("DATA")?;
     if !data.is_empty() {
-        write!(formatter, " {}", hex::encode(data))?;
+        write!(formatter, " {}", atomos_hexadecimal::encode(data))?;
     }
     Ok(())
 }

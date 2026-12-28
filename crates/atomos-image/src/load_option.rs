@@ -444,7 +444,7 @@ impl fmt::Display for HardDrive {
                 self.number,
                 self.format,
                 self.signature_type,
-                hex::encode(self.signature.bytes()),
+                atomos_hexadecimal::encode(self.signature.bytes()),
                 self.first,
                 self.sectors
             )
@@ -492,10 +492,7 @@ impl fmt::Display for Node {
                     formatter,
                     "NVMe({:#x},{})",
                     u32::from_le_bytes([*n0, *n1, *n2, *n3]),
-                    eui.iter()
-                        .map(|byte| hex::encode_upper([*byte]))
-                        .collect::<Vec<_>>()
-                        .join("-")
+                    atomos_hexadecimal::encode_upper_separated(eui, '-')
                 ),
                 (MESSAGING, SATA, [p0, p1, m0, m1, l0, l1]) => write!(
                     formatter,
@@ -508,7 +505,11 @@ impl fmt::Display for Node {
                     write!(formatter, "USB({port:#x},{interface:#x})")
                 }
                 (MESSAGING, LOGICAL_UNIT, [unit]) => write!(formatter, "Unit({unit:#x})"),
-                _ => write!(formatter, "Path({kind},{subtype},{})", hex::encode(data)),
+                _ => write!(
+                    formatter,
+                    "Path({kind},{subtype},{})",
+                    atomos_hexadecimal::encode(data)
+                ),
             },
         }
     }

@@ -41,6 +41,10 @@ atomos-error = { workspace = true }
 # alone (decision 0225): the latency claims are the fluidity harness's
 # measure, taken on hardware.
 atomos-frametrace = { workspace = true }
+# A capture's identifiers written as hexadecimal, as programs write them,
+# and a boot's id read from the hexadecimal the kernel writes it in (§5d
+# rule 28).
+atomos-hexadecimal = { workspace = true }
 # Each record said to the machine's journal as an entry of the one
 # standard (decision 0256): its catalogue's message, its fields, journald's
 # native protocol written by its one writer.
@@ -73,10 +77,6 @@ atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# A capture's identifiers written as hexadecimal, as programs write them,
-# and a boot's id read from the hexadecimal the kernel writes it in (§5d
-# rule 28).
-hex = { workspace = true }
 # The privacy check's search of a capture for each of the machine's
 # identifiers.
 memchr = { workspace = true }

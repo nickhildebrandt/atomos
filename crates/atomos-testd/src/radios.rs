@@ -111,8 +111,8 @@ fn configuration(point: &Point) -> String {
     format!(
         "sae_pwe=1\nnetwork={{\n\tssid={}\n\tmode=2\n\tfrequency=2412\n\tkey_mgmt=SAE\n\t\
          ieee80211w=2\n\tproto=RSN\n\tpairwise=CCMP\n\tgroup=CCMP\n\tsae_password={}\n}}\n",
-        hex::encode(&point.ssid),
-        hex::encode(&point.passphrase)
+        atomos_hexadecimal::encode(&point.ssid),
+        atomos_hexadecimal::encode(&point.passphrase)
     )
 }
 

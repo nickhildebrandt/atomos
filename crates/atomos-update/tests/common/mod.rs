@@ -230,7 +230,7 @@ pub(crate) fn os_release(version: &str, declared: &Declared) -> String {
     format!(
         "NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION={version}\n{}={}\n",
         atomos_brake::declaration::FIELD,
-        hex::encode(declared.declaration().digest())
+        atomos_hexadecimal::encode(declared.declaration().digest())
     )
 }
 
@@ -241,7 +241,7 @@ pub(crate) fn os_release(version: &str, declared: &Declared) -> String {
 pub(crate) fn image_uki(root_hash: &[u8; 32], version: &str, declared: &Declared) -> Vec<u8> {
     let line = format!(
         "roothash={} systemd.verity_root_options=superblock=false",
-        hex::encode(root_hash)
+        atomos_hexadecimal::encode(root_hash)
     );
     uki_of(&[
         (".osrel", os_release(version, declared).as_bytes()),
@@ -254,7 +254,7 @@ pub(crate) fn image_uki(root_hash: &[u8; 32], version: &str, declared: &Declared
 pub(crate) fn running_uki() -> Vec<u8> {
     uki(&format!(
         "quiet roothash={} systemd.verity_root_options=superblock=false",
-        hex::encode(RUNNING_ROOT)
+        atomos_hexadecimal::encode(RUNNING_ROOT)
     ))
 }
 
@@ -675,7 +675,7 @@ impl Machine {
             &format!("{directory}/{PUBLIC}"),
             format!(
                 "{INDEX:#x}:\n  name: {}\n  attributes:\n    value: 0x22040014\n  size: 8\n",
-                hex::encode(name())
+                atomos_hexadecimal::encode(name())
             ),
         );
         self.floor_count(count);
@@ -703,7 +703,7 @@ impl Machine {
             };
             format!(
                 "{INDEX:#x}:\n  name: {}\n  attributes:\n    value: {attributes}\n  size: 8\n",
-                hex::encode(named)
+                atomos_hexadecimal::encode(named)
             )
         };
         match left {
@@ -769,7 +769,7 @@ impl Machine {
             format!(
                 "{}{}\n",
                 atomos_init::verity::identifier::PREFIX,
-                hex::encode(root_hash)
+                atomos_hexadecimal::encode(root_hash)
             ),
         );
     }
@@ -952,7 +952,7 @@ impl Machine {
             &format!("{directory}/{PUBLIC}"),
             format!(
                 "{index:#x}:\n  name: {}\n  attributes:\n    value: 0x22040014\n  size: 8\n",
-                hex::encode(name_of(index))
+                atomos_hexadecimal::encode(name_of(index))
             ),
         );
         self.write(&format!("{directory}/{COUNT}"), count.to_be_bytes());
@@ -976,7 +976,7 @@ impl Machine {
             &format!("{directory}/{PUBLIC}"),
             format!(
                 "{INDEX:#x}:\n  name: {}\n  attributes:\n    value: 0x2040004\n  size: 8\n",
-                hex::encode(name(first.is_some()))
+                atomos_hexadecimal::encode(name(first.is_some()))
             ),
         );
         for file in [VALUE, UNWRITTEN] {
@@ -1067,7 +1067,7 @@ impl Machine {
             );
             hasher.update(&std::fs::read(&file).expect("read"));
         }
-        hex::encode(hasher.finish())
+        atomos_hexadecimal::encode(hasher.finish())
     }
 
     /// What slot A holds: what no update touches.

@@ -245,7 +245,8 @@ fn seen(printed: &str) -> Result<Option<Segment>, String> {
         return Ok(None);
     }
     let unread = |why: String| format!("watch-segments said {printed:?}: {why}");
-    let packet = hex::decode(printed).map_err(|error| unread(atomos_error::said(&error)))?;
+    let packet = atomos_hexadecimal::decode::<Vec<u8>>(printed)
+        .map_err(|error| unread(atomos_error::said(&error)))?;
     segment::read(&packet)
         .map(Some)
         .map_err(|error| unread(atomos_error::said(&error)))
@@ -790,7 +791,7 @@ pub(crate) fn watch_segments(
         .and_then(|socket| first_for(socket, watched, within, || run(&command)));
     match came {
         Ok(Some(packet)) => {
-            println!("{}", hex::encode(packet));
+            println!("{}", atomos_hexadecimal::encode(packet));
             ExitCode::SUCCESS
         }
         Ok(None) => {
@@ -1177,7 +1178,7 @@ mod tests {
             || "none\n".to_owned(),
             |window| {
                 let machine = SocketAddrV4::new(MACHINE, 443);
-                hex::encode(answer(machine, source, SYN | ACK, window)) + "\n"
+                atomos_hexadecimal::encode(answer(machine, source, SYN | ACK, window)) + "\n"
             },
         )
     }
@@ -1227,7 +1228,7 @@ mod tests {
         );
         assert_eq!(seen("none\n"), Ok(None));
         assert_eq!(
-            seen(&hex::encode(answer(from, to, SYN | ACK, 0))),
+            seen(&atomos_hexadecimal::encode(answer(from, to, SYN | ACK, 0))),
             Ok(Some(Segment {
                 source: from,
                 destination: to,
@@ -1238,11 +1239,17 @@ mod tests {
         );
         assert_eq!(
             seen("nothing"),
-            Err("watch-segments said \"nothing\": Odd number of digits".to_owned())
+            Err(
+                "watch-segments said \"nothing\": 7 hexadecimal digits are no whole number of bytes"
+                    .to_owned()
+            )
         );
         assert_eq!(
             seen("no"),
-            Err("watch-segments said \"no\": Invalid character 'n' at position 0".to_owned())
+            Err(
+                "watch-segments said \"no\": the character at byte 0 is no hexadecimal digit"
+                    .to_owned()
+            )
         );
         assert_eq!(
             seen("4500"),
@@ -1475,7 +1482,7 @@ mod tests {
             SocketAddrV4::new(MACHINE, 443),
             SocketAddrV4::new(OWN, 2000),
         );
-        hex::encode(scaled(answer(machine, own, flags, window), scale)) + "\n"
+        atomos_hexadecimal::encode(scaled(answer(machine, own, flags, window), scale)) + "\n"
     }
 
     #[test]
@@ -1887,7 +1894,8 @@ mod tests {
         );
         // A reset is an answer, but not one that opens the connection.
         let machine = SocketAddrV4::new(MACHINE, 443);
-        let reset = ran(hex::encode(answer(machine, from_afar, RST | ACK, 0)) + "\n");
+        let reset =
+            ran(atomos_hexadecimal::encode(answer(machine, from_afar, RST | ACK, 0)) + "\n");
         assert_eq!(
             prober.answered_afar(
                 "uplink",

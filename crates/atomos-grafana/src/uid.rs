@@ -78,7 +78,7 @@ impl Uid {
         let mut text = String::with_capacity(DIGITS + 2);
         text.push(kind.letter());
         text.push('-');
-        text.push_str(&hex::encode(&digest[..DIGITS / 2]));
+        text.push_str(&atomos_hexadecimal::encode(&digest[..DIGITS / 2]));
         Self(text)
     }
 

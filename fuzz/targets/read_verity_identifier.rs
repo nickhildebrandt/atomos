@@ -28,8 +28,8 @@ fn root_of(root_hash: &[u8; 32]) -> Root {
         "roothash={} systemd.verity_root_options=superblock=false,format=1,hash=sha256,\
          data-block-size=4096,hash-block-size=4096,data-blocks=1,hash-offset=4096,\
          salt={},fec-offset=4096,fec-roots=2",
-        hex::encode(root_hash),
-        hex::encode([9u8; 32]),
+        atomos_hexadecimal::encode(root_hash),
+        atomos_hexadecimal::encode([9u8; 32]),
     );
     match atomos_init::verity::system(&line) {
         Ok(root) => root,

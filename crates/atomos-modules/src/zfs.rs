@@ -391,7 +391,7 @@ impl Legacy for Zfs {
             "zfs: OpenZFS {VERSION} for {kernel}, {from} in {:.1} s ({}), installed as {} of \
              {bytes} bytes in {:.1} s",
             compiled.as_secs_f64(),
-            hex::encode(key),
+            atomos_hexadecimal::encode(key),
             package.file(),
             started.elapsed().saturating_sub(compiled).as_secs_f64(),
         );
@@ -1285,11 +1285,13 @@ mod tests {
         framed.extend(u16::try_from(length).expect("short").to_be_bytes());
         framed.extend(&binary[3..3 + length]);
         assert_eq!(
-            hex::encode(atomos_cryptography::digest::sha256(&framed)),
+            atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(&framed)),
             KEY_SHA256
         );
         assert_eq!(
-            hex::encode_upper(atomos_cryptography::digest::sha1_fingerprint(&framed)),
+            atomos_hexadecimal::encode_upper(atomos_cryptography::digest::sha1_fingerprint(
+                &framed
+            )),
             "4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027"
         );
     }
@@ -1474,7 +1476,9 @@ mod tests {
                 name: PACKAGE.to_owned(),
                 version: VERSION.to_owned(),
                 architecture: "amd64".to_owned(),
-                sha256: hex::encode(atomos_cryptography::digest::sha256(local.deb())),
+                sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(
+                    local.deb()
+                )),
                 source: format!(
                     "https://github.com/openzfs/zfs/releases/download/zfs-{VERSION}/zfs-{VERSION}\
                      .tar.gz"
@@ -1662,7 +1666,9 @@ mod tests {
                 name: PACKAGE.to_owned(),
                 version: "1:2.4.5-1".to_owned(),
                 architecture: "amd64".to_owned(),
-                sha256: hex::encode(atomos_cryptography::digest::sha256(local.deb())),
+                sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(
+                    local.deb()
+                )),
                 source: "https://example.org/zfs-2.4.5.tar.gz".to_owned(),
             }]
         );

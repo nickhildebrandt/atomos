@@ -544,7 +544,7 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
             Some(result)
         }
         Err(error) => {
-            let key = hex::encode(key);
+            let key = atomos_hexadecimal::encode(key);
             tracing::info!(
                 "a result kept under {key}: unread, built again: {}",
                 atomos_error::said(&error)
@@ -582,7 +582,7 @@ pub fn recipe<Held, E: From<atomos_modulekit::module::Error>>(
 ) -> Result<(Rootfs, Made, Held), E> {
     let making = cache.recipe_making(key);
     let _recipe = tracing::info_span!("recipe").entered();
-    let named = hex::encode(key);
+    let named = atomos_hexadecimal::encode(key);
     if let Some(result) = built(cache, key) {
         let said = held(&result)?;
         tracing::info!("the recipe {what} ({named}): in the cache");
@@ -612,7 +612,7 @@ pub fn keep(cache: &Cache, key: &[u8; 32], result: &Rootfs) {
     let every: BTreeSet<String> = result.entries().keys().cloned().collect();
     let bytes = crate::layer::encode(result, &every, &BTreeSet::new());
     if let Err(error) = cache.keep_recipe_result(key, &bytes) {
-        let key = hex::encode(key);
+        let key = atomos_hexadecimal::encode(key);
         tracing::info!(
             "a result built under {key}: not kept, built again next time: {}",
             atomos_error::said(&error)
@@ -669,7 +669,7 @@ mod tests {
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
         let hash = atomos_cryptography::digest::sha256(b"release");
-        let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
+        let (digest, sha256) = (Digest::from(hash), atomos_hexadecimal::encode(hash));
         let pinned = ("https://example.org/release.tar.gz", sha256.as_str(), 7);
         let answering = |body: &'static [u8]| {
             move |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
@@ -720,7 +720,7 @@ mod tests {
         let directory = tempfile::TempDir::new().expect("a directory");
         let file = |text: &[u8]| {
             let hash = atomos_cryptography::digest::sha256(text);
-            let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
+            let (digest, sha256) = (Digest::from(hash), atomos_hexadecimal::encode(hash));
             (sha256, digest)
         };
         let (source, source_digest) = file(b"a release");
@@ -808,7 +808,7 @@ mod tests {
     fn a_file_fetched_for_a_pin_needs_a_cache_to_arrive_in_and_bytes_that_read() {
         let directory = tempfile::TempDir::new().expect("a directory");
         let hash = atomos_cryptography::digest::sha256(b"release");
-        let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
+        let (digest, sha256) = (Digest::from(hash), atomos_hexadecimal::encode(hash));
         let url = "https://example.org/release.tar.gz";
         let unreadable = Unreadable(directory.path().to_owned());
         let refused = super::fetched(&Cache::none(), &unreadable, (url, &sha256, 7), &digest)
@@ -871,7 +871,7 @@ mod tests {
             matches!(
                 &refused,
                 atomos_modulekit::module::Error::Unserved { what, key }
-                    if what == "OpenZFS" && *key == hex::encode([8; 32])
+                    if what == "OpenZFS" && *key == atomos_hexadecimal::encode([8; 32])
             ),
             "{}",
             atomos_error::said(&refused)
@@ -879,7 +879,7 @@ mod tests {
         assert!(
             atomos_error::said(&refused).starts_with(&format!(
                 "the recipe OpenZFS ({}) is not in the store of recipes",
-                hex::encode([8; 32])
+                atomos_hexadecimal::encode([8; 32])
             )),
             "{}",
             atomos_error::said(&refused)
@@ -908,7 +908,7 @@ mod tests {
                 .expect("read-only");
         }
         let hash = atomos_cryptography::digest::sha256(b"release");
-        let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
+        let (digest, sha256) = (Digest::from(hash), atomos_hexadecimal::encode(hash));
         let pinned = Pinned {
             url: "https://example.org/release.tar.gz",
             sha256: &sha256,
@@ -951,7 +951,7 @@ mod tests {
         assert!(
             said(&format!(
                 "a result built under {}: not kept",
-                hex::encode([3; 32])
+                atomos_hexadecimal::encode([3; 32])
             ))
             .contains("Permission denied"),
             "{heard:?}"
@@ -961,11 +961,11 @@ mod tests {
         assert_eq!(
             said(&format!(
                 "a result kept under {}: unread",
-                hex::encode([4; 32])
+                atomos_hexadecimal::encode([4; 32])
             )),
             &format!(
                 "a result kept under {}: unread, built again: {}",
-                hex::encode([4; 32]),
+                atomos_hexadecimal::encode([4; 32]),
                 atomos_error::said(&unread)
             )
         );
@@ -1032,7 +1032,12 @@ mod tests {
             super::recipe(&cache, (what, &[6; 32]), || Ok(result()), taken).expect("built");
         assert_eq!(made, Made::Built);
         let heard: Vec<String> = log.heard().into_iter().map(|(_, line)| line).collect();
-        let named = |key: u8| format!("the recipe {what} ({}): ", hex::encode([key; 32]));
+        let named = |key: u8| {
+            format!(
+                "the recipe {what} ({}): ",
+                atomos_hexadecimal::encode([key; 32])
+            )
+        };
         let built_in = |line: &String, key| {
             line.strip_prefix(&named(key))
                 .and_then(|rest| rest.strip_prefix("built in "))

@@ -1974,11 +1974,13 @@ mod tests {
         let project = directory.join("atomos.project.yaml");
         let staged = format!(".atomos-edit.{id}.joined.atomos.project.yaml");
         std::fs::write(directory.join(&staged), after).expect("written");
-        let digest = |text: &str| hex::encode(atomos_cryptography::digest::sha256(text.as_bytes()));
+        let digest = |text: &str| {
+            atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(text.as_bytes()))
+        };
         let text = format!(
             "atomos-edit-journal\n{} {} {} {}\n",
-            hex::encode(project.as_os_str().as_encoded_bytes()),
-            hex::encode(&staged),
+            atomos_hexadecimal::encode(project.as_os_str().as_encoded_bytes()),
+            atomos_hexadecimal::encode(&staged),
             digest(before),
             digest(after),
         );
@@ -2265,7 +2267,9 @@ domian: x
                     "the file VERSION",
                     (
                         serde_json::Value::Null,
-                        Some(hex::encode(atomos_cryptography::digest::sha256(b"b's own")))
+                        Some(atomos_hexadecimal::encode(
+                            atomos_cryptography::digest::sha256(b"b's own")
+                        ))
                     )
                 ),
                 recorded_as(
@@ -2533,7 +2537,9 @@ domian: x
                     "the file SEAT",
                     (
                         serde_json::Value::Null,
-                        Some(hex::encode(atomos_cryptography::digest::sha256(b"front")))
+                        Some(atomos_hexadecimal::encode(
+                            atomos_cryptography::digest::sha256(b"front")
+                        ))
                     )
                 ),
             ]

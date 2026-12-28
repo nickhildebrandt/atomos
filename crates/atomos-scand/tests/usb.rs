@@ -1237,7 +1237,10 @@ fn a_scanner_s_id_and_name_are_made_of_what_names_the_device() {
             b"KM0123",
         ],
     );
-    assert_eq!(by_serial[0], format!("usb:{}", hex::encode(&framed[..16])));
+    assert_eq!(
+        by_serial[0],
+        format!("usb:{}", atomos_hexadecimal::encode(&framed[..16]))
+    );
     // No strings: named by its ids.
     let mut nameless = lide_400();
     nameless.manufacturer = None;

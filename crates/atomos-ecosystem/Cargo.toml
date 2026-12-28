@@ -20,7 +20,7 @@ kind = "own"
 atomos-cryptography = { workspace = true }
 # A pin's hash in hexadecimal, as a digest and npm's cache name it, by the
 # workspace's one writer of it (decision 0053).
-hex = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 # The lock's entries read into typed records, every other field left
 # unread.
 serde = { features = ["derive"], workspace = true }

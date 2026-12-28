@@ -163,22 +163,18 @@ mod tests {
 
     impl Vector {
         fn key(&self) -> Key {
-            let bytes: [u8; KEY] = hex::decode(self.key)
-                .expect("hex")
-                .try_into()
-                .expect("a key of the cipher's length");
+            let bytes: [u8; KEY] = atomos_hexadecimal::decode(self.key)
+                .expect("a key of the cipher's length in hexadecimal");
             SecretBox::new(Box::new(bytes))
         }
 
         fn nonce(&self) -> [u8; NONCE] {
-            hex::decode(self.nonce)
-                .expect("hex")
-                .try_into()
-                .expect("a nonce of the cipher's length")
+            atomos_hexadecimal::decode(self.nonce)
+                .expect("a nonce of the cipher's length in hexadecimal")
         }
 
         fn bytes(text: &str) -> Vec<u8> {
-            hex::decode(text).expect("hex")
+            atomos_hexadecimal::decode::<Vec<u8>>(text).expect("hex")
         }
 
         /// What the vector is in the seal's layout: its nonce, then its
@@ -439,8 +435,8 @@ mod tests {
             let sealed =
                 sealed_under(&vector.key(), &vector.nonce(), &plaintext, &aad).expect("sealed");
             assert_eq!(
-                hex::encode(&sealed),
-                hex::encode(vector.sealed()),
+                atomos_hexadecimal::encode(&sealed),
+                atomos_hexadecimal::encode(vector.sealed()),
                 "case {case} of Appendix C"
             );
             let opened = unseal(&vector.key(), &sealed, &aad).expect("opened");
@@ -464,7 +460,7 @@ mod tests {
         const SEALED: &str = "cdc85b06a1a85316b05d8f51\
                               80810acfa36e3d9857b9f5a756b446b1551d282ece\
                               6945a9fedd9f0773dc6258c898c5b87f";
-        let sealed = hex::decode(SEALED).expect("hex");
+        let sealed = atomos_hexadecimal::decode::<Vec<u8>>(SEALED).expect("hex");
         assert_eq!(sealed.len(), NONCE + b"a secret, sealed once".len() + TAG);
         let opened = unseal(&key(7), &sealed, b"its name").expect("opened");
         assert_eq!(opened.expose_secret().as_slice(), b"a secret, sealed once");

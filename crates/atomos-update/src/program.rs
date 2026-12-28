@@ -770,7 +770,7 @@ fn blocked_said(
     blocked: &crate::braked::Blocked,
 ) -> Vec<(Priority, String)> {
     let mut said = kept_said(&blocked.kept);
-    let statement = hex::encode(blocked.statement);
+    let statement = atomos_hexadecimal::encode(blocked.statement);
     let counts: Vec<String> = blocked.judgements.iter().map(ToString::to_string).collect();
     let since = if blocked.before {
         "it was blocked at an earlier pass and stays blocked until approved, as waiting is no \

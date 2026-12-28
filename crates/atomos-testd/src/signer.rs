@@ -155,9 +155,8 @@ fn answered(
 /// The start of the boot `boot` names, as systemd says it (`%b`).
 fn this_boot(boot: Option<&str>) -> Result<BootStart, String> {
     let boot = boot.ok_or_else(|| format!("no boot handed on in {}", atomos_signer::BOOT))?;
-    let bytes = hex::decode(boot.replace('-', ""))
+    let bytes = atomos_hexadecimal::decode_either_case::<[u8; 16]>(boot.replace('-', ""))
         .ok()
-        .and_then(|bytes| <[u8; 16]>::try_from(bytes).ok())
         .ok_or_else(|| format!("{boot:?} is no boot's identifier"))?;
     Ok(BootStart {
         boot: bytes,
@@ -191,14 +190,14 @@ mod tests {
     fn public() -> KeyPublic {
         KeyPublic {
             curve: Curve::P256,
-            spki: hex::decode(SPKI).expect("hexadecimal"),
+            spki: atomos_hexadecimal::decode_either_case::<Vec<u8>>(SPKI).expect("hexadecimal"),
             name: vec![0, 11],
         }
     }
 
     /// Its signature of [`BOOT`]'s start.
     fn signature() -> Vec<u8> {
-        hex::decode(SIGNATURE).expect("hexadecimal")
+        atomos_hexadecimal::decode_either_case::<Vec<u8>>(SIGNATURE).expect("hexadecimal")
     }
 
     /// What a signer of the test's was asked, in order.

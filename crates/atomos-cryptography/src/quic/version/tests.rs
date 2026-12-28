@@ -6,7 +6,7 @@
 use super::Version;
 
 fn hex(text: &str) -> Vec<u8> {
-    hex::decode(text).expect("hex")
+    atomos_hexadecimal::decode::<Vec<u8>>(text).expect("hex")
 }
 
 #[test]

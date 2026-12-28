@@ -31,6 +31,9 @@ atomos-dbus = { workspace = true }
 atomos-directories = { workspace = true }
 # An error said whole, its causes under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The random suffix of the file a key is written to before it is linked,
+# as hexadecimal (§5d rule 28).
+atomos-hexadecimal = { workspace = true }
 # Its journal lines' priorities (§5d rule 27).
 atomos-journal = { workspace = true }
 # Its name asked of the bus, the Secret Service specification's, named as
@@ -50,9 +53,6 @@ atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# The random suffix of the file a key is written to before it is linked,
-# as hexadecimal (§5d rule 28).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -988,7 +988,7 @@ impl Written {
             Self::String(0, bytes) => write_literal(bytes, out),
             Self::String(1, bytes) => {
                 out.push(b'<');
-                out.extend(hex::encode(bytes).into_bytes());
+                out.extend(atomos_hexadecimal::encode(bytes).into_bytes());
                 out.push(b'>');
             }
             Self::String(_, bytes) => write_ascii_85(bytes, out),

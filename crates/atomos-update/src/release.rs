@@ -40,7 +40,7 @@ impl Stated {
                 .filter(|version| crate::manifest::is_version(version))
                 .map(str::to_owned),
             declaration: field(text, atomos_brake::declaration::FIELD)
-                .and_then(crate::manifest::sha256),
+                .and_then(|text| atomos_hexadecimal::decode(text).ok()),
         }
     }
 
@@ -64,7 +64,7 @@ pub fn root_hash(uki: &[u8]) -> Option<[u8; 32]> {
         .ok()?
         .split_ascii_whitespace()
         .find_map(|word| word.strip_prefix("roothash="))
-        .and_then(|value| hex::decode(value).ok()?.try_into().ok())
+        .and_then(|value| atomos_hexadecimal::decode(value).ok())
 }
 
 #[cfg(test)]
@@ -79,7 +79,7 @@ mod tests {
         let text = format!(
             "PRETTY_NAME=\"atomos\"\n# a comment\n\nIMAGE_ID=office\nIMAGE_VERSION=\
              20261223T0640Z\nATOMOS_DECLARATION_SHA256={}\n",
-            hex::encode(digest)
+            atomos_hexadecimal::encode(digest)
         );
         assert_eq!(
             Stated::read(&text),

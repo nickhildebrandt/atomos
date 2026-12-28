@@ -533,7 +533,7 @@ fn streamed(file: &mut std::fs::File, stream: &Stream<'_>) -> Result<(), Error> 
         )
         .into());
     }
-    held.unchanged(&hex::encode(digest.finish()))
+    held.unchanged(&atomos_hexadecimal::encode(digest.finish()))
 }
 
 /// A whole disk, opened to be written by this program alone once

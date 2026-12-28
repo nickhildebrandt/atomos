@@ -169,6 +169,9 @@ atomos-feeds = { workspace = true }
 # the summary's profile, the installer's check before it writes, and
 # `atomos doctor` (Q-318).
 atomos-hardware = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: atomos-hexadecimal
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The proxy the build machine's environment names, read as the clients the
 # fetch scheduler makes take it (the owner's decision: atomos uses a proxy
 # it is given and hosts none); the client `atomos dns why` fetches Feodo
@@ -270,9 +273,6 @@ clap_complete = { workspace = true }
 # scripts are, with `roff` for the sections it does not write: what
 # `atomos __manual` writes for the Debian package (decision 0071).
 clap_mangen = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 roff = { workspace = true }
 # `atomos doctor --json`: the answer's envelope, the command's own, around
 # what atomos-hardware says of the machine (decision 0099).

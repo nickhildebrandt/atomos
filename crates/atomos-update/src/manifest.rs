@@ -270,7 +270,7 @@ impl Manifest {
             self.machine,
             self.version,
             self.requires.as_deref().unwrap_or(NO_REQUIREMENT),
-            hex::encode(self.root_hash)
+            atomos_hexadecimal::encode(self.root_hash)
         );
         for part in Part::ALL {
             let held = self.held(part);
@@ -279,7 +279,7 @@ impl Manifest {
                 "{} {} {}",
                 part.word(),
                 held.bytes,
-                hex::encode(held.sha256)
+                atomos_hexadecimal::encode(held.sha256)
             );
         }
         text.push_str(&self.requirements.lines());
@@ -581,7 +581,7 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
         "root-hash",
         "the root hash, `root-hash <64 hexadecimal digits>`",
     )?;
-    let root_hash = sha256(root_hash).ok_or(refused)?;
+    let root_hash = atomos_hexadecimal::decode(root_hash).map_err(|_| refused)?;
     let mut held = Vec::with_capacity(Part::ALL.len());
     for part in Part::ALL {
         let expected = format!(
@@ -641,7 +641,7 @@ fn sized(value: &str, largest: u64) -> Option<Held> {
     canonical.then_some(())?;
     Some(Held {
         bytes: counted,
-        sha256: sha256(digest)?,
+        sha256: atomos_hexadecimal::decode(digest).ok()?,
     })
 }
 
@@ -675,15 +675,6 @@ pub fn is_version(text: &str) -> bool {
         && bytes[8] == b'T'
         && bytes[9..13].iter().all(u8::is_ascii_digit)
         && bytes[13] == b'Z'
-}
-
-/// A SHA-256 as 64 lowercase hexadecimal digits.
-#[must_use]
-pub fn sha256(text: &str) -> Option<[u8; 32]> {
-    let lowercase = text
-        .bytes()
-        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-    lowercase.then(|| hex::decode(text).ok()?.try_into().ok())?
 }
 
 #[cfg(test)]

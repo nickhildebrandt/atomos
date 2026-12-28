@@ -269,7 +269,7 @@ fn file_line(machine: &Machine, release: &str, name: &str) -> String {
                 continue;
             };
             let digest = atomos_syscall::net::alg::sha256(&bytes)
-                .map_or_else(|_| "-".to_owned(), hex::encode);
+                .map_or_else(|_| "-".to_owned(), atomos_hexadecimal::encode);
             return format!("{name}\t{path}\t{}\t{digest}\n", bytes.len());
         }
     }

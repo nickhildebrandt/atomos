@@ -919,12 +919,13 @@ fn named(name: &str) -> bool {
 /// that a drawing of a source by another recipe is never taken for its
 /// drawing by this one.
 pub(super) fn rendering(rendered: &Path, recipe: &[u8], text: &[u8]) -> std::path::PathBuf {
-    let mut keyed = hex::encode(atomos_cryptography::digest::sha256(recipe)).into_bytes();
+    let mut keyed =
+        atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(recipe)).into_bytes();
     keyed.push(b'\n');
     keyed.extend_from_slice(text);
     rendered.join(format!(
         "{}.svg",
-        hex::encode(atomos_cryptography::digest::sha256(&keyed))
+        atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(&keyed))
     ))
 }
 

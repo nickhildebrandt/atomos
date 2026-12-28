@@ -20,7 +20,7 @@ use common::{Place, Writer, identifier, one_page, open};
 /// The text of the hexadecimal string of `bytes`, read on its own, and
 /// whether its decode repaired it.
 fn text_of(bytes: &[u8]) -> (String, bool) {
-    let written = format!("<{}>", hex::encode_upper(bytes));
+    let written = format!("<{}>", atomos_hexadecimal::encode_upper(bytes));
     let string = object::String::from_bytes(written.as_bytes()).expect("a string");
     let text = string
         .text()

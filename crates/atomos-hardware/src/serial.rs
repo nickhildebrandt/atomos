@@ -135,7 +135,7 @@ pub fn namespace(at: &Path) -> Result<Option<String>, Unread> {
     if let Some(eui) = crate::inventory::bytes(&eui_at)? {
         let said = String::from_utf8_lossy(&eui);
         return crate::sysfs::eui64(&said)
-            .map(|eui| Some(hex::encode(eui)))
+            .map(|eui| Some(atomos_hexadecimal::encode(eui)))
             .ok_or_else(|| crate::inventory::malformed(&eui_at, &said));
     }
     Ok(crate::inventory::said(&at.join("nsid"))?

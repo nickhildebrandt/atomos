@@ -101,7 +101,11 @@ fn uids(bytes: &[u8]) -> BTreeSet<String> {
     (0..file.entries())
         .map(|index| {
             let entry = file.entry(index).expect("an entry");
-            format!("{}-{:016x}", hex::encode(entry.sequence), entry.seqnum)
+            format!(
+                "{}-{:016x}",
+                atomos_hexadecimal::encode(entry.sequence),
+                entry.seqnum
+            )
         })
         .collect()
 }
