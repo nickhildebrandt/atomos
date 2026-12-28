@@ -215,7 +215,7 @@ fn no_lookup_at_all_is_refused_at_its_line_naming_the_decision() {
         .iter()
         .map(|said| {
             let rendered = said.rendered(&|_: &str| Some(file.clone()));
-            format!("{}\n{}\n", rendered.header, rendered.body.join("\n"))
+            format!("{rendered}\n")
         })
         .collect();
     atomos_testkit::golden::held(

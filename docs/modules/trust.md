@@ -171,9 +171,12 @@ trusts the root (the `behind` fixture of the acceptance tests):
 ```text
 $ atomos build behind/desk.atomos.yaml
 ...
-│ trust        the instance's root, among the  because the clock of router is served with
-│              authorities every client here   a certificate of the internal CA, and every
-│              reads                           machine of the project may ask it
+│ Decision      Decided                          Why                                               │
+...
+│ trust         the instance's root, among the   the clock of router is served with a certificate  │
+│               authorities every client here    of the internal CA, and every machine of the      │
+│               reads                            project may ask it                                │
+...
 ```
 
 ## See also

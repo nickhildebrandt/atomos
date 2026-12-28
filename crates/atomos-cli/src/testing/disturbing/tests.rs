@@ -649,7 +649,9 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
             "its first way out gone and back",
             "out by lte in 2.1 s, back by fibre in 1.0 s; every claim held again",
         ])
-        .section("Not held again")
+        .section("Not held again");
+    expected
+        .table(["Claim", "Derived from", "Disturbance"])
         .row([
             "services:resolver/office",
             "networks.role:41",
@@ -750,28 +752,32 @@ fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_canno
             lossy,
             "9 of 900 frames lost, 1.00 %; 1 did not hold meanwhile; 1 did not hold again",
         ])
-        .section("Not held meanwhile")
-        .row(["dns:resolves/lan", "networks.role:7", lossy])
-        .section("Not held again")
-        .row(["tests:page", "tests.http:9", lossy])
-        .section("Not to hold on a degraded link")
-        .row([
-            "tests:fast",
-            "tests.latency:3",
-            "a connection made within 5 ms",
-        ]);
+        .section("Not held meanwhile");
+    expected
+        .table(["Claim", "Derived from", "Disturbance"])
+        .row(["dns:resolves/lan", "networks.role:7", lossy]);
+    expected.section("Not held again");
+    expected
+        .table(["Claim", "Derived from", "Disturbance"])
+        .row(["tests:page", "tests.http:9", lossy]);
+    expected.section("Not to hold on a degraded link");
+    expected.table(["Claim", "Derived from", "Why"]).row([
+        "tests:fast",
+        "tests.latency:3",
+        "a connection made within 5 ms",
+    ]);
     assert_eq!(summary("gw.qcow2", &came), expected);
     // What cannot hold is said even where everything passed.
     let mut passed = Summary::new("Disturbing passed");
     passed
         .row(["Image", "gw.qcow2"])
         .row([delayed, delay_came])
-        .section("Not to hold on a degraded link")
-        .row([
-            "tests:fast",
-            "tests.latency:3",
-            "a connection made within 5 ms",
-        ]);
+        .section("Not to hold on a degraded link");
+    passed.table(["Claim", "Derived from", "Why"]).row([
+        "tests:fast",
+        "tests.latency:3",
+        "a connection made within 5 ms",
+    ]);
     assert_eq!(summary("gw.qcow2", &came[..1]), passed);
 }
 
@@ -1679,7 +1685,9 @@ fn a_start_alone_waits_for_k3s_until_one_member_is_back_and_for_the_quorum_until
     expected
         .row(["Image", "gw.qcow2"])
         .row([done_alone, &format!("{took}; 2 did not hold again")])
-        .section("Not held again")
+        .section("Not held again");
+    expected
+        .table(["Claim", "Derived from", "Disturbance"])
         .row(["dns:asks/lan", "networks.role:4", done_alone])
         .row(["system:locale", "locale:4", done_alone]);
     assert_eq!(summary("gw.qcow2", std::slice::from_ref(&came)), expected);

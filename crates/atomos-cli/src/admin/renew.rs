@@ -45,7 +45,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
 use atomos_config::schema::administrators::change::{self, Admission, Change};
-use atomos_output::{Output, Summary};
+use atomos_output::{Output, Summary, Verbatim};
 use atomos_secret::SecretBox;
 use atomos_vault::administrator::{self, Administrator, Day, PrivateKey, PublicKey};
 use atomos_vault::project;
@@ -677,15 +677,14 @@ fn said(
         "Commit".to_owned(),
         format!("{} and its vault, and push", project.display()),
     ]);
-    summary.row([
-        "Other projects".to_owned(),
-        format!(
-            "run `atomos key rotate administrator` in each other project you administer: the \
-             key before, kept as {}, signs it there; once each is, `atomos key retire \
-             administrator` takes it away",
-            previous_file(file).display()
-        ),
-    ]);
+    summary.line(format!(
+        "Rotate the key in each other project you administer -- the key before, kept as {}, \
+         signs it there:",
+        previous_file(file).display()
+    ));
+    summary.block(&Verbatim::new("atomos key rotate administrator"));
+    summary.line("Once each is rotated, retire the key before:");
+    summary.block(&Verbatim::new("atomos key retire administrator"));
     output.summary(&summary);
     Ok(())
 }

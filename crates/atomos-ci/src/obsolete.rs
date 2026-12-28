@@ -377,7 +377,7 @@ pub fn summarise(summary: &mut Summary, plan: &Plan, left: &[Left]) {
     if let Some((title, lines)) = section(plan, left) {
         summary.section(title);
         for line in &lines {
-            summary.row([line.trim()]);
+            summary.line(line.trim());
         }
     }
 }
