@@ -740,6 +740,7 @@ dependencies = [
  "atomos-pppoe",
  "atomos-program-manifest",
  "atomos-programs",
+ "atomos-project-ledger",
  "atomos-provider-simulator",
  "atomos-qemu",
  "atomos-recovery",
@@ -751,6 +752,7 @@ dependencies = [
  "atomos-security-documents",
  "atomos-settings",
  "atomos-signer",
+ "atomos-statement",
  "atomos-statistics",
  "atomos-synthetic",
  "atomos-syscall",
@@ -4005,6 +4007,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-project-ledger"
+version = "0.1.0"
+dependencies = [
+ "atomos-brake",
+ "atomos-error",
+ "atomos-ledger",
+ "atomos-register",
+ "atomos-secret",
+ "atomos-statement",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-vault",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-protobuf"
 version = "0.1.0"
 dependencies = [
@@ -4845,6 +4866,19 @@ dependencies = [
  "atomos-gettext",
  "atomos-matching",
  "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-statement"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-vault",
+ "hex",
  "proptest",
  "thiserror",
 ]
