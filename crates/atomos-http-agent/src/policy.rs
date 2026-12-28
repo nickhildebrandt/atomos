@@ -451,9 +451,8 @@ pub const REGISTRY: Policy = Policy::new(
 /// `atomos-oci`'s archive fetcher: Debian's archive, the downloads a
 /// recipe pins, and the files an application's lock pins at its registry
 /// (npm's, Cargo's and Go's, `atomos_engine::ecosystem`), five redirects at
-/// most, each
-/// step bounded as a registry's; a request's whole raised by the size of
-/// what it fetches.
+/// most, each step bounded as a registry's; a request's whole raised by the
+/// size of what it fetches.
 pub const ARCHIVE: Policy = Policy::new(
     "atomos build",
     "Debian's archive, the downloads the project's recipes pin, and the files a lock of an \
