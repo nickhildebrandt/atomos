@@ -40,7 +40,26 @@ It installs `ca-certificates`, the authorities NTS checks a certificate
 against, and `publicsuffix`, the list an operator is told by: a server's
 registrable domain is its operator. `atomos-time wait` is how a unit that
 judges by the clock asks the kernel whether it is set -- the updater's
-among them ([updates](updates.md)).
+among them ([updates](updates.md)). `atomos-time trusted` is how what
+destroys by the clock -- the [backup](backup.md)'s thinning -- asks for the
+time it may take: the time in seconds where the record's clock keeps time
+by the rule the server answers by (below), `6` and the time where the
+clock jumped ahead in this boot, and `5` and nothing where no time is
+trusted, each but the first said at the warning level. The status record
+carries what that needs, written by the synchronising process alone: this
+boot's last trusted moment, the wall clock and `CLOCK_BOOTTIME` read
+together (`trusted`), and whether the clock has since run ahead of the
+time since the boot by more than its own steering moves it -- the slew
+limit, 500 ppm of that time, and a second (`jumped`). A jump holds for the
+boot, and is said once as it is found; the record lies in the runtime
+directory, so the next boot judges anew, and a machine that was off for
+weeks has jumped nowhere. A clock set back as far behind its last trusted
+moment is no trusted time either (`5`; the coordinator's ruling of
+2026-12-27): it would date and age by a moment before the true one -- set
+back a day an hour after the last trusted moment, a snapshot taken then
+would look a day older than it is -- so it only ever thins less; the
+steerer, which only slews once the clock is set, never brings it back within
+the boot.
 And on every machine the [journal](journal.md) module runs `atomos-time
 retain-journal` hourly, which keeps the journal for `retention.security_evidence` days by
 the clock as the steerer set it: the steerer's own lines of its steps,

@@ -16,7 +16,7 @@ use atomos_syscall_process::Errno;
 use atomos_time::configuration::{Configuration, Server};
 use atomos_time::program::{self, Context};
 use atomos_time::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request, Steerer};
-use atomos_time_record::{Source, State, Status};
+use atomos_time_record::{BootMoment, Source, State, Status};
 
 use common::directory::workspace;
 use common::steering::{Model, NANOSECONDS, connected, listening};
@@ -223,6 +223,176 @@ fn a_status_that_cannot_be_printed_fails() {
     assert_eq!(
         program::status(&context, &mut Full, &mut Vec::new()),
         ExitCode::FAILURE
+    );
+}
+
+/// The moment of the trust tests: 2027-01-01, in nanoseconds since 1970,
+/// two hours into the boot.
+const TRUSTED_NOW: BootMoment = BootMoment {
+    realtime: 1_798_761_600 * NANOSECONDS,
+    boottime: 7200 * NANOSECONDS,
+};
+
+/// A record of a clock that keeps time at [`TRUSTED_NOW`], which this boot
+/// last trusted `before` nanoseconds of both clocks earlier.
+fn kept_since(before: i64) -> Status {
+    Status {
+        synchronised: true,
+        stratum: 2,
+        root_delay: Some(10_000_000),
+        root_dispersion: Some(2_000_000),
+        updated: Some(TRUSTED_NOW.realtime),
+        trusted: Some(BootMoment {
+            realtime: TRUSTED_NOW.realtime - before,
+            boottime: TRUSTED_NOW.boottime - before,
+        }),
+        ..Status::default()
+    }
+}
+
+/// `atomos-time trusted` asked at `reading` with `record` at the status
+/// record's place, none where it is `None`: its exit status, what it told
+/// and what it said.
+fn asked_trusted(
+    record: Option<&str>,
+    reading: Result<BootMoment, Errno>,
+) -> (ExitCode, String, String) {
+    let directory = workspace();
+    let context = context(directory.path());
+    if let Some(record) = record {
+        std::fs::write(&context.status, record).expect("written");
+    }
+    let (mut out, mut journal) = (Vec::new(), Vec::new());
+    let status = program::trusted(&context, reading, &mut out, &mut journal);
+    (
+        status,
+        String::from_utf8(out).expect("text"),
+        String::from_utf8(journal).expect("text"),
+    )
+}
+
+/// Verifies: M10.54, decision 0207. Technique: equivalence classes of the answer. Oracle:
+/// the ruling's three answers.
+#[test]
+fn the_trusted_time_is_told_in_seconds_and_a_jump_or_none_said_with_its_own_exit_status() {
+    // Trusted: the time in whole seconds, nothing said.
+    let (status, out, journal) = asked_trusted(
+        Some(&kept_since(3600 * NANOSECONDS).written()),
+        Ok(TRUSTED_NOW),
+    );
+    assert_eq!(status, ExitCode::SUCCESS);
+    assert_eq!(out, "1798761600\n");
+    assert_eq!(journal, "");
+
+    // Ten years ahead of the boot's last trusted moment an hour ago, the
+    // record keeping time by the clock it jumped to: the time told all the
+    // same, for what is dated by it, and the jump said.
+    let decade = 3652 * 86_400 * NANOSECONDS;
+    let mut jumped = kept_since(3600 * NANOSECONDS);
+    if let Some(trusted) = jumped.trusted.as_mut() {
+        trusted.realtime -= decade;
+    }
+    let (status, out, journal) = asked_trusted(Some(&jumped.written()), Ok(TRUSTED_NOW));
+    assert_eq!(status, ExitCode::from(program::JUMPED));
+    assert_eq!(out, "1798761600\n");
+    assert_eq!(
+        journal,
+        format!(
+            "<4>atomos-time: {}, {} s past the time since its last trusted moment: nothing is \
+             destroyed by the clock until the next boot\n",
+            program::CLOCK_JUMPED,
+            decade / NANOSECONDS
+        )
+    );
+    // The record says the boot jumped, the clock within steering now.
+    let said_jumped = Status {
+        jumped: true,
+        ..kept_since(NANOSECONDS)
+    };
+    let (status, out, journal) = asked_trusted(Some(&said_jumped.written()), Ok(TRUSTED_NOW));
+    assert_eq!(status, ExitCode::from(program::JUMPED));
+    assert_eq!(out, "1798761600\n");
+    assert_eq!(
+        journal,
+        format!(
+            "<4>atomos-time: {}: nothing is destroyed by the clock until the next boot\n",
+            program::CLOCK_JUMPED
+        )
+    );
+
+    // No time trusted, each way, said with why: nothing told.
+    let unsynchronised = Status {
+        synchronised: false,
+        ..kept_since(NANOSECONDS)
+    }
+    .written();
+    let never = Status {
+        trusted: None,
+        ..kept_since(NANOSECONDS)
+    }
+    .written();
+    // Set back a day since the boot's last trusted moment an hour ago.
+    let mut set_back = kept_since(3600 * NANOSECONDS);
+    if let Some(trusted) = set_back.trusted.as_mut() {
+        trusted.realtime += 86_400 * NANOSECONDS;
+    }
+    let set_back = set_back.written();
+    for (record, reading, why) in [
+        (None, Ok(TRUSTED_NOW), "could not be read"),
+        (
+            Some(set_back.as_str()),
+            Ok(TRUSTED_NOW),
+            "the clock was set back in this boot further than the time service steers it",
+        ),
+        (
+            Some("synchronised perhaps\n"),
+            Ok(TRUSTED_NOW),
+            "is no status record",
+        ),
+        (
+            Some(unsynchronised.as_str()),
+            Ok(TRUSTED_NOW),
+            "the time service keeps no time now",
+        ),
+        (
+            Some(never.as_str()),
+            Ok(TRUSTED_NOW),
+            "the time service has trusted no time in this boot",
+        ),
+        (
+            Some(unsynchronised.as_str()),
+            Err(Errno::INVAL),
+            "the clocks could not be read",
+        ),
+    ] {
+        let (status, out, journal) = asked_trusted(record, reading);
+        assert_eq!(status, ExitCode::from(program::UNTRUSTED), "{why}");
+        assert_eq!(out, "");
+        assert!(
+            journal.starts_with(&format!(
+                "<4>atomos-time: {}, as ",
+                program::NO_TRUSTED_TIME
+            )) && journal.contains(why)
+                && journal.ends_with(": nothing is destroyed by the clock\n"),
+            "{journal}"
+        );
+    }
+}
+
+#[test]
+fn a_trusted_time_that_cannot_be_told_is_no_trusted_time() {
+    let directory = workspace();
+    let context = context(directory.path());
+    std::fs::write(&context.status, kept_since(NANOSECONDS).written()).expect("written");
+    let mut journal = Vec::new();
+    assert_eq!(
+        program::trusted(&context, Ok(TRUSTED_NOW), &mut Full, &mut journal),
+        ExitCode::from(program::UNTRUSTED)
+    );
+    assert!(
+        String::from_utf8(journal)
+            .expect("text")
+            .contains("as its time could not be told")
     );
 }
 
