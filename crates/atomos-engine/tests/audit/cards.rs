@@ -8,7 +8,7 @@
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::{Entry, Rootfs};
 
-use super::{SHIPPED, WRITTEN, unit_files};
+use super::{SHIPPED, WRITTEN, laid_links, unit_files};
 
 /// Debian's NetworkManager unit, as the package ships it: ordered after
 /// nothing of the firewall's.
@@ -24,9 +24,7 @@ const HELD_BACK: &str = "[Unit]\nRequires=nftables.service\nAfter=nftables.servi
 /// or rule that brings a card up before the firewall, and what it runs.
 fn brought_up(files: &[(&str, &str)], links: &[(&str, &str)]) -> Option<(String, String)> {
     let mut tree = unit_files(files);
-    for (link, target) in links {
-        tree.link(link, target).expect("linked");
-    }
+    laid_links(&mut tree, links);
     match audit::every_card_waits_for_the_firewall(&tree) {
         Ok(()) => None,
         Err(
@@ -57,7 +55,7 @@ fn the_network_manager_starts_only_after_the_firewall_and_never_without_it() {
         let mut files = vec![(unit.as_str(), NETWORK_MANAGER)];
         files.extend(over.map(|text| (drop_in.as_str(), text)));
         let mut tree = unit_files(&files);
-        tree.link(&link, &target).expect("linked");
+        laid_links(&mut tree, &[(link.as_str(), target.as_str())]);
         tree
     };
     let guarded = |over: Option<&str>| audit::every_card_waits_for_the_firewall(&image(over));
@@ -197,7 +195,7 @@ fn the_firewall_s_unit_fails_where_its_ruleset_does_not_load() {
         ];
         let mut tree = unit_files(&files);
         if with_manager {
-            tree.link(&link, &target).expect("linked");
+            laid_links(&mut tree, &[(link.as_str(), target.as_str())]);
         }
         audit::every_card_waits_for_the_firewall(&tree)
     };
@@ -308,7 +306,7 @@ fn the_firewall_s_unit_leaves_its_exit_to_no_script_and_an_emptied_condition_is_
                 &format!("{HELD_BACK}[Service]\nExecStart=/sbin/dhclient lan\n"),
             ),
         ]);
-        tree.link(&link, &target).expect("linked");
+        laid_links(&mut tree, &[(link.as_str(), target.as_str())]);
         audit::every_card_waits_for_the_firewall(&tree)
     };
     let script = "ExecStart=|/usr/sbin/nft -f /etc/nftables.conf || true";
