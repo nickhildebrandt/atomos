@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	4014a55cefcd9edb
+inputs	2e7a1f712100cfd3
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -67,6 +67,7 @@ workspace	atomos-clocks-interface 0.1.0	-
 workspace	atomos-clocks-model 0.1.0	-
 workspace	atomos-clubcard 0.1.0	-
 workspace	atomos-code-coverage 0.1.0	-
+workspace	atomos-collection 0.1.0	-
 workspace	atomos-colour 0.1.0	-
 workspace	atomos-compliance 0.1.0	-
 workspace	atomos-composition 0.1.0	-
@@ -779,6 +780,7 @@ workspace-tests	atomos-clocks-interface 0.1.0	-
 workspace-tests	atomos-clocks-model 0.1.0	-
 workspace-tests	atomos-clubcard 0.1.0	-
 workspace-tests	atomos-code-coverage 0.1.0	-
+workspace-tests	atomos-collection 0.1.0	-
 workspace-tests	atomos-colour 0.1.0	-
 workspace-tests	atomos-compliance 0.1.0	-
 workspace-tests	atomos-composition 0.1.0	-
@@ -1608,6 +1610,7 @@ release	atomos-password-policy 0.1.0	-
 release	atomos-pdf-font 0.1.0	-
 release	atomos-pdf-lab 0.1.0	-
 release	atomos-pdf-syntax 0.1.0	-
+release	atomos-pdf-write 0.1.0	-
 release	atomos-peer 0.1.0	-
 release	atomos-picture 0.1.0	-
 release	atomos-picture-loader 0.1.0	-
@@ -1989,21 +1992,23 @@ release	zstd-sys 2.2.0+zstd.1.6.0	pkg-config,std
 release	zune-core 0.5.6	std
 release	zune-jpeg 0.5.19	default,neon,scaled,std,x86
 atomos-cli	aho-corasick 1.1.5	perf-literal,std
+atomos-cli	alloc-no-stdlib 3.0.0	-
 atomos-cli	anstyle 1.0.14	default,std
 atomos-cli	anyhow 1.0.104	default,std
 atomos-cli	atomos-accounts 0.1.0	-
 atomos-cli	atomos-app-id 0.1.0	-
 atomos-cli	atomos-app-profile 0.1.0	-
 atomos-cli	atomos-archive 0.1.0	-
-atomos-cli	atomos-archive-decoder 0.1.0	bzip2,deflate,xz,zstd
+atomos-cli	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
 atomos-cli	atomos-archive-encoder 0.1.0	deflate,xz,zstd
-atomos-cli	atomos-archive-methods 0.1.0	bzip2,deflate,xz,zstd
+atomos-cli	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
 atomos-cli	atomos-archive-read 0.1.0	-
 atomos-cli	atomos-arguments 0.1.0	-
 atomos-cli	atomos-attestation 0.1.0	-
 atomos-cli	atomos-backup-moment 0.1.0	-
 atomos-cli	atomos-base-line 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
+atomos-cli	atomos-budget 0.1.0	-
 atomos-cli	atomos-bus-policy 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
@@ -2014,6 +2019,7 @@ atomos-cli	atomos-checksum 0.1.0	-
 atomos-cli	atomos-cli 0.1.0	-
 atomos-cli	atomos-clubcard 0.1.0	-
 atomos-cli	atomos-code-coverage 0.1.0	-
+atomos-cli	atomos-colour 0.1.0	-
 atomos-cli	atomos-composition 0.1.0	-
 atomos-cli	atomos-concordance 0.1.0	-
 atomos-cli	atomos-config 0.1.0	-
@@ -2094,6 +2100,8 @@ atomos-cli	atomos-openssl 0.1.0	-
 atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-packet 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
+atomos-cli	atomos-pdf-syntax 0.1.0	-
+atomos-cli	atomos-pdf-write 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pki 0.1.0	-
 atomos-cli	atomos-plugin-registries 0.1.0	-
@@ -2131,6 +2139,7 @@ atomos-cli	atomos-setting-lines 0.1.0	-
 atomos-cli	atomos-settings 0.1.0	-
 atomos-cli	atomos-signer 0.1.0	-
 atomos-cli	atomos-statement 0.1.0	-
+atomos-cli	atomos-status 0.1.0	-
 atomos-cli	atomos-syscall 0.1.0	-
 atomos-cli	atomos-syscall-process 0.1.0	-
 atomos-cli	atomos-systemd-client 0.1.0	-
@@ -2172,6 +2181,7 @@ atomos-cli	base64 0.23.1	alloc,default,simd-unsafe,std
 atomos-cli	bitfield 0.19.5	-
 atomos-cli	bitfield-macros 0.19.5	-
 atomos-cli	bitflags 2.13.2	std
+atomos-cli	brotli-decompressor 6.4.2	-
 atomos-cli	bzip2 0.6.1	bzip2-sys
 atomos-cli	bzip2-sys 0.1.13+1.0.8	-
 atomos-cli	cc 1.4.7	parallel
@@ -2205,6 +2215,7 @@ atomos-cli	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netl
 atomos-cli	log 0.4.34	alloc,std
 atomos-cli	mbox 0.7.1	default,stable_deref_trait,std
 atomos-cli	memchr 2.8.3	alloc,std
+atomos-cli	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,default,lut,neon,neon_luts,neon_shaper_fixed_point_paths,neon_shaper_paths,sse,sse_luts,sse_shaper_fixed_point_paths,sse_shaper_paths
 atomos-cli	netlink-packet-core 0.9.0	-
 atomos-cli	netlink-packet-route 0.34.0	-
 atomos-cli	num-derive 0.4.2	-
@@ -2215,6 +2226,7 @@ atomos-cli	picky-asn1-der 0.5.9	-
 atomos-cli	picky-asn1-x509 0.15.6	-
 atomos-cli	pkg-config 0.3.34	-
 atomos-cli	proc-macro2 1.0.107	default,proc-macro
+atomos-cli	pxfm 0.2.2	default
 atomos-cli	quote 1.0.47	default,proc-macro
 atomos-cli	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
 atomos-cli	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
@@ -2266,7 +2278,7 @@ atomos-manual-build	atomos-accounts 0.1.0	-
 atomos-manual-build	atomos-app-id 0.1.0	-
 atomos-manual-build	atomos-app-profile 0.1.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
-atomos-manual-build	atomos-archive-decoder 0.1.0	bzip2,deflate,xz,zstd
+atomos-manual-build	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
 atomos-manual-build	atomos-archive-encoder 0.1.0	brotli,deflate,xz,zstd
 atomos-manual-build	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
 atomos-manual-build	atomos-archive-read 0.1.0	-
@@ -2378,6 +2390,8 @@ atomos-manual-build	atomos-output 0.1.0	-
 atomos-manual-build	atomos-packet 0.1.0	-
 atomos-manual-build	atomos-password-policy 0.1.0	-
 atomos-manual-build	atomos-pdf-lab 0.1.0	-
+atomos-manual-build	atomos-pdf-syntax 0.1.0	-
+atomos-manual-build	atomos-pdf-write 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-picture 0.1.0	-
 atomos-manual-build	atomos-picture-loader 0.1.0	-
@@ -2422,6 +2436,7 @@ atomos-manual-build	atomos-settings 0.1.0	-
 atomos-manual-build	atomos-signer 0.1.0	-
 atomos-manual-build	atomos-statement 0.1.0	-
 atomos-manual-build	atomos-statistics 0.1.0	-
+atomos-manual-build	atomos-status 0.1.0	-
 atomos-manual-build	atomos-syscall 0.1.0	-
 atomos-manual-build	atomos-syscall-process 0.1.0	-
 atomos-manual-build	atomos-sysroot 0.1.0	-

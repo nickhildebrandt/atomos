@@ -502,7 +502,7 @@ fn fetched_and_laid<T: Send>(
     let mut results: Vec<(usize, Result<Vec<T>, Error>)> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..AT_ONCE.min(files.len()))
             .map(|_| {
-                scope.spawn(atomos_journal::event::inherited(|| {
+                scope.spawn(crate::spent::accounted(|| {
                     let mut results = Vec::new();
                     // Ordering: Acquire -- pairs with the Release store when a file fails; the
                     // flag carries no data of its own -- seeing it, a worker only stops taking

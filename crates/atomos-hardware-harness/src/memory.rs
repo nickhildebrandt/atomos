@@ -91,14 +91,10 @@ pub mod pressure {
     ///
     /// [`Error::Malformed`] where it has no such line or total.
     pub fn read(text: &str) -> Result<u64, Error> {
-        text.lines()
-            .find_map(|line| line.strip_prefix("some "))
-            .and_then(|line| {
-                line.split_whitespace()
-                    .find_map(|field| field.strip_prefix("total="))?
-                    .parse()
-                    .ok()
-            })
+        atomos_syscall_process::control_group::pressure::read(text)
+            .ok()
+            .and_then(|pressure| pressure.some)
+            .and_then(|some| u64::try_from(some.total.as_micros()).ok())
             .ok_or(Error::Malformed {
                 file: FILE,
                 line: "some",
@@ -298,7 +294,8 @@ mod tests {
         lay(
             &machine,
             &format!("{unit}/memory.pressure"),
-            "some avg10=0.00 avg60=0.00 avg300=0.00 total=7\nfull total=3\n",
+            "some avg10=0.00 avg60=0.00 avg300=0.00 total=7\n\
+             full avg10=0.00 avg60=0.00 avg300=0.00 total=3\n",
         );
         assert_eq!(
             group_stalled_on(&machine, "/app.slice/app-x.service/"),
