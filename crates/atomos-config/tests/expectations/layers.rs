@@ -1586,7 +1586,7 @@ fn kept_by_the_claim(cursor: &str, held: &str) -> String {
         formatdoc! {r#"
                 #!/bin/sh
                 asked="$*"
-                ended="read-journal --no-pager --quiet -o cat --output-fields=MESSAGE_ID --after-cursor=s=claim UNIT="
+                ended="read-journal -- --no-pager --quiet -o cat --output-fields=MESSAGE_ID --after-cursor=s=claim UNIT="
                 case "$asked" in
                 "journal-says --within 5 --line {succeeded} -- --after-cursor=s=claim -o cat --output-fields=MESSAGE_ID INVOCATION_ID="*" MESSAGE_ID={succeeded}")
                     run=${{asked#*INVOCATION_ID=}}; run=${{run%% *}}
@@ -2316,7 +2316,10 @@ fn tasks_asked(at: &std::path::Path, figures: [&str; 4]) -> (bool, String) {
             &format!("{root}/pid-max.conf"),
         )
         .replace("/proc/sys/kernel/pid_max", &format!("{root}/pid_max"))
-        .replace("/usr/lib/atomos/atomos-testd read-journal", "read_journal");
+        .replace(
+            "/usr/lib/atomos/atomos-testd read-journal --",
+            "read_journal",
+        );
     // systemd stood in for by a function that fails the claim at any
     // question: no unit's state, which another claim may change, is the
     // claim's witness; the test daemon's reader by one that prints the

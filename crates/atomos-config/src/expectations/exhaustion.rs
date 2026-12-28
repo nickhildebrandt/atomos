@@ -1079,3 +1079,39 @@ fn broken(journal: &str) -> String {
         most = journald_s_most(),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::Check;
+    use crate::expectations::reading::tests::daemon_reads_in;
+
+    /// Verifies: REQ-ARG-17. Technique: partition -- each attack that
+    /// starts the test daemon, with the words of the claim's prelude
+    /// besides. Oracle: specification (atomos-testd's tree,
+    /// `atomos_testd::command_line::COMMAND_LINE`).
+    #[test]
+    fn each_attacker_is_started_as_the_daemon_s_tree_reads_it() {
+        let config = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("a machine");
+        let mut read = Vec::new();
+        for expectation in super::derive(&config) {
+            let (Check::Attack { argv, .. } | Check::CommandSucceeds { argv }) = &expectation.check
+            else {
+                continue;
+            };
+            for word in argv {
+                read.extend(daemon_reads_in(word, &[("\"$each\"", "4096"), ("$$", "1")]));
+            }
+        }
+        for attacker in [
+            (vec!["fill-memory"], vec![]),
+            (
+                vec!["fill-memory"],
+                vec!["/dev/shm/atomos-attack-1".to_owned()],
+            ),
+            (vec!["fill-memory"], vec!["/tmp/atomos-attack-1".to_owned()]),
+            (vec!["hold-threads"], vec!["4096".to_owned()]),
+        ] {
+            assert!(read.contains(&attacker), "{attacker:?} among {read:?}");
+        }
+    }
+}
