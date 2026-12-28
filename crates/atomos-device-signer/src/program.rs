@@ -53,9 +53,13 @@ pub fn run(
         }
     };
     let signer = Signer::new(listener, admissions, PathBuf::from("/proc"), machine);
-    match signer.serve(idle, &mut |served| {
-        journal.say(served.priority, served.message, served.line);
-    }) {
+    match signer.serve(
+        idle,
+        &mut |served| {
+            journal.say(served.priority, served.message, served.line);
+        },
+        &mut atomos_journal::notify::Systemd::of_the_process(),
+    ) {
         Ok(()) => 0,
         Err(error) => {
             journal.say(

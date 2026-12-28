@@ -290,6 +290,7 @@ UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/lease-names
 ExecReload=/usr/lib/atomos/lease-names again
 Restart=on-failure
+RestartMode=debug
 DynamicUser=yes
 SupplementaryGroups=_kea unbound
 StateDirectory=atomos-lease-names
