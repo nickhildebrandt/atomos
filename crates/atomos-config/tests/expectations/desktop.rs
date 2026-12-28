@@ -86,8 +86,44 @@ fn a_desktop_machine_claims_no_console_on_its_screen_by_the_kernel_s_own_word() 
         claim.breaker
     );
     assert_eq!(
-        atomos_config::expectations::SCREEN_COMMAND_LINE,
-        ["fbcon=map:9"]
+        atomos_config::expectations::UNMAPPED_CONSOLES,
+        "fbcon=map:9"
+    );
+    assert!(
+        atomos_config::expectations::DESKTOP_COMMAND_LINE.contains(&"fbcon=map:9"),
+        "{:?}",
+        atomos_config::expectations::DESKTOP_COMMAND_LINE
+    );
+}
+
+#[test]
+fn a_desktop_machine_claims_its_control_groups_favour_dynamic_modifications() {
+    // Rule R22.51, measurement 0216: the kernel's own options of the
+    // cgroup2 hierarchy seen at its place, in the mount table of the
+    // process that asks, show the word a desktop's command line carries --
+    // asked of that mount, never of the table's text; only another boot
+    // changes it.
+    let claim = claims(&a_desktop_with(""))
+        .into_iter()
+        .find(|expectation| expectation.id == "desktop:cgroup/favordynmods")
+        .unwrap_or_else(|| panic!("no claim of the control groups' option"));
+    assert_eq!(
+        claim.check,
+        Check::MountOption {
+            point: "/sys/fs/cgroup".to_owned(),
+            kind: "cgroup2".to_owned(),
+            option: "favordynmods".to_owned(),
+        }
+    );
+    assert!(
+        matches!(claim.breaker, Breaker::Unbreakable(..)),
+        "{:?}",
+        claim.breaker
+    );
+    assert!(
+        atomos_config::expectations::DESKTOP_COMMAND_LINE.contains(&"cgroup_favordynmods=true"),
+        "{:?}",
+        atomos_config::expectations::DESKTOP_COMMAND_LINE
     );
 }
 

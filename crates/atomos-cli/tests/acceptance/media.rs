@@ -124,9 +124,13 @@ const RECORDED: &str = "--format s16 --rate 48000 --channels 1";
 /// in its configuration as every machine with one names it (`hardware:
 /// [audio]`).
 pub(crate) fn a_desktop_with_a_sound_card(at: &std::path::Path) -> Desktop {
-    a_desktop_with(at, "hardware: [audio]\n", |network| {
-        its_hardware(at, network)
-    })
+    a_desktop_with(
+        at,
+        "hardware: [audio]\n",
+        |network| its_hardware(at, network),
+        &[],
+    )
+    .0
 }
 
 /// The card is `ada`'s by her session on the seat, not by a group: she may

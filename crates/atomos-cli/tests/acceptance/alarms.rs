@@ -29,7 +29,7 @@ use atomos_qemu::machine;
 use atomos_testkit::qemu::{ClaimsTold, Machine, asked, booted_from, plain};
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use super::booted::{claim_held, every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::building::{built_with_its_desktop, enrolled_firmware, started_from};
 use super::desktop::its_hardware;
 use super::kept::with_ssh_forwarded;
@@ -144,6 +144,11 @@ impl Desktop {
         written_as("ada", self.port, &self.key, path, bytes);
     }
 
+    /// `bytes` written to root's file at `path`.
+    pub(crate) fn write_as_root(&self, path: &str, bytes: &[u8]) {
+        written_as("root", self.port, &self.root, path, bytes);
+    }
+
     /// What `script` says, run by `ada`.
     pub(crate) fn as_ada(&self, script: &str) -> String {
         self.run("ada", script)
@@ -209,18 +214,23 @@ impl Desktop {
 /// screen, and the claims of it (its session manager running) hold only
 /// where there is one.
 pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
-    a_desktop_with(at, "", |network| its_hardware(at, network))
+    a_desktop_with(at, "", |network| its_hardware(at, network), &[]).0
 }
 
 /// [`a_desktop_to_log_in_to`], its configuration saying `also` besides,
 /// on the `hardware` the caller gives -- its disks beside the one the
 /// machine starts from, which goes first, its card
-/// plugged into the network the test reaches SSH through.
+/// plugged into the network the test reaches SSH through -- the claims
+/// `judged_apart` names left to the caller, who reads each in what the
+/// machine said as its claims were told ([`claim_held`]), which is
+/// returned beside it: each of those held or failed, and every other
+/// claim held.
 pub(crate) fn a_desktop_with(
     at: &Path,
     also: &str,
     hardware: impl Fn(machine::Network) -> machine::Machine,
-) -> Desktop {
+    judged_apart: &[&str],
+) -> (Desktop, String) {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "alarms@test", "-f"])
@@ -254,7 +264,12 @@ pub(crate) fn a_desktop_with(
     let told = machine.claims_told();
     let said = plain(told.said());
     it_handed_over(&said);
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    let failed: Vec<(&str, &str)> = judged_apart
+        .iter()
+        .filter(|claim| !claim_held(&said, claim))
+        .map(|claim| (*claim, "judged by the test that asked for it apart"))
+        .collect();
+    every_claim_it_makes_about_itself(&said, &failed, 20);
     let until = std::time::Instant::now() + Timeout::Boot.duration();
     while !logged_in_as("ada", port, &key, "true").0 {
         assert!(
@@ -313,7 +328,7 @@ pub(crate) fn a_desktop_with(
         )]
         std::thread::sleep(Duration::from_secs(1));
     }
-    desktop
+    (desktop, said)
 }
 
 /// QMP's timestamp of an event's line, in seconds of the host's wall

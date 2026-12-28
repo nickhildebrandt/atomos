@@ -2240,7 +2240,16 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 - **R22.49** A discrete GPU is never kept awake (SP-21).
 - **R22.50** A compositor's non-zero exit or signal is a crash: the
   journal, a core, a counter (ST-28).
-- **R22.51** The image boots with `cgroup_favordynmods=true`.
+- **R22.51** The image boots with `cgroup_favordynmods=true`
+  (**built 2026-12-28, waits for review and stage 3**, appstartpath, the owner's D-20261227-0040:
+  a word of the image builder's line for every machine whose
+  configuration sets up a desktop session,
+  `atomos_config::expectations::DESKTOP_COMMAND_LINE`, and the claim
+  `desktop:cgroup/favordynmods` on the own options of the running
+  desktop's control group hierarchy;
+  [measurement 0216](../measurements/0216-the-start-of-an-app-stage-by-stage.md)
+  holds both sides in boots alternated with and without it, and names
+  the laptop's figure for QA's next round).
   Trusted session services are system units with `User=` (DQ-3, decided
   in the confinement architecture for every one of them, Q-576, after a
   spike showing that a `PAMName=` system unit gets the logind session

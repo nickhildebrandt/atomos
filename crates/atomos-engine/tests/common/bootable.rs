@@ -124,12 +124,12 @@ pub(crate) fn uki_of(
     )
 }
 
-/// How a machine with no session on a screen is booted: a virtual machine
+/// How a machine with no desktop session is booted: a virtual machine
 /// where `virtual_machine`, its system by `verity`.
 pub(crate) fn booted(virtual_machine: bool, verity: &str) -> deliver::Booted<'_> {
     deliver::Booted {
         virtual_machine,
-        screen: false,
+        desktop: false,
         cluster: false,
         verity,
     }

@@ -1538,6 +1538,7 @@ mod tests {
             options: Vec::new(),
             kind: "vfat".to_owned(),
             source: "/dev/sda1".into(),
+            file_system_options: vec!["rw".to_owned()],
         };
         assert_eq!(in_use(&sys, &[mount("8:16", "/srv")]), Vec::<String>::new());
         assert_eq!(in_use(&sys, &[mount("8:1", "/boot/efi")]), ["/boot/efi"]);

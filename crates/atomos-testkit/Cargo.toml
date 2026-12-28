@@ -202,6 +202,9 @@ atomos-json = { workspace = true }
 atomos-kernel-modules = { workspace = true }
 # The apt module, which says what to ask Debian's archive about a release.
 atomos-modules = { workspace = true }
+# A guest's mount table read by the one parser the test daemon reads it
+# with, for the control groups' own options (rule R22.51).
+atomos-mounts = { workspace = true }
 # The Network Manager's generic netlink, by which a guest of Debian's kernel
 # reads its simulated radios over nl80211, as the service reads them, to hold
 # them to iw (decision 0360).

@@ -7,6 +7,7 @@
 //! as its program runs.
 
 pub(crate) mod alarms;
+pub(crate) mod app_start;
 pub(crate) mod atomos_test;
 pub(crate) mod bluetooth;
 pub(crate) mod booted;

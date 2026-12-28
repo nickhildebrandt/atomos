@@ -135,7 +135,7 @@ fn accounts(config: &Config, seat: SeatSession<'_>, shares: Shares) -> Vec<Expec
                          infinity ] && {} && {} && swap=$(systemctl show --value -p \
                          MemorySwapMax {unit}) && [ \"$swap\" != infinity ] && {} && {} && \
                          low=$(systemctl show --value -p MemoryLow {unit}) && {} && {} && \
-                         {RECURSIVE} && {{ [ ! -d {slice} ] || {{ [ \"$(cat {slice}/memory.max)\" \
+                         {recursive} && {{ [ ! -d {slice} ] || {{ [ \"$(cat {slice}/memory.max)\" \
                          = \"$max\" ] && [ \"$(cat {slice}/memory.swap.max)\" = \"$swap\" ] && [ \
                          \"$(cat {slice}/memory.low)\" = \"$low\" ]; }}; }}",
                         share("$max"),
@@ -143,7 +143,8 @@ fn accounts(config: &Config, seat: SeatSession<'_>, shares: Shares) -> Vec<Expec
                         share("$swap"),
                         is_share(shares.logins_swapped),
                         share("$low"),
-                        is_share(shares.logins_protected)
+                        is_share(shares.logins_protected),
+                        recursive = recursive(),
                     )),
                 },
             })
@@ -193,7 +194,9 @@ fn survivors(shares: Shares, origin: Origin) -> Option<Expectation> {
 /// (`memory_recursiveprot`, which systemd mounts the hierarchy with): the
 /// pages are its units', never the slice's own, and without it what is kept
 /// for the slice reaches none of them.
-const RECURSIVE: &str = "grep -q memory_recursiveprot /proc/self/mountinfo";
+fn recursive() -> String {
+    format!("grep -q memory_recursiveprot {}", atomos_mounts::MOUNTINFO)
+}
 
 /// Why the writable layer's bound is not broken.
 const LAID_AT_BOOT: &str = "what atomos-init mounted the writable layer's own file system with,                             before the root it lies under: no path on the running machine                             reaches it to make it larger";
@@ -242,9 +245,10 @@ fn services(shares: Shares, origin: Origin) -> Option<Expectation> {
         // that it reaches every one of them.
         check: Check::CommandSucceeds {
             argv: shell(&format!(
-                "min=$(cat {SERVICES}/memory.min) && [ \"$min\" != 0 ] && {} && {} && {RECURSIVE}",
+                "min=$(cat {SERVICES}/memory.min) && [ \"$min\" != 0 ] && {} && {} && {recursive}",
                 share("$min"),
-                is_share(guaranteed)
+                is_share(guaranteed),
+                recursive = recursive(),
             )),
         },
     })
@@ -351,9 +355,10 @@ fn logins(shares: Shares, from: &impl Fn() -> Origin) -> Vec<Expectation> {
                 shares.logins_protected
             ),
             format!(
-                "low=$(cat {SLICE}/memory.low) && [ \"$low\" != 0 ] && {} && {} && {RECURSIVE}",
+                "low=$(cat {SLICE}/memory.low) && [ \"$low\" != 0 ] && {} && {} && {recursive}",
                 share("$low"),
-                is_share(shares.logins_protected)
+                is_share(shares.logins_protected),
+                recursive = recursive(),
             ),
         )
     }))

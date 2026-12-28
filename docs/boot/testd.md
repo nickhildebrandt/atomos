@@ -82,6 +82,7 @@ unescaped is part of the field it is in.
 | --- | --- |
 | `file-equals` | path, contents |
 | `file-contains` | path, needle |
+| `mount-option` | place, file system type, option; the claim is that the file system of that type seen at the place -- the last mount the kernel's mount table names there -- has the option among its own options, its superblock's, the word whole (`atomos_mounts`): `/sys/fs/cgroup`, `cgroup2`, `favordynmods` on a desktop machine (rule R22.51). A word elsewhere in the table, a volume's place or label, never makes it hold |
 | `memory-available` | bytes, then `at-least` or `less-than`; the claim is that the memory the kernel estimates it can give without swapping, `MemAvailable` in `/proc/meminfo`, is that many bytes or more, or fewer |
 | `space-available` | path, bytes, then `at-least` or `less-than`; the claim is that the space free to an unprivileged writer on the file system the path is on, `statvfs(3)`'s available fragments, is that many bytes or more, or fewer |
 | `arc-limits` | the file cache's share in per cent; the claim is that OpenZFS's cache took the most `atomos-pools arc` derived -- `c_max` in `/proc/spl/kstat/zfs/arcstats` is the share of `MemTotal` in whole bytes -- and holds the least OpenZFS 2.4.5 derives beside it as `c_min`: a thirty-second of the memory, or half the most where that is not below the most, never below 32 MiB. Read from the cache's statistics, never from the parameter `zfs_arc_max`, whose file still shows a most OpenZFS ignored |

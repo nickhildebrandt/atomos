@@ -1490,6 +1490,18 @@ fn a_reflection_is_its_protocol_its_two_networks_and_what_is_announced_or_a_dash
 }
 
 #[test]
+fn a_mount_option_claim_names_the_place_the_file_system_and_the_option() {
+    assert!(
+        write(&[claim(Check::MountOption {
+            point: "/sys/fs/cgroup".to_owned(),
+            kind: "cgroup2".to_owned(),
+            option: "favordynmods".to_owned(),
+        })])
+        .ends_with("\tmount-option\t/sys/fs/cgroup\tcgroup2\tfavordynmods\n")
+    );
+}
+
+#[test]
 fn a_disc_claim_names_the_directory_it_is_written_under() {
     assert!(
         write(&[claim(Check::UdfMountedReadOnly {
