@@ -57,6 +57,7 @@ pub(crate) fn addresses(published: &Published) -> Addresses {
         nvd: published.url("/nvd"),
         kev: published.url("/kev.json"),
         epss: published.url("/epss/current.csv.gz"),
+        chromiumdash: published.url(atomos_testkit::published::CHROMIUMDASH),
     }
 }
 
