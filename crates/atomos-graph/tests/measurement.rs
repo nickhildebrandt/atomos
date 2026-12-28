@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use atomos_cryptography::random::Seeded;
 use atomos_graph::{Builder, Direction, Graph, Node, Relation, Strength};
+use atomos_statistics::Sample;
 
 /// A node of the project, by kind and number: the typed nodes a caller
 /// hands the engine.
@@ -413,7 +414,8 @@ fn project(cycle: bool) -> Project {
     }
 }
 
-/// The median of five runs of `work`, in milliseconds, and its answer.
+/// The median of five runs of `work`, in milliseconds, by the one
+/// definition of a median ([`Sample::median`]), and its answer.
 fn measured<T>(work: impl Fn() -> T) -> (f64, T) {
     let mut times = Vec::new();
     let mut answer = None;
@@ -422,9 +424,10 @@ fn measured<T>(work: impl Fn() -> T) -> (f64, T) {
         answer = Some(work());
         times.push(started.elapsed().as_secs_f64() * 1_000.0);
     }
-    times.sort_by(f64::total_cmp);
     (
-        times[2],
+        Sample::new(&times)
+            .expect("five runs, each finite")
+            .median(),
         answer.unwrap_or_else(|| unreachable!("five runs ran")),
     )
 }

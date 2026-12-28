@@ -398,6 +398,7 @@ mod tests {
     use atomos_cryptography::tls::Uninterrupted;
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::Network;
+    use atomos_statistics::{Level, Sample};
     use atomos_testkit::timeout::Timeout;
 
     use super::super::impairment::{Conditions, Impairment};
@@ -854,19 +855,21 @@ mod tests {
                 (receiving.join().expect("received"), sent)
             });
             let counted = conditions.clear();
-            let mut held: Vec<Duration> = heard
+            let held: Vec<f64> = heard
                 .iter()
                 .map(|(index, at)| {
                     at.duration_since(sent[usize::try_from(*index).expect("a place")])
+                        .as_secs_f64()
+                        * 1e3
                 })
                 .collect();
             let in_order = heard.windows(2).all(|pair| pair[0].0 < pair[1].0);
-            held.sort_unstable();
-            // The quantile of `permille` thousandths, in milliseconds.
-            let quantile =
-                |permille: usize| held[(held.len() - 1) * permille / 1_000].as_secs_f64() * 1e3;
+            // In milliseconds, each quantile by the one definition
+            // (Hyndman and Fan's eighth).
+            let sample = Sample::new(&held).expect("a frame arrived");
+            let quantile = |level: f64| sample.quantile(Level::new(level).expect("a level"));
             let arrived = f64::from(u32::try_from(held.len()).expect("a count"));
-            let mean = held.iter().sum::<Duration>().as_secs_f64() * 1e3 / arrived;
+            let mean = held.iter().sum::<f64>() / arrived;
             println!(
                 "{}: {FRAMES} sent, {} arrived ({} of {} lost by the switch's count), in order: \
                  {in_order}; ms from send to arrival: least {:.3}, median {:.3}, mean \
@@ -875,21 +878,21 @@ mod tests {
                 heard.len(),
                 counted.lost,
                 counted.frames,
-                quantile(0),
-                quantile(500),
-                quantile(990),
-                quantile(999),
-                quantile(1_000)
+                sample.least(),
+                sample.median(),
+                quantile(0.99),
+                quantile(0.999),
+                sample.most()
             );
             assert!(in_order);
             match impairment {
                 None => assert_eq!(heard.len(), sent.len()),
                 Some(Impairment::Delay { least, spread }) => {
                     assert_eq!(counted.lost, 0);
-                    assert!(quantile(0) >= least.as_secs_f64() * 1e3);
+                    assert!(sample.least() >= least.as_secs_f64() * 1e3);
                     // The profile's longest, and what the host's scheduler
                     // adds to the line out's sends.
-                    assert!(quantile(999) <= (least + spread).as_secs_f64() * 1e3 + 5.0);
+                    assert!(quantile(0.999) <= (least + spread).as_secs_f64() * 1e3 + 5.0);
                     // The course's mean: as good as half its draws, each
                     // the uniform's deviation.
                     let draws = f64::from(FRAMES) * 0.5 / 50.0 / 2.0;
