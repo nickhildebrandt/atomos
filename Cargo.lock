@@ -3234,6 +3234,7 @@ dependencies = [
  "atomos-testkit",
  "bitflags",
  "brotli-decompressor",
+ "hex",
  "kurbo",
  "proptest",
  "skrifa",

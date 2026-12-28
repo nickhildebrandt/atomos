@@ -1,0 +1,48 @@
+# The words of a Type 1 font program (Adobe Type 1 Font Format, version
+# 1.1; Technical Note #5040 for PFB) for a campaign on read_type1
+# (fuzz/README.md): its header, the dictionary entries and procedures a
+# reader looks for, the `eexec` that starts the cipher and the trailer
+# that ends it, and PFB's segment markers. AFL finds a keyword or a
+# marker slowly byte by byte. The private dictionary's words help only
+# where its cipher is mutated into clear text; the charstring commands
+# (`callsubr`, `callothersubr`, `seac`) are bytes inside the cipher, no
+# words, and are not here.
+header="%!FontType1-1.0: "
+header_adobe="%!PS-AdobeFont-1.0: "
+eexec="currentfile eexec"
+cleartomark="cleartomark"
+trailer_zeros="0000000000000000000000000000000000000000000000000000000000000000"
+font_name="/FontName"
+font_type="/FontType"
+font_matrix="/FontMatrix"
+font_bounding_box="/FontBBox"
+paint_type="/PaintType"
+encoding="/Encoding"
+standard_encoding="StandardEncoding"
+encoding_entry="dup 65 /A put"
+private="/Private"
+char_strings="/CharStrings"
+subroutines="/Subrs"
+other_subroutines="/OtherSubrs"
+length_iv="/lenIV"
+blue_values="/BlueValues"
+read_data="RD"
+read_data_short="-|"
+no_access_def="ND"
+no_access_def_short="|-"
+no_access_put="NP"
+no_access_put_short="|"
+dup="dup"
+array="array"
+dictionary="dict"
+begin="begin"
+end="end"
+def="def"
+readonly="readonly"
+noaccess="noaccess"
+pfb_text="\x80\x01"
+pfb_binary="\x80\x02"
+pfb_end="\x80\x03"
+current_dictionary_end="currentdict end"
+define_font="definefont"
+close_file="mark currentfile closefile"
