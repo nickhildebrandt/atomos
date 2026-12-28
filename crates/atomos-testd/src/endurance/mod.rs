@@ -171,14 +171,11 @@ fn begun(
 }
 
 /// What the daemon serves its line by: `sample` and `endured` answered
-/// here, by the one sampling they share, each line said on its output, the
-/// machine's own places sampled; every other command handed to `answer`.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// here, by the one sampling they share, each line said on the daemon's own
+/// line (`said::line`), the machine's own places sampled; every other
+/// command handed to `answer`.
 pub(crate) fn serving(answer: impl FnMut(asked::Command)) -> impl FnMut(asked::Command) {
-    served(Places::machine, |line| println!("{line}"), answer)
+    served(Places::machine, crate::said::line, answer)
 }
 
 /// [`serving`]: `places` sampled, each line said by `say`.

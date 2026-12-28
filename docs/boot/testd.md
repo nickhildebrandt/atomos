@@ -1160,7 +1160,16 @@ The harness connects to the port as the machine starts and reads it for the
 machine's life, so that the writer's backlog stays empty. QEMU logs every
 octet the daemon writes there (`logfile=`), beside the serial line's own
 log: `testd.log` in a test's workspace, `<machine>.testd.log` in a run's
-directory, which a failed run keeps. A reader takes the log's whole records
+directory, which a failed run keeps. `atomos test` copies it with its
+consoles where its caller names (`ATOMOS_TEST_CONSOLES`), passed or
+failed, and a QEMU test's record keeps every such line as
+`daemon/<n>-<name>.gz`, its whole records each redacted alone and written
+again ([the CI's records](../ci.md)): the record's `claims`, and the CI's
+`cargo xtask claims counted` that judges them, read a machine's answers
+from this line and never from its console, where the kernel's messages
+tear them (about 150 answers in every whole look of 2026-12-28). A torn
+answer on this line -- a record whole, its answer not -- is a defect of
+the daemon, and fails the record. A reader takes the log's whole records
 in order; octets that are no record -- a separator with no header, a
 checksum that refuses its payload, a record cut short and followed by
 another -- are never read as a line, and fail the reading, naming the log,

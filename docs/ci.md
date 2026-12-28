@@ -908,6 +908,20 @@ short of `<test program>/<test>/`. It holds
   those of the machines `atomos test` starts, which it copies where every
   program the test runs is told (`ATOMOS_TEST_CONSOLES`,
   [the command's](../manual/src/concepts/how-a-machine-is-tested.md#the-machines-consoles)), passed or failed;
+- `daemon/<n>-<name>.gz`: every speaker's own line, gzip -- beside each
+  console, the test daemon's line QEMU logged of its port (`testd.log`
+  beside `serial.log`, `<machine>.testd.log` beside `<machine>.serial.log`,
+  which `atomos test` copies with its consoles; [the daemon's
+  line](boot/testd.md#said-on-its-line)), and `atomos test`'s own console
+  (`atomos-test.serial.log`); then every other daemon's line in the
+  workspace. Each is kept as its whole records, each record's line
+  redacted alone and its record written again of what is left
+  (`atomos test`'s console a line a record), cut like a console by whole
+  records, the cut's line a record of its own. What of a daemon's line is
+  no record -- damage, a record its machine's stop cut short -- is not
+  kept, and `left-out` says where and why; the test kit's reader of the
+  line judged it as the machine ran. A console with no daemon's line
+  beside it is said in `left-out` too;
 - `breakers/<n>-<name>`: what each breaker of a breaking run did, passed or
   failed -- each claim's line of the run, with what it was answered while
   broken and once mended ([the daemon's breaking
@@ -930,19 +944,24 @@ short of `<test program>/<test>/`. It holds
   by the one redaction (the driver's `withhold`), and how it came out, its
   status, seconds and the most memory it held in mebibytes, as the effect
   stage's runner ran it (`cargo xtask acceptance`, atomos-ci's `admission`);
-- `claims`: every answer its machines' test daemons and probers said of a
-  claim, on any of those consoles, a line each -- the console's number, a
+- `claims`: every answer its machines' test daemons and probers and
+  `atomos test` said of a claim, on the speakers' lines `daemon/` keeps
+  and never on a console, a line each -- the line's number, a
   tab, and the answer line in its one form ([testd's](boot/testd.md#what-it-says)):
   the verdict, the claim and its origin, the reason, the values, and its
   evidence, the claim's kind, what was asked, the raw answer of one that
   held -- whole where it is a short value, by its length and SHA-256 where
   it is content -- and when the verdict was given. A test that passed is
   read back by it claim by claim; an empty file says its machines answered
-  nothing. Where a console holds a test daemon's summary (`TESTD summary`)
-  and no console an answer, the daemon answered a round the file would keep
+  nothing. Where a daemon's line holds its summary (`TESTD summary`)
+  and no line an answer, the daemon answered a round the file would keep
   nothing of: the record is kept whole and refused, and the test fails for
-  it;
-- `left-out`: what did not fit, and why, or that no console was found.
+  it; so it is where a speaker's line holds an answer its writer tore,
+  which the daemon and `atomos test`, each its line's one writer, never
+  write;
+- `left-out`: what did not fit, and why, that no console was found, each
+  console no daemon's line stands beside, and each stretch of a daemon's
+  line that is no record.
 
 A record keeps at most 16 MiB, a console its first mebibyte and its last
 fifteen; a failed test's journals are held to no figure of the record's,
@@ -970,10 +989,11 @@ to it and books the bytes it kept, and gives them back as its record is
 taken away for a case run again or a retry. What a bound cut, `left-out`
 says, with how many answers of how many were kept. The
 driver takes a run's records away after a week, the harness
-scan finds is `<withheld>`. A console is redacted once, whole, and both
-what the record keeps of it and the answers its `claims` takes from it
-are read from that one text: a secret a console names on one line is
-withheld where an answer says it bare on another, and the two agree.
+scan finds is `<withheld>`. A console is redacted once, whole; a
+speaker's line record by record, and both what the record keeps of it and
+the answers its `claims` takes from it are read from that one redaction,
+so that the two agree: a secret a record names on one of its lines is
+withheld where an answer of it says it bare.
 
 The claims a run's tests judged are read back from their records
 (`atomos_ci::claims`):
@@ -986,26 +1006,33 @@ It says last a table of every claim kind's answers, `ok`, `failed`,
 `elsewhere`, `unbuilt` and `unjudged` -- what the stage's tests asked of their
 machines -- and fails the stage for every test whose record does not keep
 what its machines answered: a record without `claims`, a line of it that is
-no answer, or a console whose answers are not those its `claims` keeps of
-it, in their order. A console the record cut to its head and tail holds its
-first answers and its last; claims `left-out` says were cut to their bound
-hold each console's first answers, as many as were kept. A failed case's
+no answer, or a speaker's line in `daemon/` whose answers are not those its
+`claims` keeps of it, in their order. A line the record cut to its head and
+tail holds its first answers and its last; claims `left-out` says were cut
+to their bound hold each line's first answers, as many as were kept. A
+speaker's line that is not whole records, or holds an answer its writer
+tore, fails its record as well: the record keeps whole records alone, and
+the daemon and `atomos test` write their lines whole, so that a torn answer
+there is a defect of its writer, never the kernel's doing. A console the
+record keeps with no daemon's line beside it is said, a note, and fails
+nothing: a machine without a test daemon answers nothing the claims read. A failed case's
 record set aside (`<test>.failed`) is held to the same rule, its answers
 not counted twice. A held answer -- an `ok` line -- without its kind, what
 was asked, its raw answer or its time fails its record too, naming what
 it lacks: what every speaker's held answer carries by construction is
 checked on every run. Every such line of a record is named and its answer
 counted with the rest, the first five quoted whole and those beyond by
-their line numbers, so that the table says every answer judged and a
-console another writer tore -- the kernel's messages cutting into the
-daemon's lines on the serial line -- says each line it tore. A record
-whose consoles hold a test daemon's summary (`TESTD summary`) while its
+their line numbers, so that the table says every answer judged. A record
+whose daemon's line holds its summary (`TESTD summary`) while its
 `claims` keeps no answer fails as well, saying so: a daemon that reached
 its summary answered its round, and a check that read none of it would
 pass with nothing behind it -- unless `left-out` says the claims were cut
 to their bound. `<ran>` is the number of acceptance test targets the stage ran: a
 stage that ran any and whose tests kept no record at all fails. The
-consoles are read for it, not what the record says of them.
+speakers' lines are read for it, not what the record says of them, and
+never the consoles: on the shared serial console the kernel's messages
+tore about 150 answers in every whole look (2026-12-28), on the daemon's
+line none.
 
 The effect stage calls it at its end, so that its log ends with what its
 tests judged; since the readers take the daemon's own line (2026-12-28),
