@@ -516,6 +516,10 @@ regex = "1.13.2"
 # call (RUSTSEC-2026-0486) no build may go without, is held over both locks
 # by the deps stage's advisories, which fail an affected version.
 serde = "1.0.228"
+# serde's data model without its derive and without std: the `Unexpected`
+# atomos-text-location's `ValueKind` reads a refused value's kind from
+# (decision 0248 as amended 2026-12-28), the same release serde re-exports.
+serde_core = { version = "1.0.228", default-features = false }
 # At least 1.0.157, which fixed the three advisories of 2026-12-06; the
 # requirement, not only the lock, keeps a build from an older one. Only
 # atomos-json's tests name it, as the oracle of the code adopted from it

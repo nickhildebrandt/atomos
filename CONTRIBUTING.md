@@ -2098,7 +2098,7 @@ can test.
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line, or by the build side to whoever listens, with the spans of its work; the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39), and on whose side its fault lies, the peer's or the program's own (§6): the leaf every program's last word and the CI's driver share, which each names here |
-| `atomos-text-location` | Where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other |
+| `atomos-text-location` | Where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other; and the kind of a value a type refused, which a refusal names in place of the value |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-backup-moment` | The backup's moments, said one way for both sides (Q-454): the name every snapshot and bookmark of the backup's has, `atomos-` and `YYYYMMDDTHHMMSSZ` in UTC, and the second of the Unix clock it is; and which datasets the backup snapshots on the machine, how often and for how long, as its own files say -- read once for the configuration's restore orders and lists and for Files's earlier versions |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
@@ -3663,14 +3663,16 @@ inherited from the workspace, each by the crate it is:
 - `atomos-jinja` depends on nothing at all. It is a language: a template that
   could reach anything through it would reach it through every template.
 - `atomos-yaml` depends of this project on `atomos-text-location` alone,
-  the place its events and refusals name, and of the libraries on
+  the place its events and refusals name and the kind they name a refused
+  value by, and of the libraries on
   `serde` and `thiserror` alone. It is a language too, read on both sides of
   the workspace -- the build's configuration and the target's settings file
   -- so it carries nothing either side could not, and no process, file or
   clock (decision 0126).
 - `atomos-json` depends of this project on `atomos-error`, by which
   `json!` says a value that is no JSON whole, and `atomos-text-location`,
-  the place its refusals name, and of the libraries on
+  the place its refusals name and the kind they name a refused value by,
+  and of the libraries on
   `serde`, `itoa`, `memchr`, `zmij` and `thiserror`: serde_json 1.0.157
   adopted (roadmap M3.104), what the original linked and no more.
   It is the one reader and writer of JSON on every side of the workspace
@@ -7191,7 +7193,18 @@ with the rest of its type, which rule 48 holds.
     twice -- and one file's name called a token, renamed.
     `pin` is no secret's word here: every field it named pins a digest or a
     BPF object. A name says what a field holds: a public key's field says
-    `public`.
+    `public`. A refusal names the kind of what it read, never the value or
+    the word: a reader of a text format does not know which value is a
+    secret written in the wrong place, so its refusal -- its text, its
+    `Debug` and every sentence that wraps it -- says a value by its kind
+    (`atomos_text_location::ValueKind`: text, an integer, a map) and an
+    unknown field or variant or a key written twice by its place and what
+    was expected, never what was there (D-20261225-0413-6). One caller
+    says more in its own sentence: atomos-config names an unknown key of a
+    configuration file with the keys it meant, which atomos-yaml keeps for
+    it withheld (`atomos_yaml::Key`) -- a debt the configuration's
+    refusals end, 05-refusalkinds' (the coordinator's ruling of
+    2026-12-28; roadmap M3.319's Waits).
 
 **Enforcement of rule 48:** the lint stage's repository rule
 (`atomos-conformance`, decision 0200), C-SECRET-1, "no secret printed": a
@@ -8036,7 +8049,11 @@ place only in a binary format. Every refusal test asserts the rendered
 place. `ci/text-readers.tsv` lists the readers of text formats, each
 `located` or a named debt with what ends it, and the `lint` stage holds
 every located one's refusal type to a struct carrying `Location`
-(`atomos-conformance`'s rule §6 places).
+(`atomos-conformance`'s rule §6 places). A refusal names the kind of what
+it read, never the value or the word: the place, the kind and what was
+expected there are enough, and the reader cannot know which value is a
+secret (C-SECRET-1); a caller whose schema knows a field holds none may
+say more in its own sentence, as "The place, not the text" says.
 
 **A peer's fault never fails the instance of its connection** (answeredrefusal,
 2026-12-27, roadmap M22.627). An instance systemd starts for one connection (`Accept=yes`)
