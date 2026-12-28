@@ -361,7 +361,11 @@ fn a_build_refuses_an_image_whose_oneshot_of_atomos_s_may_lose_its_last_lines() 
     let unit = format!("{WRITTEN}/atomos-update-hardware.service");
     let mut image = unit_files(&[(
         unit.as_str(),
-        &format!("[Service]\nType=oneshot\nPrivatePIDs=yes\nExecStart={ours} hardware\n"),
+        // Stopped by SIGKILL, as the updater's units are (measurement
+        // 0358): refused for the variable alone.
+        &format!(
+            "[Service]\nType=oneshot\nPrivatePIDs=yes\nKillSignal=SIGKILL\nExecStart={ours} hardware\n"
+        ),
     )]);
     image.put(ours, Entry::file("", 0o755)).expect("written");
     match audit::fit_to_ship(&image) {
