@@ -75,7 +75,7 @@ atomos build
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
     --keys <KEYS>
-    --settings <SETTINGS>
+    --settings <FILE>...
     --fresh
     --test
     --report <FORMAT=FILE>...
@@ -185,7 +185,7 @@ atomos init
 
 atomos install
     [CONFIG]
-    --settings <SETTINGS>  required
+    --settings <FILE>  required
     --disk <SERIAL=PATH>...
     --programs <DIRECTORY>
     --cache <CACHE>
@@ -260,7 +260,7 @@ atomos publish
     --at <AT>  required
     --port <PORT>  default 7443
     --image <IMAGE>
-    --settings <SETTINGS>
+    --settings <FILE>
     --programs <DIRECTORY>
     --cache <CACHE>
     --keys <KEYS>
@@ -309,14 +309,14 @@ atomos test
     --unbroken <CLAIMS>...
     --vault <VAULT>
     --keys <KEYS>
-    --settings <SETTINGS>
+    --settings <FILE>...
     --peer <NETWORK/NAME=FILE>...
 
 atomos validate
     [CONFIG]
     --expectations
     --plan
-    --settings <FILE>
+    --settings <FILE>...
 
 atomos vault
 

@@ -154,7 +154,7 @@ pub const MACHINE_LEAST: f64 = 0.10;
 /// the entry cannot outlive its reason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Outstanding {
-    /// The roadmap's row: `M3.198`.
+    /// The roadmap's row: `M15.145`.
     pub carrier: &'static str,
     /// Why the scenario cannot run before it.
     pub why: &'static str,
@@ -189,10 +189,11 @@ const KIOSK_TESTED: Measured = Measured::Test {
 
 /// Why the office's gateway is not tested yet.
 const GATEWAY_OUTSTANDING: Outstanding = Outstanding {
-    carrier: "M3.198",
-    why: "the office's machines name no socket, and `atomos test` of a machine of a project \
-          builds every machine of it with the one settings file given, so that its test world \
-          cannot wire them",
+    carrier: "M15.145",
+    why: "the office's machines name no socket, and the bench builds and tests them without \
+          the settings files that bind each: `atomos build` and `atomos test` take one for each \
+          machine of a project since M3.198, and the bench's measures take one for each machine \
+          once M15.145 is done",
 };
 
 /// Every scenario, in the order the bench runs them: the minutes-long
@@ -353,9 +354,10 @@ pub const AWAITED: [Awaited; 4] = [
         quantity: "sequential and random reads and writes on a machine's pool: the processor \
                    time a mebibyte gated, the throughput said",
         outstanding: Outstanding {
-            carrier: "M3.198",
+            carrier: "M15.145",
             why: "no machine the bench can test has a pool: the lobby's kiosk keeps nothing, and \
-                  the project's machines with pools wait for their own settings in a test",
+                  the projects' installed machines, which have pools, are bound by a settings \
+                  file each, which the bench's measures take once M15.145 is done",
         },
     },
     Awaited {
@@ -490,7 +492,7 @@ mod tests {
             .collect();
         assert_eq!(
             outstanding,
-            [("office-test", "M3.198")],
+            [("office-test", "M15.145")],
             "only the gateway's test waits, for each machine's own settings in a project's test"
         );
         assert!(
