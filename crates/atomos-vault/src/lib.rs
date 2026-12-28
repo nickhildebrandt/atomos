@@ -65,7 +65,7 @@ use atomos_secret::{Buffer, KEY, Key, SecretBox};
 pub use device::{KeyWrap, MasterWrap};
 pub use early::{EARLY_KEY, EarlyKey, SEAL_SHUT, WITHOUT_EARLY_KEY};
 pub use escrow::Escrow;
-pub use format::Error;
+pub use format::{Error, LONGEST_NAME};
 pub use record::{RECORD_TAG, RecordKey};
 pub use unlock::{SOURCE, UNLOCK_KEY, UnlockKey, passphrase_question};
 
