@@ -47,8 +47,9 @@
 //! own key, `full`, until the day the project's file says it expires, and
 //! -- where the file names one -- the act naming the project's recovery key
 //! ([`founding`]), so that the register's history replays from its log
-//! alone. Every act is rehearsed by `-n/--dry-run`: made, signed and judged
-//! by the register's rule, and nothing written.
+//! alone. Every act is rehearsed by `-n/--dry-run`: made, and judged by the
+//! register's rule as the administrator's key would sign it -- known by its
+//! public half -- and nothing asked, signed or written (CLI-060).
 //!
 //! The log's checkpoint is signed by a composite key made from a seed the
 //! project's vault keeps, [`SEED`], made on the register's first write and
@@ -68,12 +69,12 @@ use atomos_register::brake::{Alarm, Over};
 use atomos_register::checkpoint::origin;
 use atomos_register::identity::{Id, Subject};
 use atomos_register::kept::{self, Kept};
-use atomos_register::standing::{Administrator, Held, Register, Standing};
+use atomos_register::standing::{Administrator, Attested, Held, Register, Standing};
 use atomos_secret::{Buffer, KEY};
 use atomos_vault::administrator::rights::Grants;
 use atomos_vault::administrator::{PrivateKey, PublicKey};
 
-use crate::vault::{self, Asking};
+use crate::vault::{self, Performance};
 
 /// The entry of the project's vault that keeps the seed of the register's
 /// checkpoint key: one of the names atomos keeps itself, with an
@@ -339,12 +340,12 @@ fn read(project: &Path, read: &Project) -> Result<Option<kept::Read>, Error> {
 }
 
 /// The founding acts of `register` where it holds no administrator yet,
-/// each signed by `key` alone: its grant of `key`, `full`, until the day
-/// the project's file `read` -- whose file is `project` -- says the key
-/// expires -- the one administrator of a project without a plane
-/// (D-20261225-0852), whose key the file has to admit with `full` -- and,
-/// where the file names a recovery key, the act naming it, which the lone
-/// administrator gives four eyes for.
+/// each for the key `public` alone to sign: its grant of `public`, `full`,
+/// until the day the project's file `read` -- whose file is `project` --
+/// says the key expires -- the one administrator of a project without a
+/// plane (D-20261225-0852), whose key the file has to admit with `full` --
+/// and, where the file names a recovery key, the act naming it, which the
+/// lone administrator gives four eyes for.
 ///
 /// # Errors
 ///
@@ -354,16 +355,15 @@ fn founding(
     project: &Path,
     read: &Project,
     register: &Register,
-    key: &PrivateKey,
-) -> Result<Vec<Signed>, Error> {
+    public: &PublicKey,
+) -> Result<Vec<Act>, Error> {
     if register.administrators().next().is_some() {
         return Ok(Vec::new());
     }
-    let public = key.public()?;
     let owners = crate::admin::owners(project)?;
     let owner = owners
         .iter()
-        .find(|owner| owner.key == public)
+        .find(|owner| owner.key == *public)
         .with_context(|| {
             format!(
                 "the register of {} is founded by the project's owner, its one administrator \
@@ -375,18 +375,18 @@ fn founding(
         })?;
     let person =
         Person(atomos_cryptography::random::public_array().context("making a person's id")?);
-    let about = (Subject::Administrator, register.key_id(&public));
+    let about = (Subject::Administrator, register.key_id(public));
     let body = Body::Grant {
         person,
-        key: public,
+        key: public.clone(),
         expires: owner.expires,
         rights: Grants::full(),
     };
-    let mut founding = vec![act(&read.name, Kind::Grant, about, body)?.signed(key)?];
+    let mut founding = vec![act(&read.name, Kind::Grant, about, body)?];
     if let Some(recovery) = &read.recovery {
         let about = (Subject::Administrator, register.key_id(recovery));
         let body = Body::Recovery(recovery.clone());
-        founding.push(act(&read.name, Kind::Recovery, about, body)?.signed(key)?);
+        founding.push(act(&read.name, Kind::Recovery, about, body)?);
     }
     Ok(founding)
 }
@@ -394,8 +394,8 @@ fn founding(
 /// What the founding acts `founding`, `key`'s -- whose fingerprint is
 /// `fingerprint` -- say of the register of `name`, which `is` or would be
 /// founded.
-fn founded(name: &str, fingerprint: &str, founding: &[Signed], is: bool) -> String {
-    let recovery = match founding.get(1).map(|signed| &signed.act.body) {
+fn founded(name: &str, fingerprint: &str, founding: &[impl Attested], is: bool) -> String {
+    let recovery = match founding.get(1).map(|founding| &founding.act().body) {
         Some(Body::Recovery(recovery)) => format!(
             ", and its second names the project's recovery key {}",
             recovery.fingerprint()
@@ -409,37 +409,43 @@ fn founded(name: &str, fingerprint: &str, founding: &[Signed], is: bool) -> Stri
     )
 }
 
-/// The register of `project` as it would stand once `signed`, made with
-/// `key` of `machine`, were offered to it -- founded first by `key`'s acts
-/// where it holds no administrator yet -- and those founding acts: judged
-/// by the register's rule, and nothing written. Every act is judged so
-/// before anything is made for it: a refused one leaves the vault, the
-/// register's directory and its log as they were.
+/// The register of `project` as it would stand once `attested`, the act
+/// of `machine` the key `public` signs or would sign, were offered to it --
+/// founded first by that key's acts, each attested by `attest`, where it
+/// holds no administrator yet -- and those founding acts: judged by the
+/// register's rule, and nothing written. Every act is judged so before
+/// anything is made for it: a refused one leaves the vault, the register's
+/// directory and its log as they were.
 ///
 /// # Errors
 ///
 /// A register that does not read, a founding by a key that is no owner's,
-/// and what the register's rule refuses.
-fn judged(
+/// a founding act `attest` does not attest, and what the register's rule
+/// refuses.
+fn judged<A: Attested>(
     project: &Path,
     read: &Project,
-    (key, signed): (&PrivateKey, &Signed),
-    machine: &str,
-) -> Result<(Register, Vec<Signed>), Error> {
+    (public, attest): (&PublicKey, impl Fn(Act) -> Result<A, Error>),
+    (attested, machine): (&A, &str),
+) -> Result<(Register, Vec<A>), Error> {
     let mut register = self::read(project, read)?
         .map_or_else(|| Register::new(&read.name), |known| known.register);
-    let founding = founding(project, read, &register, key)?;
-    for act in &founding {
-        register.apply(act).context("the register's founding")?;
+    let mut founding = Vec::new();
+    for act in self::founding(project, read, &register, public)? {
+        let act = attest(act)?;
+        register.apply(&act).context("the register's founding")?;
+        founding.push(act);
     }
     register
-        .apply(signed)
-        .with_context(|| format!("{} {machine}", signed.act.kind))?;
+        .apply(attested)
+        .with_context(|| format!("{} {machine}", attested.act().kind))?;
     Ok((register, founding))
 }
 
-/// What the register would say once `founding` -- `key`'s acts, where it
-/// holds no administrator yet -- and `signed` were offered to it.
+/// `act` of `machine` rehearsed: proposed by the administrator's key --
+/// known by its public half, nothing asked and nothing signed -- judged by
+/// the register's rule as [`written`] judges it signed, founded first where
+/// it holds no administrator yet, and what it would say said.
 ///
 /// The velocity brake weighs an act as the writer logs it, over the
 /// entries and the time then; a rehearsal judges it by the register's rule
@@ -447,30 +453,81 @@ fn judged(
 ///
 /// # Errors
 ///
-/// A register that does not read, and what its rule refuses.
-fn said_rehearsed(
+/// No public half of the key, a register that does not read, and what its
+/// rule refuses.
+fn rehearsed(
     project: &Path,
     read: &Project,
-    (key, signed): (&PrivateKey, Signed),
-    machine: &str,
+    (act, machine): (Act, &str),
     output: &Output,
 ) -> Result<(), Error> {
-    let (register, founding) = judged(project, read, (key, &signed), machine)?;
+    let public = vault::public_key()?;
+    let proposed = act.proposed(public.clone());
+    let attest = |act: Act| Ok(act.proposed(public.clone()));
+    let (register, founding) = judged(project, read, (&public, attest), (&proposed, machine))?;
+    let fingerprint = public.fingerprint();
     if !founding.is_empty() {
-        let fingerprint = key.public()?.fingerprint();
         output.note(&founded(&read.name, &fingerprint, &founding, false));
     }
     let standing = register
-        .subject(&signed.act.about)
+        .subject(&proposed.act.about)
         .map_or("not on the register", |held| held.standing.word());
-    let mut summary = Summary::new("Rehearsed, and nothing written");
-    summary.row(["Act", signed.act.kind.word()]);
+    let mut summary = Summary::new("Act would be logged in the admission register");
+    summary.row(["Act", proposed.act.kind.word()]);
     summary.row(["Machine", machine]);
     summary.row(["Standing", standing]);
     summary.row(["Register", &directory(project).display().to_string()]);
+    let signer = crate::admin::admitted_as(project, &public)?;
+    summary.row(["Would be signed by", &crate::admin::signer(&signer)]);
+    summary.row([
+        "Asked when it runs",
+        "the passphrase of your administrator key, which signs the act",
+    ]);
     output.summary(&summary);
     output.note("the velocity brake weighs the act when it is logged");
     Ok(())
+}
+
+/// `act` of `machine` performed: the administrator's key opened, asked for
+/// by `asking`, the act signed with it and offered to the register
+/// ([`written`]).
+///
+/// # Errors
+///
+/// A key that does not open or cannot sign, and as [`written`].
+fn performed(
+    project: &Path,
+    read: &Project,
+    (act, machine): (Act, &str),
+    asking: &vault::Asking,
+    output: &Output,
+) -> Result<(), Error> {
+    vault::asked_for_opening(project, asking)?;
+    let key = vault::administrator_key(asking)?;
+    let signed = act.signed(&key)?;
+    written(project, read, (&key, signed), machine, output)
+}
+
+/// `act` of `machine` enacted as `performance` says: rehearsed or
+/// performed, once the answers its run asks are found to be had
+/// ([`Performance::ready`]).
+///
+/// # Errors
+///
+/// `--yes` with standard input a terminal, and as [`rehearsed`] and
+/// [`performed`].
+fn enacted(
+    project: &Path,
+    read: &Project,
+    (act, machine): (Act, &str),
+    performance: &Performance,
+    output: &Output,
+) -> Result<(), Error> {
+    performance.ready(&vault::opening_asks(project))?;
+    match performance {
+        Performance::Rehearsed { .. } => rehearsed(project, read, (act, machine), output),
+        Performance::Performed(asking) => performed(project, read, (act, machine), asking, output),
+    }
 }
 
 /// What `atomos device admit` is told of the machine beside its name.
@@ -580,7 +637,8 @@ fn admission(
 
 /// `atomos device admit`: `machine` admitted to the register of the
 /// project whose file is `project`, as `admitting` says it -- or, where
-/// `rehearsed`, the act made, signed and judged, and nothing written.
+/// `performance` is a rehearsal, the act made and judged as the
+/// administrator's key would sign it, and nothing asked, signed or written.
 ///
 /// # Errors
 ///
@@ -589,15 +647,12 @@ fn admission(
 pub(crate) fn admit(
     project: &Path,
     (machine, admitting): (&str, &Admitting<'_>),
-    rehearsed: bool,
-    asking: &Asking,
+    performance: &Performance,
     output: &Output,
 ) -> Result<(), Error> {
     let read = Project::without_plane(project)?;
     let admission = admission(machine, &read, admitting)?;
     let about = Id::of(&read.name, admitting.subject, &admission.identity);
-    vault::asked_for_opening(project, asking)?;
-    let key = vault::administrator_key(asking)?;
     let act = Act {
         project: read.name.clone(),
         kind: Kind::Admit,
@@ -606,19 +661,17 @@ pub(crate) fn admit(
         about,
         body: Body::Admission(admission),
     };
-    let signed = (&key, act.signed(&key)?);
-    if rehearsed {
-        return said_rehearsed(project, &read, signed, machine, output);
-    }
-    written(project, &read, signed, machine, output)
+    enacted(project, &read, (act, machine), performance, output)
 }
 
 /// `atomos device lock|unlock|revoke|lift|wipe`: `kind` decided of
 /// `machine` in the register of the project whose file is `project` -- or,
-/// where `rehearsed`, the act made, signed and judged, and nothing written.
+/// where `performance` is a rehearsal, the act made and judged as the
+/// administrator's key would sign it, and nothing asked, signed or written.
 /// An infrastructure machine's lock is confirmed by its name -- given as
 /// `--yes`'s value where `yes` says nobody is there to ask, `named` -- once
-/// what stands at its site is said, in a rehearsal too.
+/// what stands at its site is said, in a rehearsal too, which checks a
+/// name given and asks for none.
 ///
 /// # Errors
 ///
@@ -627,8 +680,8 @@ pub(crate) fn admit(
 pub(crate) fn decide(
     project: &Path,
     (machine, kind): (&str, Kind),
-    ((yes, named), rehearsed): ((bool, Option<&str>), bool),
-    asking: &Asking,
+    (yes, named): (bool, Option<&str>),
+    performance: &Performance,
     output: &Output,
 ) -> Result<(), Error> {
     let read = Project::without_plane(project)?;
@@ -649,7 +702,13 @@ pub(crate) fn decide(
             )
         })?;
     if kind == Kind::Lock && held.admission.role == Role::Infrastructure {
-        confirmed(&read, known, (machine, &held), (yes, named), output)?;
+        confirmed(
+            &read,
+            known,
+            (machine, &held),
+            ((yes, named), performance),
+            output,
+        )?;
     } else if let Some(given) = named {
         // A name nothing reads is a confirmation nobody checked.
         anyhow::bail!(
@@ -658,8 +717,6 @@ pub(crate) fn decide(
              there. Nothing was locked"
         );
     }
-    vault::asked_for_opening(project, asking)?;
-    let key = vault::administrator_key(asking)?;
     let act = Act {
         project: read.name.clone(),
         kind,
@@ -668,16 +725,15 @@ pub(crate) fn decide(
         about,
         body: Body::Bare,
     };
-    let signed = (&key, act.signed(&key)?);
-    if rehearsed {
-        return said_rehearsed(project, &read, signed, machine, output);
-    }
-    written(project, &read, signed, machine, output)
+    enacted(project, &read, (act, machine), performance, output)
 }
 
 /// The lock of the infrastructure machine `machine`, `held`, confirmed --
 /// once what stands at its site is said: every other machine the register
 /// places there, and every machine of the project's file placed there.
+/// Rehearsed (`performance`), a name given under `--yes` is checked as the
+/// run checks it, and none is asked for: what a run asks is said, and
+/// refused where nobody is there to ask, as the run is.
 ///
 /// # Errors
 ///
@@ -687,7 +743,7 @@ fn confirmed(
     project: &Project,
     known: &kept::Read,
     (machine, held): (&str, &Held),
-    (yes, named): (bool, Option<&str>),
+    ((yes, named), performance): ((bool, Option<&str>), &Performance),
     output: &Output,
 ) -> Result<(), Error> {
     let site = held.admission.site.as_deref();
@@ -730,14 +786,20 @@ fn confirmed(
             ),
         };
     }
+    let unattended = format!(
+        "locking {machine} is confirmed by its name, typed on a terminal or given as \
+         --yes={machine} where nobody is asked: {said} Nothing was locked"
+    );
+    if performance.rehearsed() {
+        anyhow::ensure!(atomos_tui::attended(), unattended);
+        output.note(&format!(
+            "{said} A run is confirmed by its name, typed on this terminal or given as \
+             --yes={machine}"
+        ));
+        return Ok(());
+    }
     let asked = output.suspended(|| atomos_tui::confirm(&said, machine));
-    crate::admin::confirmation(
-        asked,
-        format!(
-            "locking {machine} is confirmed by its name, typed on a terminal or given as \
-             --yes={machine} where nobody is asked: {said} Nothing was locked"
-        ),
-    )
+    crate::admin::confirmation(asked, unattended)
 }
 
 /// `signed`, made with `key`, offered to the register of `project` --
@@ -757,13 +819,14 @@ fn written(
     machine: &str,
     output: &Output,
 ) -> Result<(), Error> {
-    let (_, founding) = judged(project, read, (key, &signed), machine)?;
+    let public = key.public()?;
+    let attest = |act: Act| Ok(act.signed(key)?);
+    let (_, founding) = judged(project, read, (&public, attest), (&signed, machine))?;
     let limits = crate::brake::project_limits(project)?;
     let at = now()?;
     let (mut kept, _) = writer(project, read, key, output)?;
     if !founding.is_empty() {
-        let fingerprint = key.public()?.fingerprint();
-        let said = founded(&read.name, &fingerprint, &founding, true);
+        let said = founded(&read.name, &public.fingerprint(), &founding, true);
         for act in founding {
             let logged = kept
                 .offer(act, at, &limits)
