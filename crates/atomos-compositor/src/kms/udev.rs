@@ -16,7 +16,8 @@
 use std::collections::HashSet;
 use std::os::fd::{AsFd, OwnedFd};
 
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_UEVENT_UNREAD;
+use atomos_journal::{Priority, Said};
 use atomos_syscall::net::netlink::udev::{self, Action, Event, Heard, Refusal};
 use atomos_syscall_process::Errno;
 
@@ -79,13 +80,14 @@ impl Refusals {
         &mut self,
         heard: &Heard<'_>,
         (major, minor): (u32, u32),
-        said: &mut Vec<(Priority, String)>,
+        said: &mut Vec<Said>,
     ) -> bool {
         if let Heard::Refused(refusal) = heard
             && self.0.insert(*refusal)
         {
             said.push((
                 Priority::Warning,
+                &COMPOSITOR_UEVENT_UNREAD,
                 format!(
                     "a message of udev's of the card cannot be read, so its monitors are read \
                      again: {}",
@@ -105,7 +107,7 @@ pub fn hot_plugged(
     socket: impl AsFd,
     card: (u32, u32),
     refusals: &mut Refusals,
-    said: &mut Vec<(Priority, String)>,
+    said: &mut Vec<Said>,
 ) -> bool {
     let mut plugged = false;
     // A socket that cannot be read ends the reading, and what was read is
@@ -124,6 +126,7 @@ mod tests {
 
     use atomos_event_loop::{EventLoop, Generic, PostAction};
     use atomos_journal::Priority;
+    use atomos_journal::message::compositor::COMPOSITOR_UEVENT_UNREAD;
     use atomos_syscall::net::netlink::udev::{self, Event, Heard, Refusal};
     use atomos_syscall::net::{self, AddressFamily, SocketAddrUnix, SocketType};
     use atomos_syscall::process;
@@ -198,12 +201,14 @@ mod tests {
             [
                 (
                     Priority::Warning,
+                    &COMPOSITOR_UEVENT_UNREAD,
                     "a message of udev's of the card cannot be read, so its monitors are read \
                      again: field 4 of an event gives a key again"
                         .to_owned()
                 ),
                 (
                     Priority::Warning,
+                    &COMPOSITOR_UEVENT_UNREAD,
                     "a message of udev's of the card cannot be read, so its monitors are read \
                      again: an event of libudev's name carries another magic"
                         .to_owned()

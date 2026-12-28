@@ -1147,7 +1147,7 @@ fn launcher_entries_leave_with_their_sender() {
     assert_eq!(state.launchers_followed(), [unique(&staying)]);
     // Listening again: the last listening's followers end with it, and the
     // new one follows each sender told.
-    atomos_shell::application::listen_on(&state, Ok(bus.clone()));
+    atomos_shell::application::listen_on(&state, Ok(bus.clone()), &mut journal);
     assert_eq!(state.launchers_followed(), [unique(&staying)]);
     staying
         .close_sync(gio::Cancellable::NONE)
@@ -1166,7 +1166,7 @@ fn a_sender_under_check_leaves_with_its_waiting_updates() {
     let (state, _) = state();
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
-    atomos_shell::application::listen_on(&state, Ok(bus.clone()));
+    atomos_shell::application::listen_on(&state, Ok(bus.clone()), &mut Recording::default());
     let directory = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", crate::said(&error)));
     state.set_processes(running_as(directory.path(), "test.atomos.Games"));
     let leaving = app_connection();

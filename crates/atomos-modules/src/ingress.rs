@@ -110,7 +110,7 @@ use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
-use atomos_ingress_definition::attachment::{Attachment, Protection, socket_named};
+use atomos_ingress_definition::attachment::{Attachment, Protection};
 use atomos_ingress_definition::layout::{COMPILER, Compiler, OBJECT, PINS, SOURCE, SOURCES};
 use atomos_ingress_definition::protected::CARDS;
 use atomos_ingress_definition::units::{
@@ -543,7 +543,7 @@ fn cards_of(step: &Step, attachments: &[Attachment]) -> Result<Vec<String>, Erro
             let arrives = attachments
                 .iter()
                 .any(|attachment| attachment.sockets.iter().any(|on| on == socket));
-            if socket_named(socket) && arrives {
+            if atomos_network_plan::is_socket(socket) && arrives {
                 Ok(socket.to_owned())
             } else {
                 Err(unsupported(format!(
@@ -775,7 +775,7 @@ fn card_devices(attachments: &[Attachment], cards: &[String]) -> Result<Vec<Stri
 /// name, which the planner does not produce.
 fn card_name_of(attachments: &[Attachment], socket: &str) -> Result<String, Error> {
     card_name(attachments, socket)
-        .filter(|name| socket_named(socket) && card_device(name).is_some())
+        .filter(|name| atomos_network_plan::is_socket(socket) && card_device(name).is_some())
         .ok_or_else(|| {
             unsupported(format!(
                 "the card `{socket}`, which is no socket a network the program is attached for \

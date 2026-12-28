@@ -1274,7 +1274,7 @@ mod tests {
         kernel.cards = Some(Ok(vec![("eth1".to_owned(), 5), ("eth2".to_owned(), 6)]));
         kernel.refusal = Ok(Some("the kernel refused the program".to_owned()));
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel),
+            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
             Some(Answer::Failed(
                 "no XDP program runs on voice's card eth1 of the bond trunk: its unit's run was \
                  refused by the kernel: the kernel refused the program"
@@ -1283,7 +1283,7 @@ mod tests {
         );
         kernel.refusal = Err("unstated".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel),
+            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
             Some(Answer::Failed("not asked: unstated".to_owned()))
         );
     }

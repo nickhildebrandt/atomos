@@ -95,7 +95,7 @@ messages! {
                  closes is the one to mend. Where the rule refused it, the \
                  entry names whom: a process of another user that reaches a \
                  socket of the person's was given a way into it -- find \
-                 which, and take it away.
+                 which, and take it away.",
         finding: None,
     };
 

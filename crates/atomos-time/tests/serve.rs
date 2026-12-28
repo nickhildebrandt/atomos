@@ -841,8 +841,7 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
     let copy = socket.try_clone().expect("a copy");
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
     let key_exchange = listener.local_addr().expect("its address");
-    let journal = Shared::default();
-    let shared = Arc::new(Journal::new(Box::new(journal.clone())));
+    let (shared, journal) = Heard::journal();
     let credentials = directory.path().to_owned();
     let serving = std::thread::spawn(move || {
         serve::run(
@@ -872,11 +871,12 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
     let _ = shutdown(&copy, Shutdown::Read);
     assert_eq!(serving.join().expect("it ended"), ExitCode::FAILURE);
     let said = journal.said();
+    let holds = |words: &str| said.entries.iter().any(|entry| entry.text.contains(words));
     assert!(
-        said.contains("over NTS with the negative acknowledgement alone: no certificate"),
-        "{said}"
+        holds("over NTS with the negative acknowledgement alone: no certificate"),
+        "{said:?}"
     );
-    assert!(!said.contains("agreeing NTS keys"), "{said}");
+    assert!(!holds("agreeing NTS keys"), "{said:?}");
 }
 
 #[test]

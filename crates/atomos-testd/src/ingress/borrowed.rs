@@ -558,6 +558,10 @@ pub(super) mod tests {
             Err("unasked".to_owned())
         }
 
+        fn refused(&mut self, _: u32) -> Result<Option<String>, String> {
+            Err("unasked".to_owned())
+        }
+
         fn tried(&mut self, _: &[u8], _: u32) -> Result<Vec<BTreeSet<[u8; 12]>>, String> {
             Err("unasked".to_owned())
         }

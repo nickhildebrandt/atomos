@@ -136,9 +136,10 @@ pub use netlink_packet_route::link::{LinkMessage, State as OperationalState};
 // beyond `route::link`'s object, and the test daemon's tests write into the
 // requests it answers.
 pub use netlink_packet_route::link::LinkAttribute;
-// A link's kind, its flags and a virtual Ethernet pair's data, which a
-// caller writes a link it asks the kernel to make with.
-pub use netlink_packet_route::link::{InfoData, InfoKind, InfoVeth, LinkFlags};
+// A link's kind, its flags and a virtual Ethernet pair's data, and the
+// attribute that carries them, which a caller writes a link it asks the
+// kernel to make with.
+pub use netlink_packet_route::link::{InfoData, InfoKind, InfoVeth, LinkFlags, LinkInfo};
 // A neighbour's message, read by `route::neighbour`, and the state the
 // kernel says a neighbour is in, which `route::KernelNeighbour` holds.
 pub use netlink_packet_route::neighbour::{NeighbourMessage, NeighbourState};

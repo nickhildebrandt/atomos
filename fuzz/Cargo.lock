@@ -1430,6 +1430,7 @@ dependencies = [
  "atomos-error",
  "atomos-ingress-definition",
  "atomos-journal",
+ "atomos-network-plan",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
@@ -1667,8 +1668,8 @@ dependencies = [
  "atomos-namespace",
  "atomos-peer",
  "atomos-secret",
- "atomos-setting-lines",
  "atomos-serving",
+ "atomos-setting-lines",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",
@@ -2699,22 +2700,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-setting-lines"
-version = "0.1.0"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
 name = "atomos-serving"
-version = "0.1.0"
-dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
  "atomos-peer",
+version = "0.1.0"
+dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-setting-lines"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -2950,6 +2951,7 @@ dependencies = [
  "atomos-peer",
  "atomos-secret",
  "atomos-serving",
+ "atomos-session-driver",
  "atomos-signer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2988,8 +2990,8 @@ dependencies = [
  "atomos-qemu",
  "atomos-secret",
  "atomos-secret-patterns",
- "atomos-statistics",
  "atomos-serving",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-harness",
@@ -3131,8 +3133,8 @@ dependencies = [
  "atomos-journal",
  "atomos-ledger",
  "atomos-metrics",
- "atomos-namespace",
  "atomos-monotonic",
+ "atomos-namespace",
  "atomos-peer",
  "atomos-secret",
  "atomos-setting-lines",
@@ -3221,6 +3223,7 @@ dependencies = [
  "atomos-display-scale",
  "atomos-error",
  "atomos-event-loop",
+ "atomos-journal",
  "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",

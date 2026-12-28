@@ -375,7 +375,7 @@ mod openssh {
             .bytes(&check)
             .string(wire::ED25519)
             .string(public)
-            .string(both.expose_secret())
+            .string(Bounded::new("seed and point", both.expose_secret())?)
             .string(said);
         let mut pad = 1u8;
         while section.len() % 8 != 0 {

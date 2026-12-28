@@ -232,7 +232,7 @@ impl Reference {
             at,
             &file,
             &std::fs::read(output(at, "efi")).expect("the image"),
-            &[],
+            (&[], false),
         );
         // Every claim but the operator's tests left out: what the daemon
         // would otherwise ask first and wait on is no part of a boot.

@@ -62,7 +62,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use atomos_error::said;
-use atomos_ingress_definition::attachment::{Attachment, read, socket_named};
+use atomos_ingress_definition::attachment::{Attachment, read};
 use atomos_ingress_definition::units::{CARD_REFUSED, NO_CARD_YET, card_socket};
 use atomos_ingress_definition::{layout, leases, protected};
 use atomos_journal::Priority;
@@ -269,7 +269,7 @@ fn carded(written: &str, cards: &[&str]) -> Result<(Attachment, Vec<String>), As
     let attachment = read(written)?;
     let mut given: Vec<String> = Vec::new();
     for socket in cards {
-        if !socket_named(socket) {
+        if !atomos_network_plan::is_socket(socket) {
             return Err(
                 atomos_ingress_definition::attachment::Error::Socket((*socket).to_owned()).into(),
             );
@@ -1761,7 +1761,13 @@ mod tests {
             let (code, journal) = ran(words, &context, &mut kernel);
             assert_eq!(code, 2, "{words:?}: {journal:?}");
             assert!(kernel.entries.is_empty() && kernel.made.is_empty());
+            // What it said, each entry's text on a line of its own.
             journal
+                .entries
+                .iter()
+                .map(|entry| entry.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
         };
         // No card, or no network for it.
         for words in [&["attach-card"][..], &["detach-card", "bond-2"]] {

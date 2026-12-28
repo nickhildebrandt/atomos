@@ -10,7 +10,7 @@
 
 use atomos_programs::unit_name;
 
-use crate::attachment::{Attachment, socket_named};
+use crate::attachment::Attachment;
 
 /// The unit that loads and pins the program.
 pub const UNIT: &str = "atomos-ingress.service";
@@ -111,8 +111,9 @@ pub fn card_socket(name: &str, attachments: &[Attachment]) -> Option<String> {
         .iter()
         .find(|attachment| attachment.interface == network)?;
     let socket = attachment.sockets.get(number - 1)?;
-    (socket_named(socket) && card_name(attachments, socket).as_deref() == Some(name))
-        .then(|| socket.clone())
+    (atomos_network_plan::is_socket(socket)
+        && card_name(attachments, socket).as_deref() == Some(name))
+    .then(|| socket.clone())
 }
 
 /// The path the card `name` ([`card_name`]) is known by among systemd's

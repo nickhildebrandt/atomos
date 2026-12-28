@@ -496,7 +496,7 @@ fn a_stranger_s_word_that_it_owns_the_shell_s_name_makes_it_no_shell() {
         "org.freedesktop.DBus.Error.AccessDenied"
     );
     assert_eq!(summaries(&mut shell), Vec::<String>::new());
-    assert_eq!(daemon.end(bus), BUS_GONE);
+    bus_gone(&daemon.end(bus));
 }
 
 #[test]

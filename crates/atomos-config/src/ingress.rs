@@ -128,8 +128,7 @@ pub fn cards(config: &Config) -> Vec<String> {
             continue;
         };
         for socket in &bond.sockets {
-            if atomos_ingress_definition::attachment::socket_named(socket) && !out.contains(socket)
-            {
+            if atomos_network_plan::is_socket(socket) && !out.contains(socket) {
                 out.push(socket.clone());
             }
         }

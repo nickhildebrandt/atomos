@@ -2237,7 +2237,7 @@ fn a_pair_member_s_kept_set_outlives_a_write_that_fails_as_it_is_issued_anew() {
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
     assert!(
-        said[0].1.starts_with(
+        said[0].2.starts_with(
             "atomos-kea@lan.service's certificate for its router pair was issued and could not \
              be kept"
         ),
@@ -2337,6 +2337,7 @@ fn what_the_watch_issues_again_for_two_members_is_kept_for_both_or_neither() {
             "a router pair member's certificate was issued again",
             &unmarked
         )
+        .1
         .starts_with("a router pair member's certificate was issued again and kept: "),
     );
 }

@@ -1884,6 +1884,7 @@ mod tests {
             (&vault, &ways),
             &nowhere,
             &mut Systemd::default(),
+            &mut Recording::default(),
         );
         assert!(
             matches!(opened, Ok(Opening::Opened(_, 0))),
@@ -1895,7 +1896,8 @@ mod tests {
                 Some("tpm"),
                 (&vault, &ways),
                 &nowhere,
-                &mut Systemd::default()
+                &mut Systemd::default(),
+                &mut Recording::default()
             ),
             Ok(Opening::Degraded(Cause::Unsealed(_)))
         ));
@@ -1904,7 +1906,8 @@ mod tests {
                 Some("hypervisor"),
                 (&nowhere, &ways),
                 &nowhere,
-                &mut Systemd::default()
+                &mut Systemd::default(),
+                &mut Recording::default()
             ),
             Ok(Opening::Degraded(Cause::Unreadable(_)))
         ));
@@ -1920,7 +1923,8 @@ mod tests {
                 Some("hypervisor"),
                 (&vault, &unwrapped),
                 &nowhere,
-                &mut Systemd::default()
+                &mut Systemd::default(),
+                &mut Recording::default()
             ),
             Ok(Opening::Degraded(Cause::Unwrapped(_)))
         ));
@@ -1929,7 +1933,8 @@ mod tests {
                 Some("pin"),
                 (&vault, &ways),
                 &nowhere,
-                &mut Systemd::default()
+                &mut Systemd::default(),
+                &mut Recording::default()
             ),
             Err(Failure::Way(_))
         ));
@@ -2297,6 +2302,41 @@ mod tests {
         );
     }
 
+    /// What the early unit's socket at `socket` gives systemd's end for
+    /// the unit that loads the key, the credential `name`: its end named
+    /// as systemd names it.
+    fn credential_from(socket: &Path, name: &str) -> Vec<u8> {
+        let end = atomos_syscall::net::socket(
+            atomos_syscall::net::AddressFamily::UNIX,
+            atomos_syscall::net::SocketType::STREAM,
+            None,
+        )
+        .expect("a socket");
+        atomos_syscall::net::bind(
+            &end,
+            &atomos_syscall::net::SocketAddrUnix::new_abstract_name(
+                format!(
+                    "{:016x}/unit/{}/{name}",
+                    std::process::id(),
+                    early::KEY_UNIT
+                )
+                .as_bytes(),
+            )
+            .expect("a name"),
+        )
+        .expect("bound");
+        atomos_syscall::net::connect(
+            &end,
+            &atomos_syscall::net::SocketAddrUnix::new(socket).expect("a path"),
+        )
+        .expect("connected");
+        let mut given = Vec::new();
+        std::os::unix::net::UnixStream::from(end)
+            .read_to_end(&mut given)
+            .expect("read");
+        given
+    }
+
     #[test]
     fn the_early_unit_gives_the_key_and_the_unlock_key_once_each_and_ends() {
         let at = directory();
@@ -2364,8 +2404,10 @@ mod tests {
         let handed = early::fetch(&socket).expect("the unlock key");
         assert_eq!(bytes(&handed), bytes(&unlock));
         assert!(Vault::open_with(&written, handed).is_ok());
-        // Both given, it ends.
-        served.join().expect("served").expect("given");
+        // Both given, it ends: each given said as an audit record, each
+        // asker given nothing as a warning.
+        let (given, said) = served.join().expect("served");
+        given.expect("given");
         assert!(early::fetch(&socket).is_none());
         assert_eq!(
             said.said(),
@@ -2397,7 +2439,7 @@ mod tests {
                 &at.path().join("absent/give"),
                 &mut Systemd::default(),
                 until,
-                &mut heard
+                &mut Recording::default()
             ),
             Err(Failure::Socket(..))
         ));
@@ -2415,14 +2457,20 @@ mod tests {
     {
         let at = directory();
         let (give, measured) = (at.path().join("give"), at.path().join("measured"));
-        assert_eq!(opened(&give, &measured), ExitCode::FAILURE);
+        assert_eq!(
+            opened(&give, &measured, &mut Recording::default()),
+            ExitCode::FAILURE
+        );
         std::fs::write(&measured, b"").expect("the mark");
         assert_eq!(
-            opened(&give, &measured),
+            opened(&give, &measured, &mut Recording::default()),
             ExitCode::from(atomos_keyring::state::MEASURED_STATE_CHANGED)
         );
         let _giving = UnixListener::bind(&give).expect("bound");
-        assert_eq!(opened(&give, &measured), ExitCode::SUCCESS);
+        assert_eq!(
+            opened(&give, &measured, &mut Recording::default()),
+            ExitCode::SUCCESS
+        );
     }
 
     /// Every way opening the vault fails, each with the cause it is -- none

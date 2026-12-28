@@ -1073,7 +1073,8 @@ fn logind_gone_while_the_bus_s_word_of_it_was_let_go_is_met_as_if_signalled() {
     machine.lose(Lost::Name);
     assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
     machine.journal.awaited(
-        "messages on the system bus were let go while a call waited: logind's state read again, and the count starts again",
+        &SETTINGSD_LOGIND_READ_AGAIN,
+        "messages on the system bus were let go while a call waited",
     );
     // The one reaction to the name changing hands, as where the bus
     // signalled it: said once, and nothing else said of the holder.

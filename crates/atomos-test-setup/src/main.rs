@@ -17,7 +17,9 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    let mut say = |priority: Priority, line: String| atomos_journal::say(priority, &line);
+    let mut say = |priority: Priority, line: String| {
+        atomos_journal::record(&atomos_journal::entry::Entry::unidentified(priority, &line));
+    };
     let sealed = atomos_test_setup::run(atomos_cryptography::tpm::Device::Kernel, &words, &mut say);
     atomos_test_setup::ended(sealed, &mut say)
 }

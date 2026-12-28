@@ -450,7 +450,7 @@ mod tests {
         // Every other number, to the kernel's largest (`MAX_ERRNO`, 4095),
         // says something else.
         for number in (1..4096).filter(|&n| n != libc::EEXIST && n != libc::ENOTEMPTY) {
-            let other = Errno::from_raw_os_error(number);
+            let other = Errno::new(number).expect("a number of the kernel's range");
             assert!(!other.is_directory_not_empty(), "{other}");
             assert!(
                 !Errno::says_directory_not_empty(&io::Error::from(other)),

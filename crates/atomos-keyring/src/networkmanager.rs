@@ -474,7 +474,7 @@ pub fn answer(
     journal: &mut dyn Journal,
 ) -> Result<Infallible, Error> {
     let mut connection =
-        Connection::open_when_listening(address.unwrap_or(SYSTEM_BUS), GREETED, &mut |why| {
+        Connection::open_when_listening(address.unwrap_or(SYSTEM_BUS), GREETED, |why| {
             journal.say(
                 Priority::Info,
                 &KEYRING_AGENT_WAITS_FOR_BUS,
@@ -723,6 +723,7 @@ mod tests {
     use atomos_dbus::connection::Error;
     use atomos_dbus::value;
     use atomos_journal::Priority;
+    use atomos_journal::message::keyring::{KEYRING_AGENT_BUS_ENDED, KEYRING_AGENT_ENDED};
     use atomos_syscall_process::Errno;
 
     use super::{Refusal, ending};
@@ -731,8 +732,9 @@ mod tests {
     fn a_bus_that_ended_in_order_is_said_at_notice_and_every_other_end_at_error() {
         // Between two whole messages: an end in order, whether the bus
         // stopped first or died, which systemd says of `dbus.service`.
-        let (priority, status, line) = ending(Error::Closed);
+        let (priority, message, status, line) = ending(Error::Closed);
         assert_eq!(priority, Priority::Notice);
+        assert_eq!(message, &KEYRING_AGENT_BUS_ENDED);
         assert_eq!(
             status,
             "the bus ended its connection, and NetworkManager is no longer answered"
@@ -741,8 +743,9 @@ mod tests {
         // Within a message, or the socket's own failure: the agent's fault.
         for ended in [Error::Cut, Error::Socket(Errno::IO)] {
             let said = ended.to_string();
-            let (priority, status, line) = ending(ended);
+            let (priority, message, status, line) = ending(ended);
             assert_eq!(priority, Priority::Error, "{said}");
+            assert_eq!(message, &KEYRING_AGENT_ENDED, "{said}");
             assert!(
                 status.starts_with("NetworkManager is no longer answered: "),
                 "{status}"

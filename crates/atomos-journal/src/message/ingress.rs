@@ -373,4 +373,23 @@ messages! {
                  version, which the boot's assessment says.",
         finding: None,
     };
+
+    /// The boot's assessment: a card the machine's binding gives a bond is
+    /// not here.
+    CARD_ABSENT = Message {
+        id: 0x4259_3262_f470_44f0_8e51_7178_9f42_3ad5,
+        name: "ingress-card-absent",
+        subject: "A card of a network's bond is not here",
+        explanation: "The machine's binding gives a bond the card the entry \
+                      names, and the boot's assessment found it nowhere: a \
+                      fault of the machine's hardware or its wiring, which no \
+                      restart mends and no other version would. The version is \
+                      not faulted for it; the bond's networks are served on its \
+                      other cards, and the card is judged by its own unit once \
+                      it is here.",
+        remedy: "Look at the card the entry names: its cable, its link, and \
+                 whether the kernel sees it at all. Where the binding names a \
+                 card the machine no longer has, bind the machine again.",
+        finding: None,
+    };
 }

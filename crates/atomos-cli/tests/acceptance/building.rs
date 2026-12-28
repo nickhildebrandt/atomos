@@ -676,8 +676,11 @@ pub(crate) fn refitted(at: &Path, configuration: &Path, laid: &[atomos_test_imag
     let version = atomos_engine::manifest::version(&record)
         .unwrap_or_else(|| panic!("a record that names its version: {record}"));
     let file = at.join("refitted.efi");
-    std::fs::write(&file, fitted_for_a_test(at, configuration, &bytes, laid))
-        .expect("the image made again");
+    std::fs::write(
+        &file,
+        fitted_for_a_test(at, configuration, &bytes, (laid, false)),
+    )
+    .expect("the image made again");
     super::slots::on_the_esp(
         &started_from(at),
         &[(

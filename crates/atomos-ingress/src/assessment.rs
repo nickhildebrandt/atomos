@@ -54,8 +54,8 @@ use atomos_ingress_definition::protected;
 use atomos_journal::Priority;
 use atomos_journal::message::Message;
 use atomos_journal::message::ingress::{
-    INGRESS_ASKED_WRONGLY, INGRESS_ASSESSMENT_FAILED, NETWORK_ABSENT, NETWORK_PROTECTED,
-    NETWORK_UNMADE, NETWORK_UNPROTECTED, NETWORK_UNSERVED,
+    CARD_ABSENT, INGRESS_ASKED_WRONGLY, INGRESS_ASSESSMENT_FAILED, NETWORK_ABSENT,
+    NETWORK_PROTECTED, NETWORK_UNMADE, NETWORK_UNPROTECTED, NETWORK_UNSERVED,
 };
 
 use crate::program::{Asked, Context, Kernel, Unprotected, arrivals};
@@ -332,9 +332,9 @@ pub fn run<K: Kernel>(
         }
     }
     for (socket, bond) in cardless(&attachments, &context.interfaces) {
-        say(
-            journal,
+        journal.say(
             Priority::Critical,
+            &CARD_ABSENT,
             format!(
                 "the card {socket}, which the machine's binding gives the bond {bond}, is not \
                  here: a fault of the machine's hardware or its wiring, which no restart mends \
@@ -385,8 +385,8 @@ mod tests {
     use atomos_ingress_definition::attachment::read;
     use atomos_journal::message::Message;
     use atomos_journal::message::ingress::{
-        INGRESS_ASKED_WRONGLY, INGRESS_ASSESSMENT_FAILED, NETWORK_ABSENT, NETWORK_PROTECTED,
-        NETWORK_UNMADE, NETWORK_UNPROTECTED, NETWORK_UNSERVED,
+        CARD_ABSENT, INGRESS_ASKED_WRONGLY, INGRESS_ASSESSMENT_FAILED, NETWORK_ABSENT,
+        NETWORK_PROTECTED, NETWORK_UNMADE, NETWORK_UNPROTECTED, NETWORK_UNSERVED,
     };
     use atomos_journal::{Priority, Recording};
 
@@ -658,22 +658,27 @@ mod tests {
         );
         // No fault of the version: the bond's networks are protected on the
         // card that is here.
-        assert_eq!(code, 0, "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
         assert!(
-            journal
-                .contains("<6>atomos-ingress: the ingress program protects guests on the port 4\n"),
-            "{journal}"
+            texts(&journal, &NETWORK_PROTECTED, Priority::Info)
+                .contains(&"the ingress program protects guests on the port 4".to_owned()),
+            "{journal:?}"
         );
         // Each card that is not here said once, critically, for the two
         // networks on the bond; the card that is here, never.
+        let absent = texts(&journal, &CARD_ABSENT, Priority::Critical);
         for socket in ["52:54:00:00:00:02", "pci-0000:00:06.0"] {
             let said = format!(
-                "<2>atomos-ingress: the card {socket}, which the machine's binding gives the \
-                 bond trunk, is not here: a fault of the machine's hardware or its wiring"
+                "the card {socket}, which the machine's binding gives the bond trunk, is not \
+                 here: a fault of the machine's hardware or its wiring"
             );
-            assert_eq!(journal.matches(&said).count(), 1, "{socket}: {journal}");
+            assert_eq!(
+                absent.iter().filter(|text| text.starts_with(&said)).count(),
+                1,
+                "{socket}: {journal:?}"
+            );
         }
-        assert!(!journal.contains("the card 52:54:00:00:00:01"), "{journal}");
+        assert_eq!(absent.len(), 2, "{journal:?}");
         // A network on no bond, or on a bond that is not here, says no card.
         let (code, journal) = ran(
             &[
@@ -683,8 +688,8 @@ mod tests {
             &context,
             &mut protecting(),
         );
-        assert_eq!(code, 0, "{journal}");
-        assert!(!journal.contains("the card "), "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
+        assert!(journal.of(&CARD_ABSENT).is_empty(), "{journal:?}");
     }
 
     #[test]

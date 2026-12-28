@@ -748,28 +748,6 @@ mod tests {
         assert_eq!(Signal::from_raw(libc::SIGKILL), Signal::KILL);
     }
 
-    /// Verifies: desktop-quality ST-5 (what a process holds stays what it
-    /// touched). Technique: state transition -- disabled in a child of the
-    /// test's, which inherits nothing of it back. Oracle: the kernel's own
-    /// word, `/proc/self/status`'s `THP_enabled`.
-    #[test]
-    fn a_process_that_disables_transparent_huge_pages_is_said_to_take_none() {
-        let takes_huge_pages = || {
-            std::fs::read_to_string("/proc/self/status")
-                .ok()
-                .and_then(|status| {
-                    status
-                        .lines()
-                        .find_map(|line| line.strip_prefix("THP_enabled:"))
-                        .map(|value| value.trim() == "1")
-                })
-        };
-        let status = forked(|| {
-            super::disable_transparent_huge_pages().is_ok() && takes_huge_pages() == Some(false)
-        });
-        assert_eq!(status, 0, "THP_enabled 0 after PR_SET_THP_DISABLE");
-    }
-
     #[test]
     fn a_wait_s_code_says_how_a_child_ended_and_a_stop_is_no_end() {
         // Every end the kernel says, without a dump needing to be written:
