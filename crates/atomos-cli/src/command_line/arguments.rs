@@ -554,6 +554,16 @@ pub enum Command {
     /// The project's admission register, where it has no plane: each
     /// machine admitted, locked, unlocked, revoked, lifted or wiped by an
     /// act your key signs, which the register logs and every push reads.
+    ///
+    /// The project's vault keeps the seed of the register's checkpoint key,
+    /// `register_checkpoint`, from its first act on: where it does and
+    /// `atomos.project.register`, its verifier or its log is not there, the
+    /// register is lost (D-20261225-0413-3). Every push, to any machine, and
+    /// every act of the register, its rehearsal too, is refused with exit 1
+    /// until the directory is put back whole from the newest copy the
+    /// project keeps, its version control or another copy of it; a machine
+    /// the register locked, wiped or revoked stays so, and no command
+    /// begins a new register in its place.
     Device {
         /// What to do.
         #[command(subcommand)]
