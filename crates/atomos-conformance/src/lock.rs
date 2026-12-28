@@ -25,7 +25,7 @@
 
 use crate::helpers::{Kind, production_lexemes};
 use crate::syntax::{is_production, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rulebook's rule, its id the book's own number (decision 0279).
 const ID: &str = "R22.61";
@@ -119,6 +119,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[],
     },
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

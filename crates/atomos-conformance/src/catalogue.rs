@@ -52,7 +52,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_tsv::{Fields, Form, Refused};
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-BEHAVIOUR-1";
@@ -199,6 +199,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Text,
     check,
     breakers: BREAKERS,
     passers: PASSERS,

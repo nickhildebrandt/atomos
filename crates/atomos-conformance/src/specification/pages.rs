@@ -42,7 +42,7 @@ use super::{
     Area, CONTRIBUTING, Cell, DIRECTORY, Index, PLACES, README, Row, SOURCES, Vocabulary, areas,
     rulebook, tables, text,
 };
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-SPEC-1";
@@ -692,6 +692,7 @@ pub(crate) const RULE: Rule = Rule {
     // id given once across the tree.
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Text,
     check,
     breakers: &[
         case!(

@@ -36,7 +36,7 @@ use std::collections::BTreeSet;
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_test};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DISPATCH-1";
@@ -250,6 +250,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

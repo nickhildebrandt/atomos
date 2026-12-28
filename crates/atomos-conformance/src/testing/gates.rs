@@ -52,7 +52,7 @@ use crate::oracles::groups::{Group, ORACLES, Row, rows};
 use crate::syntax::{is_punct, place, string_value, unraw, within_crate};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator, streams};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The paragraph.
 const ID: &str = "C-TESTCODE-4";
@@ -113,6 +113,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[LIST, ORACLES],
     },
     places: &[CRATES, LIST, ORACLES],
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

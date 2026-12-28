@@ -46,7 +46,7 @@ use crate::helpers::{Kind, production_lexemes};
 use crate::manifests::ROOT;
 use crate::syntax::{is_rust, within_crate};
 use crate::workspace::{self, Member, Workspace};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-HARDENING-4";
@@ -322,6 +322,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

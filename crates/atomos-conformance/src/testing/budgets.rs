@@ -39,7 +39,7 @@ use crate::budgets::{ABSOLUTE, Tested};
 use crate::listed::Listed;
 use crate::syntax::{is_punct, is_test_attribute, place, string_value};
 use crate::test_code::{CRATES, TestCode};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}5d rule 45";
@@ -417,6 +417,7 @@ pub(crate) const RULE: Rule = Rule {
     // file a test of its name could be in.
     reach: Reach::Tree,
     places: &[CRATES, LIST, READERS],
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {
