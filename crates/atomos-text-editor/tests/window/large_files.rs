@@ -38,18 +38,21 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::{completed, until_undrained, waited};
 use atomos_testkit::timeout::Timeout;
-use atomos_text_editor::document::{Document, LARGE, LARGEST, LONG_LINE, LargeFileMode, refusal};
+use atomos_text_editor::document::{
+    Document, LARGE, LARGEST, LONG_LINE, LargeFileMode, SLICE, SLICE_LINES, refusal,
+};
 use atomos_text_editor::messages::{self, translated};
 use atomos_text_editor::page::Page;
 use atomos_text_editor::settings::keys;
 use atomos_text_editor::source_map::SourceMap;
 use atomos_text_editor::window::Window;
 use atomos_text_editor_model::session::{Language, LanguageId};
+use atomos_text_editor_model::weight::Weight;
 use sourceview5::prelude::*;
 
 use super::{
-    Counted, drained, fresh_settings, half_read, of_type, said, session, text_of, until, window,
-    windows,
+    Counted, drained, fresh_settings, half_read, of_type, opened, said, session, text_of, until,
+    window, windows,
 };
 
 /// The tests of this part.
@@ -74,6 +77,10 @@ pub(super) fn large_file_tests() -> Vec<Test> {
         Test::new(
             "a_line_one_character_longer_than_the_long_line_length_turns_highlighting_off",
             long_line_over,
+        ),
+        Test::new(
+            "the_weight_of_a_text_read_is_the_one_gtk_s_buffer_holds",
+            weighed_as_the_buffer_holds,
         ),
         Test::new(
             "the_banner_s_button_highlights_a_large_document_anyway",
@@ -109,6 +116,18 @@ pub(super) fn large_file_tests() -> Vec<Test> {
             line_end_moved_whole,
         ),
         Test::new(
+            "a_read_moves_a_text_of_short_lines_a_bounded_number_of_lines_a_step",
+            short_lines_moved_in_bounded_steps,
+        ),
+        Test::new(
+            "a_text_read_with_escapes_is_weighed_as_any_text_read",
+            fallback_weighed,
+        ),
+        Test::new(
+            "a_file_read_in_an_encoding_named_reads_u_0000_as_the_loader_s_escape_and_says_so",
+            nul_escaped,
+        ),
+        Test::new(
             "a_read_shows_its_text_once_it_has_ended_and_stops_a_person_s_edits_meanwhile",
             shown_once_read,
         ),
@@ -125,6 +144,11 @@ pub(super) fn large_file_tests() -> Vec<Test> {
             "the_opening_of_a_large_document_is_measured",
             "a measurement: run it with --ignored when a large document's opening is measured again (measurement 0418), on a build VM",
             opening_measured,
+        ),
+        Test::ignored(
+            "the_opening_of_a_document_is_measured_step_by_step",
+            "a measurement: run it with --ignored when a document's opening is measured again step by step (measurement 0483), on a build VM",
+            steps_measured,
         ),
     ]
 }
@@ -254,9 +278,134 @@ fn opened_large(window: &Window, scratch: &Path, name: &str, contents: &[u8]) ->
     read().unwrap_or_else(|| panic!("the page read is gone"))
 }
 
-/// Ends a test: the window closed and the preferences fresh.
-fn closed_with_fresh_preferences(window: &Window) {
-    closing(window);
+/// What a document's opening did ([`opened_at_size`]).
+struct Opening {
+    /// The page shown.
+    page: Page,
+    /// How many steps moved the text read into the document.
+    steps: usize,
+    /// How many times the document's language changed.
+    languages: usize,
+}
+
+/// The page of `contents` written to `name` in `scratch`, opened in
+/// `window` as a person opens a file, once its opening has ended, and what
+/// the opening did. The views' layout of the whole text and its
+/// highlighting, which GTK and GtkSourceView do after it in the
+/// background, are not waited for: at the large size they take 6 to 9 s
+/// of a processor in a test build (measurement 0483), none of them the
+/// subject of a test of the opening, and the window's closing ends them.
+fn opened_at_size(window: &Window, scratch: &Path, name: &str, contents: &[u8]) -> Opening {
+    let path = scratch.join(name);
+    std::fs::write(&path, contents).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let file = gio::File::for_path(&path);
+    windows().open(window, &file, None);
+    // The read begins at the loop's next turn: what it does is heard from
+    // its start.
+    let document = super::page(window).document();
+    let steps = Rc::new(Cell::new(0_usize));
+    let moving = document.connect_insert_text({
+        let steps = Rc::clone(&steps);
+        move |_, _, _| steps.set(steps.get() + 1)
+    });
+    let languages = Rc::new(Cell::new(0_usize));
+    let language_watch = document.connect_language_notify({
+        let languages = Rc::clone(&languages);
+        move |_| languages.set(languages.get() + 1)
+    });
+    let progressed = Rc::new(Cell::new(0_usize));
+    let progress_watch = document.connect_busy_progress_notify({
+        let progressed = Rc::clone(&progressed);
+        move |_| progressed.set(progressed.get() + 1)
+    });
+    let start = Instant::now();
+    let opening = waited(Timeout::Answer, || {
+        document.file().is_some_and(|shown| shown.equal(&file))
+            && !document.busy()
+            && document.char_count() > 0
+    });
+    if let Err(missed) = opening {
+        panic!(
+            "the document opening {}; {}",
+            said(&missed),
+            read_progress(
+                &document,
+                contents.len(),
+                progressed.get(),
+                steps.get(),
+                start
+            )
+        );
+    }
+    document.disconnect(moving);
+    document.disconnect(language_watch);
+    document.disconnect(progress_watch);
+    Opening {
+        page: super::page(window),
+        steps: steps.get(),
+        languages: languages.get(),
+    }
+}
+
+/// Where the read of a document of `bytes` bytes was when its opening's
+/// wait ended unmet: the loader's progress -- how often it told it, the
+/// fraction of the bytes it had read, their count --, the steps of its text
+/// moved into the document, whether the document was still busy, its
+/// characters, the wait's time and the host's load average, so that a
+/// missed opening names its cause in its first capture (the review of block
+/// largedocument: six openings of the large size missed the bound in gate
+/// runs, none of them reproduced).
+fn read_progress(
+    document: &Document,
+    bytes: usize,
+    told: usize,
+    steps: usize,
+    start: Instant,
+) -> String {
+    let fraction = document.busy_progress();
+    // A count for a person to read, not a figure computed on.
+    #[expect(clippy::cast_precision_loss, reason = "a fraction for a message")]
+    let read = fraction * bytes as f64;
+    format!(
+        "the read: the loader told its progress {told} times, {fraction:.3} of {bytes} bytes \
+         read (about {read:.0}); {steps} steps of the text moved in; busy {}, loading {}, \
+         {} characters; {:.1} s since the opening, load average {}",
+        document.busy(),
+        document.loading(),
+        document.char_count(),
+        start.elapsed().as_secs_f64(),
+        std::fs::read_to_string("/proc/loadavg")
+            .unwrap_or_else(|error| said(&error))
+            .trim(),
+    )
+}
+
+/// How many steps a read moves a text of `characters` characters in, none
+/// of whose line ends is `\r\n` and whose lines are longer than a step's
+/// [`SLICE_LINES`] lines take of a [`SLICE`] (32 characters): one a
+/// [`SLICE`].
+fn steps_of(characters: u64) -> usize {
+    usize::try_from(characters)
+        .unwrap_or(usize::MAX)
+        .div_ceil(SLICE)
+}
+
+/// Ends a test of an opening as [`closed_large`] does, the test's own hold
+/// on the page let go first.
+fn closed_after(opening: Opening, window: Window) {
+    drop(opening);
+    closed_large(window);
+}
+
+/// Ends a test: the window closed and let go, and the preferences fresh.
+/// The test's own hold on the window is let go before the drain, as a
+/// window a person closes is: a destroyed window still held keeps its
+/// pages and their documents, and GtkSourceView then highlighted the whole
+/// of a document no window showed, 10 MiB of C in the drain (measurement
+/// 0483).
+fn closed_with_fresh_preferences(window: Window) {
+    closing(&window);
+    drop(window);
     drained();
 }
 
@@ -294,56 +443,62 @@ fn closed_large(window: Window) {
     );
 }
 
-/// Requirement: a document below [`LARGE`] characters is highlighted as
-/// any (M12.22). Technique: boundary value analysis, the value just below
-/// the threshold. Oracle: the policy of [`LARGE`] (measurement 0202).
+/// Verifies: R12.6. Technique: boundary. Oracle: specification.
+///
+/// A document one character below [`LARGE`] is highlighted as any
+/// (M12.22, the policy of measurement 0202), the language the guess gives
+/// set once, and its text moved in a [`SLICE`] a step.
 fn below_large() {
     let scratch = large_scratch();
     let window = mapped_window();
     let length = usize::try_from(LARGE - 1).unwrap_or(usize::MAX);
-    {
-        let page = opened_large(&window, scratch.path(), "below.c", &c_text(length));
-        assert_eq!(
-            u64::try_from(page.document().char_count()).ok(),
-            Some(LARGE - 1)
-        );
-        ordinary(&page);
-    }
-    closed_large(window);
+    let opened = opened_at_size(&window, scratch.path(), "below.c", &c_text(length));
+    assert_eq!(
+        u64::try_from(opened.page.document().char_count()).ok(),
+        Some(LARGE - 1)
+    );
+    ordinary(&opened.page);
+    assert_eq!(opened.steps, steps_of(LARGE - 1));
+    assert_eq!(opened.languages, 1, "the language was not set once");
+    closed_after(opened, window);
 }
 
-/// Requirement: a document of [`LARGE`] characters opens in the large-file
-/// mode and says so in a banner (M12.22). Technique: boundary value
-/// analysis, the threshold itself. Oracle: the policy of [`LARGE`]
-/// (measurement 0202).
+/// Verifies: R12.6. Technique: boundary. Oracle: specification.
+///
+/// A document of [`LARGE`] characters, the threshold itself, opens in the
+/// large-file mode and says so in a banner (M12.22, the policy of
+/// measurement 0202), its language set aside and never given, so that no
+/// context engine is made for its text, and its text moved in a [`SLICE`]
+/// a step.
 fn at_large() {
     let scratch = large_scratch();
     let window = mapped_window();
     let length = usize::try_from(LARGE).unwrap_or(usize::MAX);
-    {
-        let page = opened_large(&window, scratch.path(), "at.c", &c_text(length));
-        assert_eq!(
-            u64::try_from(page.document().char_count()).ok(),
-            Some(LARGE)
-        );
-        in_mode(&page, LargeFileMode::Large);
-    }
-    closed_large(window);
+    let opened = opened_at_size(&window, scratch.path(), "at.c", &c_text(length));
+    assert_eq!(
+        u64::try_from(opened.page.document().char_count()).ok(),
+        Some(LARGE)
+    );
+    in_mode(&opened.page, LargeFileMode::Large);
+    assert_eq!(opened.steps, steps_of(LARGE));
+    assert_eq!(opened.languages, 0, "a language was set on a large text");
+    closed_after(opened, window);
 }
 
-/// Requirement: a document above [`LARGE`] characters opens in the
-/// large-file mode (M12.22). Technique: boundary value analysis, the value
-/// just above the threshold. Oracle: the policy of [`LARGE`] (measurement
-/// 0202).
+/// Verifies: R12.6. Technique: boundary. Oracle: specification.
+///
+/// A document one character above [`LARGE`] opens in the large-file mode
+/// (M12.22, the policy of measurement 0202), no language given to its
+/// text, and its text moved in a [`SLICE`] a step.
 fn above_large() {
     let scratch = large_scratch();
     let window = mapped_window();
     let length = usize::try_from(LARGE + 1).unwrap_or(usize::MAX);
-    {
-        let page = opened_large(&window, scratch.path(), "above.c", &c_text(length));
-        in_mode(&page, LargeFileMode::Large);
-    }
-    closed_large(window);
+    let opened = opened_at_size(&window, scratch.path(), "above.c", &c_text(length));
+    in_mode(&opened.page, LargeFileMode::Large);
+    assert_eq!(opened.steps, steps_of(LARGE + 1));
+    assert_eq!(opened.languages, 0, "a language was set on a large text");
+    closed_after(opened, window);
 }
 
 /// Requirement: a document whose longest line has [`LONG_LINE`]
@@ -358,20 +513,68 @@ fn long_line_kept() {
         let page = opened_large(&window, scratch.path(), name, &c_with_line(characters));
         ordinary(&page);
     }
-    closed_with_fresh_preferences(&window);
+    closed_with_fresh_preferences(window);
 }
 
-/// Requirement: a document with a line of more than [`LONG_LINE`]
-/// characters opens in the large-file mode, whichever line it is (M12.22).
-/// Technique: boundary value analysis, the value just above the
-/// threshold. Oracle: the policy of [`LONG_LINE`] (measurement 0202).
+/// Verifies: R12.6. Technique: boundary. Oracle: specification.
+///
+/// A document with a line one character longer than [`LONG_LINE`] opens in
+/// the large-file mode, whichever line it is, no language given to its
+/// text (M12.22, the policy of measurement 0202).
 fn long_line_over() {
     let scratch = large_scratch();
     let window = mapped_window();
     let length = usize::try_from(LONG_LINE).unwrap_or(usize::MAX) + 1;
-    let page = opened_large(&window, scratch.path(), "above.c", &c_with_line(length));
-    in_mode(&page, LargeFileMode::LongLine);
-    closed_with_fresh_preferences(&window);
+    let opened = opened_at_size(&window, scratch.path(), "above.c", &c_with_line(length));
+    in_mode(&opened.page, LargeFileMode::LongLine);
+    assert_eq!(opened.languages, 0, "a language was set on a long line");
+    closed_after(opened, window);
+}
+
+/// Verifies: R12.6. Technique: partition. Oracle: reference.
+///
+/// The weight a read counts as it moves a text in is the one GTK's buffer
+/// holds -- its characters and its longest line's, lines ended as the
+/// buffer ends them --, for a text of each line end, in which the longest
+/// line is the longest only where that line end ends a line: `\n`, `\r`,
+/// `\r\n`, U+2029, and U+2028, which ends none; and characters of one to
+/// four bytes. The reference is GTK's own buffer, its lines walked by its
+/// iterators.
+fn weighed_as_the_buffer_holds() {
+    let texts = [
+        "abcd\nefghij",
+        "abcd\refghij",
+        "abcd\r\nefghij",
+        "abcd\u{2029}efghij",
+        "abcd\u{2028}efghij",
+        "\u{e4}\u{20ac}\u{1f600}\nab",
+        "\r\n\r\n",
+    ];
+    for text in texts {
+        let buffer = gtk::TextBuffer::new(None);
+        buffer.set_text(text);
+        let mut line = buffer.start_iter();
+        let mut longest = 0;
+        loop {
+            let mut end = line;
+            if !end.ends_line() {
+                end.forward_to_line_end();
+            }
+            longest = longest.max(end.line_offset());
+            if !line.forward_line() {
+                break;
+            }
+        }
+        let weight = Weight::of(text);
+        assert_eq!(
+            (weight.characters(), weight.longest_line()),
+            (
+                u64::try_from(buffer.char_count()).unwrap_or(u64::MAX),
+                u64::try_from(longest).unwrap_or(u64::MAX)
+            ),
+            "{text:?}"
+        );
+    }
 }
 
 /// Requirement: the banner's button leaves the large-file mode, the person
@@ -390,7 +593,7 @@ fn anyway() {
         .emit_by_name::<()>("button-clicked", &[]);
     drained();
     ordinary(&page);
-    closed_with_fresh_preferences(&window);
+    closed_with_fresh_preferences(window);
 }
 
 /// Requirement: a language a person chooses on a document in the
@@ -418,7 +621,7 @@ fn chosen() {
         Some("python3")
     );
     ordinary(&page);
-    closed_with_fresh_preferences(&window);
+    closed_with_fresh_preferences(window);
 }
 
 /// Requirement: the language a person chose before, which the session
@@ -456,7 +659,7 @@ fn remembered() {
     drained();
     ordinary(&page);
     assert_eq!(document.language_choice(), Some(Language::Id(python)));
-    closed_with_fresh_preferences(&window);
+    closed_with_fresh_preferences(window);
 }
 
 /// Requirement: a document read again from a file that became small leaves
@@ -476,7 +679,7 @@ fn shrunk() {
     std::fs::write(&path, c_with_line(length)).unwrap_or_else(|error| panic!("{}", said(&error)));
     read_again_from_its_file(&page);
     in_mode(&page, LargeFileMode::LongLine);
-    closed_with_fresh_preferences(&window);
+    closed_with_fresh_preferences(window);
 }
 
 /// Reads `page`'s document again from its file, and waits until it is.
@@ -515,7 +718,7 @@ fn weighed_standard_input() {
         Some(std::ffi::OsStr::new("sh")),
         "{suggested}"
     );
-    closed_with_fresh_preferences(&window);
+    closed_with_fresh_preferences(window);
 }
 
 /// Whether `widget` is within a revealer that reveals it.
@@ -569,7 +772,7 @@ fn refused_above_the_largest() {
             .any(|label| label.label() == told && revealed(label)),
         "the info bar does not say the refusal"
     );
-    closed_with_fresh_preferences(&window);
+    closed_with_fresh_preferences(window);
 }
 
 /// Verifies: R12.6. Technique: fault-injection. Oracle: invariant.
@@ -628,7 +831,7 @@ fn read_before_the_layout() {
     }
     layout.remove();
     drained();
-    closed_with_fresh_preferences(&window);
+    closed_with_fresh_preferences(window);
 }
 
 /// Verifies: R12.6. Technique: state-transition. Oracle: invariant.
@@ -696,7 +899,7 @@ fn moved_between_frames() {
     }
     document.disconnect(handler);
     assert_eq!(early.get(), 0, "a step wrote before the window was drawn");
-    closed_with_fresh_preferences(&window);
+    closed_with_fresh_preferences(window);
 }
 
 /// Verifies: R12.6. Technique: boundary value analysis, a line end of two
@@ -762,7 +965,189 @@ fn line_end_moved_whole() {
         assert_eq!(text_of(&document), text, "the text read in {charset:?}");
     }
     document.disconnect(handler);
-    closed_with_fresh_preferences(&window);
+    closed_with_fresh_preferences(window);
+}
+
+/// Verifies: R12.6. Technique: boundary. Oracle: specification.
+///
+/// A step holds at most [`SLICE_LINES`] lines, so that its time is bounded
+/// by its lines as well as by its characters (measurement 0483): the lines
+/// of a step at the bound and past it, the steps counted by hand.
+///
+/// A text of lines of two characters, three steps' lines and five more --
+/// far fewer characters than a [`SLICE`] --, read by GtkSourceView's loader
+/// and in an encoding named: each read moves it in four steps, none of
+/// more than [`SLICE_LINES`] line ends, and the document holds the text.
+fn short_lines_moved_in_bounded_steps() {
+    let lines = 3 * SLICE_LINES + 5;
+    let scratch = large_scratch();
+    let window = window();
+    let text = "ab\n".repeat(lines);
+    let path = scratch.path().join("short.txt");
+    std::fs::write(&path, &text).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let document = Document::for_file(&scratch.path().join("drafts"), &gio::File::for_path(&path));
+    let page = Page::new(&document, &session().settings());
+    window.add_page(&page, false);
+    window.raise(&page);
+    drained();
+    let steps: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let handler = document.connect_insert_text({
+        let steps = Rc::clone(&steps);
+        move |_, _, step| steps.borrow_mut().push(step.matches('\n').count())
+    });
+    for charset in [None, Some("UTF-8")] {
+        steps.borrow_mut().clear();
+        let done = Rc::new(Cell::new(false));
+        glib::spawn_future_local({
+            let document = document.clone();
+            let done = Rc::clone(&done);
+            async move {
+                match charset {
+                    None => document.load(None).await,
+                    Some(charset) => document.reload(Some(charset)).await,
+                }
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+                done.set(true);
+            }
+        });
+        until("the read", || done.get());
+        // The last line end is the buffer's implicit one, not moved.
+        assert_eq!(
+            *steps.borrow(),
+            [SLICE_LINES, SLICE_LINES, SLICE_LINES, 4],
+            "the line ends of each step in {charset:?}"
+        );
+        assert_eq!(text_of(&document), text.trim_end_matches('\n'));
+    }
+    document.disconnect(handler);
+    closed_with_fresh_preferences(window);
+}
+
+/// A text of 24,000 characters on its first line and a byte of no
+/// encoding after GtkSourceView's loader's first block, which it reads as
+/// an escape: a line of more than [`LONG_LINE`] characters.
+fn escaped_long_line() -> Vec<u8> {
+    let mut contents = b"ascii ".repeat(4000);
+    contents.extend_from_slice(b"\ncaf\xe9\n");
+    contents
+}
+
+/// Verifies: R12.6. Technique: decision-table. Oracle: specification.
+///
+/// A text read with escapes -- a byte of no encoding after the loader's
+/// first block (GtkSourceView's `CONVERSION_FALLBACK`) -- is weighed as any
+/// text read: with a line of more than [`LONG_LINE`] characters it is shown
+/// in the large-file mode, its language set aside, whether read again into
+/// a page that highlighted C or opened anew; the read says its escapes.
+/// Before the review of block largedocument a read that fell back on
+/// escapes was never weighed.
+fn fallback_weighed() {
+    let scratch = large_scratch();
+    let window = window();
+    let (page, file) = opened(&window, scratch.path(), "small.c", b"int a;\n");
+    let document = page.document();
+    assert_eq!(
+        document
+            .language()
+            .map(|language| language.id().to_string())
+            .as_deref(),
+        Some("c")
+    );
+    let path = file
+        .path()
+        .unwrap_or_else(|| panic!("the file has no path"));
+    std::fs::write(&path, escaped_long_line()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let reading = document.clone();
+    let read = completed("the reading again", async move {
+        reading.reload(None).await.map(|_| ())
+    });
+    assert!(
+        read.is_err_and(|error| error.matches(sourceview5::FileLoaderError::ConversionFallback)),
+        "the escapes were not said"
+    );
+    assert_eq!(
+        document.large_file_mode(),
+        Some(LargeFileMode::LongLine),
+        "a text read again with escapes was not weighed"
+    );
+    assert!(
+        document.language().is_none(),
+        "a long line kept its language"
+    );
+    document.set_modified(false);
+    let (page, _) = opened(&window, scratch.path(), "mixed.c", &escaped_long_line());
+    let document = page.document();
+    assert!(
+        document.failure().is_some_and(|failure| {
+            failure.matches(sourceview5::FileLoaderError::ConversionFallback)
+        }),
+        "the escapes were not said"
+    );
+    assert_eq!(
+        document.large_file_mode(),
+        Some(LargeFileMode::LongLine),
+        "a text opened with escapes was not weighed"
+    );
+    assert!(
+        document.language().is_none(),
+        "a long line was given its language"
+    );
+    document.set_modified(false);
+    closed_with_fresh_preferences(window);
+}
+
+/// Verifies: R12.6. Technique: boundary. Oracle: specification.
+///
+/// A file holding U+0000, read in an encoding a person names, is read whole
+/// -- the character as GtkSourceView's loader writes the byte 0, the escape
+/// `\00` (the test `standard_input_no_encoding_reads_is_said`) --, and the
+/// read says so as the loader's does: no character is lost without a word.
+/// GTK's buffer refuses a text holding U+0000; before the review of block
+/// largedocument the step that held one was lost, and its characters
+/// counted all the same. The loader's own read of the file is no reference:
+/// GtkSourceView 5.16 writes `a\00\00\00\00\00` for it, every byte after
+/// the U+0000 as `\00` (measurement 0483).
+fn nul_escaped() {
+    let scratch = large_scratch();
+    let window = window();
+    let (page, _) = opened(&window, scratch.path(), "nul.txt", b"a\0b\nc\n");
+    let document = page.document();
+    let reading = document.clone();
+    let read = completed("the reading in Latin-1", async move {
+        reading.reload(Some("ISO-8859-1")).await.map(|_| ())
+    });
+    assert!(
+        read.is_err_and(|error| error.matches(sourceview5::FileLoaderError::ConversionFallback)),
+        "a character read as an escape was not said"
+    );
+    assert_eq!(
+        text_of(&document),
+        "a\\00b\nc",
+        "U+0000 was not read as the loader's escape"
+    );
+    assert_eq!(
+        document.char_count(),
+        7,
+        "the characters read are not the buffer's"
+    );
+    assert_eq!(document.charset(), "ISO-8859-1");
+    assert!(
+        document.failure().is_some_and(|failure| {
+            failure.matches(sourceview5::FileLoaderError::ConversionFallback)
+        }),
+        "the page does not say the escape"
+    );
+    assert!(
+        !document.read_failed(),
+        "a text read whole was called unread"
+    );
+    assert_eq!(
+        super::pages::info_shown(&page).as_deref(),
+        Some("encoding"),
+        "the page does not offer another encoding"
+    );
+    document.set_modified(false);
+    closed_with_fresh_preferences(window);
 }
 
 /// Verifies: R12.6. Technique: state-transition. Oracle: specification.
@@ -813,7 +1198,7 @@ fn shown_once_read() {
     let read = "half\n".repeat(4096);
     assert_eq!(text_of(&document), read.trim_end_matches('\n'));
     document.set_modified(false);
-    closed_with_fresh_preferences(&window);
+    closed_with_fresh_preferences(window);
 }
 
 /// A stream's reader that gives `left` bytes of text and then fails.
@@ -895,7 +1280,7 @@ fn kept_when_not_read() {
         "a cancelled read left its part"
     );
     assert!(!document.is_modified());
-    closed_with_fresh_preferences(&window);
+    closed_with_fresh_preferences(window);
 }
 
 // The measurement 0202.
@@ -1053,20 +1438,26 @@ fn within_step(what: &str, done: impl Fn() -> bool) {
 }
 
 /// Runs the main loop until nothing is pending, within [`STEP`]: how long
-/// that took, and the longest one iteration of the loop took -- the
-/// longest a frame or a key pressed waited meanwhile.
-fn idle_after(what: &str) -> (Duration, Duration) {
+/// that took, the longest one iteration of the loop took -- the longest a
+/// frame or a key pressed waited meanwhile --, and how many iterations
+/// dispatched: a count beside the time, not free of the clock --
+/// measurement 0483 found it within 4 % from round to round at 5 and 10
+/// MiB, where the time spread far more, and at 1 MiB some rounds at half
+/// or twice the others' turns.
+fn idle_after(what: &str) -> (Duration, Duration, usize) {
     let began = Instant::now();
     let within = atomos_testkit::own_time::Within::new(STEP.duration());
     let context = glib::MainContext::default();
     let mut longest = Duration::ZERO;
+    let mut turns = 0;
     loop {
         let start = Instant::now();
         let dispatched = context.iteration(false);
         longest = longest.max(start.elapsed());
         if !dispatched {
-            return (began.elapsed(), longest);
+            return (began.elapsed(), longest, turns);
         }
+        turns += 1;
         assert!(!within.passed(), "{what} took longer than {STEP:?}'s bound");
     }
 }
@@ -1178,7 +1569,8 @@ fn longest_line(document: &Document) -> (i32, Duration) {
     let start = Instant::now();
     let mut iter = document.start_iter();
     let mut longest = 0;
-    // The walk of `Document`'s own weighing, `longest_line`.
+    // The walk `Document`'s weighing made until measurement 0483 counted
+    // the lines as the read moves them in.
     loop {
         if iter.chars_in_line() > longest {
             let mut end = iter;
@@ -1239,7 +1631,7 @@ fn measure(case: Case, scratch: &Path) {
         .take()
         .unwrap_or_else(|| panic!("the page was not made"));
     document.set_highlight_matching_brackets(false);
-    let (validated, validated_longest) = idle_after("the view's validation");
+    let (validated, validated_longest, _) = idle_after("the view's validation");
     said.push(format!(
         "frame_open={} validated_ms={}/{} rss_view_kib={}",
         open.said(),
@@ -1281,7 +1673,7 @@ fn measure(case: Case, scratch: &Path) {
         document.set_highlight_syntax(true);
         let enabled = start.elapsed();
         document.set_highlight_matching_brackets(true);
-        let (analysed, analysed_longest) = idle_after("the analysis");
+        let (analysed, analysed_longest, _) = idle_after("the analysis");
         let analysed_memory = resident().saturating_sub(before);
         let jump = frames_after(&window, || {
             document.place_cursor(&document.end_iter());
@@ -1550,5 +1942,283 @@ fn opening_measured() {
             .unwrap_or_default(),
     );
     document.set_modified(false);
-    closed_with_fresh_preferences(&window);
+    closed_with_fresh_preferences(window);
+}
+
+// The measurement 0483.
+
+/// The kinds of text measurement 0483 opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// Prose in lines of about 80 characters, in a file of no language.
+    Prose,
+    /// Lines of four characters, in a file of no language: the most lines
+    /// a mebibyte holds of the three.
+    Short,
+    /// Rust source, highlighted below the large size.
+    Rust,
+}
+
+impl Kind {
+    /// The kind `written` names: `prose`, `short` or `rust`.
+    fn read(written: &str) -> Self {
+        match written {
+            "prose" => Self::Prose,
+            "short" => Self::Short,
+            "rust" => Self::Rust,
+            _ => panic!("{written}: no kind prose, short or rust"),
+        }
+    }
+
+    /// The file's name, whose suffix GtkSourceView guesses the language by.
+    const fn file_name(self) -> &'static str {
+        match self {
+            Self::Prose => "prose.txt",
+            Self::Short => "short.txt",
+            Self::Rust => "source.rs",
+        }
+    }
+
+    /// A text of this kind of `length` bytes.
+    fn text(self, length: usize) -> Vec<u8> {
+        match self {
+            Self::Prose => prose(length),
+            Self::Short => short_lines(length),
+            Self::Rust => rust_source(length),
+        }
+    }
+}
+
+/// Lines of four characters, `length` bytes, numbered in base 36.
+fn short_lines(length: usize) -> Vec<u8> {
+    const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    let mut text = Vec::with_capacity(length + 5);
+    let mut number = 0_usize;
+    while text.len() < length {
+        let mut rest = number;
+        for _ in 0..4 {
+            text.push(DIGITS[rest % 36]);
+            rest /= 36;
+        }
+        text.push(b'\n');
+        number += 1;
+    }
+    text.truncate(length);
+    text
+}
+
+/// Rust source of `length` bytes: documented functions with a match, a
+/// string, numbers and a comment, each numbered.
+fn rust_source(length: usize) -> Vec<u8> {
+    let mut text = Vec::with_capacity(length + 400);
+    let mut number = 0_u64;
+    while text.len() < length {
+        number += 1;
+        text.extend_from_slice(
+            format!(
+                "/// Doubles `value` where `name` is given, else returns it.\n\
+                 pub fn function_{number}(value: u32, name: &str) -> u32 {{\n\
+                 \x20   match name.chars().next() {{\n\
+                 \x20       Some(first) if value > 10 => value * 2 + 0x1f, // doubled\n\
+                 \x20       _ => {{\n\
+                 \x20           println!(\"{{name}}: {{value}}\");\n\
+                 \x20           value\n\
+                 \x20       }}\n\
+                 \x20   }}\n\
+                 }}\n\n"
+            )
+            .as_bytes(),
+        );
+    }
+    text.truncate(length);
+    text
+}
+
+/// Verifies: R12.6. Technique: scenario. Oracle: observation.
+///
+/// Measurement 0483: the documents `ATOMOS_MEASURE_0483` names,
+/// comma-separated, each `<kind>:<MiB>` ([`Kind`]), opened as a person
+/// opens a file -- `Windows::open` into a window whose pages show the map
+/// -- each in a window of its own; one line beginning `0483` a document:
+///
+/// - `bytes_ms`, the file's bytes read by GIO alone, beforehand;
+/// - `loader_ms`, from the opening to the first step of its text into the
+///   document: GtkSourceView's loader reading, detecting the encoding,
+///   decoding and writing into the buffer no view shows;
+/// - `move_ms` and `steps`, the move of the text into the document, from
+///   its first step to its last;
+/// - `end_ms`, from the move's last step to the document's being idle: the
+///   language guessed and the text weighed, the session told;
+/// - `open_ms`, the whole opening, the window tests' condition of an
+///   opened document, and `longest_dispatch_ms`, the longest one turn of
+///   the main loop took meanwhile ([`turned_until`]);
+/// - `frame_ms`, from the opening to the end of the first frame drawn
+///   after it, the text shown;
+/// - `background_ms`, `background_longest_ms` and `background_turns`: what
+///   the main loop had left to do after it until nothing was --
+///   `GtkTextView`'s layout of the whole text, GtkSourceView's highlighting
+///   of it --, its longest turn, and how many turns it took
+///   ([`idle_after`]);
+/// - `highlight_ms`, the whole text's highlighting on a document of its own
+///   without a view, where it has a language and is not large;
+/// - `guess_ms`, `language_ms` and `highlighting_on_ms`, the three steps of
+///   the read's end that give a highlighted document its language, each
+///   timed apart on the document opened, once its background is done, its
+///   language and highlighting taken off beforehand: GtkSourceView's guess
+///   from the file's name and content type, as the read guesses it; the
+///   language set (`set_language`); and the highlighting turned on
+///   (`set_highlight_syntax`); `none` where the document has no language or
+///   is large;
+/// - `rss_open_kib` and `rss_background_kib`, the resident memory the
+///   opening and the background added; and the large-file mode, the
+///   language, the characters and the load average.
+///
+/// One case a process keeps the memory of one apart from another's.
+#[expect(
+    clippy::too_many_lines,
+    reason = "a measurement's steps in the order they run, each printed"
+)]
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn steps_measured() {
+    let cases = std::env::var("ATOMOS_MEASURE_0483").unwrap_or_else(|_| "prose:1".to_owned());
+    for case in cases.split(',') {
+        let (kind, mebibytes) = case
+            .split_once(':')
+            .unwrap_or_else(|| panic!("{case}: no <kind>:<MiB>"));
+        let kind = Kind::read(kind);
+        let mebibytes: usize = mebibytes
+            .parse()
+            .unwrap_or_else(|error| panic!("{case}: {}", said(&error)));
+        let scratch = large_scratch();
+        let path = scratch.path().join(kind.file_name());
+        std::fs::write(&path, kind.text(mebibytes * MEBIBYTE))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let file = gio::File::for_path(&path);
+        let bytes = {
+            let file = file.clone();
+            let start = Instant::now();
+            completed("the bytes' read", async move {
+                file.load_bytes_future().await.map(|_| ())
+            })
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+            start.elapsed()
+        };
+        let window = mapped_window();
+        let clock = window
+            .frame_clock()
+            .unwrap_or_else(|| panic!("the window has no frame clock"));
+        let frames: Rc<RefCell<Vec<Instant>>> = Rc::default();
+        let painted = clock.connect_after_paint({
+            let frames = Rc::clone(&frames);
+            move |_| frames.borrow_mut().push(Instant::now())
+        });
+        let base = resident();
+        let start = Instant::now();
+        windows().open(&window, &file, None);
+        let document = window
+            .visible_page()
+            .unwrap_or_else(|| panic!("no page was opened"))
+            .document();
+        let moved: Rc<RefCell<Vec<Instant>>> = Rc::default();
+        let moving = document.connect_insert_text({
+            let moved = Rc::clone(&moved);
+            move |_, _, _| moved.borrow_mut().push(Instant::now())
+        });
+        let opened = || {
+            document.file().is_some_and(|shown| shown.equal(&file))
+                && !document.busy()
+                && document.char_count() > 0
+        };
+        let turns = turned_until("the opening", opened);
+        let open = start.elapsed();
+        let rss_open = resident().saturating_sub(base);
+        document.disconnect(moving);
+        let frames_before = frames.borrow().len();
+        turned_until("the first frame after the opening", || {
+            frames.borrow().len() > frames_before
+        });
+        let frame = frames.borrow()[frames_before].saturating_duration_since(start);
+        clock.disconnect(painted);
+        let before_background = resident();
+        let (background, background_longest, background_turns) = idle_after("the background");
+        let rss_background = resident().saturating_sub(before_background);
+        let moved = moved.borrow();
+        let first_step = moved.first().copied().unwrap_or(start);
+        let last_step = moved.last().copied().unwrap_or(start);
+        let (guess, language, highlighting_on) = match document.language() {
+            Some(language) if document.large_file_mode().is_none() => {
+                let content_type = file
+                    .query_info(
+                        gio::FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE,
+                        gio::FileQueryInfoFlags::NONE,
+                        gio::Cancellable::NONE,
+                    )
+                    .unwrap_or_else(|error| panic!("{}", said(&error)))
+                    .content_type();
+                let manager = sourceview5::LanguageManager::default();
+                let start = Instant::now();
+                let guessed =
+                    manager.guess_language(Some(kind.file_name()), content_type.as_deref());
+                let guess = start.elapsed();
+                assert_eq!(
+                    guessed.as_ref(),
+                    Some(&language),
+                    "the guess differs from the read's"
+                );
+                document.set_highlight_syntax(false);
+                document.set_language(None::<&sourceview5::Language>);
+                idle_after("the language taken off");
+                let start = Instant::now();
+                document.set_language(Some(&language));
+                let given = start.elapsed();
+                let start = Instant::now();
+                document.set_highlight_syntax(true);
+                let on = start.elapsed();
+                idle_after("the highlighting turned on again");
+                (milliseconds(guess), milliseconds(given), milliseconds(on))
+            }
+            _ => ("none".to_owned(), "none".to_owned(), "none".to_owned()),
+        };
+        let highlight = match document.language() {
+            Some(_) if document.large_file_mode().is_none() => {
+                let other =
+                    Document::for_file(&scratch.path().join("drafts"), &gio::File::for_path(&path));
+                timed_read(&other);
+                let start = Instant::now();
+                other.ensure_highlight(&other.start_iter(), &other.end_iter());
+                milliseconds(start.elapsed())
+            }
+            _ => "none".to_owned(),
+        };
+        println!(
+            "0483 case={case} characters={} lines={} mode={:?} language={} bytes_ms={} loader_ms={} move_ms={} steps={} end_ms={} open_ms={} longest_dispatch_ms={} frame_ms={} background_ms={} background_longest_ms={} background_turns={background_turns} highlight_ms={highlight} guess_ms={guess} language_ms={language} highlighting_on_ms={highlighting_on} rss_open_kib={rss_open} rss_background_kib={rss_background} load={}",
+            document.char_count(),
+            document.line_count(),
+            document.large_file_mode(),
+            document
+                .language()
+                .map_or_else(|| "none".to_owned(), |language| language.id().to_string()),
+            milliseconds(bytes),
+            milliseconds(first_step.saturating_duration_since(start)),
+            milliseconds(last_step.saturating_duration_since(first_step)),
+            moved.len(),
+            milliseconds((start + open).saturating_duration_since(last_step)),
+            milliseconds(open),
+            milliseconds(turns.longest),
+            milliseconds(frame),
+            milliseconds(background),
+            milliseconds(background_longest),
+            std::fs::read_to_string("/proc/loadavg")
+                .unwrap_or_else(|error| panic!("{}", said(&error)))
+                .split_whitespace()
+                .next()
+                .unwrap_or_default(),
+        );
+        drop(moved);
+        document.set_modified(false);
+        closed_with_fresh_preferences(window);
+    }
 }

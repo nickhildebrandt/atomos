@@ -217,12 +217,18 @@ outlives the session's own switches (item 48). No earlier format is read
   7).
 - The large-file mode (roadmap M12.22, measurement 0202) replaces
   upstream's `IS_LARGE_FILE` (a file of 1 MiB or more, its highlighting
-  off). Every read weighs the text (`Document::weigh`): a document of
-  `document::LARGE` characters or more (10 MiB), or with a line of more
-  than `document::LONG_LINE` characters (5,000) -- found by one walk over
-  the lines, 24 ms at most below 10 MiB --, is shown with its language set
-  aside, its matching brackets not highlighted and the overview map hidden,
-  and an `adw::Banner` over the text says why. Highlighting off is not
+  off). Every read weighs the text (`Document::weigh`), one that fell
+  back on escapes too: a document of `document::LARGE` characters or more
+  (10 MiB), or with a line of more than `document::LONG_LINE` characters
+  (5,000) -- counted as the read moves the text in
+  (`atomos_text_editor_model::weight`), lines ended as GTK's buffer ends
+  them, the weight carried in the read's result; a walk over the
+  buffer's lines once held the main loop 563 ms at the read's end for 10
+  MiB of lines of four characters (measurement 0483) --, is shown with
+  its language set aside -- a document read anew is never given it, so
+  that no context engine is made for its text --, its matching brackets
+  not highlighted and the overview map hidden, and an `adw::Banner` over
+  the text says why. Highlighting off is not
   enough: GtkSourceView's context engine analyses a buffer with a language
   whether its syntax is highlighted or not -- with C set and the
   highlighting off, a keystroke on a line of 30,000 characters took 567 ms,
@@ -241,7 +247,9 @@ outlives the session's own switches (item 48). No earlier format is read
   largefilewindow). Every read -- a file's, a draft's, standard input's,
   one in an encoding named -- writes into a buffer no view shows
   (`Document::scratch`), and once it has ended its text is moved into the
-  document a quarter mebibyte a step (`Document::moved_in`); until then
+  document a quarter mebibyte or 8,192 lines a step, whichever is less
+  (`Document::moved_in`; the lines' bound since measurement 0483, where a
+  step of 52,429 short lines held the loop 23 to 25 ms); until then
   the page shows the text it held before and the read's progress, and the
   window answers. A read that fails or is cancelled leaves the text as it was,
   and a person's edit while a read runs is stopped (`is_locked`), its end
@@ -251,7 +259,11 @@ outlives the session's own switches (item 48). No earlier format is read
   and before GtkTextView's background validation
   (`GTK_TEXT_VIEW_PRIORITY_VALIDATE`); a read in an encoding named reads
   and converts on GIO's threads (`gio::CharsetConverter`), where it read
-  the file at the default priority and converted it on the main thread.
+  the file at the default priority and converted it on the main thread;
+  it reads U+0000, which GTK's buffer refuses, as the escape `\00` the
+  loader writes for the byte 0, and says so as the loader does, by the
+  conversion fallback (the review of block largedocument: the step that
+  held one was lost without a word).
   Upstream's loader, at `G_PRIORITY_LOW` (`editor-document.c:1790`), wrote
   into the page as it read, and every 8 KiB step waited until the page's
   views had laid out all that was read before it: 10 MiB of C took 4.5 s
