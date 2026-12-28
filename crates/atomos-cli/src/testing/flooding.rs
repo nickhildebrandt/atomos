@@ -20,6 +20,7 @@ use std::time::Duration;
 use anyhow::{Error, bail};
 use atomos_config::filtering::FLOOD_SHARE;
 use atomos_test_world::answer::{Answer, Speaker, Verdict};
+use atomos_test_world::said::{Connections, Tracked};
 
 use super::qemu::Asked;
 
@@ -45,26 +46,16 @@ pub(crate) fn flooded(claims: &str) -> Vec<String> {
         .collect()
 }
 
-/// What the daemon's `tracked` line says after its word, or why it is none.
-fn tracked_words(line: &str) -> Result<&str, Error> {
-    let Some(at) = line.find("TESTD tracked ") else {
-        bail!("the machine said {line:?}, not how full its table is");
-    };
-    Ok(line[at + "TESTD tracked ".len()..].trim_end_matches('\r'))
-}
-
 /// How full the table was and how large, read from the daemon's `tracked`
-/// line -- or why it is none. What it says after a tab is the kernel's
-/// counters ([`counters`]).
+/// line ([`Tracked`]) -- or why it is none. What it says after a tab is the
+/// kernel's counters ([`counters`]).
 fn tracked(line: &str) -> Result<(u64, u64), Error> {
-    let said = tracked_words(line)?;
-    let counts = said.split_once('\t').map_or(said, |(counts, _)| counts);
-    match counts.split_whitespace().collect::<Vec<_>>()[..] {
-        [count, most] => match (count.parse(), most.parse()) {
-            (Ok(count), Ok(most)) => Ok((count, most)),
-            _ => bail!("the machine said {said:?}, which is no count of its table"),
-        },
-        _ => bail!("the machine could not say how full its table is: {said}"),
+    match Tracked::read(line) {
+        Some(Tracked::Counted(Connections { count, most })) => Ok((count, most)),
+        Some(Tracked::Failed(why)) => {
+            bail!("the machine could not say how full its table is: {why}")
+        }
+        None => bail!("the machine said {line:?}, not how full its table is"),
     }
 }
 
@@ -138,16 +129,13 @@ fn beside(answer: Answer, moved: &str) -> Answer {
 /// `<name>=<value>` -- a count, or `unread` -- by its name; none where it
 /// says none or no table.
 fn counters(line: &str) -> BTreeMap<String, String> {
-    tracked_words(line)
-        .ok()
-        .and_then(|said| said.split_once('\t'))
-        .map_or_else(BTreeMap::new, |(_, counted)| {
-            counted
-                .split_whitespace()
-                .filter_map(|word| word.split_once('='))
-                .map(|(name, value)| (name.to_owned(), value.to_owned()))
-                .collect()
-        })
+    Tracked::read_counters(line).map_or_else(BTreeMap::new, |(_, counted)| {
+        counted
+            .split_whitespace()
+            .filter_map(|word| word.split_once('='))
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .collect()
+    })
 }
 
 /// What the machine counted over a flood, from the counters said `before`
@@ -190,7 +178,7 @@ fn moved(
 
 /// Whether `line` is the daemon's answer to `tracked`.
 fn said_tracked(line: &str) -> bool {
-    line.contains("TESTD tracked ")
+    Tracked::read(line).is_some()
 }
 
 /// Why a flood that took the table from `before` to `after` -- each its
@@ -214,7 +202,9 @@ mod tests {
 
     use anyhow::Error;
 
-    use super::{COUNTING, FLOODING, counted, counters, flooded, moved, overfilled, tracked};
+    use super::{
+        COUNTING, FLOODING, counted, counters, flooded, moved, overfilled, said_tracked, tracked,
+    };
     use crate::testing::tests::scripted::Scripted;
 
     /// A daemon that answers what it is told from `answers`, in order: the
@@ -388,17 +378,17 @@ mod tests {
 
     #[test]
     fn what_is_no_count_is_said_as_such() {
-        assert_eq!(tracked("TESTD tracked 1 2").ok(), Some((1, 2)));
-        for line in ["TESTD tracked many 2", "TESTD tracked 1 most"] {
+        assert_eq!(tracked("TESTD tracked 1 2\r").ok(), Some((1, 2)));
+        // A count that is none, and another line, are no answer to it.
+        for line in [
+            "TESTD tracked many 2",
+            "TESTD tracked 1 most",
+            "TESTD way 9.9.9.9 lte",
+        ] {
+            assert!(!said_tracked(line), "{line}");
             let said = atomos_error::said(tracked(line).expect_err("no count").as_ref());
-            assert!(said.contains("no count of its table"), "{said}");
+            assert!(said.contains("not how full"), "{said}");
         }
-        let said = atomos_error::said(
-            tracked("TESTD way 9.9.9.9 lte")
-                .expect_err("another line")
-                .as_ref(),
-        );
-        assert!(said.contains("not how full"), "{said}");
     }
 
     #[test]

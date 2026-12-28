@@ -135,13 +135,27 @@ fn a_claim_s_runs_kept_in_the_trend_are_combined_on_their_image() {
         "not a row\n",
         "nothing kept over a trend that does not read"
     );
-    assert_eq!(
-        Fault::TrendMalformed {
-            path: trend.clone(),
-            line: 1
-        }
-        .to_string(),
-        format!("line 1 of the trend {} is no row", trend.display())
+    let malformed = super::earlier_runs(&trend, &latency_row("aaaa", 0, 0))
+        .expect_err("a trend that does not read");
+    assert!(
+        atomos_error::said(&malformed).starts_with(&format!(
+            "the trend {} does not read: line 1 is no trend row: ",
+            trend.display()
+        )),
+        "{malformed:?}"
+    );
+    std::fs::write(
+        &trend,
+        format!(
+            "{}\n{}",
+            latency_row("aaaa", -500, 2_000).line(),
+            latency_row("aaaa", -500, 2_000).line()
+        ),
+    )
+    .expect("written");
+    assert!(
+        super::earlier_runs(&trend, &latency_row("aaaa", -500, 2_000)).is_ok(),
+        "a blank line between rows is none, read as the comparison reads it"
     );
     let unreadable = directory.path().join("a-directory");
     std::fs::create_dir(&unreadable).expect("made");
