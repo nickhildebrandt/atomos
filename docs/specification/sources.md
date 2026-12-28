@@ -1321,7 +1321,7 @@ entered by the block that adds it.
 | M4.73 | 2026-12-22 | in force | owed: MODULE |
 | M4.74 | 2026-12-20 | in force | owed: SCAN |
 | M4.75 | 2026-12-22 | in force | owed: DEP, IMAGE |
-| M4.76 | - | in force | owed: SEC |
+| M4.76 | amended 2026-12-27 | in force | REQ-SEC-251; owed: SEC |
 | M4.77 | 2026-12-20 | in force | owed: SYSCALL |
 | M4.78 | - | in force | REQ-UPDATE-111; owed: FLEET |
 | M4.79 | - | in force | owed: SEC, DESKTOP |

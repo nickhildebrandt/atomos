@@ -69,6 +69,7 @@ mod hardware;
 mod held;
 mod horizon;
 mod ingress;
+mod io_uring;
 mod journal;
 mod memory;
 mod neighbours;
@@ -313,6 +314,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // Whether the kernel lays a helper's layers for a process without
         // privileges (decision 0139).
         Some("confinement") => exited("confinement", confinement::asked(rest)),
+        // Whether the kernel's switch refuses io_uring to a process, root's
+        // or one without privileges (D-20261227-1555-9).
+        Some("io-uring") => exited("io-uring", io_uring::asked(rest)),
         // systemd's manager asked through atomos's one client of it, its
         // answers as `systemctl show` writes them (D-20261223-0653).
         Some("service-manager") => exited(
@@ -980,6 +984,7 @@ mod tests {
             "ask-time",
             "ask-nts",
             "confinement",
+            "io-uring",
             "audit-tls",
             "audit-ssh",
             "air",

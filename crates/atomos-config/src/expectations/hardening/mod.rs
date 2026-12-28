@@ -26,6 +26,7 @@
 mod command_line;
 mod consoles;
 mod helpers;
+mod io_uring;
 mod media;
 
 use atomos_ingress_definition::attachment::Protection;
@@ -42,6 +43,7 @@ use crate::schema::networks::Role;
 use command_line::command_line;
 use consoles::consoles;
 use helpers::{confined_helpers, helper_layers};
+use io_uring::io_uring_refused;
 
 pub use consoles::{
     CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
@@ -102,6 +104,9 @@ const ALWAYS: &[(&str, &str, &str)] = &[
     ("core_dumps/setuid", "fs.suid_dumpable", "0"),
     ("ldisc_autoload", "dev.tty.ldisc_autoload", "0"),
     ("kexec", "kernel.kexec_load_disabled", "1"),
+    // io_uring refused to every process, root's too (D-20261227-1555-9);
+    // its effect claimed as well ([`io_uring`]).
+    ("io_uring", io_uring::SWITCH, io_uring::REFUSED),
     ("panic/reboots", "kernel.panic", "10"),
     ("sysrq", "kernel.sysrq", "0"),
     ("bpf/unprivileged", "kernel.unprivileged_bpf_disabled", "1"),
@@ -2378,13 +2383,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     // The kernel's: which modules load, what its command line made of it,
     // and the layers a helper confines itself with -- under a unit's walls
-    // that let it, as well.
+    // that let it, as well -- and io_uring, refused to every process by its
+    // switch.
     out.extend(
         [
             modules(),
             command_line(),
             helper_layers(),
             confined_helpers(),
+            io_uring_refused(),
         ]
         .concat(),
     );

@@ -40,7 +40,8 @@
 //!   udmabuf's and the DMA-BUF's sync file's, in `raw::dmabuf`, held by
 //!   `dmabuf`'s; a sync file's, in `raw::sync_file`, held by
 //!   `sync_file`'s; usbfs's, in `raw::usb`, held by `usb`'s; PPP's `npioctl`
-//!   and `ppp_idle64`, in `raw::ppp`, held by `ppp`'s) --
+//!   and `ppp_idle64`, in `raw::ppp`, held by `ppp`'s; `io_uring_params`,
+//!   in `raw::system`, held by `system`'s) --
 //!   borrowed for the call; one the kernel only writes starts all zero,
 //!   which is a valid value of every such type here (integers and arrays of
 //!   them), and is read only after the call succeeded.

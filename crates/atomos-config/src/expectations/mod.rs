@@ -1716,11 +1716,17 @@ fn reassigned(key: &str, value: &str) -> Breaker {
         number if number.parse::<u32>().is_ok() => "1",
         _ => "core",
     };
-    let assigned = |value: &str| format!("sysctl -q -w {}", quoted(&format!("{key}={value}")));
     Breaker::Commands {
-        breaks: assigned(other),
-        mends: assigned(value),
+        breaks: assigned(key, other),
+        mends: assigned(key, value),
     }
+}
+
+/// The command that sets the kernel setting `key` to `value`, as every
+/// breaker and mend of a kernel setting runs it: the one form, so that how a
+/// breaker sets a setting changes in one place.
+fn assigned(key: &str, value: &str) -> String {
+    format!("sysctl -q -w {}", quoted(&format!("{key}={value}")))
 }
 
 /// A breaker that drops what this machine sends that `matched` -- an

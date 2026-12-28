@@ -422,6 +422,86 @@ fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_break
     }
 }
 
+/// Verifies: REQ-SEC-251. Technique: partition. Oracle: specification.
+///
+/// Every image holds the kernel's `io_uring` switch at 2 -- read back with
+/// `sysctl -n`, broken by another value -- and claims its effect for each
+/// kind of process the switch tells apart: root's transient unit, holding
+/// every capability, and the overflow user's (65534), holding none, each
+/// asking the kernel through the test daemon, each broken by the switch at
+/// 0, the kernel's default, and mended at 2 (D-20261227-1555-9). One
+/// machine of nothing but its name: the claims of every example, which the
+/// goldens hold, say the same of each kind.
+#[test]
+fn every_image_holds_io_uring_s_switch_at_2_and_claims_its_refusal_to_root_and_to_a_user() {
+    let expectations = claims("");
+    let switch = claim(&expectations, "hardening:io_uring");
+    assert_eq!(switch.level, Level::Three);
+    assert_eq!(
+        switch.check,
+        Check::CommandOutputContains {
+            argv: ["sysctl", "-n", "kernel.io_uring_disabled"]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: "2".to_owned(),
+        }
+    );
+    assert_eq!(
+        switch.breaker,
+        Breaker::Commands {
+            breaks: "sysctl -q -w 'kernel.io_uring_disabled=1'".to_owned(),
+            mends: "sysctl -q -w 'kernel.io_uring_disabled=2'".to_owned(),
+        }
+    );
+    for (side, argv) in [
+        (
+            "privileged",
+            &[
+                "systemd-run",
+                "--quiet",
+                "--wait",
+                "--pipe",
+                "--collect",
+                "/usr/lib/atomos/atomos-testd",
+                "io-uring",
+                "privileged",
+            ][..],
+        ),
+        (
+            "unprivileged",
+            &[
+                "systemd-run",
+                "--quiet",
+                "--wait",
+                "--pipe",
+                "--collect",
+                "--uid=65534",
+                "--gid=65534",
+                "/usr/lib/atomos/atomos-testd",
+                "io-uring",
+                "unprivileged",
+            ][..],
+        ),
+    ] {
+        let refused = claim(&expectations, &format!("hardening:io_uring/refused/{side}"));
+        assert_eq!(refused.level, Level::Three);
+        assert_eq!(refused.origin, Origin::defaulted("hardening"));
+        assert_eq!(
+            refused.check,
+            Check::CommandSucceeds {
+                argv: argv.iter().map(|word| (*word).to_owned()).collect(),
+            }
+        );
+        assert_eq!(
+            refused.breaker,
+            Breaker::Commands {
+                breaks: "sysctl -q -w 'kernel.io_uring_disabled=0'".to_owned(),
+                mends: "sysctl -q -w 'kernel.io_uring_disabled=2'".to_owned(),
+            }
+        );
+    }
+}
+
 #[test]
 fn every_image_claims_a_unit_lets_the_helpers_its_program_confines_lay_their_layers() {
     // Initstudy F-I1, decision 0323: each layer laid by a helper of a user

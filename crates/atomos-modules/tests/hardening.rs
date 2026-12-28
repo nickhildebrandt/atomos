@@ -359,6 +359,10 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 || rest.starts_with("own_unit/")
                 || rest.starts_with("confinement/")
                 || rest.starts_with("confined_helpers/")
+                // The kernel's answer to io_uring_setup, the switch's
+                // effect: its value is `hardening:io_uring`'s, held here
+                // as every setting's is.
+                || rest.starts_with("io_uring/")
                 || rest.starts_with("not_periodic/")
                 || rest.starts_with("modules/")
                 || rest.starts_with("kernel/")

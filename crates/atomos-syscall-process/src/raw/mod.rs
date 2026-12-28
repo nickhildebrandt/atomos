@@ -400,6 +400,11 @@ mod tests {
         // asked with `modes` 0, which sets nothing: the build machine's
         // requirement `build.clock` (M15.54).
         "adjtimex",
+        // whether the kernel makes an `io_uring` instance, `io_uring_setup(2)`
+        // asked for one entry and the instance closed at once: the test
+        // daemon's claim that every image refuses it (D-20261227-1555-9,
+        // REQ-SEC-251).
+        "io_uring_setup",
     ];
 
     #[test]
