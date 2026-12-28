@@ -241,7 +241,9 @@ impl std::ops::Deref for Declared {
 /// How often a service may be started ([`Service::starts`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Starts {
-    /// Within systemd's limit of five starts in ten seconds.
+    /// Within systemd's limit of five starts in ten seconds -- or, for a
+    /// service whose starts are tried ([`Patience::Tried`]), within its
+    /// tries' window.
     Limited,
     /// However often it is asked (`StartLimitIntervalSec=0`): for a oneshot
     /// each of several others starts again before it runs.
@@ -257,6 +259,17 @@ pub enum Starts {
         /// The window, in seconds, at least one.
         seconds: u32,
     },
+}
+
+/// `time` as systemd reads a span (systemd.time(7)): in seconds where it is
+/// whole seconds, in whole milliseconds otherwise -- a part of one rounded
+/// up, so that no span is said shorter than it is, and none of nought.
+fn span(time: std::time::Duration) -> String {
+    if time.subsec_nanos() == 0 {
+        format!("{}s", time.as_secs())
+    } else {
+        format!("{}ms", time.as_nanos().div_ceil(1_000_000))
+    }
 }
 
 /// What a condition checks, `value`, as the unit says it: a `%` the value
@@ -347,6 +360,39 @@ fn render(service: &Service) -> String {
     out
 }
 
+/// The `[Unit]`'s limits of how often the service starts
+/// ([`Service::starts`], [`Restart`], [`Patience::Tried`]).
+fn start_limits(out: &mut String, service: &Service) {
+    if service.starts == Starts::Unlimited
+        || matches!(
+            service.program.restart,
+            Restart::Recovering(_) | Restart::Persisting(_)
+        )
+    {
+        let _ = writeln!(out, "StartLimitIntervalSec=0");
+    }
+    if service.program.restart == Restart::OnceABoot {
+        let _ = writeln!(out, "StartLimitIntervalSec=infinity\nStartLimitBurst=1");
+    }
+    if let Starts::AtMost { starts, seconds } = service.starts {
+        let _ = writeln!(
+            out,
+            "StartLimitIntervalSec={seconds}\nStartLimitBurst={starts}"
+        );
+    }
+    if let Some(Patience::Tried(tries)) = service.program.start_patience {
+        // The window that holds every try of a start that hangs, its stop
+        // waits among it, so that the start after them is refused
+        // ([`atomos_program_manifest::Tries`]).
+        let _ = writeln!(
+            out,
+            "StartLimitIntervalSec={}\nStartLimitBurst={}",
+            span(tries.window(service.program.stopped.bound())),
+            tries.count
+        );
+    }
+}
+
 /// The `[Unit]` half: what it is and what it waits for.
 fn what_it_is(out: &mut String, service: &Service) {
     let _ = writeln!(out, "[Unit]");
@@ -373,23 +419,7 @@ fn what_it_is(out: &mut String, service: &Service) {
     if matches!(service.program.kind, Kind::Held | Kind::Holding) {
         let _ = writeln!(out, "StopWhenUnneeded=yes");
     }
-    if service.starts == Starts::Unlimited
-        || matches!(
-            service.program.restart,
-            Restart::Recovering(_) | Restart::Persisting(_)
-        )
-    {
-        let _ = writeln!(out, "StartLimitIntervalSec=0");
-    }
-    if service.program.restart == Restart::OnceABoot {
-        let _ = writeln!(out, "StartLimitIntervalSec=infinity\nStartLimitBurst=1");
-    }
-    if let Starts::AtMost { starts, seconds } = service.starts {
-        let _ = writeln!(
-            out,
-            "StartLimitIntervalSec={seconds}\nStartLimitBurst={starts}"
-        );
-    }
+    start_limits(out, service);
     if let Some(then) = &service.then_starts {
         let _ = writeln!(out, "OnSuccess={then}");
     }
@@ -761,12 +791,23 @@ fn what_it_does(out: &mut String, service: &Service) {
     if let Some(status) = service.program.declared_status {
         let _ = writeln!(out, "SuccessExitStatus={status}");
     }
-    if let Some(patience) = service.program.start_patience {
-        let span = match patience {
-            Patience::Span(span) => span,
-            Patience::APerson | Patience::ItsReadiness => "infinity",
-        };
-        let _ = writeln!(out, "TimeoutStartSec={span}");
+    match service.program.start_patience {
+        Some(Patience::Span(span)) => {
+            let _ = writeln!(out, "TimeoutStartSec={span}");
+        }
+        Some(Patience::APerson | Patience::ItsReadiness) => {
+            let _ = writeln!(out, "TimeoutStartSec=infinity");
+        }
+        Some(Patience::Tried(tries)) => {
+            // Ended at once at its timeout: a start that hangs answers no
+            // `SIGTERM`, which would hold each try a stop timeout longer.
+            let _ = writeln!(
+                out,
+                "TimeoutStartSec={}\nTimeoutStartFailureMode=kill",
+                span(tries.each)
+            );
+        }
+        None => {}
     }
 
     who(out, service);
@@ -895,15 +936,20 @@ fn stopping(out: &mut String, service: &Service) {
         User::Dynamic | User::Fixed(_) => None,
     }
     .or_else(|| service.program.stopped.answered());
-    let lines: &[&str] = match service.program.stopped {
-        Stopped::AsAnything if first && answered.is_none() => &["KillSignal=SIGKILL"],
-        Stopped::AsAnything | Stopped::HeldOff => &[],
-        Stopped::AtOnce => &["KillSignal=SIGKILL"],
-        Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
-        Stopped::WithinSeconds => &["TimeoutStopSec=5s"],
-    };
-    for line in lines {
-        let _ = writeln!(out, "{line}");
+    match service.program.stopped {
+        Stopped::AsAnything if first && answered.is_none() => {
+            let _ = writeln!(out, "KillSignal=SIGKILL");
+        }
+        Stopped::AsAnything | Stopped::HeldOff => {}
+        Stopped::AtOnce => {
+            let _ = writeln!(out, "KillSignal=SIGKILL");
+        }
+        Stopped::AsAnSshAgent => {
+            let _ = writeln!(out, "SuccessExitStatus=2");
+        }
+        Stopped::Within(bound) => {
+            let _ = writeln!(out, "TimeoutStopSec={}", span(bound));
+        }
     }
     if let Some(why) = answered
         && first
