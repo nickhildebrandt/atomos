@@ -9,7 +9,7 @@ rust-version.workspace = true
 description = "The admission register (decision 0379): one append-only log of signed acts per project -- admit, supersede, lock, unlock, revoke, lift, wipe, suspend, release and the administrator list's grants, renewals, scopes and removals and the recovery key it names -- judged by one rule of who signs, which reads the register alone, braked by its writer, and kept on the one log engine"
 
 [package.metadata.atomos]
-domain = "cli"
+domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"

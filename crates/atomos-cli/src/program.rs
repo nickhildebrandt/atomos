@@ -22,8 +22,8 @@ use crate::command_line::arguments::{
 };
 use crate::{
     admin, approve, brake, build, cache, derived, dns, doctor, init, install, installer, journal,
-    key, lock, machine, module, publish, reading, recipes, register, restore, scan, ssh_hosts,
-    testing, validate, vault,
+    key, ledger, lock, machine, module, publish, reading, recipes, register, restore, scan,
+    ssh_hosts, testing, validate, vault,
 };
 
 /// The command `cli` names, run, every word said through `output`: the
@@ -189,6 +189,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Publish(arguments) => publish::command(arguments, yes, output),
         Command::Approve(arguments) => approve::command(arguments, yes, output),
         Command::Brake { what } => brake::command(what),
+        Command::Ledger { what } => ledger::command(what),
         Command::Restore(arguments) => restore::command(arguments, output),
     };
     ran.map(|()| ExitCode::SUCCESS)

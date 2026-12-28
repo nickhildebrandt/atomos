@@ -44,9 +44,91 @@ pub fn node(left: &Hash, right: &Hash) -> Hash {
     digest.finish()
 }
 
+/// A tree grown leaf by leaf in memory: the roots of its perfect subtrees,
+/// the largest first, which its root is folded from (RFC 9162 section
+/// 2.1.1). What a reader that takes a log's entries in order keeps, to know
+/// the root of every size it has read -- the size a checkpoint names, a
+/// prefix of the log -- without a store: the one way of atomos to grow a
+/// tree outside one.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Frontier {
+    /// Each perfect subtree, by its number of leaves and its root, the
+    /// largest first.
+    peaks: Vec<(u64, Hash)>,
+}
+
+impl Frontier {
+    /// The empty tree's.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { peaks: Vec::new() }
+    }
+
+    /// How many leaves it holds.
+    #[must_use]
+    pub fn size(&self) -> u64 {
+        self.peaks.iter().map(|(size, _)| size).sum()
+    }
+
+    /// The tree grown by the leaf whose hash is `leaf` ([`leaf`]): the
+    /// subtrees of one size merged until each size is held once.
+    pub fn push(&mut self, leaf: Hash) {
+        let mut peak = (1, leaf);
+        while let Some(&(size, left)) = self.peaks.last().filter(|(size, _)| *size == peak.0) {
+            self.peaks.pop();
+            peak = (size * 2, node(&left, &peak.1));
+        }
+        self.peaks.push(peak);
+    }
+
+    /// Its root: [`EMPTY`] where it holds no leaf, else the subtrees'
+    /// roots folded from the smallest, each the right of the one before
+    /// it.
+    #[must_use]
+    pub fn root(&self) -> Hash {
+        let mut peaks = self.peaks.iter().rev().map(|(_, hash)| *hash);
+        let first = peaks.next().unwrap_or(EMPTY);
+        peaks.fold(first, |right, left| node(&left, &right))
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{EMPTY, leaf, node};
+    use super::{EMPTY, Frontier, Hash, leaf, node};
+
+    /// RFC 9162 section 2.1.1's MTH over `leaves`, as it is written there:
+    /// the empty tree's hash, a leaf's, or the node over the largest power
+    /// of two below the count and the rest.
+    fn mth(leaves: &[Hash]) -> Hash {
+        match leaves {
+            [] => EMPTY,
+            [one] => *one,
+            _ => {
+                let mut split = 1;
+                while split * 2 < leaves.len() {
+                    split *= 2;
+                }
+                node(&mth(&leaves[..split]), &mth(&leaves[split..]))
+            }
+        }
+    }
+
+    #[test]
+    fn a_frontier_s_root_at_every_size_is_the_rfc_s_tree_hash() {
+        // Technique: differential, against the definition as written;
+        // oracle: RFC 9162 section 2.1.1's MTH, over every size from the
+        // empty tree to 33 leaves -- every shape of perfect subtrees up to
+        // five, and the sizes either side of each power of two.
+        let leaves: Vec<Hash> = (0u8..33).map(|byte| leaf(&[byte])).collect();
+        let mut frontier = Frontier::new();
+        assert_eq!((frontier.size(), frontier.root()), (0, EMPTY));
+        for (size, hash) in leaves.iter().enumerate() {
+            frontier.push(*hash);
+            assert_eq!(frontier.size(), size as u64 + 1);
+            assert_eq!(frontier.root(), mth(&leaves[..=size]), "{}", size + 1);
+        }
+        assert_eq!(Frontier::default(), Frontier::new());
+    }
 
     #[test]
     fn the_empty_tree_s_root_is_the_digest_of_nothing() {

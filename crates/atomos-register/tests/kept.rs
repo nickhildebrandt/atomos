@@ -19,15 +19,9 @@ use atomos_register::entry::Entry;
 use atomos_register::identity::Subject;
 use atomos_register::kept::{self, Error, Kept};
 use atomos_register::standing::Standing;
-use atomos_secret::Key;
 use atomos_vault::administrator::PrivateKey;
 
-use common::{ANNA, BEN, PROJECT, act, admission, bare, grant, key, public, signed};
-
-/// The register's checkpoint signer from the seed `[seed; 32]`.
-fn signer(seed: u8) -> Composite {
-    Composite::new(&origin(PROJECT), &Key::new(Box::new([seed; 32]))).expect("a composite key")
-}
+use common::{ANNA, BEN, PROJECT, act, admission, bare, grant, key, public, signed, signer};
 
 /// Its verifier.
 fn verifier(seed: u8) -> Verifier {

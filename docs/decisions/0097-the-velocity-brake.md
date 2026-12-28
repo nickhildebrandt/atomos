@@ -18,9 +18,25 @@ the review of block brakeledger, 2026-12-26 (asides and unsettable clocks;
 the co-signer a fresh epoch excludes; the keeper's carry, withdrawn
 2026-12-27);
 [0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md),
-2026-12-25 (no ledger in a VM set's instance) · **Amends:**
+2026-12-25 (no ledger in a VM set's instance);
+[0349](0349-the-project-ledger.md) (2026-12-27: which count lives in the
+register and which in the project ledger) · **Amends:**
 [0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-25 (one partial
 form a tile, as the brake's log on the ESP measured)
+
+> **Amended 2026-12-27** by [decision 0349](0349-the-project-ledger.md) as
+> amended against
+> [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
+> (block ledgeronregister): **where which fact lives.** The acts on
+> administrators and devices -- this table's administrators added and
+> removed, the recovery key named, replaced or removed, locks, revocations
+> and weakenings -- are counted and braked by the register's writer over
+> the register's own entries (0379 item 11); the recovery key's first
+> naming is counted there as an administrator added. The project ledger
+> counts nothing of them, and asks no consent of its own kinds: each is
+> its actor's alone, by the right it asks, as the owner's D-20261227-1912
+> has every act -- no four eyes, no approval, and none of this record's
+> "not one the actor added in the last day" on a ledger's entry.
 
 > **Amended 2026-12-20** (reconciliation R-05, R-38; Q-564, Q-585):
 > - **"The containment engine (F25)"** named below as an executor is

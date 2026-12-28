@@ -21,7 +21,8 @@
 //! 2.1 defines it, and a log's count is anchored in the TPM by the
 //! protocol the velocity brake's ledger was model-checked with.
 //!
-//! - [`hash`]: the tree's leaf and node hashes.
+//! - [`hash`]: the tree's leaf and node hashes, and a tree grown in memory
+//!   by a reader that takes a log's entries in order.
 //! - [`proof`]: inclusion and consistency proofs, made and verified.
 //! - [`tile`] and [`bundle`]: a tile's address and hashes, a bundle's
 //!   entries.

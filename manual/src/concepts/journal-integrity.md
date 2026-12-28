@@ -104,8 +104,11 @@ project's receiver holds.
 `atomos journal verify` reads the machine it is given, as `atomos build`
 reads it, and says the same warning of it. Of a machine that keeps its
 journal in memory, it says that the journal lasts one boot and is not
-sealed, so nothing about it can be verified. It exits with 3 either way: no
-verdict.
+sealed, so nothing about it can be verified. Of the journal it has no
+verdict either way: the command exits with 3, or with 4 where the
+project's ledger does not hold. The same command verifies the project's
+signed ledger ([The project ledger](the-project-ledger.md)), so that one
+command answers whether what a project wrote was changed after.
 
 What protects the evidence meanwhile is a copy the machine cannot reach.
 A machine that ships its journal sends it to the project's receiver over
