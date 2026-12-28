@@ -69,7 +69,7 @@ fn every_choice_and_fact_written_is_taken() {
 fn a_fact_left_out_is_refused() {
     let source = project_of_machines(
         1,
-        "workloads:\n  - name: shop\n    replicas: 2\n    memory: 512MiB\n",
+        "workloads:\n  - name: shop\n    minimum_replicas: 2\n    maximum_replicas: 2\n    memory: 512MiB\n",
     );
     let error = read_source(&source).expect_err("a workload with no image");
     assert!(
@@ -140,17 +140,40 @@ fn a_consequence_written_is_refused() {
 
     let source = shop_on(1).replace(
         "    memory: 512MiB\n",
-        "    memory: 512MiB\n    replicas: 2\n",
+        "    memory: 512MiB\n    minimum_replicas: 2\n    maximum_replicas: 2\n",
     );
     let contradiction = contradiction_of(&source);
-    assert_eq!(contradiction.primary.field, "workloads.replicas");
+    assert_eq!(contradiction.primary.field, "workloads.minimum_replicas");
     assert_eq!(
         contradiction.primary.location.line,
-        line_of(&source, "replicas: 2")
+        line_of(&source, "minimum_replicas: 2")
     );
     assert_eq!(
         contradiction.related[0].location.line,
         line_of(&source, "- volume: shop-uploads")
+    );
+    // The sentence that refuses it says why, and the way to more copies.
+    for said in [
+        "a workload that keeps its state on a volume runs once",
+        "no more copies under load either (decision 0431)",
+        "keep its state in a database, a key-value store or a bucket",
+    ] {
+        assert!(
+            contradiction.remedy.contains(said),
+            "{said}: {}",
+            contradiction.remedy
+        );
+    }
+    // The most alone beside the mount: refused at its own line.
+    let source = shop_on(1).replace(
+        "    memory: 512MiB\n",
+        "    memory: 512MiB\n    maximum_replicas: 8\n",
+    );
+    let contradiction = contradiction_of(&source);
+    assert_eq!(contradiction.primary.field, "workloads.maximum_replicas");
+    assert_eq!(
+        contradiction.primary.location.line,
+        line_of(&source, "maximum_replicas: 8")
     );
 }
 
@@ -206,18 +229,31 @@ fn a_written_postgresql_major_is_refused_naming_the_decision() {
 }
 
 /// Technique: boundary values. Oracle: decision 0100's "a count of zero
-/// does nothing" -- `replicas: 0` and `connection_limit: 0` are refused, one
-/// is the least taken.
+/// does nothing" -- `minimum_replicas: 0`, `maximum_replicas: 0` and
+/// `connection_limit: 0` are refused, one is the least taken.
 #[test]
 fn a_count_of_zero_is_refused_and_one_is_taken() {
     let source = project_of_machines(
         2,
         &format!(
-            "workloads:\n  - name: web\n    image: {IMAGE}\n    memory: 64MiB\n    replicas: 0\n"
+            "workloads:\n  - name: web\n    image: {IMAGE}\n    memory: 64MiB\n    \
+             minimum_replicas: 0\n    maximum_replicas: 0\n"
         ),
     );
-    assert_eq!(refusal_of_project(&source).field, "workloads.replicas");
-    taken_as_valid(&source.replace("replicas: 0", "replicas: 1"));
+    let refused = refusal_of_project(&source);
+    assert_eq!(refused.field, "workloads.minimum_replicas");
+    assert_eq!(
+        refused.location.line,
+        line_of(&source, "minimum_replicas: 0")
+    );
+    let source = source.replace("minimum_replicas: 0", "minimum_replicas: 1");
+    let refused = refusal_of_project(&source);
+    assert_eq!(refused.field, "workloads.maximum_replicas");
+    assert_eq!(
+        refused.location.line,
+        line_of(&source, "maximum_replicas: 0")
+    );
+    taken_as_valid(&source.replace("maximum_replicas: 0", "maximum_replicas: 1"));
 
     let source = project_of_machines(
         2,
@@ -364,7 +400,9 @@ fn an_image_is_pinned_by_its_digest_whoever_declares_it() {
 
         let mut module = taken_as_valid(&project_of_machines(
             1,
-            &format!("workloads:\n  - name: collector\n    image: {IMAGE}\n    replicas: 2\n"),
+            &format!(
+                "workloads:\n  - name: collector\n    image: {IMAGE}\n    minimum_replicas: 2\n    maximum_replicas: 2\n"
+            ),
         ));
         module.workloads[0].image.value = written.to_owned();
         let plane = Declared {
@@ -380,4 +418,42 @@ fn an_image_is_pinned_by_its_digest_whoever_declares_it() {
             .expect_err("a module's workload named by a tag");
         assert_eq!(error.field(), "workloads.image", "{written}");
     }
+}
+
+/// Technique: boundary values at the fewest. Oracle: decision 0431 -- the
+/// most copies are never fewer than the fewest: one below is refused as a
+/// contradiction of the two lines, the maximum's first; equal is taken, a
+/// fixed count; one above is taken, the copies then following the load.
+#[test]
+fn the_most_copies_are_never_fewer_than_the_fewest() {
+    let with = |most: u32| {
+        project_of_machines(
+            2,
+            &format!(
+                "workloads:\n  - name: web\n    image: {IMAGE}\n    memory: 64MiB\n    \
+                 minimum_replicas: 3\n    maximum_replicas: {most}\n"
+            ),
+        )
+    };
+    let source = with(2);
+    let contradiction = contradiction_of(&source);
+    assert_eq!(contradiction.primary.field, "workloads.maximum_replicas");
+    assert_eq!(
+        contradiction.primary.location.line,
+        line_of(&source, "maximum_replicas: 2")
+    );
+    assert_eq!(contradiction.related[0].field, "workloads.minimum_replicas");
+    assert_eq!(
+        contradiction.related[0].location.line,
+        line_of(&source, "minimum_replicas: 3")
+    );
+    assert!(
+        contradiction
+            .remedy
+            .contains("of at least the `minimum_replicas`"),
+        "{}",
+        contradiction.remedy
+    );
+    taken_as_valid(&with(3));
+    taken_as_valid(&with(4));
 }

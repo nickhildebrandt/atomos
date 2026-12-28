@@ -62,7 +62,15 @@ consequence of what the project writes, never a field of its own, and
 - **Interchangeable replicas** -- a web tier, workers -- are alike. A lost
   machine's replicas are started again elsewhere; for a moment there may be
   one more than written, which an image that may run several times
-  tolerates by definition.
+  tolerates by definition. Their number follows the load between the
+  fewest and the most the project writes, `minimum_replicas` and
+  `maximum_replicas`, and the autoscaler of Kubernetes adds replicas as
+  their processor and memory use rise and gives them back slowly as it
+  falls -- once the metrics server that measures them runs, which comes
+  with the cluster's images -- and starts none the machines have no room
+  for beside what each keeps for itself. Only interchangeable replicas get
+  more: a workload that keeps its state on a volume runs once, and either
+  bound beside its volume is refused (decision 0431).
 - **Ordinal members** each carry a fact of their own: an address on a
   network, a member's name in an app's cluster, a database
   instance. They never move by themselves. The survivors of their

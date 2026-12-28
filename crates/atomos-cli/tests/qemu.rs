@@ -2685,7 +2685,8 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     // and its kubelet Ready after a reload -- asked again after each
     // restart of k3s the breakers make and after the reboot -- no
     // namespace labelled below the restricted standard, no object written
-    // by hand into a workload's namespace (M5.88), its pods held to its
+    // by hand into a workload's namespace (M5.88), a workload's autoscaler
+    // holding its copies within its bounds (M5.272), its pods held to its
     // own subnet, its kubelet telling them of atomos's resolver file --
     // naming nobody, as the member asks nobody -- never one k3s's agent
     // writes (roadmap M5.245), a device granted to a container as KubeVirt
@@ -2774,6 +2775,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         "k3s:tls/etcd_peers",
         "k3s:pod_security_labels",
         "k3s:workload_objects",
+        "k3s:workload_bounds",
         "k3s:pod_sources",
         "k3s:pods_resolver",
         "k3s:granted_devices",
@@ -2786,12 +2788,12 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         );
     }
     // Each claim of the running cluster broken -- k3s stopped, the labels'
-    // or the workload objects' policy bound to warn alone, the pods' set
-    // emptied, the kubelet started without atomos's resolver file, or k3s
-    // put back on systemd's driver -- asked failing, and mended: k3s
-    // started again, from etcd's data, the policy bound to refuse, the set
-    // loaded again, the configuration put back, or k3s on its own driver
-    // again.
+    // or the workload objects' policy bound to warn alone, the autoscaler's
+    // scale refused, the pods' set emptied, the kubelet started without
+    // atomos's resolver file, or k3s put back on systemd's driver -- asked
+    // failing, and mended: k3s started again, from etcd's data, the policy
+    // bound to refuse or taken away, the set loaded again, the
+    // configuration put back, or k3s on its own driver again.
     broken_and_mended(
         &said,
         &[
@@ -2805,6 +2807,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:tls/etcd",
             "k3s:pod_security_labels",
             "k3s:workload_objects",
+            "k3s:workload_bounds",
             "k3s:pod_sources",
             "k3s:pods_resolver",
             "k3s:granted_devices",

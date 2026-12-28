@@ -24,7 +24,8 @@ workloads:
   - name: shop
     image: registry.example.org/shop@sha256:4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011
     memory: 256MiB
-    replicas: 1  # one machine, one copy
+    minimum_replicas: 1  # one machine, one copy
+    maximum_replicas: 1
     database: shop
     migrations: { at_start: true }
     uses:
@@ -39,7 +40,8 @@ workloads:
   - name: search
     image: registry.example.org/search@sha256:0011223344556677889900aabbccddeeff00112233445566778899aabbccddee
     memory: 256MiB
-    replicas: 1
+    minimum_replicas: 1
+    maximum_replicas: 1
 
 # The organisation the project is of, its title and its language: what
 # the release document of every version says first (Q-504).
