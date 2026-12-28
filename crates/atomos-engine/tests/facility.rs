@@ -1673,9 +1673,10 @@ fn recipes_alone(
             pin,
             images: std::collections::BTreeSet::from(["gw".to_owned()]),
         }]);
-    let prepared = atomos_engine::build::prepare(&config, &registry, &sources, material)
+    let prepared = atomos_engine::build::prepare(&config, &registry, &sources, material, None)
         .expect("prepared")
         .locked(Some(atomos_engine::lock::Locking {
+            at: None,
             lock,
             image: "gw".to_owned(),
             mode: atomos_engine::lock::Mode::Held,

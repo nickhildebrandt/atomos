@@ -676,6 +676,7 @@ fn a_lock_list_held(work: &Path) {
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let held = Locking {
+        at: None,
         lock: essential.lock.expect("a lock list kept"),
         image: IMAGE.to_owned(),
         mode: Mode::Held,
@@ -701,6 +702,7 @@ fn a_lock_list_held_without_a_state(work: &Path) {
     };
     let held = Locking {
         lock: Lock::default(),
+        at: None,
         image: IMAGE.to_owned(),
         mode: Mode::Held,
     };

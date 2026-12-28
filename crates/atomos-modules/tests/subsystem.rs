@@ -97,7 +97,9 @@ fn planned_from(
         &atomos_modulekit::material::Generated::default(),
     )
     .map_err(|error| said(&error))?;
-    let mut auxiliary = asked.gather(&sources).map_err(|error| said(&error))?;
+    let mut auxiliary = asked
+        .gather(&registry, &sources, None)
+        .map_err(|error| said(&error))?;
     auxiliary.pin(atomos_feeds::floor::NAME, common::sandboxes::month_pinned());
     let plan = asked
         .derive(&registry, &auxiliary)

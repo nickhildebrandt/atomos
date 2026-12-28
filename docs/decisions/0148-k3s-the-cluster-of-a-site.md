@@ -198,6 +198,9 @@ from its publisher and held to the SHA-256 written in
 which what is fetched and what the lock list pins are held to by the one
 path every download takes, so that a lock list kept anew never pins
 another file at that address -- and read no further than `K3S_SIZE` bytes.
+*Amended 2026-12-28 (decision 0275 as amended that day):* once k3s is a
+declared download, this SHA-256 is its `Reviewed::Sha256`, and the lock's
+pin is refused where it names another, before anything is fetched.
 A change of version is a change of those lines, reviewed. The publisher signs nothing a build can check: no
 signature over the binary or its checksum list is published, so the pin
 in the repository is the verification (see
