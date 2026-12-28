@@ -21,7 +21,7 @@ mod editing;
 #[path = "admin/reference.rs"]
 mod reference;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atomos_secret::{Buffer, SecretBox};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -948,20 +948,6 @@ fn listed_recovery(at: &Path) -> PublicKey {
     .key
 }
 
-/// Every file under `at`, as bytes.
-fn every_file(at: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    let mut out = Vec::new();
-    for entry in std::fs::read_dir(at).expect("readable").flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            out.extend(every_file(&path));
-        } else {
-            out.push((path.clone(), std::fs::read(&path).expect("readable")));
-        }
-    }
-    out
-}
-
 /// `atomos admin init ada` in a project of its own, as a person whose home
 /// is `home` -- with the tests' own state directory where `state` says so
 /// ([`common::state`]), with none named otherwise: whether it founded the
@@ -1160,7 +1146,7 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
     // Nothing on the disk holds it: not the project, not the vault, not
     // the administrator's key directory.
     let some: Vec<&str> = words.split(' ').skip(10).take(4).collect();
-    for (path, bytes) in every_file(&at) {
+    for (path, _, bytes) in common::every_file(&at) {
         let text = String::from_utf8_lossy(&bytes);
         assert!(
             !text.contains("PROJECT RECOVERY KEY") && !text.contains(&some.join(" ")),
