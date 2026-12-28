@@ -26,6 +26,7 @@ use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
 use atomos_desktop_kit::utility_pane::{Presentation, UtilityPane};
+use atomos_desktop_testkit::chooser::Chooser;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request as SessionRequest, Services};
 use atomos_desktop_testkit::wait::completed;
@@ -1701,46 +1702,11 @@ fn session_manager() -> Services {
     services
 }
 
-/// The file chooser over `window`, once it is shown.
-pub(super) fn chooser(window: &impl IsA<gtk::Window>) -> gtk::Window {
-    let shown = || {
-        gtk::Window::list_toplevels()
-            .into_iter()
-            .filter_map(|toplevel| toplevel.downcast::<gtk::Window>().ok())
-            .find(|toplevel| {
-                toplevel.is_visible()
-                    && toplevel.transient_for().as_ref() == Some(window.upcast_ref::<gtk::Window>())
-                    && toplevel.type_().name() == "GtkFileChooserDialog"
-            })
-    };
-    until("the file chooser", || shown().is_some());
-    shown().unwrap_or_else(|| panic!("no file chooser"))
-}
-
-/// Chooses `path` in the file chooser, and opens it.
-#[expect(
-    deprecated,
-    reason = "GTK's own file chooser, which the file dialog shows where no portal is, is chosen in only through its deprecated interface"
-)]
-fn choose_file(chooser: &gtk::Window, path: &Path) {
-    let chooser = chooser
-        .clone()
-        .downcast::<gtk::FileChooserDialog>()
-        .unwrap_or_else(|_| panic!("not GTK's file chooser"));
-    let file = gio::File::for_path(path);
-    chooser
-        .set_file(&file)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the file selected", || {
-        let files = chooser.files();
-        files.n_items() == 1
-            && files
-                .item(0)
-                .and_downcast::<gio::File>()
-                .is_some_and(|chosen| chosen.equal(&file))
-    });
-    chooser.response(gtk::ResponseType::Accept);
-    until("the chooser closing", || !chooser.is_visible());
+/// Chooses `path` in GTK's file chooser `shown`, and opens it (the test
+/// kit's `chooser`).
+fn choose_file(shown: &Chooser, path: &Path) {
+    shown.selected(path);
+    shown.answered(gtk::ResponseType::Accept);
 }
 
 /// The file dialog starts beside the visible document; closed, it opens
@@ -1753,12 +1719,17 @@ fn file_dialog() {
     let window = window();
     opened(&window, scratch.path(), "beside.txt", b"beside\n");
     activate(&window, "win.open");
-    let shown = chooser(&window);
-    shown.close();
-    until("the chooser closing", || !shown.is_visible());
+    let shown = Chooser::over(&window);
+    let beside = shown.folder();
+    assert!(
+        beside.equal(&gio::File::for_path(scratch.path())),
+        "the chooser begins in {:?}",
+        beside.path()
+    );
+    shown.answered(gtk::ResponseType::DeleteEvent);
     assert_eq!(window.pages().len(), 1);
     activate(&window, "win.open");
-    choose_file(&chooser(&window), &chosen);
+    choose_file(&Chooser::over(&window), &chosen);
     let file = gio::File::for_path(&chosen);
     until("the chosen file opening", || {
         window.pages().iter().any(|page| {
@@ -1772,7 +1743,7 @@ fn file_dialog() {
     let alone = glib::Object::new::<Window>();
     picture::presented(&alone).unwrap_or_else(|error| panic!("{}", said(&error)));
     activate(&alone, "win.open");
-    choose_file(&chooser(&alone), &chosen);
+    choose_file(&Chooser::over(&alone), &chosen);
     drained();
     assert_eq!(alone.pages(), Vec::<Page>::new());
     alone.destroy();
