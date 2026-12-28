@@ -91,6 +91,7 @@ mod mounted;
 mod neighbours;
 mod network_state;
 mod nts;
+mod opening;
 mod page;
 mod pool_services;
 mod probe;
@@ -472,9 +473,13 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // What one call answers -- what the machine holds, read out: how
         // full its connection table is, around a flood (measurement 0097),
         // and what each part held at most, once a test asked everything of it
-        // (decision 0099) -- said; the prober's commands, and the breaking
-        // run on a boot that asks for none, nothing.
-        asked => line.transcript.say(&asked::answered(&asked, READ_FROM)),
+        // (decision 0099), and an app opened as a person opens it, its
+        // moments and what it holds (D-20261227-1526-4) -- said; the
+        // prober's commands, and the breaking run on a boot that asks for
+        // none, nothing.
+        asked => line
+            .transcript
+            .say(&asked::answered(&asked, READ_FROM, &opening::MACHINE)),
     }
 }
 
@@ -653,6 +658,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // stepped: what `updates:clock_wait_unprivileged` makes the
         // updater's raise wait by.
         Some(unsynchronised::VERB) => unsynchronised::mark_unsynchronised(rest),
+        // A key held on a virtual keyboard of its own until it is killed:
+        // what `abandon` runs (roadmap M22.709).
+        Some(opening::HOLD_KEY) => holding_a_key(rest),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
@@ -710,6 +718,21 @@ fn manager_verb(verb: &str, rest: &[String]) -> Option<ExitCode> {
         manager::REACHED => exited(verb, manager::reached(rest)),
         _ => return None,
     })
+}
+
+/// `hold-key <name>` (`arguments`), on the daemon's own standard input and
+/// output ([`opening::holding`]): how it ended.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
+)]
+fn holding_a_key(arguments: &[String]) -> ExitCode {
+    let held = opening::holding(
+        arguments,
+        std::io::stdin().lock(),
+        &mut std::io::stdout().lock(),
+    );
+    exited(opening::HOLD_KEY, held)
 }
 
 /// How a command the prober runs itself as ended: what `what` could not
@@ -1715,50 +1738,54 @@ mod tests {
         assert_eq!(claims.len(), 1);
     }
 
+    /// The commands that, called without what they need, say how they are
+    /// called and end as a failure -- the world's servers over HTTPS too,
+    /// which say so before they bind.
+    const CALLED_BARE: [&str; 34] = [
+        "serve-dhcp",
+        "listen",
+        "serve-dns",
+        "serve-update",
+        "serve-provider",
+        "serve-page",
+        "serve-time",
+        "ask-time",
+        "ask-nts",
+        "confinement",
+        "io-uring",
+        "audit-tls",
+        "audit-ssh",
+        "identify-ssh",
+        "air",
+        "time-connections",
+        "vxlan",
+        "unlink",
+        "manager-reached",
+        "send-syn",
+        "watch-segments",
+        "flood-syns",
+        "flood-discoveries",
+        "ask-from-vlan",
+        "attach-ppp",
+        "xdp-stopped",
+        "horizon",
+        "read-cost",
+        "trace-rest",
+        "serve-scanners",
+        "ask-scanner",
+        "weighed",
+        "grant-device",
+        "hold-key",
+    ];
+
     #[test]
     fn a_command_the_prober_runs_is_told_apart_from_a_claims_file() {
         let exit = |code: std::process::ExitCode| format!("{code:?}");
         let arguments = |words: &[&str]| -> Vec<String> {
             words.iter().map(|word| (*word).to_owned()).collect()
         };
-        // Each called without what it needs: said how it is called, and
-        // ended as a failure -- the world's servers over HTTPS too, which
-        // say so before they bind.
-        for command in [
-            "serve-dhcp",
-            "listen",
-            "serve-dns",
-            "serve-update",
-            "serve-provider",
-            "serve-page",
-            "serve-time",
-            "ask-time",
-            "ask-nts",
-            "confinement",
-            "io-uring",
-            "audit-tls",
-            "audit-ssh",
-            "identify-ssh",
-            "air",
-            "time-connections",
-            "vxlan",
-            "unlink",
-            "manager-reached",
-            "send-syn",
-            "watch-segments",
-            "flood-syns",
-            "flood-discoveries",
-            "ask-from-vlan",
-            "attach-ppp",
-            "xdp-stopped",
-            "horizon",
-            "read-cost",
-            "trace-rest",
-            "serve-scanners",
-            "ask-scanner",
-            "weighed",
-            "grant-device",
-        ] {
+        // Each called without what it needs ([`CALLED_BARE`]).
+        for command in CALLED_BARE {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),
                 Some(exit(std::process::ExitCode::FAILURE)),
@@ -1817,6 +1844,7 @@ mod tests {
             &["listen", "127.0.0.1", "tcp/none"][..],
             &["ask-time", "255.255.255.255"],
             &["serve-update", "127.0.0.1:0", "/nonexistent/provider"],
+            &["hold-key", "capslock"],
         ] {
             let mut called = vec!["atomos-testd"];
             called.extend(words);

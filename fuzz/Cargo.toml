@@ -593,7 +593,8 @@ atomos-unbound-control = { path = "../crates/atomos-unbound-control" }
 atomos-rollout = { path = "../crates/atomos-rollout" }
 # The kernel's trace of the display (`read_frame_trace`, decision 0225).
 atomos-frametrace = { path = "../crates/atomos-frametrace" }
-# The compositor's frame records (`read_frame_records`, decision 0225).
+# The compositor's frame records (`read_frame_records`, decision 0225), and
+# its observation's events (`read_observation_events`, D-20261227-1526-4).
 atomos-compositor-interface = { path = "../crates/atomos-compositor-interface" }
 # What the hardware test harness reads of a machine under test (decision
 # 0263): a DRM descriptor's fdinfo (`read_drm_fdinfo`), a process's
@@ -2645,6 +2646,10 @@ path = "targets/read_frame_trace.rs"
 [[bin]]
 name = "read_frame_records"
 path = "targets/read_frame_records.rs"
+
+[[bin]]
+name = "read_observation_events"
+path = "targets/read_observation_events.rs"
 
 [[bin]]
 name = "read_fanotify_events"
