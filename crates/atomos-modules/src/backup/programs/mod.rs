@@ -6,7 +6,6 @@
 //! placeholders, `@NAME@`, are filled by [`program`] from the schema's names.
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
-use atomos_config::expectations::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 use atomos_config::schema::backup::{
     ALLOWED_SIGNERS, BOOKMARK_DAYS, CONFIRMED, DATASETS, ENDPOINT_ACCOUNT, LOCAL_KEEP_DAYS,
     MARKED_MOMENT, MARKER_DIRECTORY, MOMENT, MOMENT_MARKER, NAMESPACE, NOTHING_TO_FETCH, ORDERED,
@@ -14,6 +13,7 @@ use atomos_config::schema::backup::{
     RESTORED, RESTORES, SENDS, SETTINGS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED, STAGING,
     TAKEN_AT, THIN_ACCOUNT, THINS,
 };
+use atomos_cryptography::policy::SSH;
 use atomos_time::program::{JUMPED, TRUSTED, UNTRUSTED};
 
 /// Where a hub keeps what it knows of each machine it pulls, a file each,
@@ -86,15 +86,16 @@ pub const KEY: &str = "key";
 
 /// What every program of the backup's reaches an endpoint with: OpenSSH's
 /// client, told nothing but what this says -- the key, the one host key it
-/// accepts for the address, and no agent, no forwarding, no prompt -- and
-/// reading nothing of its own input (`-n`), which is the list a program's
-/// loop reads.
+/// accepts for the address, the cryptography register's key exchange,
+/// cipher, MAC and kind of host key, and no agent, no forwarding, no prompt
+/// -- and reading nothing of its own input (`-n`), which is the list a
+/// program's loop reads.
 const REACHED: &str = r#"reach() {
     ssh -n -T -F /dev/null -p @PORT@ -i "$CREDENTIALS_DIRECTORY/@KEY@" -o IdentitiesOnly=yes \
         -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=@KNOWN_HOSTS@ \
         -o GlobalKnownHostsFile=/dev/null -o ForwardAgent=no -o ForwardX11=no \
         -o ClearAllForwardings=yes -o ServerAliveInterval=30 -o KexAlgorithms=@KEX@ \
-        -o Ciphers=@CIPHERS@ -o MACs=@MACS@ -o HostKeyAlgorithms=ssh-ed25519 \
+        -o Ciphers=@CIPHERS@ -o MACs=@MACS@ -o HostKeyAlgorithms=@HOST_KEY@ \
         "@ENDPOINT_ACCOUNT@@$1" "$2"
 }"#;
 
@@ -982,9 +983,10 @@ pub fn program(text: &str) -> String {
         .replace("@LOCAL_KEEP@", &LOCAL_KEEP_DAYS.to_string())
         .replace("@BOOKMARK_KEEP@", &BOOKMARK_DAYS.to_string())
         .replace("@PORT@", &PORT.to_string())
-        .replace("@KEX@", SSH_KEX)
-        .replace("@CIPHERS@", SSH_CIPHERS)
-        .replace("@MACS@", SSH_MACS)
+        .replace("@KEX@", SSH.key_exchange)
+        .replace("@CIPHERS@", SSH.ciphers)
+        .replace("@MACS@", SSH.macs)
+        .replace("@HOST_KEY@", SSH.key)
         .replace("@KEY@", KEY)
         .replace(
             "@ACCOUNTS@",

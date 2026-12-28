@@ -690,7 +690,7 @@ entered by the block that adds it.
 | Q-408 | - | in force | REQ-FIREWALL-126, REQ-FIREWALL-150 |
 | Q-409 | - | in force | REQ-CRYPTO-125, REQ-CRYPTO-126, REQ-CRYPTO-127, REQ-CRYPTO-128 |
 | Q-410 | - | in force | REQ-CRYPTO-129, REQ-CRYPTO-130, REQ-CRYPTO-131, REQ-DOCS-147, REQ-DOCS-211, REQ-RELEASE-21, REQ-RELEASE-37, REQ-RELEASE-41, REQ-RELEASE-79, REQ-SIGN-59, REQ-SIGN-93, REQ-SIGN-128, REQ-SIGN-129, REQ-SIGN-132, REQ-SIGN-135, REQ-VAULT-207 |
-| Q-411 | - | in force | REQ-CRYPTO-132, REQ-CRYPTO-185, REQ-CRYPTO-187, REQ-LOGIN-97, REQ-NET-488, REQ-NET-489, REQ-TIME-58 |
+| Q-411 | - | in force | REQ-CRYPTO-132, REQ-CRYPTO-185, REQ-CRYPTO-187, REQ-LOGIN-97, REQ-NET-488, REQ-NET-489, REQ-SEC-253, REQ-TIME-58 |
 | Q-412 | amended by [0311](../decisions/0311-no-plugins-and-no-webassembly.md) | in force in part; superseded in part by [0311](../decisions/0311-no-plugins-and-no-webassembly.md) | REQ-CONFIG-369, REQ-CONFIG-370, REQ-CONFIG-371, REQ-CONFIG-372, REQ-CONFIG-373, REQ-CONFIG-374, REQ-CRYPTO-133, REQ-CRYPTO-134, REQ-NET-489, REQ-NET-490 |
 | Q-413 | - | in force | REQ-IDENTITY-94, REQ-VAULT-140 |
 | Q-414 | ruled 2026-12-26 by the coordinator, awaiting the owner's confirmation | in force | REQ-SIGN-126, REQ-SIGN-133 |
@@ -1316,7 +1316,7 @@ entered by the block that adds it.
 | M4.21 | 2026-12-16 | superseded by Q-491 | REQ-SIGN-125 |
 | M4.22 | - | in force | REQ-CRYPTO-154, REQ-NET-30 |
 | M4.23 | - | in force | REQ-CRYPTO-132, REQ-CRYPTO-135, REQ-CRYPTO-155, REQ-CRYPTO-156, REQ-NET-488, REQ-NET-489, REQ-NET-490, REQ-TIME-58 |
-| M4.24 | - | in force | REQ-BACKUP-80, REQ-CRYPTO-157, REQ-LOGIN-97 |
+| M4.24 | - | in force | REQ-BACKUP-80, REQ-CRYPTO-157, REQ-LOGIN-97, REQ-SEC-253 |
 | M4.25 | amended 2026-12-23 | in force | REQ-CRYPTO-158, REQ-CRYPTO-159, REQ-CRYPTO-160, REQ-IMAGE-185 |
 | M4.26 | amended 2026-12-22 | in force | REQ-SIGN-59 |
 | M4.27 | 2026-12-22 | in force | REQ-SIGN-84, REQ-SIGN-144 |
