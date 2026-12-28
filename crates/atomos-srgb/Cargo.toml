@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "sRGB's transfer function, the one home of its curve, and on it WCAG 2.2's contrast ratio, which the manual's build and the desktop's test harness still check colours by -- a leaf on nothing"
+description = "sRGB's transfer function, the one home of its curve, and on it WCAG 2.2's contrast ratio, which the desktop's test harness still checks colours by -- a leaf on nothing"
 
 [package.metadata.atomos]
 domain = "foundation"
