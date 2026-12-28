@@ -43,7 +43,13 @@ pub(super) fn about(root: &Path, kind: &str, fields: &[&str]) -> Option<Answer> 
     };
     Some(
         match found.iter().find(|(_, holds)| (*holds == value) != held) {
-            None => Answer::Ok,
+            None => Answer::Ok(super::value(
+                found
+                    .iter()
+                    .map(|(_, holds)| holds.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            )),
             Some((path, holds)) if held => Answer::compared(
                 false,
                 format!("{} holds {:?}{of}", path.display(), shorten(holds)),
@@ -60,6 +66,7 @@ pub(super) fn about(root: &Path, kind: &str, fields: &[&str]) -> Option<Answer> 
 
 #[cfg(test)]
 mod tests {
+    use super::super::value;
     use super::{Answer, about};
 
     /// A tree that stands for /proc/sys, with a setting of each kind a
@@ -95,11 +102,11 @@ mod tests {
         let at = |path: &str| root.path().join(path).display().to_string();
         assert_eq!(
             asked("kernel-setting", "net.ipv4.ip_forward", "1"),
-            Answer::Ok
+            Answer::Ok(value("1"))
         );
         assert_eq!(
             asked("kernel-setting-not", "net.ipv4.ip_forward", "0"),
-            Answer::Ok
+            Answer::Ok(value("1"))
         );
         // Word by word, as the kernel prints several.
         assert_eq!(
@@ -108,7 +115,7 @@ mod tests {
                 "net.ipv4.ip_local_port_range",
                 "32768 60999"
             ),
-            Answer::Ok
+            Answer::Ok(value("32768 60999"))
         );
         assert_eq!(
             asked("kernel-setting", "net.ipv4.ip_forward", "0"),
@@ -164,7 +171,7 @@ mod tests {
                 "net.ipv4.conf.eth0/10.send_redirects",
                 "0"
             ),
-            Answer::Ok
+            Answer::Ok(value("0"))
         );
         // Nothing matched, no name at all, and a value that cannot be read:
         // failed, never held.

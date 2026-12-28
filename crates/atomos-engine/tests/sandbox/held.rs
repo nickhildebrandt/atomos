@@ -153,9 +153,7 @@ fn hold(
     };
     let pipe = atomos_syscall::fs::open(
         format!("/proc/{program}/root{HELD}"),
-        atomos_syscall::fs::OFlags::WRONLY
-            | atomos_syscall::fs::OFlags::NONBLOCK
-            | atomos_syscall::fs::OFlags::CLOEXEC,
+        atomos_syscall::fs::OFlags::WRONLY | atomos_syscall::fs::OFlags::NONBLOCK,
         atomos_syscall::fs::Mode::empty(),
     )
     .unwrap_or_else(|error| panic!("the program's pipe: {}", atomos_error::said(&error)));

@@ -288,8 +288,10 @@ carries.
 
 An image whose vault opens at boot, by its hypervisor or by a person at its
 console, is tested with a copy of its vault. The test opens the vault the
-image was built with -- the one beside the configuration, or the one
-`--vault` names for an image -- with its passphrase, asked for once, or
+image was built with -- for a machine of a project the one its project's
+vault keeps, which `atomos vault show <project> machines/<machine>/vault
+--reveal` prints, or the one `--vault` names for an image -- with its
+passphrase, asked for once, or
 read from standard input under `--yes`. It seals the copy again under a
 passphrase of the run's own. The master key stays the same, so the copy
 holds the same entries and the same key the device vault is
@@ -833,9 +835,15 @@ says so.
 `--unbroken` names claims the breaking run answers but does not break, by
 their ids or by how their ids begin: for a run that leaves to another run
 the proof that they can fail. Each is listed among what was not broken,
-with the option that said so. A slow family, such as the scan of every
-port twice on each network that `firewall:answers/` asks, can so be broken
-in one test and left unbroken in the others.
+with the option that said so; the image is handed their ids as a system
+credential, `atomos.unbroken`, and the prober as a file beside its claims.
+A slow family can so be broken in one test and left unbroken in the
+others: the merge tier's tests leave each claim to one test that breaks it
+-- the gateway's answers test leaves `firewall:answers/`, a scan of every
+port twice on each network, and the DHCP floods and the lease names to the
+threat feed's router test, which leaves the claims alike to the gateway as
+it ships to the answers test (measurements 0073 and 0342). The release
+tier hands none, and every test there breaks every claim.
 
 An image that was made for a test already is booted as it is and not
 broken, and the run says so.
@@ -894,8 +902,10 @@ With the environment variable `ATOMOS_TEST_CONSOLES` set to a directory,
 `atomos test` keeps its machines' consoles there: every serial log of a
 run -- the machine under test's, the prober's, a neighbour's under
 `beside/` -- and beside each its journal as the machine wrote it,
-`<machine>.journal.export`, is copied into `<directory>/<run>` at its path
-in the run, whether the run passed or failed, before a passed run's
+`<machine>.journal.export` -- and what each breaker of its breaking run
+did, `broken/breakers.log` (each claim's line of the run, with what it was
+answered while broken and once mended), is copied into `<directory>/<run>`
+at its path in the run, whether the run passed or failed, before a passed run's
 directory is taken away. Every machine `atomos test` starts is given a port
 its journal leaves it by, which QEMU writes into that file from the
 machine's first entry to its last, every start of it that reached its file

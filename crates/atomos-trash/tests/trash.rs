@@ -353,10 +353,7 @@ fn an_administrator_s_trash_is_used_only_where_it_passes_its_checks() {
     let scratch = scratch();
     let sticky = scratch.path().join("sticky");
     sure(fs::create_dir_all(sticky.join(".Trash")));
-    sure(fs::set_permissions(
-        sticky.join(".Trash"),
-        fs::Permissions::from_mode(0o1777),
-    ));
+    sure(atomos_testkit::mode::set(sticky.join(".Trash"), 0o1777));
     let shared = Directory::top(&sticky, uid(), Making::Made).unwrap_or_else(|| panic!("shared"));
     assert_eq!(shared.kind(), Kind::Shared);
     assert_eq!(shared.root(), sticky.join(".Trash").join(uid().to_string()));
@@ -364,10 +361,7 @@ fn an_administrator_s_trash_is_used_only_where_it_passes_its_checks() {
 
     let plain = scratch.path().join("plain");
     sure(fs::create_dir_all(plain.join(".Trash")));
-    sure(fs::set_permissions(
-        plain.join(".Trash"),
-        fs::Permissions::from_mode(0o777),
-    ));
+    sure(atomos_testkit::mode::set(plain.join(".Trash"), 0o777));
     let own = Directory::top(&plain, uid(), Making::Made).map(|directory| directory.kind());
     assert_eq!(own, Some(Kind::Own));
     assert!(!plain.join(".Trash").join(uid().to_string()).exists());
@@ -376,10 +370,7 @@ fn an_administrator_s_trash_is_used_only_where_it_passes_its_checks() {
     let target = scratch.path().join("target");
     sure(fs::create_dir_all(&linked));
     sure(fs::create_dir_all(&target));
-    sure(fs::set_permissions(
-        &target,
-        fs::Permissions::from_mode(0o1777),
-    ));
+    sure(atomos_testkit::mode::set(&target, 0o1777));
     sure(symlink(&target, linked.join(".Trash")));
     let own = Directory::top(&linked, uid(), Making::Made).map(|directory| directory.kind());
     assert_eq!(own, Some(Kind::Own));
@@ -390,10 +381,7 @@ fn an_administrator_s_trash_is_used_only_where_it_passes_its_checks() {
 
     let inner = scratch.path().join("inner");
     sure(fs::create_dir_all(inner.join(".Trash")));
-    sure(fs::set_permissions(
-        inner.join(".Trash"),
-        fs::Permissions::from_mode(0o1777),
-    ));
+    sure(atomos_testkit::mode::set(inner.join(".Trash"), 0o1777));
     sure(symlink(
         &target,
         inner.join(".Trash").join(uid().to_string()),
@@ -691,15 +679,9 @@ fn a_put_that_cannot_be_ended_leaves_nothing_in_the_trash() {
     let closed = scratch.path().join("closed");
     sure(fs::create_dir_all(&closed));
     sure(fs::write(closed.join("a"), b"a"));
-    sure(fs::set_permissions(
-        &closed,
-        fs::Permissions::from_mode(0o555),
-    ));
+    sure(atomos_testkit::mode::set(&closed, 0o555));
     let refused = trash.put(&closed.join("a"), &when());
-    sure(fs::set_permissions(
-        &closed,
-        fs::Permissions::from_mode(0o755),
-    ));
+    sure(atomos_testkit::mode::set(&closed, 0o755));
     let Err(Error::Io {
         step: Step::Put,
         source,
@@ -715,15 +697,9 @@ fn a_put_that_cannot_be_ended_leaves_nothing_in_the_trash() {
     let info = trash.home().info();
     let file = scratch.path().join("w");
     sure(fs::write(&file, b"w"));
-    sure(fs::set_permissions(
-        &info,
-        fs::Permissions::from_mode(0o500),
-    ));
+    sure(atomos_testkit::mode::set(&info, 0o500));
     let refused = trash.put(&file, &when());
-    sure(fs::set_permissions(
-        &info,
-        fs::Permissions::from_mode(0o700),
-    ));
+    sure(atomos_testkit::mode::set(&info, 0o700));
     assert!(
         matches!(&refused, Err(Error::Io { step: Step::Put, path, .. }) if path.starts_with(&info)),
         "{refused:?}"
@@ -776,15 +752,9 @@ fn a_restore_that_cannot_be_done_says_why() {
             "{name}"
         );
     }
-    sure(fs::set_permissions(
-        &folder,
-        fs::Permissions::from_mode(0o555),
-    ));
+    sure(atomos_testkit::mode::set(&folder, 0o555));
     let closed = trash.home().restore(&trashed);
-    sure(fs::set_permissions(
-        &folder,
-        fs::Permissions::from_mode(0o755),
-    ));
+    sure(atomos_testkit::mode::set(&folder, 0o755));
     assert!(
         matches!(&closed, Err(Error::Io { step: Step::Restore, path, .. }) if *path == file),
         "{closed:?}"
@@ -803,15 +773,9 @@ fn a_restore_that_cannot_be_done_says_why() {
         "{gone:?}"
     );
     sure(fs::create_dir_all(&folder));
-    sure(fs::set_permissions(
-        trash.home().info(),
-        fs::Permissions::from_mode(0o500),
-    ));
+    sure(atomos_testkit::mode::set(trash.home().info(), 0o500));
     let kept = trash.home().restore(&trashed);
-    sure(fs::set_permissions(
-        trash.home().info(),
-        fs::Permissions::from_mode(0o700),
-    ));
+    sure(atomos_testkit::mode::set(trash.home().info(), 0o700));
     assert!(
         matches!(&kept, Err(Error::Io { step: Step::Restore, path, .. }) if *path == trashed.info_file()),
         "{kept:?}"
@@ -901,15 +865,9 @@ fn a_trash_that_cannot_be_used_says_so() {
     let file = scratch.path().join("a");
     sure(fs::write(&file, b"a"));
     let _ = sure(trash.put(&file, &when()));
-    sure(fs::set_permissions(
-        trash.home().files(),
-        fs::Permissions::from_mode(0o300),
-    ));
+    sure(atomos_testkit::mode::set(trash.home().files(), 0o300));
     let listed = trash.list(10);
-    sure(fs::set_permissions(
-        trash.home().files(),
-        fs::Permissions::from_mode(0o700),
-    ));
+    sure(atomos_testkit::mode::set(trash.home().files(), 0o700));
     assert!(
         matches!(
             &listed,
@@ -940,15 +898,9 @@ fn a_trash_that_cannot_be_used_says_so() {
     let closed = scratch.path().join("closed");
     sure(fs::create_dir_all(closed.join("data")));
     sure(fs::write(closed.join("a"), b"a"));
-    sure(fs::set_permissions(
-        closed.join("data"),
-        fs::Permissions::from_mode(0o500),
-    ));
+    sure(atomos_testkit::mode::set(closed.join("data"), 0o500));
     let put = person(&closed, &[]).put(&closed.join("a"), &when());
-    sure(fs::set_permissions(
-        closed.join("data"),
-        fs::Permissions::from_mode(0o700),
-    ));
+    sure(atomos_testkit::mode::set(closed.join("data"), 0o700));
     assert!(
         matches!(
             put,
@@ -1007,10 +959,7 @@ fn every_trash_of_a_disk_is_listed_and_a_broken_one_passed_over() {
     sure(fs::write(stick.join("old"), b"old"));
     let _ = sure(own.put(&stick.join("old"), &when()));
     sure(fs::create_dir_all(stick.join(".Trash")));
-    sure(fs::set_permissions(
-        stick.join(".Trash"),
-        fs::Permissions::from_mode(0o1777),
-    ));
+    sure(atomos_testkit::mode::set(stick.join(".Trash"), 0o1777));
     let shared = Directory::top(&stick, uid(), Making::Made).unwrap_or_else(|| panic!("made"));
     assert_eq!(shared.kind(), Kind::Shared);
     sure(fs::write(stick.join("new"), b"new"));

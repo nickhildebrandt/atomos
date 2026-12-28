@@ -26,7 +26,7 @@ pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
 }
 
 /// No Kea serving `interface`, which is there, while one serves elsewhere.
-fn unserved(interface: &str, units: &mut dyn Units) -> Result<(), String> {
+fn unserved(interface: &str, units: &mut dyn Units) -> Result<String, String> {
     let Some(index) = units.index(interface) else {
         return Err(format!(
             "{interface} is not there: no Kea's socket is no evidence"
@@ -42,7 +42,9 @@ fn unserved(interface: &str, units: &mut dyn Units) -> Result<(), String> {
         .map(|(network, _)| network.as_str())
         .collect();
     if serving.is_empty() {
-        Ok(())
+        Ok(format!(
+            "no Kea holds a packet socket on {interface} (index {index}); Kea serves elsewhere"
+        ))
     } else {
         Err(format!(
             "the Kea of {} holds a packet socket on {interface} (index {index})",
@@ -71,7 +73,7 @@ mod tests {
 
     fn asked(machine: &mut Machine) -> String {
         match about(&["external"], machine) {
-            Some(Answer::Ok) => "held".to_owned(),
+            Some(Answer::Ok(_)) => "held".to_owned(),
             Some(Answer::Failed(why)) => why,
             other => format!("{other:?}"),
         }

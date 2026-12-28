@@ -280,12 +280,12 @@ fn one(destination: BorrowedFd<'_>, kind: Kind) -> Result<OwnedFd, Errno> {
     let mut bytes = [0; 8];
     atomos_syscall_process::random::fill(&mut bytes)?;
     let interim = format!("{NAME}new-{:016x}", u64::from_le_bytes(bytes));
-    let found = OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let found = OFlags::PATH | OFlags::NOFOLLOW;
     let opened = match kind {
         Kind::File => atomos_syscall::fs::openat(
             destination,
             interim.as_str(),
-            OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW,
             Mode::from_bits_truncate(0o600),
         ),
         Kind::Folder => atomos_syscall::fs::mkdirat(
@@ -460,7 +460,7 @@ mod tests {
         // The destination itself, as a path alone and as no folder.
         let path = atomos_syscall::fs::open(
             place.path(),
-            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::PATH | OFlags::DIRECTORY,
             Mode::empty(),
         )
         .expect("opened");

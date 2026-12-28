@@ -233,7 +233,9 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
 /// two keys the exchange drew handed back -- none where TLS was not agreed.
 fn answering(server: Server, answer: Vec<u8>) -> (u16, JoinHandle<Option<(Key, Key)>>) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-    let at = listener.local_addr().expect("its address").port();
+    let at = atomos_testkit::port::Port::of_listener(&listener)
+        .expect("its address")
+        .number();
     let serving = std::thread::spawn(move || {
         let (accepted, _) = listener.accept().ok()?;
         let mut tls = server
@@ -298,7 +300,9 @@ fn a_server_is_asked_only_over_the_keys_an_nts_exchange_agreed() {
     ] {
         let ntp = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
         ntp.set_nonblocking(true).expect("non-blocking");
-        let port = ntp.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_datagrams(&ntp)
+            .expect("its address")
+            .number();
         // `NTPv4` is protocol 0; 0x8000 is none this client offers.
         let next: &[u8] = if protocol { &[0, 0] } else { &[0x80, 0] };
         let mut answer = record(true, 1, next);
@@ -322,7 +326,8 @@ fn a_server_is_asked_only_over_the_keys_an_nts_exchange_agreed() {
         std::fs::create_dir(&place).expect("a directory");
         let context = Context {
             configuration: place.join("time.yaml"),
-            status: place.join("status"),
+            runtime: place.clone(),
+            interface: place.join(atomos_time_interface::INTERFACE),
             socket: place.join("steer"),
             resolvers: place.join("resolv.conf"),
             suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),

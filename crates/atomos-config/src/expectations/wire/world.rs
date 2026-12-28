@@ -853,7 +853,7 @@ pub fn world(config: &Config) -> String {
 /// pool gives it, or the least a pool is, which a test lays on the disk it
 /// starts the machine from as the installer lays it (§14a, decision 0141).
 fn pools_on_disks(out: &mut String, config: &Config) {
-    if config.target.value == crate::schema::Target::Vm {
+    if config.target.value.virtual_machine() {
         for partition in config.virtual_partitions() {
             world_line(
                 out,
@@ -938,27 +938,21 @@ fn tunnels(out: &mut String, config: &Config) {
 /// The line for the provider a domain kept by `dyndns` is kept with.
 fn kept_with(out: &mut String, config: &Config) {
     if let (Some(dyndns), Some(domain)) = (&config.dyndns, &config.domain) {
-        let (account, secret) = match dyndns.protocol.value {
-            crate::schema::dyndns::Protocol::Dyndns2 => (&dyndns.username, &dyndns.password),
-            crate::schema::dyndns::Protocol::Rfc2136 => (&dyndns.key_name, &dyndns.key),
-        };
-        if let (Some(account), Some(secret)) = (account, secret) {
-            world_line(
-                out,
-                Kind::Dyndns,
-                &[
-                    dyndns.protocol.value.word(),
-                    &dyndns.server.value,
-                    &domain.value,
-                    &account.value,
-                    secret.value.entry(),
-                    dyndns
-                        .address_from
-                        .as_ref()
-                        .map_or("-", |from| from.value.as_str()),
-                ],
-            );
-        }
+        world_line(
+            out,
+            Kind::Dyndns,
+            &[
+                dyndns.protocol.value.word(),
+                &dyndns.server.value,
+                &domain.value,
+                &dyndns.account.value,
+                dyndns.secret.value.entry(),
+                dyndns
+                    .address_from
+                    .as_ref()
+                    .map_or("-", |from| from.value.as_str()),
+            ],
+        );
     }
 }
 
@@ -1038,7 +1032,9 @@ fn placed_by_tests(out: &mut String, config: &Config) {
 /// The receiver `config` ships its journal to (roadmap M7.5), a `telemetry`
 /// line: where the machine ships it, which a vault opened at boot needs --
 /// nowhere else is the shipper built -- and whether it ships its metrics
-/// there too (roadmap M7.2), as it does where a provider is installed.
+/// there too (roadmap M7.2), as it does where a provider is installed; and a
+/// `siem` line, the security receiver, where the project names one (roadmap
+/// M7.55).
 fn shipped_to(out: &mut String, config: &Config) {
     if let Some(telemetry) = config
         .telemetry
@@ -1051,6 +1047,9 @@ fn shipped_to(out: &mut String, config: &Config) {
             METERED
         };
         world_line(out, Kind::Telemetry, &[&telemetry.value.to.value, metered]);
+        if let Some(security) = telemetry.value.security() {
+            world_line(out, Kind::Siem, &[&security.to.value]);
+        }
     }
 }
 

@@ -148,7 +148,7 @@ fn tried(sys: &Path, run: &Path, runtime: &Path, disk: &Path) -> Vec<Tried> {
     ));
     tried.push(Tried::of(
         format!("the machine's disk {} opened", disk.display()),
-        open(disk, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty()).map(drop),
+        open(disk, OFlags::RDONLY, Mode::empty()).map(drop),
         &[Errno::NOENT],
     ));
     tried.push(Tried::of(
@@ -284,6 +284,10 @@ fn sockets_below(run: &Path, place: &Path, found: &mut Vec<String>) {
 }
 
 /// A device announcement sent to the kernel's group of them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tries, as the confined admission service's attack claim does, to send a forged device announcement to the kernel's uevent group, which decision 0310 says is refused: without the attempt the refusal is never seen (ci/raw-datagram-senders.tsv)"
+)]
 fn forged() -> Result<(), Errno> {
     let socket = atomos_syscall::net::netlink::socket(KOBJECT_UEVENT, Waiting::Returns)?;
     sendto(
@@ -315,7 +319,7 @@ fn written_again(path: &Path) -> Result<(), Errno> {
     use std::io::Write as _;
     let errno = |error: std::io::Error| Errno::from_io_error(&error).unwrap_or(Errno::IO);
     let value = std::fs::read(path).map_err(errno)?;
-    let file = open(path, OFlags::WRONLY | OFlags::CLOEXEC, Mode::empty())?;
+    let file = open(path, OFlags::WRONLY, Mode::empty())?;
     std::fs::File::from(file).write_all(&value).map_err(errno)
 }
 

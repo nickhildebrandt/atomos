@@ -135,8 +135,6 @@ pub fn given(machine_id: &Path, file: &Path) -> Result<Given, Unhosted> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
-
     use proptest::strategy::Strategy as _;
 
     use super::{Given, Unhosted, given, held, of};
@@ -243,13 +241,37 @@ mod tests {
     /// Verifies: REQ-BOOT-205. Technique: partition. Oracle: specification.
     #[test]
     fn the_host_id_s_unit_asks_for_it_by_one_word() {
+        let at = tempfile::tempdir().expect("a directory");
+        let machine = machine(at.path());
         let asked = |words: &[&str]| {
             let arguments: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
-            crate::Asked::of(&arguments)
+            crate::answered(&arguments, &machine)
         };
-        assert_eq!(asked(&["hostid"]), Ok(crate::Asked::Hostid));
+        assert_eq!(crate::HOSTID, "hostid");
+        assert!(
+            matches!(asked(&["hostid"]), Err(crate::Unanswered::Hostid(_))),
+            "the one word asks for the host ID"
+        );
         for refused in [&["hostid", "e5f60718"][..], &["HOSTID"]] {
-            assert!(asked(refused).is_err(), "{refused:?}");
+            assert!(
+                matches!(asked(refused), Err(crate::Unanswered::Unasked(_))),
+                "{refused:?}"
+            );
+        }
+    }
+
+    /// The machine of a test's own, every file of it in `directory`.
+    fn machine(directory: &std::path::Path) -> crate::Machine {
+        let on = |name: &str| directory.join(name);
+        crate::Machine {
+            block: on("sys"),
+            dev: on("dev"),
+            hostid: on("hostid"),
+            machine_id: on("machine-id"),
+            record: on("pools.id"),
+            members: on("members.id"),
+            arc_share: on("zfs-arc-share"),
+            arc_parameter: on("zfs_arc_max"),
         }
     }
 
@@ -259,26 +281,9 @@ mod tests {
     #[test]
     fn the_host_id_s_unit_writes_it_or_says_why_not() {
         let at = tempfile::tempdir().expect("a directory");
-        let on = |name: &str| at.path().join(name);
-        let machine = crate::Machine {
-            block: on("sys"),
-            dev: on("dev"),
-            hostid: on("hostid"),
-            machine_id: on("machine-id"),
-            record: on("pools.id"),
-            members: on("members.id"),
-            arc_share: on("zfs-arc-share"),
-            arc_parameter: on("zfs_arc_max"),
-        };
-        let asked = ["hostid".to_owned()];
-        let answered = || {
-            crate::answered(
-                &asked,
-                &machine,
-                Instant::now(),
-                &mut crate::Noticed::default(),
-            )
-        };
+        let machine = machine(at.path());
+        let asked = [crate::HOSTID.to_owned()];
+        let answered = || crate::answered(&asked, &machine);
         std::fs::write(&machine.hostid, b"").expect("written");
         // No machine ID: none written, said.
         let unread = atomos_error::said(&answered().expect_err("none"));

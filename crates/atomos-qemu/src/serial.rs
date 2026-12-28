@@ -76,7 +76,7 @@ impl Log {
     ///
     /// It is not there or cannot be read, or the kernel cannot watch it.
     pub fn followed(path: &Path) -> Result<Self, std::io::Error> {
-        let written = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
+        let written = inotify::init(CreateFlags::NONBLOCK)?;
         inotify::add_watch(&written, path, WatchFlags::MODIFY)?;
         let mut log = Self {
             path: path.to_owned(),

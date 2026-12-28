@@ -445,12 +445,8 @@ fn members_held(group: &Path, go: &Path) -> Vec<OwnedFd> {
         .collect::<Vec<OwnedFd>>();
     // The stage holds the answer's pipe open itself, so that this
     // open finds its reader at once, or says it is gone.
-    let answer = open(
-        go,
-        OFlags::WRONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-    .unwrap_or_else(|error| panic!("the stage's answer pipe: {}", atomos_error::said(&error)));
+    let answer = open(go, OFlags::WRONLY | OFlags::NONBLOCK, Mode::empty())
+        .unwrap_or_else(|error| panic!("the stage's answer pipe: {}", atomos_error::said(&error)));
     std::io::Write::write_all(&mut std::fs::File::from(answer), b"go\n").expect("the stage let go");
     members
 }
@@ -461,8 +457,7 @@ fn members_held(group: &Path, go: &Path) -> Vec<OwnedFd> {
 /// first closed, after the watch was set: whatever was written to the log
 /// before now, it read.
 fn read_twice(log: &Path) {
-    let watch =
-        inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).expect("an inotify descriptor");
+    let watch = inotify::init(CreateFlags::NONBLOCK).expect("an inotify descriptor");
     // Its opens too, so that two closes in a row are never told as one
     // (`inotify(7)` joins an event to the same one unread before it).
     inotify::add_watch(&watch, log, WatchFlags::OPEN | WatchFlags::CLOSE_NOWRITE)

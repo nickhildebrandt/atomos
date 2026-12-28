@@ -28,7 +28,7 @@ fn the_c_library_reads_back_the_host_id_atomos_pools_writes() {
         ("ffffffffffffffffffffffff80000001", "80000001"),
     ] {
         std::fs::write(&machine_id, format!("{id}\n")).expect("written");
-        let given = atomos_pools::hostid::given(&machine_id, &file)
+        let given = atomos_pools_model::hostid::given(&machine_id, &file)
             .unwrap_or_else(|error| panic!("{id}: {}", atomos_error::said(&error)));
         assert_eq!(format!("{:08x}", given.0), hostid, "{id}");
         let read = atomos_testkit::run::command("unshare")

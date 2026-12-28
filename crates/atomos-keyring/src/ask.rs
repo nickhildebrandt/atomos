@@ -62,6 +62,12 @@ impl Drop for Asking {
 /// write the socket's file (unix(7)) -- before the question names it: the
 /// agents run as root, and nothing else can send this process a passphrase
 /// to try.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the answer socket made root's alone: without it its mode is what the umask leaves, \
+              and an account the mode let write it could send a passphrase to try; never wider \
+              between the bind and this, the service's UMask=0077 leaving it its owner's alone"
+)]
 pub(crate) fn ask(questions: &Path, message: &str) -> Result<Answer, io::Error> {
     let name = format!("atomos-vault.{}", std::process::id());
     let asking = Asking {

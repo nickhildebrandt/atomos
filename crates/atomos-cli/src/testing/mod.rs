@@ -778,7 +778,7 @@ impl Built {
             fixtures: fixtures::beside(&carried.world, &self.made.sources)?,
             carried,
             path: uki.clone(),
-            vault: handing::copy_of(self.made.vault.as_ref())?,
+            vault: handing::copy_of(self.made.vault.as_ref()),
             another: false,
             enrolled: enrolling::enrolled(Some(&self.keys), &file)?,
         })
@@ -1393,8 +1393,6 @@ mod tests {
         let uki = directory.join("image.efi");
         std::fs::write(&uki, uki_of("")).expect("written");
         let passphrase = atomos_secret::SecretBox::from(String::from("its build's own"));
-        // The vault its build wrote, which the copy beside it is read from.
-        std::fs::write(directory.join("vault"), "its build's vault").expect("written");
         let built = super::Built {
             place: crate::reading::Place::File(directory.join(format!("{name}.atomos.yaml"))),
             run: directory.join("run"),
@@ -1402,7 +1400,8 @@ mod tests {
                 measured: crate::testing::measuring::Measured::default(),
                 uki,
                 warnings: Vec::new(),
-                vault: Some((String::new(), passphrase)),
+                // The vault its build wrote, which the copy beside it is of.
+                vault: Some(("its build's vault".to_owned(), passphrase)),
                 class: None,
                 lock: None,
                 record: directory.join("record"),

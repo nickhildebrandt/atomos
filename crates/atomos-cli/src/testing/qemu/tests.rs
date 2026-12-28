@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
-    Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, Format, Handed, Identity,
-    Network, Place, Port, Processor, Reboot, Serial, Sound, Start, Written, mebibytes,
+    Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, End, Format, Handed,
+    Identity, Network, Place, Port, Processor, Reboot, Serial, Sound, Start, Written, mebibytes,
 };
 use atomos_qemu::tpm::Tpm;
 use atomos_qemu::verdict::Verdict;
@@ -98,7 +98,7 @@ fn running_on_a_stand_in(at: &Path, serial: &Path) -> Running {
         typing: None,
         daemon: None,
         clock: super::Clock::Real,
-        staged: false,
+        sealing: false,
         ordered: std::cell::RefCell::new(Vec::new()),
         secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
     }
@@ -109,7 +109,7 @@ fn running_on_a_stand_in(at: &Path, serial: &Path) -> Running {
 /// says it, into its line's log. The daemon's thread gives back every line
 /// it heard once the machine is gone -- the test said at least one line to
 /// it, or the thread waits on its line still.
-pub(in crate::testing) fn answering_on_a_stand_in(
+fn answering_on_a_stand_in(
     at: &Path,
     mut answers: impl FnMut(&str) -> String + Send + 'static,
 ) -> (Running, std::thread::JoinHandle<Vec<String>>) {
@@ -206,6 +206,17 @@ pub(in crate::testing) fn gateway(firmware: &super::Firmware) -> Machine<'_> {
 }
 
 #[test]
+fn the_port_a_machine_hands_its_journal_out_on_is_the_one_its_image_writes_on() {
+    // Oracle: the device the test's layer writes the journal on, which
+    // udev names for the port by its name (docs/boot/testd.md, "Its
+    // journal, as it is written").
+    assert_eq!(
+        atomos_test_image::layer::JOURNAL_DEVICE,
+        format!("/dev/virtio-ports/{}", atomos_qemu::machine::JOURNAL_PORT)
+    );
+}
+
+#[test]
 fn a_machine_is_described_with_the_display_it_is_given() {
     // Technique: equivalence partitioning. Oracle: the harness's
     // machine, whose VGA card sits in its display's slot (atomos-qemu).
@@ -265,6 +276,7 @@ fn the_nvme_disk_a_floor_asks_for_is_numbered_and_after_every_other_disk_and_bou
             written: Written::Kept,
             boot_order: None,
             block: BLOCK,
+            physical: BLOCK,
         })
     );
     let slots = described.slots().expect("placed");
@@ -379,6 +391,7 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
                     written: Written::Discarded,
                     boot_order: Some(0),
                     block: BLOCK,
+                    physical: BLOCK,
                 },
                 // The disk standing for a file system it mounts by its
                 // label, written.
@@ -391,6 +404,7 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
                     written: Written::Kept,
                     boot_order: None,
                     block: BLOCK,
+                    physical: BLOCK,
                 },
             ],
             cards: machine.cards.clone(),
@@ -399,12 +413,19 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
                 file: PathBuf::from("/run/claims")
             }],
             credentials: Vec::new(),
-            // A line to its daemon.
-            ports: vec![Port {
-                name: "de.ts13.atomos.testd".to_owned(),
-                socket: PathBuf::from("/run/gw.asked.sock"),
-                log: Some(PathBuf::from("/run/gw.testd.log")),
-            }],
+            // A line to its daemon, and its journal beside its console.
+            ports: vec![
+                Port {
+                    name: "de.ts13.atomos.testd".to_owned(),
+                    end: End::Socket(PathBuf::from("/run/gw.asked.sock")),
+                    log: Some(PathBuf::from("/run/gw.testd.log")),
+                },
+                Port {
+                    name: "de.ts13.atomos.journal".to_owned(),
+                    end: End::File(PathBuf::from("/run/gw.journal.export")),
+                    log: None,
+                }
+            ],
             display: Display::None,
             monitors: None,
             vbe_writes: None,
@@ -412,16 +433,20 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
             sound: Sound::None,
         }
     );
-    // Its disk in the first slot, the stand-in after it, the bound card
-    // in its slot, the other card after the disks, and the line where no
-    // disk or card goes.
+    placed_and_captured(&described);
+}
+
+/// The gateway `described` of the test before: its disk in the first
+/// slot, the stand-in after it, the bound card in its slot, the other
+/// card after the disks, and the line where no disk or card goes; and
+/// every frame of the card the run looks through kept, a datagram of
+/// 576 bytes whole behind Ethernet's header and a VLAN's tag (RFC 2131's
+/// least a DHCP client takes, every option of it).
+fn placed_and_captured(described: &atomos_qemu::machine::Machine) {
     let slots = described.slots().expect("placed");
     assert_eq!(slots.disks, [Place::Virtio(0x02), Place::Virtio(0x03)]);
     assert_eq!(slots.cards, [0x04, 0x10]);
     assert_eq!(slots.ports, Some(0x1e));
-    // Every frame of the card the run looks through kept, a datagram of
-    // 576 bytes whole behind Ethernet's header and a VLAN's tag (RFC
-    // 2131's least a DHCP client takes, every option of it).
     assert_eq!(
         described.cards[0].capture,
         Some(Capture {
@@ -583,30 +608,30 @@ fn a_hypervisor_that_does_not_answer_is_said_by_its_socket_s_own_path() {
 fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_way() {
     use std::io::{BufRead as _, BufReader, Write as _};
 
-    use atomos_test_image::fitting::SETUP_STAGED;
+    use atomos_test_image::fitting::SETUP_SEALED;
 
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let run = deep_run(&temporary);
     let serial = run.join("serial.log");
-    // Its first start, staged: nothing asked of its hypervisor yet.
+    // Its first start, the seal made: nothing asked of its hypervisor yet.
     std::fs::write(
         &serial,
-        format!("{BOOTED}atomos-init: the machine ID is 0123\n{SETUP_STAGED}\n"),
+        format!("{BOOTED}atomos-init: the machine ID is 0123\n{SETUP_SEALED}\n"),
     )
     .expect("written");
     let mut running = heard_on_a_stand_in(&run, &serial);
-    running.staged = true;
+    running.sealing = true;
     running.qmp = run.join("gw.qmp.sock");
     let said = running
         .until_heard(
             Heard::Console,
             "its line",
             Timeout::Answer.duration(),
-            |said| said.contains(SETUP_STAGED),
+            |said| said.contains(SETUP_SEALED),
         )
         .expect("said");
-    assert!(said.contains(SETUP_STAGED));
-    assert!(running.staged, "still to start again");
+    assert!(said.contains(SETUP_SEALED));
+    assert!(running.sealing, "still to start again");
     // The start after it: told over QMP that a reboot ends it again, once.
     let listener = std::os::unix::net::UnixListener::bind(
         running.directory.address(&running.qmp).expect("an address"),
@@ -638,11 +663,12 @@ fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_w
     // for -- and a machine with no line to its daemon, as most beside
     // it are, is waited for as well.
     let other = tempfile::tempdir().expect("a directory of the test's own");
-    let unstaged = running_on_a_stand_in(other.path(), &other.path().join("serial.log"));
-    let mut both = super::past_their_staged_starts(vec![running, unstaged]).expect("started again");
+    let unsealing = running_on_a_stand_in(other.path(), &other.path().join("serial.log"));
+    let mut both =
+        super::past_their_sealing_starts(vec![running, unsealing]).expect("started again");
     drop(both.pop());
-    let mut running = both.pop().expect("the staged one");
-    assert!(!running.staged, "ended by a reboot again");
+    let mut running = both.pop().expect("the sealing one");
+    assert!(!running.sealing, "ended by a reboot again");
     assert_eq!(
         qemu.join().expect("asked")[1],
         r#"{"execute":"set-action","arguments":{"reboot":"shutdown"}}"#
@@ -747,11 +773,11 @@ fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
     // (decision 0258), which starts it again in place.
     assert_eq!(credited.reboot, Reboot::Ends);
     assert_eq!(typed.reboot, Reboot::Ends);
-    let staged = described(
-        Opened::Staged(Path::new("/run/vault.credential")),
+    let sealed = described(
+        Opened::Sealed(Path::new("/run/vault.credential")),
         Vec::new(),
     );
-    assert_eq!(staged.reboot, Reboot::Restarts);
+    assert_eq!(sealed.reboot, Reboot::Restarts);
     // Typed where its console is a socket, and nowhere else.
     let socket = || Some(PathBuf::from("/run/gw.serial.sock"));
     let typing = super::Typing::at(Some(Opened::Typed(&line)), socket()).expect("typed");
@@ -763,18 +789,18 @@ fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
     assert!(super::Typing::at(Some(Opened::Typed(&line)), None).is_none());
     let file = Path::new("/run/vault.credential");
     for vault in [
-        Some(Opened::Staged(file)),
+        Some(Opened::Sealed(file)),
         Some(Opened::Credential(file)),
         None,
     ] {
         assert!(super::Typing::at(vault, socket()).is_none(), "{vault:?}");
     }
     assert_eq!(
-        staged.credentials,
+        sealed.credentials,
         [Credential::File(PathBuf::from("/run/vault.credential"))]
     );
     assert_eq!(
-        staged.serial,
+        sealed.serial,
         Serial::Logged {
             log: PathBuf::from("/run/gw.serial.log")
         }
@@ -783,18 +809,18 @@ fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
 
 #[test]
 fn the_start_after_the_stand_in_for_setup_is_told_by_atomos_init_speaking_after_its_line() {
-    use atomos_test_image::fitting::SETUP_STAGED;
+    use atomos_test_image::fitting::SETUP_SEALED;
 
-    use super::started_again_after_staging;
+    use super::started_again_after_sealing;
 
     let first = "atomos-init: the machine ID is 0123\n[  OK  ] Started units\n";
-    assert!(!started_again_after_staging(first));
-    let staged = format!("{first}{SETUP_STAGED}\n[  OK  ] Reached target reboot.target\n");
-    assert!(!started_again_after_staging(&staged));
-    assert!(started_again_after_staging(&format!(
-        "{staged}BdsDxe: loading Boot0001\natomos-init: the machine ID is 0123\n"
+    assert!(!started_again_after_sealing(first));
+    let sealed = format!("{first}{SETUP_SEALED}\n[  OK  ] Reached target reboot.target\n");
+    assert!(!started_again_after_sealing(&sealed));
+    assert!(started_again_after_sealing(&format!(
+        "{sealed}BdsDxe: loading Boot0001\natomos-init: the machine ID is 0123\n"
     )));
-    assert!(!started_again_after_staging(
+    assert!(!started_again_after_sealing(
         "atomos-init: the machine ID is 0123\n"
     ));
 }
@@ -834,7 +860,7 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
         }),
         daemon: None,
         clock: super::Clock::Real,
-        staged: false,
+        sealing: false,
         ordered: std::cell::RefCell::new(Vec::new()),
         secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
     };
@@ -893,48 +919,26 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
 /// line for the claim, which is the claim's answer.
 #[test]
 fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
-    use std::io::BufRead as _;
     let temporary = tempfile::Builder::new()
         .prefix("atomos-denied-")
         .tempdir()
         .expect("a directory of the test's own");
     let at = temporary.path();
-    let serial = at.join("serial.log");
-    std::fs::write(&serial, "[    0.000000] Secure boot enabled\n").expect("what it said first");
-    let log = at.join("testd.log");
+    // The daemon, asked on its line: a refusal since the first answer.
+    let (mut running, heard) = answering_on_a_stand_in(at, |_| {
+        "TESTD failed hardening:apparmor/nothing_denied [hardening:-]\t\
+         AppArmor refused, in this boot:"
+            .to_owned()
+    });
     say(
-        &log,
+        &at.join("testd.log"),
         &["TESTD ok hardening:apparmor/nothing_denied [hardening:-]"],
     );
-    let socket = at.join("asked.sock");
-    let directory = Directory::open(at).expect("the run's directory");
-    let listener =
-        std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
-            .expect("the line to its daemon");
-    let said = log.clone();
-    // The daemon, asked on its line: a refusal since the first answer.
-    let daemon = std::thread::spawn(move || {
-        let (line, _) = listener.accept().expect("connected");
-        let mut asked = String::new();
-        std::io::BufReader::new(line)
-            .read_line(&mut asked)
-            .expect("asked");
-        let refused = "TESTD failed hardening:apparmor/nothing_denied [hardening:-]\t\
-                       AppArmor refused, in this boot:";
-        say(&said, &[refused]);
-        asked
-    });
-    let mut running = running_on_a_stand_in(at, &serial);
-    running.daemon = Some(Line::connected(at, socket, log).expect("connecting"));
     let claims = "hardening:apparmor/nothing_denied\tthree\thardening:-\n";
     let carried = super::super::tests::wired("", claims, Vec::new());
     let kept = "";
     let told = super::super::booting::refusals(&mut running, (&carried, kept))
         .expect("answered at the end");
-    assert_eq!(
-        daemon.join().expect("the daemon"),
-        "ask hardening:apparmor/nothing_denied\n"
-    );
     assert!(
         told.starts_with("TESTD failed hardening:apparmor/nothing_denied ") && told.ends_with('\n'),
         "{told}"
@@ -950,6 +954,11 @@ fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
     assert_eq!(
         super::super::booting::refusals(&mut running, (&carried, left)).expect("not asked"),
         ""
+    );
+    drop(running);
+    assert_eq!(
+        heard.join().expect("the daemon"),
+        ["ask hardening:apparmor/nothing_denied"]
     );
     // An image that makes it, in a run that did not leave it out, whose
     // round did not answer it: a red of its own, never silence.
@@ -1907,7 +1916,7 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
         typing: None,
         daemon: Some(Line::connected(at, socket, testd).expect("connecting")),
         clock: super::Clock::Real,
-        staged: false,
+        sealing: false,
         ordered: std::cell::RefCell::new(Vec::new()),
         secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
     };

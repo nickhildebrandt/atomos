@@ -113,8 +113,7 @@ struct Tries {
 impl Tries {
     /// The tries of the lock at `lock`, from now on.
     fn of(lock: &Path) -> Self {
-        let watch = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)
-            .expect("an inotify descriptor");
+        let watch = inotify::init(CreateFlags::NONBLOCK).expect("an inotify descriptor");
         // Its opens too, so that two closes in a row are never told as one
         // (inotify(7) joins an event to the same one unread before it).
         inotify::add_watch(&watch, lock, WatchFlags::OPEN | WatchFlags::CLOSE_WRITE)

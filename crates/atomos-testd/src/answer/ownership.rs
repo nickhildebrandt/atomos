@@ -41,7 +41,7 @@ pub(crate) const ACL: &str = "system.posix_acl_access";
 pub(super) fn acl_holds(path: &str, entry: &str, accounts: &Database) -> Answer {
     match acl_of(path, accounts) {
         Err(why) => Answer::Failed(why),
-        Ok(entries) if entries.iter().any(|held| held == entry) => Answer::Ok,
+        Ok(entries) if entries.iter().any(|held| held == entry) => Answer::Ok(super::value(entry)),
         Ok(entries) if entries.is_empty() => {
             Answer::Failed(format!("{path} has no access control list"))
         }
@@ -157,13 +157,13 @@ fn named(
 ) -> Answer {
     if let Ok(number) = wanted.parse::<u32>() {
         return if number == id {
-            Answer::Ok
+            Answer::Ok(super::value(id.to_string()))
         } else {
             Answer::Failed(format!("{path} is {relation} {id}, not {number}"))
         };
     }
     match name_of(id) {
-        Ok(Some(name)) if name == wanted => Answer::Ok,
+        Ok(Some(name)) if name == wanted => Answer::Ok(super::value(format!("{name} ({id})"))),
         Ok(Some(name)) => Answer::Failed(format!("{path} is {relation} {name:?}")),
         Ok(None) => Answer::Failed(format!(
             "{path} is {relation} {id}, which the user database does not name"
@@ -180,6 +180,7 @@ mod tests {
     use atomos_user_database::multiplexer::{Multiplexer, Records, group, user};
     use atomos_user_database::{Database, WITHIN};
 
+    use super::super::value;
     use super::{Answer, Unread};
 
     /// A directory of one test's own, gone when the test is.
@@ -368,7 +369,7 @@ mod tests {
 
         assert_eq!(
             super::acl_holds(&path, &format!("group:{own}:r-x"), &accounts),
-            Answer::Ok
+            Answer::Ok(super::super::value(format!("group:{own}:r-x")))
         );
         assert_eq!(
             super::acl_holds(&path, "group:adm:r-x", &accounts),
@@ -411,7 +412,7 @@ mod tests {
                     .map(|user| user.map(|user| user.name))
             })
         };
-        assert_eq!(owner(1000, "ada"), Answer::Ok);
+        assert_eq!(owner(1000, "ada"), Answer::Ok(value("ada (1000)")));
         assert_eq!(
             owner(1000, "bob"),
             Answer::Failed("/srv/x is owned by \"ada\"".to_owned())
@@ -427,7 +428,7 @@ mod tests {
                 .group_by_gid(gid)
                 .map(|group| group.map(|group| group.name))
         });
-        assert_eq!(group, Answer::Ok);
+        assert_eq!(group, Answer::Ok(value("adm (4)")));
         drop(multiplexer);
         let Answer::Failed(why) = owner(1000, "ada") else {
             panic!("a database that does not answer is no answer");
@@ -459,8 +460,14 @@ mod tests {
         .expect("the multiplexer serving");
         let accounts = Database::at(socket, WITHIN);
 
-        assert_eq!(super::owned_by(&path, "ada", &accounts), Answer::Ok);
-        assert_eq!(super::in_group(&path, "adm", &accounts), Answer::Ok);
+        assert_eq!(
+            super::owned_by(&path, "ada", &accounts),
+            Answer::Ok(value(format!("ada ({})", metadata.uid())))
+        );
+        assert_eq!(
+            super::in_group(&path, "adm", &accounts),
+            Answer::Ok(value(format!("adm ({})", metadata.gid())))
+        );
         assert_eq!(
             super::owned_by(&path, "bob", &accounts),
             Answer::Failed(format!("{path} is owned by \"ada\""))

@@ -459,8 +459,7 @@ const CONSOLE_LOOK: Duration = Duration::from_millis(200);
 ///
 /// Where the kernel refuses the watch for another reason.
 fn watching(path: &Path) -> Option<OwnedFd> {
-    let watch =
-        inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).expect("an inotify descriptor");
+    let watch = inotify::init(CreateFlags::NONBLOCK).expect("an inotify descriptor");
     match inotify::add_watch(&watch, path, WatchFlags::MODIFY) {
         Err(Errno::NOENT) => None,
         watched => {

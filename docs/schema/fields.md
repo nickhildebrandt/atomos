@@ -259,7 +259,7 @@ row of each.
 | `tests.postgres` | removed | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
 | `tests.process` | fact | none: a kind of test, one of which each test writes |
 | `tests.reachable` | fact | none: a kind of test, one of which each test writes |
-| `tests.report` | fact | none: a command's test claims its exit alone; beside `command`, the file on the machine its suite writes its report to -- JUnit's XML, CTRF or TAP, read by what it is -- each case of which is a result of its own; refused beside `holds: false` and `logged_by`, and in the verified system or the kernel's file systems |
+| `tests.report` | fact | none: a command's test claims its exit alone; beside `command`, the file on the machine its suite writes its report to -- JUnit's XML, CTRF or TAP, read by what it is -- each case of which is a result of its own; refused beside `holds: false`, and in the verified system or the kernel's file systems |
 | `tests.resolves` | fact | none: a kind of test, one of which each test writes |
 | `tests.route` | fact | none: a kind of test, one of which each test writes |
 | `tests.severity` | fact | none: a line of any severity; beside `journal`, the least severe its line is of |
@@ -305,6 +305,7 @@ row of each.
 | `tests.steps.port` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.process` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.reachable` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.report` | fact | none: a command's step claims its exit alone; beside `command`, the file on the machine its suite writes its report to -- JUnit's XML, CTRF or TAP, read by what it is -- each case of which is a result of its own under the step's claim; refused beside `holds: false`, and in the verified system or the kernel's file systems |
 | `tests.steps.resolves` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.restart` | fact | none: an act, one of which a step writes where it writes no kind -- the unit restarted, and the machine settled after it |
 | `tests.steps.route` | fact | none: a kind of test, one of which a step writes where it writes no act |
@@ -599,7 +600,7 @@ row of each.
 | `tests.postgres` | removed | none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362) |
 | `tests.process` | fact | none: a kind of test, one of which each test writes |
 | `tests.reachable` | fact | none: a kind of test, one of which each test writes |
-| `tests.report` | fact | none: a command's test claims its exit alone; beside `command`, the file on the machine its suite writes its report to -- JUnit's XML, CTRF or TAP, read by what it is -- each case of which is a result of its own; refused beside `holds: false` and `logged_by`, and in the verified system or the kernel's file systems |
+| `tests.report` | fact | none: a command's test claims its exit alone; beside `command`, the file on the machine its suite writes its report to -- JUnit's XML, CTRF or TAP, read by what it is -- each case of which is a result of its own; refused beside `holds: false`, and in the verified system or the kernel's file systems |
 | `tests.resolves` | fact | none: a kind of test, one of which each test writes |
 | `tests.route` | fact | none: a kind of test, one of which each test writes |
 | `tests.severity` | fact | none: a line of any severity; beside `journal`, the least severe its line is of |
@@ -645,6 +646,7 @@ row of each.
 | `tests.steps.port` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.process` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.reachable` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.report` | fact | none: a command's step claims its exit alone; beside `command`, the file on the machine its suite writes its report to -- JUnit's XML, CTRF or TAP, read by what it is -- each case of which is a result of its own under the step's claim; refused beside `holds: false`, and in the verified system or the kernel's file systems |
 | `tests.steps.resolves` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.restart` | fact | none: an act, one of which a step writes where it writes no kind -- the unit restarted, and the machine settled after it |
 | `tests.steps.route` | fact | none: a kind of test, one of which a step writes where it writes no act |

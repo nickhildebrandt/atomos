@@ -904,7 +904,11 @@ mod tests {
         let said = answer.lines(
             Speaker::Machine,
             &claim,
-            (None, std::time::Duration::from_millis(42)),
+            (
+                None,
+                std::time::Duration::from_millis(42),
+                1_798_134_594_000,
+            ),
         );
         let directory = tempfile::tempdir().expect("a directory");
         let mut file = std::fs::File::options()
@@ -942,15 +946,26 @@ mod tests {
             took: Some(took),
             ..Line::new(Speaker::Machine, verdict, id, "tests.report:9:7")
         };
+        // The claim's own line carries its kind, what was asked and when.
+        let claimed = Line {
+            kind: Some("command-reports".to_owned()),
+            asked: Some(atomos_test_world::answer::Said::asked(
+                &claim.kind,
+                &claim.fields,
+                atomos_cryptography::digest::content,
+            )),
+            at: Some(1_798_134_594_000),
+            ..line(
+                Verdict::Failed,
+                "tests:suite",
+                "1 of 2 cases failed, the first login page",
+                42,
+            )
+        };
         assert_eq!(
             read,
             [
-                line(
-                    Verdict::Failed,
-                    "tests:suite",
-                    "1 of 2 cases failed, the first login page",
-                    42
-                ),
+                claimed,
                 line(Verdict::Ok, "tests:suite/api%20health", "", 12),
                 line(
                     Verdict::Failed,

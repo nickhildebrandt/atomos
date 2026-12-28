@@ -27,6 +27,9 @@ harness = false
 name = "service"
 
 [dependencies]
+# An app's ID by systemd's convention, which a caller's unit names its app
+# by and a document's grant is checked against (decision 0239).
+atomos-app-id = { workspace = true }
 # The session's bus: atomos's own synchronous client and codec (decision
 # 0150).
 atomos-dbus = { workspace = true }

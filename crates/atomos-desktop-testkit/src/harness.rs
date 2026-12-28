@@ -510,14 +510,13 @@ fn each_variant(variants: &[reference::Variant]) -> Result<ExitCode, Error> {
         // are still waited for.
         runs.push((variant.name(), command.spawn()));
     }
-    // Each run waits its own tests for as long as a run does; the deadline
-    // is that and the time a run takes to start and end its display.
-    let deadline = Instant::now() + Timeout::Scenario.duration() + Timeout::Start.duration();
+    // Each run waits its own tests for as long as a run does: the runs
+    // started together, each is waited for within that bound of its own.
     let mut failed = Vec::new();
     for (name, run) in runs {
-        let ended = run.map_err(Error::Start).and_then(|mut run| {
-            waited(&mut run, deadline.saturating_duration_since(Instant::now()))
-        });
+        let ended = run
+            .map_err(Error::Start)
+            .and_then(|mut run| waited(&mut run, Timeout::Scenario));
         if !matches!(ended, Ok(Ended::Exited(status)) if status.success()) {
             failed.push(format!("variant {name}"));
         }

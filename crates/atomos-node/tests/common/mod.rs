@@ -6,5 +6,5 @@
 
 /// The SHA-256 of `bytes`, in hexadecimal, as `SHA256SUMS` writes it.
 pub(crate) fn sha256(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    hex::encode(atomos_cryptography::digest::content(bytes))
 }

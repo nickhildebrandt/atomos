@@ -631,7 +631,10 @@ fn a_security_receiver_is_held_until_acknowledged_naming_the_evidence_s_period()
     let warning = &raised[0];
     assert_eq!(
         warning.facts.as_deref(),
-        Some(format!("telemetry.security.to: {SIEM}; retention.security_evidence: 90d").as_str())
+        Some(
+            format!("telemetry.security.to: {SIEM}; retention.security_evidence: 90d; project: gw")
+                .as_str()
+        )
     );
     assert_eq!(
         warning.text,

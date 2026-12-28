@@ -40,6 +40,7 @@ const AWAITING_KINDS: &[(&str, &[&str])] = &[
     ("dns:threats/feodo", &["dig"]),
     ("dns:threats/feodo/version", &["dig"]),
     ("dns:validates", &["dig"]),
+    ("firewall:resolver_walled", &["dig"]),
     // A name asked of the network's resolver alone, in a mount namespace of
     // the claim's own, and the addresses it answers held to the machine's:
     // that kind of DNS, and the addresses by netlink.
@@ -85,12 +86,14 @@ const AWAITING_KINDS: &[(&str, &[&str])] = &[
     // where getconf says them, the services' runs compared where diff does,
     // and the addresses asked by netlink where ip lists them.
     ("layers:floor", &["awk", "bash", "getconf"]),
+    ("layers:killed_in_order", &["awk", "bash", "getconf"]),
     (
         "layers:lower_layers_serve",
         &["awk", "bash", "diff", "getconf", "ip"],
     ),
     ("layers:tasks_from_the_start", &["awk", "bash", "getconf"]),
     ("layers:workload_bounded", &["awk", "bash", "getconf"]),
+    ("layers:workload_unpressed", &["awk", "bash", "getconf"]),
     // Each attack of the exhaustion catalogue, asked with the same words:
     // paid by the same kind, which starts the attack's units in the
     // workload's slice and judges the base as the layers' claims do.
@@ -175,6 +178,12 @@ fn the_first_image_s_claims_run_only_programs_it_carries_but_those_awaiting_thei
             )
         })
         .collect();
+    // A claim named twice would be swallowed by the map: refused.
+    assert_eq!(
+        awaiting.len(),
+        AWAITING_KINDS.len(),
+        "a claim is named twice in AWAITING_KINDS"
+    );
     let table: Vec<String> = foreign
         .iter()
         .map(|(id, programs)| {

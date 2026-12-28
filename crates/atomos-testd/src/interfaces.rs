@@ -131,7 +131,7 @@ fn judged_link(
             .any(|found| found.four && found.prefix == exactly),
     };
     if holds {
-        return Answer::Ok;
+        return Answer::Ok(crate::answer::value(held.join(" ")));
     }
     let wanted = match address {
         "global" => "an IPv4 address of global scope".to_owned(),
@@ -163,8 +163,10 @@ fn judged_route(destination: IpAddr, interface: &str, gateway: &str, taken: &Tak
     }
     let through = taken.gateway.map(|gateway| gateway.to_string());
     match (gateway, through) {
-        ("-", _) => Answer::Ok,
-        (wanted, Some(through)) if through == wanted => Answer::Ok,
+        ("-", _) => Answer::Ok(crate::answer::value(by)),
+        (wanted, Some(through)) if through == wanted => {
+            Answer::Ok(crate::answer::value(format!("{by} through {through}")))
+        }
         (wanted, through) => Answer::Failed(format!(
             "the kernel's route to {destination} by {interface} goes through {}, not {wanted}",
             through.as_deref().unwrap_or("no router")
@@ -239,6 +241,10 @@ impl Kernel {
     /// `message` sent with `flags`, and each message of its answer handed to
     /// `each`, to its end: a dump's, or its acknowledgement. The answer read,
     /// which says whether the kernel changed what it dumped meanwhile.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "asks the kernel's route family for a link's state and the route it takes to an address, a netlink request: without it a link-held or route-taken claim would be judged by a program's words, not the kernel's answer (ci/raw-datagram-senders.tsv)"
+    )]
     fn exchanged(
         &mut self,
         message: RouteNetlinkMessage,
@@ -485,7 +491,7 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr};
 
     use super::{Address, Link, Taken, about, judged_link, judged_route};
-    use crate::answer::Answer;
+    use crate::answer::{Answer, value};
 
     fn link(carrier: bool, session: bool) -> Link {
         Link {
@@ -521,19 +527,19 @@ mod tests {
         };
         assert_eq!(
             held(Some(link(true, false)), &global, "carrier", "global"),
-            Answer::Ok
+            Answer::Ok(value("192.0.2.7/24"))
         );
         assert_eq!(
             held(Some(link(false, true)), &global, "session", "global"),
-            Answer::Ok
+            Answer::Ok(value("192.0.2.7/24"))
         );
         assert_eq!(
             held(Some(link(true, false)), &[], "carrier", "none"),
-            Answer::Ok
+            Answer::Ok(value(""))
         );
         assert_eq!(
             held(Some(link(true, false)), &global, "carrier", "192.0.2.7/24"),
-            Answer::Ok
+            Answer::Ok(value("192.0.2.7/24"))
         );
         for (link, addresses, layer, wanted, why) in [
             (
@@ -628,7 +634,7 @@ mod tests {
         };
         assert_eq!(
             judged_route(away, "lan", "-", &taken(wan.clone(), router, wan.clone())),
-            Answer::Ok
+            Answer::Ok(value("lan"))
         );
         assert_eq!(
             judged_route(
@@ -637,7 +643,7 @@ mod tests {
                 "198.51.100.1",
                 &taken(wan.clone(), router, wan.clone())
             ),
-            Answer::Ok
+            Answer::Ok(value("lan through 198.51.100.1"))
         );
         for (taken, gateway, why) in [
             (
@@ -698,9 +704,14 @@ mod tests {
     #[test]
     fn the_kernel_is_asked_of_the_loopback_and_answers_as_every_namespace_has_it() {
         let asked = |kind: &str, fields: &[&str]| about(kind, fields).expect("a claim of these");
-        assert_eq!(
-            asked("link-held", &["lo", "carrier", "127.0.0.1/8"]),
-            Answer::Ok
+        // Held, by every address the kernel gives the loopback.
+        let Answer::Ok(held) = asked("link-held", &["lo", "carrier", "127.0.0.1/8"]) else {
+            panic!("the loopback holds 127.0.0.1/8");
+        };
+        assert!(
+            held.written().starts_with("127.0.0.1/8"),
+            "{}",
+            held.written()
         );
         // The loopback's IPv6 address too, where the kernel gives it one.
         let loopback = failed(asked("link-held", &["lo", "carrier", "global"]));
@@ -717,7 +728,10 @@ mod tests {
             failed(asked("link-held", &["atomos-none0", "carrier", "none"])),
             "the kernel has no interface atomos-none0"
         );
-        assert_eq!(asked("route-taken", &["127.0.0.1", "lo", "-"]), Answer::Ok);
+        assert_eq!(
+            asked("route-taken", &["127.0.0.1", "lo", "-"]),
+            Answer::Ok(value("lo"))
+        );
         assert_eq!(
             failed(asked("route-taken", &["127.0.0.1", "atomos-none0", "-"])),
             "the kernel has no interface atomos-none0"
@@ -726,7 +740,10 @@ mod tests {
             failed(asked("route-taken", &["127.0.0.1", "lo", "192.0.2.1"])),
             "the kernel's route to 127.0.0.1 by lo goes through no router, not 192.0.2.1"
         );
-        assert_eq!(asked("route-taken", &["::1", "lo", "-"]), Answer::Ok);
+        assert_eq!(
+            asked("route-taken", &["::1", "lo", "-"]),
+            Answer::Ok(value("lo"))
+        );
         assert_eq!(
             failed(asked("route-taken", &["nowhere", "lo", "-"])),
             "\"nowhere\" is no address"

@@ -126,12 +126,38 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
                 lapsed: None,
             }),
     );
+    // What a QEMU test answers by what it adds before it builds the
+    // fixture, raised as the fixture's file is: held to be raised.
+    for (file, id) in ANSWERED_WHEN_BUILT {
+        if Path::new(file).parent() == Path::new(shown).parent() {
+            let before = findings.len();
+            findings.retain(|stopped| !(stopped.path == *file && stopped.warning.id() == *id));
+            assert_eq!(
+                findings.len() + 1,
+                before,
+                "{file} raises {id} as it is, which its QEMU test answers"
+            );
+        }
+    }
     if findings.is_empty() {
         Ok(())
     } else {
         Err(atomos_config::warnings::Unacknowledged { findings }.at())
     }
 }
+
+/// What a fixture raises as its file is, which the QEMU test that builds
+/// it answers by what it adds first: by its machine's file and the
+/// finding. The suited router's sensor is asked what it answers by the
+/// suite the client runs -- a test of the project's that the QEMU test
+/// adds with the suite's program, compiled there
+/// (`crates/atomos-cli/tests/qemu/suited.rs`); the fixture cannot name it,
+/// as `atomos validate` reads every file a test names, so the warning is
+/// the right answer to the fixture as it is.
+const ANSWERED_WHEN_BUILT: &[(&str, &str)] = &[(
+    "crates/atomos-cli/data/machines/suited/router.atomos.yaml",
+    "application-without-tests",
+)];
 
 #[test]
 fn every_configuration_the_repository_keeps_passes_the_check() {

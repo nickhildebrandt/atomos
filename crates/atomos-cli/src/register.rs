@@ -1288,7 +1288,7 @@ fn finished(
 
 #[cfg(test)]
 mod tests {
-    use atomos_secret::SecretBox;
+    use atomos_secret::Buffer;
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::project;
 
@@ -1315,7 +1315,7 @@ mod tests {
         let mut made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
         made.anchored(&vault::anchor_now(&project).expect("an anchor"))
             .expect("anchored");
-        made.put_generated(SEED, &SecretBox::new(Box::new(vec![1; 5])))
+        made.put_generated(SEED, &Buffer::from(&[1; 5][..]))
             .expect("put");
         let mut guard = vault::Guard::taken(&project).expect("taken");
         guard.write(&made).expect("written");

@@ -365,7 +365,9 @@ impl Interposed {
     #[must_use]
     pub fn before(emulator: &Emulator) -> Self {
         let (commands, control) = adjacent_ports();
-        let port = commands.local_addr().expect("bound").port();
+        let port = crate::port::Port::of_listener(&commands)
+            .expect("bound")
+            .number();
         let behind = emulator.port();
         let asked = Arc::new(Mutex::new(Vec::new()));
         let heard = Arc::new(Mutex::new(Vec::new()));
@@ -475,7 +477,7 @@ fn adjacent_ports() -> (TcpListener, TcpListener) {
         .take(64)
         .find_map(|commands| {
             let commands = commands.ok()?;
-            let port = commands.local_addr().ok()?.port();
+            let port = crate::port::Port::of_listener(&commands).ok()?.number();
             let control = TcpListener::bind(("127.0.0.1", port.checked_add(1)?)).ok()?;
             Some((commands, control))
         })

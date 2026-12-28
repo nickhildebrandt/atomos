@@ -136,7 +136,7 @@ fn ctrf_s_examples_are_the_files_ctrf_published() {
         let (sum, name) = line.split_once("  ").expect("a sum and a name");
         let bytes = std::fs::read(examples().join(name)).expect("vendored");
         assert_eq!(
-            hex::encode(atomos_cryptography::digest::sha256(&bytes)),
+            hex::encode(atomos_cryptography::digest::content(&bytes)),
             sum,
             "{name}"
         );

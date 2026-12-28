@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 
 use atomos_error::said;
 
-use super::steps::{denied, memory_keeps_attributes};
+use super::steps::{InStep as _, denied, memory_keeps_attributes};
 use super::{
-    Bound, DEVICES, Error, LAYER, MERGED, OVERLAY, OrUnavailable as _, Step, UPPER,
+    At as _, Bound, DEVICES, Error, LAYER, MERGED, OVERLAY, OrUnavailable as _, Step, UPPER,
     bind_the_package_cache, system, unavailable,
 };
 
@@ -114,24 +114,21 @@ pub(super) fn mount_the_system(
 ///
 /// [measurement 0030]: ../../../../docs/measurements/0030-the-tree-kept-from-run-to-run.md
 pub(super) fn lay_the_overlay(root: &Path, given: super::room::Given) -> Result<PathBuf, Error> {
-    let io = |path: PathBuf| {
-        move |source: std::io::Error| Error::SetUp {
-            step: Step::Overlay,
-            errno: source.raw_os_error(),
-            why: format!("{} could not be made: {}", path.display(), said(&source)),
-        }
-    };
+    let unmade = |path: &Path| format!("{} could not be made", path.display());
     for place in [LAYER, MERGED] {
         let path = root.join(place);
         match std::fs::remove_dir_all(&path) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(io(path)(error));
+                return Err(error).in_step(Step::Overlay, unmade(&path));
             }
             _ => {}
         }
-        std::fs::create_dir(&path).map_err(io(path))?;
+        std::fs::create_dir(&path).in_step(Step::Overlay, unmade(&path))?;
     }
-    std::env::set_current_dir(root).map_err(io(root.to_path_buf()))?;
+    std::env::set_current_dir(root).in_step(
+        Step::Overlay,
+        format_args!("{} could not be entered", root.display()),
+    )?;
     atomos_syscall::mount::mount(
         "tmpfs",
         LAYER,
@@ -142,7 +139,7 @@ pub(super) fn lay_the_overlay(root: &Path, given: super::room::Given) -> Result<
     .map_err(|error| unavailable("the programs' upper layer could not be made", &error))?;
     for layer in [UPPER, OVERLAY] {
         let path = root.join(LAYER).join(layer);
-        std::fs::create_dir(&path).map_err(io(path))?;
+        std::fs::create_dir(&path).in_step(Step::Overlay, unmade(&path))?;
     }
     atomos_syscall::mount::mount(
         "overlay",
@@ -171,21 +168,7 @@ pub(super) fn lay_the_overlay(root: &Path, given: super::room::Given) -> Result<
 /// onto it one by one, the links every program expects, and shared memory
 /// that is not the build machine's.
 pub(super) fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
-    let io = |path: &Path| {
-        let path = path.display().to_string();
-        move |source: std::io::Error| Error::SetUp {
-            step: Step::Devices,
-            errno: source.raw_os_error(),
-            why: format!("{path} could not be made: {}", said(&source)),
-        }
-    };
-    let failing = |what: String| {
-        move |error: atomos_syscall_process::Errno| Error::SetUp {
-            step: Step::Devices,
-            errno: Some(error.raw_os_error()),
-            why: format!("{what}: {}", said(&error)),
-        }
-    };
+    let unmade = |path: &Path| format!("{} could not be made", path.display());
     atomos_syscall::mount::mount(
         "tmpfs",
         dev,
@@ -195,12 +178,13 @@ pub(super) fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         // are more than enough, and all a program can fill it with.
         c"mode=0755,size=1m,nr_inodes=256",
     )
-    .map_err(failing("/dev could not be made in the tree".to_owned()))?;
+    .in_step(Step::Devices, "/dev could not be made in the tree")?;
     for device in DEVICES {
         let target = dev.join(device);
-        std::fs::File::create(&target).map_err(io(&target))?;
-        atomos_syscall::mount::mount_bind(format!("/dev/{device}").as_str(), &target).map_err(
-            failing(format!("/dev/{device} could not be bound into the tree")),
+        std::fs::File::create(&target).in_step(Step::Devices, unmade(&target))?;
+        atomos_syscall::mount::mount_bind(format!("/dev/{device}").as_str(), &target).in_step(
+            Step::Devices,
+            format_args!("/dev/{device} could not be bound into the tree"),
         )?;
     }
     // The consoles the machine the image is for will have, by name and not as
@@ -210,7 +194,7 @@ pub(super) fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
     // while finding none ships a script that sets up no console at all.
     for console in 1..=6 {
         let target = dev.join(format!("tty{console}"));
-        std::fs::File::create(&target).map_err(io(&target))?;
+        std::fs::File::create(&target).in_step(Step::Devices, unmade(&target))?;
     }
     for (name, target) in [
         ("fd", "/proc/self/fd"),
@@ -219,13 +203,13 @@ pub(super) fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         ("stderr", "/proc/self/fd/2"),
     ] {
         let link = dev.join(name);
-        std::os::unix::fs::symlink(target, &link).map_err(io(&link))?;
+        std::os::unix::fs::symlink(target, &link).in_step(Step::Devices, unmade(&link))?;
     }
     // Terminals of its own: a maintainer script may ask for one, and says so
     // in an error when there is none. A new instance, so none of the
     // machine's terminals is among them.
     let pts = dev.join("pts");
-    std::fs::create_dir(&pts).map_err(io(&pts))?;
+    std::fs::create_dir(&pts).in_step(Step::Devices, unmade(&pts))?;
     atomos_syscall::mount::mount(
         "devpts",
         &pts,
@@ -233,12 +217,12 @@ pub(super) fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         atomos_syscall::mount::MountFlags::NOSUID | atomos_syscall::mount::MountFlags::NOEXEC,
         c"newinstance,ptmxmode=0666,mode=0620",
     )
-    .map_err(failing("/dev/pts could not be made in the tree".to_owned()))?;
+    .in_step(Step::Devices, "/dev/pts could not be made in the tree")?;
     let ptmx = dev.join("ptmx");
-    std::os::unix::fs::symlink("pts/ptmx", &ptmx).map_err(io(&ptmx))?;
+    std::os::unix::fs::symlink("pts/ptmx", &ptmx).in_step(Step::Devices, unmade(&ptmx))?;
 
     let shm = dev.join("shm");
-    std::fs::create_dir(&shm).map_err(io(&shm))?;
+    std::fs::create_dir(&shm).in_step(Step::Devices, unmade(&shm))?;
     atomos_syscall::mount::mount(
         "tmpfs",
         &shm,
@@ -249,7 +233,7 @@ pub(super) fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         // script keeps in shared memory is a lock or a semaphore.
         c"mode=1777,size=64m,nr_inodes=4096",
     )
-    .map_err(failing("/dev/shm could not be made in the tree".to_owned()))
+    .in_step(Step::Devices, "/dev/shm could not be made in the tree")
 }
 
 /// A place in the tree to mount something on: made where it is missing, and
@@ -280,18 +264,10 @@ pub(super) fn place_making(
                 });
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                std::fs::create_dir(&at).map_err(|source| Error::Io {
-                    path: at.display().to_string(),
-                    source,
-                })?;
+                std::fs::create_dir(&at).at(at.display())?;
                 made.push(at.strip_prefix(root).unwrap_or(&at).display().to_string());
             }
-            Err(source) => {
-                return Err(Error::Io {
-                    path: at.display().to_string(),
-                    source,
-                });
-            }
+            Err(source) => return Err(source).at(at.display()),
         }
     }
     Ok(at)

@@ -553,10 +553,14 @@ mod tests {
                 Err(error) => panic!("{row}: {}", atomos_error::said(&error)),
                 Ok(()) => {
                     let (back, authentic) = Fields::read(&packet, 48, Some(&key)).expect("read");
-                    assert!(authentic, "{row}");
+                    assert!(matches!(authentic, super::Seal::Opened { .. }), "{row}");
                     assert_eq!(back, fields, "{row}");
                     let (_, opened) = Fields::read(&packet, 48, Some(&other)).expect("read");
-                    if opened { "unsealed" } else { "sealed" }
+                    if matches!(opened, super::Seal::Opened { .. }) {
+                        "unsealed"
+                    } else {
+                        "sealed"
+                    }
                 }
             };
             assert_eq!(written, expected, "{row}");

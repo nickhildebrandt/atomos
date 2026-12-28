@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The claims a run's machine tests judged, read back from their records
-//! (roadmap M0.268): `cargo xtask claims counted <records> <ran>`, over the
-//! run's directory of QEMU tests' records (`ATOMOS_CI_RECORDS`,
-//! [`crate::run::RECORDS`]), `<ran>` the number of acceptance test targets
-//! the stage ran. The effect stage calls it at its end once its readers
-//! take the test daemon's own log: on the shared serial console the
-//! kernel's messages tear the answers it reads.
+//! (roadmap M0.268): `cargo xtask claims counted <records> <ran>`, at the
+//! end of the effect stage, over the run's directory of QEMU tests' records
+//! (`ATOMOS_CI_RECORDS`, [`crate::run::RECORDS`]), `<ran>` the number of
+//! acceptance test targets the stage ran.
 //!
 //! Each test's record (atomos-testkit's evidence module) keeps `claims`:
 //! every answer its machines' test daemons and probers said, a line each,

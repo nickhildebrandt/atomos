@@ -58,7 +58,7 @@ impl Serving {
         say: Say,
     ) -> Result<Self, io::Error> {
         let server = Server::listening(listener, product, now)?;
-        let wake = File::from(eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?);
+        let wake = File::from(eventfd(0, EventfdFlags::NONBLOCK)?);
         let woken = wake.try_clone()?;
         let (tell, told) = channel();
         let thread = std::thread::Builder::new()

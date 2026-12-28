@@ -526,7 +526,11 @@ mod tests {
             .find_map(|line| line.strip_suffix(name)?.strip_suffix("  "))
             .expect("a digest pinned for the file");
         let bytes = std::fs::read(vectors().join(name)).expect("vendored");
-        assert_eq!(hex::encode(crate::digest::sha256(&bytes)), pinned, "{name}");
+        assert_eq!(
+            hex::encode(crate::digest::content(&bytes)),
+            pinned,
+            "{name}"
+        );
         String::from_utf8(bytes).expect("text")
     }
 

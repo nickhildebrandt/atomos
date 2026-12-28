@@ -17,8 +17,8 @@ use super::desktop::{
 #[test]
 fn a_unit_s_name_reaches_a_command_as_written() {
     let names = [
-        atomos_peer::unit::app_unit("org.example.Sound-Recorder"),
-        atomos_peer::unit::app_unit("org.gnome.Maps"),
+        atomos_app_id::app_unit("org.example.Sound-Recorder"),
+        atomos_app_id::app_unit("org.gnome.Maps"),
     ];
     let said = atomos_testkit::run::command("sh")
         .args(["-c", &format!("printf '%s\\n' {}", quoted(&names))])

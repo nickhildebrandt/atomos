@@ -87,6 +87,12 @@ impl ListeningSocket {
     /// The lock file at `lock_path` opened and locked: none where another
     /// server unlinked or replaced it between the open and the lock, as
     /// one that ended and one that came do.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the display's lock file its group's to open, 0660, as libwayland makes it, the \
+                  umask included: without the mode another server of the group could not open \
+                  the lock to find the display taken, and would bind over a live one"
+    )]
     fn locked(lock_path: &Path) -> Result<Option<Locked>, Unheld> {
         let lock = File::options()
             .create(true)

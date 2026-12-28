@@ -560,7 +560,7 @@ fn targets(project: &Path, name: &str, arguments: &ApproveArguments) -> Result<V
                     signed.manifest.project
                 );
                 (
-                    atomos_cryptography::digest::sha256(&bytes),
+                    atomos_cryptography::digest::content(&bytes),
                     Some((bytes, signed)),
                 )
             }

@@ -202,6 +202,16 @@ they were. Each change is read back and compared with what it was meant to
 change, and the whole file is read as a project before it is written: atomos
 writes nothing that does not read as one.
 
+A value comes back exactly as it was given, and a character a reader could
+not see is seen in the file: a control, an invisible or bidirectional
+character, a separator and a byte order mark are written as YAML escapes.
+So are the joiners that Persian and Indic text and emoji hold -- a value of
+`a`, U+200D ZERO WIDTH JOINER and `b` is written `"a\u200Db"`, and reads
+back as those three characters. A comment cannot escape, so a comment
+holding one of these characters is refused, naming the character by its
+code point and its place in the comment (`U+200D as its character 2`), and
+the file is left as it was.
+
 The project file and the vault are written together, or neither is. A
 command that fails part of the way leaves both as they were; the vault is
 written first. If the command is stopped between the two -- a crash, a signal that ends it,

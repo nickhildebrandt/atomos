@@ -531,6 +531,10 @@ impl Units for Machine {
         .collect())
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the owner's write taken from the links' pins' directory and given back, the rest of its mode as found: without it the kernel's refusal of a card's unit's pin (EACCES) is never provoked, and a claim that the unit is judged by its own refused run proves nothing"
+    )]
     fn refusing(&mut self, refused: bool) -> Result<(), String> {
         let links = Path::new(PINS).join(LINKS);
         let unchanged = |error: std::io::Error| format!("{}: {}", links.display(), said(&error));

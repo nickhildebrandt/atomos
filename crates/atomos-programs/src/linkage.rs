@@ -148,8 +148,8 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: REQ-BUILD-15, REQ-DEP-6. Technique: decision-table. Oracle:
-    /// specification.
+    /// Verifies: REQ-BUILD-15, REQ-BUILD-133, REQ-BUILD-134, REQ-DEP-6. Technique:
+    /// decision-table. Oracle: specification.
     ///
     /// The judgement's four conditions: (a) the build names a loader, (b)
     /// that loader is glibc's, (c) every library it needs is declared, (d)

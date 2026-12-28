@@ -19,11 +19,12 @@
 //! device. What it opens is checked against the fingerprint it names, so
 //! that an escrow written for another device is never taken for this one's.
 
+use atomos_cryptography::base64;
 use atomos_secret::{KEY, SecretBox};
 
 use crate::administrator::recipient::{self, Stanza};
 use crate::administrator::{self, PrivateKey, PublicKey};
-use crate::format::{self, Error};
+use crate::format::Error;
 use crate::unlock::UnlockKey;
 
 /// The first line of an escrow: what it is, never which atomos wrote it
@@ -123,9 +124,9 @@ impl Escrow {
             out.push_str(RECIPIENT);
             out.push_str(fingerprint);
             out.push(' ');
-            out.push_str(&format::base64::encode(&stanza.share));
+            out.push_str(&base64::encode_unpadded(&stanza.share));
             out.push(' ');
-            out.push_str(&format::base64::encode(&stanza.body));
+            out.push_str(&base64::encode_unpadded(&stanza.body));
             out.push('\n');
         }
         out
@@ -186,9 +187,10 @@ impl Escrow {
                     "{fingerprint:?} is not a key's fingerprint, `SHA256:...`"
                 )));
             }
-            let (Some(share), Some(body)) =
-                (format::base64::decode(share), format::base64::decode(body))
-            else {
+            let (Some(share), Some(body)) = (
+                base64::decode_unpadded(share).ok(),
+                base64::decode_unpadded(body).ok(),
+            ) else {
                 return Err(damaged(format!(
                     "the recipient {fingerprint}'s line is not base64"
                 )));

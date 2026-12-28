@@ -1606,7 +1606,7 @@ mod tests {
         tree.insert("broken.toml", "[a]\nb = 1\nc = = 2\n");
         let alone = toml_of(&tree, "Cargo.toml", "C-ONE-1").expect("TOML");
         let _ = syntax::readings();
-        let (first, second, refused) = syntax::memoised(|| {
+        let (first, second, refused) = syntax::memoised(&tree, syntax::Ending::Freed, || {
             (
                 toml_of(&tree, "Cargo.toml", "C-ONE-1").expect("TOML"),
                 toml_of(&tree, "Cargo.toml", "C-TWO-1").expect("TOML"),

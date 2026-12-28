@@ -1314,9 +1314,12 @@ mod tests {
             .filter(|warning| warning.entry.category == atomos_catalogue::Category::Reliability)
             .map(|warning| warning.id())
             .collect();
-        // What it keeps nothing backs up: the one reliability finding left,
-        // and none of a disk.
-        assert_eq!(reliability, ["data-without-backup"]);
+        // What it keeps nothing backs up, and its service no test of the
+        // project's asks: the reliability findings left, and none of a disk.
+        assert_eq!(
+            reliability,
+            ["data-without-backup", "application-without-tests"]
+        );
     }
 
     /// Verifies: REQ-RISK-1, REQ-RISK-2. Technique: partition. Oracle: specification.
@@ -1413,8 +1416,8 @@ mod tests {
         assert_eq!(stopped(&raised), [held.clone(), held]);
         let mut acknowledge = String::from("acknowledge:\n");
         for point in &raised[0].single_points {
-            for line in point
-                .warning()
+            // As its stop says it: raised at the project's line, the project named.
+            for line in crate::warnings::of_its_project(&raised[0], point.warning())
                 .acknowledgement_item("one cabinet, whose loss the office waits out")
                 .lines()
             {

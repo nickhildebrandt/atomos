@@ -574,10 +574,7 @@ roadmap row M0.268 carries it (the brief passingproof). Since then:
   keep, in their order, the answers its consoles show its machines said, a
   held answer without its kind, what was asked, its raw answer or its
   time, and a stage that ran targets whose tests kept no record at all
-  (`cargo xtask claims counted`). Since 2026-12-28 the stage calls it
-  only once its readers take the test daemon's own log: on the shared
-  serial console the kernel's messages tear the answers, and a check
-  does not land before what it needs (roadmap M0.268).
+  (`cargo xtask claims counted`).
 - **Every claim a machine test judges leaves one record**: `atomos test`
   says its own verdicts as answer lines of a speaker of its own (`TESTD
   run`), kept as `atomos-test.serial.log` with the consoles, and the

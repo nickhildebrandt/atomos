@@ -297,12 +297,8 @@ pub fn begun(watch: Watch) -> Result<(), Errno> {
 /// The watch's two timers, made as [`Timers`] says, at its start and as
 /// [`kept`] makes them anew.
 fn timers_made() -> Result<Timers, Errno> {
-    let timer = || {
-        atomos_syscall::time::timerfd_create(
-            TimerfdClockId::Realtime,
-            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
-        )
-    };
+    let timer =
+        || atomos_syscall::time::timerfd_create(TimerfdClockId::Realtime, TimerfdFlags::NONBLOCK);
     timer().and_then(|due| timer().map(|stepped| Timers { due, stepped }))
 }
 
@@ -638,11 +634,8 @@ mod tests {
     /// [`Timeout::Answer`].
     fn waited_for(at: Timespec, stepped: Timespec) -> (Result<(), Errno>, Duration) {
         let timer = || {
-            atomos_syscall::time::timerfd_create(
-                TimerfdClockId::Realtime,
-                TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
-            )
-            .expect("a timer")
+            atomos_syscall::time::timerfd_create(TimerfdClockId::Realtime, TimerfdFlags::NONBLOCK)
+                .expect("a timer")
         };
         let timers = Timers {
             due: timer(),

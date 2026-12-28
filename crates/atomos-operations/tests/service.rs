@@ -976,9 +976,7 @@ fn app_confined(place: &Place, shown: &Path, secret: &Path) -> Opened {
     std::thread::spawn(move || {
         atomos_syscall::thread::set_no_new_privs(true).expect("no_new_privs");
         landlock_restrict_self(&ruleset).expect("confined");
-        let path_alone = atomos_syscall::fs::OFlags::PATH
-            | atomos_syscall::fs::OFlags::DIRECTORY
-            | atomos_syscall::fs::OFlags::CLOEXEC;
+        let path_alone = atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::DIRECTORY;
         let shown_read = opened(&shown);
         let shown_proof = proof::made(shown_read.as_fd());
         Opened {
@@ -2633,9 +2631,7 @@ fn a_file_proof_opened_elsewhere_and_moved_in_proves_what_only_the_rule_holds() 
     let anchored = |path: &Path| {
         atomos_syscall::fs::open(
             path,
-            atomos_syscall::fs::OFlags::PATH
-                | atomos_syscall::fs::OFlags::DIRECTORY
-                | atomos_syscall::fs::OFlags::CLOEXEC,
+            atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::DIRECTORY,
             atomos_syscall::fs::Mode::empty(),
         )
         .expect("opened")
@@ -2661,7 +2657,7 @@ fn a_file_proof_opened_elsewhere_and_moved_in_proves_what_only_the_rule_holds() 
         let open = |path: &PathBuf| {
             atomos_syscall::fs::open(
                 path.as_path(),
-                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+                OFlags::RDONLY | OFlags::DIRECTORY,
                 Mode::empty(),
             )
             .expect("opened")
@@ -2670,7 +2666,7 @@ fn a_file_proof_opened_elsewhere_and_moved_in_proves_what_only_the_rule_holds() 
         let file = atomos_syscall::fs::openat(
             &elsewhere,
             "made",
-            OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
+            OFlags::RDWR | OFlags::CREATE | OFlags::EXCL,
             Mode::from_bits_truncate(0o600),
         )
         .expect("made where it may write");
@@ -2691,7 +2687,7 @@ fn a_file_proof_opened_elsewhere_and_moved_in_proves_what_only_the_rule_holds() 
         let written = atomos_syscall::fs::openat(
             &destination,
             "written",
-            OFlags::WRONLY | OFlags::CREATE | OFlags::CLOEXEC,
+            OFlags::WRONLY | OFlags::CREATE,
             Mode::from_bits_truncate(0o600),
         )
         .map(drop);
@@ -2722,9 +2718,7 @@ fn a_source_folder_the_app_may_only_list_is_copied_whole_as_only_the_rule_holds(
     let source = place.path().join("src");
     let rule = atomos_syscall::fs::open(
         source.as_path(),
-        atomos_syscall::fs::OFlags::PATH
-            | atomos_syscall::fs::OFlags::DIRECTORY
-            | atomos_syscall::fs::OFlags::CLOEXEC,
+        atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::DIRECTORY,
         atomos_syscall::fs::Mode::empty(),
     )
     .expect("opened");
@@ -2744,14 +2738,14 @@ fn a_source_folder_the_app_may_only_list_is_copied_whole_as_only_the_rule_holds(
         landlock::landlock_restrict_self(&ruleset).expect("confined");
         let listed = atomos_syscall::fs::open(
             listing.as_path(),
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::DIRECTORY,
             Mode::empty(),
         )
         .expect("listed");
         // The app itself may not read a file there.
         let read = atomos_syscall::fs::open(
             listing.join("album/one").as_path(),
-            OFlags::RDONLY | OFlags::CLOEXEC,
+            OFlags::RDONLY,
             Mode::empty(),
         )
         .map(drop);

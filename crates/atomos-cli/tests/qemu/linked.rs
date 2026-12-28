@@ -10,8 +10,6 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::acceptance::building::the_desktop;
-
 /// Where the release in `release` built `program`: in the atomos Desktop's
 /// tree, at its role's place, for one the Desktop root takes -- the bytes
 /// an image with a desktop session carries --, and beside the command line
@@ -25,6 +23,19 @@ fn built_at(release: &Path, program: &str) -> PathBuf {
             || release.join(program),
             |desktop| the_desktop().join(desktop.path.trim_start_matches('/')),
         )
+}
+
+/// The atomos Desktop as the effect stage lays it in the directory of the
+/// programs it builds ([`atomos_testkit::measured::programs`]), `desktop`
+/// there as `atomos build --programs` reads it, its compositor there.
+fn the_desktop() -> PathBuf {
+    let desktop = atomos_testkit::measured::programs().join("desktop");
+    assert!(
+        desktop.join("usr/lib/atomos/atomos-compositor").is_file(),
+        "{} is not there: the effect stage lays it",
+        desktop.display()
+    );
+    desktop
 }
 
 /// Verifies: REQ-BUILD-15, REQ-DEP-6. Technique: scenario. Oracle:

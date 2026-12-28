@@ -261,10 +261,11 @@ image it brings to.
 `atomos publish` counts each hop before it pushes anything, the way the
 machine counts it: against the version published before, by the lower of
 both versions' limits. It says each act with its counts. A hop that needs
-four eyes or the recovery key is held back until it is approved. A hop that
-the machine blocks by its count alone is said as an alert, with the
-command that approves it, and pushed; `atomos publish` then fails with the
-machine's refusal.
+four eyes or the recovery key is held back until it is approved. No count
+blocks the signer, an owner: where a hop goes past a limit, that is said as
+an alert with what, how many and since when, the hop is pushed, and the
+machine takes it and alerts every administrator until a second person
+acknowledges it with `atomos approve`.
 
 The manifest pushed before is kept beside the new one, as
 `manifest.before`: an approval counts its acts against it.

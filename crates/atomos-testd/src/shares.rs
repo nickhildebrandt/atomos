@@ -63,7 +63,7 @@ fn share_held(of: &str, (least, most): (&str, &str), meminfo: &str) -> Answer {
     };
     let share = u128::from(bytes) * 100 / u128::from(total);
     if (u128::from(least)..=u128::from(most)).contains(&share) {
-        return Answer::Ok;
+        return Answer::Ok(crate::answer::value(format!("{share} percent")));
     }
     let expected = format!("{least} to {most} percent");
     let found = format!("{share} percent");
@@ -93,7 +93,7 @@ fn upper(typed: Result<i64, Errno>, room: Result<(u64, u64), Errno>) -> Result<u
 #[cfg(test)]
 mod tests {
     use super::{Errno, OVERLAY, about, share_held, upper};
-    use crate::answer::Answer;
+    use crate::answer::{Answer, value};
 
     /// A file called `name` holding `contents`, in a directory of its own
     /// kept while the test holds it.
@@ -120,8 +120,14 @@ mod tests {
         let meminfo = "MemTotal:       2 kB\nMemFree:        1 kB\n";
         let (_kept, half) = file("half", "1024\n");
         let (_also, less) = file("less", "1000");
-        assert_eq!(share_held(&half, ("50", "50"), meminfo), Answer::Ok);
-        assert_eq!(share_held(&less, ("48", "51"), meminfo), Answer::Ok);
+        assert_eq!(
+            share_held(&half, ("50", "50"), meminfo),
+            Answer::Ok(value("50 percent"))
+        );
+        assert_eq!(
+            share_held(&less, ("48", "51"), meminfo),
+            Answer::Ok(value("48 percent"))
+        );
         let answer = share_held(&less, ("49", "51"), meminfo);
         assert_eq!(answer.values(), Some(("49 to 51 percent", "48 percent")));
         assert_eq!(

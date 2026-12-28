@@ -18,7 +18,7 @@
 use atomos_json::{Map, Value};
 use atomos_varlink::message::Reply;
 
-use crate::{LeapSecond, Source, Standing, State, Synchronisation};
+use crate::{BootMoment, LeapSecond, Source, Standing, State, Synchronisation};
 
 /// The longest reply a client reads, NUL not counted.
 pub const LONGEST: usize = 512 * 1024;
@@ -83,6 +83,13 @@ impl Synchronisation {
         known(&mut object, "rootDispersion", self.root_dispersion);
         known(&mut object, "updated", self.updated);
         object.insert("leap".to_owned(), self.leap.word().into());
+        if let Some(moment) = self.trusted {
+            let mut trusted = Map::new();
+            trusted.insert("realtime".to_owned(), moment.realtime.into());
+            trusted.insert("boottime".to_owned(), moment.boottime.into());
+            object.insert("trusted".to_owned(), Value::Object(trusted));
+        }
+        object.insert("jumped".to_owned(), self.jumped.into());
         object.insert(
             "sources".to_owned(),
             Value::Array(
@@ -118,6 +125,8 @@ impl Synchronisation {
                 "rootDispersion",
                 "updated",
                 "leap",
+                "trusted",
+                "jumped",
                 "sources",
             ],
         )?;
@@ -165,6 +174,12 @@ impl Synchronisation {
                     field: "leap",
                     word: leap.to_owned(),
                 })?,
+            trusted: moment(object, "trusted")?,
+            jumped: match object.get("jumped") {
+                Some(Value::Bool(jumped)) => *jumped,
+                Some(_) => return Err(Malformed::Type("jumped")),
+                None => return Err(Malformed::Missing("jumped")),
+            },
             sources,
         })
     }
@@ -321,6 +336,26 @@ fn nanoseconds(object: &Map<String, Value>, name: &'static str) -> Result<Option
     }
 }
 
+/// The moment field `name` holds, both its clocks' nanoseconds said;
+/// none where it is absent or null.
+fn moment(
+    object: &Map<String, Value>,
+    name: &'static str,
+) -> Result<Option<BootMoment>, Malformed> {
+    match object.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => {
+            let moment = fields(value, name, &["realtime", "boottime"])?;
+            let clock =
+                |clock: &'static str| nanoseconds(moment, clock)?.ok_or(Malformed::Missing(clock));
+            Ok(Some(BootMoment {
+                realtime: clock("realtime")?,
+                boottime: clock("boottime")?,
+            }))
+        }
+    }
+}
+
 /// The whole number field `name` holds, within `T`'s range.
 fn number<T: TryFrom<u64>>(
     object: &Map<String, Value>,
@@ -340,7 +375,7 @@ mod tests {
 
     use super::{LONGEST, Malformed, SOURCES, TEXT};
     use crate::tests::synchronised;
-    use crate::{LeapSecond, Source, Standing, State, Synchronisation};
+    use crate::{BootMoment, LeapSecond, Source, Standing, State, Synchronisation};
 
     #[test]
     fn a_synchronisation_reads_back_as_itself_from_its_reply() {
@@ -374,6 +409,7 @@ mod tests {
                 "stratum": 16,
                 "reference": 0,
                 "leap": "none",
+                "jumped": false,
                 "sources": [],
             })
         );
@@ -385,6 +421,7 @@ mod tests {
             "rootDispersion",
             "updated",
             "reason",
+            "trusted",
         ] {
             nulled[name] = Value::Null;
         }
@@ -517,9 +554,51 @@ mod tests {
                 Box::new(|wire: &mut Value| wire["sources"] = json!({})),
                 Malformed::Type("sources"),
             ),
+            (
+                Box::new(|wire: &mut Value| {
+                    drop(wire.as_object_mut().map(|o| o.remove("jumped")));
+                }),
+                Malformed::Missing("jumped"),
+            ),
+            (
+                Box::new(|wire: &mut Value| wire["jumped"] = json!("yes")),
+                Malformed::Type("jumped"),
+            ),
         ] {
             assert_eq!(changed(change), Err(refused.clone()), "{refused}");
         }
+    }
+
+    #[test]
+    fn what_is_no_trusted_time_is_refused_naming_its_field() {
+        for (change, refused) in [
+            (
+                Box::new(|wire: &mut Value| wire["trusted"] = json!(12)) as Change,
+                Malformed::Type("trusted"),
+            ),
+            (
+                Box::new(|wire: &mut Value| wire["trusted"] = json!({"realtime": 1})),
+                Malformed::Missing("boottime"),
+            ),
+            (
+                Box::new(|wire: &mut Value| {
+                    wire["trusted"] = json!({"realtime": 1, "boottime": 2.5});
+                }),
+                Malformed::Type("boottime"),
+            ),
+            (
+                Box::new(|wire: &mut Value| {
+                    wire["trusted"] = json!({"realtime": 1, "boottime": 2, "zone": 0});
+                }),
+                Malformed::Unknown("zone".to_owned()),
+            ),
+        ] {
+            assert_eq!(changed(change), Err(refused.clone()), "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_reply_without_its_synchronisation_or_with_more_is_refused() {
         let mut parameters = Map::new();
         assert_eq!(
             Synchronisation::replied(&parameters),
@@ -586,6 +665,11 @@ mod tests {
                     reason: text.clone(),
                 },
                 sources: vec![source(&text); SOURCES],
+                trusted: Some(BootMoment {
+                    realtime: i64::MIN,
+                    boottime: i64::MIN,
+                }),
+                jumped: true,
                 ..Synchronisation::default()
             };
             let written = said.reply(true).json();
@@ -644,7 +728,11 @@ mod tests {
                 prop::option::of(any::<i64>()),
                 prop::option::of(any::<i64>()),
             ),
-            prop::sample::select(LeapSecond::EVERY.to_vec()),
+            (
+                prop::sample::select(LeapSecond::EVERY.to_vec()),
+                prop::option::of((any::<i64>(), any::<i64>())),
+                any::<bool>(),
+            ),
             prop::collection::vec(source, 0..4),
         )
             .prop_map(
@@ -656,7 +744,7 @@ mod tests {
                     stratum,
                     reference,
                     root,
-                    leap,
+                    (leap, trusted, jumped),
                     sources,
                 )| {
                     Synchronisation {
@@ -670,6 +758,9 @@ mod tests {
                         root_dispersion: root.1,
                         updated: root.2,
                         leap,
+                        trusted: trusted
+                            .map(|(realtime, boottime)| BootMoment { realtime, boottime }),
+                        jumped,
                         sources,
                     }
                 },

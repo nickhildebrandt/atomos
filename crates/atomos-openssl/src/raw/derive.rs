@@ -142,8 +142,8 @@ impl<'a> Deriver<'a> {
     ///
     /// # Errors
     ///
-    /// If `buffer` is shorter than [`Deriver::len`], or no peer was set.
-    pub(crate) fn derive(&mut self, buffer: &mut [u8]) -> Result<usize, ErrorStack> {
+    /// If `buffer` is shorter than the shared secret, or no peer was set.
+    pub fn derive(&mut self, buffer: &mut [u8]) -> Result<usize, ErrorStack> {
         if buffer.len() < self.len()? {
             return Err(ErrorStack::refused(Refusal::ShortBuffer(
                 "a shared secret's output buffer is shorter than OpenSSL asks for",

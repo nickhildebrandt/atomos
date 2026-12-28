@@ -39,11 +39,7 @@ pub(crate) fn proven(path: &Path) -> Vec<OwnedFd> {
 /// kernel answered where it could not open the folder to read or make a
 /// file proof there.
 pub(crate) fn proven_by(path: &Path, allowed: AccessFs) -> Result<Vec<OwnedFd>, Errno> {
-    let folder = atomos_syscall::fs::open(
-        path,
-        OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
-        Mode::empty(),
-    )?;
+    let folder = atomos_syscall::fs::open(path, OFlags::PATH | OFlags::DIRECTORY, Mode::empty())?;
     let path = path.to_owned();
     std::thread::spawn(move || {
         // A thread's own no_new_privs and domain: the test's other threads
@@ -60,7 +56,7 @@ pub(crate) fn proven_by(path: &Path, allowed: AccessFs) -> Result<Vec<OwnedFd>, 
         landlock::landlock_restrict_self(&ruleset)?;
         let opened = atomos_syscall::fs::open(
             path.as_path(),
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::DIRECTORY,
             Mode::empty(),
         )?;
         let proofs = atomos_operations::proof::made(opened.as_fd())?;

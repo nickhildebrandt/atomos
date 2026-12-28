@@ -21,6 +21,7 @@
 
 use std::path::Path;
 
+use atomos_qemu::machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::{Desktop, a_desktop_with};
@@ -36,7 +37,15 @@ const CLIENT: &str = "packages: [libsecret-tools]\n";
 /// A desktop to log in to ([`super::alarms::a_desktop_to_log_in_to`]), with
 /// [`CLIENT`] laid on it.
 pub(crate) fn a_desktop_with_a_client_of_its_secrets(at: &Path) -> Desktop {
-    a_desktop_with(at, CLIENT, |network| its_hardware(at, network))
+    a_desktop_with(
+        at,
+        CLIENT,
+        |network, disk| machine::Machine {
+            disks: vec![disk],
+            ..its_hardware(at, network)
+        },
+        |_, _| {},
+    )
 }
 
 /// The secret: no other message of the machine carries it.

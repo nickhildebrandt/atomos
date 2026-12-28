@@ -785,11 +785,7 @@ fn moment(time: Time) -> Result<Timespec, Errno> {
 
 /// `result` with its error as its error number; `EIO` where it has none.
 fn io<T>(result: Result<T, std::io::Error>) -> Result<T, Errno> {
-    result.map_err(|error| {
-        error
-            .raw_os_error()
-            .map_or(Errno::IO, Errno::from_raw_os_error)
-    })
+    result.map_err(|error| Errno::from_io_error(&error).unwrap_or(Errno::IO))
 }
 
 #[cfg(test)]

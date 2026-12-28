@@ -10,7 +10,7 @@
 //! `config.lock`, made new -- a lock there, Git's while it writes or one a
 //! stopped Git left, refuses the write, named, and is never waited for nor
 //! taken away -- synced and renamed over the file
-//! (`atomos_config::edit::replaced_under_lock`). What is written is a
+//! (`atomos_yaml_edit::replaced_under_lock`). What is written is a
 //! section of its own after everything the file says, its values quoted as
 //! git-config(1) reads them, so that a path holding `#`, `;`, a quote or a
 //! backslash is the path Git signs with, and the last assignment of each
@@ -288,7 +288,7 @@ pub(crate) fn configure(config: &Path, key: &Path) -> Result<(), Error> {
     let written = appended(text, &section(&key)?);
     let mut lock = config.as_os_str().to_owned();
     lock.push(".lock");
-    atomos_config::edit::replaced_under_lock(
+    atomos_yaml_edit::replaced_under_lock(
         config,
         Path::new(&lock),
         said.as_deref(),

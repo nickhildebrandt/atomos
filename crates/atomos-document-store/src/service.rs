@@ -998,7 +998,7 @@ fn answered(
     let read = match (&*served.device).read(buffer) {
         Ok(read) => read,
         Err(error) => {
-            return match error.raw_os_error().map(Errno::from_raw_os_error) {
+            return match Errno::from_io_error(&error) {
                 // Nothing now, a request the kernel took back, or a signal
                 // before any: the next wait tells again.
                 Some(Errno::AGAIN | Errno::NOENT | Errno::INTR) => Turn::Idle,

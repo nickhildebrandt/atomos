@@ -1223,8 +1223,7 @@ mod tests {
         esp.keep_prefix(&prefix).expect("noted");
         let atomos = directory.path().join("EFI/atomos");
         let mode = |mode| {
-            std::fs::set_permissions(&atomos, std::os::unix::fs::PermissionsExt::from_mode(mode))
-                .expect("its mode");
+            atomos_testkit::mode::set(&atomos, mode).expect("its mode");
         };
         mode(0o555);
         let kept = esp.forget_prefix();

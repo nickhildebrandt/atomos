@@ -1102,7 +1102,7 @@ pub(super) mod tests {
             let mut controller = admitting(quorum, &sources);
             let mut update = None;
             for &(id, operator, _) in &sources {
-                let word = KalmanSourceMessage {
+                let word = SourceMessage {
                     inner: snapshot(SourceId(id), server(operator), 2.0, 0.001),
                 };
                 update = Some(controller.source_message(SourceId(id), word, now()));

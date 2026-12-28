@@ -2,9 +2,10 @@
 
 //! What the synchroniser knows of the clock, as its interface says it
 //! ([`atomos_time_interface`]): how the clock stands, every source as it
-//! stands, what a server of this clock says of it -- filled after every
-//! round and published to the watchers where it changed -- and the
-//! interface's connections served.
+//! stands, what a server of this clock says of it, this boot's last
+//! trusted moment and whether its clock jumped ([`crate::trust`]) -- filled
+//! after every round and published to the watchers where it changed -- and
+//! the interface's connections served.
 
 use std::io::{ErrorKind, Write};
 
@@ -14,18 +15,28 @@ use atomos_ntp::configuration::SourceId;
 use atomos_ntp::packet::LeapIndicator;
 use atomos_ntp::source::OneWaySource;
 use atomos_ntp::time::Timestamp;
-use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_time_interface::server::Server;
 use atomos_time_interface::{LeapSecond, Standing as Clock, State, Synchronisation};
 
 use super::{Standing, Synchroniser, nanoseconds, timestamp};
 use crate::program::say;
+use crate::trust;
+
+/// What the synchronising process says as it first finds the clock jumped
+/// in the boot ([`crate::trust`]).
+pub(super) const JUMPED: &str = "the clock ran ahead of the time since this boot's last trusted moment \
+                          by more than the time service's steering moves it: nothing is destroyed \
+                          by the clock until the next boot";
 
 impl Synchroniser {
     /// What it knows, as the system and every source stand, the clock
     /// `synchronised` as [`Synchroniser::synchronised`] says it -- the
     /// quorum met and the kernel's word -- where a server of it says what
-    /// RFC 5905 has a server say, and none of that where not.
+    /// RFC 5905 has a server say, and none of that where not; this boot's
+    /// last trusted moment and whether its clock jumped carried to the
+    /// moment it is of ([`trust::carried`]).
     #[must_use]
     pub fn synchronisation(&self, synchronised: bool) -> Synchronisation {
         let used = self.system.used_sources();
@@ -82,10 +93,16 @@ impl Synchroniser {
                 .get(usize::try_from(first.0).unwrap_or(usize::MAX))
                 .and_then(|source| source.offset)
         });
-        // One reading of the clock: the moment the synchronisation is of,
-        // and the root dispersion's at it.
-        let read = clock_gettime(ClockId::Realtime).ok();
-        let now = read.map_or_else(Timestamp::default, timestamp);
+        // One reading of the clocks: the moment the synchronisation is of,
+        // the root dispersion's at it, and the boot's clock beside it, which
+        // this boot's last trusted moment is read with.
+        let reading = trust::read().ok();
+        let now = reading.map_or_else(Timestamp::default, |reading| {
+            timestamp(Timespec {
+                tv_sec: reading.realtime.div_euclid(1_000_000_000),
+                tv_nsec: reading.realtime.rem_euclid(1_000_000_000),
+            })
+        });
         let uncertainty =
             synchronised.then(|| nanoseconds(snapshot.time_snapshot.uncertainty(now)));
         // The root dispersion a server of this clock says: the estimate's
@@ -99,7 +116,7 @@ impl Synchroniser {
             nanoseconds(snapshot.time_snapshot.root_dispersion(now))
                 .saturating_add(first.map_or(0, i64::saturating_abs))
         });
-        Synchronisation {
+        let mut told = Synchronisation {
             standing: self.standing(synchronised),
             offset: first,
             uncertainty,
@@ -108,14 +125,19 @@ impl Synchroniser {
             reference: u32::from_be_bytes(snapshot.reference_id.to_bytes()),
             root_delay: synchronised.then(|| nanoseconds(snapshot.time_snapshot.root_delay)),
             root_dispersion,
-            updated: read.filter(|_| synchronised).map(|time| {
-                time.tv_sec
-                    .saturating_mul(1_000_000_000)
-                    .saturating_add(time.tv_nsec)
-            }),
+            updated: reading
+                .filter(|_| synchronised)
+                .map(|reading| reading.realtime),
             leap: leap_second(snapshot.time_snapshot.leap_indicator),
+            trusted: self.trusted,
+            jumped: self.jumped,
             sources,
+        };
+        if let Some(reading) = reading {
+            (told.trusted, told.jumped) =
+                trust::carried(&told, (self.trusted, self.jumped), reading);
         }
+        told
     }
 
     /// How the clock stands, `synchronised` as [`Synchroniser::synchronised`]
@@ -160,13 +182,43 @@ impl Synchroniser {
 
     /// What the synchroniser knows, the clock `synchronised` as
     /// [`Synchroniser::synchronised`] says it, published to the interface's
-    /// watchers where it changed, and what the interface has to say said.
+    /// watchers where it changed, and what the interface has to say said --
+    /// what it carries of the boot left in the runtime directory for a
+    /// process of its own started again in it, a jump said as it is first
+    /// found.
     pub(super) fn published(&mut self, synchronised: bool, journal: &mut dyn Write) {
         let now = self.synchronisation(synchronised);
+        if now.jumped && !self.jumped {
+            say(journal, Priority::Warning, JUMPED);
+        }
+        if (now.trusted, now.jumped) != (self.trusted, self.jumped) {
+            (self.trusted, self.jumped) = (now.trusted, now.jumped);
+            self.remember(journal);
+        }
         if let Some(interface) = &mut self.interface {
             interface.publish(now);
         }
         self.interface_said(journal);
+    }
+
+    /// This boot's last trusted moment and whether its clock jumped left
+    /// in the runtime directory ([`trust::REMEMBERED`]), replaced whole, the
+    /// one way; a failure said.
+    fn remember(&self, journal: &mut dyn Write) {
+        let path = self.runtime.join(trust::REMEMBERED);
+        let memory = trust::memory(self.trusted, self.jumped);
+        if let Err(error) = replace(
+            &path,
+            Attributes::mode(0o600),
+            Existing::Replaced,
+            |mut file| file.write_all(memory.as_bytes()),
+        ) {
+            say(
+                journal,
+                Priority::Warning,
+                format_args!("{} could not be written: {}", path.display(), said(&error)),
+            );
+        }
     }
 
     /// The interface's connections served -- taken, judged, their calls
@@ -185,7 +237,7 @@ impl Synchroniser {
 
     /// Whether nothing this machine reaches can set its clock: no server to
     /// ask, and the hypervisor's clock -- where the machine reads one --
-    /// not there once udev had its patience to name it, and never read.
+    /// one the kernel holds none of, and never read.
     /// A clock that comes later withdraws it: once read, it holds no more.
     pub(super) fn unsettable(&self) -> bool {
         self.servers.is_empty()
@@ -245,20 +297,26 @@ const fn leap_second(indicator: LeapIndicator) -> LeapSecond {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
     use std::io::{Read, Write};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::sync::{Arc, Mutex};
 
     use atomos_ntp::packet::LeapIndicator;
     use atomos_testkit::timeout::Timeout;
-    use atomos_time_interface::client::Client;
+    use atomos_time_interface::client::{Client, Waited, wait};
     use atomos_time_interface::server::{Product, Server};
-    use atomos_time_interface::{INTERFACE, LeapSecond, Standing, State, Synchronisation};
-
-    use super::{leap_second, standing};
-    use crate::synchronise::tests::{
-        Ahead, EPOCH, NANOSECONDS, due, said, steering, synchronised_said, synchroniser,
+    use atomos_time_interface::{
+        BootMoment, INTERFACE, LeapSecond, Standing, State, Synchronisation,
     };
+
+    use super::{JUMPED, leap_second, standing};
+    use crate::hypervisor::Unread;
+    use crate::synchronise::tests::{
+        Ahead, EPOCH, NANOSECONDS, Prepared, due, said, steering, synchronised_said, synchroniser,
+    };
+    use crate::synchronise::{LAST_RETRY, remembered};
+    use crate::trust;
 
     #[test]
     fn a_server_asked_agrees_where_used_is_outvoted_where_not_and_unreached_after_eight() {
@@ -452,6 +510,62 @@ mod tests {
         assert!(journal.contains("was ended"), "{journal}");
     }
 
+    /// Verifies: REQ-TIME-42, REQ-TIME-199. Technique: scenario. Oracle: specification.
+    ///
+    /// The round that finds the kernel holds no hypervisor's clock, on a
+    /// machine with no server, tells the waiters before it waits: a round
+    /// with nothing to wait on waits its whole bound, and a state published
+    /// only after it would hold `time-sync.target` that long (the joint
+    /// look of 2026-12-28: the waiter's three minutes at every boot, and its
+    /// restart past every mend's bound). The waiter is `time-sync.target`'s,
+    /// asking over the interface while the round waits; the round's wait --
+    /// [`LAST_RETRY`], as a clock not synchronised waits -- ends by the word
+    /// to stop, said as the waiter ends, whatever it came to.
+    #[test]
+    fn a_round_that_misses_the_hypervisor_s_clock_tells_the_waiters_before_it_waits() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join(INTERFACE);
+        let listener = UnixListener::bind(&path).expect("bound");
+        let mut synchroniser = synchroniser(&[], true, directory.path());
+        synchroniser.serve_on(
+            Server::listening(
+                listener,
+                Product {
+                    name: "atomos-time",
+                    version: "0",
+                },
+                Synchronisation::default(),
+            )
+            .expect("served"),
+        );
+        let (stop, stopping) = std::io::pipe().expect("a pipe");
+        synchroniser.stop_on(stop.into());
+        let mut journal = Vec::new();
+        let within = Timeout::Answer.duration();
+        let waited = std::thread::scope(|scope| {
+            let waiter = scope.spawn(move || {
+                let waited = wait(&path, within, within);
+                drop(stopping);
+                waited
+            });
+            synchroniser.round(
+                &mut Prepared(VecDeque::from([Err(Unread::Unregistered)])),
+                LAST_RETRY,
+                &mut journal,
+            );
+            waiter.join().expect("the waiter ends")
+        });
+        assert!(
+            matches!(
+                &waited,
+                Ok(Waited::Unsettable { reason })
+                    if reason.starts_with("no server to ask, and the hypervisor's clock unread: ")
+            ),
+            "{waited:?}\n{}",
+            said(&journal)
+        );
+    }
+
     #[test]
     fn the_leap_second_the_sources_announce_is_recorded_and_none_where_they_know_of_none() {
         // RFC 5905 section 7.3: LI 1 a minute of 61 seconds, LI 2 of 59;
@@ -465,5 +579,103 @@ mod tests {
         ] {
             assert_eq!(leap_second(indicator), leap, "{indicator:?}");
         }
+    }
+
+    /// Verifies: M10.54, decision 0207. Technique: equivalence classes. Oracle: the
+    /// ruling's answer (i), a jump held for the boot.
+    #[test]
+    fn what_the_runtime_directory_keeps_of_this_boot_is_taken_up_and_nothing_else() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let now = BootMoment {
+            realtime: 1_800_000_000 * NANOSECONDS,
+            boottime: 7200 * NANOSECONDS,
+        };
+        // Nothing kept yet: nothing remembered.
+        assert_eq!(remembered(directory.path(), Some(now)), (None, false));
+        let earlier = BootMoment {
+            realtime: now.realtime - 3600 * NANOSECONDS,
+            boottime: now.boottime - 3600 * NANOSECONDS,
+        };
+        let kept = directory.path().join(trust::REMEMBERED);
+        std::fs::write(&kept, trust::memory(Some(earlier), true)).expect("written");
+        assert_eq!(
+            remembered(directory.path(), Some(now)),
+            (Some(earlier), true)
+        );
+        // Its trusted moment read later in the boot than now: of no boot of
+        // this one's, forgotten -- and so where the boot's clock is unread.
+        let before = BootMoment {
+            boottime: earlier.boottime - 1,
+            ..now
+        };
+        assert_eq!(remembered(directory.path(), Some(before)), (None, false));
+        assert_eq!(remembered(directory.path(), None), (None, false));
+        // What is no such line is forgotten.
+        std::fs::write(&kept, "jumped maybe\n").expect("written");
+        assert_eq!(remembered(directory.path(), Some(now)), (None, false));
+    }
+
+    /// Verifies: M10.54, decision 0207. Technique: state transition. Oracle: the
+    /// ruling's answer (i).
+    #[test]
+    fn a_synchroniser_started_again_in_the_boot_forgets_no_jump_and_says_a_new_one_once() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let kept = directory.path().join(trust::REMEMBERED);
+        let now = trust::read().expect("the clocks");
+        // This boot's memory says the clock jumped: a synchroniser started
+        // again takes it up, and says it on.
+        let trusted = BootMoment {
+            realtime: now.realtime - NANOSECONDS,
+            boottime: now.boottime - NANOSECONDS,
+        };
+        std::fs::write(&kept, trust::memory(Some(trusted), true)).expect("written");
+        let mut started = synchroniser(&[], false, directory.path());
+        let mut journal = Vec::new();
+        started.published(false, &mut journal);
+        let told = started.synchronisation(false);
+        assert!(told.jumped, "{told:?}");
+        assert_eq!(told.trusted, Some(trusted));
+        // Taken up, not found: nothing said.
+        assert_eq!(said(&journal), "");
+
+        // One that trusted the clock an hour of the boot ago, its wall
+        // clock a minute further on since: the clock jumped, said as it is
+        // found and not again -- and left for the next process.
+        std::fs::remove_file(&kept).expect("removed");
+        let mut started = synchroniser(&[], false, directory.path());
+        let trusted = BootMoment {
+            realtime: now.realtime - 3660 * NANOSECONDS,
+            boottime: now.boottime - 3600 * NANOSECONDS,
+        };
+        started.jumped = false;
+        started.trusted = Some(trusted);
+        let mut journal = Vec::new();
+        started.published(false, &mut journal);
+        started.published(false, &mut journal);
+        assert_eq!(
+            said(&journal).matches(JUMPED).count(),
+            1,
+            "{}",
+            said(&journal)
+        );
+        assert!(said(&journal).starts_with("<4>atomos-time: the clock ran ahead"));
+        assert!(started.synchronisation(false).jumped);
+        assert_eq!(
+            std::fs::read_to_string(&kept).expect("kept"),
+            trust::memory(Some(trusted), true)
+        );
+
+        // Within steering of the moment: no jump, and an unsynchronised
+        // clock moves no trusted moment.
+        let mut started = synchroniser(&[], false, directory.path());
+        let moment = BootMoment {
+            realtime: now.realtime - 3600 * NANOSECONDS,
+            boottime: now.boottime - 3600 * NANOSECONDS,
+        };
+        started.jumped = false;
+        started.trusted = Some(moment);
+        let told = started.synchronisation(false);
+        assert!(!told.jumped);
+        assert_eq!(told.trusted, Some(moment));
     }
 }

@@ -362,10 +362,13 @@ impl Run {
         self
     }
 
-    /// With `input` typed on standard input, which is closed after it.
+    /// With `input` typed on standard input, which is closed after it: in a
+    /// QEMU test, each of its lines that may be a passphrase withheld from
+    /// the test's record ([`crate::evidence::TYPED_SECRET`]).
     #[must_use]
     pub fn stdin(mut self, input: impl Into<Vec<u8>>) -> Self {
         self.input = input.into();
+        crate::evidence::typed(&self.input);
         self
     }
 
@@ -1238,6 +1241,15 @@ impl Command {
         self
     }
 
+    /// The variables set or removed over the test process's own, as the
+    /// standard library's `get_envs` says them: the buses and the state
+    /// directory [`command`] gave, and what its test named since -- a
+    /// removed one as none -- for a test that starts the program by other
+    /// means and hands it the same environment.
+    pub fn get_envs(&self) -> std::process::CommandEnvs<'_> {
+        self.inner.get_envs()
+    }
+
     /// Run in `directory`.
     pub fn current_dir(&mut self, directory: impl AsRef<Path>) -> &mut Self {
         self.inner.current_dir(directory);
@@ -1710,9 +1722,8 @@ fn waited_for(child: &Child, bound: Duration) -> Result<Result<(), Overrun>, std
             Ok(rest) => Timespec::from(rest),
             Err(overrun) => return Ok(Err(overrun)),
         };
-        // Readable once it ended; nothing yet where the rest has passed. A
-        // test's process installs no signal handler, so no signal ends the
-        // wait early: a stop and a continue restart it (`ERESTARTNOHAND`).
+        // Readable once it ended; nothing yet where the rest has passed. No
+        // signal ends the wait early (`atomos_syscall::event`).
         if atomos_syscall::event::poll(&mut [PollFd::new(&process, PollFlags::IN)], Some(&rest))?
             > 0
         {

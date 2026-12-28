@@ -217,14 +217,7 @@ mod tests {
             arc_parameter: on("zfs_arc_max"),
         };
         let asked = ["arc".to_owned()];
-        let answered = || {
-            crate::answered(
-                &asked,
-                &machine,
-                std::time::Instant::now(),
-                &mut crate::Noticed::default(),
-            )
-        };
+        let answered = || crate::answered(&asked, &machine);
         // No share: OpenZFS's own most, said.
         let unread = atomos_error::said(&answered().expect_err("none"));
         let read = format!("{} could not be read", machine.arc_share.display());
