@@ -75,8 +75,8 @@ this crate keeps the names something of atomos reads.
 The other entries pertain to nothing here, so they do not travel with it.
 PDFBox's encoding maps of the standard fonts go with the fonts
 (`atomos-pdf-font`, roadmap M22.190), which carry them. pdf.js's CalRGB
-and CalGray conversion goes with the PDF interpreter (roadmap M22.192),
-which is not built yet. pdf.js's AES, MD5, SHA and RC4 are not taken:
+and CalGray conversion goes with the PDF interpreter
+(`atomos-pdf-interpret`, roadmap M22.192), which carries it. pdf.js's AES, MD5, SHA and RC4 are not taken:
 hayro's `crypto` module is deleted (cryptography is OpenSSL's alone,
 CONTRIBUTING §4). The png crate's PNG predictors are not taken:
 `filter::predictor` is written anew from the PNG specification (filter
@@ -130,6 +130,14 @@ parameter of `MaybeRef` (hayro-syntax pull request 2178), and added
 commit has them, `src/object/origin.rs` and `src/filter/brotli.rs` among
 them.
 
+A content stream is read as one enumeration of Annex A's operators,
+`content::Operator`, matched by its keyword, in place of upstream's
+structure per operator: `hayro-syntax/src/content/gen_ops.py`, the
+script that generated that structure (`content/ops_generated.rs`), is not
+taken within the followed unit `hayro-syntax/src/content/`, since the
+enumeration replaces what it generated and the code base keeps no script
+tools (CONTRIBUTING section 3).
+
 Not taken within the files followed: `filter::dct`, `filter::jpx`,
 `filter::jbig2` and `filter::ccitt`, the image codecs, which are
 `atomos-pdf-image`'s (roadmap M22.188) behind the codec interface `filter`
@@ -175,6 +183,7 @@ decoder reads each as U+FFFD and says so, where PDFBox gives 0xAD U+0000.
 ## Changes taken
 
 - `hayro-syntax` pull request 2180, commit `0fa38a90e30d4ddff6d426f735b382da15d617c3` -> `src/object/dictionary.rs`, `tests/objects.rs` -- the abbreviations of ISO 32000-2 section 8.9.7, Table 91 (`/F` for `/Filter`, `/DP` for `/DecodeParms` and the others) are read in an inline image's dictionary alone, the abbreviation chosen where both stand, as upstream reads it; a stream's `/F` is its file specification again (`object::dictionary`, its `ABBREVIATIONS`); the abbreviated filter names (`/AHx`, `/Fl`) stay known in every stream, as upstream keeps them
+- `hayro-syntax` pull request 1979, commit `0c37a89600615ea5e38b7563eed2bb8e319ce3c2` -> `src/content/mod.rs`, `src/content/inline.rs` -- an inline image's end found in time linear in the stream's length, once no later `EI` is followed by content taking the first `EI` without the look past it; in the commit followed, cited by `src/content/mod.rs` and `src/content/inline.rs`
 - `hayro-syntax` issue 1746 -> `src/cross_reference/mod.rs`, `src/cross_reference/repair.rs`, `tests/repair.rs` -- upstream's repair replaces the file's whole table when one entry proves wrong, so that a page of hayro's `issue83.pdf` reads blank after the pages before it; here the file's table stays in force for every entry the repair does not prove wrong (REQ-PDF-2), and `tests/repair.rs` holds it on that file; the issue is open upstream
 
 ## Upstream tests
@@ -402,15 +411,24 @@ workspace keeps the regression inputs that reach them in its own
 - `hayro-syntax:hayro-syntax/src/filter/lzw_flate.rs` `decode_lzw` -> `tests/filters.rs` `the_specification_example_decodes_under_both_early_change_values` -- upstream's input, the example of section 7.4.4.2
 - `hayro-syntax:hayro-syntax/src/filter/lzw_flate.rs` `decode_flate_zlib` -> `tests/filters.rs` `deflate_data_inflates_with_or_without_its_zlib_header` -- held already
 - `hayro-syntax:hayro-syntax/src/filter/lzw_flate.rs` `decode_flate` -> `tests/filters.rs` `deflate_data_inflates_with_or_without_its_zlib_header` -- held already
-- `hayro-syntax:hayro-syntax/src/content/ops.rs` -- not ported: tests the content stream's operators, which the crate does not take (`## Not taken`: `hayro-syntax:hayro-syntax/src/content/`); they are the interpreter's, roadmap M22.192
+- `hayro-syntax:hayro-syntax/src/content/ops.rs` `basic_ops_1` -> `tests/content.rs` `an_operation_is_its_operands_and_its_operator_with_their_bytes` -- held already: `cm` with its six numbers, a name's operator and its operands
+- `hayro-syntax:hayro-syntax/src/content/ops.rs` `basic_ops_2` -> `tests/content.rs` `an_operator_reads_the_operands_nearest_it` -- held already: `m` and `l` with their numbers; `h` and `f` by their keywords in `every_operator_of_annex_a_is_read_by_its_keyword`
+- `hayro-syntax:hayro-syntax/src/content/ops.rs` `display_ops` -> `tests/content.rs` `every_operator_of_annex_a_is_read_by_its_keyword` -- held otherwise: an operator shows as its keyword and an operation keeps its operands as read, where upstream's structure per operator shows its own name and its typed operands
+- `hayro-syntax:hayro-syntax/src/content/ops.rs` `scn` -- not ported: it splits `scn`'s and `SCN`'s operands into components and a pattern's name by type, which the interpreter does by the current colour space (`atomos-pdf-interpret`); here the operands are read as they stand, a name among them (`tests/content.rs` `an_operator_reads_the_operands_nearest_it`)
+- `hayro-syntax:hayro-syntax/src/content/ops.rs` `scn_device_n_pattern` -> `tests/content.rs` `operands_past_the_most_any_operator_takes_let_the_earliest_go` -- held already: `scn` with the most operands any operator takes, 32 components and a name, kept whole
+- `hayro-syntax:hayro-syntax/src/content/ops.rs` `dp` -> `tests/content.rs` `an_operation_is_its_operands_and_its_operator_with_their_bytes` -- held already: a tag and a properties dictionary before a marked-content operator (`BDC` there)
+- `hayro-syntax:hayro-syntax/src/content/ops.rs` `bdc_with_dict` -> `tests/content.rs` `an_operation_is_its_operands_and_its_operator_with_their_bytes` -- held already (`/P <</MCID 3>> BDC`)
+- `hayro-syntax:hayro-syntax/src/content/ops.rs` `bdc_with_name` -> `tests/content.rs` `an_operator_reads_the_operands_nearest_it` -- held already: a name among an operator's operands
+- `hayro-syntax:hayro-syntax/src/content/ops.rs` `stray_delimiters_between_instructions` -> `tests/content.rs` `a_token_that_is_no_operand_is_an_unknown_operator` -- held otherwise: a stray `)`, `]`, `}` or `>` is an unknown operator of its own, which takes the operands before it, where upstream skips it
+- `hayro-syntax:hayro-syntax/src/content/ops.rs` `inline_image_without_ei` -> `tests/content.rs` `a_token_that_cannot_be_read_stops_the_reading_where_it_is` -- held otherwise: an inline image without its end stops the reading, said with its offset (`Stop::ImageUnterminated`), where upstream ends without a word
 - `hayro-syntax:hayro-syntax/src/crypto/aes.rs` -- not ported: tests upstream's AES, which the crate does not take (`## Not taken`: `hayro-syntax:hayro-syntax/src/crypto/`); PDF's security handlers are M22.189's, on `atomos-cryptography` (decision 0254 section 4)
 - `hayro-syntax:hayro-syntax/src/crypto/md5.rs` -- not ported: as the line above, for MD5
 - `hayro-syntax:hayro-syntax/src/crypto/rc4.rs` -- not ported: as the line above, for RC4
 - `hayro-syntax:hayro-syntax/src/crypto/sha256.rs` -- not ported: as the line above, for SHA-256
 - `hayro-syntax:hayro-syntax/src/crypto/sha384.rs` -- not ported: as the line above, for SHA-384
 - `hayro-syntax:hayro-syntax/src/crypto/sha512.rs` -- not ported: as the line above, for SHA-512
-- `hayro-syntax` documentation examples: 1 -- the crate documentation's example (`hayro-syntax/src/lib.rs`, a followed file) loads a file and prints each page's content stream operators; not ported, as the operators are the interpreter's (roadmap M22.192); the crate documents no example of its own
-- `hayro-syntax:hayro-syntax/examples/iterate.rs` -- not ported: the example program prints each page's content stream operators, the interpreter's (roadmap M22.192)
+- `hayro-syntax` documentation examples: 1 -- the crate documentation's example (`hayro-syntax/src/lib.rs`, a followed file) loads a file and prints each page's content stream operators; not ported, as no program of atomos prints operators and `tests/content.rs` reads operations from their bytes; the crate documents no example of its own
+- `hayro-syntax:hayro-syntax/examples/iterate.rs` -- not ported: the example program prints each page's content stream operators; no program of atomos prints them, and `tests/content.rs` reads operations from their bytes
 
 The other followed files of hayro-syntax -- `data.rs`, `lib.rs`, `trivia.rs`, `object/origin.rs`, `object/rect.rs`, `filter/mod.rs`, `filter/ascii_85.rs`, `filter/predictor.rs` and `filter/brotli.rs` -- hold no test at the commit.
 
@@ -542,7 +560,7 @@ lines of the files below.
 - `hayro-syntax:tests/pdfs/load/issue273_180b.pdf` -- not ported: the file, an object stream that holds the trailer's root and ran upstream out of memory, is not carried and no test of this crate reads it; every allocation here is the document's budget's (`tests/budget.rs`)
 - `hayro-syntax:tests/pdfs/load/issue391.pdf` -- not ported: the file, whose cross-reference data overflowed a multiplication of upstream's, is not carried and no test of this crate reads it; every size read from a file is checked arithmetic here; its JBIG2 and JPX images are `atomos-pdf-image`'s
 - `hayro-syntax:tests/pdfs/load/issue675.pdf` -- not ported: the file, `ASCIIHexDecode` data that read past upstream's buffer, is not carried; the filter's every form of data is held by `tests/filters.rs` `hexadecimal_digits_decode_to_their_bytes_up_to_the_end_marker`
-- `hayro-syntax:tests/pdfs/load/inline_images_ascii85_without_end_marker.pdf` -- not ported: the end of an inline image in a content stream is found by the content stream's reader, which the crate does not take (`## Not taken`: `hayro-syntax:hayro-syntax/src/content/`), the interpreter's (roadmap M22.192); this crate reads the image's dictionary alone (`tests/objects.rs` `an_inline_image_dictionary_ends_at_its_id_operator`)
+- `hayro-syntax:tests/pdfs/load/inline_images_ascii85_without_end_marker.pdf` -- not ported: the file is not carried; the end of an inline image whose data holds no marker of its own is found by `content`'s rule for `EI`, which `tests/content.rs` `an_ei_inside_the_data_is_not_its_end` holds class by class, and the image's dictionary by `tests/objects.rs` `an_inline_image_dictionary_ends_at_its_id_operator`
 - `hayro-syntax:tests/pdfs/load/inline_images_followed_by_comments.pdf` -- not ported: as the line above
 - `hayro-syntax:tests/pdfs/load/inline_images_without_valid_end.pdf` -- not ported: as the line above
 - `hayro-syntax:tests/pdfs/load/issue52.pdf` -- not ported: upstream's panic was in its `CCITTFaxDecode` filter; the image is `atomos-pdf-image`'s and `atomos-ccitt`'s, whose records account for it (roadmap M22.402)
@@ -657,15 +675,15 @@ refused (`tests/repair.rs`
 
 ### Counts
 
-hayro-syntax's followed files hold 210 tests at the commit (bit_reader.rs
+hayro-syntax's followed files hold 220 tests at the commit (bit_reader.rs
 12, xref.rs 16, pdf.rs 9, page.rs 2, reader.rs 1, util.rs 1; in
 `object/` array.rs 21, date.rs 16, dict.rs 14, mod.rs 14, name.rs 21,
 null.rs 3, number.rs 31, ref.rs 7, stream.rs 5, string.rs 28; in
-`filter/` ascii_hex.rs 4, run_length.rs 2, lzw_flate.rs 3): 89 ported
-with upstream's input or case, 105 held already by a test of this
-crate's own, 8 held otherwise (this crate answers differently) and 8
-not ported. The files of the units not taken hold 23 (content/ops.rs 10,
-crypto/ 13), none ported. hayro-postscript's hold 93 (token.rs 20,
+`filter/` ascii_hex.rs 4, run_length.rs 2, lzw_flate.rs 3; in `content/`
+ops.rs 10): 89 ported with upstream's input or case, 111 held already by
+a test of this crate's own, 11 held otherwise (this crate answers
+differently) and 9 not ported. The files of the unit not taken,
+`crypto/`, hold 13, none ported. hayro-postscript's hold 93 (token.rs 20,
 string.rs 32, procedure.rs 8, number.rs 9, name.rs 14, lib.rs 10): 70
 ported with upstream's input, 16 held already, 3 held otherwise and 4
 not ported. The documentation examples: hayro-syntax 1, not ported;
@@ -675,8 +693,8 @@ ported; its other test files and harness are not ported (the drawing,
 text, fonts and writer are other rows'); its five manifests' files are
 read whole by the parse-level gate. Of `tests/pdfs/load/`'s 101 PDF
 files, 1 is carried, 9 are held already and 91 not ported: 29 the image
-codecs' (CCITT 8, JBIG2 2, JPEG 2000 16, JPEG 3), 9 the fonts', 39 the
-interpreter's (functions, drawing and colour), and 14 whose class is
+codecs' (CCITT 8, JBIG2 2, JPEG 2000 16, JPEG 3), 9 the fonts', 38 the
+interpreter's (functions, drawing and colour), and 15 whose class is
 this crate's and held by its own tests or answered otherwise, the file
 itself not carried.
 
@@ -746,6 +764,9 @@ no line.
 - `hayro-syntax:hayro-syntax/src/filter/mod.rs` `Filter::Jbig2Decode` -> `src/filter/mod.rs` `ImageFilter::Jbig2`
 - `hayro-syntax:hayro-syntax/src/filter/mod.rs` `Filter::DctDecode` -> `src/filter/mod.rs` `ImageFilter::Dct`
 - `hayro-syntax:hayro-syntax/src/filter/mod.rs` `Filter::JpxDecode` -> `src/filter/mod.rs` `ImageFilter::Jpx`
+- `hayro-syntax:hayro-syntax/src/content/mod.rs` `UntypedIter` -> `src/content/mod.rs` `Operations` -- given the document's context, its stop said
+- `hayro-syntax:hayro-syntax/src/content/mod.rs` `Instruction` -> `src/content/mod.rs` `Operation` -- with the bytes it was read from
+- `hayro-syntax:hayro-syntax/src/content/ops_generated.rs` `TypedInstruction` -> `src/content/operator.rs` `Operator` -- the operator alone, its operands kept on the operation
 
 ### hayro-postscript
 
@@ -777,7 +798,6 @@ What of its upstreams' `src/` the crate did not take, a unit each, and why
 and `ci/adopted/hayro-postscript.units`). Every unit of
 `ci/adopted/hayro-postscript.units` holds a file followed.
 
-- `hayro-syntax:hayro-syntax/src/content/` -- the content stream's operators, their generated table and its generator: the PDF interpreter (roadmap M22.192) reads a content stream's operators, with this crate's lexer
 - `hayro-syntax:hayro-syntax/src/crypto/` -- AES, MD5, RC4, SHA-256, SHA-384 and SHA-512, ported from pdf.js: deleted, since cryptography is OpenSSL's alone; PDF's security handlers are roadmap M22.189's, on the purpose-bound PDF module of `atomos-cryptography` (decision 0254 section 4), and until then this crate refuses an encrypted document by its handler
 - `hayro-syntax:hayro-syntax/src/metadata.rs` -- the document's Info dictionary is read from the trailer this crate gives (`CrossReference::trailer`), its text strings decoded by `object::string::text`, by the code that shows them; this crate keeps no second reading of it
 - `hayro-syntax:hayro-syntax/src/sync.rs` -- its lock types served the `XRef` that upstream itself made lock-free (hayro-syntax pull request 2177); where this crate shares state between threads, it uses the standard library's types
@@ -797,6 +817,10 @@ and `ci/adopted/hayro-postscript.units`). Every unit of
 - `hayro-syntax:hayro-syntax/src/data.rs` -> `src/data.rs` -- `PdfData` named `Bytes`, its `no_std` variant removed and its debug form its length: atomos always has `std`, and a debug print of a file's bytes says their size rather than nothing
 - `hayro-syntax:hayro-syntax/src/util.rs` -> `src/scan.rs` -- the needle searches alone, by `memchr`'s two-way search, its float and byte-buffer helpers moved where they are used: a search is linear in the bytes searched whatever a document holds
 - `hayro-syntax:hayro-syntax/src/page.rs` -> `src/page.rs` -- the page tree walked with a cycle check, the self-referential page cache (a `transmute` to `&'static XRef`) replaced by a page index resolved per call, and the content streams read as listed: no `unsafe`, and a tree that returns to itself is walked once (REQ-PDF-4)
+- `hayro-syntax:hayro-syntax/src/content/mod.rs` -> `src/content/mod.rs` -- the operations of a content stream each with the bytes it was read from, a token that is no operand read as an unknown operator, the operands past the most any operator takes letting the earliest go, the operands' bytes held of the document's budget, and the stop said with its place, in place of upstream's silent end: every item the interpreter draws names its bytes (decision 0254 section 3), no stream's operands grow without bound, and a reading cut short says where
+- `hayro-syntax:hayro-syntax/src/content/mod.rs` -> `src/content/inline.rs` -- an inline image's end found by the syntax's own token rules, every index checked: the images of a stream are found in time linear in its length, as upstream finds them (hayro-syntax pull request 1979), and no data can make the search panic
+- `hayro-syntax:hayro-syntax/src/content/ops.rs` -> `src/content/operator.rs` -- Annex A's operators as one enumeration matched by its keyword, in place of a structure per operator: the interpreter reads each operator's operands by its own table, and one enumeration names every operator once
+- `hayro-syntax:hayro-syntax/src/content/ops_generated.rs` -> `src/content/operator.rs` -- the table its script generated written out once as the enumeration's keywords: the code base keeps no generator script (CONTRIBUTING section 3), and the keywords are held to Annex A by `tests/content.rs`
 - `hayro-syntax:hayro-syntax/src/object/mod.rs` -> `src/object/mod.rs` -- one reading entry, the nesting bound of the document's limits with its diagnostic, one grammar for reading and skipping, and the conversions written out in place of macros: a nesting a file states cannot exhaust the stack, and skipping an object accepts exactly what reading it accepts
 - `hayro-syntax:hayro-syntax/src/object/array.rs` -> `src/object/array.rs` -- the nesting bound of the document's limits, the work its walk spends and the unchecked slicing replaced: an array a file states is read within the document's budget and without a panic
 - `hayro-syntax:hayro-syntax/src/object/date.rs` -> `src/object/date.rs` -- the reading made public, a field out of its range refused rather than skipped, and the fields read without casts: a date shown to a person is the date the file states, or none (ISO 32000-2 section 7.9.4)

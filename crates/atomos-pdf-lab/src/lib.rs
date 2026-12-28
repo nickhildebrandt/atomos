@@ -20,6 +20,8 @@
 //! - [`consensus`]: the consensus set of PDFium and MuPDF, and a
 //!   candidate judged against it and against Poppler.
 //! - [`text`]: how far two texts of a page agree.
+//! - [`hostile`]: the hostile files of the engine's bounds, one generator
+//!   of every class a reader must end on with a finding.
 //!
 //! The reference engines -- PDFium, MuPDF, Poppler, qpdf and upstream
 //! hayro -- are never linked, shipped or called by a test: their drawings
@@ -46,6 +48,7 @@
 
 pub mod agreement;
 pub mod consensus;
+pub mod hostile;
 pub mod manifest;
 pub mod raster;
 pub mod store;
