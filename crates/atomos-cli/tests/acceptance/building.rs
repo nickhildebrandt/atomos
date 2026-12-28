@@ -515,7 +515,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     if !test {
         return bytes;
     }
-    let fitted = fitted_for_a_test(at, &source, &bytes, &[]);
+    let fitted = fitted_for_a_test(at, &source, &bytes, (&[], false));
     if let Some(disk) = disk {
         around(
             &started_from(at),
@@ -530,13 +530,15 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
 /// The test image made from the UKI `bytes` the build in `at` wrote of the
 /// configuration at `source`, signed as the build was: the daemon, and --
 /// where its TPM opens its vault -- the stand-in for atomos Setup, as
-/// `atomos test` makes it (decision 0258); and `laid` laid over its root at
-/// boot ([`atomos_test_image::fitting::Fitting::Laid`]).
+/// `atomos test` makes it (decision 0258); `laid` laid over its root at
+/// boot ([`atomos_test_image::fitting::Fitting::Laid`]); and where `road`,
+/// the daemon declared the session's test agent
+/// ([`atomos_test_image::fitting::Fitting::Road`]).
 fn fitted_for_a_test(
     at: &Path,
     source: &Path,
     bytes: &[u8],
-    laid: &[atomos_test_image::fitting::Laid],
+    (laid, road): (&[atomos_test_image::fitting::Laid], bool),
 ) -> Vec<u8> {
     signed_as_built(
         at,
@@ -545,6 +547,7 @@ fn fitted_for_a_test(
             &atomos_test_image::fitting::TestFitting {
                 setup: atomos_test_image::fitting::stands_in_for_setup(its_vault_opens(source)),
                 laid,
+                road,
                 ..atomos_test_image::fitting::TestFitting::alone(
                     &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
                 )
@@ -560,8 +563,26 @@ fn fitted_for_a_test(
 /// starts from ([`started_from`]) laid out around that image afresh: what a
 /// test that sets a part of the image aside for itself starts from.
 pub(crate) fn laying(at: &Path, configuration: &Path, laid: &[atomos_test_image::fitting::Laid]) {
+    fitted_again(at, configuration, (laid, false));
+}
+
+/// [`laying`] nothing, the test image's daemon declared the session's test
+/// agent ([`atomos_test_image::fitting::Fitting::Road`]): what a test that
+/// drives the person's session as a person does starts from
+/// (D-20261227-1526-4).
+pub(crate) fn on_the_road(at: &Path, configuration: &Path) {
+    fitted_again(at, configuration, (&[], true));
+}
+
+/// The machine built in `at` given its test image made again, fitted with
+/// `fitted`, and its disk laid out around it afresh.
+fn fitted_again(
+    at: &Path,
+    configuration: &Path,
+    fitted: (&[atomos_test_image::fitting::Laid], bool),
+) {
     let bytes = std::fs::read(output(at, "efi")).expect("the UKI the build wrote");
-    let fitted = fitted_for_a_test(at, configuration, &bytes, laid);
+    let fitted = fitted_for_a_test(at, configuration, &bytes, fitted);
     let disk = its_raw_disk(at);
     std::fs::remove_file(started_from(at)).expect("the build's own overlay removed");
     around(
