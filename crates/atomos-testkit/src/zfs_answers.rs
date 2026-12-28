@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Each kind of call atomos's backup programs make of `zfs`
-//! (`atomos-modules`, `src/backup/programs.rs`), as data, and what OpenZFS
+//! (`atomos-modules`, `src/backup/programs/mod.rs`), as data, and what OpenZFS
 //! answered to them, recorded: [`STEPS`] and [`ANSWERS`]. A transcript of
 //! the calls made of a `zfs` -- made by this crate's test target
 //! `zfs_answers`, below a dataset of their own, made there and destroyed
