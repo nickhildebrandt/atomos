@@ -90,11 +90,11 @@ fn a_string_of_one_character_reads_as_a_character() {
     refuses_with::<char>(&[
         (
             "\"ab\"",
-            "invalid value: string \"ab\", expected a character at line 1 column 4",
+            "invalid value: text, expected a character at line 1 column 4",
         ),
         (
             "10",
-            "invalid type: integer `10`, expected a character at line 1 column 2",
+            "invalid type: an integer, expected a character at line 1 column 2",
         ),
     ]);
     reads_as(vec![
@@ -488,15 +488,15 @@ fn a_struct_reads_from_an_object_or_an_array_of_its_fields() {
     refuses_with::<Outer>(&[
         (
             "5",
-            "invalid type: integer `5`, expected struct Outer at line 1 column 1",
+            "invalid type: an integer, expected struct Outer at line 1 column 1",
         ),
         (
             "\"hello\"",
-            "invalid type: string \"hello\", expected struct Outer at line 1 column 7",
+            "invalid type: text, expected struct Outer at line 1 column 7",
         ),
         (
             "{\"inner\": true}",
-            "invalid type: boolean `true`, expected a sequence at line 1 column 14",
+            "invalid type: a boolean, expected a sequence at line 1 column 14",
         ),
         ("{}", "missing field `inner` at line 1 column 2"),
         (
@@ -564,29 +564,29 @@ fn an_enum_is_refused_for_each_way_it_misses_a_variant() {
         ("[]", "expected value at line 1 column 1"),
         (
             "\"unknown\"",
-            "unknown variant `unknown`, expected one of `Dog`, `Frog`, `Cat`, `AntHive` at line 1 column 9",
+            "unknown variant, expected one of `Dog`, `Frog`, `Cat`, `AntHive` at line 1 column 9",
         ),
         (
             "{\"unknown\":null}",
-            "unknown variant `unknown`, expected one of `Dog`, `Frog`, `Cat`, `AntHive` at line 1 column 10",
+            "unknown variant, expected one of `Dog`, `Frog`, `Cat`, `AntHive` at line 1 column 10",
         ),
         ("{\"Dog\":", "EOF while parsing a value at line 1 column 7"),
         ("{\"Dog\":}", "expected value at line 1 column 8"),
         (
             "{\"Dog\":{}}",
-            "invalid type: map, expected unit at line 1 column 7",
+            "invalid type: a map, expected unit at line 1 column 7",
         ),
         (
             "\"Frog\"",
-            "invalid type: unit variant, expected tuple variant",
+            "invalid type: a unit variant, expected tuple variant",
         ),
         (
             "\"Frog\" 0 ",
-            "invalid type: unit variant, expected tuple variant",
+            "invalid type: a unit variant, expected tuple variant",
         ),
         (
             "{\"Frog\":{}}",
-            "invalid type: map, expected tuple variant Animal::Frog at line 1 column 8",
+            "invalid type: a map, expected tuple variant Animal::Frog at line 1 column 8",
         ),
         (
             "{\"Cat\":[]}",
@@ -602,7 +602,7 @@ fn an_enum_is_refused_for_each_way_it_misses_a_variant() {
         ),
         (
             "{\"Cat\":{\"age\": 5, \"name\": \"Kate\", \"foo\":\"bar\"}",
-            "unknown field `foo`, expected `age` or `name` at line 1 column 39",
+            "unknown field, expected `age` or `name` at line 1 column 39",
         ),
         (
             "{\"Cat\":[0, \"Kate\",]}",

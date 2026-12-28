@@ -183,11 +183,10 @@ pub enum Error {
     /// It said nothing on its standard output.
     #[error("the harness said no record")]
     Silent,
-    /// Its last line is no record of the format.
-    #[error("the harness's last line is no record: {line}")]
+    /// Its last line is no record of the format: said by the place and
+    /// the kind of the fault, never by what the line held (C-SECRET-1).
+    #[error("the harness's last line is no record")]
     Malformed {
-        /// The line.
-        line: String,
         /// Why, and where, without what it held.
         #[source]
         source: Unparsed,
@@ -207,7 +206,6 @@ pub fn read(said: &str) -> Result<Record, Error> {
         .find(|line| !line.trim().is_empty())
         .ok_or(Error::Silent)?;
     atomos_json::from_str(line).map_err(|source| Error::Malformed {
-        line: line.to_owned(),
         source: Unparsed::of(&source),
     })
 }
@@ -474,11 +472,9 @@ mod tests {
         assert_eq!(read(&said).expect("read").claim, "rollback");
         assert!(matches!(read(" \n\n"), Err(Error::Silent)));
         let wrong = read("{\"claim\":\"suspend\",\"extra\":1}").expect_err("refused");
-        assert!(
-            wrong
-                .to_string()
-                .starts_with("the harness's last line is no record: {")
-        );
+        assert_eq!(wrong.to_string(), "the harness's last line is no record");
+        // Said whole by its place, never by what the line held.
+        assert!(!format!("{wrong:?}").contains("suspend"), "{wrong:?}");
         let unknown = WRITTEN
             .lines()
             .next()

@@ -113,7 +113,13 @@ impl Serialize for Integer {
 impl<'de> Deserialize<'de> for Integer {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = i64::deserialize(deserializer)?;
-        Self::new(value).map_err(de::Error::custom)
+        // Refused by its kind, never by the integer read (C-SECRET-1).
+        Self::new(value).map_err(|_| {
+            de::Error::invalid_value(
+                de::Unexpected::Signed(value),
+                &"an integer JSON carries exactly, +/-(2^53 - 1) (RFC 7493 2.2)",
+            )
+        })
     }
 }
 
@@ -152,13 +158,11 @@ pub enum Error {
         at: Location,
     },
     /// An object that names a member twice (RFC 8785 §3.1, by I-JSON's
-    /// rule).
-    #[error("at {at}: the member {name:?} is named twice in its object")]
+    /// rule): said by its place, never by the name read (C-SECRET-1).
+    #[error("at {at}: a member's name is written twice in its object")]
     Twice {
         /// Where the second name begins, its quotation mark.
         at: Location,
-        /// The name.
-        name: String,
     },
     /// Arrays and objects nested deeper than [`DEPTH`].
     #[error("at {at}: arrays and objects nested deeper than {DEPTH}")]
@@ -190,6 +194,14 @@ pub enum Error {
         /// The first character that differs.
         at: Location,
     },
+    /// Canonical JSON of a value of the type asked for, but a value that
+    /// has no canonical text written back: a type that reads an integer as
+    /// a float. Said without the number, which was read (C-SECRET-1).
+    #[error(
+        "the JSON is canonical, but the value read has no canonical text: the type asked for \
+         holds a number as one with a fraction"
+    )]
+    Unwritable,
     /// A value to write that holds a number with no canonical text: a
     /// fraction, or an integer beyond [`EXACT`].
     #[error("{number} is no integer JSON carries exactly, so canonical JSON holds no text of it")]
@@ -383,7 +395,8 @@ pub fn value_of(input: &[u8]) -> Result<Value, Error> {
 /// [`Error::NotCanonical`] where it is JSON of the form's values but not
 /// their canonical text; [`Error::Data`] where it is canonical JSON of no
 /// `T`; and [`Error::OtherForm`] where it is of a `T`, but not the text
-/// that `T` is written as -- or the error of writing it, where it refuses.
+/// that `T` is written as -- [`Error::Unwritable`] where the `T` read has
+/// no canonical text, or the error of writing it, where it refuses.
 pub fn from_slice<T>(input: &[u8]) -> Result<T, Error>
 where
     T: Serialize + DeserializeOwned,
@@ -401,7 +414,12 @@ where
     // Read from the bytes, not from the value, so that a refusal says the
     // line and column it is found at.
     let read: T = crate::from_slice(input).map_err(Error::Data)?;
-    if let Some(offset) = difference(to_string(&read)?.as_bytes(), input) {
+    // Its number is the input's, so said by none of it.
+    let written = match to_string(&read) {
+        Err(Error::Number { .. }) => return Err(Error::Unwritable),
+        written => written?,
+    };
+    if let Some(offset) = difference(written.as_bytes(), input) {
         return Err(Error::OtherForm {
             at: located(input, offset),
         });
@@ -422,12 +440,12 @@ fn difference(canonical: &[u8], input: &[u8]) -> Option<usize> {
 
 /// What made the reader refuse a value its grammar allows, which a
 /// [`Strict`] says beside the error it raises.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 enum Cause {
     /// A number that is no integer within [`EXACT`].
     Number,
     /// A member named twice.
-    Twice(String),
+    Twice,
     /// Nesting deeper than [`DEPTH`].
     Deep,
 }
@@ -474,9 +492,8 @@ fn refused(input: &[u8], error: &crate::Error, cause: Cause) -> Error {
                 }
             }
         }
-        Cause::Twice(name) => Error::Twice {
+        Cause::Twice => Error::Twice {
             at: located(input, name_begins(input, offset)),
-            name,
         },
         Cause::Deep => Error::Deep {
             at: located(input, too_deep(input)),
@@ -657,7 +674,7 @@ impl<'de> Visitor<'de> for Strict<'_> {
         let mut read = Map::new();
         while let Some(name) = members.next_key::<String>()? {
             if read.contains_key(&name) {
-                return Err(self.refuse(Cause::Twice(name)));
+                return Err(self.refuse(Cause::Twice));
             }
             let value = members.next_value_seed(member)?;
             read.insert(name, value);

@@ -477,7 +477,7 @@ mod reading_and_writing {
                 .unwrap_or_else(|| panic!("{place} is an object"))
                 .insert("unknown".to_owned(), json!(true));
             let said = atomos_error::said(&refusal(&value));
-            assert!(said.contains("unknown field `unknown`"), "{place}: {said}");
+            assert!(said.contains("unknown field, expected"), "{place}: {said}");
         }
     }
 

@@ -36,6 +36,20 @@ that come from outside the machine, so its level is major (decision 0259,
 section 6), and its reading is fuzzed through the target `decode_jpeg`
 (CONTRIBUTING §7).
 
+## What a reader of a text format refuses
+
+`atomos-json` and `atomos-yaml`, the two readers that implement serde's
+errors, say a value a type refused by its kind (`ValueKind`, in
+`atomos-text-location`, beside the place type), with its place and what
+the type took there; neither says the value or the word it read, which
+may be a secret written in the wrong place (CONTRIBUTING §6, C-SECRET-1).
+Their property tests seed a secret where each refusal follows, held by
+one oracle (`atomos_testkit::withheld`), and their fuzz targets hold
+every refusal to its input's twin, the input's letters and digits turned,
+which must be refused in the same words.
+
+## Requirements
+
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
 | REQ-FORMAT-1 | `atomos-gettext` shall read a PO file as GNU gettext's lexer does -- contexts, plural forms, every escape, `#, fuzzy`, obsolete entries left out, UTF-8 alone -- naming its line in every refusal. | [0105](../decisions/0105-the-message-catalogues-are-ours.md) | in force | functional.correctness | major | test: syntax, property, differential |
@@ -299,3 +313,4 @@ section 6), and its reading is fuzzed through the target `decode_jpeg`
 | REQ-FORMAT-259 | When a JPEG is asked for at a size (`Size::AtLeast`), `atomos-jpeg` shall decode it at the smallest scale of its inverse DCT -- an eighth, a quarter or a half -- whose size is at least the size asked for on both sides, and whole where none is. | [0247](../decisions/0247-the-decode-helper.md) §6, amended 2026-12-26; ITU-T T.81 | in force | performance.resource-utilisation | major | test: boundary, metamorphic |
 | REQ-FORMAT-260 | If `atomos-jpeg` refuses a picture's decode because the decode helper's budget of bytes does not hold it, then the helper shall answer that the picture holds too many pixels; every other refusal of the decoder it shall answer as a corrupt picture. | [0247](../decisions/0247-the-decode-helper.md), amended 2026-12-26 | in force | reliability.fault-tolerance | major | test: partition |
 | REQ-FORMAT-278 | atomos's RAR reader shall read an entry's times as libarchive does, by atomos's one calendar, jiff's (decision 0107): RAR 4's MS-DOS date and time, by the one reader of MS-DOS's packed fields (`atomos_archive::zip::Civil::packed`), as a date and time on the archiving computer's clock with each field beyond its range carried over into the next as C's `mktime` carries it, and an extended time's odd second and fraction added to it; RAR 5's Unix seconds and Windows FILETIME as instants of UTC to the nanosecond; and a time past jiff's last instant as none. | M0.578 | in force | functional.correctness | major | test: boundary, exhaustive, property |
+| REQ-FORMAT-261 | When a reader of JSON or of YAML refuses a value, a word or a key it read (of another type, out of range, an unknown variant, an unknown field, a field or a key written twice, a value after the document's end), the refusal shall name the kind of what it read, its place and what was expected, and no part of what it read shall be in the refusal's text, its debug form, or the error said whole with every cause (the path of a field, which names its place by the keys of the tables it is in, excepted). | CONTRIBUTING §6 (C-SECRET-1, C-REFUSALS-1) | in force | security.confidentiality | major | test: property, partition |

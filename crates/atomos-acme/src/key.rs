@@ -83,12 +83,14 @@ impl Algorithm {
 /// Why a JSON Web Key is no account key.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unusable {
-    /// Its `kty` is not `EC`: no key of an algorithm here.
-    #[error("the key's type `{0}` is not EC, the one type of ES256 and ES384")]
-    Type(String),
+    /// Its `kty` is not `EC`: no key of an algorithm here. Said without
+    /// the word read, as every refusal of what a party sent (C-SECRET-1),
+    /// and so is the curve.
+    #[error("the key's type is not EC, the one type of ES256 and ES384")]
+    Type,
     /// Its `crv` is not P-256 or P-384.
-    #[error("the curve `{0}` is not P-256 or P-384")]
-    Curve(String),
+    #[error("the curve is not P-256 or P-384")]
+    Curve,
     /// A coordinate is not base64url, or not as long as the curve's.
     #[error("the coordinate `{0}` is not the curve's length in base64url")]
     Coordinate(&'static str),
@@ -247,12 +249,12 @@ impl TryFrom<Members> for Jwk {
             return Err(Unusable::Private);
         }
         if members.kty != "EC" {
-            return Err(Unusable::Type(members.kty));
+            return Err(Unusable::Type);
         }
         let algorithm = Algorithm::ALL
             .into_iter()
             .find(|algorithm| algorithm.curve_word() == members.crv)
-            .ok_or(Unusable::Curve(members.crv))?;
+            .ok_or(Unusable::Curve)?;
         let x = decode_url(&members.x).map_err(|_| Unusable::Coordinate("x"))?;
         let y = decode_url(&members.y).map_err(|_| Unusable::Coordinate("y"))?;
         Self::new(algorithm, &x, &y)
@@ -383,14 +385,14 @@ pub(crate) mod tests {
                     kty: "RSA".to_owned(),
                     ..base()
                 },
-                Unusable::Type("RSA".to_owned()),
+                Unusable::Type,
             ),
             (
                 Members {
                     crv: "P-521".to_owned(),
                     ..base()
                 },
-                Unusable::Curve("P-521".to_owned()),
+                Unusable::Curve,
             ),
             (
                 Members {
