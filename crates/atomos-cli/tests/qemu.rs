@@ -273,6 +273,10 @@ mod beside;
 // given back: its resolver answers within the probe's delay (outagedns).
 #[path = "qemu/way_out_returns.rs"]
 mod way_out_returns;
+// The same router, its vault opened late by a passphrase typed on its
+// console, and its client asking it over TLS all the while (Q-634).
+#[path = "qemu/served_over_tls.rs"]
+mod served_over_tls;
 // A cluster's member behind somebody else's router, whose pods ask its own
 // resolver alone (roadmap M5.245).
 #[path = "qemu/pods_asking.rs"]

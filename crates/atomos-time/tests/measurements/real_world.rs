@@ -81,6 +81,7 @@ fn the_recommended_time_servers_answer_the_time_service_s_own_client() {
             .collect(),
         hypervisor: None,
         epoch: atomos_config::debian::image_date(None),
+        names_over_tls: None,
     };
     let suffixes = program::suffixes(&context.suffixes)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

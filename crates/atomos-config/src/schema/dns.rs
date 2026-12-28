@@ -65,6 +65,85 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 /// which the answer stops being an answer.
 pub const RESILIENT: usize = 2;
 
+/// The service that serves DNS over TLS for the resolver of a machine that
+/// runs networks (Q-634), `atomos-resolver-tls`: a unit of its own, which
+/// alone waits for the keyring's certificate, so that nothing of the
+/// resolver does (decision 0152 §7) -- Unbound binds its ports only when it
+/// starts, and serves a port of TLS without its key in the clear.
+pub const SERVED_UNIT: &str = "atomos-resolver-tls.service";
+
+/// The account [`SERVED_UNIT`] runs as, `atomos-resolver-tls`: a service
+/// account of its own, as the time service's server has one, so that the
+/// firewall can name it -- the one account whose connections reach
+/// Unbound's port of the front on the loopback, where the header each
+/// begins with says which client Unbound answers as (Q-634; measured on
+/// Unbound 1.26.3, 2026-12-28: Unbound itself takes that header from
+/// whoever connects).
+pub const SERVED_ACCOUNT: &str = "atomos-resolver-tls";
+
+/// The port of the loopback Unbound takes [`SERVED_UNIT`]'s connections on,
+/// each begun with the header that names the client it answers as
+/// (`proxy-protocol-port`): [`SERVED_ACCOUNT`]'s datagrams and connections
+/// alone reach it -- Unbound takes both there, and believes the header of a
+/// datagram as of a connection (measured on Unbound 1.26.3, 2026-12-29).
+pub const SERVED_PROXIED: u16 = 8853;
+
+/// How many connections [`SERVED_UNIT`] carries at once, every client's
+/// together -- each its own connection to Unbound at [`SERVED_PROXIED`] --
+/// and so how many Unbound takes on each of its ports of TCP
+/// (`incoming-num-tcp`, per thread; it runs one): one number, written into
+/// both, so that the front never holds more than Unbound takes. Unbound
+/// reserves a buffer of its message size for each, which it touches only as
+/// a connection uses it (measured on Unbound 1.26.3, 2026-12-29: 256 on
+/// each of three ports, 4 MB more resident at rest than its default of 10).
+pub const SERVED_CONNECTIONS: usize = 256;
+
+/// The keyring's table that has it issue [`SERVED_UNIT`] the resolver's
+/// certificate for DNS over TLS (Q-634), for the machine's names on the
+/// networks it runs, at every start: its `issue` line, beside the clock's
+/// ([`super::time::server_table`]): named for the unit it issues them to,
+/// as every table is.
+#[must_use]
+pub fn served_table() -> String {
+    format!("{}/atomos-resolver-tls", atomos_vault::CREDENTIAL_TABLES)
+}
+
+/// The names this machine serves DNS over TLS under (Q-634), certified
+/// from the internal CA: where it runs a network it serves the DNS of
+/// (roadmap M3.172) and the instance has a domain, its own name -- and a
+/// pair's -- under the domain, and under the subdomain of each such network
+/// that has one, as its resolver answers them. None elsewhere: a machine
+/// that serves the DNS of no network serves none over TLS, and one with no
+/// domain has no CA to vouch for it (Q-278). As the clock's names over NTS
+/// are of the networks it serves time on ([`super::time::certified_names`]).
+#[must_use]
+pub fn served_names(config: &super::Config) -> Option<Vec<String>> {
+    super::time::names_serving(config, super::networks::Served::Dns)
+}
+
+/// The addresses this machine serves DNS over TLS on, each once: on every
+/// network it runs and serves the DNS of, its own address there, and where
+/// it is a member of a router pair (decision 0128) the pair's virtual
+/// address there too.
+#[must_use]
+pub fn served_addresses(config: &super::Config) -> Vec<String> {
+    super::time::addresses_serving(config, super::networks::Served::Dns)
+}
+
+/// The networks this machine serves DNS over TLS to, as the subnets they
+/// are (`192.168.10.0/24`): every network it runs and serves the DNS of.
+#[must_use]
+pub fn served_networks(config: &super::Config) -> Vec<String> {
+    super::time::networks_serving(config, super::networks::Served::Dns)
+}
+
+/// The credential the certificate the resolver serves DNS over TLS with is
+/// given as (Q-634), the chain a client is handed.
+pub const SERVED_CERTIFICATE: &str = "dns.pem";
+
+/// The credential its key is given as.
+pub const SERVED_KEY: &str = "dns.key";
+
 /// What `tls_name` is written as where the resolvers are asked in the
 /// clear: the deviation from the standard, acknowledged.
 pub const IN_THE_CLEAR: &str = "none";
@@ -152,6 +231,40 @@ pub enum Forwarding<'a> {
     /// To nobody: it provides networks and has no way out (Q-268), so it
     /// answers its own names and refuses every other at once.
     Alone,
+    /// To the project's resolvers that run the networks it is on, over TLS
+    /// under each one's name there and nothing else
+    /// ([`super::Config::project_resolvers`]): a machine that names no
+    /// resolvers and runs no network, on a network a machine of its project
+    /// runs (`networks.named_by`). It asks its own resolver too, as every
+    /// machine whose networks name it one does (Q-053 as amended by the
+    /// coordinator's decision of 2026-12-22 on item 11.8, open with the
+    /// owner against his Q-242; roadmap M3.196's first sentence), so that
+    /// what it asks the project's is encrypted and proven (Q-634;
+    /// D-20261224-0545: from 2027-01-15 always).
+    Project,
+}
+
+/// A resolver of the project's own: a machine of the project that runs a
+/// network this one is on, by its address there and the name its
+/// certificate proves on port [`atomos_dns::TLS_PORT`] (Q-634) -- a name,
+/// never an address, as the internal CA certifies names alone (Q-365).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ProjectResolver {
+    /// Its address on the network, without its prefix length: a pair's
+    /// virtual one, where a pair runs it.
+    pub address: String,
+    /// Its name there under the instance's domain, which its certificate
+    /// is for: `gw.lan.office.example.com`.
+    pub name: String,
+}
+
+impl ProjectResolver {
+    /// As Unbound's `forward-addr` asks it over TLS:
+    /// `192.168.10.1@853#gw.lan.office.example.com`.
+    #[must_use]
+    pub fn forwarded_to(&self) -> String {
+        format!("{}@{}#{}", self.address, atomos_dns::TLS_PORT, self.name)
+    }
 }
 
 /// A zone of the project's names that a machine running its own resolver
@@ -164,9 +277,9 @@ pub struct ProjectZone {
     /// The zone, without its final dot: `office.example.com`,
     /// `10.168.192.in-addr.arpa`.
     pub zone: String,
-    /// The resolvers that answer it: each the address of the project's
-    /// machine that runs a network this machine is on, there.
-    pub resolvers: Vec<String>,
+    /// The resolvers that answer it: each the project's machine that runs a
+    /// network this machine is on, asked over TLS under its name there.
+    pub resolvers: Vec<ProjectResolver>,
     /// The network it is first asked on: where the claim of it points.
     pub network: String,
 }
