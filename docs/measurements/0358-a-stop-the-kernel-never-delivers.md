@@ -49,7 +49,16 @@ and an ordinary shutdown take?
   `KillSignal=SIGKILL` for all of them (`Stopped::AsAnything` there), and
   the build's audit refuses any unit of any image in such a namespace that
   is stopped by another signal and does not say why its program answers it
-  (`X-AtomosStopAnswered=`).
+  (`X-AtomosStopAnswered=`). Judged by the program, not by the namespace
+  alone: one that handles `SIGTERM` is not the case. The power service,
+  root's case that keeps running in its own namespace because its program
+  reads `SIGTERM` from a signal descriptor (`Root::answers_its_stop`), is
+  stopped by `SIGTERM` and says why; stopped by `SIGKILL`, its clean exit
+  with status 0 became a kill systemd records as a failure
+  (`ExecMainCode=2`, `ExecMainStatus=9`, `ActiveState=failed`: the QEMU
+  tests `power::a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_by_it`
+  and `power::a_kiosk_s_power_service_answers_on_systemd_s_socket_and_says_the_machine_s_defaults`,
+  red on the first tree with this mend, 2026-12-28).
 - **An ordinary shutdown** (the power button, logind's
   `Powering off...` to `reboot: Power down`) took **3.02 s** on the tree
   before and **2.24 s** on the mend, the floor's wait long over in both:
