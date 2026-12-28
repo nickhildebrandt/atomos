@@ -3,7 +3,8 @@
 **Date:** 2026-12-21 · **Status:** amended; accepted (coordinator, 2026-12-23: a
 builder's decision; proposed by lane wifi, roadmap M21.12) · **Amended by:**
 [0355](0355-wi-fi-frames-protected-wherever-the-card-can.md) (point 4: the
-block's fields), [0316](0316-a-person-s-credentials.md) · **Paragraphs:** §3, §5, §7 · roadmap M21.12, M21.6, M21.8, M21.31, M4.28 ·
+block's fields), [0316](0316-a-person-s-credentials.md); [0433](0433-the-wired-802-1x-authenticator-is-atomos-s-own.md)
+(2026-12-28: the hotspot not in 1.0) · **Paragraphs:** §3, §5, §7 · roadmap M21.12, M21.6, M21.8, M21.31, M4.28 ·
 decisions [0121](0121-the-network-manager-speaks-route-netlink-itself.md),
 [0137](0137-dhcpv4-a-state-machine-of-atomos-s-own.md), [0150](0150-atomos-dbus.md) ·
 research atomos-network-manager §4, §11.1 row 21.12; A-4 (2026-12-18)
@@ -22,7 +23,8 @@ of a card (§4, M21.6), which parses what comes from the air and from
 
 Owner decision A-4 (2026-12-18) scopes Wi-Fi: WPA2 and WPA3 Personal, open
 networks (with their captive portals), hidden networks, Enterprise (M21.13)
-and the hotspot (M21.30); no WEP, no mobile broadband. Decision 0137 makes
+and the hotspot (M21.30; not in 1.0 since 2026-12-28, decision 0433: no
+Wi-Fi access point is); no WEP, no mobile broadband. Decision 0137 makes
 every network reached over the air without 802.1X foreign: on it the card's
 address is not its own.
 

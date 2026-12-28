@@ -1214,6 +1214,7 @@ dependencies = [
  "atomos-polkit-agent-model",
  "atomos-pooler",
  "atomos-pools-model",
+ "atomos-port-access",
  "atomos-portal",
  "atomos-power",
  "atomos-pppoe",
@@ -2350,6 +2351,13 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-zfs-model",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-port-access"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 

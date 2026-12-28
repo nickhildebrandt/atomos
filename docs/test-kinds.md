@@ -248,6 +248,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-greeter-model | yes | no -- the model is held module by module in `src/`, and through its public interface by the greeter's window tests | yes | yes |
 | atomos-login-client | no -- every module needs GTK on a display or a socket on GLib's main loop, and each is held through its public interface on a headless one: the password buffer by its own tests, the connection and the prompt by the greeter's window tests, as the greeter uses them | yes | no -- what it decides on input is the model's, held by the model's property tests | no -- it reads nothing of its own: a reply is cut into messages by atomos-varlink and read by the model's reader, which `read_login_reply` fuzzes |
 | atomos-dhcp | no -- every module held through its public interface, by the tests of `tests/`, as the engine, the test daemon and the probe use it | yes | yes | yes |
+| atomos-port-access | no -- every module held through its public interface, by the tests of `tests/`, as the authenticator's program uses it | yes | yes | yes |
 | atomos-settingsd | yes | yes | yes | yes |
 | atomos-dns | yes | yes | yes | yes |
 | atomos-budget | no -- every item of a budget, a generation and the store is public and held through its interface by the crate's tests | yes | yes | yes |

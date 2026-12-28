@@ -7,7 +7,19 @@ other improvements as recommended"), for the coordinator's review ·
 **Paragraphs:** §3, §5, §7 · **Amends:**
 [0243](0243-wi-fi-personal-over-wpa-supplicant.md) (point 4: the block's
 fields) · roadmap M4.28,
-M21.12, M21.30, M21.2, M24.19 · architecture review r39, proposal X39-1
+M21.12, M21.30, M21.2, M24.19 · architecture review r39, proposal X39-1 ·
+**Amended by:** [0433](0433-the-wired-802-1x-authenticator-is-atomos-s-own.md)
+(2026-12-28: no Wi-Fi access point in 1.0, the hotspot dropped)
+
+> **Amended 2026-12-28** ([0433](0433-the-wired-802-1x-authenticator-is-atomos-s-own.md);
+> the owner, chat 2026-12-27 ~10:55, D-20261227-1045-2: "Wi-Fi access
+> points are expressly not planned for 1.0"). Point 2's hotspot (M21.30)
+> and point 3's refused station said by it are not in 1.0: no image of 1.0
+> carries hostapd or offers an access point, and the access points of a
+> later release take points 2 and 3 with them. Point 4's recipe builds
+> hostapd for the test world alone -- the access point the tests stand
+> for -- never for an image; its `wpa_supplicant` side stands. Point 1,
+> the client's protections, stands whole.
 
 ## Context
 

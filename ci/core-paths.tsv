@@ -139,6 +139,9 @@ crates/atomos-packet/src/tcp.rs	TCP's header and its options (RFC 9293) -- read 
 crates/atomos-packet/src/udp.rs	UDP's header (RFC 768) and the data its length says -- read from outside (M0.17)
 crates/atomos-dhcp/src/lease.rs	A lease, as the machine takes it from a server's offer or acknowledgement -- read from outside (M0.17)
 crates/atomos-dhcp/src/client.rs	The `DHCPv4` client of one link (RFC 2131), as a state machine that decides and does nothing -- read from outside (M0.17)
+crates/atomos-port-access/src/eapol.rs	An EAPOL PDU (IEEE 802.1X), from any station on a port's link -- read from outside (M0.17)
+crates/atomos-port-access/src/eap.rs	An EAP packet's header and a Response/Identity's identity (RFC 3748, section 4) -- read from outside (M0.17)
+crates/atomos-port-access/src/authenticator.rs	The authenticator of a port, driven by what any station sends and the server answers (decision 0433) -- read from outside (M0.17)
 
 # Readers of what comes from outside (M0.17): the frames on a PPPoE
 # line and the PPP packets in them, from the provider's access

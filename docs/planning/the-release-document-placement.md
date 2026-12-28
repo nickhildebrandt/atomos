@@ -229,7 +229,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M21.10: Ways out: multi-WAN, probes, policy routing, WireGuard
 - M21.11: VRRPv3 router pair
 - M21.12: Wi-Fi Personal client (SAE, PMF, MAC policy)
-- M21.30: Laptop hotspot
+- M21.30: Laptop hotspot -- not in 1.0 (decision 0433)
 - M21.33: Scheduled PPPoE session renewal
 - M21.39: Minimal LLDP towards project machines
 
@@ -527,7 +527,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M19.9: Laptops: suspend-then-power-off, no hibernation
 - M21.12: Wi-Fi Personal client (SAE, PMF, MAC policy)
 - M21.28: IPv6 client engines on foreign networks
-- M21.30: Laptop hotspot
+- M21.30: Laptop hotspot -- not in 1.0 (decision 0433)
 - M21.31, M22.77: Desktop's network interface and user network profiles
 - M21.40: Peripheral P4: new network adapter is foreign
 - M22.3, M22.157: App confinement and app network by declaration
