@@ -686,16 +686,7 @@ fn rar4_stored_files_links_and_directories_read_as_libarchive_lists_them() {
         (Method::Stored, Some(0xbec8_a242))
     );
     // Its MS-DOS time, as stored: the archiving machine's local time.
-    let modified = Time {
-        year: 2011,
-        month: 6,
-        day: 26,
-        hour: 14,
-        minute: 53,
-        second: 46,
-        nanosecond: 0,
-        utc: false,
-    };
+    let modified = Time::Local(jiff::civil::date(2011, 6, 26).at(14, 53, 46, 0));
     assert_eq!(first.modified, Some(modified));
     assert!(first.created.is_some() && first.accessed.is_some());
     assert_eq!(data(&mut archive, 0), TEST_TEXT);
@@ -1271,7 +1262,7 @@ fn rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again() {
     assert_eq!(names(&compressed), ["test.bin"]);
     let entry = &compressed.entries()[0];
     assert_eq!((entry.method, entry.dictionary), (Method::Best, 128 << 10));
-    assert!(entry.modified.is_some_and(|modified| modified.utc));
+    assert!(matches!(entry.modified, Some(Time::Utc(_))));
     assert_eq!(data(&mut compressed, 0), generated(0, 300));
     for name in [
         "test_read_format_rar5_multiple_files.rar",
@@ -1352,7 +1343,7 @@ fn rar5_s_arm_filter_and_a_windows_archive_decode_as_libarchive_reads_them() {
     for (index, (_, magic)) in (1..).zip(SOLID) {
         let entry = &windows.entries()[index];
         assert_eq!(entry.system, System::Windows);
-        assert!(entry.modified.is_some_and(|modified| modified.utc));
+        assert!(matches!(entry.modified, Some(Time::Utc(_))));
         // FILE_ATTRIBUTE_READONLY, which libarchive makes mode 0444.
         assert_eq!(entry.attributes & 1 != 0, entry.name == "test2.bin");
         let words = if magic == 0 { 300 } else { 1024 };

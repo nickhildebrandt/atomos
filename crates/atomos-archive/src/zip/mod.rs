@@ -202,7 +202,10 @@ pub enum Kind {
     Symlink,
 }
 
-/// A date and a time on a wall's clock, as MS-DOS keeps one.
+/// A date and a time on a wall's clock, as MS-DOS keeps one. Each field's
+/// range below is the clock's, which [`Civil::dos`] and [`Civil::of_dos`]
+/// hold it to; [`Civil::packed`] reads each field as it is packed, out of
+/// that range too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Civil {
     /// The year, 1980 to 2107.
@@ -244,14 +247,94 @@ impl Civil {
     /// time.
     #[must_use]
     pub fn of_dos(date: u16, time: u16) -> Option<Self> {
-        let civil = Self {
-            year: 1980 + (date >> 9),
-            month: u8::try_from((date >> 5) & 0xf).ok()?,
-            day: u8::try_from(date & 0x1f).ok()?,
-            hour: u8::try_from(time >> 11).ok()?,
-            minute: u8::try_from((time >> 5) & 0x3f).ok()?,
-            second: u8::try_from((time & 0x1f) * 2).ok()?,
-        };
+        let civil = Self::packed(date, time);
         civil.dos().map(|_| civil)
+    }
+
+    /// The fields an MS-DOS `date` and `time` pack, each as it is packed and
+    /// none checked: the year seven bits over 1980, the month four bits, the
+    /// day, the hour and the half seconds five, the minute six -- so a month
+    /// 0 or 13 to 15, a day 0, an hour 24 to 31, a minute 60 to 63 and a
+    /// second 60 or 62 among them, which no wall's clock shows. What
+    /// [`Civil::of_dos`] checks, and what a reader starts from that carries
+    /// such a field over into the next, as C's `mktime` does for libarchive's
+    /// RAR 4 times.
+    #[must_use]
+    pub fn packed(date: u16, time: u16) -> Self {
+        // A field that crosses a byte is put together from both: each is
+        // narrower than a byte, so nothing is cut.
+        let [date_high, date_low] = date.to_be_bytes();
+        let [time_high, time_low] = time.to_be_bytes();
+        Self {
+            year: 1980 + (date >> 9),
+            month: ((date_high & 1) << 3) | (date_low >> 5),
+            day: date_low & 0x1f,
+            hour: time_high >> 3,
+            minute: ((time_high & 0x7) << 3) | (time_low >> 5),
+            second: (time_low & 0x1f) * 2,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::Civil;
+
+    /// Verifies: REQ-FORMAT-278. Technique: boundary. Oracle: specification
+    /// (Microsoft's `FileTimeToDosDateTime`: the date's bits
+    /// 0-4 the day, 5-8 the month, 9-15 the year from 1980; the time's 0-4
+    /// the second divided by two, 5-10 the minute, 11-15 the hour). Every
+    /// field at nought, at its largest, and the date and time a field-by-field
+    /// sum writes.
+    #[test]
+    fn the_fields_of_a_packed_time_are_read_as_packed_whatever_they_are() {
+        let civil = |year, month, day, hour, minute, second| Civil {
+            year,
+            month,
+            day,
+            hour,
+            minute,
+            second,
+        };
+        assert_eq!(Civil::packed(0, 0), civil(1980, 0, 0, 0, 0, 0));
+        assert_eq!(
+            Civil::packed(0xffff, 0xffff),
+            civil(2107, 15, 31, 31, 63, 62)
+        );
+        // 2004-09-21 13:45:58: day 21, month 9, year 24; second 29, minute
+        // 45, hour 13.
+        let (date, time) = (21 + (9 << 5) + (24 << 9), 29 + (45 << 5) + (13 << 11));
+        assert_eq!(Civil::packed(date, time), civil(2004, 9, 21, 13, 45, 58));
+        assert_eq!(
+            Civil::of_dos(date, time),
+            Some(civil(2004, 9, 21, 13, 45, 58))
+        );
+        assert_eq!(Civil::of_dos(0, 0), None);
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-FORMAT-278. Technique: property. Oracle: relation
+        /// (round trip). Any date and time packed are their fields again,
+        /// summed back by the layout's widths, and checked by
+        /// [`Civil::of_dos`] only where each field is one a clock shows.
+        #[test]
+        fn every_packed_time_is_its_fields_summed_back(date: u16, time: u16) {
+            let civil = Civil::packed(date, time);
+            let summed = (
+                ((civil.year - 1980) << 9) | (u16::from(civil.month) << 5) | u16::from(civil.day),
+                (u16::from(civil.hour) << 11) | (u16::from(civil.minute) << 5) | u16::from(civil.second / 2),
+            );
+            prop_assert_eq!(summed, (date, time));
+            let shown = (1..=12).contains(&civil.month)
+                && (1..=31).contains(&civil.day)
+                && civil.hour < 24
+                && civil.minute < 60
+                && civil.second < 60;
+            prop_assert_eq!(Civil::of_dos(date, time), shown.then_some(civil));
+        }
     }
 }
