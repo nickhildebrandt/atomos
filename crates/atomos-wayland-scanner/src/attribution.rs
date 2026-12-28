@@ -7,7 +7,9 @@
 //! An argument the XML gives an enumeration (`enum="format"`, the
 //! interface's own; `enum="wl_shm.format"`, another's) is written in a
 //! generated side file twice over: as a field of its message's variant of
-//! `Request` or `Event`, typed `WEnum<Format>` or `WEnum<wl_shm::Format>`;
+//! `Request` or `Event` -- on a server's side, of `Making` for a request
+//! that makes an object --, typed `WEnum<Format>` or
+//! `WEnum<wl_shm::Format>`;
 //! and, where the side sends the message, as a parameter of the method that
 //! sends it, typed `Format` or `wl_shm::Format`. A [`Typed`] is one such
 //! place, so that two readings can be compared:
@@ -40,7 +42,8 @@ use crate::protocol::{Interface, Message};
 /// Where an argument's type is written.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Site {
-    /// A field of `Request`'s variant of this name.
+    /// A field of `Request`'s variant of this name, or, on a server's side,
+    /// of `Making`'s for a request that makes an object.
     Request(String),
     /// A field of `Event`'s variant of this name.
     Event(String),
@@ -176,6 +179,14 @@ pub fn generated(text: &str, interface: &str) -> Result<Vec<Typed>, Unread> {
             })
             .ok_or(Unread::Shape(missing))?;
         fields(enumeration, site, interface, &mut typed)?;
+    }
+    // A server's requests that make an object, apart from the rest: there
+    // where the side has them, read as requests.
+    if let Some(making) = file.items.iter().find_map(|item| match item {
+        Item::Enum(enumeration) if enumeration.ident == "Making" => Some(enumeration),
+        _ => None,
+    }) {
+        fields(making, Site::Request, interface, &mut typed)?;
     }
     let own = camel(interface);
     let mut methods = false;
@@ -413,6 +424,39 @@ mod tests {
             let read = generated(&tree[Path::new(&path)], "a").expect("read");
             assert_eq!(read, expected(a, side), "{path}");
         }
+    }
+
+    #[test]
+    fn a_request_that_makes_an_object_is_read_from_the_server_s_making_enumeration() {
+        // Partition: a request with an enumeration's argument that makes
+        // an object, which a server's side writes in `Making`, never in
+        // `Request` (as wl_shm_pool's create_buffer and wl_shm's format).
+        // Oracle: the XML below, worked by hand.
+        let protocol = crate::read(
+            "<protocol name=\"q\"><interface name=\"pool\" version=\"1\">\
+             <request name=\"make\"><arg name=\"id\" type=\"new_id\" interface=\"pool\"/>\
+             <arg name=\"mode\" type=\"uint\" enum=\"mode\"/></request>\
+             <enum name=\"mode\"><entry name=\"on\" value=\"0\"/></enum></interface>\
+             </protocol>",
+            "q.xml",
+        )
+        .expect("read");
+        let source = Source {
+            module: "q".to_owned(),
+            file: "protocols/q.xml".to_owned(),
+            protocol: protocol.clone(),
+            sides: vec![Side::Server],
+            interfaces: BTreeMap::new(),
+        };
+        let tree = crate::generate(&[source]).expect("generated");
+        let text = &tree[Path::new("q/server/pool.rs")];
+        assert!(text.contains("pub enum Making"), "{text}");
+        let make = typed(Site::Request("Make".to_owned()), "mode", "pool", "Mode");
+        assert_eq!(
+            expected(&protocol.interfaces[0], Side::Server),
+            std::slice::from_ref(&make)
+        );
+        assert_eq!(generated(text, "pool").expect("read"), [make]);
     }
 
     #[test]

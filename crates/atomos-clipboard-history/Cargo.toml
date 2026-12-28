@@ -50,10 +50,10 @@ atomos-testkit = { workspace = true }
 # clipboard, data-control and the history's own global on the one
 # selection core the compositor serves them on.
 atomos-wayland = { features = ["harness"], workspace = true }
+# The reference compositor's display.
+atomos-wayland-server = { workspace = true }
 # The property of the keeping over any chunking of a copy (§7a).
 proptest = { workspace = true }
-# The reference compositor's display.
-wayland-server = { workspace = true }
 
 [lints]
 workspace = true

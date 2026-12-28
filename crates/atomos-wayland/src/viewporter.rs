@@ -30,8 +30,10 @@
 use atomos_wayland_protocols::viewporter::server::wp_viewport::{self, WpViewport};
 use atomos_wayland_protocols::viewporter::server::wp_viewporter::{self, WpViewporter};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::backend::{ClientId, GlobalId};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use atomos_wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
+};
+use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::compositor::{BufferAssignment, SurfaceState, buffer_size, is_alive, with_inner};
 use crate::geometry::{
@@ -320,7 +322,10 @@ impl ViewportData {
 
 impl<D> GlobalDispatch<WpViewporter, (), D> for ViewporterState
 where
-    D: GlobalDispatch<WpViewporter, ()> + Dispatch<WpViewporter, ()> + 'static,
+    D: GlobalDispatch<WpViewporter, ()>
+        + Dispatch<WpViewporter, ()>
+        + Make<WpViewporter, ()>
+        + 'static,
 {
     fn bind(
         _state: &mut D,
@@ -329,42 +334,62 @@ where
         resource: New<WpViewporter>,
         _global_data: &(),
         data_init: &mut DataInit<'_, D>,
-    ) {
-        data_init.init(resource, ());
+    ) -> Taken {
+        data_init.init(resource, ()).1
     }
 }
 
 impl<D> Dispatch<WpViewporter, (), D> for ViewporterState
 where
-    D: Dispatch<WpViewporter, ()> + Dispatch<WpViewport, ViewportData> + 'static,
+    D: Dispatch<WpViewporter, ()> + 'static,
 {
     fn request(
         _state: &mut D,
         _client: &Client,
-        viewporter: &WpViewporter,
+        _viewporter: &WpViewporter,
         request: wp_viewporter::Request,
         _data: &(),
         _handle: &DisplayHandle,
-        data_init: &mut DataInit<'_, D>,
+        _data_init: &mut DataInit<'_, D>,
     ) {
-        if let wp_viewporter::Request::GetViewport { id, surface } = request {
-            let exists = with_inner(&surface, |inner| inner.viewport.is_some()).unwrap_or(false);
-            if exists {
-                viewporter.post_error(
-                    wp_viewporter::Error::ViewportExists,
-                    "the surface has a viewport already",
-                );
-                return;
-            }
-            let viewport = data_init.init(
-                id,
-                ViewportData {
-                    surface: surface.clone(),
-                },
-            );
-            with_inner(&surface, |inner| inner.viewport = Some(viewport));
+        match request {
+            // Destroy: the viewports it made live on.
+            wp_viewporter::Request::Destroy => {}
         }
-        // Destroy: the viewports it made live on.
+    }
+}
+
+impl<D> Make<WpViewporter, (), D> for ViewporterState
+where
+    D: Dispatch<WpViewport, ViewportData> + 'static,
+{
+    fn make(
+        _state: &mut D,
+        _client: &Client,
+        viewporter: &WpViewporter,
+        making: wp_viewporter::Making,
+        _data: &(),
+        _handle: &DisplayHandle,
+        data_init: &mut DataInit<'_, D>,
+    ) -> Taken {
+        let wp_viewporter::Making::GetViewport { id, surface } = making;
+        let exists = with_inner(&surface, |inner| inner.viewport.is_some()).unwrap_or(false);
+        if exists {
+            return data_init.refuse_on(
+                id,
+                &viewporter.id(),
+                wp_viewporter::Error::ViewportExists,
+                "the surface has a viewport already",
+            );
+        }
+        let (viewport, taken) = data_init.init(
+            id,
+            ViewportData {
+                surface: surface.clone(),
+            },
+        );
+        with_inner(&surface, |inner| inner.viewport = Some(viewport));
+        taken
     }
 }
 
@@ -426,7 +451,7 @@ where
     }
 }
 
-/// A `wl_fixed` as `wayland-server` hands it, a multiple of a 256th, back
+/// A `wl_fixed` as the server's side of the wire hands it, a multiple of a 256th, back
 /// in the 256ths the wire carried.
 #[expect(
     clippy::cast_possible_truncation,
@@ -476,9 +501,10 @@ fn destination(width: i32, height: i32) -> Result<Option<Size<Logical>>, BadValu
 #[macro_export]
 macro_rules! delegate_viewporter {
     ($state:ty) => {
-        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter: ()] => $crate::viewporter::ViewporterState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter: ()] => $crate::viewporter::ViewporterState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::viewporter::server::wp_viewport::WpViewport: $crate::viewporter::ViewportData] => $crate::viewporter::ViewporterState);
+        atomos_wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter: ()] => $crate::viewporter::ViewporterState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter: ()] => $crate::viewporter::ViewporterState);
+        atomos_wayland_server::delegate_make!($state: [atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter: ()] => $crate::viewporter::ViewporterState);
+        atomos_wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::viewporter::server::wp_viewport::WpViewport: $crate::viewporter::ViewportData] => $crate::viewporter::ViewporterState);
     };
 }
 
