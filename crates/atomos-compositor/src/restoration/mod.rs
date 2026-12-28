@@ -56,7 +56,7 @@
 //! [`MOST_SLOTS`] windows each, the one used longest ago dropped first --
 //! so that an application that tags its windows anew without end pushes
 //! out only its own --, in a file of the person's own
-//! (`keeper`): JSON, read by `serde_json` into closed shapes and held to
+//! (`keeper`): JSON, read by `atomos_json` into closed shapes and held to
 //! every bound before it is used ([`Record::read`]).
 
 pub mod keeper;
@@ -285,7 +285,7 @@ pub enum Refused {
     TooLong(usize),
     /// No JSON of a record's shape.
     #[error("not a record of windows' layouts")]
-    Shape(#[source] serde_json::Error),
+    Shape(#[source] atomos_json::Error),
     /// More identities than are kept.
     #[error("{0} identities, more than the {MOST_IDENTITIES} kept")]
     TooManyIdentities(usize),
@@ -375,7 +375,7 @@ impl Record {
         if bytes.len() > MOST_BYTES {
             return Err(Refused::TooLong(bytes.len()));
         }
-        let record: Self = serde_json::from_slice(bytes).map_err(Refused::Shape)?;
+        let record: Self = atomos_json::from_slice(bytes).map_err(Refused::Shape)?;
         if record.entries.len() > MOST_IDENTITIES {
             return Err(Refused::TooManyIdentities(record.entries.len()));
         }
@@ -432,8 +432,8 @@ impl Record {
     #[must_use]
     pub fn write(&self) -> Vec<u8> {
         // A record is maps, lists, strings, numbers and booleans alone,
-        // which serde_json writes without fail.
-        serde_json::to_vec(self).unwrap_or_default()
+        // which atomos_json writes without fail.
+        atomos_json::to_vec(self).unwrap_or_default()
     }
 
     /// How many identities it keeps.

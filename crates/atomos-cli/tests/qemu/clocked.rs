@@ -131,7 +131,7 @@ struct JournalEntry {
     #[serde(rename = "_SYSTEMD_UNIT")]
     unit: Option<String>,
     #[serde(rename = "MESSAGE", default)]
-    message: serde_json::Value,
+    message: atomos_json::Value,
     #[serde(rename = "ATOMOS_STEP_NANOSECONDS")]
     step: Option<String>,
 }
@@ -192,7 +192,8 @@ fn entries_read_by_root(
     read.lines()
         .filter(|line| line.starts_with('{'))
         .map(|line| {
-            serde_json::from_str::<JournalEntry>(line).unwrap_or_else(|why| panic!("{why}: {line}"))
+            atomos_json::from_str::<JournalEntry>(line)
+                .unwrap_or_else(|why| panic!("{why}: {line}"))
         })
         .filter(|entry| identity::is(&entry.read(), message))
         .collect()
