@@ -10,14 +10,15 @@
 mod common;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::time::Duration;
 
 use atomos_ip_address::Prefix;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Accepting, Address, Answers, Deadline, Service, Starts};
 use atomos_program_manifest::{
-    Capability, Command, DevSeen, Device, Directories, Exception, Group, GroupAccess, Kind, Limits,
-    Network, Patience, Pids, ProgramManifest, Recovery, Restart, Root, Shown, Stopped, SystemCalls,
-    User,
+    Backoff, Capability, Command, DevSeen, Device, Directories, Exception, Group, GroupAccess,
+    Kind, Limits, Network, Patience, Pids, ProgramManifest, Recovery, Restart, Root, Shown,
+    Stopped, SystemCalls, Tries, User,
 };
 
 use common::units::{plain, unit_of, values_of};
@@ -397,7 +398,7 @@ fn a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes() 
         // there alone, for the build's audit.
         for stopped in [
             Stopped::AsAnSshAgent,
-            Stopped::WithinSeconds,
+            Stopped::Within(Duration::from_secs(5)),
             Stopped::HeldOff,
         ] {
             let unit = unit_of(&service(stopped));
@@ -507,6 +508,7 @@ fn a_watched_service_first_of_its_own_namespace_is_killed_by_its_watchdog_with_s
             user,
             pids,
             kind: Kind::Notify,
+            restart: Restart::Never,
             watchdog: Some("1min".to_owned()),
             ..plain()
         })
@@ -1239,6 +1241,7 @@ fn a_service_whose_reads_and_writes_are_counted_says_so_and_no_other_does() {
 fn a_unit_says_how_it_is_stopped_what_ends_it_well_and_how_long_its_start_takes() {
     let unit = unit_of(&Service::declared(ProgramManifest {
         kind: Kind::Notify,
+        restart: Restart::Never,
         declared_status: Some(255),
         start_patience: Some(Patience::Span("90s")),
         ..plain()
@@ -1426,6 +1429,293 @@ fn a_unit_that_restarts_alone_restarts_directly() {
             vec!["direct"; lines],
             "{unit}"
         );
+    }
+}
+
+/// Requirement: a start that never comes up is ended at its timeout, at
+/// once, and tried its count of times within one window of the start
+/// limit, three stop timeouts of the unit's for each try among it (the
+/// brief sessionhang). Technique: equivalence partitioning of a try's
+/// length -- whole seconds, a part of one, less than a millisecond -- and
+/// of the unit's stop -- as anything, within seconds. Oracle:
+/// systemd.service(5) (`TimeoutStartSec=`, `TimeoutStartFailureMode=kill`,
+/// `TimeoutStopSec=`, ninety seconds by default), systemd.unit(5)
+/// (`StartLimitIntervalSec=`, `StartLimitBurst=`) and systemd.time(7)'s
+/// spans; the window [`Tries::window`], worked by hand.
+#[test]
+fn a_start_that_hangs_is_killed_at_its_timeout_and_its_tries_fill_one_window() {
+    for (each, count, stopped, timeout, stop, window) in [
+        (
+            Duration::from_secs(30),
+            5,
+            Stopped::Within(Duration::from_secs(5)),
+            "30s",
+            &["5s"][..],
+            "235s",
+        ),
+        (
+            Duration::from_secs(30),
+            5,
+            Stopped::AsAnything,
+            "30s",
+            &[][..],
+            "1510s",
+        ),
+        (
+            Duration::from_millis(1_500),
+            2,
+            Stopped::Within(Duration::from_secs(5)),
+            "1500ms",
+            &["5s"][..],
+            "37s",
+        ),
+        (
+            Duration::from_micros(999),
+            2,
+            Stopped::Within(Duration::from_secs(5)),
+            "1ms",
+            &["5s"][..],
+            "34002ms",
+        ),
+    ] {
+        let unit = unit_of(&Service::declared(ProgramManifest {
+            kind: Kind::Notify,
+            restart: Restart::Always,
+            start_patience: Some(Patience::Tried(Tries { each, count })),
+            stopped,
+            ..plain()
+        }));
+        assert_eq!(values_of(&unit, "TimeoutStartSec"), [timeout], "{unit}");
+        assert_eq!(
+            values_of(&unit, "TimeoutStartFailureMode"),
+            ["kill"],
+            "{unit}"
+        );
+        assert_eq!(values_of(&unit, "TimeoutStopSec"), stop, "{unit}");
+        assert_eq!(
+            values_of(&unit, "StartLimitIntervalSec"),
+            [window],
+            "{unit}"
+        );
+        assert_eq!(
+            values_of(&unit, "StartLimitBurst"),
+            [count.to_string()],
+            "{unit}"
+        );
+    }
+}
+
+/// Requirement: a unit systemd waits to hear is up and starts again within
+/// its start limit says how often a start that hangs is tried, or is one
+/// started again for ever by its kind of restart or its starts; tries are
+/// counted of such a unit alone, each of them one start at least and of
+/// some length, and they write the start limit alone (the brief
+/// sessionhang: a hang ends, never loops). Technique: equivalence
+/// partitioning over the kinds systemd waits for and those it does not,
+/// the restarts within the limit -- systemd's or the unit's own --, for
+/// ever and never, the patiences, and the boundaries of tries -- none,
+/// and a timeout of nought. Oracle: systemd.unit(5) (the default start limit,
+/// five starts in ten seconds), systemd.service(5) (`Restart=` restarts a
+/// start that timed out; `TimeoutStartSec=0` waits for ever).
+#[test]
+fn a_unit_started_again_after_a_start_it_waits_for_is_tried_or_tried_for_ever() {
+    const UNTRIED: &str =
+        "a start that hangs would be waited for, and started again at each timeout, for ever";
+    const MISPLACED: &str = "its starts are tried a counted number of times, which counts only";
+    let tries = Tries {
+        each: Duration::from_secs(10),
+        count: 3,
+    };
+    let recovery = Recovery {
+        first: "1s",
+        steps: 3,
+        last: "1min",
+    };
+    let service = |kind, restart, start_patience| {
+        Service::declared(ProgramManifest {
+            kind,
+            restart,
+            start_patience,
+            ..plain()
+        })
+    };
+    for kind in [Kind::Notify, Kind::Holding, Kind::Forking] {
+        for restart in [
+            Restart::Always,
+            Restart::OnFailure,
+            Restart::OnFailureAfter("1s"),
+        ] {
+            for patience in [
+                None,
+                Some(Patience::Span("1min")),
+                Some(Patience::APerson),
+                Some(Patience::ItsReadiness),
+            ] {
+                let said = refused(&service(kind, restart, patience));
+                assert!(
+                    said.contains(UNTRIED),
+                    "{kind:?} {restart:?} {patience:?}: {said}"
+                );
+            }
+            // Its tries said.
+            unit_of(&service(kind, restart, Some(Patience::Tried(tries))));
+            // Or started again for ever, however often it is asked.
+            unit_of(&Service {
+                starts: Starts::Unlimited,
+                ..service(kind, restart, None)
+            });
+        }
+        // Started again for ever by its kind of restart, or never.
+        for restart in [
+            Restart::Recovering(recovery),
+            Restart::Persisting(recovery),
+            Restart::Backing(Backoff {
+                status: 75,
+                first: "1s",
+                steps: 3,
+                last: "1min",
+            }),
+            Restart::Never,
+            Restart::OnceABoot,
+        ] {
+            unit_of(&service(kind, restart, None));
+            let said = refused(&service(kind, restart, Some(Patience::Tried(tries))));
+            assert!(said.contains(MISPLACED), "{kind:?} {restart:?}: {said}");
+        }
+        let said = refused(&Service {
+            starts: Starts::Unlimited,
+            ..service(kind, Restart::Always, Some(Patience::Tried(tries)))
+        });
+        assert!(said.contains(MISPLACED), "{kind:?} unlimited: {said}");
+        // A limit of its own knows a start that hangs no more than
+        // systemd's does, and its tries write the limit.
+        let at_most = Starts::AtMost {
+            starts: 3,
+            seconds: 60,
+        };
+        for (patience, problem) in [
+            (None, UNTRIED),
+            (Some(Patience::Tried(tries)), "it says its own start limit"),
+        ] {
+            let said = refused(&Service {
+                starts: at_most,
+                ..service(kind, Restart::OnFailure, patience)
+            });
+            assert!(said.contains(problem), "{kind:?} at most: {said}");
+        }
+        for (each, count) in [(Duration::from_secs(10), 0), (Duration::ZERO, 3)] {
+            let said = refused(&service(
+                kind,
+                Restart::Always,
+                Some(Patience::Tried(Tries { each, count })),
+            ));
+            assert!(said.contains("are no tries"), "{each:?} {count}: {said}");
+        }
+    }
+    // A unit up as soon as it runs has no start to wait for: started again
+    // within the default limit, and never tried.
+    for kind in [Kind::Simple, Kind::Exec] {
+        unit_of(&service(kind, Restart::Always, None));
+        let said = refused(&service(
+            kind,
+            Restart::Always,
+            Some(Patience::Tried(tries)),
+        ));
+        assert!(said.contains(MISPLACED), "{kind:?}: {said}");
+    }
+}
+
+/// Requirement: a stop's bound is a bound: a unit stopped within nought is
+/// refused, as systemd reads `TimeoutStopSec=0` as no bound at all, and
+/// the least bound, a millisecond, is written as one. Technique: boundary
+/// values. Oracle: systemd.service(5) (`TimeoutStopSec=`, "0" disables the
+/// timeout) and systemd.time(7)'s spans.
+#[test]
+fn a_stop_bound_of_nought_is_refused_and_a_millisecond_is_one() {
+    let stopped = |bound| {
+        Service::declared(ProgramManifest {
+            stopped: Stopped::Within(bound),
+            ..plain()
+        })
+    };
+    let said = refused(&stopped(Duration::ZERO));
+    assert!(said.contains("within a bound of nought"), "{said}");
+    let unit = unit_of(&stopped(Duration::from_millis(1)));
+    assert_eq!(values_of(&unit, "TimeoutStopSec"), ["1ms"], "{unit}");
+}
+
+/// Requirement: a unit's tries bound its start as one timeout and its
+/// stop as the window counts it: a start that runs commands before or
+/// after its program or a condition, a unit that runs a command after its
+/// stop, or a holding unit whose time is bounded besides, is refused its
+/// tries (the brief sessionhang). Technique: equivalence partitioning over
+/// the kinds systemd waits for, a command before, one after, a condition
+/// and one after the stop, and a bounded time on a holding unit and on the
+/// others, whose time bounds their run. Oracle: systemd.service(5)
+/// (`TimeoutStartSec=` bounds each of `ExecCondition=`, `ExecStartPre=`,
+/// `ExecStart=` and `ExecStartPost=` on its own; `ExecStopPost=` runs
+/// after a start's kill too, under `TimeoutStopSec=` of its own; a
+/// oneshot's and so a holding unit's time is its `TimeoutStartSec=`).
+#[test]
+fn tries_bound_a_start_of_its_program_alone() {
+    let tries = Tries {
+        each: Duration::from_secs(10),
+        count: 3,
+    };
+    for kind in [Kind::Notify, Kind::Holding, Kind::Forking] {
+        // A start of more than its program is timed once for each command.
+        let waited_for = || ProgramManifest {
+            kind,
+            restart: Restart::Always,
+            start_patience: Some(Patience::Tried(tries)),
+            ..plain()
+        };
+        let command = vec![vec!["/usr/bin/true".to_owned()]];
+        for program in [
+            ProgramManifest {
+                start_before: command.clone(),
+                ..waited_for()
+            },
+            ProgramManifest {
+                start_after: command,
+                ..waited_for()
+            },
+        ] {
+            let said = refused(&Service::declared(program));
+            assert!(
+                said.contains("a try would take a timeout for each"),
+                "{kind:?}: {said}"
+            );
+        }
+        let said = refused(&Service {
+            run_if: vec![Command::of(&["/usr/bin/test", "-e", "/run/x"])],
+            ..Service::declared(waited_for())
+        });
+        assert!(
+            said.contains("a try would take a timeout for each"),
+            "{kind:?}: {said}"
+        );
+        // A command after the stop runs after a try's kill, under a stop
+        // timeout of its own.
+        let said = refused(&Service::declared(ProgramManifest {
+            stop_after: vec![vec!["/usr/bin/true".to_owned()]],
+            ..waited_for()
+        }));
+        assert!(said.contains("after a try's kill too"), "{kind:?}: {said}");
+        // A holding unit's time is its start's timeout too.
+        let bounded = ProgramManifest {
+            limits: Limits {
+                time: Some("1min".to_owned()),
+                ..Limits::default()
+            },
+            ..waited_for()
+        };
+        if kind == Kind::Holding {
+            let said = refused(&Service::declared(bounded));
+            assert!(said.contains("its time is bounded"), "{said}");
+        } else {
+            unit_of(&Service::declared(bounded));
+        }
     }
 }
 

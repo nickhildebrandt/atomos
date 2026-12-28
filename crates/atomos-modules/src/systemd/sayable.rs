@@ -6,8 +6,8 @@
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::{
-    AddressFamily, Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids, Restart,
-    Root, SESSION_UNSET, Screen, Shown, Slice, Succeeding, SystemCalls, User,
+    AddressFamily, Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Patience, Pids,
+    Restart, Root, SESSION_UNSET, Screen, Shown, Slice, Stopped, Succeeding, SystemCalls, User,
 };
 use atomos_unit_file::written;
 
@@ -80,25 +80,9 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
         .or_else(|| unsayable_own_home(service))
         .or_else(|| unsayable_starts(service))
         .or_else(|| a_nul_in_its_commands(service))
+        .or_else(|| unsayable_environment(service))
     {
         return Some(problem);
-    }
-    for (name, value) in &service.program.environment {
-        let mut characters = name.chars();
-        let first = characters.next();
-        if !first.is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            || !characters.all(|c| c.is_ascii_alphanumeric() || c == '_')
-        {
-            return Some(format!(
-                "the environment variable {name:?} is not a name systemd sets: letters, \
-                 digits and `_`, not starting with a digit"
-            ));
-        }
-        if value.contains('\0') {
-            return Some(format!(
-                "the value of {name} holds a NUL byte, where an environment variable ends"
-            ));
-        }
     }
     if let Some(directory) = &service.program.working_directory
         && (directory.contains(char::is_control) || directory.trim() != directory)
@@ -164,6 +148,30 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
             .iter()
             .map(|(name, source)| (name.as_str(), source.as_str())),
     )
+    .or_else(|| untried(service))
+}
+
+/// What of `service`'s environment a unit cannot say, if anything: a name
+/// systemd does not set, or a value that holds a NUL byte.
+fn unsayable_environment(service: &Service) -> Option<String> {
+    for (name, value) in &service.program.environment {
+        let mut characters = name.chars();
+        let first = characters.next();
+        if !first.is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            || !characters.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Some(format!(
+                "the environment variable {name:?} is not a name systemd sets: letters, \
+                 digits and `_`, not starting with a digit"
+            ));
+        }
+        if value.contains('\0') {
+            return Some(format!(
+                "the value of {name} holds a NUL byte, where an environment variable ends"
+            ));
+        }
+    }
+    None
 }
 
 /// Why `service`'s program, which opens beneath a directory, cannot have
@@ -263,6 +271,114 @@ fn unsayable_commands(service: &Service) -> Option<String> {
         .as_ref()
         .filter(|then| !is_unit_name(then) || then.ends_with('@'))
         .map(|then| format!("{then:?} is not a service's name"))
+}
+
+/// What of how `service`'s starts are tried ([`atomos_program_manifest::Tries`]) a unit may not
+/// say, if anything.
+///
+/// A unit systemd waits to hear is up -- a notify unit, one that holds for
+/// another, a forking one -- and starts again within its start limit
+/// ([`Restart::Always`], [`Restart::OnFailure`],
+/// [`Restart::OnFailureAfter`]; [`Starts::Limited`], [`Starts::AtMost`]) is
+/// tried a counted number of times ([`Patience::Tried`]): a start that
+/// hangs until its timeout is otherwise started again for ever, as no
+/// window of systemd's default limit, five starts in ten seconds, holds
+/// five such starts, and what its failure starts never runs. One that is
+/// to be started again for ever says so, with its reason, by its kind of
+/// restart ([`Restart::Recovering`], [`Restart::Persisting`]) or by its
+/// starts ([`Starts::Unlimited`]). A unit's tries are counted only where
+/// systemd waits for its start and starts it again within the limit, and
+/// each is a start of some length, one at least.
+fn untried(service: &Service) -> Option<String> {
+    tries_unsayable(service).or_else(|| unbounded_stop(service))
+}
+
+/// What of `service`'s tries a unit may not say, if anything ([`untried`]).
+fn tries_unsayable(service: &Service) -> Option<String> {
+    let waited = matches!(
+        service.program.kind,
+        Kind::Notify | Kind::Holding | Kind::Forking
+    );
+    // Started again after a start that failed, within a start limit:
+    // systemd's own, or one the unit says (`Starts::AtMost`), which no
+    // more than systemd's knows how long a start that hangs takes.
+    let started_again = matches!(
+        service.program.restart,
+        Restart::Always | Restart::OnFailure | Restart::OnFailureAfter(_)
+    ) && matches!(service.starts, Starts::Limited | Starts::AtMost { .. });
+    match service.program.start_patience {
+        Some(Patience::Tried(tries)) if waited && started_again => {
+            let program = &service.program;
+            if tries.count == 0 || tries.each.is_zero() {
+                Some(format!(
+                    "{} tries of {} ms each are no tries: a start is tried once at least, and \
+                     waited for longer than nought -- a timeout of nought waits for ever",
+                    tries.count,
+                    tries.each.as_millis()
+                ))
+            } else if let Starts::AtMost { starts, seconds } = service.starts {
+                Some(format!(
+                    "its starts are tried, and it says its own start limit, {starts} starts in \
+                     {seconds} seconds: its tries write the limit that holds them, and a unit \
+                     says one"
+                ))
+            } else if !program.start_before.is_empty()
+                || !program.start_after.is_empty()
+                || !service.run_if.is_empty()
+            {
+                Some(
+                    "its starts are tried, and it runs a command before or after its program, \
+                     or a condition: systemd times each command of a start on its own, so a try \
+                     would take a timeout for each and outlast its window"
+                        .to_owned(),
+                )
+            } else if !program.stop_after.is_empty() {
+                Some(
+                    "its starts are tried, and it runs a command after its stop: systemd runs it \
+                     after a try's kill too, under a stop timeout of its own, which the window \
+                     does not count"
+                        .to_owned(),
+                )
+            } else if program.kind == Kind::Holding && program.limits.time.is_some() {
+                Some(
+                    "its starts are tried, and its time is bounded: both are its start's \
+                     timeout, and a unit says one"
+                        .to_owned(),
+                )
+            } else {
+                None
+            }
+        }
+        Some(Patience::Tried(_)) => Some(
+            "its starts are tried a counted number of times, which counts only for a unit \
+             systemd waits to hear is up -- a notify, holding or forking one -- and starts \
+             again within its start limit"
+                .to_owned(),
+        ),
+        _ if waited && started_again => Some(
+            "it is started again whatever its start did, which systemd waits to hear is up: a \
+             start that hangs would be waited for, and started again at each timeout, for \
+             ever, as no window of systemd's start limit, five starts in ten seconds, holds \
+             six starts each waited for longer than two seconds -- give it its tries \
+             (Patience::Tried), or say it is started again for ever, and why \
+             (Restart::Recovering, Restart::Persisting, Starts::Unlimited)"
+                .to_owned(),
+        ),
+        _ => None,
+    }
+}
+
+/// Why `service`'s stop bound is none, if it is: a bound of nought, which
+/// systemd reads as a stop waited for for ever (`TimeoutStopSec=0`).
+fn unbounded_stop(service: &Service) -> Option<String> {
+    match service.program.stopped {
+        Stopped::Within(bound) if bound.is_zero() => Some(
+            "it is stopped within a bound of nought, which systemd reads as none: its stop \
+             would be waited for for ever"
+                .to_owned(),
+        ),
+        _ => None,
+    }
 }
 
 /// A command of `service`'s whose program is not named by its path, said,
