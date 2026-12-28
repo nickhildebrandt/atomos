@@ -134,6 +134,21 @@ pub(crate) fn intel_laptop(root: &Path) {
     );
 }
 
+/// Battery `name` under `root`, `status`, holding `energy` µWh of 50 Wh
+/// and saying it gives or takes `power` µW now.
+pub(crate) fn flowing(root: &Path, name: &str, status: &str, energy: u64, power: u64) {
+    write(
+        root,
+        format!("class/power_supply/{name}/uevent"),
+        &format!(
+            "DEVTYPE=power_supply\nPOWER_SUPPLY_NAME={name}\nPOWER_SUPPLY_TYPE=Battery\n\
+             POWER_SUPPLY_STATUS={status}\nPOWER_SUPPLY_PRESENT=1\n\
+             POWER_SUPPLY_ENERGY_FULL=50000000\nPOWER_SUPPLY_ENERGY_NOW={energy}\n\
+             POWER_SUPPLY_POWER_NOW={power}\n"
+        ),
+    );
+}
+
 /// Battery `name` under `root`, `status` and holding `energy` µWh of
 /// 50 Wh.
 pub(crate) fn battery(root: &Path, name: &str, status: &str, energy: u64) {

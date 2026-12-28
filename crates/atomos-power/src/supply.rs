@@ -4,7 +4,16 @@
 //! them (`Documentation/ABI/testing/sysfs-class-power`): each supply's
 //! `uevent` file read ([`read`]), and the supplies taken together into
 //! what the policy needs ([`Supply::of`]) -- whether the machine runs on
-//! mains, and how full its batteries are.
+//! mains, and how full its batteries are. A battery's charge control --
+//! the thresholds its charging stops and starts at, how it is to charge,
+//! and whether the thresholds are in force -- is read from the files of
+//! their own beside it (`charge_control_end_threshold`,
+//! `charge_control_start_threshold`, `charge_behaviour`, `charge_types` or
+//! `charge_type`): a firmware driver that adds them through the ACPI
+//! battery's hooks writes them there and in no `uevent` line, and every
+//! driver's property is such a file too ([`threshold`], [`behaviour`],
+//! [`charge_type`]). What the batteries hold and how fast that changes is
+//! the fuel gauge's ([`crate::gauge`]).
 //!
 //! Only the machine's own supplies count. A battery the kernel scopes to a
 //! device (`POWER_SUPPLY_SCOPE=Device`: a mouse's, a headset's) powers that
@@ -71,6 +80,72 @@ pub enum Status {
     Unknown,
 }
 
+/// How a battery is to charge, as the person or the firmware set it
+/// (`charge_behaviour`; `power_supply_charge_behaviour_text`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Behaviour {
+    /// Charged as its thresholds say.
+    Auto,
+    /// Not charged while the charger is present.
+    InhibitCharge,
+    /// Not charged while the machine is awake.
+    InhibitChargeAwake,
+    /// Discharged, the charger present.
+    ForceDischarge,
+}
+
+/// How a battery is charged, as its firmware says
+/// (`charge_types`, `charge_type`; `power_supply_charge_type_text`): only
+/// `Custom` charges by the thresholds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ChargeType {
+    /// The firmware does not know.
+    Unknown,
+    /// Not charged at all (`N/A`).
+    NotApplicable,
+    /// A trickle.
+    Trickle,
+    /// Fast.
+    Fast,
+    /// The firmware's standard way.
+    Standard,
+    /// The firmware's own adaptive way.
+    Adaptive,
+    /// By the thresholds `charge_control_start_threshold` and
+    /// `charge_control_end_threshold`.
+    Custom,
+    /// To a level the firmware keeps for a long life (`Long Life`).
+    LongLife,
+    /// Powered past the battery.
+    Bypass,
+}
+
+/// A battery's charge control, each part where the battery offers it:
+/// the percentage its charging stops at and the one it starts again
+/// below, how it is to charge, and the charge type that says whether the
+/// thresholds are in force.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Control {
+    /// `charge_control_start_threshold`.
+    pub start: Option<u8>,
+    /// `charge_control_end_threshold`.
+    pub end: Option<u8>,
+    /// `charge_behaviour`.
+    pub behaviour: Option<Behaviour>,
+    /// `charge_types`, or `charge_type` where it offers no `charge_types`.
+    pub charge_type: Option<ChargeType>,
+}
+
+impl Control {
+    /// A battery that offers no charge control.
+    pub const NONE: Self = Self {
+        start: None,
+        end: None,
+        behaviour: None,
+        charge_type: None,
+    };
+}
+
 /// An amount now and the amount when full, in the kernel's units -- µWh
 /// for energy, µAh for charge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -100,6 +175,14 @@ pub struct Source {
     pub energy: Option<Amount>,
     /// Its charge.
     pub charge: Option<Amount>,
+    /// The power it gives or takes now, in µW, whichever way it flows.
+    pub power: Option<u64>,
+    /// The current it gives or takes now, in µA, whichever way it flows.
+    pub current: Option<u64>,
+    /// Its voltage now, in µV.
+    pub voltage: Option<u64>,
+    /// Its charge control, from the files beside its `uevent` ([`listed`]).
+    pub control: Control,
 }
 
 /// Why a `uevent` file could not be read.
@@ -125,6 +208,15 @@ pub enum Error {
     /// No `POWER_SUPPLY_TYPE`, which every supply has.
     #[error("it says no POWER_SUPPLY_TYPE")]
     Untyped,
+    /// A word the kernel does not name for the file's values: none in
+    /// brackets among several, or one the kernel does not write.
+    #[error("\"{word}\" is no value of {file} the kernel names")]
+    Word {
+        /// The file.
+        file: &'static str,
+        /// What it says.
+        word: String,
+    },
 }
 
 /// The value of `key`, which is text.
@@ -138,6 +230,26 @@ fn number(key: &str, value: &str) -> Result<u64, Error> {
         key: key.to_owned(),
         value: value.to_owned(),
     })
+}
+
+/// A number the kernel writes signed -- a power or a current, negative
+/// where some drivers say a battery discharges, and a voltage, which no
+/// driver should write negative -- read as its magnitude, as `UPower`
+/// reads them, so that a sign no battery's charge depends on never costs
+/// the battery's reading.
+fn magnitude(key: &str, value: &str) -> Result<u64, Error> {
+    value
+        .parse::<i64>()
+        .map(i64::unsigned_abs)
+        .map_err(|_| Error::Number {
+            key: key.to_owned(),
+            value: value.to_owned(),
+        })
+}
+
+/// A percentage the kernel writes, at most a hundred.
+fn percentage(key: &str, value: &str) -> Result<u8, Error> {
+    Ok(u8::try_from(number(key, value)?.min(100)).unwrap_or(100))
 }
 
 /// A flag the kernel writes as `0` or `1`.
@@ -186,6 +298,10 @@ pub fn read(input: &[u8]) -> Result<Source, Error> {
         capacity: None,
         energy: None,
         charge: None,
+        power: None,
+        current: None,
+        voltage: None,
+        control: Control::NONE,
     };
     let (mut energy, mut charge) = ((None, None), (None, None));
     for (index, line) in input.split(|byte| *byte == b'\n').enumerate() {
@@ -207,14 +323,14 @@ pub fn read(input: &[u8]) -> Result<Source, Error> {
             "ONLINE" => source.online = Some(flag(&key, field(value)?)?),
             "PRESENT" => source.present = Some(flag(&key, field(value)?)?),
             "STATUS" => source.status = Some(status(field(value)?)),
-            "CAPACITY" => {
-                let percent = number(&key, field(value)?)?.min(100);
-                source.capacity = Some(u8::try_from(percent).unwrap_or(100));
-            }
+            "CAPACITY" => source.capacity = Some(percentage(&key, field(value)?)?),
             "ENERGY_NOW" => energy.0 = Some(number(&key, field(value)?)?),
             "ENERGY_FULL" => energy.1 = Some(number(&key, field(value)?)?),
             "CHARGE_NOW" => charge.0 = Some(number(&key, field(value)?)?),
             "CHARGE_FULL" => charge.1 = Some(number(&key, field(value)?)?),
+            "POWER_NOW" => source.power = Some(magnitude(&key, field(value)?)?),
+            "CURRENT_NOW" => source.current = Some(magnitude(&key, field(value)?)?),
+            "VOLTAGE_NOW" => source.voltage = Some(magnitude(&key, field(value)?)?),
             _ => {}
         }
     }
@@ -230,6 +346,99 @@ fn amount(said: (Option<u64>, Option<u64>)) -> Option<Amount> {
         (Some(now), Some(full)) if full > 0 => Some(Amount { now, full }),
         _ => None,
     }
+}
+
+/// A threshold file's text, which the kernel ends with a newline.
+fn attribute<'a>(name: &str, input: &'a [u8]) -> Result<&'a str, Error> {
+    if input.len() > LONGEST {
+        return Err(Error::TooLong(input.len()));
+    }
+    std::str::from_utf8(input)
+        .map(str::trim)
+        .map_err(|_| Error::NotText(name.to_owned()))
+}
+
+/// The file of a battery's threshold, `charge_control_start_threshold` or
+/// `charge_control_end_threshold`: a percentage, at most a hundred.
+///
+/// # Errors
+///
+/// [`Error`], where it is no number.
+pub fn threshold(input: &[u8]) -> Result<u8, Error> {
+    percentage(THRESHOLD, attribute(THRESHOLD, input)?)
+}
+
+/// What a threshold is called where its value does not read.
+const THRESHOLD: &str = "charge_control_threshold";
+
+/// The value in force of a file that lists every value offered, the one
+/// in force in brackets (`charge_behaviour`, `charge_types`), or says the
+/// one in force alone (`charge_type`); a word may hold a space
+/// (`Long Life`).
+fn chosen(text: &str) -> &str {
+    text.split_once('[')
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map_or(text, |(inside, _)| inside)
+}
+
+/// The file of a battery's `charge_behaviour`: every behaviour the
+/// battery offers, the one in force in brackets, or the one in force
+/// alone.
+///
+/// # Errors
+///
+/// [`Error::Word`], where none is in force or it is none the kernel names.
+pub fn behaviour(input: &[u8]) -> Result<Behaviour, Error> {
+    const FILE: &str = "charge_behaviour";
+    match chosen(attribute(FILE, input)?) {
+        "auto" => Ok(Behaviour::Auto),
+        "inhibit-charge" => Ok(Behaviour::InhibitCharge),
+        "inhibit-charge-awake" => Ok(Behaviour::InhibitChargeAwake),
+        "force-discharge" => Ok(Behaviour::ForceDischarge),
+        other => Err(Error::Word {
+            file: FILE,
+            word: other.to_owned(),
+        }),
+    }
+}
+
+/// The file of a battery's `charge_types` -- every type it offers, the
+/// one in force in brackets -- or `charge_type`, the one in force alone.
+///
+/// # Errors
+///
+/// [`Error::Word`], where none is in force or it is none the kernel names.
+pub fn charge_type(input: &[u8]) -> Result<ChargeType, Error> {
+    const FILE: &str = "charge_type";
+    match chosen(attribute(FILE, input)?) {
+        "Unknown" => Ok(ChargeType::Unknown),
+        "N/A" => Ok(ChargeType::NotApplicable),
+        "Trickle" => Ok(ChargeType::Trickle),
+        "Fast" => Ok(ChargeType::Fast),
+        "Standard" => Ok(ChargeType::Standard),
+        "Adaptive" => Ok(ChargeType::Adaptive),
+        "Custom" => Ok(ChargeType::Custom),
+        "Long Life" => Ok(ChargeType::LongLife),
+        "Bypass" => Ok(ChargeType::Bypass),
+        other => Err(Error::Word {
+            file: FILE,
+            word: other.to_owned(),
+        }),
+    }
+}
+
+/// The machine's own batteries among `sources`: those that power the
+/// machine, not a device of its, and that are there.
+#[must_use]
+pub fn batteries(sources: &[Source]) -> Vec<&Source> {
+    sources
+        .iter()
+        .filter(|source| {
+            source.scope == Scope::System
+                && source.kind == Kind::Battery
+                && source.present != Some(false)
+        })
+        .collect()
 }
 
 /// The machine's batteries, taken together.
@@ -262,16 +471,10 @@ impl Supply {
     /// changes nothing: every sum and test is over them all (§5d rule 41).
     #[must_use]
     pub fn of(sources: &[Source]) -> Self {
-        let own = |source: &&Source| source.scope == Scope::System;
-        let batteries: Vec<&Source> = sources
-            .iter()
-            .filter(own)
-            .filter(|source| source.kind == Kind::Battery && source.present != Some(false))
-            .collect();
+        let batteries = batteries(sources);
         let outside: Vec<&Source> = sources
             .iter()
-            .filter(own)
-            .filter(|source| source.kind == Kind::Mains)
+            .filter(|source| source.scope == Scope::System && source.kind == Kind::Mains)
             .collect();
         // On battery only where a battery discharges and no supply from
         // outside is on line, as UPower decides: a battery charging, full
@@ -367,7 +570,7 @@ fn percent(batteries: &[&Source]) -> Option<u8> {
 
 /// `now` of `full` in whole percent, rounded to the nearest and at most a
 /// hundred; none where `full` is nought.
-fn share(now: u128, full: u128) -> Option<u8> {
+pub(crate) fn share(now: u128, full: u128) -> Option<u8> {
     if full == 0 {
         return None;
     }
@@ -384,6 +587,14 @@ pub enum Unread {
     /// It could not be understood.
     #[error("the power supply {0} could not be understood")]
     Malformed(String, #[source] Error),
+    /// A file of its charge control could not be read: the supply is read
+    /// without that part.
+    #[error("the charge control {1} of the power supply {0} could not be read")]
+    ControlIo(String, &'static str, #[source] std::io::Error),
+    /// A file of its charge control could not be understood: the supply
+    /// is read without that part.
+    #[error("the charge control {1} of the power supply {0} could not be understood")]
+    ControlMalformed(String, &'static str, #[source] Error),
 }
 
 impl fmt::Display for Supply {
@@ -424,7 +635,12 @@ pub fn listed(sysfs: &Path) -> (Vec<Source>, Vec<Unread>) {
         match read_whole {
             Err(error) => unread.push(Unread::Io(name, error)),
             Ok(_) => match read(&bytes) {
-                Ok(source) => sources.push(source),
+                Ok(mut source) => {
+                    if source.kind == Kind::Battery {
+                        source.control = controlled(&entry.path(), &name, &mut unread);
+                    }
+                    sources.push(source);
+                }
                 Err(error) => unread.push(Unread::Malformed(name, error)),
             },
         }
@@ -432,9 +648,63 @@ pub fn listed(sysfs: &Path) -> (Vec<Source>, Vec<Unread>) {
     (sources, unread)
 }
 
+/// The file `file` of the supply at `directory`, read by `reader`; none
+/// where the supply has no such file, and none, said into `unread`, where
+/// it cannot be read or understood.
+fn offered<T>(
+    directory: &Path,
+    name: &str,
+    file: &'static str,
+    reader: fn(&[u8]) -> Result<T, Error>,
+    unread: &mut Vec<Unread>,
+) -> Option<T> {
+    let mut bytes = Vec::new();
+    let read_whole = std::fs::File::open(directory.join(file))
+        .and_then(|opened| opened.take(LONGEST as u64 + 1).read_to_end(&mut bytes));
+    let failed = match read_whole {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(error) => Unread::ControlIo(name.to_owned(), file, error),
+        Ok(_) => match reader(&bytes) {
+            Ok(value) => return Some(value),
+            Err(error) => Unread::ControlMalformed(name.to_owned(), file, error),
+        },
+    };
+    unread.push(failed);
+    None
+}
+
+/// The charge control of the battery `name` at `directory`, each file
+/// that cannot be read said into `unread`.
+fn controlled(directory: &Path, name: &str, unread: &mut Vec<Unread>) -> Control {
+    Control {
+        start: offered(
+            directory,
+            name,
+            "charge_control_start_threshold",
+            threshold,
+            unread,
+        ),
+        end: offered(
+            directory,
+            name,
+            "charge_control_end_threshold",
+            threshold,
+            unread,
+        ),
+        behaviour: offered(directory, name, "charge_behaviour", behaviour, unread),
+        // `charge_types`, the kernel's newer file, lists every type; a
+        // battery that offers it is read by it alone.
+        charge_type: if directory.join("charge_types").exists() {
+            offered(directory, name, "charge_types", charge_type, unread)
+        } else {
+            offered(directory, name, "charge_type", charge_type, unread)
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Amount, Error, Kind, Scope, Source, Status, Supply, read, share};
+    use super::{Amount, Control, Error, Kind, Scope, Source, Status, Supply, read, share};
 
     #[test]
     fn a_laptop_battery_s_file_reads_whole() {
@@ -458,6 +728,10 @@ mod tests {
                     full: 50_000_000
                 }),
                 charge: None,
+                power: None,
+                current: None,
+                voltage: None,
+                control: Control::NONE,
             })
         );
     }

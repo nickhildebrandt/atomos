@@ -2407,11 +2407,13 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
   - Battery: charge, state and time left in the top bar and Settings from
     atomos's power service (`org.atomos.Power`), read by the settings
     daemon as the session's one reader and shown by the shell's indicator
-    from it (decision 0215, point 4, which replaces UPower); warnings at
-    low (20 %) and critical (5 %) levels; the critical action is the power
-    service's: on battery it powers the machine off at 2 %, whether anyone
-    is logged in or not (decision 0202 as amended 2026-12-22, roadmap
-    M22.73); the charge limit where the firmware offers one.
+    from it (decision 0215, point 4, which replaces UPower), the time left
+    counted down to the machine's power-off (*amended 2026-12-28*: decision
+    0202, roadmap M22.704); warnings at low (20 %) and critical (5 %)
+    levels; the critical action is the power service's: on battery it
+    powers the machine off at 2 %, whether anyone is logged in or not
+    (decision 0202 as amended 2026-12-22, roadmap M22.73); the charge limit
+    where the firmware offers one.
   - Idle: the screen dims, blanks and the session suspends after the
     delays Settings shows; a held idle inhibitor (a video, a presentation)
     is honoured, and Settings shows who holds one.
@@ -2436,7 +2438,7 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0202](../decisions/0202-atomos-s-own-power-service.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); [0215](../decisions/0215-the-settings-daemon-without-glib.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); Q-586; Q-616; M12.48; M12.49; M12.50; M12.51; M12.69; M22.19; M22.32; M22.33; M22.73 | in force; not met until M12.51 | performance.resource-utilisation | major | test: boundary, state-transition, scenario |
+  | [0202](../decisions/0202-atomos-s-own-power-service.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); [0215](../decisions/0215-the-settings-daemon-without-glib.md), amended by [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md); Q-586; Q-616; M12.48; M12.49; M12.50; M12.51; M12.69; M22.19; M22.32; M22.33; M22.73; M22.704 | in force; not met until M12.51 | performance.resource-utilisation | major | test: boundary, state-transition, scenario |
 - **R21.5 Screenshots and screen recording.**
   - `Print` opens the screenshot interface: area, screen or window,
     screenshot or recording, the pointer shown or not. `Shift+Print` takes
