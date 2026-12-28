@@ -634,7 +634,7 @@ fn observer_manifest() -> atomos_program_manifest::ProgramManifest {
 pub fn observed(
     config: &Config,
 ) -> Result<Option<atomos_node::isolation::settings::Settings>, Error> {
-    use atomos_node::isolation::evidence::HardwareAddress;
+    use atomos_hardware_address::HardwareAddress;
     use atomos_node::isolation::settings::{Kept, Settings};
     let networks = config
         .observed_apart()
@@ -654,7 +654,7 @@ pub fn observed(
                 .as_ref()
                 .and_then(|by| by.hardware.as_deref())
                 .map(|hardware| {
-                    HardwareAddress::read(hardware).ok_or_else(|| Error::Unsupported {
+                    HardwareAddress::read(hardware).map_err(|_| Error::Unsupported {
                         module: ID,
                         problem: format!(
                             "{hardware:?}, the provider's hardware address on {}, is no \

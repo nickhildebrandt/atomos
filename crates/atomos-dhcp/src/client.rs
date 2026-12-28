@@ -41,12 +41,13 @@ use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use atomos_hardware_address::HardwareAddress;
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall_process::random::Seeded;
 
 use crate::acd::{self, Authority};
 use crate::lease::{Lease, Lifetime, Link, Refusal};
-use crate::message::{HardwareAddress, Kind, Message, Op};
+use crate::message::{Kind, Message, Op};
 use crate::privacy::Standing;
 use crate::{Randomness, option};
 

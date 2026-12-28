@@ -25,6 +25,8 @@
 //! carry (`atomos_config::expectations::ASKING`, `02:00:00:00:4e:01` to
 //! `:05`), which the test holds to the same rule.
 
+use atomos_hardware_address::HardwareAddress;
+
 use super::starvation::Flood;
 use crate::ingress::frames::made_up;
 
@@ -77,7 +79,7 @@ impl Card {
     /// Its hardware address as `ip` and `udhcpc` are told it,
     /// `02:00:00:00:a7:01`.
     pub(crate) fn written(self) -> String {
-        crate::ingress::hex(self.address())
+        HardwareAddress(self.address()).to_string()
     }
 }
 
@@ -99,6 +101,7 @@ pub(crate) fn newcomer(drawn: [u8; 2]) -> [u8; 6] {
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_hardware_address::HardwareAddress;
     use proptest::prelude::*;
 
     use super::{Card, flooder, newcomer};
@@ -121,19 +124,12 @@ mod tests {
             .chain(carried.iter().map(|(user, written)| {
                 (
                     format!("the name claims' client {user}"),
-                    read(written).unwrap_or_else(|| panic!("{written:?} is no hardware address")),
+                    HardwareAddress::read(written)
+                        .unwrap_or_else(|why| panic!("{written:?} is no hardware address: {why}"))
+                        .0,
                 )
             }))
             .collect()
-    }
-
-    /// `written`, six bytes in hexadecimal separated by colons.
-    fn read(written: &str) -> Option<[u8; 6]> {
-        let bytes: Vec<u8> = written
-            .split(':')
-            .map(|byte| u8::from_str_radix(byte, 16).ok())
-            .collect::<Option<_>>()?;
-        bytes.try_into().ok()
     }
 
     #[test]
@@ -155,7 +151,10 @@ mod tests {
             );
         }
         for card in Card::ALL {
-            assert_eq!(read(&card.written()), Some(card.address()));
+            assert_eq!(
+                HardwareAddress::read(&card.written()).map(|read| read.0),
+                Ok(card.address())
+            );
         }
         assert_eq!(Card::Known(Flood::MadeUp).written(), "02:00:00:00:a7:01");
     }

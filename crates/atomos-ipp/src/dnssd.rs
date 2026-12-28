@@ -127,10 +127,12 @@ fn advertised(
     if !is_path(&resource) {
         return None;
     }
+    // Read in either case by the one UUID's reader, and written in lower
+    // case, so that one printer's two advertisements are one device.
     let uuid = text
         .value_text("UUID")
-        .map(|uuid| uuid.to_ascii_lowercase())
-        .filter(|uuid| is_uuid(uuid));
+        .and_then(|uuid| atomos_uuid::Uuid::read(&uuid).ok())
+        .map(|uuid| uuid.to_string());
     let flag = |key: &str| {
         text.value_text(key).and_then(|value| match value.as_str() {
             "T" | "t" => Some(true),
@@ -207,14 +209,4 @@ fn decoded(segment: &str) -> Option<Vec<u8>> {
     characters
         .then(|| percent::read(segment.as_bytes()).ok())
         .flatten()
-}
-
-/// Whether `uuid` reads as a UUID: 32 hexadecimal digits in groups of
-/// 8, 4, 4, 4 and 12, joined by hyphens.
-fn is_uuid(uuid: &str) -> bool {
-    let groups: Vec<&str> = uuid.split('-').collect();
-    groups.len() == 5
-        && groups.iter().zip([8, 4, 4, 4, 12]).all(|(group, length)| {
-            group.len() == length && group.bytes().all(|byte| byte.is_ascii_hexdigit())
-        })
 }

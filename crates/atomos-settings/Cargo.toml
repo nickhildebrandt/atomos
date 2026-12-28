@@ -21,6 +21,9 @@ kind = "own"
 atomos-cryptography = { workspace = true }
 # The network plan's refusal said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A virtual machine's card's hardware address written in the lower-case form
+# a setting holds, by the one writer of them (roadmap M3.339).
+atomos-hardware-address = { workspace = true }
 # The prefixes and families the plan's addresses are said in (decision
 # 0364).
 atomos-ip-address = { workspace = true }
@@ -28,12 +31,12 @@ atomos-ip-address = { workspace = true }
 # atomos Network Manager's reconciler (roadmap M21.1), and the one form of a
 # socket's name, which the configuration is held to as well (§5d rule 28).
 atomos-network-plan = { workspace = true }
+# A network profile's uuid made as version 8 and written, by the one UUID
+# (coretech-r5).
+atomos-uuid = { workspace = true }
 # The file read by the reader the image's configuration is read with, so
 # that two YAML files in one project are one dialect (decision 0126).
 atomos-yaml = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 

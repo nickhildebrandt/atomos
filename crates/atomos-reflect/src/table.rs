@@ -20,12 +20,9 @@ use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
 use std::str::FromStr;
 
+use atomos_interface_name::InterfaceName;
 use atomos_ip_address::Prefix;
 use serde::{Deserialize, Serialize};
-
-/// The longest name the kernel gives a network card (`IFNAMSIZ` less its
-/// NUL): a network's name is its interface's.
-pub const LONGEST_NAME: usize = 15;
 
 /// The table.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -420,14 +417,9 @@ fn held_together(table: &Table) -> Result<(), Error> {
     let mut names = BTreeSet::new();
     for network in &table.networks {
         let name = &network.name;
-        if name.is_empty()
-            || name.len() > LONGEST_NAME
-            || name == "."
-            || name == ".."
-            || name
-                .bytes()
-                .any(|byte| matches!(byte, b'/' | b':') || !byte.is_ascii_graphic())
-        {
+        // A network's name is its interface's: held to the one rule of an
+        // interface's name.
+        if InterfaceName::read(name).is_err() {
             return Err(Error::Name(name.clone()));
         }
         if !names.insert(name.as_str()) {

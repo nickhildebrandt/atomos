@@ -2133,6 +2133,8 @@ can test.
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83) |
+| `atomos-hardware-address` | The one hardware address of atomos (IEEE 802, EUI-48): six bytes read from and written as the text Linux and every tool on it writes, six pairs of hexadecimal digits joined by colons |
+| `atomos-interface-name` | The one rule of a network interface's name in atomos: systemd's ifname_valid_full without flags, a name of 1 to 15 printable bytes that no program on the machine reads as anything but a card's |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the serial line the harness reads, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- and the root hash's word on the kernel's command line with its one reading, PID 1's, each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-fat` | FAT12, FAT16 and FAT32, atomos's one implementation of them (D-20261223-0355): a volume written whole -- the ESP firmware reads, or what mkfs makes -- read, edited in place in an order a cut power leaves harmless, and checked, read-only and bounded, each finding typed with its class of damage |
@@ -2238,6 +2240,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
+| `atomos-uuid` | The one UUID of atomos (RFC 9562): sixteen bytes read from and written as the text 8-4-4-4-12, and stored as UEFI stores a GUID, its first three groups little-endian; a random one and one of a digest made with their version set; and the machine's ID, the same sixteen bytes as machine-id(5) writes them |
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its limits, its mask and its terminal, the namespaces it leaves, a network card's index and flags, what the kernel says under `/proc` of a process group's processes and their threads, `openat2(2)`, a file opened beneath a directory through no symbolic link, and the control groups its processes are measured in, the one reader of their `cpu.stat` and `memory.peak`, and `openat(2)`'s flags for a file to be judged by its descriptor before it is read, through no link at its name and without waiting; secret memory, `memfd_secret(2)`'s, in guarded regions cut into parts -- the one place a secret's memory is made -- and the page size; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200); and the kernel's account of the machine's memory, `/proc/meminfo`, read by its one parser, which the CI's driver, the System Monitor and the tests share (§5d rule 28) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications', atomos-reflect's, the reactor's and, through atomos-serving, the socket services': descriptors waited for until readable or writable, timers, signals, wakeups from other threads, and the file system's changes -- files, directories and the mount table watched -- waited for on epoll, each source's events handed to its callback in the order they came, and a run to its end that a stop ends (adopted from calloop) |
@@ -2400,7 +2403,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-cryptography`, whose SHA-256 checks a label's checksum, on
   `atomos-zfs-model`, whose vdev tree it lays a pool out as and whose state
   it reads ZFS's answers as, on `atomos-syscall-process`, whose lock holds
-  the record of the GUIDs, and on `atomos-journal` and `atomos-error`. It
+  the record of the GUIDs, on `atomos-uuid`, the one UUID a member's
+  partition GUID in the list is read by (roadmap M3.339), and on
+  `atomos-journal` and `atomos-error`. It
   links no ZFS, so that `atomos-cli`, `atomos-engine` and `atomos-image`,
   which depend on it for the members' type, names and list, and the fuzz
   workspace link none either. `atomos-modules` reads where it reads the
@@ -2617,7 +2622,8 @@ inherited from the workspace, each by the crate it is:
   JSON, on `jiff`, the one calendar (decision 0107), whose instants a
   Lease's times are written in, on `atomos-secret`, the one box a Secret's
   values and every answer that holds them are kept and wiped in (decision
-  0156), and on `thiserror`. It is the one client
+  0156), on `atomos-uuid`, the one UUID an object's `uid` is read by, and
+  on `thiserror`. It is the one client
   of Kubernetes' API in the workspace (decision 0389): synchronous, every
   request bounded, no redirect followed, an object written back whole
   as it was read, and a Secret written by server-side apply, never forced.
@@ -2668,7 +2674,9 @@ inherited from the workspace, each by the crate it is:
   each connection is judged (decision 0216) and whose one mapping names
   the person's unit that starts an activatable name, on
   `atomos-systemd-client`, the one client of systemd's manager, which the
-  launcher asks to start that unit (D-20261223-0653), and on
+  launcher asks to start that unit (D-20261223-0653), on `atomos-uuid`,
+  whose one reader of the machine's ID it reads `/etc/machine-id` by
+  (roadmap M3.339), and on
   `atomos-confinement`, by which the launcher starts the broker and the
   broker confines itself (decision 0139); on `atomos-bus-policy`, the
   policy its launcher compiles and its broker judges every message by; and
@@ -2967,10 +2975,12 @@ inherited from the workspace, each by the crate it is:
   system -- so that what the build writes and what the program keeps are
   one format.
 - `atomos-ingress-definition` depends on `atomos-programs`, whose one
-  table says where the loader lies, and on `atomos-network-plan`, whose one
+  table says where the loader lies, on `atomos-network-plan`, whose one
   rule of a socket's name (`is_socket`) an attachment's socket is held to,
-  and on nothing else of this project; of the libraries, on `thiserror`
-  alone. It holds the XDP ingress program's
+  on `atomos-hardware-address`, the one hardware address Kea's client is,
+  and on `atomos-interface-name`, the one rule of an
+  interface's name (roadmap M3.339), and on nothing else of this project;
+  of the libraries, on `thiserror` alone. It holds the XDP ingress program's
   one definition -- its sources and the layout of its maps and pins, the
   budgets, a network's attachment and its reader, Kea's leases, each
   network's statement and the units' names -- as data and pure readers,
@@ -2983,7 +2993,8 @@ inherited from the workspace, each by the crate it is:
   object of its own, map relocations alone, no BPF library (decision 0086,
   roadmap M5.159) --, on `atomos-elf`, whose reader of a relocatable
   object's sections it loads the object by; a bond's card it finds in
-  sysfs, and waits for none.
+  sysfs, and waits for none; and on `atomos-hardware-address`, the one
+  hardware address a client and a bond's card are (roadmap M3.339).
   It runs on the target, as the units of the `ingress` module and Kea's
   start ask it, each for one job (decision 0086). `atomos-config`,
   `atomos-modules` and `atomos-engine` read none of it but the definition
@@ -3012,7 +3023,10 @@ inherited from the workspace, each by the crate it is:
   arithmetic of the layers' bounds (decision 0152) the kubelet's
   reservation of a cluster member is worked out by, and on `atomos-netlink`, with `netlink-packet-core` and
   `netlink-packet-route`, by which the observer of the networks kept apart
-  reads the kernel's neighbour table (decision 0312, roadmap M5.74). It
+  reads the kernel's neighbour table (decision 0312, roadmap M5.74), whose
+  hardware addresses it holds as `atomos-hardware-address`'s one type and
+  whose networks' names it holds to `atomos-interface-name`'s one rule
+  (roadmap M3.339). It
   runs on the target, as the units of the `telemetry` and `networks`
   modules ask it (roadmap M7.5) and as k3s's units ask it on a member of a
   cluster (`cluster-authorities`, `cluster-join`, `cluster-pods`; decision
@@ -3290,18 +3304,23 @@ inherited from the workspace, each by the crate it is:
   machine's card (roadmap M11.8),
   `atomos-network-plan`, the plan it writes for the Network Manager,
   `atomos-ip-address`, the prefixes the plan's addresses are said in,
-  `atomos-error`, which says the plan's refusal whole, and `atomos-yaml`,
-  which reads it as the configuration is read. It is a
+  `atomos-error`, which says the plan's refusal whole, `atomos-yaml`,
+  which reads it as the configuration is read, `atomos-uuid`, the one UUID
+  a profile is named by, and `atomos-hardware-address`, the one hardware
+  address a socket is written as (roadmap M3.339). It is a
   file format, and both sides of the machine's life read it: whoever may
   read the settings may not inherit half the build through them.
 - `atomos-network-plan` depends on nothing of this project but
   `atomos-graph`, the leaf its links' cycles and the order they are made in
-  are found on (decision 0159), and `atomos-ip-address`, whose prefixes and
+  are found on (decision 0159), `atomos-ip-address`, whose prefixes and
   families every address, route and element of a plan is said in (decision
-  0364). It is the network plan's one definition -- its types, its reader
-  and its writer -- which the settings' writer makes at build time and the
-  Network Manager reads on the machine (decision 0121): whoever reads a
-  plan inherits nothing of the build through it. Its methods of a PPPoE session and the word that
+  0364), `atomos-hardware-address`, the one hardware address a socket is
+  read by, and `atomos-interface-name`, the one rule of an interface's name a
+  link's name is held to (roadmap M3.339). It is the network plan's one
+  definition -- its types, its reader and its writer -- which the settings'
+  writer makes at build time and the Network Manager reads on the machine
+  (decision 0121): whoever reads a plan inherits nothing of the build
+  through it. Its methods of a PPPoE session and the word that
   admits PAP (A-7, Q-547's answer) are read by the configuration and by
   the PPPoE client too, so that what the configuration admits is what the
   profile writer writes and the client agrees to; and its one form of a
@@ -3322,10 +3341,11 @@ inherited from the workspace, each by the crate it is:
   intervals, so that what generates a ruleset and what proves it share no
   arithmetic (decision 0309).
 - `atomos-intrusion-rules` depends on `atomos-ip-address`, whose
-  prefixes a rule's address sets are drawn in, and `atomos-text-location`,
-  whose one place type its refusals name, and of the libraries on `hex`, the
-  one hexadecimal codec (decision 0053), by which a written content's
-  bytes and a DCERPC interface's UUID are spelt, and `thiserror`. It
+  prefixes a rule's address sets are drawn in, `atomos-text-location`,
+  whose one place type its refusals name, and `atomos-uuid`, the one UUID
+  a DCERPC interface's is read and written by (roadmap M3.339), and of the
+  libraries on `hex`, the one hexadecimal codec (decision 0053), by which
+  a written content's bytes are spelt, and `thiserror`. It
   reads Suricata 8's rule language into one normal form
   (decision 0402): pure, no input or output and no clock, so that the
   intrusion detection engine, its comparison with Suricata and the
@@ -3432,6 +3452,25 @@ inherited from the workspace, each by the crate it is:
   signature over what it writes is its caller's (decision 0322) -- so
   that the attestation's evidence, ACME's device attestation, WebAuthn and
   the passkey store read with one reader and inherit nothing through it.
+- `atomos-uuid` depends on nothing of this project: the one UUID, its
+  text read in either case or in lower case alone and written in lower
+  case, its URN, UEFI's order of its bytes, the version 4 and 8 ones made
+  from bytes its caller drew or derived, and the machine's ID, which PID 1,
+  the image's writer, the configuration, the print and scan services and
+  every crate that reads or writes a UUID reach (coretech-r5).
+- `atomos-hardware-address` depends on nothing of this project: the one
+  EUI-48 hardware address and its text, which DHCP's codec, the Network
+  Manager, the configuration, the XDP ingress, QEMU's machine and the test
+  daemon reach alike (coretech C-4a), none linking another's library for
+  six bytes.
+- `atomos-interface-name` depends on nothing of this project, and of the
+  libraries on `thiserror` alone: the one rule of a network interface's
+  name, systemd's `ifname_valid_full` (archreview-r85 R85-15), which the
+  network plan, the configuration, the XDP ingress' definition, the
+  modules, the objects and `atomos-syscall`'s calls on a card reach alike,
+  none linking the kernel's interface for a rule of text (the
+  coordinator's ruling of 2026-12-28 on the block identifiers' review,
+  which moved it out of `atomos-syscall`).
 - `atomos-status` depends on nothing of this project but
   `atomos-catalogue`, whose verdicts and categories a status is said in
   and whose runtime checks an item is judged by, `atomos-output`, the one
@@ -3490,10 +3529,11 @@ inherited from the workspace, each by the crate it is:
   store, and does no input or output (decision 0254), so that every crate
   of the PDF engine and the display list the drawing kit shares draw on
   one budget and inherit nothing through it.
-- `atomos-identity` depends on `atomos-brake` and `atomos-config` alone,
+- `atomos-identity` depends on `atomos-brake` and `atomos-config`,
   for the one grammar of names, kept with the entries named by it, and of
   a mail address (docs/schema/rules.md), which a person's, a group's, a
-  device's and a role's name are held to as the configuration's are. It
+  device's and a role's name are held to as the configuration's are, and
+  on `atomos-uuid`, the one UUID its identifiers are (roadmap M3.339). It
   decides every act on atomos Identity's directory and does no input or
   output (decision 0388), so that the Identity server, the management
   API's preview of an act and the publish of a configuration decide by
@@ -3589,7 +3629,8 @@ inherited from the workspace, each by the crate it is:
   it, so the syntax, the writer and the signature's verifier hold no
   image decoder.
 - `atomos-port-access` depends on nothing of this project (decision
-  0433). It reads EAPOL's PDUs and EAP's headers, and decides what a
+  0433) but `atomos-hardware-address`, the leaf a station's address is
+  written by as text (roadmap M3.339). It reads EAPOL's PDUs and EAP's headers, and decides what a
   port's authenticator does, with no input or output, no clock and no
   cryptography: no key is derived and no EAP method is spoken, and the
   server's side is RFC 4137's AAA interface, which the program that runs
@@ -3612,8 +3653,10 @@ inherited from the workspace, each by the crate it is:
   whose seeded stream link-local's candidates and a foreign network's
   order of options are drawn from (rule 28 of §5d), `atomos-ip-address`,
   by whose prefixes and scopes a lease's addresses and routes are judged
-  (decision 0364), and `atomos-packet`, whose IPv4, UDP and ARP headers and
-  checksum a message and a probe travel in (decision 0440). It decides and does
+  (decision 0364), `atomos-packet`, whose IPv4, UDP and ARP headers and
+  checksum a message and a probe travel in (decision 0440), and
+  `atomos-hardware-address`, the one hardware address a message names its
+  client by (roadmap M3.339). It decides and does
   nothing -- no socket, no clock, no randomness of its own (decision 0137)
   --, so that the Network Manager's engines, `atomos-testd`'s DHCP server
   and the installer's probe speak one codec and whoever runs it inherits
@@ -3918,11 +3961,16 @@ inherited from the workspace, each by the crate it is:
 - `atomos-provider-simulator` depends on `atomos-pppoe`, on
   `atomos-cryptography`'s randomness and MD5, on `atomos-qemu`'s
   description of a machine, by which it says what a card is plugged into
-  to reach it, and on `atomos-packet`, the Ethernet, ARP and IPv4 headers
-  of the frames it answers beyond the line (decision 0440). It is the world outside an image, simulated (§7): a test
+  to reach it, on `atomos-packet`, the Ethernet, ARP and IPv4 headers of
+  the frames it answers beyond the line (decision 0440), and on
+  `atomos-hardware-address`, the one hardware address it writes a card's
+  as. It is the world outside an image, simulated (§7): a test
   stands it in front of a network the image dials, and nothing it does
   reaches into what it tests; no crate of the product depends on it.
-- `atomos-qemu` depends on nothing of this project. It is the machine
+- `atomos-qemu` depends on nothing of the build side and not on the
+  harness: on the namespace and the bus it names, the one hardware address
+  its cards are named by and the one UUID its firmware's variables are
+  keyed by (roadmap M3.339). It is the machine
   a test starts an image on -- QEMU and its firmware, at the paths Debian
   installs them, the machine described once (`machine`: its processors,
   memory, disks -- each in the logical block it answers in, in bytes, as
@@ -3946,12 +3994,13 @@ inherited from the workspace, each by the crate it is:
   the leaf every crate may reach, by which a file of the hardware's
   throttling that does not read is said whole (§5d rule 39),
   `atomos-cyclonedx-form`, CycloneDX's form on serde and atomos-json, which
-  a machine's hardware bill is written in (roadmap M4.242), and
+  a machine's hardware bill is written in (roadmap M4.242),
   `atomos-syscall-process`, whose one readers of `/proc/meminfo` and of a
   control group's bound and what it holds say the memory a machine has
-  free (roadmap M0.146), and is handed the one cryptography library's
-  SHA-256 by the program that reads a machine's parts (decision 0308)
-  rather than reach it. The build derives
+  free (roadmap M0.146), and `atomos-uuid`, the one UUID a firmware's
+  GUIDs are read and stored by (roadmap M3.339), and is handed the one
+  cryptography library's SHA-256 by the program that reads a machine's
+  parts (decision 0308) rather than reach it. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line
   and the updater on the target judge a machine with it (`atomos-cli`,
   `atomos-update`), the installer and the pools tell by it what carries a
@@ -4079,10 +4128,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-security-documents` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a document is held to,
   `atomos-cyclonedx-form`, CycloneDX's form, which a CycloneDX document is
-  read into before anything in it is believed, and `atomos-error`, whose
   read into before anything in it is believed, `atomos-error`, whose one
-  form its errors are said in, and `atomos-uri`, the one percent-decoder a
-  package URL's components are read by (decision 0366). It is formats and
+  form its errors are said in, `atomos-uri`, the one percent-decoder a
+  package URL's components are read by (decision 0366), and `atomos-uuid`,
+  the one UUID a BOM-Link names its document by. It is formats and
   the evidence model, pure -- no input or output -- so that every reader of
   a security document, the scan, the engine that writes atomos's own
   namespace of a bill and records a copy's documents, the configuration
@@ -4123,7 +4172,9 @@ inherited from the workspace, each by the crate it is:
   dependency model's engine, `atomos-graph`, comes with its parts of
   roadmap M14.52.
 - `atomos-syscall` depends on nothing of this project but
-  `atomos-syscall-process`, and any crate may depend on either, PID 1 among
+  `atomos-syscall-process` and `atomos-interface-name`, the pure rule a
+  card's name is held to before the kernel is asked for it (roadmap
+  M3.339), and any crate may depend on either, PID 1 among
   them: every system call atomos makes beyond the standard library's goes
   through their safe functions, and their `raw` modules hold the
   exception's `unsafe` (§3, [decision
@@ -4325,8 +4376,11 @@ inherited from the workspace, each by the crate it is:
   0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md)).
 - `atomos-objects` depends on pure leaves alone, without input or output
   (decision 0275 as amended 2026-12-28): on `atomos-debian`, whose package
-  name it reads a package's by, and on `atomos-namespace`, whose grammar of
-  a bus name the D-Bus client reads one by too (§5d rule 28). It holds
+  name it reads a package's by; on `atomos-interface-name`, the one rule of
+  an interface's name, which a device's name narrows (roadmap M3.339); on
+  `atomos-namespace`, whose grammar of a bus name the D-Bus client reads
+  one by too (§5d rule 28); and on `atomos-uri`, whose one reader of URI
+  references reads an https URL an object names. It holds
   decision 0275's owned objects and the words they are spelled in, pure,
   so that the build, which keys a resource's claims in them, and a program
   on the target, the test daemon, which says a booted machine's sockets and
@@ -4502,7 +4556,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-accounts` for the published rule of a system account's name,
   which an account its directory names is held to,
   `atomos-syscall` and `atomos-syscall-process` for the wait on its
-  socket, and on `atomos-journal`, `atomos-error` and `atomos-version` as
+  socket, on `atomos-uuid`, the one UUID a printer and a job are named by,
+  and on `atomos-journal`, `atomos-error` and `atomos-version` as
   every program; nothing depends on it but the fuzz targets of what a
   caller sends and of the directory it is handed ([decision
   0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)).
@@ -4675,7 +4730,10 @@ inherited from the workspace, each by the crate it is:
   one reader of a host name's text, by which it reads the name a machine's
   key is made of (decision 0271), on `atomos-elf`, the one reader of
   ELF, which its preflight asks whether a program it needs linked
-  statically names a loader (roadmap M15.133), on `atomos-synthetic`,
+  statically names a loader (roadmap M15.133), on `atomos-uuid`, the one
+  UUID, by whose reader it reads a hardware run's boot id as the hardware
+  harness reads it (roadmap M3.339; decision 0200's table, amended
+  2026-12-28), on `atomos-synthetic`,
   the synthetic heavy user project its bench writes and measures, on
   `atomos-checksum`, whose FNV-1a the search for unsteady tests draws
   its seed by, and on `atomos-cryptography`, the one SHA-256 of
