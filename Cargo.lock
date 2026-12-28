@@ -2221,9 +2221,11 @@ name = "atomos-intake"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-json",
  "atomos-testkit",
  "jiff",
  "proptest",
+ "serde",
  "thiserror",
 ]
 
@@ -4584,6 +4586,7 @@ dependencies = [
  "atomos-image",
  "atomos-image-names",
  "atomos-init",
+ "atomos-intake",
  "atomos-journal",
  "atomos-json",
  "atomos-kernel-modules",
