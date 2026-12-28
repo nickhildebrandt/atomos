@@ -1,0 +1,1524 @@
+{
+  "version": 1,
+  "testcases": [
+    {
+      "id": "pathlen::ee-with-intermediate-pathlen-0",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> intermediate (pathlen:0) -> EE\n```\n\nThis is a \"trivial\" verification: the intermediate has a `pathlen:0`\nconstraint, but the leaf is an end entity and is therefore allowed.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjzCCATWgAwIBAgIUNte0NZ65ExPTXfhiB4i1tKkFl84wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQhZQ4IXwVoTl+XV2fHpo437K/Qtk0XG2jXzUem\nlG8UpxVbXVoGJZoey84HTS6+mD6yD9knQc5X83JLu8kw5mymo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQU9z5/yteM+4T1zwqOnM9abEY6AaMwCgYIKoZIzj0EAwIDSAAwRQIg\na17Qywh5uUgLT+aXFyFbO2YQDC8zXIS+xCUNXiW7wgUCIQDCmqV/28Anvgx8yGh7\noMMpAdCEVxVH5wAGWlBNSBjnwQ==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICATCCAaagAwIBAgIULZoUfvtR6Tmng/GVhjI6YvEZskYwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBnMTkwNwYDVQQLDDAzMTMwOTU4NjAyOTk1ODM1NjcxMjc1\nMzMwNTMwMDIwNTQ2NDgwMTgwMjU5NDUwMzgxKjAoBgNVBAMMIXg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tMDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IA\nBIUEmtNVMQkbhO1lf9eeZZIi0kZbe4Dba35rXtPXZikypKlPd1n7j9aZcdBoxZAb\nQm71jr/+jG0IBb9kO5mGHbijezB5MBIGA1UdEwEB/wQIMAYBAf8CAQAwCwYDVR0P\nBAQDAgIEMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29tMB8GA1UdIwQYMBaAFPc+f8rX\njPuE9c8KjpzPWmxGOgGjMB0GA1UdDgQWBBS9cLPx+utoAzAYYHuq0AM4STejYTAK\nBggqhkjOPQQDAgNJADBGAiEAnELXaBCKGWNQU/UfAas2eNKjuEcZeZFGrCu4al6l\nkGgCIQCa6CuFvnYyrYrp6Qsezjvx565MJVb1XeK0KZtwveGb8A==\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/jCCAaOgAwIBAgIUId19bXWDg1NDNPuDGAm40DD7eeIwCgYIKoZIzj0EAwIw\nZzE5MDcGA1UECwwwMzEzMDk1ODYwMjk5NTgzNTY3MTI3NTMzMDUzMDAyMDU0NjQ4\nMDE4MDI1OTQ1MDM4MSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLTAwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYxFDAS\nBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAExBoJ\nczr5iRkdKhcL9jDb2bai8G4w6Cf0ODuCLCxGUgnDv1aJvD6XZXASb9ut0+xhpF0M\nneTGNOIx1kSPaHj0paN8MHowHQYDVR0OBBYEFO/JlBBykIjU5SmoUmm6sAsEnlxh\nMB8GA1UdIwQYMBaAFL1ws/H662gDMBhge6rQAzhJN6NhMAsGA1UdDwQEAwIHgDAT\nBgNVHSUEDDAKBggrBgEFBQcDATAWBgNVHREEDzANggtleGFtcGxlLmNvbTAKBggq\nhkjOPQQDAgNJADBGAiEA2CogAjwDVRazT8Sl15oOGEFq6Ucx8T4S7g4cftXHxRYC\nIQDDWY6H3SdeiAryXG+qXTbs2VxZpQHMoXcczvfiR2mwPA==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "pathlen::ee-with-intermediate-pathlen-1",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> intermediate (pathlen:1) -> EE\n```\n\nThis is a \"trivial\" verification: the intermediate has a `pathlen:1`\nconstraint, but the leaf is an end entity and is therefore allowed.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjzCCATWgAwIBAgIUZNLwxE453CeJ4+k21G9EDeSi9PYwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASm17JQNzeAxwt+/krruC1+HOAnap5G48qEVz1z\n/NvOHfW6GCaa1hOsLGAjaxgXMmnMKp43AtzLfjzjHUUFtfMXo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUna+jJXVMaepHKBTNlynQB9h1t0QwCgYIKoZIzj0EAwIDSAAwRQIg\nB6QNvpC/uutvfyJtlz6fBk4lo4hqFFNyolThhxOSlXYCIQD2ofC1rqoUyiCfIG6O\nwE/IfROjisqOt7XQh2gDY3scEg==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICADCCAaagAwIBAgIUDOlnCKuKoobAVTyBMpPWsOAGy+EwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBnMTkwNwYDVQQLDDA1NzU2MDMyMDczMjIwMjMxMzIxMDEw\nMTY5NTU2ODg4ODI1MTA4MDE0ODU4ODY3MTAxKjAoBgNVBAMMIXg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tMTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IA\nBCFzi8NTuNtCJ/IStoC19GBOTqdRcr9JgcojP3bc7IZYe9cGwdOok6phMIoDzaF/\nWIRCrk2qOp7G6jytRaZx+Y6jezB5MBIGA1UdEwEB/wQIMAYBAf8CAQEwCwYDVR0P\nBAQDAgIEMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29tMB8GA1UdIwQYMBaAFJ2voyV1\nTGnqRygUzZcp0AfYdbdEMB0GA1UdDgQWBBT65URIzO+n6cQda1fW2kzhqppR9TAK\nBggqhkjOPQQDAgNIADBFAiEAxD6ofZwic0uASbQTUAn1wCl0SNSlPRypenGykgfl\nPqcCIDkdJJivLhyOnbrGqvQR8fhpE2+/PXgkuWKISzq4h0yX\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/jCCAaOgAwIBAgIUYanBA3WRdF5lVW35PR+ZcY3S4UIwCgYIKoZIzj0EAwIw\nZzE5MDcGA1UECwwwNTc1NjAzMjA3MzIyMDIzMTMyMTAxMDE2OTU1Njg4ODgyNTEw\nODAxNDg1ODg2NzEwMSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLTEwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYxFDAS\nBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE2Myg\nzNo6gKm0Qwd/hivNVGkOLtB7KeJ1SiASc4gXjoCCbGbdqTGWBCC0SAvK/YzGXjcy\nMNwA+3c4v12Q8XLHZ6N8MHowHQYDVR0OBBYEFO+C9f/E4mOVlvKM5v0cGEoMbLQN\nMB8GA1UdIwQYMBaAFPrlREjM76fpxB1rV9baTOGqmlH1MAsGA1UdDwQEAwIHgDAT\nBgNVHSUEDDAKBggrBgEFBQcDATAWBgNVHREEDzANggtleGFtcGxlLmNvbTAKBggq\nhkjOPQQDAgNJADBGAiEA6kT39hDQxsT9pmJez2sorcErMAPPP2PJDFweKyp0+5kC\nIQCb4MGVimFYNlLZzsLhXCgrrOAYd+/pKHCmy/0h/NEraw==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "pathlen::ee-with-intermediate-pathlen-2",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> intermediate (pathlen:2) -> EE\n```\n\nThis is a \"trivial\" verification: the intermediate has a `pathlen:2`\nconstraint, but the leaf is an end entity and is therefore allowed.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjzCCATWgAwIBAgIUGjMNKumSkVGwLy/gfuPJxIaA5TUwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQ4919yEr737cO+unLuhuQb5A4wa/l8yqw4/zNM\nXdofF1nuTr0QO6dNqWm1G/rK6xWHJtMxsL7mLKMnu3j/wRsJo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQU9B/INrSggjoCYvFR6cuJ+uxvji8wCgYIKoZIzj0EAwIDSAAwRQIg\nGnxpffi+4ianJlztNt38qOFCY0jqKywUFzJJdr+ech8CIQCKe6ISMCqXg+0kCRcU\n3hKjcHM+Zmk7JFARSX3PTFyVwQ==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/zCCAaagAwIBAgIUEpik0emxcf8rghNnQw7pDer4+tUwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBnMTkwNwYDVQQLDDAxNDk1NzIyNDUxMDg1OTI1NTg3NTM1\nMzM1MTc3Mjk1NzIyODExODI4MDI5OTQ0ODUxKjAoBgNVBAMMIXg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tMjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IA\nBIxi/0+qPMLthj8tYoY2xdIblHNk90Sm6aKx7oeUaVmgftlQg/5P6pmDTL1bsSab\nyW7ODqyWaVC8sohPaDkHeT+jezB5MBIGA1UdEwEB/wQIMAYBAf8CAQIwCwYDVR0P\nBAQDAgIEMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29tMB8GA1UdIwQYMBaAFPQfyDa0\noII6AmLxUenLifrsb44vMB0GA1UdDgQWBBT9ue3y0Oh7BhdXtr0flwMiNyA3VDAK\nBggqhkjOPQQDAgNHADBEAiAj1d5d7bhHRf7ZllX8ZjaWir3WV+sNCQPjMkKUYuyZ\nuQIgQz0ZcC0kbkyzJUa+O2QJSUVdSbYWI2K4jnzBoz/+4S4=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/jCCAaOgAwIBAgIUZf6MIUw0lzZtKrUDJfUwUDeNptswCgYIKoZIzj0EAwIw\nZzE5MDcGA1UECwwwMTQ5NTcyMjQ1MTA4NTkyNTU4NzUzNTMzNTE3NzI5NTcyMjgx\nMTgyODAyOTk0NDg1MSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLTIwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYxFDAS\nBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+nv4\nnfsIBeIBT/vbZC4baJTfxUi0KsSnQm9MJkJu1oZXmqpTnYyZzCHi75j58TXgPp6m\nekn1YHTb7C/WENPybKN8MHowHQYDVR0OBBYEFFjMuanLKZORihfhaIHFr4KO0GwE\nMB8GA1UdIwQYMBaAFP257fLQ6HsGF1e2vR+XAyI3IDdUMAsGA1UdDwQEAwIHgDAT\nBgNVHSUEDDAKBggrBgEFBQcDATAWBgNVHREEDzANggtleGFtcGxlLmNvbTAKBggq\nhkjOPQQDAgNJADBGAiEAvfRIeBfj55LJvLWDnhj8d6Ia+BeO2lGLDQqZZB/VDpkC\nIQDUYbUs+Mo6f1dovZcW5+UqfdzbVa0xHyab6DHY8aUcUw==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "pathlen::validation-ignores-pathlen-in-leaf",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> intermediate (pathlen:0) -> intermediate (pathlen:0)\n```\n\nThis is, unintuitively, a valid chain construction: RFC 5280 4.2.1.9\nnotes that the leaf certificate in a validation path is definitionally\nnot an intermediate, meaning that it is not included in the maximum\nnumber of intermediate certificates that may follow a path length\nconstrained CA certificate:\n\n> Note: The last certificate in the certification path is not an intermediate\n> certificate, and is not included in this limit.  Usually, the last certificate\n> is an end entity certificate, but it can be a CA certificate.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjTCCATWgAwIBAgIUGNeWtCwOxk6ZFi/o3mtYinm1fbAwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAATsvHnwjoExTCgY+3Ep5gfHOFdZJDOF2SlV9flH\nxsrgaPor8yjIIep79SbY8+Dg8wFxSoaS0aw8aURxscdX7VuXo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUp1BA+jS/J6AqDwrQTid4Fh1JzJMwCgYIKoZIzj0EAwIDRgAwQwIg\nB6emRsdmiSjNnG7MAb01Ex6Y9Zte6RzooErGp7s2TBMCH1W7VJXoHkVoItWFsjSH\nVMoQsy1n0CKnaQMr+EKTGXM=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/zCCAaagAwIBAgIUXuOWGGZ7HbX2pNwx103DWLS+qO4wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBnMTkwNwYDVQQLDDAxNDE4MjM1NjY4Njk3MzQ3ODg0Nzc3\nNzgwNjM3NDM2NDg0OTgyNjg2MjkyMDQ0MDAxKjAoBgNVBAMMIXg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tMDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IA\nBJtMEY7rHWq0JlrCBM1b8T9uvW7mRv7tr7aFyIA7Iubd5GQVJzVs2g1HiMNa2iOP\nfx02qTf1ZpwYEggGwlC9PGCjezB5MBIGA1UdEwEB/wQIMAYBAf8CAQAwCwYDVR0P\nBAQDAgIEMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29tMB8GA1UdIwQYMBaAFKdQQPo0\nvyegKg8K0E4neBYdScyTMB0GA1UdDgQWBBSsIWcvXn+qLK6/U3dQSTQctPjRIjAK\nBggqhkjOPQQDAgNHADBEAiAR04cAGxOrEGzVxLJ95QeJCNjcdRkU7r9vv7o0qHJV\neQIgCo1ZO5DhamhnBEk7MFHNoobAIE6Od2wUEDFnRj3s6GI=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICTjCCAfOgAwIBAgIUFxci4dqm2s7OPeCWR+J4P9ZWVIowCgYIKoZIzj0EAwIw\nZzE5MDcGA1UECwwwMTQxODIzNTY2ODY5NzM0Nzg4NDc3Nzc4MDYzNzQzNjQ4NDk4\nMjY4NjI5MjA0NDAwMSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLTAwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMGcxOTA3\nBgNVBAsMMDU0MTcyMDQ3Njc2MzM5NDQ0NzU2MDczMzk4OTE3MjEwMDkyNTgwNDEz\nOTk0ODI3MDEqMCgGA1UEAwwheDUwOS1saW1iby1pbnRlcm1lZGlhdGUtcGF0aGxl\nbi0wMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE/xafovRIZB2aoR2gbeN/PUpU\n6xADGdraSWqMM/zajpT9Bx//TU7wFFsjsmCNfNg2R7nDYG/9E4fY45A0ofxAvKN7\nMHkwEgYDVR0TAQH/BAgwBgEB/wIBADALBgNVHQ8EBAMCAgQwFgYDVR0RBA8wDYIL\nZXhhbXBsZS5jb20wHwYDVR0jBBgwFoAUrCFnL15/qiyuv1N3UEk0HLT40SIwHQYD\nVR0OBBYEFCIg/Q436pCksSC3M6doFoZtvcTyMAoGCCqGSM49BAMCA0kAMEYCIQDz\nXh9fN457XpCX9tLGQyYuAYIZsHeDCbVGLFzL7/hz+AIhAM8MZt3ebgfkm3k/lqQs\nCK7RtkTy0lTLGRQqyqX+Iel4\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "pathlen::intermediate-violates-pathlen-0",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> intermediate (pathlen:0) -> intermediate (pathlen:0) -> EE\n```\n\nThis violates the first intermediate's `pathlen:0` constraint,\nwhich requires that any subsequent certificate be an end-entity and not\na CA itself.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjjCCATWgAwIBAgIUVw24UWrWPejfb+SUg7hLvw3ueqIwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASXtdN9jTkJgur0RehXXgEH0SF8pvrx43T9ApIA\nrh5ptTN0zB+N4hbSSp1yYS9mWgAXMKqS6r53r3zl741gOrmko1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUl/b6IOtkT68bAJapzJVxI/x4p0IwCgYIKoZIzj0EAwIDRwAwRAIg\nddqeDxOILtraR6LWFMdIMxf7ksXXtFymFTTGdl2ThGkCIFihACFZhB7aB9jw3rCM\n+mIpC0he96NCJ6cI6ZuAF0HL\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICADCCAaagAwIBAgIUNxLAG1q2IEO61QtTViFnLek8DVYwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBnMTkwNwYDVQQLDDA0OTY5ODgxNjMxMTQ3NDg2NzU5NDg1\nMTk0OTAxMzM2NTY0NzIwODMyOTQ0ODUxNTQxKjAoBgNVBAMMIXg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tMDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IA\nBLa9rcgL2OfG989a5MU+mDDU+ALJBNu47szA2wXsZiVcd7CtTSk0bgriuXQKsG+e\no+BIsuS7t4O0OJuUbUKzCGijezB5MBIGA1UdEwEB/wQIMAYBAf8CAQAwCwYDVR0P\nBAQDAgIEMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29tMB8GA1UdIwQYMBaAFJf2+iDr\nZE+vGwCWqcyVcSP8eKdCMB0GA1UdDgQWBBQK6BdbH4As8tk17OfMYoDCgoWNHzAK\nBggqhkjOPQQDAgNIADBFAiEAgy7/OlVeAxKgk9zbByG5hWAorSambRvoUM2ZvfQX\nBRACIEx1i0WbUEQqmliHoTZJLk1EhLqOoxwUrOKGTzf4vFPg\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIICTjCCAfOgAwIBAgIUefO65KMM4FQNZr7d/5EmScycs7AwCgYIKoZIzj0EAwIw\nZzE5MDcGA1UECwwwNDk2OTg4MTYzMTE0NzQ4Njc1OTQ4NTE5NDkwMTMzNjU2NDcy\nMDgzMjk0NDg1MTU0MSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLTAwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMGcxOTA3\nBgNVBAsMMDMxNDQxMjY0MDY3NTk4MzcwMTkzNDE3Njk2MDUxNjE4MDM4MTk2NjIw\nNzI5MDcxMDEqMCgGA1UEAwwheDUwOS1saW1iby1pbnRlcm1lZGlhdGUtcGF0aGxl\nbi0wMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEvM1zNQypeshCmT5TpwyVm+KB\n88ViqgxjO5G5TM3QZm4cCNa0irJGt2MDvkez6ZJVrsQSmMY1XTvxmC/OurnRPqN7\nMHkwEgYDVR0TAQH/BAgwBgEB/wIBADALBgNVHQ8EBAMCAgQwFgYDVR0RBA8wDYIL\nZXhhbXBsZS5jb20wHwYDVR0jBBgwFoAUCugXWx+ALPLZNeznzGKAwoKFjR8wHQYD\nVR0OBBYEFAa9w9jKX+9EMLOw2+1twQwQrKewMAoGCCqGSM49BAMCA0kAMEYCIQDX\nIckeQzzpvoW/fa6XgKhF9EnQuTUirc0h4pRPlIkipQIhAKQrs5zO1BepjxVLA9YU\nU9kTrlzy1Y4G3Q0ipgPxdZZh\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/TCCAaOgAwIBAgIUGXrMV+j0XNanNxrUMmyFRxn3L/UwCgYIKoZIzj0EAwIw\nZzE5MDcGA1UECwwwMzE0NDEyNjQwNjc1OTgzNzAxOTM0MTc2OTYwNTE2MTgwMzgx\nOTY2MjA3MjkwNzEwMSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLTAwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYxFDAS\nBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAECNNy\nkKPb4w+E03ED9V6c2hKQSy1b5Myqwj47+My+nBznodf7B+Qdc1IAmZhp3BKzwCNb\n9GS0erMTRcPhEjiT7KN8MHowHQYDVR0OBBYEFBiIHasG/0MgvByvvmIoABXAc0Rl\nMB8GA1UdIwQYMBaAFAa9w9jKX+9EMLOw2+1twQwQrKewMAsGA1UdDwQEAwIHgDAT\nBgNVHSUEDDAKBggrBgEFBQcDATAWBgNVHREEDzANggtleGFtcGxlLmNvbTAKBggq\nhkjOPQQDAgNIADBFAiEAkE/5Ubgy1B875RcxojaLMDsClmqRiqQ+VYzCU3VGpswC\nIByNokKUQ6NBsse5F82vySmJnUB7fZ8zEUnaOjgI92Nn\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "pathlen::intermediate-pathlen-may-increase",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> intermediate (pathlen:1) -> intermediate (pathlen:2) -> EE\n```\n\nThis is a less straightforward case as the second intermediate's `pathlen:2`\nconstraint seems to contradict the first intermediate's `pathlen:1`\nconstraint.\n\nRFC 5280 permits this as part of supporting multiple validation paths.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjzCCATWgAwIBAgIUY89mQkyFoFxTxPij5sY9Svx3CXYwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAATdIROp+1YJ3/jZO+8pe4kdyo4616WVrxAmh+R6\nkoPOJ3+XLdxnSp9HW17/9VLPbX7vB8az6ZrO6GOq1qRWTyqEo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUAX4KowBG/8zRr1NsVdw5Dh2dDJ4wCgYIKoZIzj0EAwIDSAAwRQIg\nEr0FVYEcWkYkrFhIPDptyfQ29+EO1nvjGuXV07JiGv8CIQDxEaxL7zyWZbUF9+wJ\nI1RqKYhYFsEc1XICmP9jEnq74Q==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/zCCAaagAwIBAgIUC55z8A3/yFllippWnsUz/XK4SocwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBnMTkwNwYDVQQLDDA1Njk4MTUyNDg1ODExNzIzNjM4Nzg3\nNjczMzUyNDU5MzQ2MDYyMDIzNDA1NzU2MDYxKjAoBgNVBAMMIXg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tMTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IA\nBETzppPtNLPYfR4qy/nkXCrQPYyHOgz6ohSLiGYfu8xwJTOX9zZFHEaLnAxQDmjd\nVEeuxvMfKua/CFlFyzZy3Z2jezB5MBIGA1UdEwEB/wQIMAYBAf8CAQEwCwYDVR0P\nBAQDAgIEMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29tMB8GA1UdIwQYMBaAFAF+CqMA\nRv/M0a9TbFXcOQ4dnQyeMB0GA1UdDgQWBBR/eGA2HD9xKjUkPkNqnmMU2x2i6DAK\nBggqhkjOPQQDAgNHADBEAiBuc+NudLYVKOU2kHwws1U6H2POiTkLcOK61Whju4QS\n/wIgAgdGHWNVfwOZQCNTFeb07K7Noz4DoKfFI9kjmgvMjPY=\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIICTTCCAfKgAwIBAgIUSnLy0zl1hRJqD4/4lVYd8MtIwGEwCgYIKoZIzj0EAwIw\nZzE5MDcGA1UECwwwNTY5ODE1MjQ4NTgxMTcyMzYzODc4NzY3MzM1MjQ1OTM0NjA2\nMjAyMzQwNTc1NjA2MSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLTEwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMGYxODA2\nBgNVBAsMLzY2MzMyNTE1ODE5Njg4MzQ5ODg1MzA1ODQ3MTk1MjAyMDM2MjQ2MzEx\nODgxMzUxMSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1wYXRobGVu\nLTIwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQgLIcFuCfPKLnv5DS6uH7MszFW\nUwAVqVDZCKD/XdfGt5gafp1P5DMKlZWuBCR23B1AKsr568FbTTAhdmT8xl+oo3sw\neTASBgNVHRMBAf8ECDAGAQH/AgECMAsGA1UdDwQEAwICBDAWBgNVHREEDzANggtl\neGFtcGxlLmNvbTAfBgNVHSMEGDAWgBR/eGA2HD9xKjUkPkNqnmMU2x2i6DAdBgNV\nHQ4EFgQUB0aw/siRGrirEl2jGfJAXm0H3iEwCgYIKoZIzj0EAwIDSQAwRgIhAIrn\nHl2p3VxQOPIoads5I1bXLdJ4Rfr2vhx6Ltyh61rNAiEA69OgAaYhZJe8bNHEeD1T\n4hzle3LTR9NlWl2esfon8bY=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/DCCAaKgAwIBAgIUKpglD32AnGkxiLQNatOL5YklSeswCgYIKoZIzj0EAwIw\nZjE4MDYGA1UECwwvNjYzMzI1MTU4MTk2ODgzNDk4ODUzMDU4NDcxOTUyMDIwMzYy\nNDYzMTE4ODEzNTExKjAoBgNVBAMMIXg1MDktbGltYm8taW50ZXJtZWRpYXRlLXBh\ndGhsZW4tMjAgFw03MDAxMDEwMDAwMDFaGA8yOTY5MDUwMzAwMDAwMVowFjEUMBIG\nA1UEAwwLZXhhbXBsZS5jb20wWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASFp/Su\njUuuAdZjs9Mifg36Ztl4l6m4X4r3NY2TriolEvwD4HHnaFVRPrSXm+nb445Eo9bj\n+tPFocEYjbxiG1BPo3wwejAdBgNVHQ4EFgQUIcNXsvalREZwbvuRBoTm03a9ux0w\nHwYDVR0jBBgwFoAUB0aw/siRGrirEl2jGfJAXm0H3iEwCwYDVR0PBAQDAgeAMBMG\nA1UdJQQMMAoGCCsGAQUFBwMBMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29tMAoGCCqG\nSM49BAMCA0gAMEUCIQCFBkk5oKFwmOKpLc9nMChnyLszQ5zi6ocC/qwDeP30AAIg\nLzd6AdqNcLbDJwtIWO52QCsYy4m9jUaGelKEa80qWF0=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "pathlen::intermediate-pathlen-too-long",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> intermediate (pathlen:1) -> intermediate (pathlen:0) -> intermediate (pathlen:0) -> EE\n```\n\nThis violates the second intermediate's `pathlen:0` constraint, which\nforbids any subsequent issuing certificates (which the third intermediate\nis).",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjzCCATWgAwIBAgIUHp4Z0SO6FccSL1QKVITqbSlP+48wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASRzziFBo9aRNuLC/Ksyl9ZG1MY5CHFVvA3rto4\nbDRMuRNt0pwhnRJj2p7j8e1y3+qiOx5GxutHhrlXMjtTV+QXo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUVf+g8IZCKCVS0/02jnVZ2E/GpNIwCgYIKoZIzj0EAwIDSAAwRQIh\nAMFatFRAsat+Iq6vQnqkFNfrOxNh7dqQLbWmCKJl6cbvAiA9OWfw78V3i+Um2/dq\nlfIUVWurUnB0KnLFVGJ+MUAr9Q==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICATCCAaagAwIBAgIUcLOCy7NNpDRn3o8CXEbMRsNXjJ8wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBnMTkwNwYDVQQLDDAxNzQ3OTU0ODk4Mzk3MzUxOTM0MzY0\nNTU0ODYzMzc2Njg3Mjg0MjA3ODIwNDYwOTUxKjAoBgNVBAMMIXg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tMTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IA\nBHr6IzflEVpqKFe1D7C45cuByMUNtlt+TPSPOSnORcBqZPBv2mvJKEE2VyW+iDZJ\noxISlgmXKGAqzjFRS1++V3mjezB5MBIGA1UdEwEB/wQIMAYBAf8CAQEwCwYDVR0P\nBAQDAgIEMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29tMB8GA1UdIwQYMBaAFFX/oPCG\nQiglUtP9No51WdhPxqTSMB0GA1UdDgQWBBRsfMKGsISmObec29LB/V+l7Y9CmDAK\nBggqhkjOPQQDAgNJADBGAiEA4KJA5WX5dMBxK9pVfuNRVFZT2V8VXihs0neayYS4\nb5ECIQCLzyx7Llgg8xmU3ExhTZOLhULeLI4EKInF6zKb1YhIKg==\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIICTTCCAfOgAwIBAgIUF64zTKzVL2oX2iCmKJftj6A33bgwCgYIKoZIzj0EAwIw\nZzE5MDcGA1UECwwwMTc0Nzk1NDg5ODM5NzM1MTkzNDM2NDU1NDg2MzM3NjY4NzI4\nNDIwNzgyMDQ2MDk1MSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLTEwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMGcxOTA3\nBgNVBAsMMDY0MzQxMDE5MzYzNTYzMzU3MDYwOTgxMTczNzUzNDUzNDY2NDY5MTM3\nMTE4MzI2MzEqMCgGA1UEAwwheDUwOS1saW1iby1pbnRlcm1lZGlhdGUtcGF0aGxl\nbi0wMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEbpTb//dg/J4TlunL27kK8qEa\nc4bhE9KbR5VF2vKTb+bt4XIXV0LxmqrgDCLooEP3DD0QG9GY/pDR3AUMnPYR36N7\nMHkwEgYDVR0TAQH/BAgwBgEB/wIBADALBgNVHQ8EBAMCAgQwFgYDVR0RBA8wDYIL\nZXhhbXBsZS5jb20wHwYDVR0jBBgwFoAUbHzChrCEpjm3nNvSwf1fpe2PQpgwHQYD\nVR0OBBYEFLDuv/I571Mw36F0Nc8E8k11SMmuMAoGCCqGSM49BAMCA0gAMEUCICGX\nG5hn7EkZ0E72z7AW1675UV98s6QYUBG/AWQDRI2RAiEA/Psg/FbqkP8991NkU4rn\nKRE6uoxxsfs54VtB8BqqKWY=\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIICTjCCAfOgAwIBAgIUA5GFeLN0o43EDePiY+Oj4JYRYrkwCgYIKoZIzj0EAwIw\nZzE5MDcGA1UECwwwNjQzNDEwMTkzNjM1NjMzNTcwNjA5ODExNzM3NTM0NTM0NjY0\nNjkxMzcxMTgzMjYzMSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLTAwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMGcxOTA3\nBgNVBAsMMDEzNTE5MTU4NjIxMTI2OTE3OTQzMjU4MzYyNzAwNDM3OTY0MzQ0MTUz\nMTMxMzU5MjEqMCgGA1UEAwwheDUwOS1saW1iby1pbnRlcm1lZGlhdGUtcGF0aGxl\nbi0wMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEtSkOToMtaKEy5wOGKiv95sr+\ntBbYFSJjtcjfQYja7NqteInzBSnhmEH44QvIvQKN7bVSVkDKGgX0s0BnHwL4MqN7\nMHkwEgYDVR0TAQH/BAgwBgEB/wIBADALBgNVHQ8EBAMCAgQwFgYDVR0RBA8wDYIL\nZXhhbXBsZS5jb20wHwYDVR0jBBgwFoAUsO6/8jnvUzDfoXQ1zwTyTXVIya4wHQYD\nVR0OBBYEFM7Na1L1f7USw2QMam39eQaJisObMAoGCCqGSM49BAMCA0kAMEYCIQCp\ncPKh0k8QuE4PpADVn/gV2y5mKU8CA5bV5dYv7XsueAIhAPfSKI0U31tSu/ghPnhK\nEE9S+zq0jWr2wwe8ErgeTSOK\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/jCCAaOgAwIBAgIUO2r0wnPrhQrcqXvi0H3xyjxMWiYwCgYIKoZIzj0EAwIw\nZzE5MDcGA1UECwwwMTM1MTkxNTg2MjExMjY5MTc5NDMyNTgzNjI3MDA0Mzc5NjQz\nNDQxNTMxMzEzNTkyMSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLTAwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYxFDAS\nBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE34r5\n1cL3GZuchUENfLG4Et29V2jZgth57a+tmHjxKn84LaoqVYszeG+mMqW2RmtDhmf2\nABnYRrD0kqw7P5dZ+aN8MHowHQYDVR0OBBYEFE5dS7QZ+53ZH8ZaqSLCDKsvdH7e\nMB8GA1UdIwQYMBaAFM7Na1L1f7USw2QMam39eQaJisObMAsGA1UdDwQEAwIHgDAT\nBgNVHSUEDDAKBggrBgEFBQcDATAWBgNVHREEDzANggtleGFtcGxlLmNvbTAKBggq\nhkjOPQQDAgNJADBGAiEAvmaHa0i0QISrq1TNvoszaKFapJgTygADyrDeb4qWk5EC\nIQDbTI1HYBoT3vwxqA0UW+zPhFxj1/sRmOdhSPMcfl12sA==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "pathlen::self-issued-certs-pathlen",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> ICA' (pathlen:1) -> ICA' (pathlen:1) -> ICA'' (pathlen:0) -> EE\n```\n\nThe second ICA' intermediate is a self-issued certificate. Self-issued certificates\nare certificates with identical issuers and subjects. While this chain trivially\nseems to violate the assigned path length constraints, the RFC 5280 4.2.1.9\nstates that self issued certificates should not be counted.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjjCCATWgAwIBAgIUK18mQIUQDLXhjSQTK3JLxWh2cIkwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQGOjSXxu9hjQXzQkU/ZoMKJmFqw/PQI77kGrA6\nonicKd80S+vDw/kENzxzacm2df3P6CyeLDc8P0RsZ6vFQZ6lo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUBT3Q4JnmrqLvTnPYxKUVaH4vvbgwCgYIKoZIzj0EAwIDRwAwRAIg\nR2PwTU2uwNhQAlpb6p5x8kQ0gfq3BPPl6dcAlnrOM8YCIDViTQmwzHjBodDLnbmX\n7CAnMQXIQgEsS/rPoVxk8IcJ\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/zCCAaagAwIBAgIUH2evQ+szDtyy9qt3imHuUCo/c34wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBnMTkwNwYDVQQLDDAyNDc2MDg1MDYxNjEwOTMwNTY1NTgw\nNTMwOTY2OTQ3MDQyMjAzMTg4Nzg1NjAzOTMxKjAoBgNVBAMMIXg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tMTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IA\nBMFlRaEMRXr2qUGn46g++iHuu2u7yVOc93nfpqQabpy8oXP7bp6TBOYq0yT4gnBd\nAaTQfjX9r6HdOwT2zWCRyLKjezB5MBIGA1UdEwEB/wQIMAYBAf8CAQEwCwYDVR0P\nBAQDAgIEMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29tMB8GA1UdIwQYMBaAFAU90OCZ\n5q6i705z2MSlFWh+L724MB0GA1UdDgQWBBQFMWRC9XdeSc5mocEV2KzwfqnQVzAK\nBggqhkjOPQQDAgNHADBEAiBQFJjEfPx/kvtLGokIVj5xKe4L629fKHgtXE5yWdFP\n2wIgQpgl5k3PGWWJXZlmKVj4F1meQipVsjr90NHI8mS8N9Q=\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIICTjCCAfOgAwIBAgIUYkHPFc9L2pDasJ9yYHl2sWMRQy0wCgYIKoZIzj0EAwIw\nZzE5MDcGA1UECwwwMjQ3NjA4NTA2MTYxMDkzMDU2NTU4MDUzMDk2Njk0NzA0MjIw\nMzE4ODc4NTYwMzkzMSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLTEwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMGcxOTA3\nBgNVBAsMMDI0NzYwODUwNjE2MTA5MzA1NjU1ODA1MzA5NjY5NDcwNDIyMDMxODg3\nODU2MDM5MzEqMCgGA1UEAwwheDUwOS1saW1iby1pbnRlcm1lZGlhdGUtcGF0aGxl\nbi0xMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6DJ6KYs5A/I1V/pVO0ZROA3I\nIXJIEPKELcaAtrKDyaS+/5qqqf6apoxQW8AFmOG6JxjAPm8KttRmVvdTdTiUgaN7\nMHkwEgYDVR0TAQH/BAgwBgEB/wIBATALBgNVHQ8EBAMCAgQwFgYDVR0RBA8wDYIL\nZXhhbXBsZS5jb20wHwYDVR0jBBgwFoAUBTFkQvV3XknOZqHBFdis8H6p0FcwHQYD\nVR0OBBYEFPoo784bq6pSUnLfNckBZXnFk6D0MAoGCCqGSM49BAMCA0kAMEYCIQDN\nVCHzvQnP04i7ECB5pdW9ygB0cOFbwl382oiDqMW+wQIhALVr9iac9N+lYLt2OGEI\nj9ZB4PnrzKmdLLitn9VGpRJu\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIICTjCCAfOgAwIBAgIULs1QY7CdZMHeFydqWXDF/sPBt4AwCgYIKoZIzj0EAwIw\nZzE5MDcGA1UECwwwMjQ3NjA4NTA2MTYxMDkzMDU2NTU4MDUzMDk2Njk0NzA0MjIw\nMzE4ODc4NTYwMzkzMSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLTEwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMGcxOTA3\nBgNVBAsMMDU2MDk0ODY4MzY0MzMwMjM5NDAyMzUwOTQ1NzUyMjg4OTYxODM1OTI0\nNjIwOTgzNzEqMCgGA1UEAwwheDUwOS1saW1iby1pbnRlcm1lZGlhdGUtcGF0aGxl\nbi0wMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEE9e3CPG6E/IARR1wKxPPOxP2\nv097NZSuoH8PF+WodPckh9aQgS/EgUUFlvqYNFehJdsW1S7A5IO7oBMP4Tv5DqN7\nMHkwEgYDVR0TAQH/BAgwBgEB/wIBADALBgNVHQ8EBAMCAgQwFgYDVR0RBA8wDYIL\nZXhhbXBsZS5jb20wHwYDVR0jBBgwFoAU+ijvzhurqlJSct81yQFlecWToPQwHQYD\nVR0OBBYEFPFoUkQItPQLtPy4+Tq9P9vSTv2+MAoGCCqGSM49BAMCA0kAMEYCIQDs\nozlUbQV6RtNPK07whivL9XmV7ANzU5uARjIw3yrWLwIhAKG2SsyfgGeDxDgCoiI3\n0/AeFzMLqzeB/0oWgiocxZv6\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/TCCAaOgAwIBAgIUCV6yEC/OG8bD4mgzvFoFzEidaT0wCgYIKoZIzj0EAwIw\nZzE5MDcGA1UECwwwNTYwOTQ4NjgzNjQzMzAyMzk0MDIzNTA5NDU3NTIyODg5NjE4\nMzU5MjQ2MjA5ODM3MSowKAYDVQQDDCF4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLTAwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYxFDAS\nBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAErs8q\nmgVIj7CFvwBY0MMnlU0vd1UgOTv4CK0kRvvVYbS/MtVtgorYtvkAXmdy5TLiepIO\ne6zLdkfR+4sn26StvqN8MHowHQYDVR0OBBYEFA12tadUFHeJ+DW3dUsnYvc8KrHz\nMB8GA1UdIwQYMBaAFPFoUkQItPQLtPy4+Tq9P9vSTv2+MAsGA1UdDwQEAwIHgDAT\nBgNVHSUEDDAKBggrBgEFBQcDATAWBgNVHREEDzANggtleGFtcGxlLmNvbTAKBggq\nhkjOPQQDAgNIADBFAiA2pRYkloYBeH6RuDV4F6h8HMSqKrfhDhHrCTn6PvT8JgIh\nAMq7871E9yaNwF6LqbyYthZOSiKI4xNe9jwGmwycl6s5\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::excluded-dns-match",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> ICA -> leaf\n```\n\nThe ICA contains a NameConstraints extension with an excluded dNSName of\n\"example.com\", matching the leaf's SubjectAlternativeName.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjzCCATWgAwIBAgIUQmc+gAYhzFU9mKoh2MXtxYLESVkwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASa/Mr/lDh+VzAi1sV7VJUNCF6vAAtUDB7euQq4\ngUji1VbB+AL9TPvW5ZYrOsKIJQzQTmmX1Xe+NShRvsgq/rpDo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUnckpUaws8S7ih6CvK8+Ru/MqajMwCgYIKoZIzj0EAwIDSAAwRQIg\nMYAOK/FkNbJYze5o/QMbR9g+g+Cd397tf+v+MbUvgXMCIQCWvcOaPrcdPCB5+ojq\n9w3rzU+c6TZ/N3BqMv5pvzN1+Q==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICIDCCAcegAwIBAgIUQuKAvwLmANuQwblWwaTJ1CyaFzAwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDAzNzkwOTU4MTIxNTU4NDM2NTU5MzQ0\nMzgzMzc4NjMyMTYyMDIzNzY2MjAwMzQzOTMxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABCkP8UIu32oekmprqWaiY/c+WBR1mboAU1TjQw9Q7SfglwlZW4aZ9+z5l8eo\ncVVf3nD+/IMu2Fi9RIKTLd4aYN2jgZgwgZUwDwYDVR0TAQH/BAUwAwEB/zALBgNV\nHQ8EBAMCAgQwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHwYDVR0jBBgwFoAUnckp\nUaws8S7ih6CvK8+Ru/MqajMwHQYDVR0OBBYEFFmy46pLB50CiAmxUI/yAKPfXtI5\nMB0GA1UdHgEB/wQTMBGhDzANggtleGFtcGxlLmNvbTAKBggqhkjOPQQDAgNHADBE\nAiBfkHabAeiq0ZUIiuwwFn2qe87j/iJ8+5p6Qv7G+cjukwIgcQxMknXYM7xxxRin\nAetQBd1Il8mM758o/cHlz2D/glA=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICADCCAaagAwIBAgIUVxiAqQNb/HieRVtZvS8SyzmSb14wCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMzc5MDk1ODEyMTU1ODQzNjU1OTM0NDM4MzM3ODYzMjE2MjAy\nMzc2NjIwMDM0MzkzMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nraumbt+icFtcn+FlrQSYIbjCv6iFjApQJvCoe4006gyzoI7R17CKMOeabVuEk0H3\nYPscOUrTjiOSxHMKWyeiL6N8MHowHQYDVR0OBBYEFCTHdrk4viIc6P96q9AXMAPP\n8ogZMB8GA1UdIwQYMBaAFFmy46pLB50CiAmxUI/yAKPfXtI5MAsGA1UdDwQEAwIH\ngDATBgNVHSUEDDAKBggrBgEFBQcDATAWBgNVHREEDzANggtleGFtcGxlLmNvbTAK\nBggqhkjOPQQDAgNIADBFAiEA5Kn1rEtv3lOogk0gTIOatDg2NIwIfixC6OB1QMWY\nMGkCIF4lqCyfG8tnOKWwGuig1rK9vavnrcY+/NPkdzq80HsH\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::permitted-dns-match",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with a permitted dNSName of\n\"example.com\", matching the leaf's SubjectAlternativeName.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBrTCCAVSgAwIBAgIUHcz0cXFaGkS2FRfbTRDg5F+GvnowCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAATFmpEjlsWhlZJmr4N6tqvHmfFrHNPgo7CJOtgv\n7YQ7dCu7KPSRGlt1GODgZdjRFM+/ZokzlhGZnMdO4aWuNE3Ro3YwdDAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUQIUih2ozNZjPbmSo/8pEqqqoejkwHQYDVR0eAQH/BBMwEaAPMA2C\nC2V4YW1wbGUuY29tMAoGCCqGSM49BAMCA0cAMEQCIHBT8RRxwWqvA3nQg7IpzWgn\nK1QNq877gWw55LAwfvOpAiAegDCvTRqLtbbQKQoOzaF5ggb4EkGDb7TArfkLHEoZ\nnQ==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBsTCCAVagAwIBAgIUOjvsK/K4wRcojbVsHQMlrHmKw1IwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABEfNHZLK3a05MgNYXcbNeloOLGXthvCX2IPIaooGNvmP\nL+fV4+h4zRJ2CCLHTYuVIkxcqJ32+7AjJfP3eN65zh6jfDB6MB0GA1UdDgQWBBTE\nXzh5Fsc7QgqHn2GabiE/B+5eAzAfBgNVHSMEGDAWgBRAhSKHajM1mM9uZKj/ykSq\nqqh6OTALBgNVHQ8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8w\nDYILZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSQAwRgIhAP8mxhE01NaqcTvteEYZ\nGYtnr4tdoltDauwH0GCuDIa7AiEA7uyraD22yYxitXIZRSk+EThtzaKQIEWw6Mp5\ndX4BKA4=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::permitted-dns-match-more",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with a permitted dNSName of\n\"example.com\". The leaf's \"foo.bar.example.com\" satisfies this constraint\nper the RFC 5280 profile:\n\n> DNS name restrictions are expressed as host.example.com.  Any DNS\n> name that can be constructed by simply adding zero or more labels to\n> the left-hand side of the name satisfies the name constraint.  For\n> example, www.host.example.com would satisfy the constraint but\n> host1.example.com would not.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBrzCCAVSgAwIBAgIUeZ68KTPJ2xtTYnpNR81CguoC9xAwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAARu+HwDgqGB1kgNny0zPzSdLdkDMJIj5so33e90\ncnEisW/OpWgPRELPueo4nZGijhz/kROWSiI+N8nKp6k9CCGto3YwdDAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUQwzZ0oMxHHtoJqF18nQAedZ4+9EwHQYDVR0eAQH/BBMwEaAPMA2C\nC2V4YW1wbGUuY29tMAoGCCqGSM49BAMCA0kAMEYCIQCybigEf0lx0zx/gk755r5b\nnbxMhtU+jTUzpCpAhHNN0AIhAMc+axqqhZX4FQAnFotIIw5omacTxu9E7S3bmF4T\nMJZK\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBujCCAWCgAwIBAgIUGjD9a32oNwsG9SDfs5D5sZtt+zUwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABAXB/l05Zq1Jrxn3svT3B6yrIlLqdM9PhfWmtVDyo75r\n+47rkLVsrZ2JBf0CVXFZWfxxJyVgQa0Nbye8JcnwolmjgYUwgYIwHQYDVR0OBBYE\nFAlpGFroKvGwCR+yn3rARxCRd0ghMB8GA1UdIwQYMBaAFEMM2dKDMRx7aCahdfJ0\nAHnWePvRMAsGA1UdDwQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAeBgNVHREE\nFzAVghNmb28uYmFyLmV4YW1wbGUuY29tMAoGCCqGSM49BAMCA0gAMEUCIQCEBVkR\nic677gCWpHz2WBf9K7LO7BcJxKf25h1I/K1U5AIgIw7u/QHmfBLnfLebY1ul0asT\nmtWoQu13iKAGIbM1dtw=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "foo.bar.example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::excluded-dns-match-second",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with an excluded dNSName of\n\"not-allowed.example.com\". This should match the leaf's second\nSubjectAlternativeName entry.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBvDCCAWKgAwIBAgIUDNYm5+RdPCCBfPTG3dag2U4fGSswCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAARW3jNcN464T7X+iWQdylsVJu27/i28L42l/rtP\nnlY3QROeKVoXaEfGH1ORRnR6frAPlQ5Gzf89gI+4QVcALlgro4GDMIGAMA8GA1Ud\nEwEB/wQFMAMBAf8wCwYDVR0PBAQDAgEGMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29t\nMB0GA1UdDgQWBBT/kFm16MP2xiuHs4vADJGjRV+sBTApBgNVHR4BAf8EHzAdoRsw\nGYIXbm90LWFsbG93ZWQuZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSAAwRQIgeO0r\nDgr/8uj8lr6GIyenf5AWoMDoL4UG/dH0GFXBl98CIQCt1fdCtZYgFIO0MpT7UIX5\nJXVAiLRdKZokRLpaB0QYug==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIByzCCAXGgAwIBAgIURdTWH62HHhIvrGT3UAuj46th+5kwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABA6lxg30hEusGMarVRfybf9XcGIG/0kk9chWrg3b8H/9\nWPHjyh0WNG3q53wQHuY41+ADRvRwTX90BjOY7fu+aBCjgZYwgZMwHQYDVR0OBBYE\nFEmx83cXnNvPme/KOTAmKkXxt1gbMB8GA1UdIwQYMBaAFP+QWbXow/bGK4ezi8AM\nkaNFX6wFMAsGA1UdDwQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAvBgNVHREE\nKDAmggtleGFtcGxlLmNvbYIXbm90LWFsbG93ZWQuZXhhbXBsZS5jb20wCgYIKoZI\nzj0EAwIDSAAwRQIhAIOZrpF/HBmfPQj5pC+L/BFQpzM6DhNT5RAHUAlbVhDCAiAa\nZ6NixmUdViDmik8gBCg5Ymq3n7dDJ9ESsemCx6vfFg==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::permitted-ip-mismatch",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with a permitted iPAddress of\n`192.0.2.0/24`, which does not match the iPAddress in the SubjectAlternativeName\nof the leaf.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBrDCCAVGgAwIBAgIUVlHJY5RfeEbtD5LAGI3TYA3KTpEwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQcOstX0Nl8arjEXPUQugVPnYd4853tiNZtbo/a\nETxn5uWMVqJobdigrBsa6fYHnpcr7OLfwhfN36UgaEvAwxKyo3MwcTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUmJDxmUpgPRTELFY4Siu2Wal1Pl0wGgYDVR0eAQH/BBAwDqAMMAqH\nCMAAAgD///8AMAoGCCqGSM49BAMCA0kAMEYCIQCNlV3YXcoevX5V+rp8O8x2NyQ+\nKnT81Tqy1SepJ1+mKAIhAJsTpASaKndUtba/T362ViAXHC9DKRKfrJd3DE7b4RLD\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBqTCCAU+gAwIBAgIUA9aFusEEaARvIwS1U+q0SOMEbXAwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABKGJjPmcjYdWa15bJEwhprrLKTSw76WXeGqizaeYnntc\nsjBODxe9Gw6ahXuwYwXC5oN27tUnPkvVKtnGB3DLAiajdTBzMB0GA1UdDgQWBBQZ\nWVh8uo92XjF3xhElqmZXRIxlPjAfBgNVHSMEGDAWgBSYkPGZSmA9FMQsVjhKK7ZZ\nqXU+XTALBgNVHQ8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwDwYDVR0RBAgw\nBocEwAADATAKBggqhkjOPQQDAgNIADBFAiEAsRnZrL7Y4BIsCek5JxVy4SOL/scn\nsxP9k4yBYtNJMPsCIHxtW2ALBFjtxpzwv8U+NnTJ94inCR2DXrLvhsgeGgww\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "IP",
+        "value": "192.0.3.1"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::excluded-ipv4-match",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with an excluded iPAddress of\n`192.0.2.0/24`, matching the iPAddress in the SubjectAlternativeName of the leaf.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBqzCCAVGgAwIBAgIUab37NIGjEAKB0zEORwLxVzIfFwswCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAATLujrddNdE23gosb509u2e9eE7nt88Tb8Vt8uC\nD+3eYZ9+6mxNZsCbDJxQOwS2iMRaxxEsRXeX2vu8xnwdCiZeo3MwcTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUbVSNzXr2BjUyDG7KasMFxP/EZ/0wGgYDVR0eAQH/BBAwDqEMMAqH\nCMAAAgD///8AMAoGCCqGSM49BAMCA0gAMEUCIQCMrjXlM53rsRVLmsKZYA+MHRXo\nm3fyD0gNi1owdtZL8AIgaMkinIlVCmhHDiH5sdA0svkcRISJT3V+5HAbH2nBXAg=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBqTCCAU+gAwIBAgIUXENgXDKn3Fv0JnGwqGLvQlpPTeEwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABCiSh3hJ5Ff4zxZnDGN9NDOuyMAklTCvdeQYGXLsyuLR\nbRB31K3EaXsH32i/s1224DEO3n36x2EbkjGn1b0mNPCjdTBzMB0GA1UdDgQWBBSl\nl8LJaz24rnQNGpaF38qoLzCu1jAfBgNVHSMEGDAWgBRtVI3NevYGNTIMbspqwwXE\n/8Rn/TALBgNVHQ8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwDwYDVR0RBAgw\nBocEwAACATAKBggqhkjOPQQDAgNIADBFAiEAlz730+X6Rr7y/TJvQDeLwt6n5z6/\nTcfq9d7j4lMkvQwCIEPsXu/kZ/HJ3ymLB+vA769TW/+EwzBvAcR9jecVzLRd\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "IP",
+        "value": "192.0.2.1"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::excluded-ipv6-match",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with an excluded iPAddress of\n`::1/128`, matching the iPAddress in the SubjectAlternativeName of the leaf.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBxTCCAWugAwIBAgIUINW5YumGZcPPOZqBw3zQiE2kBX8wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQ5UWR8o4PNTUB8SPBgwrZd436HWltAU54f2wI4\nYBmfKhHpY1Xi4u++LyccRTLyfYcG0sxHROpdCrO0G29GggX4o4GMMIGJMA8GA1Ud\nEwEB/wQFMAMBAf8wCwYDVR0PBAQDAgEGMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29t\nMB0GA1UdDgQWBBQLsm9LbcBCEKjC05R5nH0UYXaSVTAyBgNVHR4BAf8EKDAmoSQw\nIocgAAAAAAAAAAAAAAAAAAAAAf////////////////////8wCgYIKoZIzj0EAwID\nSAAwRQIhAPK6+l8BNP8SZWCrgjb9eZY4N2i1HMCozwNCjnbxfFawAiB4HNjqtgU5\nfjhgHFDPNJvlMA0PDgahDV/eRZBT8Pa6Bw==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBtzCCAVygAwIBAgIUT29/ThBKhiottERjEJFkGWQVUNcwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABBPFo+5vTzCjHk0uGX/ky1yz3ILdnJbD+/EB9+mIf+85\nJVtSNwZB8c1Hh6+6paXTjDdEGGvSWfsJrNEAeHxK1GKjgYEwfzAdBgNVHQ4EFgQU\n26GI5yII5Mxt85wVrLJF4DJpMhwwHwYDVR0jBBgwFoAUC7JvS23AQhCowtOUeZx9\nFGF2klUwCwYDVR0PBAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMBsGA1UdEQQU\nMBKHEAAAAAAAAAAAAAAAAAAAAAEwCgYIKoZIzj0EAwIDSQAwRgIhAKC63bQCQNFv\ng42/hfkX8PYUneVF5FqpwEH5SIdYrgyKAiEAqkxic6rw2pThzP/beVnZuw613cDZ\n3/CYK48pEWnoar8=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "IP",
+        "value": "::1"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::permitted-ipv4-match",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with a permitted iPAddress of\n`192.0.2.0/24`, which matches the iPAddress in the SubjectAlternativeName\nof the leaf.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBqzCCAVGgAwIBAgIUbUWwITtZueQELZGtXbY3N/yxZ08wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQqetiF1l0hl+/ZSTFHxqPUcZMa9mnugrZ4pFSO\ngaj8ZA5IxjT8+MBrke9KjEtu7Vx6iVHk73QbLS4jAOl9YPpCo3MwcTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUijYfOFA6+/10RVCPi9h9HOpW3ogwGgYDVR0eAQH/BBAwDqAMMAqH\nCMAAAgD///8AMAoGCCqGSM49BAMCA0gAMEUCID83SFUdIfrLph5XcdI7o8fgAhFX\nvXQDWiqZ66YlP+OwAiEAhg7pBYgtgzZ0NmC+CJTYYh8DDFIDYjfYBNoNnsbhtSw=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBqjCCAU+gAwIBAgIUdX4GP6BCDV3KYxvnWmzEpqvNYKcwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABB0GqTYjeQThVo22GMsdOp+WGwsx+Xaa/bXTQbcR8MBY\nR0/ALW/KUPrrUhOCcsXggrI+P9uK3GWnP1of6+cgGDyjdTBzMB0GA1UdDgQWBBR2\nUG54gh4zq/FUzawyl9cvXjwUDjAfBgNVHSMEGDAWgBSKNh84UDr7/XRFUI+L2H0c\n6lbeiDALBgNVHQ8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwDwYDVR0RBAgw\nBocEwAACATAKBggqhkjOPQQDAgNJADBGAiEA2taj51T0VcgYhq2vAcasSoVE3tSF\n7s0DKWsXnddTGeACIQDFvnt1PCXd34KYeE5DDax5n7EgiBCH1TRRIfxV28sP5Q==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "IP",
+        "value": "192.0.2.1"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::permitted-ipv6-match",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with a permitted iPAddress of\n`::1/128`, which matches the iPAddress in the SubjectAlternativeName\nof the leaf.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBxjCCAWugAwIBAgIUEN9ZqipXQkB9Rdm5shW0YfohsykwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAARYPJdUKISvVpDfVEqTEPVVcpnLIKJz2gQz8ioC\nMCxnEbBXM3cLpOW/ujFIiQlG+qDSfMASiYrvh0IVBCwj89w8o4GMMIGJMA8GA1Ud\nEwEB/wQFMAMBAf8wCwYDVR0PBAQDAgEGMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29t\nMB0GA1UdDgQWBBRd8l9EIO85j/6H+PUeFyEqpyj2xDAyBgNVHR4BAf8EKDAmoCQw\nIocgAAAAAAAAAAAAAAAAAAAAAf////////////////////8wCgYIKoZIzj0EAwID\nSQAwRgIhAMmh1IYsry7WrMc47wGd7+lDFMMOf77yhEghYnD37103AiEAztaGyO2V\n3cmA+02Zia745XsBNBvKBSbr8htVwbkLcdw=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBtTCCAVygAwIBAgIUahmkkGaUqt81oSkAUalom9jeg4UwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABMExFboQjpro2G1wQjCM33zY3R+7WWv6owIl3hcZE7RT\nwInwyDN5b21TcXn3zlPhzXc05ExLvCKtKCCxQlN95PqjgYEwfzAdBgNVHQ4EFgQU\nwMfG9j3v+VF0y8Y9bxIWtftz9FAwHwYDVR0jBBgwFoAUXfJfRCDvOY/+h/j1Hhch\nKqco9sQwCwYDVR0PBAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMBsGA1UdEQQU\nMBKHEAAAAAAAAAAAAAAAAAAAAAEwCgYIKoZIzj0EAwIDRwAwRAIgSdflAripstqu\naDzHJL+3TjIZAARJWL1etVlJii65WckCIAQIvN8HCBQYF1wMoQAYflMjTh0bfq5y\nxXq9gLeGX4lA\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "IP",
+        "value": "::1"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::permitted-dn-match",
+      "conflicts_with": [],
+      "features": [
+        "name-constraint-dn"
+      ],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with a permitted DirectoryName\nof `CN=foo`, matching the leaf's SubjectAlternativeName.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBmzCCAUGgAwIBAgIUBhmPRQx6tx6V+6xi1kEcTXJJLzQwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAS6bbf9aWkCSlIQmvsSXzzvbpGANEzGShc4Xc0P\n6UGO3YtWZpm0FbG7rKoHrwQuCpydnGq5puz94pYGr794MHy5o2MwYTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAdBgNVHQ4EFgQUJZTAui1dTF1Ejqt+awKw\nRO3FVV8wIgYDVR0eAQH/BBgwFqAUMBKkEDAOMQwwCgYDVQQDDANmb28wCgYIKoZI\nzj0EAwIDSAAwRQIgQycS+u3J5IGhm5OQ97LnKgRjw33Ml3oAGwdUJr7LlOgCIQD/\npqWB7ODC0IFF8Y/rDb210hyG5iVUoHgBlzKHteTSrw==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBrjCCAVSgAwIBAgIUXnee8nRj49nB7bHdB5r7lnCRhGowCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAOMQwwCgYDVQQDDANmb28wWTATBgcqhkjOPQIBBggqhkjO\nPQMBBwNCAATvsDlCfpbKmevvNHuIc/pdH5TWS0YQ7pyWb6Dw49LH1JVFpsmKmZxU\nB1CzD9JTqgoaWGyGVd8Mi9c1VMOsxpMho4GBMH8wHQYDVR0OBBYEFC0TLf+VeiUW\nXS3mvhf90SliDkH5MB8GA1UdIwQYMBaAFCWUwLotXUxdRI6rfmsCsETtxVVfMAsG\nA1UdDwQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAbBgNVHREEFDASpBAwDjEM\nMAoGA1UEAwwDZm9vMAoGCCqGSM49BAMCA0gAMEUCIBi2L3Kq0aN2ebPJI4jK7bWf\nuMzgbPYES0INW6+JuY+QAiEAuJ+s5nOjHfkXH722enE9VVOXCUFHWjA57+s02QGP\nlUM=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": null,
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::permitted-self-issued",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> intermediate -> leaf\n```\n\nThe root contains a NameConstraints extension with a permitted dNSName of\n\"example.com\", whereas the intermediate certificate has a\nSubjectAlternativeName with a dNSName of \"not-example.com\".\n\nNormally, this would mean that the chain would be rejected, however the\nintermediate is self-issued so name constraints don't apply to it.\n\n> Name constraints are not applied to self-issued certificates (unless\n> the certificate is the final certificate in the path).  (This could\n> prevent CAs that use name constraints from employing self-issued\n> certificates to implement key rollover.)",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBsjCCAVigAwIBAgIUb2SJh4NRA1k6zGdiBg0BX5t9WzowCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPbm90LWV4YW1wbGUuY29tMCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA9ub3QtZXhhbXBsZS5jb20wWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQZUeeJNDIgG1Q0+lLyQThWUVnkqEOY9eamNkbG\n9nCZBa2RACRkmPgGQlpwHPbJmtqtXLb2VvUu+SG446y/8SE+o3oweDAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAaBgNVHREEEzARgg9ub3QtZXhhbXBsZS5j\nb20wHQYDVR0OBBYEFBcjASYKKWuR8oxROVcNq/rqzuNKMB0GA1UdHgEB/wQTMBGg\nDzANggtleGFtcGxlLmNvbTAKBggqhkjOPQQDAgNIADBFAiEAhNtA9WWbFPe9MeV6\nJo3Nlhoh9Vsc95v6NEueFGLkX9wCIG+TznWvLtELaf2VPm8NiWAv09vsjLgMNSAr\nk5rHHSG1\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIBszCCAVqgAwIBAgIUaI6JommNAwHlJ3wPV72ULhZQkrAwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPbm90LWV4YW1wbGUuY29tMCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA9ub3QtZXhhbXBsZS5jb20wWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAR2pfYTVKgztJaWST1/XBUSKMFbF15/cV961cKI\nHed3mmM8cJNFtYQJIvc6KXLgFL1HkT5GERCQTbP59sWJELaYo3wwejAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwICBDAaBgNVHREEEzARgg9ub3QtZXhhbXBsZS5j\nb20wHwYDVR0jBBgwFoAUFyMBJgopa5HyjFE5Vw2r+urO40owHQYDVR0OBBYEFDBK\nwcHCJL5wNVbza39djdgwEoC1MAoGCCqGSM49BAMCA0cAMEQCIDrNE1UIDSZUIEWJ\nNCQuIE1E+NksiZ83VOe2g26hpFdzAiBAdUyrP7P4CEyArVcbxXKyl+j9H55xiY3p\nQEi+UAYy5Q==\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBsTCCAVagAwIBAgIUbNqgSfPTA896SIICq9pgExPZ2XYwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPbm90LWV4YW1wbGUuY29tMCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABMKREfBQnt+/4q6DiFZ6xXbmW1m2l5fHli8L/GPUUHmE\n8eMi07j4kfNOrAkzzetH7ZDsJb7NGV2leXU0osFU+8GjfDB6MB0GA1UdDgQWBBQs\nlMqer17Gge/+TYYLkqYY4IByZzAfBgNVHSMEGDAWgBQwSsHBwiS+cDVW82t/XY3Y\nMBKAtTALBgNVHQ8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8w\nDYILZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSQAwRgIhALnlPNcd5crUKoJttDFk\nU9ZLSSU3RwUTtfl6hGWCgPtOAiEA94jtbKXur5Kq42UK9pdqLLTx1JCXH1sUkTyU\n9QvPknA=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::excluded-self-issued-leaf",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> intermediate -> leaf\n```\n\nThe root contains a NameConstraints extension with a permitted dNSName of\n\"example.com\", whereas the leaf certificate has a SubjectAlternativeName\nwith a dNSName of \"not-example.com\".\n\nIn this case, the chain would still be rejected as name constraints do apply\nto self-issued certificates if they are in the leaf position.\n\n> Name constraints are not applied to self-issued certificates (unless\n> the certificate is the final certificate in the path).  (This could\n> prevent CAs that use name constraints from employing self-issued\n> certificates to implement key rollover.)",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBrTCCAVSgAwIBAgIUagLGrFzHlFeoxcuGcmxojy3rJQMwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAARABG+AJPxHoN9aXmC2ltUpbKmR05aAdoI/dj0M\n4an3Lane92zzLoc7nbCHRH22aspuzuAuuPyofZ2QfcPtnz0zo3YwdDAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUpAAkWW/Ak96NR+Czo1Z71zGbq48wHQYDVR0eAQH/BBMwEaAPMA2C\nC2V4YW1wbGUuY29tMAoGCCqGSM49BAMCA0cAMEQCIB0v1eyKd5rpI8jXPfdNQNKr\nOQ/rq5hSaV5KXsvJqZGHAiAKdtNqmgaeDLpnGRI3BKQ/M+5IyqF63sXCuMnJrDv/\nLQ==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIBtDCCAVqgAwIBAgIUc9HnTN4fDEvFp8loFeQmjqCpfTQwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA9ub3QtZXhhbXBsZS5jb20wWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAARtXd53ZVnAf+i/SqmQuQeaJqrAHbN8LPMeTlBU\nF2AgJ84j7Vzx0Mfs2X/XHnmNUef9FSbNuE6MKUmzRBodU4ALo3wwejAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwICBDAaBgNVHREEEzARgg9ub3QtZXhhbXBsZS5j\nb20wHwYDVR0jBBgwFoAUpAAkWW/Ak96NR+Czo1Z71zGbq48wHQYDVR0OBBYEFPv0\nozei/kdPx7oB8lhvKT9Fi7IHMAoGCCqGSM49BAMCA0gAMEUCIBjKa5U3d14nniOY\nUcbOL68Jfq3XHFsrN6jjvG0KUj8QAiEAwZx+pg7OC+KrlsTCB2gibJj8lwW7Qu79\nz2VRpw+ffiU=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBuTCCAV+gAwIBAgIURAp/lxI0JviRZ7dE4lIOPoRT1y8wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPbm90LWV4YW1wbGUuY29tMCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA9ub3QtZXhhbXBsZS5jb20wWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASoVL2EjcgefZcnMfM3tuDSDGon/tasRXEKP6W4\nYZ24EPiZY40agmhVmvF2G8C9GJ0jR9I/Pao5601Sug93bZDCo4GAMH4wHQYDVR0O\nBBYEFKfQLC3//eM+rtVi+FR5Zzhdlp5ZMB8GA1UdIwQYMBaAFPv0ozei/kdPx7oB\n8lhvKT9Fi7IHMAsGA1UdDwQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAaBgNV\nHREEEzARgg9ub3QtZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSAAwRQIhAMkYm9YV\ngU1aBq2NshQpVD6DSOzLjjIKLQ5MPcubSzmlAiAmusE1KQxQ/V8zrZGoCuk2cYjT\nKmeLYOY/KoKf5Ty4GA==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "not-example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::excluded-match-permitted-and-excluded",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with a permitted and excluded\ndNSName of \"example.com\", both of which match the leaf's\nSubjectAlternativeName.\n\nThe excluded constraint takes precedence over the the permitted so this\nchain should be marked as invalid.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBwjCCAWegAwIBAgIUR7FYkst07Gur93lAOQpRdg1OQgUwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASv5WUz2BVQ7QUp8nDB9cQnY3AoXsjiIuowDj40\nD+E+MoOSgC2GofVdRyDp2v9kzLPK+imfARMl4hPXtIEww2Vvo4GIMIGFMA8GA1Ud\nEwEB/wQFMAMBAf8wCwYDVR0PBAQDAgEGMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29t\nMB0GA1UdDgQWBBQ70tUguoeF8HgNQrsHjP2hXcPgGTAuBgNVHR4BAf8EJDAioA8w\nDYILZXhhbXBsZS5jb22hDzANggtleGFtcGxlLmNvbTAKBggqhkjOPQQDAgNJADBG\nAiEAmFJ+VZUFKovnwUmG5z7T/RhtVr9VS3Y/Dh6tHOGT2aACIQC4dB8MqkMqE4B3\nApZJGp70PZjfTOd3rn4rHkBDqmguAQ==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBsTCCAVagAwIBAgIUUpSfxdTf+6/NTtXPo0zKDYgvTNYwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABK7Sq/ZZdZraOaN572k19H0rFVN+T+ITW5/Y1+ZHe78Y\nZHQkkPovUi6EBYZ6pyNwPjJmcumSkN6eVcCnbsrNqIKjfDB6MB0GA1UdDgQWBBS2\nnIW+sxq7NNt2tgZilxURljbUezAfBgNVHSMEGDAWgBQ70tUguoeF8HgNQrsHjP2h\nXcPgGTALBgNVHQ8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8w\nDYILZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSQAwRgIhALk5R/pXwKqdBzXOHrAu\nfah2w3dxkSjDochjno9DOoR3AiEA9sm6VTxNLLXXKsWbDJV/xVbTeTR0DgVrX5/L\nSMJwuW4=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::permitted-different-constraint-type",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with a permitted iPAddress of\n`192.0.2.0/24`, while the leaf's SubjectAlternativeName is a dNSName.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBqzCCAVGgAwIBAgIUcpWSiEkHsaBksN7FXAiixx3E898wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQ+IyQYjvX+2+CPiop3OqYyRyid4KYHRPc6uXUL\nVzOmszuG4QG2aqbMZEX25+i1/sL6rHdkEc4VtsnPq9X+8IC6o3MwcTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUQBNeG5VzSYjUKCGXvVw1dQ6ozdIwGgYDVR0eAQH/BBAwDqAMMAqH\nCMAAAgD///8AMAoGCCqGSM49BAMCA0gAMEUCIG82U7XWBRV/t1GAmt1o/WjqeKVK\nMuArW1ZN0iYLcksIAiEAp7j7/6lUvMgM3jrgdRrJSbBmktLmuHGrr9S7IoF7XY8=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBrzCCAVagAwIBAgIUaxmALQnynat2OLV/vGZ3eOrOuBYwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABK80eD6a/6EpmdxD8lSMofrLLX4HpcqGZFsJxsnYd2Ci\nWgCTQ+I3u6QvZnWN43ZVi9keFgNGRrrVyk8VLELY91OjfDB6MB0GA1UdDgQWBBTj\nYGh6RghgRGMjxc3Aosuk6pO3aTAfBgNVHSMEGDAWgBRAE14blXNJiNQoIZe9XDV1\nDqjN0jALBgNVHQ8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8w\nDYILZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDRwAwRAIgex88ebo76dn13Q4x6Bzc\nj0UVDAhMz40hfG21A4IeIQICIEYxeNcqhqxOQGa8gLVbNE1ybZbvhx86cKx0nuH+\nY4nR\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::excluded-different-constraint-type",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with an excluded iPAddress of\n`192.0.2.0/24`, while the leaf's SubjectAlternativeName is a dNSName.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBqjCCAVGgAwIBAgIUZlhxXHYiFSmqijODS6nIzIIiebkwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAARFVzro6qkfEcBLjGb6iaL7yLe80v4VNMKoeGMX\nJlaBM5tONULVBvDqZ/4G/Gla2/4bPG4zAEocRJkaEnEiRcIRo3MwcTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUs48RnOWuNRabt2ptmecHtO13M7EwGgYDVR0eAQH/BBAwDqEMMAqH\nCMAAAgD///8AMAoGCCqGSM49BAMCA0cAMEQCIHDBhaYg5c4CoBTU1fNI+h4DrGM0\neLDa+AKYVit+3pYmAiA41RLVTBDEq7qb7riQb8WOugjelQXXmi8LioKsFjqqCQ==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBsDCCAVagAwIBAgIUKo+bsyPQCurfjFB4K76+1aCcS00wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABMdNpBSety071MtScz6Xo8GcCPgfnbe5Gk2FJCBL0F3g\nBE5B4VFENSVs7r+OsD6tReMtNf+gPCAIn2g2o2YZUVyjfDB6MB0GA1UdDgQWBBSI\nPIAVQ2f0AEoQPegliFUg19RrEDAfBgNVHSMEGDAWgBSzjxGc5a41Fpu3am2Z5we0\n7XczsTALBgNVHQ8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8w\nDYILZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSAAwRQIhANsfOzrG1822VAE7kCq/\nvrnHhM3rUbJ++j4y2HJ496LuAiBujP0Fbv4eQ6cS+FeFGN9NTKC+NKBiRmO6oVwv\nEzDzfQ==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::invalid-dnsname-wildcard",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a Name Constraints extension with a malformed dNSName\n(uses a wildcard pattern, which is not permitted under RFC 5280).",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBsTCCAVagAwIBAgIUTgHDrv9yvzLX+qWZkwUyJ/mW8kQwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAS/KAXF+NDEKd+R+WlUc0CUJyy+5aiYavPZzj4p\nZT63KbzJLZFGvsAap2dgHWjrXf+l83UDGERYR9iXRNse/BtJo3gwdjAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUqHyjVoubSFK7xDxFNZ6FxG+Bk6YwHwYDVR0eAQH/BBUwE6ARMA+C\nDSouZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSQAwRgIhAP+HAqpHTU+ZzRMYx2CZ\n01VcRDJWdRYU/oOZi1uHDQUVAiEA+CNpdechTP3t3ZizOq0rXlqAeOEXWYopnxXG\nYi/N4KM=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBtTCCAVugAwIBAgIUXgThNQ/jH8x1IwtVrt1aSgIzK+wwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABAG8PJIc5OFdoW1GdhMuGMvh/fZqrP40vQ/0Thodvi6/\nc7h6/kgbRLTzeWuwSIbU573MMmuWZmFUBT8bCtcMBk2jgYAwfjAdBgNVHQ4EFgQU\nPeBGpcn78L/CN5ycUxdZotXzIUcwHwYDVR0jBBgwFoAUqHyjVoubSFK7xDxFNZ6F\nxG+Bk6YwCwYDVR0PBAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMBoGA1UdEQQT\nMBGCD2Zvby5leGFtcGxlLmNvbTAKBggqhkjOPQQDAgNIADBFAiEAi27Yv3P/q6rF\n+7OJWW0cHaFAQHSu9NLnF44s57oX2DICIBlO1Kl6lz4lgMQ7IC2nAfMAnKxaJ8jm\n6zdqV3hGi8Jp\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "foo.example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::invalid-dnsname-leading-period",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a Name Constraint extension with a malformed DNS name\n(uses a leading period, which is not permitted under RFC 5280 4.2.1.10).\n\nThis is widely (incorrectly) accepted by implementations due to OpenSSL\naccepting it and due to misreadings of RFC 5280, which allows a leading\nperiod in *URI* constraints but not DNS constraints.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBsDCCAVWgAwIBAgIUbPE0fSwpe5oRwp2t9wlzNSp3m3IwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASk1cHkNiUYzTyXe9QHkDPUq8Ei4DtHyuWvrywW\nSCNgmmZXHeCeusKhoGe9AVii6bK7eYpfYxwDMEUty03jprBNo3cwdTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUOXzPa8MYyFkujHaKNxDidnhwQB8wHgYDVR0eAQH/BBQwEqAQMA6C\nDC5leGFtcGxlLmNvbTAKBggqhkjOPQQDAgNJADBGAiEAuExg1krHFzhAfXw+mvBK\nEuZMWhhJMoZDU969ZUhrImsCIQD4v/qdHwIRjFXAtmBPxP/V41DKIZxtDKg5xyLg\nmYsrHQ==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBtjCCAVugAwIBAgIUZKBsr/wgfk00Z3TK+5pOsoArxq0wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABF0Vsxe6n/yv0RwZAnnPdnq5RbIzQiJMelGf3DuUSkiB\n9C0Cky7VFZN4gYzNlUV2HVcJ101MCmU1bJ9qi1P+KEKjgYAwfjAdBgNVHQ4EFgQU\nlhU182wjNPdCSUmH5WvgYvS/K4swHwYDVR0jBBgwFoAUOXzPa8MYyFkujHaKNxDi\ndnhwQB8wCwYDVR0PBAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMBoGA1UdEQQT\nMBGCD2Zvby5leGFtcGxlLmNvbTAKBggqhkjOPQQDAgNJADBGAiEAwsypRhdXrjsJ\n02JgsDP5gOzMQlU+Ai+iIgMyhTOmcEkCIQDnhK9Z2Cl8Hd74kPpm1tk3nniJHipQ\nBZkI6H7o/kOmlg==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "foo.example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::invalid-ipv4-address",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with a malformed IPv4\niPAddress (not in CIDR form).",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBpzCCAU2gAwIBAgIURky1JBq4n04jE9hl5OClPZ+GhpcwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASpqlXx0hbXoJp59eNx+W9jFMdqO1WvGGPS2Wic\nfdYaTt5KevG3LFjo3+2tw9G2vnV5cGtxA72JHlXl0TskDkWAo28wbTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUzaG0CBtMqhp92TljUeWMNkMOLjAwFgYDVR0eAQH/BAwwCqAIMAaH\nBH8AAAEwCgYIKoZIzj0EAwIDSAAwRQIhAM37L6M7PpgVpKWJaYBluGSYFzkOuQNP\nbCeVqsY0Vbc4AiB7/x8vpADQhIL7JLzOrhDI0aBdnU8Pgjmw/7zqfl70pw==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBqjCCAU+gAwIBAgIUY70h6gsDBq+eDrGQl6xbTYG3TCIwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABJyfC3UUel4UC15xJ37FWjXgt7Hx3Y3SgfUb6NRgdmbV\nko7V2h7sT3SoucFCurndaaZi85M6dJAngg4NumtstqCjdTBzMB0GA1UdDgQWBBTZ\nYwV05pHjdMbhBBsZQH8c8pu3jjAfBgNVHSMEGDAWgBTNobQIG0yqGn3ZOWNR5Yw2\nQw4uMDALBgNVHQ8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwDwYDVR0RBAgw\nBocEfwAAATAKBggqhkjOPQQDAgNJADBGAiEAlUqrnvfpHlRdezTOBcALKvGwnUP3\nlRNTvtlPzeB3G8ECIQDKMRA3gUv17X+TjUCS2WQOJIWlYHo9bGnahyOPD3cs1w==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "IP",
+        "value": "127.0.0.1"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::invalid-ipv6-address",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> leaf\n```\n\nThe root contains a NameConstraints extension with a malformed IPv6\niPAddress (not in CIDR form).",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBsjCCAVmgAwIBAgIUW1GW3aAdFMJCYrGgDBMCvb9W8TwwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQXtzn3eZz7RYdzVuoTNc+wVtpSbSCpvpw6+0Cy\nKs1KBM1BxgQ9VvuHcUhlUQDEhJciu31AgJ3z3ZfUngnOcijzo3sweTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQU9TjQDm08Us1lnTuuJaaNCNPXp7swIgYDVR0eAQH/BBgwFqAUMBKH\nEAAAAAAAAAAAAAAAAAAAAAEwCgYIKoZIzj0EAwIDRwAwRAIgA/WVsdiBhB1Vz1Ta\nGDQi3svNgQWTSpJ2fneInID/w5kCIF7czYKfTa1nH8KhGQtsA0/ht2b463fs56kL\n0x+k7S/4\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBtjCCAVygAwIBAgIUTHjaVWCYnswJehdmFj+rk93MJVswCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABKks9wXzs/0iMH86R7KqH8i0dshNxguQJ4a3Kh+CIJuC\n83nDF+DDuOnDIYaJ4uO+KFEQNLML3Kw/Wx8QjzcRhTGjgYEwfzAdBgNVHQ4EFgQU\nFojpcAXgGCvTd0nLv1NV3795adMwHwYDVR0jBBgwFoAU9TjQDm08Us1lnTuuJaaN\nCNPXp7swCwYDVR0PBAQDAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMBsGA1UdEQQU\nMBKHEAAAAAAAAAAAAAAAAAAAAAEwCgYIKoZIzj0EAwIDSAAwRQIgFBMnEmOR1KCE\nfHX+3Cbg1BVTNl/1aaXKrt9ghWAdWW4CIQDOLYuOOTF+HeIHUq5a15VQaPgzWbeg\n4Vm7kTzZmDjJXA==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "IP",
+        "value": "::1"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::not-allowed-in-ee-noncritical",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> EE\n```\n\nThe EE contains a non-critical NameConstraints extension, which is not\npermitted under the RFC 5280 profile:\n\n> The name constraints extension, which MUST be used only in a CA certificate",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjzCCATWgAwIBAgIUEuHSyrL87TCaW2ds9mn/qF7nKeswCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQF73V7dcv+7w45SicJXi7bKvKu48lM0idh8S0g\n3WyP2C/CgG9TtLxOWkDZyif6vZamrHqMkg9uhgpawD+FAPvBo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUetGmNGBEx90ysicQ94qvstnvGiUwCgYIKoZIzj0EAwIDSAAwRQIh\nAMIYAefWNmNGp1h/KjAOL9H/JlWxvMX8K59a0kzSWZpXAiAMCR1vKpsdgVcWL9jD\n/ZuLQ3Xh/XmxyEHfeTDiBhEfBQ==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBzTCCAXSgAwIBAgIUHKwuhLzuD3QjR18Nd2BMvVhxYIowCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABMQ3l7Wc5l7pJvI6W89Ml1KNxfMm3egE0hPJENzrvjcd\nhcqVfKR1Bnf1kT8uR7B+FmuBusAOfBvWgH0Vv6IK/VujgZkwgZYwHQYDVR0OBBYE\nFNqA90TjP9t24F4OhWJjJXuJJcpDMB8GA1UdIwQYMBaAFHrRpjRgRMfdMrInEPeK\nr7LZ7xolMAsGA1UdDwQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAWBgNVHREE\nDzANggtleGFtcGxlLmNvbTAaBgNVHR4EEzARoA8wDYILZXhhbXBsZS5jb20wCgYI\nKoZIzj0EAwIDRwAwRAIgHeE0+j1aP8pD1viYlbIZhgtorc4GSNgYbnlGmYqZE7QC\nIGsWB2klfzGWdSNQFaliVAxFjNOqheRwZdYk3NPCy0b5\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::not-allowed-in-ee-critical",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> EE\n```\n\nThe EE contains a critical NameConstraints extension, which is not\npermitted under the RFC 5280 profile:\n\n> The name constraints extension, which MUST be used only in a CA certificate",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjzCCATWgAwIBAgIULi0vRrYFvtSe/lFVsSny06enVyowCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAARR9UouV7V6HZfLlPd4Y0ooDYacqCRnOLX+gi/K\nqmtD5voRs7AWRihlFf4F72NqoYQzLM31boCLFMtixidFNCxzo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUIH0kxIuZStwPHtvPhjxq0EQSeqMwCgYIKoZIzj0EAwIDSAAwRQIg\nPtpwDipVu9vWzDTDkmaxe0D0Wr+0AcGq+e/0pT9loM0CIQCSd1UicwqUkQG1XWdb\ngGV0Mrpj++2kHLIRJUWSxplVog==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB0jCCAXegAwIBAgIUe5mHBz4KMG+ef3ZuHnoPntEhDK4wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAWMRQwEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABPIV/GfWFWDPJs4M6TCe6zMjB9a4tQ5uHM/34k00PyQk\n5r7Ial4iy9Ez7KIgMxuRFgCr59N8smFQcsngUZFaEEujgZwwgZkwHQYDVR0OBBYE\nFO/LGRt3moVzlL1pOnF1jQtw5WMTMB8GA1UdIwQYMBaAFCB9JMSLmUrcDx7bz4Y8\natBEEnqjMAsGA1UdDwQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAWBgNVHREE\nDzANggtleGFtcGxlLmNvbTAdBgNVHR4BAf8EEzARoA8wDYILZXhhbXBsZS5jb20w\nCgYIKoZIzj0EAwIDSQAwRgIhAPmyUe6tnpUQwC3qAIFmE5sSP+8cTnNeVxTmCpnN\npoNIAiEA6vRNkFU4eUwg7jjfzUG1SWMfMM4FNl1afeA4GlwujLs=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::intermediate-san-outside-own-permitted-subtrees",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> ICA -> leaf\n```\n\nThe ICA contains a NameConstraints extension with a permitted dNSName of\n\"example.com\". The ICA's own SAN \"ca.example.org\" falls outside the\npermitted subtree, while the leaf's SAN \"www.example.com\" falls within it.\n\nPer RFC 5280 4.2.1.10, the constraint applies only to subsequent\ncertificates.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjjCCATWgAwIBAgIUYGhYToyp78qgRdbR4XKTqGqSyKkwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQ5cENZ1+638pIUKmk1lEd/qTaMGHajTSkBqDwn\nCAqo2C4iQGsN6x2vQcjnMuXxs78OevsYwqlQKR+y9+dw9Cvpo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUOrQMxGiddd7Aa51t4M6uo5xj68owCgYIKoZIzj0EAwIDRwAwRAIg\nUxo21rDDTDoRH+T6Ql8FcJDXxaxoKtOhaRYVTyJHUPYCIBpl2Hw2MhPBKyRdmEgy\nQw9Olw85LOSB6x2WIssGPLoD\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICIzCCAcqgAwIBAgIUPB05itP3cWDBEXfw3TrjVYA5VXEwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDA1NTAzOTAwODQxMDk4OTY2NzQ5OTY1\nNzMzMjA2MzI3Mjk5OTkyMDM0Mjg5MTEyNzMxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABIijBeWexe5JgCeAIQDB2UbnmIQT0j0kv8Nli/L5a6mRpsSFYky4L2cV1wAe\nyo6oVynx6D5YjYYGbS7gLwAzW5WjgZswgZgwDwYDVR0TAQH/BAUwAwEB/zALBgNV\nHQ8EBAMCAgQwGQYDVR0RBBIwEIIOY2EuZXhhbXBsZS5vcmcwHwYDVR0jBBgwFoAU\nOrQMxGiddd7Aa51t4M6uo5xj68owHQYDVR0OBBYEFLni1nZN1DmAdWjSj1+YWtY7\nReSZMB0GA1UdHgEB/wQTMBGgDzANggtleGFtcGxlLmNvbTAKBggqhkjOPQQDAgNH\nADBEAiAyKUpQsPyYgCvPXCeiVesSNK0S9BZjaoOuaUzmM4hm4AIgIZsFwqW9WWum\nXia6o005VUCboxLKk72MrwnvB7WYq/s=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICBTCCAaugAwIBAgIUOJ/q0+wpOa6Dr5jt55JbI59D0gswCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNTUwMzkwMDg0MTA5ODk2Njc0OTk2NTczMzIwNjMyNzI5OTk5\nMjAzNDI4OTExMjczMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nj6w3W37AgXdAw1thCaz7+VgShtR5NfkCr5EAAbJ9LuEhmHGNr/SzCpbBkNzllsyg\nEty1xCfBkdwltqUvZXmNQ6OBgDB+MB0GA1UdDgQWBBQD3xiF1dkKx4BvV6tfFq5W\nb9k8AzAfBgNVHSMEGDAWgBS54tZ2TdQ5gHVo0o9fmFrWO0XkmTALBgNVHQ8EBAMC\nB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwGgYDVR0RBBMwEYIPd3d3LmV4YW1wbGUu\nY29tMAoGCCqGSM49BAMCA0gAMEUCIQDLuGJ8subr8H9UOZvY7wI0HMiz0Y06/7Wa\nYOx6JXF7MQIgSsdkBw8PSHSttShupNA9n8Qcixj+svFUw0m8UX0B3l0=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "www.example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::intermediate-san-within-own-excluded-subtrees",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** chain:\n\n```\nroot -> ICA -> leaf\n```\n\nThe ICA contains a NameConstraints extension with an excluded dNSName of\n\"example.org\". The ICA's own SAN \"ca.example.org\" falls within the\nexcluded subtree, while the leaf's SAN \"www.example.com\" falls outside it.\n\nPer RFC 5280 4.2.1.10, the constraint applies only to subsequent\ncertificates.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjjCCATWgAwIBAgIUe9Fni+jD8ykYGzJN1UgQ/yhRqsEwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQyJx0XYUxOlm193xcUOo+DX+J+DYGbo8+uKP/1\ng2GVovOSV4jp5TXycK44DO+M27wJFtR1i7hsrKD+OaX78D3do1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQU0vJzn6cCuC5oc/5UCMONX8R8Ca8wCgYIKoZIzj0EAwIDRwAwRAIg\nVdmFBDTDGM8xMhG1qPJ6KHf54IId3Zaq9vj9DFv9OGQCIDlDZwD95jPWYu8EblY+\n0O0Y+i8tiYaQ9TByQmwnrWIc\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICJDCCAcqgAwIBAgIUe9JziVCeEPbi59+8poRVCSLFomEwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDA3MDY4NzU3NDA3MzE5MjM0NTk4MjM5\nNzIzMjg4ODc3ODU3MjAwMzMxMzM1NzA3NTMxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABN5NyKJa2xTbIT9wbh2BhbdPtfKYzBiXUCCv5IW9oFHE9hSg+2HY3Fnyg5kK\negIUCaEAY4c7KDr66FitJqL3H3ujgZswgZgwDwYDVR0TAQH/BAUwAwEB/zALBgNV\nHQ8EBAMCAgQwGQYDVR0RBBIwEIIOY2EuZXhhbXBsZS5vcmcwHwYDVR0jBBgwFoAU\n0vJzn6cCuC5oc/5UCMONX8R8Ca8wHQYDVR0OBBYEFH2Zkdq9UqmW51JWBY4ij+or\nFEiWMB0GA1UdHgEB/wQTMBGhDzANggtleGFtcGxlLm9yZzAKBggqhkjOPQQDAgNI\nADBFAiEA8hs0dkJdwH/KQubO9v6OmmmvXVq9/wLVGDBK200f1tYCIGmcMlmHcDSx\nZCVhvgIWB1UzjAlZ+mKpQZw9S6WtifjV\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICBDCCAaugAwIBAgIUHBLvIEw1UC1Hr4n90e3MS70suOYwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNzA2ODc1NzQwNzMxOTIzNDU5ODIzOTcyMzI4ODg3Nzg1NzIw\nMDMzMTMzNTcwNzUzMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\n4oJoa/d6e0Cg7kK6NeR068LAG/3bDTuh+S2SZu4kVQE7EZUfCUVqLVwbxJ2admJl\nBT6oGmB7m6MUA4i/gER3fKOBgDB+MB0GA1UdDgQWBBS9iJLHZb5OAKu71N6U0RPg\nM2TemjAfBgNVHSMEGDAWgBR9mZHavVKpludSVgWOIo/qKxRIljALBgNVHQ8EBAMC\nB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwGgYDVR0RBBMwEYIPd3d3LmV4YW1wbGUu\nY29tMAoGCCqGSM49BAMCA0cAMEQCIDRhH/XdgLrl/0RYz6NRoh1PDEQ/SKINpOYI\no/0FbhVBAiArj7eqnDuc5HnpuJFph4u0S6hJ9oC4xVXdMPLoixsd7A==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "www.example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::intermediate-with-own-nc-rejected-by-issuer-nc",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> ICA1 -> ICA2 -> EE\n         |       |       |\n         NC1     NC2     SAN2\n                 SAN1\n```\n\nICA1 contains a NameConstraints extension excluding `ca.example.com`\n(SAN1). ICA2 contains a NameConstraints extension permitting `example.com`.\nThe EE's SAN `www.example.com` (SAN2) satisfies both constraints, but\nICA2's own SAN violates the constraint imposed by ICA1.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjjCCATWgAwIBAgIUHtH99j1bfdY1WAr57UsbLUCRuBgwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAR6eCag3Wl+3T7Wz6UMgjApgAnS8LlElfIgL5KJ\nMA1GaEzi8MQW6wPsH1isO4t8FLFfa4IcQb45NoqcCuof4/YXo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUO49k/hhOOCXAaf6AWqfSxyI2JAswCgYIKoZIzj0EAwIDRwAwRAIg\nCNl7UBdueoIXRjwPgHDeBHI5HuWiQzIHpIk/icyxB88CIGMqjWx0s+IgvmDsit0s\np1lyK45m6+nom31+k4Q0eE0X\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICCzCCAbKgAwIBAgIUJq45ak5u/rOQGqV55FV+NwjAfa4wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDAxNzU5NTI3MDIwNzA1NjkwNDI4ODYz\nODE4MDQxODkwMTA1MDY1MTgzODYyOTI3NjAxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABNS1quit2QHGez+efF9ilINh0uG5tUxaiRbLStcnCFxWyYQ3pArTQEFY5UPS\n7DXQhAD3UVcspBzFO+WKQ3GgMt+jgYMwgYAwDwYDVR0TAQH/BAUwAwEB/zALBgNV\nHQ8EBAMCAgQwHwYDVR0jBBgwFoAUO49k/hhOOCXAaf6AWqfSxyI2JAswHQYDVR0O\nBBYEFIZ2gcyHF8zXM4Wiz2nebUPL3TN8MCAGA1UdHgEB/wQWMBShEjAQgg5jYS5l\neGFtcGxlLmNvbTAKBggqhkjOPQQDAgNHADBEAiBte9WLuu24FU+ac5Ghzc+Gxu8y\n41cHPWKU/fMLw+oQXQIgK7M6/xEkF3/e3EEjVy/DA6JdLtd2pZITomtjl9icGVY=\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIICczCCAhqgAwIBAgIUeXefSxyayDGjeCouw5ufOT+eeZ8wCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMTc1OTUyNzAyMDcwNTY5MDQyODg2MzgxODA0MTg5MDEwNTA2\nNTE4Mzg2MjkyNzYwMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMGox\nOTA3BgNVBAsMMDIyMDgyNjk4MDUzMDMzNTMzNjU4NTE2MzQwODY0MzU0NjA5NzE1\nOTM5NDg1MjI3MDEtMCsGA1UEAwwkeDUwOS1saW1iby1pbnRlcm1lZGlhdGUtcGF0\naGxlbi1Ob25lMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7d7njBT9egNUCsJ8\nvYf4jf+A7fOsVdiFmvQP2zO53mK75/Oo8gTZclCpsTuLD9mIjGpdf4UXJV/Tl+Ms\n+CPI+qOBmzCBmDAPBgNVHRMBAf8EBTADAQH/MAsGA1UdDwQEAwICBDAZBgNVHREE\nEjAQgg5jYS5leGFtcGxlLmNvbTAfBgNVHSMEGDAWgBSGdoHMhxfM1zOFos9p3m1D\ny90zfDAdBgNVHQ4EFgQUNv6xMgLaQKelyxEIh3SaKSoKikgwHQYDVR0eAQH/BBMw\nEaAPMA2CC2V4YW1wbGUuY29tMAoGCCqGSM49BAMCA0cAMEQCIA3tfltEEzcCpych\nJAZFu9nizN9UL7YcxFXLTvcXuzKoAiA4FmmhK+WIBtRY5BBPGujENuKl6r9bytdI\n9i3e1j3S3A==\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICBTCCAaugAwIBAgIUewyGRznhKUeATGwmmV3dMhR63dQwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMjIwODI2OTgwNTMwMzM1MzM2NTg1MTYzNDA4NjQzNTQ2MDk3\nMTU5Mzk0ODUyMjcwMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nynnoPNtpW08jdpUWKNlZ2TsrSTYAl5pepjvzRdmMshxj6oktEL6WpzGY5o4BIETo\nKq+5AYpOwqySw3qdvsWlZKOBgDB+MB0GA1UdDgQWBBSsnzqUy5PXWCehtlaM2MQQ\n5lAG1jAfBgNVHSMEGDAWgBQ2/rEyAtpAp6XLEQiHdJopKgqKSDALBgNVHQ8EBAMC\nB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwGgYDVR0RBBMwEYIPd3d3LmV4YW1wbGUu\nY29tMAoGCCqGSM49BAMCA0gAMEUCIQDTzj0bzDqthifo82mnex7fvBTDiXFr2Vjd\n/zIMF7I8+gIgeXcax6guo1ip8DLdoPBMVnneuoKkygQIURN00seb6Bg=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "www.example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::intermediate-with-san-rejected-by-intermediate-nc",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> ICA1 -> ICA2 -> EE\n         |       |       |\n         |       |       |\n         NC     SAN1    SAN2\n```\n\nICA1 contains a NameConstraints extension that forbids\nSAN1 (forbidden.example.com) and permits SAN2 (permitted.example.com),\nwhich should be rejected under RFC 5280:\n\n> The name constraints extension, which MUST be used only in a CA\n> certificate, indicates a name space within which all subject names in\n> subsequent certificates in a certification path MUST be located.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjzCCATWgAwIBAgIUN0x2W0jZdX4h3zTBdiqgvHlH0vcwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASmnGdj2nwmJHjfRJg2EXIXn8VMBPne37j1VzaA\nJYfQ/RU2f/bKKqv8kmkfodFsAs5KRzfWmFhkVOsHPheR3Llto1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUMs/KMvjg3sOebHR/ZGj5rxFa4RMwCgYIKoZIzj0EAwIDSAAwRQIg\nKU38b6LY+gBHC3qNQ9IMSCQxt8dINQNZOMysAMJg3N0CIQC6QTyZVf8h2o4mqVPg\nrbkaW9HIieDcQLwvPE2UqwJqbg==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICRjCCAeygAwIBAgIUQKVnnQmYPDcJU8BEbdpg16QKhRowCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDAzMTU2OTk2NTkzNDI2NjgzNjU4NTYw\nNTUwNTQwNTU3MjQxMDUwODA0Nzk2NjY5MzUxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABLY73TYphchpGauZtQSNuV6HDem58Wbw3UDAd0KDVHwhqyr0GbySbIywscpG\nHWiXMeCTRftcXYFX/TndMOVq556jgb0wgbowDwYDVR0TAQH/BAUwAwEB/zALBgNV\nHQ8EBAMCAgQwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHwYDVR0jBBgwFoAUMs/K\nMvjg3sOebHR/ZGj5rxFa4RMwHQYDVR0OBBYEFNXlfQjhu6E2/eA7gtjCgSQQuH6Q\nMEIGA1UdHgEB/wQ4MDagGTAXghVwZXJtaXR0ZWQuZXhhbXBsZS5jb22hGTAXghVm\nb3JiaWRkZW4uZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSAAwRQIgC6WaeylPwvHI\n91HBIWvRBiJpcd4IHGnrHul9jHX4ldMCIQCEoqzYfE8O5w+7z2bsOdm9npaxx5Rw\nrRw6HjhBqp1J9A==\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIICXTCCAgKgAwIBAgIUe8jhlpMZfsvDtxEcP9kOwBoKYS0wCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMzE1Njk5NjU5MzQyNjY4MzY1ODU2MDU1MDU0MDU1NzI0MTA1\nMDgwNDc5NjY2OTM1MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMGox\nOTA3BgNVBAsMMDM2OTA2NDA1ODI5MzAxOTM2MjY1MTU5MTI3NTYzNDAzMzkzOTI3\nNzMzNTM5NzY1ODEtMCsGA1UEAwwkeDUwOS1saW1iby1pbnRlcm1lZGlhdGUtcGF0\naGxlbi1Ob25lMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAECQ9GPkVdfz803Ova\noo+d4HpWk+rZWrxMwmUF+yPDtzWNnvZIu4ekNp5p8UCDydu2N4mGyfoGXXLUFZ89\nZCLjKqOBgzCBgDAPBgNVHRMBAf8EBTADAQH/MAsGA1UdDwQEAwICBDAgBgNVHREE\nGTAXghVmb3JiaWRkZW4uZXhhbXBsZS5jb20wHwYDVR0jBBgwFoAU1eV9COG7oTb9\n4DuC2MKBJBC4fpAwHQYDVR0OBBYEFFm6lXqMfm2bxXYN8wjosPusTlemMAoGCCqG\nSM49BAMCA0kAMEYCIQDwwlZTPP4hUdSwTwTy0zZGfpFK0gliUMTrMbXFITKvMwIh\nAJ4HEM1O6VTM51ZW1nzOh/dwYWvmoyN6y9b0rchAwP+R\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICDTCCAbKgAwIBAgIUVGKKwwqHulB7A3RGJPMLYreEDUgwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMzY5MDY0MDU4MjkzMDE5MzYyNjUxNTkxMjc1NjM0MDMzOTM5\nMjc3MzM1Mzk3NjU4MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\n/AqN10SCyToT6mHSpDUJZAseZ8pxWhsVhfLTKuDvkNwHM+QWHJ/7JqMl6L7UGwri\nEHrXqKo1AA65I0J5vafhHaOBhzCBhDAdBgNVHQ4EFgQUve4h44sCL+vPVqpnjc+j\n+qnxligwHwYDVR0jBBgwFoAUWbqVeox+bZvFdg3zCOiw+6xOV6YwCwYDVR0PBAQD\nAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMCAGA1UdEQQZMBeCFXBlcm1pdHRlZC5l\neGFtcGxlLmNvbTAKBggqhkjOPQQDAgNJADBGAiEAq7Ou6f87rmBAKvN/7sN1D2Vu\nHXt0BshNyFozHMP/qKYCIQD3ez8x/vOL3c51hgKhrcd37qRPpNLHSkS0W+ofjIKA\nAA==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "permitted.example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::intermediate-with-san-rejected-by-root-nc",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> ICA1 -> ICA2 -> EE\n |               |       |\n |               |       |\n NC             SAN1    SAN2\n```\n\nThe root contains a NameConstraints extension that forbids\nSAN1 (forbidden.example.com) and permits SAN2 (permitted.example.com),\nwhich should be rejected under RFC 5280:\n\n> The name constraints extension, which MUST be used only in a CA\n> certificate, indicates a name space within which all subject names in\n> subsequent certificates in a certification path MUST be located.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIB1TCCAXugAwIBAgIUCA3+JNEE3wP3mTg4k8HwjmsWaMQwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAARE7XgJ5scvy3u2bow0Eco6p4r8ghX9NIhQ1AN/\nAy1zLFHgOnZ2kPsAoFiE0o1XTe7GOkD+3Ou+x3UrPeneiZWZo4GcMIGZMA8GA1Ud\nEwEB/wQFMAMBAf8wCwYDVR0PBAQDAgEGMBYGA1UdEQQPMA2CC2V4YW1wbGUuY29t\nMB0GA1UdDgQWBBS1dDThc4seo1R2KA4wSZBLyHjqlDBCBgNVHR4BAf8EODA2oBkw\nF4IVcGVybWl0dGVkLmV4YW1wbGUuY29toRkwF4IVZm9yYmlkZGVuLmV4YW1wbGUu\nY29tMAoGCCqGSM49BAMCA0gAMEUCIQCST/otrE8JMUzTSpGA6FJlrH/odrixojVN\nyQzS2uRf9AIgUPLYgai7GDd/Jd78S5dItGmfrZtvlSUR7NEQax2/Myk=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/zCCAaWgAwIBAgIUErltPxoVQjSHkgMR0Xru7OlWdnwwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBpMTgwNgYDVQQLDC80NTk4Mzk3NDkwMjc5NzQzNDE0OTI3\nMzcyOTY5NzA1NjE2OTA2MDQxMTUzMzUwODEtMCsGA1UEAwwkeDUwOS1saW1iby1p\nbnRlcm1lZGlhdGUtcGF0aGxlbi1Ob25lMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcD\nQgAEy70g5MFzrE9R/0CP9m9Y1H7kqAxxv212oICcAcLohJtz9v9xUnw2pNMyW75p\nGzIQINPJb2UHyLVr48ldLiKLYqN4MHYwDwYDVR0TAQH/BAUwAwEB/zALBgNVHQ8E\nBAMCAgQwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHwYDVR0jBBgwFoAUtXQ04XOL\nHqNUdigOMEmQS8h46pQwHQYDVR0OBBYEFJI6DC7an8NnM7b+Z29e87bHtHSCMAoG\nCCqGSM49BAMCA0gAMEUCIC4/3sHs74HXL06HAhF/9bCpuFhHQzSVGn35ozvdv1Y4\nAiEAu5F0QUzRODIkOa2ZTzqrEba2ZBLXyFOFSM/hacj0fJE=\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIICWjCCAgGgAwIBAgIUWATuTqc64PbxNptdW1jPWTBqzhQwCgYIKoZIzj0EAwIw\naTE4MDYGA1UECwwvNDU5ODM5NzQ5MDI3OTc0MzQxNDkyNzM3Mjk2OTcwNTYxNjkw\nNjA0MTE1MzM1MDgxLTArBgNVBAMMJHg1MDktbGltYm8taW50ZXJtZWRpYXRlLXBh\ndGhsZW4tTm9uZTAgFw03MDAxMDEwMDAwMDFaGA8yOTY5MDUwMzAwMDAwMVowajE5\nMDcGA1UECwwwMTA2ODk2OTg4NDQ4MTgzMjYzNTI4NjgwNzA3Njk3NDc1MzU4MTM0\nNTM3NDUxMTMyMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1wYXRo\nbGVuLU5vbmUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAR0I2r8ZvNFp0eH59ti\nqm1WCKHRVDiVhApmNQazTnZORF1kz/LdMByXsUMMZY16KQiJhVk+Sdw1PQl5EIoq\nSRAAo4GDMIGAMA8GA1UdEwEB/wQFMAMBAf8wCwYDVR0PBAQDAgIEMCAGA1UdEQQZ\nMBeCFWZvcmJpZGRlbi5leGFtcGxlLmNvbTAfBgNVHSMEGDAWgBSSOgwu2p/DZzO2\n/mdvXvO2x7R0gjAdBgNVHQ4EFgQU3ZBmYpuRMm48alH2qbamPlgoDiswCgYIKoZI\nzj0EAwIDRwAwRAIgKM8bY0ltpTyOanMHYbY3sYDvCiJ2CLTwknL9pyx16IQCIG5P\n4FpaHmN9gf7frcUxCuS7kBZ4+Z4c2A29PiINUAO8\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICDTCCAbKgAwIBAgIUZvWDY7zXklkLKm/vxiRcag8ex20wCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMTA2ODk2OTg4NDQ4MTgzMjYzNTI4NjgwNzA3Njk3NDc1MzU4\nMTM0NTM3NDUxMTMyMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\n6FIRSDT65KSYVt+EOe489NuiWg6z0ah4bg+Xea7xKqecb4VQagz/jg9ykC2NKcSm\nZkz4+o6JNvgxryyo3pwWJaOBhzCBhDAdBgNVHQ4EFgQUO4ApmDhBU6mlNqbF5Ig+\nPJRg3PIwHwYDVR0jBBgwFoAU3ZBmYpuRMm48alH2qbamPlgoDiswCwYDVR0PBAQD\nAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMCAGA1UdEQQZMBeCFXBlcm1pdHRlZC5l\neGFtcGxlLmNvbTAKBggqhkjOPQQDAgNJADBGAiEA02HRVAmBQonWMF5qwuhfcg9P\nj1fv4w4ocqxgnOft94ACIQDUSLLWW1icGP6qF/LGp9fO86ruJpN0VGczeQ4JYjwz\nPA==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "permitted.example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::restrictive-permits-in-intermediates-narrows",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot     ->     ICA1     ->     ICA2     ->     EE\n                 |               |               |\n              permits:        permits:       SAN: foo.example.com\n          foo.example.com   bar.example.com\n          bar.example.com\n```\n\nICA1 contains a NameConstraints extension permitting `foo.example.com`\nand `bar.example.com`, while ICA2 contains a NameConstraints extension\npermitting only `bar.example.com`. The EE then contains a SAN for\n`foo.example.com`, which should be rejected under RFC 5280:\n\n> a name space within which all subject names in\n> subsequent certificates in a certification path MUST be located.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBkDCCATWgAwIBAgIUd10mG1VeHLtCKIwBBtGbi5ZrsmwwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAATyPJzxLUtOwuxih1R5UowTElUpFbK+4eQWW88q\nyH3yo4Tb1VhI8E2Oycy/uba4rLLWQAaAn+zTuiTt1tGAdDGdo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUaMS0sr0k+9Dc4lvwkzDEM2l0MsMwCgYIKoZIzj0EAwIDSQAwRgIh\nANYoY6FlBi0qeGjFzvtIFtTrRUGqoZV82/jIPyWnDI68AiEAqoH7iVjGw1UBhFC9\nt8KYu1j9/zC9JJpKXsnzb6wL2RQ=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICODCCAd6gAwIBAgIUIwguemW3S1Ds1lOTZKgyaV/8MPYwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDA2ODE0NDcxOTA1OTk0NjI2MDMzODA2\nNDg0NzI3MTU5NTg5OTcxMTY3MjY3ODQ2MjAxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABK19ubADh1F7Y/70bp5N70L9M5KEX3FPR5CfX+I8g5OAwf6XoVMqOePxaShj\ndSVFGrWEmOGtH9g/hIGvEkwXxLejga8wgawwDwYDVR0TAQH/BAUwAwEB/zALBgNV\nHQ8EBAMCAgQwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHwYDVR0jBBgwFoAUaMS0\nsr0k+9Dc4lvwkzDEM2l0MsMwHQYDVR0OBBYEFKv8ugEBJ7W1xpbpeAELdeA0udgz\nMDQGA1UdHgEB/wQqMCigJjARgg9mb28uZXhhbXBsZS5jb20wEYIPYmFyLmV4YW1w\nbGUuY29tMAoGCCqGSM49BAMCA0gAMEUCIBL7+4YkOmPhd4H52kCUhK0HO+KSDdej\nvzPWmOWDQDvxAiEAouqWbsW8gCpPJBsCH7e1AmMzK2N5RtceBBy0Kz+CnwM=\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIICdDCCAhugAwIBAgIUUAbLlQDfZY8lNEkhyq9q64UkMLUwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNjgxNDQ3MTkwNTk5NDYyNjAzMzgwNjQ4NDcyNzE1OTU4OTk3\nMTE2NzI2Nzg0NjIwMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMGox\nOTA3BgNVBAsMMDE5OTk5NzEzMTc1NTIyNzk5OTE1MDc4OTgyNzQ1NDUwMTY1MzEx\nNDA3MjYwOTAxNDEtMCsGA1UEAwwkeDUwOS1saW1iby1pbnRlcm1lZGlhdGUtcGF0\naGxlbi1Ob25lMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAElBCtS+6UhsQW9fNZ\n+1bvbqR0SZUGdC1Lgx2R8E8Q4uEpZE21d5dAIuNxQg3f7Pv0MyMZiemFfChaBPfL\ncGOM26OBnDCBmTAPBgNVHRMBAf8EBTADAQH/MAsGA1UdDwQEAwICBDAWBgNVHREE\nDzANggtleGFtcGxlLmNvbTAfBgNVHSMEGDAWgBSr/LoBASe1tcaW6XgBC3XgNLnY\nMzAdBgNVHQ4EFgQU8lKe6Kr8v7PLBhSAAmdObUYEfikwIQYDVR0eAQH/BBcwFaAT\nMBGCD2Jhci5leGFtcGxlLmNvbTAKBggqhkjOPQQDAgNHADBEAiBMzAyuJNsw+2+0\nEfz86PKFtuXz5g+wHdZMo6UZv1x4lQIgNe0WbgCbhgb5Q21xBDlHQcQ7/JgRW6dc\n/pvkElxuZV0=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICBTCCAaugAwIBAgIUZtj0yY+sa0QIjLp18cJARqfzUWcwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMTk5OTk3MTMxNzU1MjI3OTk5MTUwNzg5ODI3NDU0NTAxNjUz\nMTE0MDcyNjA5MDE0MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nKkU5X6RLvAMN8nlRRQFcSVFi4PatQDU+EIGtydCrku0RJmksQsawAJmUizeI3gvK\nzT2eGDbjNZ8U0RTMM1WfOaOBgDB+MB0GA1UdDgQWBBSMemtLwtAhpCSwMCzgmn8f\naqZ+1jAfBgNVHSMEGDAWgBTyUp7oqvy/s8sGFIACZ05tRgR+KTALBgNVHQ8EBAMC\nB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwGgYDVR0RBBMwEYIPZm9vLmV4YW1wbGUu\nY29tMAoGCCqGSM49BAMCA0gAMEUCIQDsqJEnI3zX9jqLV2MlR+OR6OxYXwJz5/XG\nN5+ynJ9w3gIgE15ZMJL7XGADoIwAy+QdTZ/cZdP1yrNpi0Ln9V9NL/w=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "foo.example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::restrictive-permits-in-intermediates-widens",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot     ->     ICA1     ->     ICA2     ->     EE\n                 |               |               |\n              permits:        permits:       SAN: foo.example.com\n          bar.example.com   foo.example.com\n                            bar.example.com\n```\n\nICA1 contains a NameConstraints extension permitting only `bar.example.com`,\nwhile ICA2 contains a NameConstraints extension permitting `foo.example.com`\nand `bar.example.com`. The EE then contains a SAN for `foo.example.com`,\nwhich should be rejected under RFC 5280:\n\n> a name space within which all subject names in\n> subsequent certificates in a certification path MUST be located.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBkDCCATWgAwIBAgIUPBNgzo2hSR7V0M0bRMkTeXNvYMQwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAT3YPqW8ZqO0MV451YODAnQ0qcF4FtEj3TqC2PM\n+p9AV5OKiBhlSLijapc2w99ZEZktcos3nlJ3tpz2L1FwAOf7o1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUHLQfBMs7JAbB6wnqqxkbW2q7ui8wCgYIKoZIzj0EAwIDSQAwRgIh\nAMDa8NrV+UY25CDANyc1C89kfxSS0/iHt8LxOb7WY6bfAiEAsIjzkWY2WSsZseWr\nTSUlJNiEXe4fqkplhdW0p1Brj7Q=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICJDCCAcugAwIBAgIUSk9lUJO76jS97Op5L0nA4NDsaVIwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDAzNDI5NzE1OTM0NzQwNzgwNzgyNDk0\nOTUyODAyNDI2NTU3NDIwOTU4NzUwNzIxOTYxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABI7S0NBmLLGsZWitV5MAPRSgtgMs6C4r/Zb9Ot8iQm39Ypl6LDwlGXXcn7Cl\nbXAh1NdEqBgsgvVKDaYCdDmz7ymjgZwwgZkwDwYDVR0TAQH/BAUwAwEB/zALBgNV\nHQ8EBAMCAgQwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHwYDVR0jBBgwFoAUHLQf\nBMs7JAbB6wnqqxkbW2q7ui8wHQYDVR0OBBYEFOxzrVK/7Cgfl42vXcEp38+KgfQX\nMCEGA1UdHgEB/wQXMBWgEzARgg9iYXIuZXhhbXBsZS5jb20wCgYIKoZIzj0EAwID\nRwAwRAIgbnV2lgCjOraIb+JAt/quibg4bpgno4oXi5oVup1Kg1cCIGwxacLlmvLi\ngEpzLeZRJILAq9IC+dgIq0S+uzXouy4G\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIIChzCCAi6gAwIBAgIUYp/uVuUR6+mR7QqXfjZXXHEXHvcwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMzQyOTcxNTkzNDc0MDc4MDc4MjQ5NDk1MjgwMjQyNjU1NzQy\nMDk1ODc1MDcyMTk2MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMGox\nOTA3BgNVBAsMMDQyNDIzNTkwMTY3MTQ4ODczMDYzNjg0MTc4NjcxOTMxMTQ5MjAx\nOTQwMTgxMjMwNjEtMCsGA1UEAwwkeDUwOS1saW1iby1pbnRlcm1lZGlhdGUtcGF0\naGxlbi1Ob25lMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJT3J4lOsdB7YqUAb\nhPag46KbHevMgJr5E9IurIpUTvVkrV40nAKUB+8YhwpFSx1rf41x2HqgrW9kPEua\nA4wwPqOBrzCBrDAPBgNVHRMBAf8EBTADAQH/MAsGA1UdDwQEAwICBDAWBgNVHREE\nDzANggtleGFtcGxlLmNvbTAfBgNVHSMEGDAWgBTsc61Sv+woH5eNr13BKd/PioH0\nFzAdBgNVHQ4EFgQUi6lH59sxVcqMtCbqQgHGWpWiYrEwNAYDVR0eAQH/BCowKKAm\nMBGCD2Zvby5leGFtcGxlLmNvbTARgg9iYXIuZXhhbXBsZS5jb20wCgYIKoZIzj0E\nAwIDRwAwRAIgSa0v8gG9c1fTvcSBJsq+8eaf/SR+8JfSnDizzB14yMwCID4fxCrC\naabHmqd8DIdPwuiOukYZ+W2/caYhnLzpwLD0\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICBjCCAaugAwIBAgIUXxyOsTJ//BukLS18zd82pD9vYGswCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNDI0MjM1OTAxNjcxNDg4NzMwNjM2ODQxNzg2NzE5MzExNDky\nMDE5NDAxODEyMzA2MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nPaAGqd/0KqKTQd6FHyWhHsWJsQmILvQei5M/jGfLoi/rpGACZhq0WCySFxaZuG6m\n+6iqmCLLofGWxXzZQXhLQKOBgDB+MB0GA1UdDgQWBBQD1gQATCSXfO55K/5+v/oO\nwWFrujAfBgNVHSMEGDAWgBSLqUfn2zFVyoy0JupCAcZalaJisTALBgNVHQ8EBAMC\nB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwGgYDVR0RBBMwEYIPZm9vLmV4YW1wbGUu\nY29tMAoGCCqGSM49BAMCA0kAMEYCIQC1dNZHsLUH62FIVbWF3K+CeamqfLRXMuz7\ngUagzIqG5gIhAMdB84AwTdjOsLzNrwaVa65e/cxFmhHcvkoU20R+U4VS\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "foo.example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::nc-permits-invalid-dns-san",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> ICA (NC: example.com) -> EE (SAN: .example.com)\n```\n\nThe ICA contains a NC that allows `example.com` and all subdomains,\nbut the EE's SAN contains a malformed DNS name (`.example.com`). This should\nfail per RFC 5280, since all names MUST be located within the\npermitted namespace.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjzCCATWgAwIBAgIUBBvp8zRRnZVkswyKKD9KcaChzvUwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASCc3RckdHd7wIp0rl4PygZ7nEOZl2XByMubmYN\n17Cp3E092qo0YMxJQ5g228tje7Aw9ZeftDx4hnoiL5/twYiJo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUNnVAMKXy8ND+X/gTAgcjnvH29hAwCgYIKoZIzj0EAwIDSAAwRQIg\nXVKJIIO2uuqzbN6LiMqOU5fUUnfC3WOnxwEQwfzfTMACIQCDeAWPa1Aa1+t8cpyW\nrjIetjK9WF1lTtfhiCD60FEf/A==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICIDCCAcagAwIBAgIUUYNH60rQ8MKL6d19tYWHxuGWB9AwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBpMTgwNgYDVQQLDC8yMzQ1ODQ2MzEyNDQzNjU3NDg0ODA5\nNTIxNzE2MDUxMzA0MzEwNTgzMDc4NDc1NzEtMCsGA1UEAwwkeDUwOS1saW1iby1p\nbnRlcm1lZGlhdGUtcGF0aGxlbi1Ob25lMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcD\nQgAEh2zW3MkptsmPOybGCt9bdkAB9gT1NDYXJOfxxqkLO9x3HeEmPd3F0rmfJYjR\niyaT5k4gXMRk6z0GAO/Up6ZWJqOBmDCBlTAPBgNVHRMBAf8EBTADAQH/MAsGA1Ud\nDwQEAwICBDAWBgNVHREEDzANggtleGFtcGxlLmNvbTAfBgNVHSMEGDAWgBQ2dUAw\npfLw0P5f+BMCByOe8fb2EDAdBgNVHQ4EFgQU2cozwd6BZUMsjs3rfHNOWijWqzMw\nHQYDVR0eAQH/BBMwEaAPMA2CC2V4YW1wbGUuY29tMAoGCCqGSM49BAMCA0gAMEUC\nIQC4BcNgI+MO8aff5CzVaw+zMVGQb6G4GcEkVdutXAoLEQIgFQcp4fVncH4NNOVQ\nMOoq8NlcgIXxJ7XDDtfUg3Q+nts=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICEzCCAbmgAwIBAgIUVBvYOtJDyqzyfkijnyo0TvRwU4AwCgYIKoZIzj0EAwIw\naTE4MDYGA1UECwwvMjM0NTg0NjMxMjQ0MzY1NzQ4NDgwOTUyMTcxNjA1MTMwNDMx\nMDU4MzA3ODQ3NTcxLTArBgNVBAMMJHg1MDktbGltYm8taW50ZXJtZWRpYXRlLXBh\ndGhsZW4tTm9uZTAgFw03MDAxMDEwMDAwMDFaGA8yOTY5MDUwMzAwMDAwMVowFjEU\nMBIGA1UEAwwLZXhhbXBsZS5jb20wWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATc\nWGmgkbe/O4ZWHCc/tk8Pr3ahMy1nNDRWcUmf7DJ7lcV4dBlOKU8DuBYJMBtcWTyO\nrhn54frHm7GjolvMnb10o4GPMIGMMB0GA1UdDgQWBBSu9MomZqUz07sEYQZiO+u2\n5S2kaTAfBgNVHSMEGDAWgBTZyjPB3oFlQyyOzet8c05aKNarMzALBgNVHQ8EBAMC\nB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwKAYDVR0RBCEwH4IMLmV4YW1wbGUuY29t\ngg9mb28uZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSAAwRQIgcV+TkMq75UfWMpxR\nK+yA7xuKUUWnVZ0ZASK9vXm56xYCIQCHlMIq2Drd0+/A6tO2lbPrBgqG+nY/COsP\npbr2UvE4gg==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "foo.example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::nc-permits-invalid-ip-san",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> ICA (NC: 192.0.2.0/24) -> EE (SAN: 192.0.2.0/24)\n```\n\nThe ICA contains a NC that permits 192.0.2.0/24, but the EE's SAN\nis malformed (containing a CIDR range instead of an IP address). This should\nfail per RFC 5280, since all names MUST be located within the\npermitted namespace.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBkDCCATWgAwIBAgIUNzgTHLGmBKEQeV9CIuZQlWL261QwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAS5RZHbWhY1Lv9/QEpPVOVGAPdbtqlxa2cOrlD0\nEp3aKZiL4jwlUVBs+7mbZe82ifvUS/dHddBNYQaPvRDlca4Lo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUx+V2wsJS4lZNrZogFWO630EhCbcwCgYIKoZIzj0EAwIDSQAwRgIh\nAMB8ikLJ79ghN2DmLzwE/zSJUzmp3HwKduvRFRaW8617AiEA1d+iVxr+8B7F3d9k\nLdlfCO/KxYuQcu8HjslYWGTS2hw=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICHjCCAcSgAwIBAgIUPc1zFG2vQQOhtxdYBKvNOoiYx4cwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDAzMTUyNDQ5OTkwMjM5MDMyMzYzODI2\nMzAxMzY2NTA0MTc0MTM2MjM4MTc2Mjg1MDAxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABGPZsr+ZkKm217zWFpHQMZlstT3JohV6CkFuTyVpgM5rSgfELxVpToCh40a+\n51bF9Swsn34tL/u2HVKU/j2h12ijgZUwgZIwDwYDVR0TAQH/BAUwAwEB/zALBgNV\nHQ8EBAMCAgQwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHwYDVR0jBBgwFoAUx+V2\nwsJS4lZNrZogFWO630EhCbcwHQYDVR0OBBYEFHrfYBdLI3kMWlpXHb6zazy6kXSV\nMBoGA1UdHgEB/wQQMA6gDDAKhwjAAAIA////ADAKBggqhkjOPQQDAgNIADBFAiEA\nq2urRuUFsDR2xVRMcMgaTEYtMrMe7p2tq3b4RIcKwe0CIAypXolgMDnSn1S2fyNA\n0nrPjSe73LxJnKKuKJEvI4ju\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICBDCCAamgAwIBAgIUJcL7B57a9jhKVTMHQ2YKD+h+pg4wCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMzE1MjQ0OTk5MDIzOTAzMjM2MzgyNjMwMTM2NjUwNDE3NDEz\nNjIzODE3NjI4NTAwMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nsPwaiU+bQrJOjck3UAAmSUXvca0NSo0IYOzA85AmDII2fmF7Wrz+nPxdMA+O87dB\nSmIySaW4bbGFZftRth9YRaN/MH0wHQYDVR0OBBYEFD1xtZRlIDtKHnD0krgF3vXh\nhYr4MB8GA1UdIwQYMBaAFHrfYBdLI3kMWlpXHb6zazy6kXSVMAsGA1UdDwQEAwIH\ngDATBgNVHSUEDDAKBggrBgEFBQcDATAZBgNVHREEEjAQhwjAAAIA////AIcEwAAC\nATAKBggqhkjOPQQDAgNJADBGAiEA0EjkKVMIvRRFOSoDNyfbW/AA+A1i6/HhnmRA\nYA7j5CECIQCl2LmPWIqJ5dB+1WmKLzVZe6hfqZO3ikkU2L06Glo0Sw==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "IP",
+        "value": "192.0.2.1"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::nc-forbids-alternate-chain-ica",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** graph:\n\n```\nEE (SAN:X) +-> ICA_B' (SAN:Y) -> No root to chain to\n           |-> ICA_B'' (no SAN) -> ICA_A (NC forbids SAN:Y) -> Root\n```\n\n`ICA_B'` and `ICA_B''` are certificates for the same logical intermediate,\nbut issued by different logical root CAs.\n\nThis graph allows validation through `EE -> ICA_B'' -> Root`.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBdzCCAR2gAwIBAgIUQ39vZIzgZpDc6XI8hNzq/x2pTD8wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAT4AfKkqkIiazMJ7cpzrN2MFs4NFHhwPwBk5c54\nrdpPIqHKL8FPRzgHtrb9in8qAwux8QPozFeLsAOO/JLyaFfzoz8wPTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAdBgNVHQ4EFgQUFZ4ojK5HzoucyYMtLgUD\nnYnCZLswCgYIKoZIzj0EAwIDSAAwRQIhAIsCZGY1J2nntO4mMyiyISYH8SJ0Oy5T\nCIBg70VDRDIJAiBN4kKdIRFZDjEdOW8lT2ELZPUkPqyIm1VFv0AKvxOtRA==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICLjCCAdSgAwIBAgIUagGjEqgbT0mVwzJmS+52ALvQD3IwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDAzODUzNDQyNzk5NjQ2NDI4Mjg5MzMw\nMjM3MTcwODU5OTE4MzkwMzk3MTA5MDc0NTUxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABLKztfWan1DSJBR+zOTadzSc7yEFa5HGJO7lTE5MHlKgmBt+bONy5uJvOnRk\n3BmBmlG7Sdm8c1TEL26izM8/5YOjgaUwgaIwDwYDVR0TAQH/BAUwAwEB/zALBgNV\nHQ8EBAMCAgQwHwYDVR0jBBgwFoAUFZ4ojK5HzoucyYMtLgUDnYnCZLswHQYDVR0O\nBBYEFNDlgxSS9rpiIoT6tsEo7Wu1CVN1MEIGA1UdHgEB/wQ4MDagGTAXghVwZXJt\naXR0ZWQuZXhhbXBsZS5jb22hGTAXghVmb3JiaWRkZW4uZXhhbXBsZS5jb20wCgYI\nKoZIzj0EAwIDSAAwRQIhAKVWBIfaANaDxB1crVq5ILjLGsH27sNw0OIN06iclIFj\nAiBVbgvMQXFcyAEeYyxERnSCQpqvgOMBSnzG0cfTKnbK3A==\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIIBvDCCAWKgAwIBAgIUCDSbn/Q4Irbh2a8z+jrJcbKS8xkwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA9hbi1pbnRlcm1lZGlhdGUwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASEm/0WVauG0xVF4vttBwOKSyHWa31EOvwB8Sei\nflbFSN7E1pceAPt57mHGgCnYjhnOR5SqsXiWW6XTVlSpA39qo4GDMIGAMA8GA1Ud\nEwEB/wQFMAMBAf8wCwYDVR0PBAQDAgIEMCAGA1UdEQQZMBeCFWZvcmJpZGRlbi5l\neGFtcGxlLmNvbTAfBgNVHSMEGDAWgBRo52T0UPOLYNoqYKs8cD4WjO0FkjAdBgNV\nHQ4EFgQU+nmXE29Lpvl9ezbl3w0Or5undTkwCgYIKoZIzj0EAwIDSAAwRQIgcJ2h\nua+ExLIKWtMGnctOcPDDvvEVTlilmFQy2GuQk/wCIQCfZVhw4OacElKEOmcUtg5k\n3hR4Rcv+NATakdMSB1u8Nw==\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIIB6DCCAY6gAwIBAgIUdIpbmjhUM9cGSov31MsIL1X+Wg0wCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMzg1MzQ0Mjc5OTY0NjQyODI4OTMzMDIzNzE3MDg1OTkxODM5\nMDM5NzEwOTA3NDU1MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBox\nGDAWBgNVBAMMD2FuLWludGVybWVkaWF0ZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABISb/RZVq4bTFUXi+20HA4pLIdZrfUQ6/AHxJ6J+VsVI3sTWlx4A+3nuYcaA\nKdiOGc5HlKqxeJZbpdNWVKkDf2qjYDBeMA8GA1UdEwEB/wQFMAMBAf8wCwYDVR0P\nBAQDAgIEMB8GA1UdIwQYMBaAFNDlgxSS9rpiIoT6tsEo7Wu1CVN1MB0GA1UdDgQW\nBBT6eZcTb0um+X17NuXfDQ6vm6d1OTAKBggqhkjOPQQDAgNIADBFAiB78jaq6IfY\nBLKYXT3TpQpVBxtUteJQACVzJZD5IVtD+QIhAJh9CrSXpsyEXGmJq++t13NMnYmR\nDoOfghSbwQbienKa\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBxjCCAWygAwIBAgIUJaRwVb4ljVCdnqApp1bi8Ezg+GgwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPYW4taW50ZXJtZWRpYXRlMCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAgMR4wHAYDVQQDDBVwZXJtaXR0ZWQuZXhhbXBsZS5jb20w\nWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATO4xpfNSAcqqyxBMFmzhs5b8lAJgHM\nOEm+hZKwRthIljlde9xb2inccg2I6UAQt3BPSlNIV0Eq92pUT5k8JEMXo4GHMIGE\nMB0GA1UdDgQWBBQBDQiShIlPfEpMVV4kqda3ySsCIzAfBgNVHSMEGDAWgBT6eZcT\nb0um+X17NuXfDQ6vm6d1OTALBgNVHQ8EBAMCB4AwEwYDVR0lBAwwCgYIKwYBBQUH\nAwEwIAYDVR0RBBkwF4IVcGVybWl0dGVkLmV4YW1wbGUuY29tMAoGCCqGSM49BAMC\nA0gAMEUCIF873Dv6RShDDHhWLSZ4RAm2zTOKg7U8iYWzqfy0k/31AiEAsvKr+j+7\n2dG+ljYnLPMK26J3jLGrsy8Bx76cSLTvHPw=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "permitted.example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::nc-forbids-same-chain-ica",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** graph:\n\n```\nEE (SAN:X) +-> ICA_B' (SAN:Y) -> ICA_A (forbid: SAN:Y) -> RCA_A\n           |-> ICA_B'' (SAN:Z) -> RCA_B (no NC)\n```\n\n`ICA_B'` and `ICA_B''` are certificates for the same logical intermediate,\nbut chained to different logical root CAs. Both root CAs are trusted,\nbut `ICA_B'` is issued through `ICA_A`, which forbids `ICA_B'`'s SAN.\n\nThis graph allows validation through `EE -> ICA_B'' -> RCA_B`",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBeDCCAR2gAwIBAgIUPDwzgvcyMheULeC9TZwr4nfsa4YwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAARGWmLCwKWiV43oJCy3lIOiuyze61XJit4xvcpP\noyX+UtseMHAM7nBc4MVpLs+1uh0LILzbjzPrvaijVaLPpqqZoz8wPTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAdBgNVHQ4EFgQUaptLkCXkzx+fNabGfa7o\nErVKDsQwCgYIKoZIzj0EAwIDSQAwRgIhAMl5g8zOxFJK3l1eULJl8SuwU/NGurVQ\nob9oSsXVYyxmAiEAxBxMu1Q+c0EcAE2Q6vC+CDIh62AZU+14ROrFPnE8NzE=\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIIBeDCCAR2gAwIBAgIULqIFr/rPBqk20wn+mmB58OYW9fAwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQNlH84KIzq8Iqblf6nWNRPSvPz2vwUFiCp1KWY\nN5YlqOimR7PyCjt10bikiOMbGJFCKcOw2y7FtZwg014fnFKYoz8wPTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAdBgNVHQ4EFgQUkdGlbc3+KnpD8NTIg0fh\nXT4xtakwCgYIKoZIzj0EAwIDSQAwRgIhANZP0ZqkLk2x+YdE8GHboZHICt0pBuTN\nljfB0QDmcsd1AiEAp5mWRDHkmKWyQFvptt0DppfTZvCSrHIlULdrxL8driA=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICFDCCAbmgAwIBAgIUQNxua7JNLvWvDFOZ56mEJgsHdG8wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDAzNDM4ODE5NzgyNTMyMTIzNzQxMjc0\nNDgxMzA2Mzk2NDAwNzQ3NDIzNTk5NDQwNzAxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABKD6yLKZpMrKe/D2gAdTs+iMQEBzga7ORreFiBHqiJxnZu9Utjv8jNAeFQLx\nkqLgTvN/eWmx/jmPYLUQls6xHy2jgYowgYcwDwYDVR0TAQH/BAUwAwEB/zALBgNV\nHQ8EBAMCAgQwHwYDVR0jBBgwFoAUaptLkCXkzx+fNabGfa7oErVKDsQwHQYDVR0O\nBBYEFAwBvk9YqVVxScUrMQiAZwDDYUVPMCcGA1UdHgEB/wQdMBuhGTAXghVmb3Ji\naWRkZW4uZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSQAwRgIhAIk++12Z7RDxDBZr\n89qR1VMvHzB5jigraH/D3jS06/faAiEAxByD10zZ7JAFfzSd16ImB9NBB69MQMKc\ndr4K8Y6Y7w8=\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIICDDCCAbKgAwIBAgIUeizY1possSS+8kqeUOtexNjyDHMwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMzQzODgxOTc4MjUzMjEyMzc0MTI3NDQ4MTMwNjM5NjQwMDc0\nNzQyMzU5OTQ0MDcwMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBox\nGDAWBgNVBAMMD2FuLWludGVybWVkaWF0ZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABMswRnH5TeySUsUGvjegWTGu0nplyTK2oo7tTQQC8pjF3VFNDlMiHOstt4RH\nuweFyGdafK2IBFNwsJr6nXLGbNWjgYMwgYAwDwYDVR0TAQH/BAUwAwEB/zALBgNV\nHQ8EBAMCAgQwIAYDVR0RBBkwF4IVZm9yYmlkZGVuLmV4YW1wbGUuY29tMB8GA1Ud\nIwQYMBaAFAwBvk9YqVVxScUrMQiAZwDDYUVPMB0GA1UdDgQWBBSdfl5fSCxI67lu\nXewV6eLNXFyVxTAKBggqhkjOPQQDAgNIADBFAiAGAjD/mFbAbLOP0xI3nWuzCPOb\nUgEvvuXG7u3KbvdYgwIhALJazXpsIpVkBAJ3YjdEI9grHAccDDdDr8W34XpRfFh6\n-----END CERTIFICATE-----\n",
+        "-----BEGIN CERTIFICATE-----\nMIIBxDCCAWqgAwIBAgIUeTz9Xywti8p/Bk6RZbRLCLJTiukwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA9hbi1pbnRlcm1lZGlhdGUwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAATLMEZx+U3sklLFBr43oFkxrtJ6ZckytqKO7U0E\nAvKYxd1RTQ5TIhzrLbeER7sHhchnWnytiARTcLCa+p1yxmzVo4GLMIGIMA8GA1Ud\nEwEB/wQFMAMBAf8wCwYDVR0PBAQDAgIEMCgGA1UdEQQhMB+CHXVuY29uc3RyYWlu\nZWQtaWNhLmV4YW1wbGUuY29tMB8GA1UdIwQYMBaAFJHRpW3N/ip6Q/DUyINH4V0+\nMbWpMB0GA1UdDgQWBBSdfl5fSCxI67luXewV6eLNXFyVxTAKBggqhkjOPQQDAgNI\nADBFAiEAqcNPDa7vfDXDiAoGZeIUzZkgdqbM2UV4YJnAOmTVpRsCIEg9wohOuxnc\nnPUElqZ8OUcVGKvM4njK394moAaOPKRQ\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIBzzCCAXSgAwIBAgIUJLM+V063ku6ORWUtKIwZlOcI/aAwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPYW4taW50ZXJtZWRpYXRlMCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAkMSIwIAYDVQQDDBl1bmNvbnN0cmFpbmVkLmV4YW1wbGUu\nY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEt4SH2nQ123j0LrHB8Oz0cTQ2\nDlXjKj/voLY6yJ28MlOHVgktOirjFvc5Dr9GH7v7I/mkVU4E2GNCFuD0ka64RKOB\nizCBiDAdBgNVHQ4EFgQUeiU7ZH4g2xxpAnbe36GCIUEP/xcwHwYDVR0jBBgwFoAU\nnX5eX0gsSOu5bl3sFenizVxclcUwCwYDVR0PBAQDAgeAMBMGA1UdJQQMMAoGCCsG\nAQUFBwMBMCQGA1UdEQQdMBuCGXVuY29uc3RyYWluZWQuZXhhbXBsZS5jb20wCgYI\nKoZIzj0EAwIDSQAwRgIhAOOFocvKMZ/Tvpf35cPvADpEtHboFNLeiRccSZdNEgkz\nAiEA4ubtwswvlrDVAhSzXx93WI91NXbLm18psD4VOiSDh9Y=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "unconstrained.example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::nc-permits-email-domain-rejects-subdomain",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** graph:\n\n```\nroot -> ICA (permit email: example.com) -> EE\n```\n\nPer RFC 5280 4.2.1.10, a bare email name constraint applies only to\nmailboxes at that exact host, and a leading period is required to cover\nsubdomains. The EE contains an rfc822Name of \"foo@sub.example.com\",\nalongside a dNSName used for server identification.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjzCCATWgAwIBAgIUTGct9zlpu/2Qzb3hpOcVyBZRvdMwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAARPQ4uGiVydZJaCTI9DrPtgj4SCVi0kl3f7rt/8\nS0UARU+IDeUagthTOqajX9O6RApkqZ0nFAMYM+TVCtyM4HpTo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUF+Bif6dDBxkPrXU1RUw/hLtjmkQwCgYIKoZIzj0EAwIDSAAwRQIh\nALpBwd2RTyd/7pGDqxbzDP0CSRcsKFIvIf6g4gyHGR2rAiAxhyQTa8tz4gQWfxIA\n635a27yqC8wUu62Nz5Dbh2ERqg==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICCDCCAa2gAwIBAgIUIOSZH6Z8Nv1p3h7TBcEccq4m2sQwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDA0MzYxODQyNzk1MTY5ODcwMTY1Mzgy\nMTg2MTU3NDg0NTQyMDQwODA5MDMwMTE3OTUxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABLC3NOevGQQ0dmcTsFLYZYE7kIz2cvwUpTmCiErRcAwNEu61ujQOaNsDPWJY\nVZy/aQFlwxAIwDW4/o/JZCIgiEmjfzB9MA8GA1UdEwEB/wQFMAMBAf8wCwYDVR0P\nBAQDAgIEMB8GA1UdIwQYMBaAFBfgYn+nQwcZD611NUVMP4S7Y5pEMB0GA1UdDgQW\nBBTbykq+GPNIjk2LQKoKa9K5SOofETAdBgNVHR4BAf8EEzARoA8wDYELZXhhbXBs\nZS5jb20wCgYIKoZIzj0EAwIDSQAwRgIhANXX6ENq1q0IMNosIijf77gZ7Uzd8zpj\n0Uee4YvZqGi9AiEAkgPptIeekI16sn02jkBnSGGTSQeYAPVWJczXoVxPMEo=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICFzCCAb2gAwIBAgIUU8zwYnqEWFIBYBRX/ZEzLze+yA4wCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNDM2MTg0Mjc5NTE2OTg3MDE2NTM4MjE4NjE1NzQ4NDU0MjA0\nMDgwOTAzMDExNzk1MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\np24BXWs3FSvOjkTc80KExT0q1gD9+2chxPbEVi3nXPN0S7MikvylEZKJ8m+FhKUt\nDrErwV4bnyMycxmXo5lA0qOBkjCBjzAdBgNVHQ4EFgQUu4mWHKwVja+KEu90J4Ds\nACesjwYwHwYDVR0jBBgwFoAU28pKvhjzSI5Ni0CqCmvSuUjqHxEwCwYDVR0PBAQD\nAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMCsGA1UdEQQkMCKCC2V4YW1wbGUuY29t\ngRNmb29Ac3ViLmV4YW1wbGUuY29tMAoGCCqGSM49BAMCA0gAMEUCIQDKXQT4Y30N\n//ZCNlUUsKJ9CTUKL1+hK/p8ui36AMmO3QIgcf3psbxdUwM9OWkvYbpgU709OjEz\nZsr/zrYw4/P20+U=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::nc-permits-email-subdomains-rejects-apex",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** graph:\n\n```\nroot -> ICA (permit: .example.com) -> EE (SAN: foo@example.com)\n```\n\nPer RFC 5280 4.2.1.10, an email name constraint with a leading period\npermits mailboxes on subdomains but not on the named host itself. The EE\ncontains an rfc822Name of \"foo@example.com\", alongside a dNSName used for\nserver identification.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjzCCATWgAwIBAgIUZG+/9sPja4ztUbPZrHxhhnzbPBcwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAARA7i2jQ+8RN+T7d3VHWVwfOFZFgOo0IRKiKbc8\n2ES/3uA2nuLvHwuAt0s522IL7h9Uf//NRdF2ZD32Sfm911Uoo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUflyOqMb9MpdZsl8YxgGVCurrQokwCgYIKoZIzj0EAwIDSAAwRQIh\nANtIXoEheOr1BwABwJS/f0yJ8cBKQEc2H1VxirC665nXAiBJpoEGzRCB9FQd1a2g\nX1EYmvh6+03BG2MbCoh5PPybEw==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICCTCCAa+gAwIBAgIURE1KHu33qdIbtQ2my7vsxGw00ZkwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDA1NzMzOTExODIyMTU4NzYzNzIyOTgx\nNTk0MzMxMTQ3MDIyMzk3MjE0MjQ4OTQ5OTkxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABGkPOH3Yf3C1WTmKhDXOWuhgcQ+XOkYcavLY/O+uSFAZx73YFbzq8Y2M4JWD\nQL4wWEbGONMXxMP47is/uJ5MqCyjgYAwfjAPBgNVHRMBAf8EBTADAQH/MAsGA1Ud\nDwQEAwICBDAfBgNVHSMEGDAWgBR+XI6oxv0yl1myXxjGAZUK6utCiTAdBgNVHQ4E\nFgQUW8bhkmbV5/CSab7T7TF+D4+GlSIwHgYDVR0eAQH/BBQwEqAQMA6BDC5leGFt\ncGxlLmNvbTAKBggqhkjOPQQDAgNIADBFAiEAqIhyclxv9IPEgPxi20kW4znGE/qC\n9MbycM+PD6C3qcECIBCfbYGpRfqI99K//p1x/CT7HJffeN15k2MuRdnhwQ7z\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICFDCCAbmgAwIBAgIUYDhpZ6GfpDECu1p9y09gKiIdD0EwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNTczMzkxMTgyMjE1ODc2MzcyMjk4MTU5NDMzMTE0NzAyMjM5\nNzIxNDI0ODk0OTk5MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nlP0YYB9oOrd772Zb5zxHSkgOotHIrSrJ4CkGhGeb5+1iM5RFfd7GydgrGZEtEJ2E\nJibqal1o5LLG7CNipTokxqOBjjCBizAdBgNVHQ4EFgQUp5cvQC3ph5JrCNi04xnG\n62+7rGgwHwYDVR0jBBgwFoAUW8bhkmbV5/CSab7T7TF+D4+GlSIwCwYDVR0PBAQD\nAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMCcGA1UdEQQgMB6CC2V4YW1wbGUuY29t\ngQ9mb29AZXhhbXBsZS5jb20wCgYIKoZIzj0EAwIDSQAwRgIhALmsvw2BPMkfMFwf\nWu7P3RM0DGIU4MOc/9e4dyytLSzuAiEAtwF1jc2l5lU9fLaKWTBwUBMD+d4IBFrm\ndhc7KR1asJU=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::nc-permits-uri-host-rejects-subdomain",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** graph:\n\n```\nroot -> ICA (permit URI: example.com) -> EE\n```\n\nPer RFC 5280 4.2.1.10, a URI name constraint without a leading period\nspecifies one exact host, not a domain. The EE contains one URI on that\nhost and another on \"sub.example.com\", alongside a dNSName used for\nserver identification. The subdomain URI is not permitted.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjjCCATWgAwIBAgIULGvInTX2ykQcKZTja05d+fyJGBgwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAASvXRjoJDuktlryajZYNxApqdh1d6FjgvDix5LE\nJg6K04GCWUkHZGN4ALPIPExPhCGGTv4xEbHiQZI445fCHxjFo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUOmCKwg51+v1Bb5EoLM5WdLzx68swCgYIKoZIzj0EAwIDRwAwRAIg\nIjsyHoryRR1Z8OA8D+cItkbHYG5+Ndmivjbok8nktYACIC3/JjkM1f73r6LGJY+D\n7WLP/KiU5GIbWap/gE6I0uUe\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICBzCCAa2gAwIBAgIUf7xsAT9bizCCGCSM932lJrOb+KUwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDAyNTM1OTkyNDk2MDU3NDAxNjU2MjU4\nNDE2ODc4MTQ5MDM3MTQxMDA2NTczMzAyMDAxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABFHCil5D3F2yMiMlKZ2t/BEuJlcU3IghCGVJCazOrl6WKZg472OvjybWqBOA\n0GtyOutkdqtWc7/dKiD0x0iPJ/OjfzB9MA8GA1UdEwEB/wQFMAMBAf8wCwYDVR0P\nBAQDAgIEMB8GA1UdIwQYMBaAFDpgisIOdfr9QW+RKCzOVnS88evLMB0GA1UdDgQW\nBBRXt24MZ3vzn1RSq3aTDrp65sL+MTAdBgNVHR4BAf8EEzARoA8wDYYLZXhhbXBs\nZS5jb20wCgYIKoZIzj0EAwIDSAAwRQIhAPdEY82aovT3o/0nWZlVDz18H3JygEn4\nhlCoGUUzrIkvAiANxtGjZnq5ahwNvTQB1klqiMJZS+q0rGcQ5Zw1ILeOvA==\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICRDCCAeqgAwIBAgIUbz0GNOL5lhdjg8NNaDNlsLUwFB0wCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMjUzNTk5MjQ5NjA1NzQwMTY1NjI1ODQxNjg3ODE0OTAzNzE0\nMTAwNjU3MzMwMjAwMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nmsm9YUL756f0KzqW8fks1ruHFTrgS/z3ZODTr30InJuNVhTKUbiaih31L1/8x+un\nSH75Xm6RTpUGkamDHcWAoaOBvzCBvDAdBgNVHQ4EFgQUu7/ff1LWzoKhD+bzDTmX\nnEWJQ4kwHwYDVR0jBBgwFoAUV7duDGd7859UUqt2kw66eubC/jEwCwYDVR0PBAQD\nAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMFgGA1UdEQRRME+CC2V4YW1wbGUuY29t\nhhtodHRwczovL2V4YW1wbGUuY29tL2FsbG93ZWSGI2h0dHBzOi8vc3ViLmV4YW1w\nbGUuY29tL25vdC1hbGxvd2VkMAoGCCqGSM49BAMCA0gAMEUCIAiYqKyisM+IBUjO\nneWDOUYrNqEJKHAArR51LDf3ciiDAiEAx/maqsyVmte1K/gImpcQbi4ePFIqTx3X\nfKJbrOyvm/4=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::nc-permits-uri-subdomains-rejects-apex",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** graph:\n\n```\nroot -> ICA (permit URI: .example.com) -> EE (SAN: https://example.com)\n```\n\nPer RFC 5280 4.2.1.10, a URI name constraint with a leading period permits\nhosts with one or more additional labels but not the named host itself. The\nEE contains a URI on \"example.com\", alongside a dNSName used for server\nidentification.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBkDCCATWgAwIBAgIUc+gBULGDWofF4XhUeMg33/z80lYwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAARI7qvWJZM76Hxwoz3ErtFag51WnitlRm/oa/Ny\nJNgUeD5Vb8/5Xftr9yf1w+8sbMabF9OjYFPm6aJtB6+Ohu19o1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUXOodGJdf2oldvMkasgYZC0B3h+UwCgYIKoZIzj0EAwIDSQAwRgIh\nAM1XoH6k807qfhylZy9v4BzhzRM377nx8yPaWEhwfM5MAiEA4ECzeaGyVGs9GsMe\nC+3OFJNJ7il1zGoeqryx0H9KXrs=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICCTCCAa+gAwIBAgIUbkY5aADBVH4cbOvflM6pjYqJVjEwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDA2NjE3MDc4MjYxMDE2MzEzMTc2MDcy\nNzcxMTk3NjU2NTEzMzkxMTY1NDE2OTQ1NTAxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABGgEXZ2X6F1R2jHM20HKTGx64uelUAlSiRPNzqikH3Ft87s35oOxq/x869sy\nJ7x9rW6MgeDgk8K1O8Q+9ZXKfh6jgYAwfjAPBgNVHRMBAf8EBTADAQH/MAsGA1Ud\nDwQEAwICBDAfBgNVHSMEGDAWgBRc6h0Yl1/aiV28yRqyBhkLQHeH5TAdBgNVHQ4E\nFgQUnt7SF0LMz1DR9PGMkA8kQKVel5AwHgYDVR0eAQH/BBQwEqAQMA6GDC5leGFt\ncGxlLmNvbTAKBggqhkjOPQQDAgNIADBFAiEA6J4A5+eNRZi6PMwOHSTHqKJho3Yi\nbvNyqmRw/kNpNBsCIHU1BsFSvbF1UHpY9zVxVHzelUxQEDq3ttVMHyPgU0j/\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICIjCCAcmgAwIBAgIUMPE2hNaa/s0/CNAwXKVYaSQjbh8wCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNjYxNzA3ODI2MTAxNjMxMzE3NjA3Mjc3MTE5NzY1NjUxMzM5\nMTE2NTQxNjk0NTUwMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nGEJ30+qsUv2KDFoiMGbUXtVZe0zyqm7v2RSWvIu9mbZz4aRmL7F2t5ovPXVaWFmC\nhdepaSqO69GpZxumUlvndKOBnjCBmzAdBgNVHQ4EFgQUdlN0u9nZeYBccfl+rRoY\n0Zf9pjYwHwYDVR0jBBgwFoAUnt7SF0LMz1DR9PGMkA8kQKVel5AwCwYDVR0PBAQD\nAgeAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMDcGA1UdEQQwMC6CC2V4YW1wbGUuY29t\nhh9odHRwczovL2V4YW1wbGUuY29tL25vdC1hbGxvd2VkMAoGCCqGSM49BAMCA0cA\nMEQCIHpIJ611+UUNcOjL+rhqKpvitRk66UUGcFLhFQ+kwxmYAiBJJSGZ8WLf+ECW\naShqnKjNWFh3LzUl5NVN6Za0SUMubw==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::nc-forbids-othername",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** graph:\n\n```\nroot -> ICA (forbid: ON) -> EE (SAN: ON)\n```\n\nRFC 5280 does not specify the handling other OtherName constraints,\nbut does specify that implementations must either process (and\ntherefore recognize) all constraints or outright reject the certificate.\n\n> If a name constraints extension that is marked as critical\n> imposes constraints on a particular name form, and an instance of\n> that name form appears in the subject field or subjectAltName\n> extension of a subsequent certificate, then the application MUST\n> either process the constraint or reject the certificate.\n\nThis testcase contains an ICA with a private OtherName (meaning the\nimplementation will not recognize it), and therefore must reject the chain.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjzCCATWgAwIBAgIUC4zOg2FitDYB1dwC3u2LYOJFBsowCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAATiMDfc0yF7AuMirZwqOvfo5kSD+WuBiQlzdjbZ\nLDaQjRcTl5bdWC2OHXnDR/pSGMUS9SUkEXHVTcLSgqxxRwYBo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQUFqvzUm8X+4sKUxCOhfcs3PJMP04wCgYIKoZIzj0EAwIDSAAwRQIh\nAOzEQeLBuu546wvtjE9w4t+4JlSuA7O/XhcP+ek5bGGaAiBEh64z7jFB6+6qjBvK\ncIt4ZjO2VeNpq9feIi0e6aZ7tQ==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICIDCCAcWgAwIBAgIUUjuRtLKlVV0HRvakRPvUJFuDXJYwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBpMTgwNgYDVQQLDC82NTkzODk5MjY0NDE5NjE0NzA1NjAx\nODIxMjQ3MjUxODA5NTE5MjIwNzk4NDMzMDEtMCsGA1UEAwwkeDUwOS1saW1iby1p\nbnRlcm1lZGlhdGUtcGF0aGxlbi1Ob25lMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcD\nQgAEhCcfkQMcZ1d1k5k9HwfR7n/9zZcfs6xCLoW2n8wUcXmS9d2fvcI6kYZzU6uy\njoEhXw0kWlkykpMRaYtuf0Bq3aOBlzCBlDAPBgNVHRMBAf8EBTADAQH/MAsGA1Ud\nDwQEAwICBDAfBgNVHSMEGDAWgBQWq/NSbxf7iwpTEI6F9yzc8kw/TjAdBgNVHQ4E\nFgQUaaOjiD6+uyggGQ+//mGGVT08pukwNAYDVR0eAQH/BCowKKAPMA2CC2V4YW1w\nbGUuY29toRUwE6ARBgsrBgEEAYOzOoUaA6ACBQAwCgYIKoZIzj0EAwIDSQAwRgIh\nALSP75vL6jB8MPsZfxIOuyX8KTesrrujg7d4C/zfa+/dAiEA3iF4sZqCRZPHQ248\nkRKlstG8Gp5kyFi0+5vmEEF+PGM=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICFTCCAbqgAwIBAgIUHdFKIGJaOyqQa/9LiSHZ2Dmk99swCgYIKoZIzj0EAwIw\naTE4MDYGA1UECwwvNjU5Mzg5OTI2NDQxOTYxNDcwNTYwMTgyMTI0NzI1MTgwOTUx\nOTIyMDc5ODQzMzAxLTArBgNVBAMMJHg1MDktbGltYm8taW50ZXJtZWRpYXRlLXBh\ndGhsZW4tTm9uZTAgFw03MDAxMDEwMDAwMDFaGA8yOTY5MDUwMzAwMDAwMVowFjEU\nMBIGA1UEAwwLZXhhbXBsZS5jb20wWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARp\n0XtljQvl0R5tlxEC4eXOtOzxgUKA7fOS9CWK1/rSiTk6GdkRbhooOBQGmfDoHpcV\nk8qwRh0fxXFukKHqQ7NIo4GQMIGNMB0GA1UdDgQWBBQYSLEPmExuT+rjBEAUZO9W\nooHClzAfBgNVHSMEGDAWgBRpo6OIPr67KCAZD7/+YYZVPTym6TALBgNVHQ8EBAMC\nB4AwEwYDVR0lBAwwCgYIKwYBBQUHAwEwKQYDVR0RBCIwIIILZXhhbXBsZS5jb22g\nEQYLKwYBBAGDszqFGgOgAgUAMAoGCCqGSM49BAMCA0kAMEYCIQCcUwOVTqAW1UE3\n+tL0NjnhlJcdNHYvhX7FhrYp/37wKAIhANpQBqmzrmyxQOb6jgpW+MkJahSxDYTL\nuhbTHbDCth9J\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::nc::nc-forbids-othername-noop",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **valid** graph:\n\n```\nroot -> ICA (forbid: ON) -> EE (SAN: no ON)\n```\n\nRFC 5280 does not specify the handling other OtherName constraints,\nbut does specify that implementations are only required to evaluate constraints\nfor names that actually appear on the validation path.\n\nIn this case, ICA contains an OtherName Name Constraint but no actual SANs\non the path contain any OtherName subjects, making the chain valid.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjjCCATWgAwIBAgIUKE8TVt1NCJFBHIVqTShtnTRNrWAwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjAaMRgwFgYDVQQDDA94NTA5LWxpbWJvLXJvb3QwWTATBgcq\nhkjOPQIBBggqhkjOPQMBBwNCAAQQZHmH2AUUs1x7h2ZgCeA1Kt/SAQGoqsMCqdSK\nzFXPxmhQ/2Mh7yHOXbUOuKfHZaGCM/zN6YN4tAeWDgKcWgJeo1cwVTAPBgNVHRMB\nAf8EBTADAQH/MAsGA1UdDwQEAwIBBjAWBgNVHREEDzANggtleGFtcGxlLmNvbTAd\nBgNVHQ4EFgQU4m0EQ3zm/iLNEP6lYXN1+ccY8hgwCgYIKoZIzj0EAwIDRwAwRAIg\neKR0Ihs+xpyh/r8iuUv2svTPPfm6wA9WKuj6dgDuLDkCIC1hgclQn1mjrSCR2QRg\n5yusjIYSCJnK/DO83wZojOnC\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIICIDCCAcagAwIBAgIUB8VLIg12S9b6kmXlC+0le5/7sygwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MCAXDTcwMDEwMTAwMDAwMVoYDzI5\nNjkwNTAzMDAwMDAxWjBqMTkwNwYDVQQLDDAyMzAxMjMwNzQzOTU1MTMxMjY1MzY5\nODYyMDk1Nzc1ODkzMjc2MzYwMTk5MTYxMjgxLTArBgNVBAMMJHg1MDktbGltYm8t\naW50ZXJtZWRpYXRlLXBhdGhsZW4tTm9uZTBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABEWzEhGbPIEYNTx5aXucyejfqf14+ZV1BM7tXwQSKgNVnyHCqPYoGWrRg4Mu\nnER05xVjn+p24gL5iuuomqnqcomjgZcwgZQwDwYDVR0TAQH/BAUwAwEB/zALBgNV\nHQ8EBAMCAgQwHwYDVR0jBBgwFoAU4m0EQ3zm/iLNEP6lYXN1+ccY8hgwHQYDVR0O\nBBYEFCNuppEon62+mCMjWcWkzm3rRjWAMDQGA1UdHgEB/wQqMCigDzANggtleGFt\ncGxlLmNvbaEVMBOgEQYLKwYBBAGDszqFGgOgAgUAMAoGCCqGSM49BAMCA0gAMEUC\nIFwnERwC5chWb7uEvnk+fXkBoNNZiemml6y0ZW3S51E6AiEA4cfyzZS7Meltw4DR\nsxmORsKi6wqn14JrBV2Pap4eBXk=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIICADCCAaagAwIBAgIULFh17r2dHDnq+cctngYxN0B+H5gwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMjMwMTIzMDc0Mzk1NTEzMTI2NTM2OTg2MjA5NTc3NTg5MzI3\nNjM2MDE5OTE2MTI4MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwIBcNNzAwMTAxMDAwMDAxWhgPMjk2OTA1MDMwMDAwMDFaMBYx\nFDASBgNVBAMMC2V4YW1wbGUuY29tMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\nda8ooIdURiNnKVwGWKjEhdOd6exp1Xm2j2jT4e29VpbnJ/Lr4ouT3aA5BTV4+HGH\nChU8+y/5W9l2FiZ7UcKQuaN8MHowHQYDVR0OBBYEFIlX5BRret1qGOKrNmu4Ju0u\nJOx6MB8GA1UdIwQYMBaAFCNuppEon62+mCMjWcWkzm3rRjWAMAsGA1UdDwQEAwIH\ngDATBgNVHSUEDDAKBggrBgEFBQcDATAWBgNVHREEDzANggtleGFtcGxlLmNvbTAK\nBggqhkjOPQQDAgNIADBFAiAjory0Qgb+3mMoQQyJDhxoDWljZDwNi9LYmqeL8hc7\n0wIhALEs+0DWNY8ySdUJtS92hClj3azRJaePDPvQXTI8l+6T\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": null,
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::validity::expired-root",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> intermediate -> EE\n```\n\nAll three certificates are well-formed, but the root\n(and only the root) is expired at the validation time.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjTCCATOgAwIBAgIUfa/HjJi6N1P7Yub2SP5m2UnV0JEwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTE2MDEwMTAwMDAwMFoXDTIw\nMDEwMTAwMDAwMFowGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAEdYkMKIToefC48377e6nA+AuOP+b3T8r9iePQYpVH\ndvSgQkayAdOCYUbLFw3HUrQNDXXgTmez5IvkV9xZIZVqUKNXMFUwDwYDVR0TAQH/\nBAUwAwEB/zALBgNVHQ8EBAMCAQYwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHQYD\nVR0OBBYEFCQHUZvjxNOqRD6V2AHmy/kvnVoVMAoGCCqGSM49BAMCA0gAMEUCIGqX\nBLguXBc+Vz1YklOG0Y/XbbUbLrBGM8I3jRr9g4C+AiEA06znSMuhaivbpljcuY3Z\nM/oKqR4DBmmCanW9W789frs=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/jCCAaSgAwIBAgIUfZuAI/Btfpaa1sOnD1zEfqIKgjswCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTE2MDEwMTAwMDAwMFoXDTI2\nMDEwMTAwMDAwMFowajE5MDcGA1UECwwwNzE3NTQzODU5OTUwMTY0MTMzNTYwNjM5\nOTgxNDc5OTM1NDYxMzAzMjg3OTI2OTI5MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWlu\ndGVybWVkaWF0ZS1wYXRobGVuLU5vbmUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNC\nAAQnOUvsYe1DsijDof1doo72buupdC2zvbWSbjM9McVIoLeA40Fyd7fR1aJ3sZOI\nYowJzbZHU4FpsuNIyZeKDJBAo3gwdjAPBgNVHRMBAf8EBTADAQH/MAsGA1UdDwQE\nAwICBDAWBgNVHREEDzANggtleGFtcGxlLmNvbTAfBgNVHSMEGDAWgBQkB1Gb48TT\nqkQ+ldgB5sv5L51aFTAdBgNVHQ4EFgQUC3wJYZi2VUfq9lpQoPIM8HDxNAEwCgYI\nKoZIzj0EAwIDSAAwRQIhAOQdoDIveV2JuZoOqUylKdNnugvTMWYzAcbtuIpG8Xk+\nAiBUSXYwUENnqWPbrAOxUIqfus/IOmBVDxCQRnKutRrvzw==\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/zCCAaSgAwIBAgIUCQCp39W4jdLw5uycxXK8eDB4VEgwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNzE3NTQzODU5OTUwMTY0MTMzNTYwNjM5OTgxNDc5OTM1NDYx\nMzAzMjg3OTI2OTI5MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwHhcNMTgwMTAxMDAwMDAwWhcNMjMwMTAxMDAwMDAwWjAWMRQw\nEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABATg\nHJ5aTwKhwFjMa65r1aBQgrA1sOBJIDH+KCbzyLXrurxu1iz/UieQShKtXeFlzgIT\nbFdF/U4Esb6t1EIE6pGjfDB6MB0GA1UdDgQWBBRGuGPJfRmN2Jj87HdBXv3fK7ye\n/zAfBgNVHSMEGDAWgBQLfAlhmLZVR+r2WlCg8gzwcPE0ATALBgNVHQ8EBAMCB4Aw\nEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wCgYI\nKoZIzj0EAwIDSQAwRgIhAON/rTv/ppm/EWBGAPcsqKsAIQt/UGlSm0sM3xb1Jx06\nAiEAhhjiJwUNF4brRAlJ7LvSuoXcOOoADM+cfvQGC+6BX5w=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": "2022-01-01T00:00:00+00:00",
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::validity::expired-intermediate",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "critical",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> intermediate -> EE\n```\n\nAll three certificates are well-formed, but the intermediate\n(and only the intermediate) is expired at the validation time.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjTCCATOgAwIBAgIUZipBrniQ74GW5zeqyJoyoHmTcFIwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTE2MDEwMTAwMDAwMFoXDTI2\nMDEwMTAwMDAwMFowGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAEJbkoe3bcSf6albNDRezdEfKJCQ+I3eCkETcCZdrU\nLYivk7mcrVwk9XWy1JtqNmHX8uk7nuMCoxleptao7A01GqNXMFUwDwYDVR0TAQH/\nBAUwAwEB/zALBgNVHQ8EBAMCAQYwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHQYD\nVR0OBBYEFIHyOQ364UbSVkHMcdRnjPXKjPxMMAoGCCqGSM49BAMCA0gAMEUCIQC6\nbL6xHNLOTYYLcCCAyD1VU42ak15KuyCXifFGW9sx5QIgcMHVCUt4GJFIXnaH+iK6\neIXtSFLOtnxr+MDljDkDVRw=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/TCCAaSgAwIBAgIUfPm8jTsDDn5GQVIqCbmuE27WC2IwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTE2MDEwMTAwMDAwMFoXDTIw\nMDEwMTAwMDAwMFowajE5MDcGA1UECwwwNTgzMjU5NDExNTkwMzQ3MjM0MzA3ODk5\nMjgyMTE3ODgxNDI3ODcxMzk0OTE4NDgyMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWlu\ndGVybWVkaWF0ZS1wYXRobGVuLU5vbmUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNC\nAAS/ONopK0ugPNHVysf3JaSC/VkdrO9F9N7fXPGiZwae+cR7NIxloEk4Gq4+lWT8\nWfnnihgZnOK0fGE+4Xw/5g81o3gwdjAPBgNVHRMBAf8EBTADAQH/MAsGA1UdDwQE\nAwICBDAWBgNVHREEDzANggtleGFtcGxlLmNvbTAfBgNVHSMEGDAWgBSB8jkN+uFG\n0lZBzHHUZ4z1yoz8TDAdBgNVHQ4EFgQU/pzmsqF7HLxhfJ2D6QPP1tieOcUwCgYI\nKoZIzj0EAwIDRwAwRAIgAyyb4o99TVdVwnflz61sD0L3pz7qvVHLvwz5N/kw9mMC\nIHzhcvYe0WA53o/AkjssxrpL6/uzFB8a9l8tpndXuCHh\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/jCCAaSgAwIBAgIUbJliek+YNCsfuM7qh63wGW0aBRswCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNTgzMjU5NDExNTkwMzQ3MjM0MzA3ODk5MjgyMTE3ODgxNDI3\nODcxMzk0OTE4NDgyMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwHhcNMTgwMTAxMDAwMDAwWhcNMjMwMTAxMDAwMDAwWjAWMRQw\nEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABMQf\n99kOVqTWaDsVgm2UO3SvfNV8k/DJVjbxAtUMbW81OtNUqU4k9/mNrMfDdbF+cvrn\ntfWrkB+v7iBQ/+7WWWajfDB6MB0GA1UdDgQWBBQe1XfW7hSCc9t3p58F8qLpLcyN\nNzAfBgNVHSMEGDAWgBT+nOayoXscvGF8nYPpA8/W2J45xTALBgNVHQ8EBAMCB4Aw\nEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wCgYI\nKoZIzj0EAwIDSAAwRQIhAIgYRgj7Oi0yK0mgDYCVLoSAqpeVQ7q6mvoipPDUKf/f\nAiAHbZW5JQdFKHvh/NHI2avY4Kn6Lp4T3dfPtzivIyq5Nw==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": "2022-01-01T00:00:00+00:00",
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::validity::expired-leaf",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "critical",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> intermediate -> EE\n```\n\nAll three certificates are well-formed, but the leaf\n(and only the leaf) is expired at the validation time.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjDCCATOgAwIBAgIUU4ivXgZm2rQMuIt16hah+CeHz/YwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTE2MDEwMTAwMDAwMFoXDTI2\nMDEwMTAwMDAwMFowGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAEMzMxnWKX5juFXdLlRgFmQGMIMgjMbJjo8BoeBR+F\nX8AAJAd6kNc3iFQdmpcwH+qyS1K89I3mKQhgbzfZoLvbhqNXMFUwDwYDVR0TAQH/\nBAUwAwEB/zALBgNVHQ8EBAMCAQYwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHQYD\nVR0OBBYEFPDkzAbi8G5Qo0C5GCvyRZXEkTprMAoGCCqGSM49BAMCA0cAMEQCIE72\n/4pIeKHg8jJmk9mj5gRu/a1W6piodHwBMlCyzjqBAiA4Xq10Ffwa5XNnmBh3u8lZ\nhoYtvbpq68BQLm6EsV4vJw==\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/zCCAaSgAwIBAgIUGuJUTgRCNwuGOHG2FBj4p5ga4JgwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTE2MDEwMTAwMDAwMFoXDTI2\nMDEwMTAwMDAwMFowajE5MDcGA1UECwwwNDc2ODk0NDExOTcwNDY4ODExOTU0NTU4\nMzQxNjIxOTQ4MDAwMjExMDE5NzQ3MzE4MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWlu\ndGVybWVkaWF0ZS1wYXRobGVuLU5vbmUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNC\nAASKD5t71xqkqm9YuD380/I/2LPsRUkTCKlS1B4VfKLgl9LHVkkM+7g2p7fPhncc\nlbz+NqjQLtNwIZYm6FAAVgLAo3gwdjAPBgNVHRMBAf8EBTADAQH/MAsGA1UdDwQE\nAwICBDAWBgNVHREEDzANggtleGFtcGxlLmNvbTAfBgNVHSMEGDAWgBTw5MwG4vBu\nUKNAuRgr8kWVxJE6azAdBgNVHQ4EFgQUZ5wdG2jiUle4zHBdtFfmu5Ii0ngwCgYI\nKoZIzj0EAwIDSQAwRgIhAK62QsRu6otx5rgvRLBIoozBvnb8JLf/tNR53nyLQo6/\nAiEAijd+a8lY5RbmPYD2hfaXUO3C68N4WdiKgAaxqZAFV8E=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/zCCAaSgAwIBAgIUMHR489PXxTRt3v7laQXMHhANtQ0wCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNDc2ODk0NDExOTcwNDY4ODExOTU0NTU4MzQxNjIxOTQ4MDAw\nMjExMDE5NzQ3MzE4MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwHhcNMTgwMTAxMDAwMDAwWhcNMjEwMTAxMDAwMDAwWjAWMRQw\nEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABLJe\n3m9e9VwYar/T4yDeP4msWLUkzfbTeR7ory+5g0CLumNktOqiZo32aFZdaoULvhRP\nRaFN/Csao6PD0rHyaZSjfDB6MB0GA1UdDgQWBBRgpvOFloStra5+P25PNLgHjF0z\njjAfBgNVHSMEGDAWgBRnnB0baOJSV7jMcF20V+a7kiLSeDALBgNVHQ8EBAMCB4Aw\nEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wCgYI\nKoZIzj0EAwIDSQAwRgIhAN5E3WM/y1AvQCrB2g7vadA+ZsNUFKl+SVf/Kklc8402\nAiEAysXxC8lvdVssX9hsyUHG8vBsSXEX8I+bVZ2SdwodcIo=\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": "2022-01-01T00:00:00+00:00",
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::validity::notbefore-exact",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following valid chain:\n\n```\nroot -> ICA -> EE\n```\n\nEE becomes valid at `2024-03-01T00:00:00Z`, and the chain is validated at\nexactly `2024-03-01T00:00:00Z`.\n\nRFC 5280 4.1.2.5 says that `notBefore` is inclusive, so this chain should\nvalidate:\n\n> The validity period for a certificate is the period of time from\n> notBefore through notAfter, inclusive.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjjCCATOgAwIBAgIUbDRa60Rg6IXgplUXwJyAd17ihRIwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTI0MDMwMTAwMDAwMFoXDTI0\nMDQwMTAwMDAwMFowGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAEuY9Chyalv1rYmo4AOB89CdZ7IVKB/Law9hWFFMvC\nXh/fMKClR2aFAoX5qgZPjZFDBs95Ahiz6F8JsvfqL5OlvaNXMFUwDwYDVR0TAQH/\nBAUwAwEB/zALBgNVHQ8EBAMCAQYwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHQYD\nVR0OBBYEFO13bDx/85AYZVJTBBovwk1YICsIMAoGCCqGSM49BAMCA0kAMEYCIQCJ\nZn04AtHJdVEQI/0hf6zm0sOvLvT3mpNSk7KMiUA7MgIhAOBG0r8wWgKOQPcXDppS\nDrK2GBBdAXQcmzod3oRP/rLl\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/TCCAaSgAwIBAgIUPEZSAVVms21yXQRZzid4aMO5X4kwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTI0MDMwMTAwMDAwMFoXDTI0\nMDQwMTAwMDAwMFowajE5MDcGA1UECwwwNjE3NzM4NTYyMTYyMjc5MDI2MjAwOTY5\nNTE2MzE2MTgzMjQyNDI1NDM2ODk4NTc4MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWlu\ndGVybWVkaWF0ZS1wYXRobGVuLU5vbmUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNC\nAARaiHAnOYPq3hl9kJd05+keubIz8nUPoFtAtcxjbx70Nn8fkk+/CObkA8+YWr+T\n5zl1Eu2JFeLoeQ1TUjNU7LJ4o3gwdjAPBgNVHRMBAf8EBTADAQH/MAsGA1UdDwQE\nAwICBDAWBgNVHREEDzANggtleGFtcGxlLmNvbTAfBgNVHSMEGDAWgBTtd2w8f/OQ\nGGVSUwQaL8JNWCArCDAdBgNVHQ4EFgQUFV80OOCMHqEAcddIiGiz/na9gC8wCgYI\nKoZIzj0EAwIDRwAwRAIgZJfHBBTN6MzNLJ22c2rVlCiI1v4O1chbfiNr+D5IJPUC\nIC6Oc0yxVQ8XqIfYROwC9eyYsqXGCkEg/1Z/zqjb2Ec3\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/jCCAaSgAwIBAgIUOMTM1z4yyjnY/QdE9pUqfXKYQkgwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNjE3NzM4NTYyMTYyMjc5MDI2MjAwOTY5NTE2MzE2MTgzMjQy\nNDI1NDM2ODk4NTc4MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwHhcNMjQwMzAxMDAwMDAwWhcNMjQwNDAxMDAwMDAwWjAWMRQw\nEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABF9l\njLJ0N+YKH4TlzOlnltGccpIYEBzZ8vP7zWgnv2tHHIpaEplkuIG0Gknh3sEiI1Mv\nUIKu0i93WVwvX+W8dwmjfDB6MB0GA1UdDgQWBBS+dOG/Whwr5cfxsutKk5O2+uL4\nwzAfBgNVHSMEGDAWgBQVXzQ44IweoQBx10iIaLP+dr2ALzALBgNVHQ8EBAMCB4Aw\nEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wCgYI\nKoZIzj0EAwIDSAAwRQIgC/mvY9ti4fwefG1oNUsmQm4XjTSYkxfp9a/MYefHeusC\nIQCZhbrJyu3gI2gCFfFAXyTHELC84xYUiVxgUZZxVWTDBg==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": "2024-03-01T00:00:00+00:00",
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::validity::notafter-exact",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "undetermined",
+      "description": "Produces the following valid chain:\n\n```\nroot -> ICA -> EE\n```\n\nEE expires at `2024-04-01T00:00:00Z`, and the chain is validated at\nexactly `2024-04-01T00:00:00Z`.\n\nRFC 5280 4.1.2.5 says that `notAfter` is inclusive, so this chain should\nvalidate:\n\n> The validity period for a certificate is the period of time from\n> notBefore through notAfter, inclusive.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjjCCATOgAwIBAgIUVJXZmPx1FtMjbBv4FnEHuio+0s0wCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTI0MDMwMTAwMDAwMFoXDTI0\nMDQwMTAwMDAwMFowGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAEEy/eXK7rd0kykRwyfeOey41krEVQKBJ74M/+5nJ4\nxi1o4/31EJFMrbWjnKbk18OFS7FOEJ1TEjpAFLTHV0Te9aNXMFUwDwYDVR0TAQH/\nBAUwAwEB/zALBgNVHQ8EBAMCAQYwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHQYD\nVR0OBBYEFNPjzhH0zkT+5qXO7UmVRC5PCyvmMAoGCCqGSM49BAMCA0kAMEYCIQD+\nGUMOgP5Flv/V/nzdQ5kzkOO69jBdcRlk/C/+M5JQLAIhALzPV1vjDd0PhAETLKJ0\nQoDsJ/sdBd5/PeAoYScMevMw\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/zCCAaSgAwIBAgIUN1DXj50S6EqR/KVW1eiWghYavdowCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTI0MDMwMTAwMDAwMFoXDTI0\nMDQwMTAwMDAwMFowajE5MDcGA1UECwwwNDgyODk2OTkxMjA4MzIzOTYzNDUxMjA1\nMjg4NjQwMTc5NDY0NTk3ODk0MjU1MzA5MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWlu\ndGVybWVkaWF0ZS1wYXRobGVuLU5vbmUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNC\nAART+YWc4upupLwreXxZKbzh1iO91TmTWvPqUGJqqka/B4kCZMb7Ew6fU9qNeeBE\nyzVvb1s5ujaLf9K5qKITlCmxo3gwdjAPBgNVHRMBAf8EBTADAQH/MAsGA1UdDwQE\nAwICBDAWBgNVHREEDzANggtleGFtcGxlLmNvbTAfBgNVHSMEGDAWgBTT484R9M5E\n/ualzu1JlUQuTwsr5jAdBgNVHQ4EFgQUk2jzul3otXEauhoinHxz0zZ9gyAwCgYI\nKoZIzj0EAwIDSQAwRgIhAPwNWsWH44MCOEeEl4DH0EZFF37WrBmNyFZ2zfXclIXe\nAiEAgOlj6K+kZvwEWNNt1en/N0O73rfuGl9xIj0lXOqj87Y=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/jCCAaSgAwIBAgIUWfwlr6D/wk8T8+WRkmV/mQbK+iMwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNDgyODk2OTkxMjA4MzIzOTYzNDUxMjA1Mjg4NjQwMTc5NDY0\nNTk3ODk0MjU1MzA5MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwHhcNMjQwMzAxMDAwMDAwWhcNMjQwNDAxMDAwMDAwWjAWMRQw\nEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABNsD\nF5zCGIg4uJr/BfIVccnyY0hWA7sWlJS36KDBs89iEJwMl+xuYQXK+b4yuweneA3z\nT9jgJIJcKcWN+/ee58qjfDB6MB0GA1UdDgQWBBSk2kqW5wf2e0ywL4xD4/192XY1\nSTAfBgNVHSMEGDAWgBSTaPO6Xei1cRq6GiKcfHPTNn2DIDALBgNVHQ8EBAMCB4Aw\nEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wCgYI\nKoZIzj0EAwIDSAAwRQIhAKkDOh2Wz1TIvs+HX2SgP+hGwHZIL5Fs/TXW72QSLvuD\nAiBhIjSvW8Lkk8fs4ngtHGJw3xKmC4KAdgsVnb4Lsp299g==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": "2024-04-01T00:00:00+00:00",
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "SUCCESS",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::validity::expired-1-second",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "critical",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> ICA -> EE\n```\n\nThe EE certificate expires at `2024-04-01T00:00:00Z`, and the chain is\nvalidated at `2024-04-01T00:00:01Z`, i.e. exactly 1 second after expiration.\n\nPer RFC 5280 4.1.2.5, the validity period is inclusive of both `notBefore`\nand `notAfter`. However, any time strictly after `notAfter` should result\nin validation failure. This test ensures implementations strictly reject\ncertificates that have expired, even by a single second.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjjCCATOgAwIBAgIUdERqG9rLrC3VXIx4Q30xCamYmQEwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTI0MDMwMTAwMDAwMFoXDTI0\nMDQwMTAwMDAwMFowGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAEnIwhAd0Qawu68CEsDQTGDSu6REJBfisYIG0mkFRt\nKYfjIB1TV92H3B4HG4dklBJrBMpYuaIWswmGLeOfUtFsNKNXMFUwDwYDVR0TAQH/\nBAUwAwEB/zALBgNVHQ8EBAMCAQYwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHQYD\nVR0OBBYEFBfBJrZpT12DxggX8bf/cpbrQ9W2MAoGCCqGSM49BAMCA0kAMEYCIQCz\naJI/8Ig3s7rl1R4G+EPYqgMAdwhf/K2xc0zcOL3Y6AIhAMqwoqYgvy7UgvQ1AwpD\nPWZzUSp0boxH9wElNnTM6qMa\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/zCCAaSgAwIBAgIUPQ9/jDp6Dnpw0+DoPHQ9HeAKMmEwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTI0MDMwMTAwMDAwMFoXDTI0\nMDQwMTAwMDAwMFowajE5MDcGA1UECwwwNjYzNzY4NjIzNDY5ODI3MzcyMTg1Mjk3\nNzM3NDU5NTI4Mjc0NzI0NzAxOTAzMTA1MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWlu\ndGVybWVkaWF0ZS1wYXRobGVuLU5vbmUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNC\nAAQygtptnLOYjAst4rBT/MEDh/CEmpjUpAZxrM/Fc0HE3ku2YprJDygN3leFMohk\n675vOHwcnf8Wi6jyxx8XrR3so3gwdjAPBgNVHRMBAf8EBTADAQH/MAsGA1UdDwQE\nAwICBDAWBgNVHREEDzANggtleGFtcGxlLmNvbTAfBgNVHSMEGDAWgBQXwSa2aU9d\ng8YIF/G3/3KW60PVtjAdBgNVHQ4EFgQUo7hbDHSpvs+StuGGiu/Om6IqHDcwCgYI\nKoZIzj0EAwIDSQAwRgIhAKhFL7F4jB+oKT3YqgCCM1PjvAmtldxyd8topQkgK4qZ\nAiEA7J/yF/nuxGVNGpJH3RQL3DJUYywzCiZRR2X67pwAAuo=\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/jCCAaSgAwIBAgIUS1jgCca1ert3VQW0+SG6PI8DyVUwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNjYzNzY4NjIzNDY5ODI3MzcyMTg1Mjk3NzM3NDU5NTI4Mjc0\nNzI0NzAxOTAzMTA1MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwHhcNMjQwMzAxMDAwMDAwWhcNMjQwNDAxMDAwMDAwWjAWMRQw\nEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABLTd\necY4hR6Ej/Zs+CO64axOGu05unGJguVGLgFrmNBhChzPk8z/KWvhIEoNYuACKnPX\n3nz7lG6i9IFeSx/3REOjfDB6MB0GA1UdDgQWBBS4cfsHvEBJTujP6UF44vwBuCk3\nADAfBgNVHSMEGDAWgBSjuFsMdKm+z5K24YaK786boiocNzALBgNVHQ8EBAMCB4Aw\nEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wCgYI\nKoZIzj0EAwIDSAAwRQIgSAJkwHIFsQzl1qONDRxxhkpFpeCprexzvBpd8/9RzlEC\nIQDF4HNnwDEeu4UZgCvbbCy8uwskHsMdnNw1qRpoLlzo+Q==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": "2024-04-01T00:00:01+00:00",
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::validity::expired-5-seconds",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "critical",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> ICA -> EE\n```\n\nThe EE certificate expires at `2024-04-01T00:00:00Z`, and the chain is\nvalidated at `2024-04-01T00:00:05Z`, i.e. 5 seconds after expiration.\n\nThis test ensures implementations strictly reject certificates that have\nexpired by a small number of seconds.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjTCCATOgAwIBAgIULdsTKWZY4g468iu1DajFwCZAjswwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTI0MDMwMTAwMDAwMFoXDTI0\nMDQwMTAwMDAwMFowGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAEskhSov1+9LOSBhdEtwRa3OIM4AfE7OIz4fcEuBlI\nLMX4fDumFX45mRzCm7oaR1A3urX5fvQ9nbC6tJykcYASMqNXMFUwDwYDVR0TAQH/\nBAUwAwEB/zALBgNVHQ8EBAMCAQYwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHQYD\nVR0OBBYEFNvvU8nKCcMt6O2Ava4X77aa0aDbMAoGCCqGSM49BAMCA0gAMEUCIQDM\nVysbr/bfSXeSb1B6HbnxEpgcuUvaLmzAexUnwgerBwIgNojvYAhygjkPANgeQpIE\nMJ+nV8RQig5ey2bOGtuCPUI=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/TCCAaSgAwIBAgIUIRDxza8zb1SjJDEp6Luw64zt+qMwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTI0MDMwMTAwMDAwMFoXDTI0\nMDQwMTAwMDAwMFowajE5MDcGA1UECwwwMjYxNzkwMTE3MTA2NjAzNDk0OTA3Mjcx\nMTY2MDE5MzcyNTU5Njg1ODg5NTkzMDM2MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWlu\ndGVybWVkaWF0ZS1wYXRobGVuLU5vbmUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNC\nAASI28loQV7LH+pcWAkyMBfB5QCTAVBxxJXISfNFCDg7JdDPP6pra+UwKVsEa0mX\noZUXm1ok2LIxQKvuONN1jCnoo3gwdjAPBgNVHRMBAf8EBTADAQH/MAsGA1UdDwQE\nAwICBDAWBgNVHREEDzANggtleGFtcGxlLmNvbTAfBgNVHSMEGDAWgBTb71PJygnD\nLejtgL2uF++2mtGg2zAdBgNVHQ4EFgQU+mVaHi25zhl5FdOzDvYpEYH1LwIwCgYI\nKoZIzj0EAwIDRwAwRAIgMA702WD1ITK69LMFWq6ehU2Tv7ZMzcTmPKCN4/lDdwsC\nIC1a1NhyUiAYabYDwgOGEoFL3oIrXXC6Iu+IUGzhL8Av\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/jCCAaSgAwIBAgIUYPZpnZEfXxIsYZeD+QvOaHasX5owCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMjYxNzkwMTE3MTA2NjAzNDk0OTA3MjcxMTY2MDE5MzcyNTU5\nNjg1ODg5NTkzMDM2MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwHhcNMjQwMzAxMDAwMDAwWhcNMjQwNDAxMDAwMDAwWjAWMRQw\nEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABLhd\nNAbO3Nn/DCtpVVpJNcXat5qycSazarZP8i2IfWU5nJ3rTW8jUoQKvizWLk491H2t\n6xqvfNrtEhCcXyJukgyjfDB6MB0GA1UdDgQWBBTj3AgvTdVdaobPa/HXHKfFm3QG\nSTAfBgNVHSMEGDAWgBT6ZVoeLbnOGXkV07MO9ikRgfUvAjALBgNVHQ8EBAMCB4Aw\nEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wCgYI\nKoZIzj0EAwIDSAAwRQIgODuvG05ZMk+1bMsjcfWqtb88nq6mj6s7VT7KOl7F3/cC\nIQCRtM3gOd4VJ2IpG0/52cjYTMyU42Q0xPV7Z/VfKNPjJA==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": "2024-04-01T00:00:05+00:00",
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::validity::not-yet-valid-1-second",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "critical",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> ICA -> EE\n```\n\nThe EE certificate becomes valid at `2024-03-01T00:00:01Z`, and the chain\nis validated at `2024-03-01T00:00:00Z`, i.e. 1 second before the certificate\nbecomes valid.\n\nPer RFC 5280 4.1.2.5, the validity period is inclusive of `notBefore`.\nHowever, any time strictly before `notBefore` should result in validation\nfailure. This test ensures implementations strictly reject certificates\nthat are not yet valid, even by a single second.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjjCCATOgAwIBAgIUSK7vQi3RjX/3YhCZPh+9pEfDpQAwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTI0MDMwMTAwMDAwMVoXDTI0\nMDQwMTAwMDAwMFowGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAESOR7Bzp+wC8iKb7WzEpiJK047Hd3pXa6s0XNnMdo\nA8SRhjdXAVbQ/LaPBvgE8fzUBeS+TWmyL4DZg376KKOH0qNXMFUwDwYDVR0TAQH/\nBAUwAwEB/zALBgNVHQ8EBAMCAQYwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHQYD\nVR0OBBYEFKOAeZFimUntBoVJYsdxiSpM7bSaMAoGCCqGSM49BAMCA0kAMEYCIQDk\nh0pFXgO+j2SxeiT8cX/ChKcWUOe8btcljR1/EmET0AIhALdeV0En4Aaz8ieCFUHf\n3XJfQqur7+e6WS0aBsctacDM\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/jCCAaSgAwIBAgIUeBOjKrhJMHAOv4JLp/mIpllzf8YwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTI0MDMwMTAwMDAwMVoXDTI0\nMDQwMTAwMDAwMFowajE5MDcGA1UECwwwNDE0OTQ4NTA3NTE5NzM4MDAxNDY0MzQ3\nODAzODY4NjIxOTkyMjY1MDkxNjIyMTQ0MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWlu\ndGVybWVkaWF0ZS1wYXRobGVuLU5vbmUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNC\nAASttkA/KyQBhkmKoSfCKMjWysAVCuv7i02RsIG2NYFVykjYU8Jz+ZrBYOU5TK6i\nDtDK6Vetl9B8mBoY9oWniFuTo3gwdjAPBgNVHRMBAf8EBTADAQH/MAsGA1UdDwQE\nAwICBDAWBgNVHREEDzANggtleGFtcGxlLmNvbTAfBgNVHSMEGDAWgBSjgHmRYplJ\n7QaFSWLHcYkqTO20mjAdBgNVHQ4EFgQUMiztHyVwQUiQZQ/Td3hgQJhSOUAwCgYI\nKoZIzj0EAwIDSAAwRQIhALFdjRwYdPnhL8BaaMeSp7ZcZXFUiSvG06lwKi2EyOju\nAiAMC2L1bmp6LRfbTuNTx+mQ/WwnwSx4AS5hwy2Xvkv6JQ==\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/TCCAaSgAwIBAgIUaOTbRv0L0+njFSUKGPnKnOLfoWAwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwNDE0OTQ4NTA3NTE5NzM4MDAxNDY0MzQ3ODAzODY4NjIxOTky\nMjY1MDkxNjIyMTQ0MS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwHhcNMjQwMzAxMDAwMDAxWhcNMjQwNDAxMDAwMDAwWjAWMRQw\nEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBQx\n1AWylztZkF52SAhZ+1igv81ma3YscTT5gP9Zk8mPTqCzAPffoINDRknfjVzEp2if\nKVO+fEAmW3nQJM4FBWWjfDB6MB0GA1UdDgQWBBRmDp8L7+lQxm4DJuoGvdTQto9Z\ndzAfBgNVHSMEGDAWgBQyLO0fJXBBSJBlD9N3eGBAmFI5QDALBgNVHQ8EBAMCB4Aw\nEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wCgYI\nKoZIzj0EAwIDRwAwRAIgCgBGeloVscSk8178/Mr3c3wsyp+6GlvLzVJ6pidzbFkC\nICAMx/SiNrRUDsrY4KUOpk3/zuMKiyFXUPA1n+SXlvP5\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": "2024-03-01T00:00:00+00:00",
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    },
+    {
+      "id": "rfc5280::validity::not-yet-valid-5-seconds",
+      "conflicts_with": [],
+      "features": [],
+      "importance": "critical",
+      "description": "Produces the following **invalid** chain:\n\n```\nroot -> ICA -> EE\n```\n\nThe EE certificate becomes valid at `2024-03-01T00:00:05Z`, and the chain\nis validated at `2024-03-01T00:00:00Z`, i.e. 5 seconds before the certificate\nbecomes valid.\n\nThis test ensures implementations strictly reject certificates that are\nnot yet valid by a small number of seconds.",
+      "validation_kind": "SERVER",
+      "trusted_certs": [
+        "-----BEGIN CERTIFICATE-----\nMIIBjTCCATOgAwIBAgIUJT9ZHidycXnZp4nvKQ7fZ1QEevEwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTI0MDMwMTAwMDAwNVoXDTI0\nMDQwMTAwMDAwMFowGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAEcZJu+iGshEIN0SvBwRfZTIgIvTxsWKg3I38ncetA\nmMmKjEmECjYoLbefbZQ1Kzx9yfolmdq8xp4JoaUtrXu/lqNXMFUwDwYDVR0TAQH/\nBAUwAwEB/zALBgNVHQ8EBAMCAQYwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wHQYD\nVR0OBBYEFBt7N5WH8KYRlyQUWKXSzxTrsHyhMAoGCCqGSM49BAMCA0gAMEUCIQCn\nQ1kZPyX/YgzWuEYxLcqiyKYUsU4scZQCj13D77DDBAIgUINEIfcifZ7UfVb+yCDo\nnFfOJTM6Gj6i57NQ6cJTpuc=\n-----END CERTIFICATE-----\n"
+      ],
+      "untrusted_intermediates": [
+        "-----BEGIN CERTIFICATE-----\nMIIB/TCCAaSgAwIBAgIUUCJ6bjCZ1VQpH25XgFoBIVz3tMIwCgYIKoZIzj0EAwIw\nGjEYMBYGA1UEAwwPeDUwOS1saW1iby1yb290MB4XDTI0MDMwMTAwMDAwNVoXDTI0\nMDQwMTAwMDAwMFowajE5MDcGA1UECwwwMjEyNjQ1MzY4NzIyMzQyNTQxMTg4Mzg2\nODgyNTM0Njg1ODM5NDkzNzIwOTk2NTkzMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWlu\ndGVybWVkaWF0ZS1wYXRobGVuLU5vbmUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNC\nAAT4C8mtFLzyifnRuzs5P5F3QRVjTPzKfnNaYd3GLW1sANnbsJszXCe6nbBmhpf3\npToHHxXIZxPNPvPAW6fYZ6YHo3gwdjAPBgNVHRMBAf8EBTADAQH/MAsGA1UdDwQE\nAwICBDAWBgNVHREEDzANggtleGFtcGxlLmNvbTAfBgNVHSMEGDAWgBQbezeVh/Cm\nEZckFFil0s8U67B8oTAdBgNVHQ4EFgQUqS5Vz5ZmdBzWDkZkMFelkFY0BawwCgYI\nKoZIzj0EAwIDRwAwRAIgI1tDjN8Z3yInkwzKIgusRTBg+rc333rS1L9fJ81HFoUC\nIGjOq/Y4s7mRQMfUKU23oD5jj3vUYlTfkGgnsw71cz4+\n-----END CERTIFICATE-----\n"
+      ],
+      "peer_certificate": "-----BEGIN CERTIFICATE-----\nMIIB/jCCAaSgAwIBAgIUPTLr078A8CtIFhTUUNVuG5OTQMkwCgYIKoZIzj0EAwIw\najE5MDcGA1UECwwwMjEyNjQ1MzY4NzIyMzQyNTQxMTg4Mzg2ODgyNTM0Njg1ODM5\nNDkzNzIwOTk2NTkzMS0wKwYDVQQDDCR4NTA5LWxpbWJvLWludGVybWVkaWF0ZS1w\nYXRobGVuLU5vbmUwHhcNMjQwMzAxMDAwMDA1WhcNMjQwNDAxMDAwMDAwWjAWMRQw\nEgYDVQQDDAtleGFtcGxlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABEii\nJFyHqT89IbxR32Wd1lZruX5Iramgr9eqNMEhjrqWFSz0za+9uI62II4BW+8Ns85k\nZiHF+bPUgv2CpG04muajfDB6MB0GA1UdDgQWBBRYUXjCWn6rsBfUNICifXutpz9/\nmzAfBgNVHSMEGDAWgBSpLlXPlmZ0HNYORmQwV6WQVjQFrDALBgNVHQ8EBAMCB4Aw\nEwYDVR0lBAwwCgYIKwYBBQUHAwEwFgYDVR0RBA8wDYILZXhhbXBsZS5jb20wCgYI\nKoZIzj0EAwIDSAAwRQIgHEam+dUQ7pO2eJYa8SFYj7zDhUdCo6I+eplTi9rSyXYC\nIQDoTP9FAzSRJdxNYhEyyizyjGuxy9FqDj59Yn+42OwFmQ==\n-----END CERTIFICATE-----\n",
+      "peer_certificate_key": null,
+      "validation_time": "2024-03-01T00:00:00+00:00",
+      "signature_algorithms": [],
+      "key_usage": [],
+      "extended_key_usage": [],
+      "expected_result": "FAILURE",
+      "expected_peer_name": {
+        "kind": "DNS",
+        "value": "example.com"
+      },
+      "expected_peer_names": [],
+      "max_chain_depth": null,
+      "crls": []
+    }
+  ]
+}

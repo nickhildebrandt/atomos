@@ -18,7 +18,10 @@
 //! by (roadmap M4.18; [`hpke`]), the key that signs SSH's certificates
 //! ([`ssh`]), the cipher a time packet of NTS is sealed with ([`nts`]), a
 //! key's public half and its signatures in the forms the standards write
-//! them ([`public_key`]), QUIC's packet protection and TLS handshake for
+//! them, and a key another party dictates verified by the scheme the policy
+//! grants it ([`public_key`]), the one JSON Web Signature and JSON Web Key
+//! of atomos ([`jose`]), the one-time passwords a person's authenticator
+//! shows ([`one_time`]), QUIC's packet protection and TLS handshake for
 //! the link between two atomos devices ([`quic`]), the TPM -- built with the feature `tpm` alone (`tpm`) -- a
 //! [`tls`] client -- or the TLS server a test stands up for one to ask --
 //! and the socket TLS is made over, which no signal interrupts
@@ -48,11 +51,13 @@ mod der;
 pub mod derive;
 pub mod digest;
 pub mod hpke;
+pub mod jose;
 pub mod kem;
 pub mod key;
 pub mod mac;
 pub mod nts;
 pub mod object;
+pub mod one_time;
 pub mod password;
 pub mod policy;
 pub mod public_key;
