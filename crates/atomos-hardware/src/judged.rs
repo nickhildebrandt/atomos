@@ -276,6 +276,11 @@ pub enum Unmet {
             .join("; ")
     )]
     Stale(Vec<String>),
+    /// It falls short of the minimum only where a plain sentence says it
+    /// better: its only graphics cards are NVIDIA's (decision 0407). The
+    /// sentence, alone.
+    #[error("{0}")]
+    Told(String),
 }
 
 /// The shortfalls and findings, each as a person reads it.
@@ -299,11 +304,6 @@ fn identifiers(shortfalls: &[Shortfall], findings: &[Finding]) -> Vec<String> {
     let mut seen = std::collections::BTreeSet::new();
     ids.retain(|id| seen.insert(id.clone()));
     ids
-    /// It falls short of the minimum only where a plain sentence says it
-    /// better: its only graphics cards are NVIDIA's (decision 0407). The
-    /// sentence, alone.
-    #[error("{0}")]
-    Told(String),
 }
 
 /// A machine judged against an image, `judgement`, held as every place that
@@ -778,7 +778,7 @@ mod tests {
     fn a_machine_whose_only_graphics_card_is_nvidia_s_is_refused_a_drawn_session_naming_it() {
         use std::collections::BTreeSet;
 
-        use super::{Unmet, held};
+        use super::{Acknowledged, Unmet, held, judged_against};
         use crate::graphics::Card;
         let card = |address: &str, vendor| Card {
             address: address.to_owned(),
@@ -803,14 +803,14 @@ mod tests {
             }],
             ..machine()
         };
-        let judgement = judged(&drawn, &nvidia);
+        let judgement = judged(&drawn, None, &nvidia);
         assert!(judgement.refuses());
         let sentence = "This computer has only an NVIDIA graphics card (GeForce RTX 3060 Mobile, \
                         10de:2520). atomos 1.0 does not support NVIDIA cards, so it cannot show a \
                         desktop or a kiosk here.";
         assert_eq!(judgement.said(), sentence);
         assert_eq!(
-            held(&judgement, &BTreeSet::new()),
+            held(&judgement, &nvidia, &Acknowledged::default()),
             Err(Unmet::Told(sentence.to_owned()))
         );
         assert_eq!(
@@ -831,7 +831,7 @@ mod tests {
             ..machine()
         };
         assert!(
-            judged(&drawn, &unnamed)
+            judged(&drawn, None, &unnamed)
                 .said()
                 .starts_with("This computer has only an NVIDIA graphics card (10de:2520). ")
         );
@@ -840,15 +840,15 @@ mod tests {
             graphics: vec![card("0000:00:02.0", 0x8086), card("0000:01:00.0", 0x10de)],
             ..machine()
         };
-        hybrid.capabilities.insert(Capability::Graphics);
-        assert_eq!(judged(&drawn, &hybrid), Judgement::default());
-        // A machine judged by its level alone, where no card was read, and
-        // a record whose capability disagrees with no card listed: the
+        hybrid.capabilities.extend(known(&[Capability::Graphics]));
+        assert_eq!(judged(&drawn, None, &hybrid), Judgement::default());
+        // A machine whose hardware was not read, so no card was, and a
+        // record whose capability disagrees with no card listed: the
         // capability is said missing, as any other.
         let generic = "capabilities: graphics atomos 1.0 draws on (a card other than NVIDIA's, \
                        or none) at the minimum, and the machine has none of them";
-        assert_eq!(judged_level(&drawn, &unnamed.level()).said(), generic);
-        assert_eq!(judged(&drawn, &machine()).said(), generic);
+        assert_eq!(judged_level(&drawn, None).said(), generic);
+        assert_eq!(judged(&drawn, None, &machine()).said(), generic);
         // Short of another capability too: the sentence, and the other
         // beside it, and the hold says both as the minimum's.
         let both = Requirements::new(
@@ -859,10 +859,10 @@ mod tests {
             &Level::default(),
         );
         let bare = Inventory {
-            capabilities: BTreeSet::new(),
+            capabilities: known(&[]),
             ..unnamed.clone()
         };
-        let judgement = judged(&both, &bare);
+        let judgement = judged(&both, None, &bare);
         assert_eq!(
             judgement.said(),
             "This computer has only an NVIDIA graphics card (10de:2520). atomos 1.0 does not \
@@ -870,18 +870,18 @@ mod tests {
              x86-64-v3 at the minimum, and the machine has none of them"
         );
         assert_eq!(
-            held(&judgement, &BTreeSet::new()),
+            held(&judgement, &bare, &Acknowledged::default()),
             Err(Unmet::Minimum(judgement.said()))
         );
         // A machine short of another capability alone is said as one
         // whose cards were never read.
         let short = Inventory {
-            capabilities: [Capability::MicroarchitectureLevel].into(),
+            capabilities: known(&[Capability::MicroarchitectureLevel]),
             ..unnamed
         };
         assert_eq!(
-            judged(&requirements(), &short),
-            judged_level(&requirements(), &short.level())
+            judged(&requirements(), None, &short),
+            judged_against(&requirements(), &short.level(), &BTreeSet::new(), None)
         );
     }
 

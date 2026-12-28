@@ -1639,12 +1639,7 @@ pub(crate) mod tests {
     /// Verifies: REQ-PLANE-30. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn a_record_s_graphics_cards_come_last_by_their_identifiers() {
-        let refused = |text: &str| match super::read(text) {
-            Err(super::Error::Line { line, .. }) => line,
-            Ok(read) => panic!("{text:?} read as {read:?}"),
-        };
-        let good = "memory 1\ncores 1\ncapabilities aes,graphics\nsecure-boot absent\ndisk sda 2 \
-                    sda hdd 512/512 write-back not-reported not-reported no-raid\nport eno1\n";
+        let good = GOOD.replace("capabilities aes\n", "capabilities aes,graphics\n");
         // Graphics cards after the ports, by their identifiers alone.
         let beside = "graphics 0000:01:00.0 10de:2520\ngraphics 0000:02:00.0 1a03:2000\n";
         let read = super::read(&format!("{good}{beside}")).expect("read");
@@ -1664,22 +1659,22 @@ pub(crate) mod tests {
             good.replace("aes,graphics", "aes")
         );
         let read = super::read(&nvidia).expect("read");
-        assert!(!read.capabilities.contains(&Capability::Graphics));
+        assert!(!read.capabilities.contains_key(&Capability::Graphics));
         assert_eq!(read.lines(), nvidia);
         assert_eq!(
             refused(&format!(
                 "{good}graphics 0000:00:02.0 8086:a7a0\nport eno2\n"
             )),
-            8
+            10
         );
         assert_eq!(
             refused(&format!(
                 "{good}graphics 0000:00:02.0 8086:a7a0\ndisk sdb 2 sdb hdd 512/512 write-back \
                  not-reported not-reported no-raid\n"
             )),
-            8
+            10
         );
-        assert_eq!(refused(&format!("{good}graphics 0000:00:02.0 8086\n")), 7);
+        assert_eq!(refused(&format!("{good}graphics 0000:00:02.0 8086\n")), 9);
     }
 
     /// A record every line of which is in its one way.
