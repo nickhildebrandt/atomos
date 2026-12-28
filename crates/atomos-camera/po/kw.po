@@ -342,6 +342,10 @@ msgstr "Y leshyansow ha'y awtours yw henwys yn <a href=\"%s\">y restren gwirbryn
 msgid "Authors of %s"
 msgstr "Awtours %s"
 
+#. Translators: %1$s is the name of the project the app is based on, such as GNOME Weather; %2$s is the day the app's code follows the project's development at, as 2026-12-03
+msgid "%1$s, development version of %2$s"
+msgstr ""
+
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "GNU General Public License, version 2 or later"
 msgstr "Leshyans GNU Poblek Ollgemmyn, versyon 2 po diwettha"

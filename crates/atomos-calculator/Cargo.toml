@@ -26,10 +26,13 @@ set = "utilities"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-calculator", "gcalccmd"]
+family = "GNOME"
 follows = "51.1"
 licence = "GPL-3.0-or-later"
 name = "gnome-calculator"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-calculator"
+title = "GNOME Calculator"
 version = "51.1"
 
 # The window, its panels and dialogs on a headless display: GTK on one
@@ -40,6 +43,9 @@ name = "window"
 
 [dependencies]
 adw = { workspace = true }
+# The licence the app is conveyed under, by its SPDX identifier, which
+# its about dialog names beside its upstream's (R23.12).
+atomos-attribution = { workspace = true }
 # The engine: GNOME Calculator's language, numbers, units and editing,
 # without a screen.
 atomos-calculator-model = { workspace = true }

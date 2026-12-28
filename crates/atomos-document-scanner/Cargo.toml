@@ -23,10 +23,14 @@ set = "utilities"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["simple-scan"]
+committed = "2026-12-17"
+family = "GNOME"
 follows = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
 licence = "GPL-3.0-or-later"
 name = "simple-scan"
 source = "git+https://gitlab.gnome.org/GNOME/simple-scan"
+title = "GNOME Document Scanner"
 version = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
 
 # The window, its pages and dialogs on a headless display, scanning from a
@@ -38,6 +42,9 @@ name = "window"
 
 [dependencies]
 adw = { workspace = true }
+# The licence the app is conveyed under, by its SPDX identifier, which
+# its about dialog names beside its upstream's (R23.12).
+atomos-attribution = { workspace = true }
 # The application's skeleton, its common actions and keys, the primary
 # menu's standard group, help, translations, settings, the window's state,
 # the session held off while a document is unsaved, and the about and

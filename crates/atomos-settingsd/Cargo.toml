@@ -25,24 +25,36 @@ serves = ["Bluetooth", "SettingsDaemon"]
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = []
+committed = "2026-12-18"
+family = "GNOME"
 follows = "8b867c53ec10c7a4765013b581fb3eaa70d21dc6"
 licence = "GPL-2.0-or-later"
 name = "gnome-settings-daemon"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-settings-daemon"
+title = "GNOME Settings Daemon"
 version = "8b867c53ec10c7a4765013b581fb3eaa70d21dc6"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["mutter", "gdctl", "gnome-service-client"]
+committed = "2026-12-19"
+family = "GNOME"
 follows = "d90c6c67131da2da8c1871f9767b5f757b353ef3"
 licence = "GPL-2.0-or-later"
 name = "mutter"
 source = "git+https://gitlab.gnome.org/GNOME/mutter"
+title = "Mutter"
 version = "d90c6c67131da2da8c1871f9767b5f757b353ef3"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-shell", "gnome-shell-extension-tool", "gnome-shell-test-tool", "gnome-extensions"]
+committed = "2026-12-21"
+family = "GNOME"
 follows = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
 licence = "GPL-2.0-or-later"
 name = "gnome-shell"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
+title = "GNOME Shell"
 version = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
 
 # The program in a user and mount namespace of the test's own, logind's

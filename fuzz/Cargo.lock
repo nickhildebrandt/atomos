@@ -135,7 +135,10 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-encoder",
  "atomos-arguments",
+ "atomos-attribution",
+ "atomos-cargo",
  "atomos-confinement",
+ "atomos-error",
  "atomos-matching",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -183,6 +186,10 @@ dependencies = [
  "hex",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-attribution"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-authority-model"
@@ -300,7 +307,10 @@ name = "atomos-calculator-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-attribution",
+ "atomos-cargo",
  "atomos-confinement",
+ "atomos-error",
  "atomos-gettext",
  "atomos-matching",
  "atomos-multiprecision",
@@ -314,7 +324,10 @@ name = "atomos-camera-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-attribution",
+ "atomos-cargo",
  "atomos-encoding",
+ "atomos-error",
  "atomos-gettext",
  "atomos-matching",
  "thiserror",
@@ -388,6 +401,9 @@ name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-attribution",
+ "atomos-cargo",
+ "atomos-error",
  "atomos-gettext",
  "atomos-matching",
  "atomos-palette",
@@ -585,6 +601,9 @@ name = "atomos-console-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-attribution",
+ "atomos-cargo",
+ "atomos-error",
  "atomos-namespace",
  "atomos-systemd-client",
  "hex",
@@ -705,6 +724,9 @@ name = "atomos-document-scanner-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-attribution",
+ "atomos-cargo",
+ "atomos-error",
  "atomos-gettext",
  "flate2",
  "hex",
@@ -932,8 +954,11 @@ name = "atomos-files-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-attribution",
  "atomos-backup-moment",
+ "atomos-cargo",
  "atomos-confinement",
+ "atomos-error",
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
@@ -2774,6 +2799,9 @@ name = "atomos-sound-recorder-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-attribution",
+ "atomos-cargo",
+ "atomos-error",
  "atomos-gettext",
  "atomos-matching",
  "thiserror",
@@ -2839,6 +2867,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-arguments",
+ "atomos-attribution",
+ "atomos-cargo",
+ "atomos-error",
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
@@ -2852,6 +2883,9 @@ name = "atomos-system-settings-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-attribution",
+ "atomos-cargo",
+ "atomos-error",
  "atomos-gettext",
  "atomos-json",
  "atomos-matching",
@@ -3004,6 +3038,9 @@ name = "atomos-text-editor-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-attribution",
+ "atomos-cargo",
+ "atomos-error",
  "atomos-json",
  "atomos-matching",
  "serde",
@@ -3269,6 +3306,9 @@ name = "atomos-weather-model"
 version = "0.1.0"
 dependencies = [
  "atomos-arguments",
+ "atomos-attribution",
+ "atomos-cargo",
+ "atomos-error",
  "atomos-forecasts-interface",
  "atomos-gettext",
  "atomos-json",

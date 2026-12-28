@@ -6,7 +6,8 @@
 //!
 //! Class P, positive: three records of one origin held equal. The manifest's
 //! `[package.metadata.atomos.origin]` is the declaration, read by one typed
-//! reader ([`declaration::read`]); a crate of any kind but `own` has an
+//! reader, `atomos-cargo`'s (`atomos_cargo::origin::read`), the workspace's
+//! one reader of a manifest; a crate of any kind but `own` has an
 //! `ATTRIBUTION.md` whose head, the one template's table, names the same upstreams with the
 //! same source, version, followed version and licence; an adopted crate's
 //! file list names every file of its `src/` -- against the upstream file it
@@ -34,15 +35,15 @@
 
 mod attribution;
 mod cases;
-pub mod declaration;
 pub mod sums;
 pub mod units;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_cargo::origin::{Kind, Origin, TABLE, Upstream};
+
 use crate::manifests::crate_manifests;
 use crate::{Class, Finding, Reach, Rule, Set, Tree};
-use declaration::{Kind, Origin, TABLE, Upstream};
 
 /// The rule's id.
 const ID: &str = "C-ORIGIN-1";
@@ -56,20 +57,18 @@ const PLACES: &[&str] = &["crates/", KEPT];
 
 /// The register's reader as a program was built from it, each file by its
 /// path in the workspace: this module ([`adoptions`]), the declaration's
-/// grammar and the records of kept files and of units the driver reads
+/// reader in `atomos-cargo` with the TOML statements it reads by, and the records of kept files and of units the driver reads
 /// with it. A program that derives the register holds them, so that it can
 /// say whether a checkout's reader is the one it was built from
 /// (`atomos_ci::schedule::CODE`); the rule's own parts -- the attribution,
 /// the cases, the tree it walks -- derive nothing of the register.
-pub const SOURCES: [(&str, &[u8]); 4] = [
+pub const SOURCES: [(&str, &[u8]); 5] = [
     (
         "crates/atomos-conformance/src/origin/mod.rs",
         include_bytes!("mod.rs"),
     ),
-    (
-        "crates/atomos-conformance/src/origin/declaration.rs",
-        include_bytes!("declaration.rs"),
-    ),
+    atomos_cargo::origin::SOURCES[0],
+    atomos_cargo::origin::SOURCES[1],
     (
         "crates/atomos-conformance/src/origin/sums.rs",
         include_bytes!("sums.rs"),
@@ -100,7 +99,7 @@ pub struct Error {
     pub manifest: String,
     /// Why.
     #[source]
-    pub error: declaration::Error,
+    pub error: atomos_cargo::origin::Error,
 }
 
 /// The register of adopted code: every upstream every adopted crate of
@@ -117,7 +116,7 @@ pub fn adoptions<'a>(
 ) -> Result<Vec<Adoption>, Error> {
     let mut register = Vec::new();
     for (manifest, text) in manifests {
-        let origin = declaration::read(text).map_err(|error| Error {
+        let origin = atomos_cargo::origin::read(text).map_err(|error| Error {
             manifest: manifest.to_owned(),
             error,
         })?;
@@ -195,12 +194,16 @@ struct Adopted<'a> {
 fn check(tree: &Tree) -> Vec<Finding> {
     let mut found = Vec::new();
     let mut adopted = Vec::new();
+    let mut ported = Vec::new();
     for manifest in crate_manifests(tree) {
         let text = tree.file(manifest).map_or_default(String::from_utf8_lossy);
-        let origin = match declaration::read(&text) {
+        let origin = match atomos_cargo::origin::read(&text) {
             Ok(origin) => origin,
-            // A manifest that is no TOML is §5's one finding.
-            Err(declaration::Error::Toml { .. }) => continue,
+            // A manifest the workspace's TOML statements cannot place is
+            // §5's finding where it is no TOML, and else refused by the
+            // cache epochs, which read every member's with the same
+            // statements (`atomos_epoch::workspace`).
+            Err(atomos_cargo::origin::Error::Toml(_)) => continue,
             Err(error) => {
                 found.push(finding(
                     manifest,
@@ -212,6 +215,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
         };
         if origin.kind() == Kind::Own {
             continue;
+        }
+        if origin.kind() == Kind::Ported {
+            held_description(tree, manifest, &origin, &mut found);
+            ported.push((manifest, origin.upstreams().to_vec()));
         }
         let directory = manifest.strip_suffix("/Cargo.toml").unwrap_or(manifest);
         let path = format!("{directory}/ATTRIBUTION.md");
@@ -251,7 +258,74 @@ fn check(tree: &Tree) -> Vec<Finding> {
         }
     }
     held_kept(tree, &adopted, &mut found);
+    held_families(tree, &ported, &mut found);
     found
+}
+
+/// The description of the ported crate `manifest`, held to say no release
+/// of an upstream `origin` declares: the point a port follows is its
+/// declaration's alone (§5d rule 47), so that no second copy of it -- "GNOME
+/// Weather 50.0's days" beside a commit followed -- is left behind when the
+/// point moves. A release is said where an upstream's title stands before a
+/// digit.
+fn held_description(tree: &Tree, manifest: &str, origin: &Origin, found: &mut Vec<Finding>) {
+    let read = crate::manifests::toml_of(tree, manifest, ID).ok();
+    let Some(description) = read
+        .as_ref()
+        .and_then(|table| table.get("package")?.get("description")?.as_str())
+    else {
+        return;
+    };
+    for title in origin.upstreams().iter().filter_map(Upstream::title) {
+        let said = description.match_indices(title).any(|(at, _)| {
+            let after = &description.as_bytes()[at + title.len()..];
+            matches!(after, [b' ', digit, ..] if digit.is_ascii_digit())
+        });
+        if said {
+            found.push(finding(
+                manifest,
+                0,
+                format!(
+                    "the description says a release of {title}: the point a port follows is its \
+                     declaration's alone, never a second copy that stays behind when it moves"
+                ),
+            ));
+        }
+    }
+}
+
+/// The titles of every ported upstream, `ported`, held together with their
+/// families (§5d rule 47): a title that begins with the name of a family
+/// some port declares -- "GNOME Weather" -- is that family's app, and its
+/// upstream declares that family.
+fn held_families(tree: &Tree, ported: &[(&str, Vec<Upstream>)], found: &mut Vec<Finding>) {
+    let families: BTreeSet<&str> = ported
+        .iter()
+        .flat_map(|(_, upstreams)| upstreams.iter().filter_map(Upstream::family))
+        .collect();
+    for (manifest, upstreams) in ported {
+        for upstream in upstreams {
+            let first = upstream
+                .title()
+                .and_then(|title| title.split_once(' '))
+                .map(|(first, _)| first);
+            if let Some(first) = first
+                && families.contains(first)
+                && upstream.family() != Some(first)
+            {
+                found.push(finding(
+                    manifest,
+                    declared_on(tree, manifest),
+                    format!(
+                        "{}'s title begins with the family {first}, which it does not declare: \
+                         a title that begins with a family's name is that family's app, and \
+                         says it as its family",
+                        upstream.name()
+                    ),
+                ));
+            }
+        }
+    }
 }
 
 /// The head of the `ATTRIBUTION.md` at `path`, `read`, held to `origin`.
@@ -694,7 +768,9 @@ fn held_orphans<T>(tree: &Tree, declared: &BTreeMap<&str, T>, found: &mut Vec<Fi
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}5d rule 47",
-    holds: "every crate declares its origin in its manifest; a crate of any kind but own has an \
+    holds: "every crate declares its origin in its manifest; a ported crate's description says \
+            no release of its upstream, and a title that begins with a family's name declares \
+            that family; a crate of any kind but own has an \
             ATTRIBUTION.md whose head is the manifest's upstreams; an adopted crate lists every \
             file of its src/, and the upstream files listed are those ci/adopted/ keeps, each \
             listed once; every unit of an upstream, a path beneath its root, is followed or said \
@@ -712,15 +788,15 @@ pub(crate) const RULE: Rule = Rule {
 mod tests {
     use std::fmt::Write as _;
 
+    use atomos_cargo::origin::{self, Kind};
     use proptest::prelude::*;
 
-    use super::{Adoption, Error, adoptions, declaration};
-    use declaration::Kind;
+    use super::{Adoption, Error, adoptions};
 
     /// A member manifest of `kind` with the upstreams `names`, each a
     /// crates.io release with the fields its kind takes: a checksum for
     /// adopted code alone, a version followed for adopted and ported code
-    /// alone.
+    /// alone, a title and the programs installed for ported code alone.
     fn manifest(kind: Kind, names: &[String]) -> String {
         let mut text = format!(
             "[package]\nname = \"a\"\n\n[package.metadata.atomos.origin]\nkind = \"{}\"\n",
@@ -736,10 +812,15 @@ mod tests {
         } else {
             ""
         };
+        let names_given = if kind == Kind::Ported {
+            "binaries = []\ntitle = \"A\"\n"
+        } else {
+            ""
+        };
         for name in names {
             write!(
                 text,
-                "\n[[package.metadata.atomos.origin.upstream]]\n{checksum}{follows}licence = \"MIT\"\nname = \"{name}\"\nsource = \"crates.io\"\nversion = \"1.0.0\"\n"
+                "\n[[package.metadata.atomos.origin.upstream]]\n{names_given}{checksum}{follows}licence = \"MIT\"\nname = \"{name}\"\nsource = \"crates.io\"\nversion = \"1.0.0\"\n"
             )
             .expect("written to a string");
         }
@@ -756,7 +837,7 @@ mod tests {
             absent,
             Error {
                 manifest: "crates/a/Cargo.toml".to_owned(),
-                error: declaration::Error::Absent,
+                error: origin::Error::Absent,
             }
         );
         assert!(
@@ -769,7 +850,7 @@ mod tests {
         );
         assert!(matches!(
             adoptions([("crates/a/Cargo.toml", "[package\n")]),
-            Err(Error { manifest, error: declaration::Error::Toml { line: 1 } }) if manifest == "crates/a/Cargo.toml"
+            Err(Error { manifest, error: origin::Error::Toml(error) }) if manifest == "crates/a/Cargo.toml" && error.line == 1
         ));
     }
 

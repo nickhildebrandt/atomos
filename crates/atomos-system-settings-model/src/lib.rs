@@ -44,6 +44,7 @@ pub mod command_line;
 pub mod datetime;
 pub mod keyboard;
 pub mod network;
+pub mod origin;
 pub mod panel;
 pub mod power;
 pub mod sound;

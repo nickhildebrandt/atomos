@@ -20,6 +20,7 @@
 use std::path::Path;
 
 use adw::prelude::*;
+use atomos_attribution::Licence;
 use atomos_gettext::Message;
 
 use crate::label::Label;
@@ -101,6 +102,26 @@ pub const LIBRARY_LICENCE: Message =
 
 /// The heading of the credits of the upstream project's authors.
 pub const AUTHORS_OF: Message = Message::new("Authors of %s");
+
+/// The heading of the legal notice of an upstream project the app follows
+/// at a commit, by the day it was committed: a person is never shown a
+/// commit's digits (the rulebook, R23.12). One followed at a release is
+/// headed by its name and the release, `GNOME Calculator 51.1`, as GNOME's
+/// own about dialogs head it.
+pub const DEVELOPMENT_VERSION: Message = Message::new("%1$s, development version of %2$s");
+
+/// The name of `licence`, as GTK's about dialog says it.
+#[must_use]
+pub const fn licence(licence: Licence) -> Message {
+    match licence {
+        Licence::Gpl2OrLater => GPL_2,
+        Licence::Gpl3OrLater => GPL_3,
+        Licence::Lgpl2OrLater => LGPL_2,
+        Licence::Lgpl21OrLater => LGPL_2_1,
+        Licence::Lgpl3OrLater => LGPL_3,
+        Licence::Apache20 => APACHE_2,
+    }
+}
 
 /// The name of `GPL-2.0-or-later`, as GTK's about dialog says it.
 pub const GPL_2: Message = Message::new("GNU General Public License, version 2 or later");
@@ -184,7 +205,7 @@ pub const VIEW_OPTIONS: Message = Message::new("View Options");
 /// new in every app at once: each app whose catalogues do not already
 /// translate it lists it in its `po/untranslated.tsv`, or blessing takes
 /// every language out of that app's `po/LINGUAS` (R9.5).
-pub const MESSAGES: [Message; 41] = [
+pub const MESSAGES: [Message; 42] = [
     Message::new(SHORTCUTS),
     Message::new(TRANSLATOR_CREDITS),
     OPTION_VERSION,
@@ -204,6 +225,7 @@ pub const MESSAGES: [Message; 41] = [
     UPSTREAM_LICENCE,
     LIBRARY_LICENCE,
     AUTHORS_OF,
+    DEVELOPMENT_VERSION,
     GPL_2,
     GPL_3,
     LGPL_2,
@@ -269,6 +291,9 @@ pub fn note(message: &Message) -> Option<&'static str> {
         }
         AUTHORS_OF => Some(
             "Translators: %s is the name of the project the app is based on, such as GNOME Calculator",
+        ),
+        DEVELOPMENT_VERSION => Some(
+            "Translators: %1$s is the name of the project the app is based on, such as GNOME Weather; %2$s is the day the app's code follows the project's development at, as 2026-12-03",
         ),
         _ => None,
     }

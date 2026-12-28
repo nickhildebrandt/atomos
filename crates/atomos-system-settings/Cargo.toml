@@ -29,10 +29,14 @@ waits = { atomos-network-manager = "M21.27", atomos-settingsd = "M22.72" }
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-control-center"]
+committed = "2026-12-18"
+family = "GNOME"
 follows = "636312669359ad271317248032734f688c822da2"
 licence = "GPL-2.0-or-later"
 name = "gnome-control-center"
 source = "git+https://gitlab.gnome.org/GNOME/gnome-control-center"
+title = "GNOME Settings"
 version = "636312669359ad271317248032734f688c822da2"
 
 # The window, its sidebar, search and pages on a headless display, each
@@ -44,6 +48,9 @@ name = "window"
 
 [dependencies]
 adw = { workspace = true }
+# The licence the app is conveyed under, by its SPDX identifier, which
+# its about dialog names beside its upstream's (R23.12).
+atomos-attribution = { workspace = true }
 # The application's skeleton, its common actions and keys, the primary
 # menu's standard group, help, translations, settings, the window's state,
 # the sidebar, and the about and shortcuts dialogs every app of the atomos

@@ -15,10 +15,13 @@ domain = "desktop/apps/image-viewer"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["loupe"]
+family = "GNOME"
 follows = "48.1"
 licence = "GPL-3.0-or-later"
 name = "loupe"
 source = "git+https://gitlab.gnome.org/GNOME/loupe"
+title = "GNOME Image Viewer"
 version = "48.1"
 
 [dependencies]

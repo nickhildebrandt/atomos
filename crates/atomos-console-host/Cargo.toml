@@ -24,10 +24,13 @@ role = "service"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["kgx"]
+family = "GNOME"
 follows = "51.0"
 licence = "GPL-3.0-or-later"
 name = "console"
 source = "git+https://gitlab.gnome.org/GNOME/console"
+title = "GNOME Console"
 version = "51.0"
 
 [dependencies]

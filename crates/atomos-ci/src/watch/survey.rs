@@ -36,7 +36,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use atomos_conformance::origin::declaration::{Kind, Source};
+use atomos_cargo::origin::{Kind, Source};
 use atomos_intake::rule::{Cadence, Finding, Intake, Line, Release, due};
 use atomos_intake::version::{self, Depth, Version};
 use jiff::civil::Date;
@@ -1050,7 +1050,7 @@ mod tests {
 
     use std::collections::BTreeMap;
 
-    use atomos_conformance::origin::declaration::{Kind, Source};
+    use atomos_cargo::origin::{Kind, Source};
     use atomos_intake::rule::Finding as _;
     use jiff::civil::{Date, date};
 

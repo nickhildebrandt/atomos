@@ -404,6 +404,10 @@ msgstr "라이선스와 저작자는 <a href=\"%s\">저작권 파일</a>에 나�
 msgid "Authors of %s"
 msgstr "%s 저작자"
 
+#. Translators: %1$s is the name of the project the app is based on, such as GNOME Weather; %2$s is the day the app's code follows the project's development at, as 2026-12-03
+msgid "%1$s, development version of %2$s"
+msgstr ""
+
 # Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
 msgstr "GNU General Public License, 버전 2 또는 이후 버전"
