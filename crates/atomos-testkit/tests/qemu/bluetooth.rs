@@ -162,6 +162,7 @@ fn findings(pairs: [(&str, &str); 5]) -> std::collections::BTreeMap<String, Stri
 /// What the guest found, booted with `words` after the serial console's,
 /// in a workspace of its own below `at`: each finding by its name.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
