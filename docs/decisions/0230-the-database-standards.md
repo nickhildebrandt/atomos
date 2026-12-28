@@ -11,6 +11,21 @@ database entries, the planner's migrations, outside systems and people's
 access (all below) · extends Q-362, Q-606 and roadmap M5.29, M5.84,
 M5.85, M5.87, M5.91, M5.106, M6.9 · **Paragraphs:** §3, §4, §5a, §6a, §7, §11a, §12, §12f, §12g
 
+> **Amended 2026-12-23** (Nick, voice, 01:40, D-20261223-0140; recorded
+> here 2026-12-28 with the first part of roadmap M5.29): the database
+> client is Diesel on libpq, no client of atomos's own. The crate is
+> `diesel` 2.4, pinned exactly, with its PostgreSQL backend alone
+> (`postgres_backend`): not its binding of libpq (`pq-sys`, the `postgres`
+> feature), which the bindings standard rules out for atomos's own
+> (D-20261227-1953-5), and not its `serde_json`
+> feature, whose JSON value tree in a row DAS-700 forbids. `atomos-db`
+> binds its checked `jsonb` document with it now; the connection, the pool
+> and the migration runner follow on atomos's own binding. Weighed:
+> `tokio-postgres`, which this record first named, and a client of
+> atomos's own over `atomos-pgwire`, which the amendment replaced; to drop
+> it costs every service's queries and schema types written again on
+> another client.
+
 ## Context
 
 PostgreSQL is decided (Q-362): a CloudNativePG cluster in k3s -- one per

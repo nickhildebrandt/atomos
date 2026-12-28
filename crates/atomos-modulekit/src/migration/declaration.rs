@@ -148,35 +148,11 @@ pub enum Shape {
     Background(Throttle),
 }
 
-/// When in a rollout a migration runs (§2.2): an expand before and during
-/// the roll, a contract and a convert after the group's finalisation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Phase {
-    /// Compatible with the generation before; runs before or during the
-    /// roll.
-    Expand,
-    /// Removes what the generation before needed, after finalisation; it
-    /// names the expand whose change it completes, where it completes one
-    /// (the parallel change: expand, migrate, contract).
-    Contract {
-        /// The expand of the same component this contract completes.
-        completes: Option<Name>,
-    },
-    /// Converts stored data into the new form, after finalisation.
-    Convert,
-}
-
-impl Phase {
-    /// The word a declaration's canonical form writes.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Expand => "expand",
-            Self::Contract { .. } => "contract",
-            Self::Convert => "convert",
-        }
-    }
-}
+/// When in a rollout a migration runs (§2.2): the one vocabulary
+/// `atomos-db`'s Diesel migrations are marked in too
+/// ([`atomos_database_terms::Phase`]), a contract naming by its [`Name`]
+/// the expand of the same component it completes.
+pub type Phase = atomos_database_terms::Phase<Name>;
 
 /// What can be done about a migration once it ran (§2.2;
 /// update-compatibility §4.2).
@@ -1360,7 +1336,10 @@ mod tests {
     #[test]
     fn every_phase_reversibility_policy_group_predicate_and_marker_has_its_word() {
         // Oracle: the names of sections 2.2 and 2.3 and rule 2's markers.
-        assert_eq!(PHASES.map(Phase::word), ["expand", "contract", "convert"]);
+        assert_eq!(
+            PHASES.each_ref().map(Phase::word),
+            ["expand", "contract", "convert"]
+        );
         assert_eq!(
             REVERSIBILITIES.map(Reversibility::word),
             ["compatible", "checkpointed", "snapshotted", "irreversible"]

@@ -102,6 +102,40 @@ fn what_validate_prints_of_the_workloads_is_the_golden_copy() {
     );
 }
 
+/// Technique: equivalence partitioning: a workload's name with a hyphen.
+/// Oracle: DAS-100 and `atomos-db`, which names the same roles of
+/// `my-shop` by the one derivation (`atomos_database_terms::role`):
+/// what the configuration derives is what the preparation grants.
+#[test]
+fn a_hyphenated_workload_s_roles_are_the_ones_atomos_db_names() {
+    let source = shop_with_mailer().replace(
+        "  - name: shop\n    image:",
+        "  - name: my-shop\n    image:",
+    );
+    let project = taken_as_valid(&source);
+    let shown = shown::of(&project, atomos_config::project::FILE, &[]).expect("shown");
+    let role = |of| atomos_database_terms::role("my-shop", of);
+    let lines: Vec<String> = shown.said.iter().map(ToString::to_string).collect();
+    let instance = format!(
+        "role {}, role {}, role {}",
+        role("owner"),
+        role("migrator"),
+        role("runtime")
+    );
+    let credential = format!("for each of {}, {}", role("migrator"), role("runtime"));
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("workload my-shop ") && line.contains(&instance)),
+        "{lines:#?}"
+    );
+    assert!(
+        lines.iter().any(|line| line.contains(&credential)),
+        "{lines:#?}"
+    );
+    assert_eq!(role("migrator"), "my_shop_migrator");
+}
+
 /// Technique: equivalence partitioning. Oracle: decision 0100 -- every
 /// line said of what the project writes names the line it follows from,
 /// but the sums per machine, which follow from several, and what rests on
