@@ -154,6 +154,7 @@ pub mod snapshot;
 pub mod style;
 pub mod suites;
 pub mod sweep;
+pub mod tablets;
 pub mod task;
 pub mod times;
 pub mod toolchain;

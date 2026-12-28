@@ -2314,7 +2314,7 @@ entered by the block that adds it.
 | M22.145 | - | in force | owed: DESKTOP |
 | M22.177 | amended 2026-12-22 | in force | owed: CONFIG, DESKTOP |
 | M22.182 | - | in force | owed: DESKTOP |
-| M22.155 | amended 2026-12-22 | in force | owed: DESKTOP, PERIPHERAL |
+| M22.155 | amended 2026-12-28 | in force | owed: DESKTOP, PERIPHERAL |
 | M22.156 | amended 2026-12-22 | in force | none: an integration review whose findings go to the owner |
 | M22.157 | amended 2026-12-22 | in force | owed: DESKTOP |
 | M22.158 | amended 2026-12-22 | in force | owed: DESKTOP |
@@ -2354,6 +2354,7 @@ entered by the block that adds it.
 | M24.69 | - | in force | none: a removal, of the `.deb`-header check M15.6 built; the requirements it ends name it as what supersedes them |
 | M24.81 | - | in force | REQ-BUILD-702, REQ-BUILD-703, REQ-BUILD-704, REQ-BUILD-705, REQ-BUILD-706, REQ-IMAGE-324 |
 | M22.621 | - | in force | REQ-CI-6088, REQ-DIRECTORIES-1, REQ-DIRECTORIES-2, REQ-DIRECTORIES-3, REQ-DIRECTORIES-4, REQ-DIRECTORIES-5, REQ-DIRECTORIES-6, REQ-DIRECTORIES-7 |
+| M22.705 | - | in force | REQ-COMPOSITOR-12, REQ-COMPOSITOR-13, REQ-COMPOSITOR-14, REQ-COMPOSITOR-15, REQ-COMPOSITOR-16, REQ-COMPOSITOR-17, REQ-COMPOSITOR-18, REQ-COMPOSITOR-19 |
 | M24.66 | - | in force | REQ-BUILD-719; owed: BUILD |
 | M24.84 | - | in force | REQ-BUILD-719 |
 

@@ -79,6 +79,9 @@
 //!   Database's files the width table is made from, fetched by hand,
 //!   checked against their published SHA-256 and taken in
 //!   ([`crate::unicode`]);
+//! - `cargo xtask tablets <archive>` -- libwacom's release, fetched by
+//!   hand, checked against its published SHA-256 and its files taken in
+//!   ([`crate::tablets`]);
 //! - `cargo xtask schedule [list | run <job> | check <job> | install]` --
 //!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
 //! - `cargo xtask continuous import <results>` and `continuous record
@@ -199,6 +202,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "hardware" => crate::hardware::main(rest),
         "release" => crate::release::main(rest),
         "unicode" => crate::unicode::main(rest),
+        "tablets" => crate::tablets::main(rest),
         "features" => crate::features::main(rest),
         "flakes" => crate::flakes::main(rest),
         "bench" => crate::bench::main(rest),
@@ -304,6 +308,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    the Unicode Character Database's files, fetched by hand into\n\
     \x20                    <directory>, checked against their published SHA-256 and taken\n\
     \x20                    in as the tree holds them; the width table written again\n\
+    \x20 tablets <archive>\n\
+    \x20                    libwacom's release archive, fetched by hand, checked against its\n\
+    \x20                    published SHA-256 and its tablets', styli's and licence's files\n\
+    \x20                    taken in, their digests recorded\n\
     \x20 schedule [list | run <job> | check <job> | install]\n\
     \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
     \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
