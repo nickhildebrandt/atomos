@@ -2,7 +2,7 @@
 
 //! The image's secret bundle (roadmap M8.14; Q-484; decision 0379 item
 //! 16): what atomos Setup needs of the project's secrets and of its
-//! register to install one machine, on the installer medium beside the
+//! register to install one machine, on the installation medium beside the
 //! machine's settings, encrypted to the keys of the administrators who may
 //! install it and opened at installation by one of them -- never typed on
 //! the machine, and never in clear on a medium.

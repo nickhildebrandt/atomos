@@ -18,7 +18,7 @@
 //!   word where a named driver is undefined: `fold` says so in one line
 //!   where the configuration lacks one or holds another command
 //!   ([`unconfigured`]). A clone is set up only where Cargo builds -- a
-//!   build machine's checkout, a fold on one, which vm-gate and the folds
+//!   build host's checkout, a fold on one, which vm-gate and the folds
 //!   set up themselves; the workstation's clones stay on Git's text merge
 //!   and the index form (the coordinator's ruling of 2026-12-28).
 //! - **The deadline.** Git waits on a driver without one, so the command
@@ -62,7 +62,7 @@ pub const ATTRIBUTE: &str = "merge";
 
 /// How long Git's run of a driver may take, in seconds, Cargo's build of
 /// the task among it: a cold build of the task in the tooling profile took
-/// 52 s on a build machine under load (2026-12-28), a warm start under one.
+/// 52 s on a build host under load (2026-12-28), a warm start under one.
 pub const DEADLINE: u32 = 600;
 
 impl Merge {

@@ -45,7 +45,7 @@ const UNIT: &str = "atomos-hardware-harness-app-starts";
 
 /// The longest an app's start is waited for once the claim runs, in
 /// seconds: the overview given to open before the dock is clicked, and an
-/// app's start on a loaded build machine.
+/// app's start on a loaded build host.
 const STARTED_WITHIN: u32 = 120;
 
 /// Root's script that waits, within [`STARTED_WITHIN`], until the journal

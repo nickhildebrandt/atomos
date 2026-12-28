@@ -86,7 +86,7 @@ pub fn check(
                     location,
                     field: "files.from".to_owned(),
                     problem: "the source is not there".to_owned(),
-                    expected: "a readable file on the build machine".to_owned(),
+                    expected: "a readable file on the build host".to_owned(),
                     found: format!("{}: {}", resolved.display(), atomos_error::said(&error)),
                     remedy: "paths are relative to the configuration file. This is checked \
                              before anything is built, so the build has not started"
@@ -155,7 +155,7 @@ pub fn check(
     Ok(())
 }
 
-/// A source the build reads on the build machine, as the configuration
+/// A source the build reads on the build host, as the configuration
 /// names it: what [`check`] looks at, and what a version of the project
 /// holds where it is inside the project (decision 0375) -- one list, so
 /// that the two cannot disagree.
@@ -262,7 +262,7 @@ impl Input<'_> {
     }
 }
 
-/// Every source of `config` the build reads on the build machine, read
+/// Every source of `config` the build reads on the build host, read
 /// from `config_path` -- the machine's own file -- and `project_path`, its
 /// project's, where it is a machine of one: every copy's with its security
 /// documents, each service's dashboards, then each test's files' and the
@@ -435,7 +435,7 @@ fn placed(named_in: &Path, file: &crate::schema::operator_tests::TestFile) -> Re
             location,
             field: "tests.files.from".to_owned(),
             problem: "the source is not there".to_owned(),
-            expected: "a readable file on the build machine".to_owned(),
+            expected: "a readable file on the build host".to_owned(),
             found: format!("{}: {}", resolved.display(), atomos_error::said(&error)),
             remedy: "paths are relative to the file that names the test. This is checked \
                      before anything is built, so the build has not started"
@@ -889,7 +889,7 @@ fn held_to(
         let bytes = read_at_most(&resolved, attachment::BYTES).map_err(|unread| {
             refused(
                 "the document cannot be read",
-                "a readable file of a supplier's document on the build machine".to_owned(),
+                "a readable file of a supplier's document on the build host".to_owned(),
                 format!("{}: {}", resolved.display(), atomos_error::said(&unread)),
                 subject.resolved(),
             )
