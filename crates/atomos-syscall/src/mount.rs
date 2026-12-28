@@ -350,6 +350,14 @@ mod tests {
         let moved = MountPropagationFlags::from_bits_retain(libc::MS_MOVE);
         assert_eq!(super::mount_change(place, moved), Err(Errno::INVAL));
         assert_eq!(super::mount_remount_bind(place, bind), Err(Errno::INVAL));
+        // An attribute the kernel knows and this crate does not name,
+        // access times' on directories: refused before fsmount(2) is asked,
+        // which a caller without the right to mount would hear refused for
+        // want of it.
+        let context = std::fs::File::open(place).expect("a descriptor");
+        let unnamed =
+            MountAttributes::from_bits_retain(super::attribute(libc::MOUNT_ATTR_NODIRATIME));
+        assert_eq!(super::fsmount(&context, unnamed).err(), Some(Errno::INVAL));
     }
 
     #[test]
