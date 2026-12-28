@@ -12,7 +12,8 @@
 
 use atomos_config::expectations::wire::{Binding, Error as Unread, NETWORKS, Network};
 use atomos_config::schema::networks::Addressing;
-use atomos_qemu::machine::{FIRST_SLOT, HardwareAddress, LAST_SLOT};
+use atomos_hardware_address::HardwareAddress;
+use atomos_qemu::machine::{FIRST_SLOT, LAST_SLOT};
 
 /// Where the image's card on a wire goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -558,10 +559,10 @@ pub(crate) fn at_least(minimum: Option<u64>, floor: u64) -> u64 {
     minimum.unwrap_or_default().max(floor)
 }
 
-/// A hardware address as the settings write one, and the machine's
-/// description takes one: [`atomos_qemu::machine::HardwareAddress`].
+/// A hardware address as the settings write one: in lower case, the one
+/// form they hold ([`HardwareAddress::read_lower_case`]).
 fn hardware(socket: &str) -> bool {
-    socket.parse::<HardwareAddress>().is_ok()
+    HardwareAddress::read_lower_case(socket).is_ok()
 }
 
 /// The device of a slot on the first bus, as its first function:
@@ -590,7 +591,7 @@ fn fresh(taken: &mut Vec<String>, kind: u8) -> Result<String, String> {
     let free = (0..=u16::MAX)
         .map(|index| {
             let [high, low] = index.to_be_bytes();
-            format!("52:54:00:{kind:02x}:{high:02x}:{low:02x}")
+            HardwareAddress([0x52, 0x54, 0x00, kind, high, low]).to_string()
         })
         .find(|address| !held.contains(address.as_str()));
     let Some(address) = free else {

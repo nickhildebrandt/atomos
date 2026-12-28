@@ -257,7 +257,7 @@ fn line_lab(test: &str, proof: Proof, hang_up: bool) -> (String, Vec<String>) {
             reboot: machine::Reboot::Ends,
             disks: vec![booted_from(&disk)],
             cards: vec![machine::Card {
-                address: machine::HardwareAddress(CARD),
+                address: atomos_hardware_address::HardwareAddress(CARD),
                 slot: None,
                 network: concentrator.card().clone(),
                 capture: None,
