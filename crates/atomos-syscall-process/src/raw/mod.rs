@@ -435,6 +435,11 @@ mod tests {
         "freeaddrinfo",
         "gai_strerror",
         "gai_strerror's words",
+        // whether the kernel makes an `io_uring` instance, `io_uring_setup(2)`
+        // asked for one entry and the instance closed at once: the test
+        // daemon's claim that every image refuses it (D-20261227-1555-9,
+        // REQ-SEC-251).
+        "io_uring_setup",
     ];
 
     #[test]
