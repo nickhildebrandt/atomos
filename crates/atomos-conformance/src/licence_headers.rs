@@ -5,8 +5,9 @@
 //! comment syntax, within its first five lines.
 //!
 //! The licence is the one the crate's manifest publishes it under: its own
-//! `license` where it ports GNOME (GPL-3.0-or-later, decision 0103), the
-//! workspace's (Apache-2.0) otherwise, as the index holds the manifests
+//! `license` where it ports GNOME (GPL-3.0-or-later, decision 0103) or
+//! adopts code whose licence is copyleft of the file (MPL-2.0, decision
+//! 0415: `atomos-clubcard`), the workspace's (Apache-2.0) otherwise, as the index holds the manifests
 //! ([`crate::workspace`]) -- one statement of a crate's licence rather than
 //! a list beside the manifests. A fuzz target takes the licence of a
 //! crate of another licence it names by its path, as it feeds that crate;
