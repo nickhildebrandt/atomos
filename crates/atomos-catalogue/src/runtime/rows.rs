@@ -13,7 +13,7 @@
 //! node-exporter rules of awesome-prometheus-alerts (CC BY 4.0). A number
 //! the strand marked as its own estimate is said so in its row's source.
 
-use super::{Bound, Exact, Measure, Threshold, Worse};
+use super::{Action, Bound, Exact, Measure, Threshold, Worse};
 use crate::status::Verdict::{Fault, Fine, Warning};
 
 /// How much of a pool's capacity is allocated.
@@ -25,17 +25,21 @@ pub static POOL_ALLOCATED: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(8, 1),
-        remedy: "Make room before the pool fills: delete what is no longer needed, older \
+        remedy: Action::said(
+            "Make room before the pool fills: delete what is no longer needed, older \
                  snapshots first, or give the pool more or larger disks in the project's \
                  configuration. A fuller pool writes more slowly, as its free space \
                  fragments.",
+        ),
     }),
     fault: Some(Bound {
         at: Exact::decimal(9, 1),
-        remedy: "Make room now: delete what is no longer needed, older snapshots first, or give \
+        remedy: Action::said(
+            "Make room now: delete what is no longer needed, older snapshots first, or give \
                  the pool more or larger disks in the project's configuration. Past nine \
                  tenths a pool writes slowly, and once full nothing on it can be written, a \
                  snapshot's removal among the last things that still can.",
+        ),
     }),
     window: "now",
     source: "the study statusview's pool room (report §1.10): a warning at 80 %, a fault at 90 %, \
@@ -61,10 +65,12 @@ pub static POOL_ROOM_USED: Threshold = Threshold {
     warning: None,
     fault: Some(Bound {
         at: Exact::decimal(9, 1),
-        remedy: "Make room now: delete what is no longer needed, older snapshots first, or give \
+        remedy: Action::said(
+            "Make room now: delete what is no longer needed, older snapshots first, or give \
                  the pool more or larger disks in the project's configuration. The rest of this \
                  room is all the pool's datasets can still write: what ZFS keeps for itself and \
                  the datasets' reservations are not in it.",
+        ),
     }),
     window: "now",
     source: "the nine tenths a pool's room watch, `atomos-pool-room-<pool>`, says at since \
@@ -86,14 +92,18 @@ pub static FILE_SYSTEM_AVAILABLE: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(1, 1),
-        remedy: "Find what grows on the machine's state and remove what is no longer needed; \
+        remedy: Action::said(
+            "Find what grows on the machine's state and remove what is no longer needed; \
                  where the state is too small for what the machine keeps, give it more room \
                  in the project's configuration.",
+        ),
     }),
     fault: Some(Bound {
         at: Exact::decimal(5, 2),
-        remedy: "Remove what is no longer needed from the machine's state now: a program that \
+        remedy: Action::said(
+            "Remove what is no longer needed from the machine's state now: a program that \
                  cannot write its files fails, and the journal stops keeping what it is told.",
+        ),
     }),
     window: "now",
     source: "the study statusview's monitor strand §5.4, after HostOutOfDiskSpace (10 %); the \
@@ -116,15 +126,19 @@ pub static CERTIFICATE_LEFT: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::whole(30 * 86_400),
-        remedy: "Find why its renewal has not happened: the service's messages say what it \
+        remedy: Action::said(
+            "Find why its renewal has not happened: the service's messages say what it \
                  asked and what it was answered. A certificate the project's own authority \
                  issues is renewed by the machine itself; one a person was given is renewed \
                  by giving the project the new one.",
+        ),
     }),
     fault: Some(Bound {
         at: Exact::whole(7 * 86_400),
-        remedy: "Renew it now: within a week, or past its end, every client that checks it \
+        remedy: Action::said(
+            "Renew it now: within a week, or past its end, every client that checks it \
                  refuses the service. The service's messages say why the renewal failed.",
+        ),
     }),
     window: "now",
     source: "the study statusview's certificates (report §1.9): a renewal that failed has a \
@@ -148,14 +162,18 @@ pub static BACKUP_AGE: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(15, 1),
-        remedy: "Find why the last copy did not come: whether the backup's target answers, and \
+        remedy: Action::said(
+            "Find why the last copy did not come: whether the backup's target answers, and \
                  what the backup's messages say about its last attempt.",
+        ),
     }),
     fault: Some(Bound {
         at: Exact::whole(2),
-        remedy: "Two copies are missing: what changed since the last good one is lost if the \
+        remedy: Action::said(
+            "Two copies are missing: what changed since the last good one is lost if the \
                  machine is lost now. Mend what keeps the copy from its target -- the target's \
                  room, its reachability, the backup's key -- then let a copy run.",
+        ),
     }),
     window: "now",
     source: "the study statusview's backup (report §1.11): one copy missed warns, two are a \
@@ -178,14 +196,19 @@ pub static CLOCK_OFFSET_MAGNITUDE: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(1, 1),
-        remedy: "See whether the machine reaches its time servers and whether they \
-                 authenticate: `atomos status time` names each and how it answers.",
+        remedy: Action::run(
+            "See whether the machine reaches its time servers and whether they \
+                 authenticate: this names each and how it answers.",
+            "atomos status time",
+        ),
     }),
     fault: Some(Bound {
         at: Exact::whole(1),
-        remedy: "Mend the way to the time servers now: a clock a second or more off makes \
+        remedy: Action::said(
+            "Mend the way to the time servers now: a clock a second or more off makes \
                  the machine's records disagree with every other machine's, and further off it \
                  refuses certificates that are valid.",
+        ),
     }),
     window: "now",
     source: "the study statusview's time (report §1.8): logs compared across machines want \
@@ -209,14 +232,18 @@ pub static MEMORY_STALL_SHARE: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(5, 2),
-        remedy: "The machine waits for memory: the Resource Monitor shows which apps and \
+        remedy: Action::said(
+            "The machine waits for memory: the Resource Monitor shows which apps and \
                  services hold it. Where the machine's work needs more than it has, give it \
                  more memory or less work.",
+        ),
     }),
     fault: Some(Bound {
         at: Exact::decimal(2, 1),
-        remedy: "The machine spends a fifth of its time waiting for memory and barely makes \
+        remedy: Action::said(
+            "The machine spends a fifth of its time waiting for memory and barely makes \
                  progress: end or move what holds the most, as the Resource Monitor shows it.",
+        ),
     }),
     window: "the average over 60 s",
     source: "the study statusview's health (report §1.5, its prototype's rows): 5 % and 20 % of \
@@ -241,13 +268,17 @@ pub static MEMORY_SOME_STALL_SHARE: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(1, 1),
-        remedy: "Some of the machine's work waits for memory: the Resource Monitor shows which \
+        remedy: Action::said(
+            "Some of the machine's work waits for memory: the Resource Monitor shows which \
                  apps and services hold it.",
+        ),
     }),
     fault: Some(Bound {
         at: Exact::decimal(6, 1),
-        remedy: "Some of the machine's work waits for memory most of the time: end or move \
+        remedy: Action::said(
+            "Some of the machine's work waits for memory most of the time: end or move \
                  what holds the most, as the Resource Monitor shows it.",
+        ),
     }),
     window: "the average over 10 s",
     source: "the study statusview's monitor strand §5.4: 10 % its proposal, 60 % its critical \
@@ -272,8 +303,10 @@ pub static IO_STALL_SHARE: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(1, 1),
-        remedy: "The machine waits for its disks: the Resource Monitor shows which disk is \
+        remedy: Action::said(
+            "The machine waits for its disks: the Resource Monitor shows which disk is \
                  busy and which apps and services read and write most.",
+        ),
     }),
     fault: None,
     window: "the average over 10 s",
@@ -295,13 +328,17 @@ pub static BATTERY_CHARGE: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(2, 1),
-        remedy: "Connect the machine to mains soon. The power service saves power from here \
+        remedy: Action::said(
+            "Connect the machine to mains soon. The power service saves power from here \
                  on until it is connected.",
+        ),
     }),
     fault: Some(Bound {
         at: Exact::decimal(5, 2),
-        remedy: "Connect the machine to mains now: it powers itself off when the battery is \
+        remedy: Action::said(
+            "Connect the machine to mains now: it powers itself off when the battery is \
                  empty, and what is not saved is lost.",
+        ),
     }),
     window: "now",
     source: "the owner's power saver at 20 % (Q-631, P-5) and the desktop's critically low \
@@ -325,8 +362,11 @@ pub static UNIT_RESTARTS: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::whole(3),
-        remedy: "The unit fails and is started again in a loop: its messages say why it \
-                 ends, `atomos logs` shows them.",
+        remedy: Action::run(
+            "The unit fails and is started again in a loop: its messages say why it \
+                 ends, and this shows them.",
+            "atomos logs",
+        ),
     }),
     fault: None,
     window: "the count over 5 min",
@@ -348,7 +388,7 @@ pub static PROCESSOR_BUSY: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(8, 1),
-        remedy: "The Resource Monitor's apps and processes show what takes the time.",
+        remedy: Action::said("The Resource Monitor's apps and processes show what takes the time."),
     }),
     fault: None,
     window: "the average over 10 s",
@@ -370,7 +410,7 @@ pub static PROCESSOR_IOWAIT: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(1, 1),
-        remedy: "The Resource Monitor's disks show which one is slow or busy.",
+        remedy: Action::said("The Resource Monitor's disks show which one is slow or busy."),
     }),
     fault: None,
     window: "the average over 10 s",
@@ -392,8 +432,10 @@ pub static PROCESSOR_STEAL: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(1, 1),
-        remedy: "The host this machine runs on is too busy: give it fewer guests or more \
+        remedy: Action::said(
+            "The host this machine runs on is too busy: give it fewer guests or more \
                  processors.",
+        ),
     }),
     fault: None,
     window: "the average over 10 s",
@@ -416,7 +458,7 @@ pub static MEMORY_AVAILABLE: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(1, 1),
-        remedy: "The Resource Monitor's apps and processes show what holds memory.",
+        remedy: Action::said("The Resource Monitor's apps and processes show what holds memory."),
     }),
     fault: None,
     window: "now",
@@ -438,7 +480,7 @@ pub static SWAP_USED: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(8, 1),
-        remedy: "Memory runs short: the Resource Monitor shows what holds it.",
+        remedy: Action::said("Memory runs short: the Resource Monitor shows what holds it."),
     }),
     fault: None,
     window: "now",
@@ -460,8 +502,11 @@ pub static DISK_LATENCY: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(1, 1),
-        remedy: "The disk is slow or overloaded: `lshardware disks` says its health, and the \
+        remedy: Action::run(
+            "The disk is slow or overloaded: this says its health, and the \
                  Resource Monitor which apps and services read and write most.",
+            "lshardware disks",
+        ),
     }),
     fault: None,
     window: "the average over 10 s",
@@ -483,7 +528,9 @@ pub static DISK_BUSY: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(8, 1),
-        remedy: "The Resource Monitor shows which apps and services read and write most.",
+        remedy: Action::said(
+            "The Resource Monitor shows which apps and services read and write most.",
+        ),
     }),
     fault: None,
     window: "the average over 10 s",
@@ -506,8 +553,10 @@ pub static NETWORK_UTILISATION: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(8, 1),
-        remedy: "The link is nearly full: the Resource Monitor shows which apps and services \
+        remedy: Action::said(
+            "The link is nearly full: the Resource Monitor shows which apps and services \
                  send and receive most.",
+        ),
     }),
     fault: None,
     window: "the average over 10 s",
@@ -529,8 +578,11 @@ pub static NETWORK_ERRORS: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(1, 2),
-        remedy: "Look at the cable, the port and the link's speed and duplex at both ends: \
-                 `lsnetwork` shows the link's counters.",
+        remedy: Action::run(
+            "Look at the cable, the port and the link's speed and duplex at both ends: \
+                 this shows the link's counters.",
+            "lsnetwork",
+        ),
     }),
     fault: None,
     window: "the average over 10 s",

@@ -83,8 +83,9 @@ static BOUNDS: Threshold = Threshold {
 
 /// What the tests' check says to do about each problem: its entry's text,
 /// whatever the item.
-pub(crate) const REMEDY: &str =
-    "Do what the entry test-check says; until then the item stays a problem.";
+pub(crate) const REMEDY: runtime::Action = runtime::Action::said(
+    "Do what the entry test-check says; until then the item stays a problem.",
+);
 
 /// A runtime check that gives the verdict it is told, whatever it reads:
 /// what a test needs to reach every verdict.

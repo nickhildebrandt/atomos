@@ -9,14 +9,19 @@
 //! written from it.
 
 use super::rows;
-use super::{Check, Exact, Marked, Marks, Measure, Rule, State, States};
+use super::{Action, Check, Exact, Marked, Marks, Measure, Rule, State, States};
 use crate::status::Verdict::{Fault, Fine, Unknown, Warning};
 use crate::{Category, Entry, Kind, Known};
 
 /// What to do where a pool's state could not be read.
-const POOL_UNREAD: &str = "The pool's state could not be read: see whether it is imported -- \
-                           `atomos status storage` names every pool -- and the machine's \
-                           messages say why its state was not read.";
+const POOL_UNREAD: Action = Action::run(
+    "The pool's state could not be read: see whether it is imported -- this names every pool \
+     -- and the machine's messages say why its state was not read.",
+    "atomos status storage",
+);
+
+/// What names a pool's disks and says its state as ZFS does.
+const POOL_STATE: &str = "atomos status storage.pool.<pool>";
 
 /// A pool whose blocks take much of its capacity.
 pub static POOL_ROOM: Entry = Entry {
@@ -69,14 +74,14 @@ pub static POOL_HEALTH: Entry = Entry {
                     meaning: "running without its full redundancy: a device of it is missing or \
                               failing, and enough copies remain to go on",
                     verdict: Warning,
-                    remedy: Some(
+                    remedy: Some(Action::run(
                         "The pool runs without its full redundancy: one more failure may \
-                         lose data. `atomos status storage.pool.<pool>` names the disk that is \
-                         missing or failing; \
+                         lose data. This names the disk that is missing or failing; \
                          where it is only disconnected, connect it again. How a failed disk \
                          is replaced on atomos is not decided yet (study diskreplace): until \
                          it is, keep the backup current and change nothing on the pool.",
-                    ),
+                        POOL_STATE,
+                    )),
                 },
                 State {
                     word: "FAULTED",
@@ -84,41 +89,42 @@ pub static POOL_HEALTH: Entry = Entry {
                               redundancy, or what they hold does not match what it should, and \
                               too few copies remain to go on",
                     verdict: Fault,
-                    remedy: Some(
+                    remedy: Some(Action::run(
                         "The pool has lost more disks than its redundancy holds, and what it \
-                         holds cannot be read. Bring back the disks `atomos status \
-                         storage.pool.<pool>` names as missing; where they are lost, the data \
-                         comes back from its backup.",
-                    ),
+                         holds cannot be read. Bring back the disks this names as missing; \
+                         where they are lost, the data comes back from its backup.",
+                        POOL_STATE,
+                    )),
                 },
                 State {
                     word: "UNAVAIL",
                     meaning: "its devices could not be opened",
                     verdict: Fault,
-                    remedy: Some(
+                    remedy: Some(Action::run(
                         "The pool's disks cannot be opened: see whether they are connected \
-                         and powered, as `atomos status storage.pool.<pool>` names them.",
-                    ),
+                         and powered, as this names them.",
+                        POOL_STATE,
+                    )),
                 },
                 State {
                     word: "OFFLINE",
                     meaning: "taken offline on purpose, by `zpool offline`",
                     verdict: Fault,
-                    remedy: Some(
+                    remedy: Some(Action::said(
                         "The pool was taken offline: nothing on it can be read or written. \
                          Restart the machine, which imports it again; atomos has no command yet \
                          that brings a pool online while the machine runs, and one changed by \
                          hand is a departure its status warns of.",
-                    ),
+                    )),
                 },
                 State {
                     word: "REMOVED",
                     meaning: "its device was removed while the machine ran",
                     verdict: Fault,
-                    remedy: Some(
+                    remedy: Some(Action::said(
                         "The pool's device was removed while the machine ran: connect it \
                          again.",
-                    ),
+                    )),
                 },
                 State {
                     word: "SUSPENDED",
@@ -126,18 +132,21 @@ pub static POOL_HEALTH: Entry = Entry {
                               -- most often its disks lost: it waits until they answer again and \
                               its errors are cleared",
                     verdict: Fault,
-                    remedy: Some(
+                    remedy: Some(Action::said(
                         "ZFS stopped the pool's input and output after errors it could not \
                          get past: see whether its disks are connected and answer, then \
                          restart the machine, which imports the pool again. atomos has no \
                          command yet that lets ZFS go on while the machine runs, and one \
                          changed by hand is a departure its status warns of.",
-                    ),
+                    )),
                 },
             ],
-            unlisted: "ZFS said a state of the pool this check does not know: `atomos status \
-                       storage.pool.<pool>` says it as ZFS does, and the pool is judged \
-                       unknown until atomos knows the word.",
+            unlisted: Action::run(
+                "ZFS said a state of the pool this check does not know: this says \
+                       it as ZFS does, and the pool is judged unknown until atomos knows the \
+                       word.",
+                POOL_STATE,
+            ),
             vectors: &[
                 ("ONLINE", Fine),
                 ("DEGRADED", Warning),
@@ -174,8 +183,10 @@ pub static FILE_SYSTEM_ROOM: Entry = Entry {
         explanation: "Little of a file system that holds the machine's own state is still \
                       available. Programs that cannot write their files fail, and the \
                       journal keeps less of what it is told.",
-        unreadable: "See whether the file system is mounted where the machine keeps its state; \
+        unreadable: Action::said(
+            "See whether the file system is mounted where the machine keeps its state; \
                      the machine's messages say why its room was not read.",
+        ),
     }),
 };
 
@@ -197,8 +208,10 @@ pub static CERTIFICATE_EXPIRING: Entry = Entry {
                       Its renewal should have replaced it a month before its end: that it has \
                       not means the renewal fails. Past its end every client that checks it \
                       refuses the service.",
-        unreadable: "The certificate could not be read: see whether the service that shows it \
+        unreadable: Action::said(
+            "The certificate could not be read: see whether the service that shows it \
                      has it where its configuration says, and what its messages say.",
+        ),
     }),
 };
 
@@ -222,8 +235,10 @@ pub static BACKUP_LATE: Entry = Entry {
         rule: Rule::Bounds(&rows::BACKUP_AGE),
         explanation: "A backup's last good copy is older than the project asks: a copy was \
                       missed. What changed since the last good copy is not backed up.",
-        unreadable: "The backup's record could not be read: the backup's messages say what \
+        unreadable: Action::said(
+            "The backup's record could not be read: the backup's messages say what \
                      its last attempt did.",
+        ),
     }),
 };
 
@@ -245,8 +260,10 @@ pub static CLOCK_OFFSET: Entry = Entry {
                       The machine's records then disagree with every other machine's, and \
                       far off it refuses certificates that are valid or takes ones that have \
                       ended.",
-        unreadable: "The time service's state could not be read: see whether it runs; the \
+        unreadable: Action::said(
+            "The time service's state could not be read: see whether it runs; the \
                      machine's messages say why.",
+        ),
     }),
 };
 
@@ -267,8 +284,10 @@ pub static MEMORY_PRESSURE: Entry = Entry {
         explanation: "For part of the time every task that had work to do waited for memory: \
                       the machine runs short of it and reclaims more than it works. It is the \
                       kernel's own measure of the shortage, not how much memory is in use.",
-        unreadable: "The kernel's pressure stall information could not be read: the kernel \
+        unreadable: Action::said(
+            "The kernel's pressure stall information could not be read: the kernel \
                      the machine runs may not provide it.",
+        ),
     }),
 };
 
@@ -288,8 +307,10 @@ pub static IO_PRESSURE: Entry = Entry {
         rule: Rule::Bounds(&rows::IO_STALL_SHARE),
         explanation: "For part of the time every task that had work to do waited for input \
                       or output: the disks do not keep up with what the machine asks of them.",
-        unreadable: "The kernel's pressure stall information could not be read: the kernel \
+        unreadable: Action::said(
+            "The kernel's pressure stall information could not be read: the kernel \
                      the machine runs may not provide it.",
+        ),
     }),
 };
 
@@ -312,8 +333,10 @@ pub static BATTERY_LOW: Entry = Entry {
         rule: Rule::Bounds(&rows::BATTERY_CHARGE),
         explanation: "The machine runs on its batteries and little charge is left. It is \
                       judged only while the machine runs on them: on mains nothing is at risk.",
-        unreadable: "The batteries' charge could not be read: the power service's messages say \
+        unreadable: Action::said(
+            "The batteries' charge could not be read: the power service's messages say \
                      why.",
+        ),
     }),
 };
 
@@ -420,7 +443,7 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
                       critical mark or alarm, at which it is harmed. A mark below 1 degree \
                       Celsius is none: a chip that states nought states no mark, and a \
                       sensor without a mark is absent, never judged fine.",
-        unreadable: "The sensor could not be read: its driver's messages say why.",
+        unreadable: Action::said("The sensor could not be read: its driver's messages say why."),
     }),
 };
 
@@ -489,15 +512,19 @@ pub static UNIT_FAILED: Entry = Entry {
                     meaning: "stopped with an error: its process exited with an error code or \
                               crashed, an operation timed out, or it was restarted too often",
                     verdict: Fault,
-                    remedy: Some(
-                        "The unit's messages say why it ended: `atomos logs` shows them. What \
+                    remedy: Some(Action::run(
+                        "The unit's messages say why it ended, and this shows them. What \
                          depends on it stopped with it.",
-                    ),
+                        "atomos logs",
+                    )),
                 },
             ],
-            unlisted: "systemd said a state of the unit this check does not know: `atomos \
-                       status health.units.<unit>` says it as systemd does, and the unit is \
-                       judged unknown until atomos knows the word.",
+            unlisted: Action::run(
+                "systemd said a state of the unit this check does not know: this \
+                       says it as systemd does, and the unit is judged unknown until atomos \
+                       knows the word.",
+                "atomos status health.units.<unit>",
+            ),
             vectors: &[
                 ("active", Fine),
                 ("reloading", Fine),
@@ -513,8 +540,10 @@ pub static UNIT_FAILED: Entry = Entry {
         }),
         explanation: "A system unit ended in failure, and its service manager does not start \
                       it again. What it does for the machine is not done.",
-        unreadable: "systemd's state of its units could not be read: the agent's messages say \
+        unreadable: Action::said(
+            "systemd's state of its units could not be read: the agent's messages say \
                      why.",
+        ),
     }),
 };
 
@@ -534,8 +563,10 @@ pub static UNIT_RESTARTING: Entry = Entry {
         rule: Rule::Bounds(&rows::UNIT_RESTARTS),
         explanation: "A system unit was restarted by its service manager several times within \
                       minutes: it fails, and is started again, in a loop.",
-        unreadable: "systemd's count of the unit's restarts could not be read: the agent's \
+        unreadable: Action::said(
+            "systemd's count of the unit's restarts could not be read: the agent's \
                      messages say why.",
+        ),
     }),
 };
 

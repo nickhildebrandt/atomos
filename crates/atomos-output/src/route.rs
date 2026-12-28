@@ -21,6 +21,8 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use atomos_terminal_text::{Margins, wrap};
+
 use crate::board::{Board, Id, Line};
 use crate::look::{self, CHECK, Look};
 use crate::outcome::StepOutcome;
@@ -244,7 +246,7 @@ impl Route {
         ));
         for index in std::mem::take(&mut state.held) {
             self.output
-                .emit(&line(look, &state, index, self.output.width()));
+                .emit(&line(look, &state, index, self.output.drawn_width()));
         }
     }
 
@@ -336,7 +338,7 @@ impl Route {
         }
         let failed = outcome == Some(StepOutcome::Failed);
         state.running.retain(|running| *running != index);
-        let (look, width) = (self.output.look(), self.output.width());
+        let (look, width) = (self.output.look(), self.output.drawn_width());
         if state.planned {
             self.output.emit(&line(look, &state, index, width));
         } else if failed {
@@ -464,7 +466,7 @@ impl Drop for Route {
                 .timed(|timeline| timeline.route((&self.shared.title, track), started));
         }
         if !state.planned {
-            let (look, width) = (self.output.look(), self.output.width());
+            let (look, width) = (self.output.look(), self.output.drawn_width());
             for held in std::mem::take(&mut state.held) {
                 self.output.emit(&line(look, &state, held, width));
             }
@@ -485,8 +487,12 @@ fn after(ending: StepOutcome, took: Duration) -> String {
     format!("{ending} after {}", look::duration(took))
 }
 
-/// The line of a step that ended.
-fn line(look: Look, state: &State, index: usize, width: usize) -> String {
+/// The line of a step that ended. Where it is drawn, as wide as the
+/// terminal: its name wrapped under itself at its spaces, whole, with its
+/// time at the end of its first line (decision 0028, 2026-12-13: a step's
+/// own line, once it ends, says its name whole); where it is not, a line of
+/// a log's width, its name on it whatever its length.
+fn line(look: Look, state: &State, index: usize, width: Option<usize>) -> String {
     let total = state.planned.then_some(state.steps.len());
     let Some(step) = state.steps.get(index) else {
         return String::new();
@@ -502,8 +508,9 @@ fn line(look: Look, state: &State, index: usize, width: usize) -> String {
             } else {
                 look.dim(&look::duration(*took))
             };
-            look::spread(
-                &format!(" {} {place} {}", look.good(CHECK), step.name),
+            ended(
+                &format!(" {} {place} ", look.good(CHECK)),
+                &step.name,
                 &right,
                 width,
             )
@@ -513,18 +520,45 @@ fn line(look: Look, state: &State, index: usize, width: usize) -> String {
         Phase::Done {
             took,
             how: Ended::Unanswered,
-        } => look::spread(
-            &format!("   {place} {}", step.name),
+        } => ended(
+            &format!("   {place} "),
+            &step.name,
             &look.warn(&after(StepOutcome::Unanswered, *took)),
             width,
         ),
-        Phase::Failed { took } => look::spread(
-            &format!("   {place} {}", step.name),
+        Phase::Failed { took } => ended(
+            &format!("   {place} "),
+            &step.name,
             &look.bad(&after(StepOutcome::Failed, *took)),
             width,
         ),
         Phase::Waiting | Phase::Running { .. } => format!("   {place} {}", step.name),
     }
+}
+
+/// A finished step's line: `before` it, its `name`, and `right` at its end,
+/// `width` wide where it is drawn ([`line`]).
+fn ended(before: &str, name: &str, right: &str, width: Option<usize>) -> String {
+    let Some(width) = width else {
+        return look::spread(&format!("{before}{name}"), right, look::PLAIN_WIDTH);
+    };
+    let at = look::width(before);
+    let lines = wrap(
+        name,
+        width,
+        Margins {
+            first: at + look::width(right) + 1,
+            indent: at,
+            hang: 0,
+        },
+    );
+    let (first, rest) = lines
+        .split_first()
+        .map_or(("", &[][..]), |(first, rest)| (first.as_str(), rest));
+    std::iter::once(look::spread(&format!("{before}{first}"), right, width))
+        .chain(rest.iter().cloned())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[cfg(test)]
@@ -542,7 +576,13 @@ mod tests {
     #[test]
     fn the_steps_finished_are_those_that_ended_in_the_route_s_order_with_their_times() {
         let kept = Kept::new();
-        let output = Output::with(false, false, false, &Sink::Kept(kept.clone()));
+        let output = Output::with(
+            false,
+            false,
+            false,
+            &Sink::Kept(kept.clone()),
+            crate::tests::columns(80),
+        );
         let route = output.route("Build gw");
         let step = Timed {
             phase: "step",
@@ -631,7 +671,13 @@ mod tests {
     fn a_step_that_got_no_answer_says_so_and_the_route_goes_on() {
         for colour in [false, true] {
             let kept = Kept::new();
-            let output = Output::with(false, false, colour, &Sink::Kept(kept.clone()));
+            let output = Output::with(
+                false,
+                false,
+                colour,
+                &Sink::Kept(kept.clone()),
+                crate::tests::columns(80),
+            );
             let route = output.route("Ask why c2.example.net is refused");
             let machine = route.add("Ask gw01's resolver, at 192.168.10.1");
             let upstream = route.add("Ask a resolver gw01 asks upstream: 9.9.9.9");
@@ -668,7 +714,13 @@ mod tests {
         // Drawn on a terminal, the step's line on the screen says it the
         // same way, in the colour of a warning, and the next step ends done.
         let kept = Kept::new();
-        let output = Output::with(false, true, true, &Sink::Kept(kept.clone()));
+        let output = Output::with(
+            false,
+            true,
+            true,
+            &Sink::Kept(kept.clone()),
+            crate::tests::columns(80),
+        );
         let route = output.route("Ask why c2.example.net is refused");
         let machine = route.add("Ask gw01's resolver, at 192.168.10.1");
         let upstream = route.add("Ask a resolver gw01 asks upstream: 9.9.9.9");
@@ -712,7 +764,13 @@ mod tests {
         // Drawn, so that a running step has a line to stay short: the newest
         // logged line goes under it, and the step's own line keeps its name.
         let kept = Kept::new();
-        let output = Output::with(false, true, false, &Sink::Kept(kept.clone()));
+        let output = Output::with(
+            false,
+            true,
+            false,
+            &Sink::Kept(kept.clone()),
+            crate::tests::columns(80),
+        );
         let route = output.route("Build gw");
         let step = route.add("Install packages: chromium");
         route.plan();
@@ -767,5 +825,68 @@ mod tests {
             "{shown:?}"
         );
         assert!(shown[2..].iter().all(String::is_empty), "{shown:?}");
+    }
+
+    /// The long step of an install, as a pseudo-terminal of eighty columns
+    /// showed it (clarity round 27, A27-5): its finished line wraps under
+    /// itself, its name whole, its time at the end of its first line.
+    #[test]
+    fn a_finished_step_wider_than_the_terminal_wraps_under_itself() {
+        let look = crate::look::Look::new(false);
+        let before = format!(" {} {} ", super::CHECK, look.place(29, Some(50)));
+        let name = "Write atomos Setup's target, its install program's service and what the \
+                    image declares its installation lays out";
+        assert_eq!(
+            super::ended(&before, name, "0.4 s", Some(80))
+                .lines()
+                .collect::<Vec<_>>(),
+            [
+                " \u{2713} [30/50] Write atomos Setup's target, its install program's service and  0.4 s",
+                "           what the image declares its installation lays out",
+            ]
+        );
+        assert_eq!(
+            super::ended(&before, name, "0.4 s", None),
+            format!("{before}{name} 0.4 s"),
+            "a log's line is one, whatever its length"
+        );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Whatever its name, a finished step's line on a terminal of forty,
+        /// eighty or a hundred and twenty columns is no wider than the
+        /// terminal, and its name is whole: its words in their order, on the
+        /// first line and those under it (clarity round 27, A27-5).
+        #[test]
+        fn a_finished_step_s_name_is_whole_and_inside_the_terminal(
+            words in proptest::collection::vec("[A-Za-z0-9:/,.()'-]{1,15}", 1..30),
+            cached in proptest::bool::ANY,
+        ) {
+            let name = words.join(" ");
+            let look = crate::look::Look::new(false);
+            let before = format!(" {} {} ", super::CHECK, look.place(29, Some(50)));
+            let right = if cached { "cached" } else { "2 min 01 s" };
+            for width in [40, 80, 120] {
+                let said = super::ended(&before, &name, right, Some(width));
+                let lines: Vec<&str> = said.lines().collect();
+                for line in &lines {
+                    proptest::prop_assert!(
+                        crate::look::width(line) <= width,
+                        "{:?} at {}", line, width
+                    );
+                }
+                let first = lines[0]
+                    .strip_prefix(before.as_str())
+                    .and_then(|line| line.strip_suffix(right))
+                    .map(str::trim_end);
+                proptest::prop_assert!(first.is_some(), "{:?}", lines[0]);
+                let read: Vec<&str> = first
+                    .into_iter()
+                    .chain(lines[1..].iter().map(|line| line.trim_start()))
+                    .collect();
+                proptest::prop_assert_eq!(read.join(" "), name.clone(), "at {}", width);
+            }
+        }
     }
 }

@@ -1266,8 +1266,9 @@ fn summary(
 
     // Each file the build wrote.
     summary.section("Files");
+    let mut table = summary.table(["File", "Size", "Path"]);
     for row in files_said(named, built) {
-        summary.row(row);
+        table.row(row);
     }
     summary
 }
@@ -1424,7 +1425,7 @@ fn kept(
     if !written.is_empty() {
         summary.section("Written");
         for path in written {
-            summary.row([path.display().to_string()]);
+            summary.line(path.display().to_string());
         }
     }
     summary

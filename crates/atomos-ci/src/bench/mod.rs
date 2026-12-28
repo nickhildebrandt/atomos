@@ -96,7 +96,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use atomos_output::{Output, Summary};
+use atomos_output::{Output, Summary, Table};
 use atomos_statistics::{Level, Sample, Verdict, compared};
 
 use crate::process::{self, Program};
@@ -2219,6 +2219,7 @@ fn judged(
     });
     let mut came = Came::Held;
     let mut used = None;
+    let mut table = summary.table(["Measure", "Before", "Candidate", "Change"]);
     for measure in measures(scenario, (runs, claimed), bound) {
         // Every run's value, or none: a measure some run did not say is
         // said as such, never compared on the runs that did.
@@ -2248,7 +2249,7 @@ fn judged(
             }
             (true, ..) => "held",
         };
-        said((scenario, pass), &measure, gate, (rows, &mut summary));
+        said((scenario, pass), &measure, gate, (rows, &mut table));
     }
     if let Some(accepted) = used.filter(|_| came == Came::Held) {
         output.note(&format!(
@@ -2286,7 +2287,7 @@ fn said(
     (scenario, pass): (&Scenario, Pass),
     measure: &Measure,
     gate: &str,
-    (rows, summary): (&mut Rows, &mut Summary),
+    (rows, table): (&mut Rows, &mut Table<'_, 4>),
 ) {
     let [before, candidate] = measure.said();
     let shift = measure.shift();
@@ -2318,7 +2319,7 @@ fn said(
             |value| measure.unit.said(value),
         )
     };
-    summary.row([
+    table.row([
         measure.name.clone(),
         shown(before_median),
         shown(candidate_median),
@@ -2365,6 +2366,7 @@ fn phases_said(runs: &[Vec<Measurement>; 2], summary: &mut Summary) {
         return;
     }
     summary.section("Phases, median over the runs (said, not judged)");
+    let mut table = summary.table(["Phase", "Before", "Candidate", "Factor"]);
     for name in names {
         let [before, candidate] = [0, 1].map(|index| {
             runs[index]
@@ -2381,7 +2383,7 @@ fn phases_said(runs: &[Vec<Measurement>; 2], summary: &mut Summary) {
             |_| "-".to_owned(),
             |shift| format!("\u{d7}{:.3}", shift.factor),
         );
-        summary.row([
+        table.row([
             name,
             format!("{:.2} s", median(&before)),
             format!("{:.2} s", median(&candidate)),

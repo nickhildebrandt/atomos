@@ -211,7 +211,11 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
     let why = held_by(&declared).expect_err("unacknowledged");
     assert!(
         why.contains("processors: 4 processors at the recommended")
-            && why.contains("warning: below-recommended-processors"),
+            && why.ends_with(
+                "acknowledge in the machine's file, each with why this machine is right anyway: \
+                 below-recommended-processors"
+            )
+            && !why.contains("warning:"),
         "{why}"
     );
     declared.acknowledged = Acknowledged::of(["below-recommended-processors"]);

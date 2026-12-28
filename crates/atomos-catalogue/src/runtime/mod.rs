@@ -81,7 +81,7 @@ pub struct Check {
     pub explanation: &'static str,
     /// What to do where its source could not be read: what judges the
     /// [`Verdict::Unknown`] it then gives.
-    pub unreadable: &'static str,
+    pub unreadable: Action,
 }
 
 /// How a check judges a reading: by a threshold, or -- where it has none
@@ -171,7 +171,7 @@ impl Rule {
     /// word they do not name; none where it is fine, and none for what the
     /// rule cannot read, which its check says ([`Check::remedy`]).
     #[must_use]
-    pub fn remedy(&self, observed: &Observed<'_>) -> Option<&'static str> {
+    pub fn remedy(&self, observed: &Observed<'_>) -> Option<Action> {
         let verdict = self.judge(observed);
         match (self, observed) {
             (Self::Bounds(threshold), _) => threshold.bound(verdict).map(|bound| bound.remedy),
@@ -179,7 +179,7 @@ impl Rule {
             // A reading that states no mark was read: why it is absent, not
             // the unread text.
             (Self::Marks(marks), Observed::Marked(marked)) if !marks.is_marked(marked) => {
-                Some(marks.unmarked)
+                Some(Action::said(marks.unmarked))
             }
             (Self::Marks(marks), _) => marks.remedy(verdict),
             (Self::States(_), _) => None,
@@ -198,7 +198,7 @@ impl Rule {
                 .map(|(verdict, bound)| Remedy {
                     verdict,
                     state: None,
-                    text: bound.remedy,
+                    action: bound.remedy,
                 })
                 .collect(),
             Self::States(states) => states
@@ -208,7 +208,7 @@ impl Rule {
                     Some(Remedy {
                         verdict: state.verdict,
                         state: Some(state.word),
-                        text: state.remedy?,
+                        action: state.remedy?,
                     })
                 })
                 .collect(),
@@ -216,12 +216,12 @@ impl Rule {
                 Remedy {
                     verdict: Verdict::Warning,
                     state: None,
-                    text: marks.warning,
+                    action: Action::said(marks.warning),
                 },
                 Remedy {
                     verdict: Verdict::Fault,
                     state: None,
-                    text: marks.fault,
+                    action: Action::said(marks.fault),
                 },
             ],
         };
@@ -263,7 +263,7 @@ impl Check {
     /// among them -- and [`Check::unreadable`] for any other unknown; none
     /// where it is fine.
     #[must_use]
-    pub fn remedy(&self, observed: &Observed<'_>) -> Option<&'static str> {
+    pub fn remedy(&self, observed: &Observed<'_>) -> Option<Action> {
         match self.judge(observed) {
             Verdict::Unknown => self.rule.remedy(observed).or(Some(self.unreadable)),
             _ => self.rule.remedy(observed),
@@ -281,7 +281,37 @@ pub struct Remedy {
     /// judges states.
     pub state: Option<&'static str>,
     /// What to do.
+    pub action: Action,
+}
+
+/// What to do, in English, and the command it names to run, where it
+/// names one: the command apart from the text, so that every surface lays
+/// it out as lines to copy -- under the text, never wrapped into it and
+/// never broken in the middle (decision 0028, 2026-12-28). The text names
+/// it as "this".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Action {
+    /// What to do.
     pub text: &'static str,
+    /// The command it names, a line to copy, where it names one.
+    pub run: Option<&'static str>,
+}
+
+impl Action {
+    /// What to do, naming no command.
+    #[must_use]
+    pub const fn said(text: &'static str) -> Self {
+        Self { text, run: None }
+    }
+
+    /// What to do, and the command `run` it names as "this".
+    #[must_use]
+    pub const fn run(text: &'static str, run: &'static str) -> Self {
+        Self {
+            text,
+            run: Some(run),
+        }
+    }
 }
 
 /// One finding of a runtime entry, raised: the entry, its subject where it
@@ -297,7 +327,7 @@ pub struct Judged {
     pub verdict: Verdict,
     /// What to do about it, as its check says for what was read: none
     /// where it is fine.
-    pub remedy: Option<&'static str>,
+    pub remedy: Option<Action>,
 }
 
 impl Judged {

@@ -29,7 +29,13 @@
 //!
 //! This is the one rendering of a refusal for a person (D-20261223-0309):
 //! every command says a configuration's refusals through it, each refusal of
-//! a run once, and the count after them.
+//! a run once, and the count after them. What it renders is
+//! `atomos-output`'s typed [`atomos_output::Diagnostic`], which the one
+//! writer lays out: the gutter, the hanging step and the wrapping are its,
+//! never a second indentation here. A finding held until it is acknowledged
+//! and a choice not written are diagnostics too, their places said in
+//! words ([`Diagnostic::at`]) and what to copy a block
+//! ([`Diagnostic::block`]) that is never wrapped or re-indented.
 
 use atomos_yaml::excerpt::{Excerpt, Mask, excerpt};
 
@@ -56,6 +62,19 @@ pub struct Diagnostic {
     /// secret is referred to in: a key nobody knows, which may be the name
     /// of a secret's field mistyped.
     pub withheld: Vec<String>,
+    /// The place it is about said in words, where no line and column of it
+    /// are shown: `gw.atomos.yaml, line 20, services.speaks`, or where a
+    /// choice not written goes.
+    pub at: Option<String>,
+    /// Lines to be written where [`Diagnostic::at`] says: shown in the
+    /// gutter, unnumbered, as they would stand there.
+    pub inserted: Option<atomos_output::Verbatim>,
+    /// What else is said of it, each a `=` line, before what was expected,
+    /// found and to be done.
+    pub notes: Vec<String>,
+    /// What to copy, last: an acknowledgement, a command line -- never
+    /// wrapped or re-indented.
+    pub block: Option<atomos_output::Verbatim>,
 }
 
 /// A place a diagnostic points at.
@@ -67,17 +86,6 @@ pub struct Place {
     pub location: Option<Location>,
     /// What this place contributes, said beside its mark.
     pub note: Option<String>,
-}
-
-/// A diagnostic as lines: its header, said after the label, and the lines
-/// below it, said as they are -- never wrapped, so that a mark stays under
-/// what it marks.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Rendered {
-    /// What follows the label on its line.
-    pub header: String,
-    /// The place, the lines and what was expected, found and to be done.
-    pub body: Vec<String>,
 }
 
 /// The fields a secret is referred to in (`vault:<entry>`): their values
@@ -133,55 +141,55 @@ impl Diagnostic {
             found: None,
             help: None,
             withheld: Vec::new(),
+            at: None,
+            inserted: None,
+            notes: Vec::new(),
+            block: None,
         }
     }
 
-    /// The diagnostic as lines, each place's line read from the text
-    /// `source` gives for its file -- the text the command read, never the
-    /// file again -- and shown without it where it gives none.
+    /// The diagnostic as the one writer lays it out, each place's line
+    /// read from the text `source` gives for its file -- the text the
+    /// command read, never the file again -- and shown without it where it
+    /// gives none.
     #[must_use]
-    pub fn rendered(&self, source: &dyn Fn(&str) -> Option<String>) -> Rendered {
-        let places: Vec<(&Place, Option<Excerpt>)> = self
-            .primary
-            .iter()
-            .chain(&self.related)
-            .map(|place| (place, self.excerpt(place, source)))
-            .collect();
-        let gutter = places
-            .iter()
-            .filter_map(|(_, excerpt)| excerpt.as_ref())
-            .map(|excerpt| excerpt.line.to_string().len())
-            .max()
-            .unwrap_or(1);
-        let blank = " ".repeat(gutter);
-        let mut body = Vec::new();
-        for (index, (place, excerpt)) in places.iter().enumerate() {
-            let arrow = if index == 0 { "-->" } else { ":::" };
+    pub fn rendered(&self, source: &dyn Fn(&str) -> Option<String>) -> atomos_output::Diagnostic {
+        let mut shown = atomos_output::Diagnostic::new(self.message.clone());
+        for (index, place) in self.primary.iter().chain(&self.related).enumerate() {
             let at = place.location.map_or_else(String::new, |location| {
                 format!(":{}:{}", location.line, location.column)
             });
-            body.push(format!("{blank}{arrow} {}{at}", place.path));
-            match excerpt {
+            let at = format!("{}{at}", place.path);
+            if index == 0 {
+                shown.place(at);
+            } else {
+                shown.related(at);
+            }
+            match self.excerpt(place, source) {
                 Some(excerpt) => {
-                    let mark = if index == 0 { "^" } else { "-" };
-                    body.push(format!("{blank} |"));
-                    body.push(format!("{:>gutter$} | {}", excerpt.line, excerpt.text));
-                    let note = place
-                        .note
-                        .as_ref()
-                        .map_or_else(String::new, |note| format!(" {note}"));
-                    body.push(format!(
-                        "{blank} | {}{}{note}",
-                        " ".repeat(excerpt.marked.start),
-                        mark.repeat(excerpt.marked.len())
-                    ));
+                    shown.excerpt(atomos_output::Excerpt {
+                        number: excerpt.line,
+                        text: excerpt.text,
+                        marked: excerpt.marked,
+                        primary: index == 0,
+                        note: place.note.clone(),
+                    });
                 }
                 None => {
                     if let Some(note) = &place.note {
-                        body.push(format!("{blank} = note: {note}"));
+                        shown.said(format!("note: {note}"));
                     }
                 }
             }
+        }
+        if let Some(at) = &self.at {
+            shown.place(at.clone());
+        }
+        if let Some(inserted) = &self.inserted {
+            shown.inserted(inserted);
+        }
+        for note in &self.notes {
+            shown.said(note.clone());
         }
         let said = [
             ("expected: ", &self.expected),
@@ -190,13 +198,13 @@ impl Diagnostic {
         ];
         for (label, text) in said {
             if let Some(text) = text {
-                body.push(format!("{blank} = {label}{text}"));
+                shown.said(format!("{label}{text}"));
             }
         }
-        Rendered {
-            header: self.message.clone(),
-            body,
+        if let Some(block) = &self.block {
+            shown.block(block.clone());
         }
+        shown
     }
 
     /// The line `place` is at, masked, where its file's text is given and
@@ -217,7 +225,7 @@ impl Diagnostic {
 mod tests {
     use atomos_yaml::excerpt::Mask;
 
-    use super::{Diagnostic, Place, Rendered, shown};
+    use super::{Diagnostic, Place, shown};
     use crate::error::Location;
 
     /// The predicate's table: every kind of place a value may stand at.
@@ -273,8 +281,12 @@ mod tests {
         said.found = Some("an entry name with a space in it".to_owned());
         said.help = Some("name the entry".to_owned());
         let text = "networks:\n  - pppoe:\n      password: vault:isp XYZZY\n";
-        let Rendered { header, body } = said.rendered(&source(text));
-        assert_eq!(header, "networks.pppoe.password: not a usable entry name");
+        let rendered = said.rendered(&source(text));
+        let body = rendered.laid_out(None);
+        assert_eq!(
+            rendered.header(),
+            "networks.pppoe.password: not a usable entry name"
+        );
         assert_eq!(
             body,
             [
@@ -314,7 +326,7 @@ mod tests {
             },
         ];
         let text = "a: 1\n\n\n\n\n\n\n\n\n\n\nb: [x]\n";
-        let Rendered { body, .. } = said.rendered(&source(text));
+        let body = said.rendered(&source(text)).laid_out(None);
         assert_eq!(
             body,
             [
@@ -332,6 +344,9 @@ mod tests {
         );
         // A refusal with no place says what it is alone.
         let alone = Diagnostic::new(&crate::warnings::SCHEMA_MISMATCH, "not YAML".to_owned());
-        assert_eq!(alone.rendered(&source("")).body, Vec::<String>::new());
+        assert_eq!(
+            alone.rendered(&source("")).laid_out(None),
+            Vec::<String>::new()
+        );
     }
 }
