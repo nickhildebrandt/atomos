@@ -423,20 +423,37 @@ fn a_device_the_tests_open_is_listed_for_them_and_given_to_the_person() {
     // make DMA-BUFs of memory open it (atomos-syscall's `dmabuf`, the
     // graphics, protocol and compositor tests), so a machine whose person
     // lacks it is refused by the preflight, not failed by their panics --
-    // and the root's script gives it, as it gives vhost-net.
-    let row = listed()
-        .into_iter()
-        .find(|tool| tool.name == "/dev/udmabuf")
-        .expect("/dev/udmabuf is listed");
-    assert_eq!(row.kind, Kind::Device);
-    for stage in [Stage::Affected, Stage::Mechanism, Stage::Coverage] {
-        assert!(row.stages.contains(&stage), "{}", stage.word());
-    }
+    // and the root's script gives it, as it gives vhost-net. So is
+    // /dev/vhost-vsock, which the kvm group alone has too: atomos-syscall's
+    // and atomos-qemu's tests reserve a machine's context ID on it (roadmap
+    // M15.42), and the script gives it the person at the seat by its rule
+    // and at once.
     let script = std::fs::read_to_string(HOST_SETUP).expect("read");
-    assert!(
-        script
-            .contains("if named /dev/udmabuf; then\n    setfacl -m \"u:${who}:rw\" /dev/udmabuf\n")
-    );
+    for (device, given) in [
+        (
+            "/dev/udmabuf",
+            "if named /dev/udmabuf; then\n    setfacl -m \"u:${who}:rw\" /dev/udmabuf\nfi\n",
+        ),
+        (
+            "/dev/vhost-vsock",
+            "if named /dev/vhost-vsock; then\n    cat > \
+             /etc/udev/rules.d/70-atomos-vhost-vsock.rules <<'RULE'\n# atomos: the user at the \
+             seat may use vhost-vsock, as they may use /dev/kvm.\nKERNEL==\"vhost-vsock\", \
+             TAG+=\"uaccess\", OPTIONS+=\"static_node=vhost-vsock\"\nRULE\n    udevadm \
+             control --reload\n    # At once, for this session; the rule keeps it after a \
+             reboot.\n    setfacl -m \"u:${who}:rw\" /dev/vhost-vsock\nfi\n",
+        ),
+    ] {
+        let row = listed()
+            .into_iter()
+            .find(|tool| tool.name == device)
+            .unwrap_or_else(|| panic!("{device} is listed"));
+        assert_eq!(row.kind, Kind::Device);
+        for stage in [Stage::Affected, Stage::Mechanism, Stage::Coverage] {
+            assert!(row.stages.contains(&stage), "{device}: {}", stage.word());
+        }
+        assert!(script.contains(given), "{device}");
+    }
 }
 
 /// `ci/host-setup.sh`'s command line, as an ordinary user runs it: read

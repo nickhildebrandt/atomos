@@ -154,7 +154,9 @@ use atomos_testkit::evidence::{Phase, phase};
 use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, esp, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use devices::{cards_in, disks_in, handed_in, in_qemu_s_words, in_slots, placed};
+use devices::{
+    cards_in, disks_in, handed_in, in_qemu_s_words, in_slots, placed, protected, read_only,
+};
 use drivers::{FOR_THE_INITRAMFS, initramfs_modules, measured_line, measured_script};
 
 /// What a machine here boots: Debian's kernel, the modules the guests load, a
@@ -2085,8 +2087,8 @@ proptest::proptest! {
         ),
         disks in proptest::collection::vec(
             (
-                0_u8..6,
-                proptest::prelude::any::<bool>(),
+                0_u8..7,
+                0_u8..3,
                 proptest::prelude::any::<bool>(),
                 proptest::prelude::any::<bool>(),
             ),
@@ -2201,6 +2203,13 @@ proptest::proptest! {
             in_slots(&pci),
             placed(&atomos_testkit::qemu::journalled(&described, &at))
         );
+        // Each disk write-protected where the description protects it, and
+        // written to where it does not: QEMU's own word for the drive it
+        // tells the machine's device of.
+        let drives = asked
+            .asked(r#"{"execute":"query-block"}"#)
+            .unwrap_or_else(|why| panic!("QEMU listed no drives: {}", atomos_error::said(&why)));
+        proptest::prop_assert_eq!(read_only(&drives), protected(&described));
         // Its real-time clock where the description starts it: the PC's
         // own word for it, the time its CMOS holds.
         if let Some((year, month, day, hour, minute)) = clock {

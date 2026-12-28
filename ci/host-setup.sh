@@ -3,12 +3,12 @@
 #
 # What needs root of what a machine needs to develop and test atomos, from
 # the one list, ci/tools.tsv (decision 0200): its Debian packages, Vale, the
-# person's subordinate IDs, vhost-net, udmabuf and perf. `cargo xtask setup`
-# runs it where the machine lacks any of them, naming the rows it lacks --
-# of the stages `--for` names, or of every stage -- and installs the list's
-# cargo programs itself, as the person; run by hand, once, as root, it sets up
-# every row, those of measurements done by hand (`by-hand`) among them,
-# which no stage asks for:
+# person's subordinate IDs, vhost-net, vhost-vsock, udmabuf and perf.
+# `cargo xtask setup` runs it where the machine lacks any of them, naming the
+# rows it lacks -- of the stages `--for` names, or of every stage -- and
+# installs the list's cargo programs itself, as the person; run by hand,
+# once, as root, it sets up every row, those of measurements done by hand
+# (`by-hand`) among them, which no stage asks for:
 #
 #     sudo bash ci/host-setup.sh [--slots <count>] [<name> ...]
 #
@@ -188,6 +188,20 @@ if named /dev/udmabuf; then
     setfacl -m "u:${who}:rw" /dev/udmabuf
 fi
 
+# A build machine's channel to its supervisor is a vsock device whose
+# context ID its starter reserves on /dev/vhost-vsock (roadmap M15.42), which
+# Debian gives the kvm group alone; the tests reserve IDs there. Given to
+# the user at the seat as vhost-net is: a static node, tagged by its rule.
+if named /dev/vhost-vsock; then
+    cat > /etc/udev/rules.d/70-atomos-vhost-vsock.rules <<'RULE'
+# atomos: the user at the seat may use vhost-vsock, as they may use /dev/kvm.
+KERNEL=="vhost-vsock", TAG+="uaccess", OPTIONS+="static_node=vhost-vsock"
+RULE
+    udevadm control --reload
+    # At once, for this session; the rule keeps it after a reboot.
+    setfacl -m "u:${who}:rw" /dev/vhost-vsock
+fi
+
 # perf may profile one's own processes, the kernel's own default; Debian's
 # 3 forbids even that (measurement 0123, by hand).
 if named perf-events; then
@@ -201,8 +215,9 @@ fi
 # keeps every gate's processes from every other gate: kill(2) and a write
 # to another's files need the other's user or a capability no slot has.
 # Each slot
-#  - is in the group lanes, and in kvm where the machine has it: /dev/kvm and
-#    /dev/vhost-net are the kvm group's (the QEMU tests). The group lanes
+#  - is in the group lanes, and in kvm where the machine has it: /dev/kvm,
+#    /dev/vhost-net and /dev/vhost-vsock are the kvm group's (the QEMU
+#    tests, the reservation of a machine's context ID). The group lanes
 #    grants nothing of this machine's own: it is what the slots share, for a
 #    gate host's shared work directories -- a directory of the group lanes,
 #    mode 1775, where every slot makes its own entries and removes none of

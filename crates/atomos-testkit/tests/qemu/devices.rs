@@ -12,12 +12,14 @@ use atomos_hardware::level::Level;
 use atomos_qemu::machine::{self, Bus};
 
 /// The disks of `kinds` in `at`, each file made: each its kind -- a
-/// qcow2 on virtio, a directory, a raw file on SATA, on `NVMe` or on
-/// virtio -- whether what the machine writes is thrown away, whether it is
-/// first in the firmware's order, and whether it is bound to a slot of its
-/// own, from 0x18 up, where its bus has slots; every other one of virtio
-/// and `NVMe` of 4096-byte sectors.
-pub(super) fn disks_in(at: &Path, kinds: &[(u8, bool, bool, bool)]) -> Vec<machine::Disk> {
+/// qcow2 on virtio, a directory on SATA or on virtio, a raw file on SATA,
+/// on `NVMe` or on virtio -- what becomes of what the machine writes (kept, thrown away,
+/// or, on every bus but SATA, which QEMU writes to, refused: the disk
+/// write-protected), whether it is first in the firmware's order, and
+/// whether it is bound to a slot of its own, from 0x18 up, where its bus
+/// has slots; every other file on virtio and `NVMe` of 4096-byte sectors,
+/// and every directory of the 512-byte sectors of its FAT.
+pub(super) fn disks_in(at: &Path, kinds: &[(u8, u8, bool, bool)]) -> Vec<machine::Disk> {
     use machine::{Disk, Format, Written};
     // A file of each disk's own: QEMU locks an image against a second
     // writer, as it does a second machine's.
@@ -47,13 +49,14 @@ pub(super) fn disks_in(at: &Path, kinds: &[(u8, bool, bool, bool)]) -> Vec<machi
     kinds
         .iter()
         .enumerate()
-        .map(|(index, (kind, discarded, first, bound))| {
-            let (file, format, bus) = match kind % 6 {
+        .map(|(index, (kind, written, first, bound))| {
+            let (file, format, bus) = match kind % 7 {
                 0 => (qcow2(index), Format::Qcow2, Bus::Virtio),
                 1 => (directory(index), Format::Directory, Bus::Sata),
                 2 => (raw(index), Format::Raw, Bus::Sata),
                 3 => (raw(index), Format::Raw, Bus::Nvme),
                 4 if index < machine::USB_PORTS => (raw(index), Format::Raw, Bus::Usb),
+                6 => (directory(index), Format::Directory, Bus::Virtio),
                 _ => (raw(index), Format::Raw, Bus::Virtio),
             };
             Disk {
@@ -64,14 +67,14 @@ pub(super) fn disks_in(at: &Path, kinds: &[(u8, bool, bool, bool)]) -> Vec<machi
                     .then(|| 0x18 + u8::try_from(index).expect("few")),
                 serial: (bus == Bus::Nvme || index % 2 == 0)
                     .then(|| atomos_testkit::qemu::serial_number(&format!("ATOMOS-{index}"))),
-                written: if *discarded {
-                    Written::Discarded
-                } else {
-                    Written::Kept
+                written: match written % 3 {
+                    0 => Written::Kept,
+                    2 if bus != Bus::Sata => Written::Protected,
+                    _ => Written::Discarded,
                 },
                 // QEMU takes a boot index once.
                 boot_order: (*first && index == 0).then_some(0),
-                block: if bus != Bus::Sata && index % 2 == 1 {
+                block: if bus != Bus::Sata && format != Format::Directory && index % 2 == 1 {
                     4096
                 } else {
                     machine::BLOCK
@@ -159,6 +162,43 @@ pub(super) fn in_slots(answer: &str) -> BTreeMap<u8, (u16, u16)> {
                     u16::try_from(number(&device["id"]["vendor"])).expect("a vendor"),
                     u16::try_from(number(&device["id"]["device"])).expect("a device"),
                 ),
+            )
+        })
+        .collect()
+}
+
+/// Whether QEMU holds each of a machine's disks read-only, by its drive
+/// (`disk<index>`), by `query-block`'s `answer`: what QEMU tells the
+/// machine's device of it. The firmware's flash, QEMU's own, is no disk.
+pub(super) fn read_only(answer: &str) -> BTreeMap<String, bool> {
+    let answer: atomos_json::Value = atomos_json::from_str(answer).expect("QMP answers JSON");
+    answer["return"]
+        .as_array()
+        .expect("the drives")
+        .iter()
+        .filter_map(|drive| {
+            let name = drive["device"].as_str().expect("a drive's name");
+            name.starts_with("disk").then(|| {
+                let read_only = drive["inserted"]["ro"]
+                    .as_bool()
+                    .expect("an inserted medium");
+                (name.to_owned(), read_only)
+            })
+        })
+        .collect()
+}
+
+/// Whether each of `described`'s disks is write-protected, by its drive:
+/// what [`read_only`] is to read of QEMU.
+pub(super) fn protected(described: &machine::Machine) -> BTreeMap<String, bool> {
+    described
+        .disks
+        .iter()
+        .enumerate()
+        .map(|(index, disk)| {
+            (
+                format!("disk{index}"),
+                disk.written == machine::Written::Protected,
             )
         })
         .collect()
