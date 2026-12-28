@@ -20,6 +20,7 @@ members = [
     "crates/atomos-fat",
     "crates/atomos-lexical-path",
     "crates/atomos-layer-memory",
+    "crates/atomos-terms",
     "crates/atomos-testkit",
     "crates/atomos-init",
     "crates/atomos-pools",
@@ -751,6 +752,7 @@ atomos-fat = { path = "crates/atomos-fat", version = "0.1.0" }
 atomos-uri = { path = "crates/atomos-uri", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
 atomos-image-names = { path = "crates/atomos-image-names", version = "0.1.0" }
+atomos-terms = { path = "crates/atomos-terms", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
 atomos-installer = { path = "crates/atomos-installer", version = "0.1.0" }
 atomos-pgwire = { path = "crates/atomos-pgwire", version = "0.1.0" }
@@ -1079,7 +1081,7 @@ opt-level = 3
 # M5.256, the test budgets of atomos-intrusion-detection), is measured as a
 # release builds it: optimised, with atomos-budget, which a defragmenter
 # reserves each datagram's bytes of, a pass over the corpus took 8.8 ms of
-# processor time on a loaded build machine against the budget's 10.9
+# processor time on a loaded build host against the budget's 10.9
 # (2026-12-28).
 [profile.dev.package.atomos-intrusion-detection]
 opt-level = 3

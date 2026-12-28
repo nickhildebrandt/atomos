@@ -2,7 +2,7 @@
 
 //! The kernel's PPP driven through atomos-syscall as a PPPoE client drives
 //! it (roadmap M21.7, decision 0145): what only a machine whose kernel has
-//! PPP can show -- a build machine's cloud kernel has none -- and what
+//! PPP can show -- a build host's cloud kernel has none -- and what
 //! only root may do there, `/dev/ppp` being `CAP_NET_ADMIN`'s. A guest of
 //! Debian's kernel loads PPP's modules and runs the shipped `atomos-testd
 //! attach-ppp` on its loopback, as root: a PPPoE session connected on the

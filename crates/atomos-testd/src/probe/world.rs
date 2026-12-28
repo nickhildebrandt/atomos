@@ -44,7 +44,7 @@ pub(crate) struct Beyond {
     /// through the tunnel: no wire is on them, and the prober stands on each
     /// as a device does (Q-159).
     pub(crate) tunnels: Vec<Network>,
-    /// Each way out the machine is on at a fixed address, with the
+    /// Each way out the machine is on at a static address, with the
     /// provider's router it leaves through (Q-275): where the prober stands
     /// on it as the world.
     pub(crate) gateways: Vec<(String, Ipv4Addr)>,
@@ -591,7 +591,7 @@ impl Prober {
     /// The sides the prober is the world on: where it hands the machine its
     /// address, or stands beyond its provider -- and, where it does either
     /// on no way out, on each way out it stands at the router of, beside a
-    /// fixed address (Q-275), as what the machine sends anywhere else
+    /// static address (Q-275), as what the machine sends anywhere else
     /// arrives there and nothing else stands behind it.
     pub(super) fn world_sides(&self) -> impl Iterator<Item = &Side> {
         let handed =
@@ -752,7 +752,7 @@ mod tests {
 
     #[test]
     fn the_world_answers_behind_a_fixed_way_out_where_no_way_out_is_handed() {
-        // Q-275: a machine whose every way out is a fixed address sends what
+        // Q-275: a machine whose every way out is a static address sends what
         // is for anywhere else to the router the prober stands as there, so
         // the world's servers answer there -- and not on a network the
         // internet is not behind. Beside a way out the prober hands the

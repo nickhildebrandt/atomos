@@ -140,7 +140,7 @@ pub enum Kind {
     /// for the test's own device, or `-`, and -- where one is -- the
     /// tunnel's profile as the build bound the machine with it, or `-`.
     Tunnel,
-    /// A way out the machine is on at a fixed address: the network and the
+    /// A way out the machine is on at a static address: the network and the
     /// provider's router.
     Gateway,
     /// How the machine's vault opens at boot: `hypervisor` or `passphrase`.

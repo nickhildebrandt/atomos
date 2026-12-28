@@ -458,7 +458,7 @@ const REGISTRY_STEPS: Steps = Steps {
 
 /// Why a registry's and an archive's names are looked up once: a build
 /// lasts minutes, and a resolver that loses a question stalled a build
-/// five seconds at every third package (measured on a build machine).
+/// five seconds at every third package (measured on a build host).
 const BUILD_LOOKUPS: &str = "a resolver that loses a question stalled a build five seconds at \
                              every third package; a build lasts minutes";
 
@@ -532,7 +532,7 @@ pub const SCAN: Policy = Policy::new(
 
 /// Where the software-advisory step's feeds are published, and every host their
 /// redirects lead to: a hop to any other is refused. Probed from a build
-/// machine on 2026-12-25 (20:04 UTC), each address the scan asks followed
+/// host on 2026-12-25 (20:04 UTC), each address the scan asks followed
 /// as the client follows it, by a ranged `GET`: the tracker's export, OSV's
 /// Debian archive, NVD's feeds of 2002 and 2026 and a `.meta`, and CISA's
 /// catalogue answer at their own address, with no redirect; FIRST's

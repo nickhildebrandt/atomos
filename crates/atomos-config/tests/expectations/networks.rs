@@ -1312,7 +1312,7 @@ fn a_network_that_hands_addresses_out_is_claimed_a_zone_of_its_own_under_its_nam
     assert_eq!(zone(""), None, "no pool, no zone of its name");
 }
 
-/// A server on two networks at fixed addresses, `lab` and `store`, a member
+/// A server on two networks at static addresses, `lab` and `store`, a member
 /// of its site's cluster on `lab`, its data on its pool -- or, with `cluster`
 /// false, of no cluster and with no pool, which nothing would mount.
 fn on_two_networks(cluster: bool) -> atomos_config::schema::Config {

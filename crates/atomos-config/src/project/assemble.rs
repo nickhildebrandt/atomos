@@ -302,7 +302,7 @@ fn recovery(project: &Project, project_path: &str) -> Option<crate::schema::upda
 /// The scale of `project` (Q-617): its sites' people together -- a site's
 /// headcount is required, and one not written is refused before any machine
 /// is assembled ([`crate::choices`]) -- and its machines, each one, a pair's
-/// two members two and a class's devices none of their own: they are its
+/// two members two and a class's machines none of their own: they are its
 /// people's, counted as people.
 pub(crate) fn scale(project: &Project) -> crate::risk::Scale {
     crate::risk::Scale {
@@ -364,7 +364,7 @@ fn tests_named_once(path: &str, config: &Config) -> Result<(), Error> {
     crate::schema::once(path, &names, "tests.name", "test name")
 }
 
-/// A class's host name, which is each device's own (Q-273): its name, and
+/// A class's host name, which is each machine's own (Q-273): its name, and
 /// digits its machine ID gives it at boot -- written down from its entry,
 /// once what a file may say is checked: nobody writes one. Answers where it
 /// is the project's.
@@ -472,7 +472,7 @@ pub fn written_in_the_project(
 }
 
 /// What only a single machine may say, refused in a class's file (round 15,
-/// a single machine or a class, rules 1 and 4): every device of a class is
+/// a single machine or a class, rules 1 and 4): every machine of a class is
 /// the same image, so what it holds, every device holds.
 ///
 /// - A database served its clients by a certificate of the internal CA:
@@ -481,7 +481,7 @@ pub fn written_in_the_project(
 ///   serves no network, so no clock over NTS either.
 /// - The instance's domain kept pointing at the machine: one name, kept by
 ///   whichever device asked last.
-/// - A port that is a card's hardware address: one device's card, which no
+/// - A port that is a card's hardware address: one machine's card, which no
 ///   other device has -- a class's ports are slots, or found by the
 ///   installer (round 15, rule 4).
 fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
@@ -506,11 +506,11 @@ fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
                  address",
                 "the slot, as udev names it (`pci-0000:00:10.0`) -- `udevadm info \
                  --query=property --property=ID_PATH /sys/class/net/<interface>` says it on a \
-                 device of the class -- or a bond's name",
+                 machine of the class -- or a bond's name",
             ),
             format!("{:?}", port.value),
-            "a hardware address is one device's card, and every other device of the class has \
-             another: name the slot the card is in, which every device of the class has alike",
+            "a hardware address is one machine's card, and every other machine of the class has \
+             another: name the slot the card is in, which every machine of the class has alike",
         ));
     }
     if let Some(dyndns) = &config.dyndns {
@@ -523,7 +523,7 @@ fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
                 "a single machine that keeps it",
             ),
             "a dyndns block".to_owned(),
-            "one name points at one machine: kept by every device of a class, it points at \
+            "one name points at one machine: kept by every machine of a class, it points at \
              whichever asked last",
         ));
     }
@@ -884,7 +884,7 @@ fn network(
                 "consumer: only a single machine provides anything",
             ),
             format!(
-                "{:?} provided by every device of a class",
+                "{:?} provided by every machine of a class",
                 attachment.network.value
             ),
             "make the provider a machine of its own, `instances: one`: of a network, there is \
@@ -1086,7 +1086,7 @@ pub(super) fn address(
             "networks.address",
             (
                 "a session where an address belongs",
-                "dhcp, or the machine's fixed address",
+                "dhcp, or the machine's static address",
             ),
             format!("{:?}", written.value),
             "a PPPoE session is said by its block alone: take `address` out, and write \
@@ -1098,11 +1098,11 @@ pub(super) fn address(
             at(written),
             "networks.address",
             (
-                "a fixed address on a class",
-                "dhcp: a class's devices are told theirs",
+                "a static address on a class",
+                "dhcp: a class's machines are told theirs",
             ),
             format!("{:?}", written.value),
-            "every device of a class is the same image: one fixed address would be every \
+            "every machine of a class is the same image: one static address would be every \
              device's",
         )),
         (text, Some(_)) if text.contains('/') => Err(refused(
@@ -1180,7 +1180,7 @@ fn dialled(
                 "a single machine's: `instances: one`",
             ),
             format!("a session of {:?}", session.username.value),
-            "every device of a class would dial as one account, and a provider lets one \
+            "every machine of a class would dial as one account, and a provider lets one \
              session in: make the machine that dials one of its own",
         ));
     }
@@ -1196,7 +1196,7 @@ fn dialled(
 ///
 /// Two machines that provide one network, a tunnel on a network no machine
 /// provides, a machine that does not assemble,
-/// a fixed address two hosts hold or one in the run its provider hands out,
+/// a static address two hosts hold or one in the run its provider hands out,
 /// a network with no host left for an address derived from a name, an
 /// address asked of a provider that hands none out, one VLAN
 /// id on two networks of one site, a subdomain that hides a name of the

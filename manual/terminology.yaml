@@ -46,15 +46,73 @@
   definition: The file `atomos.project.yaml`, which says what the machines of a project share, such as its sites, its networks, its domain and its administrators.
 
 - term: machine
-  definition: One computer, physical or virtual, that atomos builds an image for and that its project lists by name.
+  definition: One computer, physical or virtual, that atomos builds an image for, one its project lists by name or one of a class's, which takes its name at boot, and which is a device only as the admission register admits it by its TPM.
   not: [host system]
-  also: [host, node]
+  also: [node]
 
 - term: machine file
   definition: The file `<machine>.atomos.yaml`, which says what one machine of the project is.
 
 - term: settings file
   definition: The file that binds a machine's image to its hardware, such as which socket carries which network and which disks make a pool, written when the machine is installed.
+
+- term: settings
+  definition: What a person sets for themselves on a machine, in the atomos Desktop's Settings or at the machine, never the files of a project, which are its configuration.
+
+- term: atomos Setup
+  definition: The program in every image that installs the machine it starts on, onto the disks its settings file names, started from the boot menu or from an installation medium.
+  also: [Setup, installer]
+  exact: true
+
+- term: installation medium
+  definition: The USB stick or disk `atomos installer write` writes, which carries every machine of a project whose target is an installation and starts atomos Setup for the machine chosen in its boot menu, the medium a machine is installed from.
+  not: [installer medium, boot medium, install stick, installer stick]
+  also: [USB stick]
+
+- term: disk
+  definition: A whole block device, such as an NVMe drive, a SATA drive or a USB stick, blank or holding a partition table, never one of its partitions, which the settings file and `--yes` name by its serial or its name.
+  also: [block device, drive]
+
+- term: erase
+  definition: To end everything a disk holds by writing onto it, as installing a machine onto disks of its own and writing an installation medium do, which atomos Setup, `atomos install` and `atomos installer write` each ask a person to confirm by the disk's name first, while an installation beside another system erases nothing of it.
+  not: [write over, writes over, writing over]
+
+- term: clean installation
+  definition: An installation onto a machine that is installed already, which erases its disks and destroys its keys before atomos Setup installs it anew, nothing of what was there kept.
+  also: [erase and install]
+
+- term: refresh
+  definition: To read a list or a view again from where it comes from, as the desktop's apps do on F5, never an act of atomos Setup, whose writing of the system anew is reinstalling.
+
+- term: reinstall
+  definition: The act of atomos Setup that writes a machine's system slots and EFI System Partitions anew and keeps its pools, its data and its keys, never erasing what a person stored.
+
+- term: sanitise
+  definition: To make a machine's data unreadable for good, its disks' keys destroyed by the drives' own erase commands and its TPM cleared, never said of the erasing of an installation.
+  also: [cryptographic erase, sanitize]
+
+- term: repair
+  definition: The mending of a machine's boot disk, its EFI System Partition, its boot entries and its system slots, from what the machine or an installation medium holds, its data untouched.
+
+- term: recovery code
+  definition: A person's own code for their passwords and keys, shown to them alone in a protected dialog and held by no administrator, with which they regain both when they have forgotten their password, never called a recovery key, which is the project's.
+
+- term: firmware settings
+  definition: The firmware's own program for its settings, such as Secure Boot and the order it starts disks in, which the boot menu's entry Reboot Into Firmware Interface starts, never atomos Setup.
+  not: ["firmware's setup"]
+  also: [UEFI settings, BIOS setup]
+
+- term: device
+  definition: One thing the project's admission register admits by a key of its own, a machine by its TPM, a guest, or a computer atomos builds no image for by its WireGuard key, which the commands of `atomos device` act on, while a piece of hardware keeps the kernel's word with its kind, a USB device or a PCI device.
+
+- term: administrator's computer
+  definition: The computer an administrator runs `atomos` on, which holds the administrator's key and builds, tests and publishes the project's machines, never called a machine or a host, which are a computer atomos builds an image for and one that runs others.
+  not: [administrator's machine, administrators' machines, this host]
+  also: [workstation]
+
+- term: build host
+  definition: The computer that builds a project's images, the administrator's computer or a runner of the project's continuous integration, never called a machine, which is a computer atomos builds an image for.
+  not: [build machine]
 
 - term: image
   definition: What a build makes of a machine file, a signed system that boots, delivered as a disk or as a boot image.
@@ -79,7 +137,7 @@
   not: [secret store, password safe]
 
 - term: device vault
-  definition: The vault a device keeps for itself on its first pool, one for each device -- a single machine's, each of a pair's or of a class's -- which holds what it makes there, such as its SSH host key, and opens with a key derived from the machine's own vault, the one its image carries.
+  definition: The vault a machine keeps for itself on its first pool, one for each machine -- a single machine's, each of a pair's or each of a class's -- which holds what it makes there, such as its SSH host key, and opens with a key derived from the machine's own vault, the one its image carries.
   not: [runtime vault]
 
 - term: recovery key
@@ -149,7 +207,7 @@
   definition: The part of atomos that builds one block of the configuration into the image, with its own tests and claims.
 
 - term: derived decision
-  definition: A choice atomos makes from the configuration where the configuration says nothing, printed with its reason by `atomos validate` and `atomos build`.
+  definition: A decision atomos makes from the configuration where the configuration says nothing, printed with its reason by `atomos validate` and `atomos build`.
 
 - term: atomos Desktop
   definition: The desktop atomos starts on a machine whose configuration has a `desktop` block, whose apps are GNOME's apps rewritten in Rust on GTK 4 and libadwaita.
@@ -826,3 +884,76 @@
 - term: drain
   definition: The planned emptying of a machine before it stops, its workloads moved elsewhere one at a time under their disruption budgets.
   explained: concepts/planned-operations-and-outages.md
+
+- term: scan
+  definition: To read paper into a document with a scanner, as the Document Scanner does, or to read a QR code with the camera, and no other search or check.
+
+- term: search for networks
+  definition: A Wi-Fi interface's listening for the networks in its range, which it does before it joins one and which the kernel may refuse while the interface is busy.
+
+- term: key
+  definition: "The word before a colon in a project's YAML, which names a field, such as `address` in `address: 192.0.2.1/24`, never said of a cryptographic key without its kind."
+
+- term: field
+  definition: A key's dotted path in a file together with its value, such as `networks.lan.address`, which `atomos validate` names when it refuses one.
+
+- term: choice
+  definition: What a person chooses where they may choose; among them a field a person has to write because atomos takes no standard for it, such as how the vault opens, which `atomos validate` refuses while it is missing.
+
+- term: finding
+  definition: One entry of atomos's one catalogue raised about a project or a machine, with its identifier, its severity and what to do about it.
+
+- term: alert
+  definition: An open finding a person is told of because it needs them, such as a sealer that stopped or a failover refused, raised until it is resolved, never called an alarm, which is the Clocks app's word; a sensor's `*_alarm` flag keeps the kernel's word for what its driver raised.
+
+- term: notification
+  definition: The delivery of a message to a person, a mail, a push or the desktop's notice, never what it tells, so that an alert reaches a person by a notification.
+
+- term: resolved
+  definition: Said of a finding in operation whose cause is gone, or which one administrator who holds the right `full` closes by a signed act that names what was found.
+
+- term: defer
+  definition: To stop the reminders of a finding in operation, never the finding, by a signed act with an end and a reason.
+
+- term: Management Server
+  definition: The part of the atomos Management Plane that builds the project's images, rolls out the project's versions, runs the automatic security updates and receives what the machines report, so that in a project without the plane an administrator publishes by hand.
+  exact: true
+
+- term: person
+  definition: A human being who uses a machine and signs in to it with an account.
+  also: [user]
+
+- term: account
+  definition: What a person signs in to a machine with, its name, its credentials and its home, which the configuration declares in its `users` block.
+  also: [user account]
+
+- term: configuration
+  definition: What a project's files say, the project file, its machine files and the files they name, which `atomos validate` reads and checks as one.
+
+- term: screen lock
+  definition: The lock of a desktop session's screen after a time without input, which only the person's password or key lifts.
+
+- term: static address
+  definition: An IP address the configuration writes for an interface or a provider assigns for good, never leased, the common word against a dynamic one, so that fixed keeps its sense of a setting fixed by atomos.
+  not: [fixed address, fixed addresses]
+
+- term: publish
+  definition: To push a built version of a machine to the machine itself, which `atomos publish` does and the machine writes into its free system slot.
+
+- term: text console
+  definition: A machine's screen and keyboard as the kernel drives them without a desktop, where atomos-init's messages stand and a passphrase is typed at boot, never the atomos Desktop's terminal app, whose name is Console and whose word in a desktop's list of apps is `console`.
+  also: [console, virtual terminal]
+
+- term: router
+  definition: A machine that forwards packets between networks, such as the machine of a site that runs its networks, its uplink and its firewall, never called a gateway, which is the router a machine sends to.
+
+- term: machine agent
+  definition: The service atomos-node on every machine, which keeps what the machine says of itself and carries its reports to the Management Server.
+  also: [agent, atomos-node]
+
+- term: executor
+  definition: The party where an act the velocity brake counts takes effect, today every machine that takes updates, never the administrator's command line.
+
+- term: brake epoch
+  definition: The day an executor blocks every act but a response, which it begins where its ledger does not read, is behind its anchor in the TPM or where the TPM's clock went back.
+

@@ -263,7 +263,7 @@ pub(super) fn untouched(outside: &Path) {
 }
 
 /// The process that reads back and folds in does not stand in the tree, so an
-/// absolute link there would be the build machine's path. A program replacing
+/// absolute link there would be the build host's path. A program replacing
 /// such a link with a directory, and a module doing the same between two runs,
 /// reach nothing outside the tree.
 pub(super) fn no_link_leads_out(work: &Path) {

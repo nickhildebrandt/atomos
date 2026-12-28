@@ -77,7 +77,7 @@ fn project_replacing(old: &str, new: &str) -> String {
 #[test]
 fn a_generated_peer_needs_a_file_that_says_where_it_reaches_the_machine() {
     // Q-158: the device's file names the machine by the instance's domain,
-    // else by the public network's fixed address -- and with neither, the
+    // else by the public network's static address -- and with neither, the
     // file would lead nowhere, which is refused at the peer's key. A domain
     // set aside for inside, `home.arpa`, is no way in from the internet.
     let nowhere = expect_contradiction_on(PROJECT, VAULTED);
@@ -92,7 +92,7 @@ fn a_generated_peer_needs_a_file_that_says_where_it_reaches_the_machine() {
     for option in [
         "`domain` a public one",
         "`dyndns`",
-        "fixed address",
+        "static address",
         "public key",
     ] {
         assert!(
@@ -101,7 +101,7 @@ fn a_generated_peer_needs_a_file_that_says_where_it_reaches_the_machine() {
             nowhere.remedy
         );
     }
-    // A public domain, or a fixed address on the public network: built.
+    // A public domain, or a static address on the public network: built.
     accepts_on(
         &project_replacing("domain: home.arpa\n", "domain: office.example.com\n"),
         VAULTED,

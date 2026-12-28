@@ -210,7 +210,7 @@ impl Project {
                         "host_keys.machine",
                         ("a class", "a single machine, or a member of a router pair"),
                         format!("{:?}", host.machine.value),
-                        "a class's devices each make their own key at their first boot and \
+                        "a class's machines each make their own key at their first boot and \
                          share one image, which a certificate of one device's key would be in \
                          (Q-485): take the entry out",
                     ));
@@ -307,7 +307,7 @@ impl Project {
     }
 
     /// The machines a host key may be recorded for: every single machine and
-    /// every pair member -- a class's devices share one image, which no
+    /// every pair member -- a class's machines share one image, which no
     /// certificate of one device's key belongs in (Q-485).
     #[must_use]
     pub fn ssh_host_machines(&self) -> Vec<String> {

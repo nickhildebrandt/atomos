@@ -1658,7 +1658,7 @@ The acceptance tests (QEMU) create real pools:
   variants that are installations — v11 among them — create real pools.
 
 The pool on a file instead of a disk (L3) cannot be tested where the tests
-run: there is no `/dev/zfs` on a build machine, and none is loaded for a test.
+run: there is no `/dev/zfs` on a build host, and none is loaded for a test.
 
 ## Pitfalls
 

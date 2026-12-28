@@ -182,7 +182,7 @@ pub(crate) struct With<'a> {
     pub store: Option<&'a Path>,
     /// Fetching a file of at most so many bytes.
     pub download: &'a atomos_engine::run::Download<'a>,
-    /// Where the build machine reaches Debian's archives
+    /// Where the build host reaches Debian's archives
     /// ([`crate::oracles::mirrors`]).
     pub mirrors: &'a atomos_engine::mirror::Mirrors,
     /// What has a file of a known hash.

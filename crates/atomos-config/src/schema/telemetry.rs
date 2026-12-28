@@ -62,7 +62,7 @@
 //! atomos's own stores, `VictoriaLogs` and `VictoriaMetrics`, their retention
 //! from the YAML and the front that asks every machine for its
 //! certificate -- is the Management Server's (roadmap M7.6, M9.23, M9.30);
-//! a class's devices, which would share one certificate, wait for the
+//! a class's machines, which would share one certificate, wait for the
 //! device key each TPM makes for itself (M18.10).
 
 use atomos_uri::{Authority, Fault, Reference};

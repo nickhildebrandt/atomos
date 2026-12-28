@@ -1011,7 +1011,7 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
 /// directive known, every value read, its programs there (§7). Technique:
 /// the one shape it has -- the same unit over TLS and in the clear, since
 /// the TLS its OpenSSL speaks is the machine's file's and no unit's -- of a
-/// resolver over TLS. Oracle: `systemd-analyze verify`, the programs the build machine's
+/// resolver over TLS. Oracle: `systemd-analyze verify`, the programs the build host's
 /// `env`, as Unbound is not on it and verify asks that they are there.
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]

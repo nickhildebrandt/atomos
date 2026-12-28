@@ -46,7 +46,7 @@ disk, not its system disk, which a desktop's packages fill.
 
 ## Hardware
 
-Azure build machines of 64 cores with local NVMe: atomos-build3 the tree
+Azure build hosts of 64 cores with local NVMe: atomos-build3 the tree
 after, atomos-build18 the tree before. A size does not depend on the
 machine that builds it.
 

@@ -667,7 +667,7 @@ are Rust (R4.3), so a misspelt property or a value of the wrong type is
 the compiler's error, and R5.6's test has nothing to build. There is no
 markup, no view language and no procedural macro (CONTRIBUTING §5d rule
 46): R5.1's reason against Blueprint -- a compiler of its own run on the
-build machine -- holds against any such language. R5.4 holds as it
+build host -- holds against any such language. R5.4 holds as it
 stands: a translatable message keeps upstream's exact text, context and
 comments, and is named in code by its typed identifier (§9; the
 catalogues' format is F4, open with the owner, 0393 point 12). R5.5's table is GTK's and libadwaita's; the library keeps
@@ -676,7 +676,7 @@ caller in the same block (decision 0082).
 
 - **R5.1 GtkBuilder XML, not Blueprint** *(extends §3)*. Blueprint's own documentation
   calls it experimental, and every path to it runs its Python compiler on
-  the build machine, the gtk4 crate's `blueprint` feature at macro
+  the build host, the gtk4 crate's `blueprint` feature at macro
   expansion included. That is an external command on a build path (§3).
   An upstream `.blp` is converted once with `blueprint-compiler compile` as
   a developer's step. The XML is what is reviewed, tested and committed.
@@ -1783,7 +1783,7 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
       frames agree;
     - it is drawn by the renderer the images ship (`atomos-renderer`), on
       Mesa's llvmpipe through EGL's surfaceless platform on the build
-      machines -- there is no second renderer for tests, as what is
+      hosts -- there is no second renderer for tests, as what is
       tested is what is shipped (D-20261224-1349). That these pictures
       are no processor rendering in what atomos ships is F2's reading,
       open with the owner (0393 point 12; D-20261226-1715-2);
@@ -2352,7 +2352,7 @@ way to move.
   each kind's frames and the app's work for each from GDK's frame clock
   (`atomos_desktop_testkit::motion::recorded`) on the headless display,
   and say them; they gate that the transition is drawn, not its budget,
-  which a headless display under a shared build machine's load cannot
+  which a headless display under a shared build host's load cannot
   judge. The budget's gate, judged by the kernel on hardware, is
   M22.103's, through M22.31's harness.
   - *For apps on the library (decision 0393):* a test of motion steps the

@@ -24,7 +24,8 @@
 //! - `build-host`: `docs/building.md` from its mark to its end, from
 //!   `atomos_engine::host::REQUIREMENTS`, what a build and a test machine
 //!   need;
-//! - `vocabulary`: what Vale reads of `manual/terminology.yaml`;
+//! - `vocabulary`: what Vale reads of `manual/terminology.yaml`, and its
+//!   terms as the constants of `atomos-terms`'s library;
 //! - `outcomes`: `docs/cli/standard.md` from its mark to its end, from
 //!   `atomos_output`'s one vocabulary of outcomes, the words a person reads
 //!   of how a check, a run and a step came out;
@@ -268,11 +269,15 @@ fn outcomes(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
     Ok(vec![(STANDARD.to_owned(), page.into_bytes())])
 }
 
-/// What Vale reads of the manual's terminology.
+/// What Vale reads of the manual's terminology, and its terms as the
+/// constants of `atomos-terms`, which the programs' messages say them by.
 fn vocabulary(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
-    Ok(crate::manual::vocabulary(&root.join(MANUAL))?
+    let manual = root.join(MANUAL);
+    let (path, library) = crate::manual::constants(&manual)?;
+    Ok(crate::manual::vocabulary(&manual)?
         .into_iter()
         .map(|(path, text)| (format!("{MANUAL}/{path}"), text.into_bytes()))
+        .chain([(path.to_owned(), library.into_bytes())])
         .collect())
 }
 
@@ -491,7 +496,7 @@ pub(crate) mod tests {
     /// What the check of the repository reads, each by its path from the
     /// repository's root and the path to it: named rather than the root,
     /// so that a change to any of them runs the check (M0.27).
-    const READS: [(&str, &str); 9] = [
+    const READS: [(&str, &str); 10] = [
         (
             REGISTRY,
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/generated.tsv"),
@@ -515,6 +520,10 @@ pub(crate) mod tests {
         (
             "manual/styles/",
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual/styles/"),
+        ),
+        (
+            "crates/atomos-terms/",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/atomos-terms/"),
         ),
         (
             "crates/atomos-wayland-protocols/",
@@ -583,6 +592,7 @@ pub(crate) mod tests {
         docs/cli/standard.md\tcargo xtask generate outcomes\tcrates/atomos-output/src/outcome.rs\tpart: tail\tthe words of outcomes\n\
         manual/styles/config/vocabularies/atomos/accept.txt\tcargo xtask generate vocabulary\tmanual/terminology.yaml\tthe vocabulary\n\
         manual/styles/atomos/Terminology.yml\tcargo xtask generate vocabulary\tmanual/terminology.yaml\tthe substitutions\n\
+        crates/atomos-terms/src/lib.rs\tcargo xtask generate vocabulary\tmanual/terminology.yaml\tthe terms' constants\n\
         crates/atomos-wayland-protocols/src/generated/\tcargo xtask generate wayland\tcrates/atomos-wayland-protocols/protocols/\tthe code\n\
         crates/atomos-wayland-protocols/tests/golden/every-construct/\tcargo xtask generate every-construct\tcrates/atomos-wayland-protocols/tests/fixtures/\tthe tests' code\n\
         crates/atomos-s3/src/operation/bindings.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe bindings\n\
@@ -711,7 +721,19 @@ pub(crate) mod tests {
             [
                 "manual/styles/config/vocabularies/atomos/accept.txt",
                 "manual/styles/atomos/Terminology.yml",
+                "crates/atomos-terms/src/lib.rs",
             ]
+        );
+        let library =
+            std::fs::read_to_string(root.join("crates/atomos-terms/src/lib.rs")).expect("written");
+        assert!(
+            library.contains(
+                "\nmacro_rules! installation_medium {\n    () => {\n        \"installation \
+                 medium\"\n    };\n}\n\n/// The term `installation medium`, as \
+                 `manual/terminology.yaml` defines it.\npub const INSTALLATION_MEDIUM: &str = \
+                 installation_medium!();\n"
+            ),
+            "{library}"
         );
         assert_eq!(check(root, alone(&vocabulary)).expect("as generated"), 1);
         assert!(matches!(check(root, every()), Err(Error::Differs(_))));

@@ -37,7 +37,7 @@ outside, never written into the tree:
 - A directory of its own for each program's settings, data, state and
   cache, in your home under `~/.local/share/atomos/environments/<name>/`.
   Debian's programs inside keep their state there, so that a browser or an
-  editor inside never writes over the settings of the machine's own apps.
+  editor inside never replaces the settings of the machine's own apps.
   Your trash, your fonts and your list of recent files are shared.
 - The machine's name resolution, so that inside, `localhost` and the names
   of your networks resolve as they do outside.

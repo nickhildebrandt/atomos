@@ -7,7 +7,7 @@
 //! answers for the names on it and has to ask somebody about everything else,
 //! and who that is belongs to the operator rather than to this project — it is
 //! their network, their contract and, often, their regulator. So does a
-//! machine at a fixed address on a network nobody here runs, which no server
+//! machine at a static address on a network nobody here runs, which no server
 //! tells a resolver -- a server behind somebody else's router -- and both ask
 //! what this block names through a resolver of their own ([`Resolution`]).
 //!
@@ -145,9 +145,9 @@ pub enum Resolution<'a> {
     Local(Forwarding<'a>),
     /// It asks the resolvers its networks name: a DHCP server's or a PPPoE
     /// session's, or the address of the project's machine that runs a
-    /// network it holds a fixed address on ([`Told`]).
+    /// network it holds a static address on ([`Told`]).
     Assigned,
-    /// Nothing names one: no network at all, or fixed addresses on networks
+    /// Nothing names one: no network at all, or static addresses on networks
     /// nobody here runs, and no `dns` block. Refused where one of them is
     /// its way out; elsewhere it asks nothing beyond its networks -- or,
     /// with none, beyond itself.
@@ -219,7 +219,7 @@ pub enum Told<'a> {
     /// The project's machine that runs it names its own address, where this
     /// machine holds a fixed one there (`networks.named_by`).
     ByItsProvider(&'a str),
-    /// Nothing: a fixed address on a network nobody here runs, which no
+    /// Nothing: a static address on a network nobody here runs, which no
     /// server tells a resolver to.
     Nothing,
 }

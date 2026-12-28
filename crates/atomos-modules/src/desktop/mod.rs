@@ -1087,7 +1087,7 @@ pub const CONSOLES_DROP_IN: &str = "20-atomos-consoles";
 /// [`CONSOLES_DROP_IN`] over each, so that every word they say is read on
 /// the screen (decision 0269 point 3): what emergency and rescue mode say
 /// ([`RESCUE_UNITS`]), and atomos Setup's install program's service, which
-/// is no failure, and whose every line -- each disk it writes over, why it
+/// is no failure, and whose every line -- each disk it erases, why it
 /// stops and the way out -- would otherwise go to no screen (the point as
 /// amended 2026-12-28, the coordinator's ruling C27-b).
 fn consoles_first() -> Vec<String> {
