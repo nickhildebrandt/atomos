@@ -39,6 +39,13 @@ use std::time::Duration;
 
 use atomos_hardware::self_test::{Kind, Outcome, Tests, ata, nvme};
 use atomos_journal::Priority;
+use atomos_journal::message::Message;
+use atomos_journal::message::disk_self_test::{
+    DISK_SELF_TEST_DISK_IN_DOUBT, DISK_SELF_TEST_DISK_SHARED, DISK_SELF_TEST_DISK_UNREACHED,
+    DISK_SELF_TEST_LAST_FAILED, DISK_SELF_TEST_NO_DISK_HELD, DISK_SELF_TEST_NOT_ASKED,
+    DISK_SELF_TEST_REFUSED, DISK_SELF_TEST_STARTED, DISK_SELF_TEST_UNSUPPORTED,
+    DISK_SELF_TEST_WAITS,
+};
 use atomos_pool_members::held::{Found, Held};
 use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall::passthrough::{self, NvmeAdmin, NvmeDone, ScsiDone};
@@ -195,8 +202,9 @@ pub type Opening = Result<Box<dyn Commands>, Untested>;
 /// its last test failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Told {
-    /// Each line, at its priority.
-    pub lines: Vec<(Priority, String)>,
+    /// Each line, at its priority, an instance of its message of the
+    /// journal's catalogue.
+    pub lines: Vec<(Priority, &'static Message, String)>,
     /// Whether the disk said its last self-test failed.
     pub failed: bool,
 }
@@ -307,10 +315,10 @@ pub fn tested(kind: Kind, name: &str, set: CommandSet, commands: &mut dyn Comman
     }
 }
 
-/// A line of `priority`.
-fn line(priority: Priority, text: String) -> Told {
+/// A line of `priority`, an instance of `message`.
+fn line(priority: Priority, message: &'static Message, text: String) -> Told {
     Told {
-        lines: vec![(priority, text)],
+        lines: vec![(priority, message, text)],
         failed: false,
     }
 }
@@ -319,6 +327,7 @@ fn line(priority: Priority, text: String) -> Told {
 fn doubt(disk: &str, why: &str) -> Told {
     line(
         Priority::Warning,
+        &DISK_SELF_TEST_DISK_IN_DOUBT,
         format!("{disk} {why}: in doubt, it is not tested"),
     )
 }
@@ -345,6 +354,7 @@ fn ata_tested(kind: Kind, disk: &str, commands: &mut dyn Commands) -> Told {
         Some(registers) if ata::power(registers.count) == ata::Power::Standby => {
             return line(
                 Priority::Info,
+                &DISK_SELF_TEST_WAITS,
                 format!(
                     "{disk} is in standby and is not woken: its {} self-test waits for the \
                      next turn",
@@ -367,6 +377,7 @@ fn ata_tested(kind: Kind, disk: &str, commands: &mut dyn Commands) -> Told {
     if !smart.self_tests {
         return line(
             Priority::Info,
+            &DISK_SELF_TEST_UNSUPPORTED,
             format!("{disk} cannot test itself: it is not tested"),
         );
     }
@@ -378,6 +389,7 @@ fn ata_tested(kind: Kind, disk: &str, commands: &mut dyn Commands) -> Told {
         Ok(done) if answered(done) => told.lines.push(started(disk, kind)),
         Ok(_) | Err(_) => told.lines.push((
             Priority::Warning,
+            &DISK_SELF_TEST_REFUSED,
             format!("{disk} refused its {} self-test", kind.word()),
         )),
     }
@@ -403,6 +415,7 @@ fn nvme_tested(kind: Kind, disk: &str, namespace: u32, commands: &mut dyn Comman
         Some(false) => {
             return line(
                 Priority::Info,
+                &DISK_SELF_TEST_UNSUPPORTED,
                 format!("{disk}'s controller cannot test itself: it is not tested"),
             );
         }
@@ -425,6 +438,7 @@ fn nvme_tested(kind: Kind, disk: &str, namespace: u32, commands: &mut dyn Comman
         Ok(done) if nvme::in_progress(done.status) => told.lines.push(running(disk, kind)),
         Ok(done) => told.lines.push((
             Priority::Warning,
+            &DISK_SELF_TEST_REFUSED,
             format!(
                 "{disk} refused its {} self-test (status {:#05x})",
                 kind.word(),
@@ -433,6 +447,7 @@ fn nvme_tested(kind: Kind, disk: &str, namespace: u32, commands: &mut dyn Comman
         )),
         Err(errno) => told.lines.push((
             Priority::Warning,
+            &DISK_SELF_TEST_REFUSED,
             format!(
                 "{disk} was not given its {} self-test ({})",
                 kind.word(),
@@ -455,6 +470,7 @@ fn before(disk: &str, tests: Tests, kind: Kind) -> Told {
         Tests::Idle(Some(Outcome::Failed)) => Told {
             lines: vec![(
                 Priority::Critical,
+                &DISK_SELF_TEST_LAST_FAILED,
                 format!("{disk} failed its last self-test: the disk is to be replaced"),
             )],
             failed: true,
@@ -467,9 +483,10 @@ fn before(disk: &str, tests: Tests, kind: Kind) -> Told {
 }
 
 /// A test that runs, not cut short.
-fn running(disk: &str, kind: Kind) -> (Priority, String) {
+fn running(disk: &str, kind: Kind) -> (Priority, &'static Message, String) {
     (
         Priority::Info,
+        &DISK_SELF_TEST_WAITS,
         format!(
             "{disk} is running a self-test, which is not cut short: its {} self-test waits for \
              the next turn",
@@ -479,9 +496,10 @@ fn running(disk: &str, kind: Kind) -> (Priority, String) {
 }
 
 /// A test started.
-fn started(disk: &str, kind: Kind) -> (Priority, String) {
+fn started(disk: &str, kind: Kind) -> (Priority, &'static Message, String) {
     (
         Priority::Info,
+        &DISK_SELF_TEST_STARTED,
         format!("{disk} was given its {} self-test", kind.word()),
     )
 }
@@ -515,16 +533,20 @@ pub fn run(
     let kind = match asked(arguments) {
         Ok(kind) => kind,
         Err(error) => {
-            say(journal, Priority::Error, &atomos_error::said(&error));
+            journal.say(
+                Priority::Error,
+                &DISK_SELF_TEST_NOT_ASKED,
+                atomos_error::said(&error),
+            );
             return 2;
         }
     };
     let found = find();
     for doubt in &found.doubts {
-        say(journal, Priority::Warning, doubt);
+        journal.say(Priority::Warning, &DISK_SELF_TEST_DISK_IN_DOUBT, doubt);
     }
     for shared in &found.shared {
-        say(journal, Priority::Notice, shared);
+        journal.say(Priority::Notice, &DISK_SELF_TEST_DISK_SHARED, shared);
     }
     let mut failed = false;
     for held in &found.held {
@@ -535,38 +557,28 @@ pub fn run(
         match told {
             Ok(told) => {
                 failed |= told.failed;
-                for (priority, text) in &told.lines {
-                    say(journal, *priority, text);
+                for (priority, message, text) in &told.lines {
+                    journal.say(*priority, message, text);
                 }
             }
-            Err(error) => say(
-                journal,
+            Err(error) => journal.say(
                 Priority::Warning,
-                &format!("{}: it is not tested", atomos_error::said(&error)),
+                &DISK_SELF_TEST_DISK_UNREACHED,
+                format_args!("{}: it is not tested", atomos_error::said(&error)),
             ),
         }
     }
     if found.held.is_empty() {
-        say(
-            journal,
+        journal.say(
             Priority::Info,
-            &format!(
+            &DISK_SELF_TEST_NO_DISK_HELD,
+            format_args!(
                 "no disk is held whole: no {} self-test is started",
                 kind.word()
             ),
         );
     }
     i32::from(failed)
-}
-
-/// Says `line` in `journal` at `priority`, from the line that calls it: the
-/// one place the program says a line (CONTRIBUTING.md 5d rule 27).
-#[track_caller]
-fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, line: &str) {
-    journal.record(&atomos_journal::entry::Entry::new(
-        priority,
-        &format!("atomos-disk-self-test: {line}"),
-    ));
 }
 
 #[cfg(test)]
