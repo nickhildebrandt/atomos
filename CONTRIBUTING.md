@@ -1787,7 +1787,7 @@ can test.
 | `atomos-installer` | The installer's core, behind every front end -- atomos install, atomos installer write and atomos Setup's install program: the one installation, every hold before anything is written -- the settings, the disks found by their serials and held to them, the machine's hardware -- what an image declares its installation is held to and lays out, the disks laid out by the one layout, written by the one writer, read back, and the firmware's boot entries |
 | `atomos-setup` | atomos Setup's install program, in every image (roadmap M8.29): the image the machine started -- its UKI and the system atomos-init verified -- installed onto the disks the settings on its ESP name, by the installer's core library, asking nobody |
 | `atomos-layers-generator` | The systemd generator that lays the base's floor of memory and the workload's bounds of memory and of tasks over the two slices at every start, worked out of the machine's memory by decision 0152's one arithmetic, which the build, the kubelet's reservation and the claims' constants share |
-| `atomos-update-interface` | The grammar an update's manifest is written in (decisions 0067 and 0098): a name of the project's, a version as a build writes one and a SHA-256 in hexadecimal, read once for the updater and the rollout alike |
+| `atomos-update-interface` | The grammar an update's manifest is written in (decisions 0067 and 0098): a version as a build writes one and a SHA-256 in hexadecimal, read once for the updater and the rollout alike |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): pushed by an administrator's command over mutual TLS (decision 0098), and written by a process with the slot's two partitions and the ESP alone, which trusts nothing it is handed |
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
 | `atomos-forecasts-interface` | What the forecast service and the Weather speak (decision 0206): de.ts13.atomos.Forecasts's description, its calls, its forecast and its refusals written and read, and the form of MET Norway's symbols |
@@ -2234,9 +2234,10 @@ inherited from the workspace, each by the crate it is:
   0271), and on `atomos-journal`. It runs on the target,
   as the units of the `updates` module ask it (decision 0067).
   `atomos-update-interface` depends on nothing of this project, on `hex`
-  alone: a name of the project's, a version as a build writes one and a
-  SHA-256 in hexadecimal, read once for the updater and `atomos-rollout`
-  alike, so that neither links the other's library (§5d rule 4).
+  alone: a version as a build writes one and a SHA-256 in hexadecimal,
+  read once for the updater and `atomos-rollout` alike, so that neither
+  links the other's library (§5d rule 4); a name of the project's both
+  read by `atomos-dns`'s one rule (decision 0271).
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
   signatures checks an approval, on `atomos-cryptography`, whose SHA-256
   names a statement and an unread ledger, on `atomos-error`, on
@@ -3669,10 +3670,12 @@ inherited from the workspace, each by the crate it is:
   screen and a GTK program find a person's places by the same rules, and
   none writes them a second time.
 - `atomos-rollout` depends on `atomos-cryptography`, whose SHA-256 names
-  a plan, and on `atomos-update-interface` for the grammar of a machine's
-  name, a version and a digest, which the updater's manifest is written in
-  -- one grammar, read once (decisions 0067 and 0098), and none of the
-  updater's own dependencies with it. It reads, writes, pushes and waits
+  a plan, on `atomos-update-interface` for the grammar of a version and a
+  digest, which the updater's manifest is written in -- one grammar, read
+  once (decisions 0067 and 0098), and none of the updater's own
+  dependencies with it --, and on `atomos-dns`, whose one rule of a name
+  of the project's a machine's name is held to, as the updater holds it
+  (decision 0271). It reads, writes, pushes and waits
   for nothing: its drivers, `atomos publish` without a Management Server
   and `atomos-migrate`'s executor with one (M16.7), do, and hand it what
   they saw, so that what halts a rollout is decided in one place, the
