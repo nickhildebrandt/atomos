@@ -19,6 +19,13 @@
 //!   the trash again: upstream looks the trash through for an entry of the
 //!   path deleted within two seconds of the time it noted (GNOME issue
 //!   3086);
+//! - an earlier version restored in a file's place (decision 0362 point 4,
+//!   as amended 2026-12-28) is undone in one step: what is at the place
+//!   now goes to the trash, then the file that was there comes back from
+//!   it -- in this order, so that a stop between the halves leaves both in
+//!   the trash, never neither --; redone by the same swap the other way.
+//!   The version's copy is never deleted for good: what was changed in it
+//!   since stays in the trash, so nothing is asked;
 //! - a new folder is undone by deleting it for good, and redone by making
 //!   it again: unasked only while it is empty, removed as the empty folder
 //!   it is in one step that refuses a folder holding something
@@ -91,6 +98,10 @@ pub const REDO_RENAME: Message = Message::new("_Redo Rename");
 pub const UNDO_TRASH: Message = Message::new("_Undo Trash");
 /// The redo label of putting in the trash.
 pub const REDO_TRASH: Message = Message::new("_Redo Trash");
+/// The undo label of an earlier version restored in a file's place.
+pub const UNDO_RESTORE: Message = Message::new("_Undo Restore");
+/// The redo label of an earlier version restored in a file's place.
+pub const REDO_RESTORE: Message = Message::new("_Redo Restore");
 /// The undo label of a new folder.
 pub const UNDO_CREATE_FOLDER: Message = Message::new("_Undo Create Folder");
 /// The redo label of a new folder.
@@ -110,6 +121,15 @@ pub enum Record {
     Trashed(Vec<Trashed>),
     /// A folder made.
     CreatedFolder(PathBuf),
+    /// An earlier version restored in a file's place: what is at `place`
+    /// went there in place of `back`, which lies in the trash.
+    Restored {
+        /// The file's place.
+        place: PathBuf,
+        /// What was at the place before, in the trash; boxed, so that a
+        /// record, and a stop that carries one, stays small.
+        back: Box<Trashed>,
+    },
 }
 
 impl Record {
@@ -119,7 +139,7 @@ impl Record {
         match self {
             Self::Copied(placed) | Self::Moved(placed) => placed.len(),
             Self::Trashed(trashed) => trashed.len(),
-            Self::Renamed(_) | Self::CreatedFolder(_) => 1,
+            Self::Renamed(_) | Self::CreatedFolder(_) | Self::Restored { .. } => 1,
         }
     }
 
@@ -131,7 +151,9 @@ impl Record {
         let placed = match self {
             Self::Moved(placed) => placed.clone(),
             Self::Renamed(renamed) => vec![renamed.clone()],
-            Self::Copied(_) | Self::Trashed(_) | Self::CreatedFolder(_) => Vec::new(),
+            Self::Copied(_) | Self::Trashed(_) | Self::CreatedFolder(_) | Self::Restored { .. } => {
+                Vec::new()
+            }
         };
         if back { swapped(placed) } else { placed }
     }
@@ -248,10 +270,13 @@ impl History {
     }
 
     /// Forgets the undo of what was put in the trash, now that the trash
-    /// is empty, as upstream does.
+    /// is empty, as upstream does; and every restore of a version, undone
+    /// or redone, whose file to give back was in it.
     pub fn trash_emptied(&mut self) {
         self.undo
-            .retain(|record| !matches!(record, Record::Trashed(_)));
+            .retain(|record| !matches!(record, Record::Trashed(_) | Record::Restored { .. }));
+        self.redo
+            .retain(|record| !matches!(record, Record::Restored { .. }));
     }
 
     /// The side of the record taken, where no record was made since.
@@ -428,14 +453,16 @@ pub fn label(record: &Record, redo: bool) -> Message {
             REDO_CREATE_FOLDER,
             REDO_CREATE_FOLDER,
         ],
+        Record::Restored { .. } => [UNDO_RESTORE, UNDO_RESTORE, REDO_RESTORE, REDO_RESTORE],
     };
     labels[usize::from(redo) * 2 + usize::from(record.count() > 1)]
 }
 
-/// Undoes `record` (the module's words), restoring from `trash`: the record
-/// that redoes it. A folder made is deleted with everything in it only
-/// where the person `agreed`; otherwise only where it is empty. The copies
-/// of a copy are deleted for good either way: the program asks first.
+/// Undoes `record` (the module's words), restoring from `trash` and putting
+/// in it with the local time `now`: the record that redoes it. A folder
+/// made is deleted with everything in it only where the person `agreed`;
+/// otherwise only where it is empty. The copies of a copy are deleted for
+/// good either way: the program asks first.
 ///
 /// # Errors
 ///
@@ -446,11 +473,13 @@ pub fn label(record: &Record, redo: bool) -> Message {
 pub fn undo(
     record: &Record,
     trash: &Trash,
+    now: &DateTime,
     agreed: bool,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<Record, Stopped> {
     match record {
+        Record::Restored { place, back } => swapped_back(record, place, back, trash, now, cancel),
         Record::Copied(placed) => {
             let total = placed.len();
             for (index, copy) in placed.iter().enumerate().rev() {
@@ -524,6 +553,40 @@ pub fn undo(
     }
 }
 
+/// Puts what is at `place` in `trash`, deleted at `now`, then gives `back`
+/// back from it in its place, the undo and the redo of `record`, a
+/// [`Record::Restored`]: one step, never cancelled between its halves,
+/// which go in this order so that a stop between them leaves both in the
+/// trash, never neither. The record that reverses it: the same swap of
+/// what went to the trash.
+///
+/// # Errors
+///
+/// [`Stopped`] that did nothing where `cancel` is set before it begins,
+/// keeping `record`; and the trash's refusal, the first half's leaving
+/// everything as it was, the second's both files in the trash.
+fn swapped_back(
+    record: &Record,
+    place: &Path,
+    back: &Trashed,
+    trash: &Trash,
+    now: &DateTime,
+    cancel: &AtomicBool,
+) -> Result<Record, Stopped> {
+    operation::cancelled(cancel)
+        .map_err(|error| stopped_by(error, None, record.clone(), Operation::Move, place))?;
+    let away = trash
+        .put(place, now)
+        .map_err(|error| trash_stopped_by(error, None))?;
+    trash
+        .restore(back)
+        .map_err(|error| trash_stopped_by(error, None))?;
+    Ok(Record::Restored {
+        place: place.to_owned(),
+        back: Box::new(away),
+    })
+}
+
 /// Removes the folder made at `path`, undone unasked, where it is empty,
 /// reached through no link, in the one step the system takes (`unlinkat`
 /// with `AT_REMOVEDIR`): nothing saved into it meanwhile goes with it.
@@ -573,6 +636,7 @@ pub fn redo(
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<Record, Stopped> {
     match record {
+        Record::Restored { place, back } => swapped_back(record, place, back, trash, now, cancel),
         Record::Copied(placed) => {
             let items: Vec<Item> = placed
                 .iter()

@@ -1194,6 +1194,7 @@ fn unread_table() {
         thumbnailer: super::thumbnailer_path(),
         mount_table: gone.path().join("mountinfo"),
         installed: super::fixture("file-actions"),
+        backup: gone.path().join("backup"),
     };
     let window = Window::new(
         &super::registered(),
@@ -1620,6 +1621,7 @@ fn drive_drawn() {
         thumbnailer: super::thumbnailer_path(),
         mount_table,
         installed: super::fixture("file-actions"),
+        backup: super::fixture("no-backup"),
     };
     let settings = super::fresh_settings();
     let _ = settings.set_boolean(setting::SIDEBAR, true);

@@ -8,7 +8,7 @@
 //! not a second cadence). [`grid`] keeps every snapshot of the last hour,
 //! one of each quarter of an hour of the last day, and one of each day of
 //! the window a machine keeps its own snapshots for -- a fact of the
-//! backup's, `atomos_config::schema::backup::LOCAL_KEEP_DAYS`, which the
+//! backup's, `atomos_backup_moment::keeping::LOCAL_KEEP_DAYS`, which the
 //! caller passes and this crate never states a second time
 //! ([`backup`](../../../docs/modules/backup.md)); the continuity table
 //! offers it as "data damaged".
@@ -48,7 +48,7 @@ pub struct Tier {
 
 /// The grid a replicated volume's holder and copies thin by, its last tier
 /// reaching back `local`: the window a machine keeps its own snapshots for,
-/// as the backup states it (`atomos_config::schema::backup::LOCAL_KEEP_DAYS`).
+/// as the backup states it (`atomos_backup_moment::keeping::LOCAL_KEEP_DAYS`).
 #[must_use]
 pub const fn grid(local: Duration) -> [Tier; 3] {
     [

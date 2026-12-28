@@ -428,30 +428,41 @@ and keeps each snapshot on the computer for two weeks (see
 was at one moment, read-only.
 
 Select one file or folder and choose **Earlier Versions…** in its menu,
-or choose it in the menu of the folder you are in. The dialog lists the
-versions by day, newest first, each by the time it was kept, with its
-size, or the number of items in a folder, and when it was last changed.
-A version that is the same as the file now is not listed, and a file
-that did not change from one snapshot to the next is listed once.
+or choose it in the menu of the folder you are in. The dialog first says
+what the backup does on this computer, as its own
+settings say: how often a version is kept -- once a day, once a week or
+every few days -- and that each stays at least 14 days, and when the
+oldest was kept; or that the backup does not include this place, or that
+the computer has no backup, and then that the versions kept before are
+not removed. It lists the versions by day, newest first:
+a file's each **Kept at** the time it was kept, with its size and when it
+was **Changed**; a folder's as **Show Folder as It Was at** that time,
+with the number of items it held. A version that is the same as the file
+now is not listed, and a file that did not change from one snapshot to
+the next is listed once.
 
 - Choose a version to open it, as any file: in the app for its type,
   read-only. A folder's version opens in the window, under a banner that
   says when it was kept, where nothing can be cut, renamed, put in the
   trash, made or pasted; **Show Current Folder** in the banner returns
   to the folder as it is now. The versions of the top of a dataset, such
-  as your home folder itself, are only opened: restore what is in them.
-- **Restore** copies the version beside the file now, under a free name,
-  such as `report (2).txt`, as a copy is (see [Copy, move and
-  rename](#copy-move-and-rename)); where the file is gone, under its own
-  name.
-- **Replace** puts the file now in the trash first and copies the
-  version in its place, so that the file now can be restored from the
-  trash. Ctrl+Z undoes it in two steps: the copy, then the trash.
+  as your home folder itself, are only shown, never copied back whole, as
+  their rows say: save copies of what is in them.
+- **Restore** puts the version in the file's place: the file now goes to
+  the trash first, so that it can be brought back from there. One Ctrl+Z
+  brings the file back to its place and puts the version's copy in the
+  trash, so that nothing you changed in it since is lost.
+- **Save a Copy** copies the version beside the file now, named by the
+  moment it was kept, such as `report (2026-12-15 02-00).txt` -- digits
+  and no colon, so that the copy can go to a USB stick or another system
+  later -- and the file now stays as it is; where the file is gone, the
+  copy takes its own name.
 
 A file you deleted is found through its folder: open the folder's
 earlier versions, open the version that still holds the file, select it
-and choose **Restore to Current Folder**, which copies it back to the
-folder as it is now.
+and choose **Save a Copy in This Folder**, which copies it to the folder
+as it is now, under its own name where that is free and named by the
+moment otherwise.
 
 Files reads the snapshots where ZFS shows them, in the hidden folder
 `.zfs/snapshot` at the top of each dataset, with your own rights and no
@@ -465,9 +476,19 @@ others:
 - A snapshot cannot be written; nothing you do to a version changes it.
 - An encrypted dataset's versions can be read only while it is unlocked.
 
-Where there is no version, the dialog says why, and since when versions
-are kept. A snapshot that is removed while you have a version open stays
+Where there is no version, the dialog says why, and what the backup
+keeps. A snapshot that is removed while you have a version open stays
 until you close it; the backup removes it at a later run.
+
+Before an item is deleted for good -- from the trash, or by undoing a
+copy -- the question says whether it can still be found: "It stays in
+its folder's earlier versions at least until" the last day before the
+newest snapshot that holds it may be removed, where a snapshot holds it
+as it is now. Where a snapshot holds only an earlier state of it, or it
+is a folder, the question says that it stays only as it was then, and
+that what changed since cannot be restored. Where no backup removes
+snapshots, no day is named. Where no snapshot holds it, the question
+says "It cannot be restored."
 
 Caveats:
 
@@ -479,11 +500,11 @@ Caveats:
   moment and still belongs to the system, so its versions are not offered
   yet; the dialog says that earlier versions are shown only of your own
   files. Another folder of yours that is a dataset you own offers them.
-- **Replace** is offered for a file, not a folder: a folder's version is
-  restored beside the folder. It is offered only where the file is on
-  the same file system as your trash, which takes no file of another; in
-  a folder of yours that is a dataset of its own, restore the version
-  beside the file now instead.
+- **Restore** is offered for a file, not a folder: a copy of a folder's
+  version is saved beside the folder. It is offered only where the file
+  is on the same file system as your trash, which takes no file of
+  another; in a folder of yours that is a dataset of its own, the dialog
+  says so, and you save a copy beside the file now instead.
 - The versions are of the file at its place: a file that was renamed or
   moved since is found under its old name, through its folder.
 - Files does not offer earlier versions in a properties dialog yet, as
@@ -501,7 +522,7 @@ things you did, for all its windows together:
 | Moved | Moves each file back to the folder it came from |
 | Renamed | Renames it back |
 | Put in the trash | Restores those very files from the trash; a file the trash has since given another's place to is left alone |
-| Replaced with an earlier version | Deletes the version's copy, then, at the next Ctrl+Z, restores the file from the trash |
+| Restored an earlier version | Puts the version's copy in the trash and brings the file back from it, in one step |
 | Made a folder | Deletes the folder; one that holds files since, once you agree |
 
 {{#picture files-undo-copy}}

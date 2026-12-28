@@ -180,7 +180,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-kernel-modules | yes | yes | yes | yes |
 | atomos-elf | yes | yes | yes | yes |
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
-| atomos-backup-moment | yes | no -- one reader of one grammar, held by its unit tests and by its callers' integration tests, the configuration's and Files's | yes | no -- no target under fuzz/targets/ names its library: a moment is read within a restore order, which `read_restore_order` fuzzes through atomos-config, and from the names of snapshots root makes; its property test holds the reader against jiff over every second it reads |
+| atomos-backup-moment | yes | no -- a reader of a moment's grammar and one of the backup's own files, each held by its unit tests and by its callers' integration tests, the configuration's, the backup module's and Files's | yes | yes |
 | atomos-recipe | yes | yes | yes | yes |
 | atomos-recipe-runner | yes | yes | yes | no -- the tar it unpacks is read by atomos-archive's reader, fuzzed there; what it lays of any archive is held by a property test over archives of every escaping form |
 | atomos-release-index | yes | yes | yes | yes |

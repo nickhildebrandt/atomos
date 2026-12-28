@@ -35,7 +35,8 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use atomos_config::schema::backup::{RECEIVED, RECEIVED_AT, SETTINGS, THIN_UNIT, mark_unit};
+use atomos_backup_moment::keeping::{LOCAL_KEEP_DAYS, SETTINGS};
+use atomos_config::schema::backup::{RECEIVED, RECEIVED_AT, THIN_UNIT, mark_unit};
 use atomos_qemu::machine::{self, Moment};
 use atomos_testkit::qemu::{
     Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
@@ -59,7 +60,7 @@ const SNAPSHOT_UNIT: &str = "atomos-backup-snapshot-data.service";
 const SRV: &str = "data/srv";
 
 /// How long the machine keeps its own snapshots, in seconds.
-const KEPT: u64 = atomos_config::schema::backup::LOCAL_KEEP_DAYS * 86_400;
+const KEPT: u64 = LOCAL_KEEP_DAYS * 86_400;
 
 /// Ten years, in seconds: the clock's run ahead in the cases that set it so.
 const DECADE: u64 = 3652 * 86_400;

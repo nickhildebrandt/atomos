@@ -28,11 +28,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use atomos_backup_moment::Moment;
+use atomos_backup_moment::keeping::Keeping;
 use atomos_files_model::conflict::Appendix;
 use atomos_files_model::operation::{self, Bounds, Placed};
 use atomos_files_model::trash::Trash;
 use atomos_files_model::versions::{
-    self, Error, Kind, Present, SNAPSHOTS, Unkept, Unreplaced, Version, Versions,
+    self, Error, Kind, Present, Remains, SNAPSHOTS, Unkept, Unreplaced, Version, Versions,
 };
 use atomos_mounts::Mount;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -704,6 +705,191 @@ fn a_replace_keeps_the_file_now_in_the_trash_and_puts_the_version_in_its_place()
 }
 
 #[test]
+fn a_copy_is_saved_under_its_own_name_where_free_and_else_by_its_moment() {
+    // "Save a Copy": a deleted file comes back under its own name; one that
+    // is there gets its copy beside it, named by the moment the version was
+    // kept at, and a conflict's number after that where it is taken too.
+    // Nothing that was there is written over (oracle: the bytes of every
+    // file before and after).
+    let dataset = Dataset::home();
+    dataset.save("plan.txt", "kept");
+    dataset.save("notes.txt", "noted");
+    dataset.save("Folder/inner.txt", "inner");
+    let taken = dataset.snapshot(MOMENTS[0]);
+    dataset.save("plan.txt", "now");
+    sure(fs::remove_file(dataset.at("notes.txt")));
+    dataset.save("plan (stamp).txt", "taken already");
+    let before = contents_of(&dataset.root());
+    let saved = sure(versions::save_copies(
+        &[
+            taken.join("plan.txt"),
+            taken.join("notes.txt"),
+            taken.join("Folder"),
+        ],
+        &dataset.root(),
+        "stamp",
+        &Bounds::DEFAULT,
+        &AtomicBool::new(false),
+        &mut |_| {},
+    ));
+    let placed: Vec<PathBuf> = saved
+        .placed
+        .iter()
+        .map(|placed| placed.to.clone())
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            dataset.at("plan (stamp) (2).txt"),
+            dataset.at("notes.txt"),
+            dataset.at("Folder (stamp)"),
+        ]
+    );
+    let after = contents_of(&dataset.root());
+    for (path, was) in &before {
+        assert_eq!(after.get(path), Some(was), "{}", path.display());
+    }
+    let kept = |name: &str| after.get(&dataset.at(name)).map(String::as_str);
+    assert_eq!(kept("plan (stamp) (2).txt"), Some("kept"));
+    assert_eq!(kept("notes.txt"), Some("noted"));
+    assert_eq!(after.len(), before.len() + 2);
+    assert_eq!(
+        sure(fs::read_to_string(dataset.at("Folder (stamp)/inner.txt"))),
+        "inner"
+    );
+    assert_eq!(
+        sure(fs::read_to_string(dataset.at("Folder/inner.txt"))),
+        "inner"
+    );
+}
+
+#[test]
+fn the_keeping_of_a_place_is_its_dataset_s_in_the_backup_s_files() {
+    // The backup's files, laid out as its module writes them: the settings
+    // with the interval, and the pool's list naming the dataset.
+    let dataset = Dataset::of("pool/ada", "zfs", "/");
+    dataset.save("a.txt", "a");
+    let backup = dataset.scratch.path().join("backup");
+    sure(fs::create_dir_all(backup.join("datasets")));
+    let keeping = |path: &Path| sure(versions::keeping(path, &dataset.mounts, &backup));
+    assert_eq!(keeping(&dataset.at("a.txt")), Some(Keeping::NoBackup));
+    sure(fs::write(
+        backup.join("settings"),
+        "machine=a\nkeep=90\nevery=7\n",
+    ));
+    assert_eq!(keeping(&dataset.at("a.txt")), Some(Keeping::Untaken));
+    sure(fs::write(
+        backup.join("datasets/pool"),
+        "ada /home/ada pool\n",
+    ));
+    assert_eq!(
+        keeping(&dataset.at("a.txt")),
+        Some(Keeping::Taken { every: 7 })
+    );
+    assert_eq!(keeping(&dataset.at("gone/deeper.txt")), None);
+    assert_eq!(keeping(dataset.scratch.path()), None);
+    sure(fs::write(backup.join("settings"), "machine=a\n"));
+    assert!(versions::keeping(&dataset.at("a.txt"), &dataset.mounts, &backup).is_err());
+}
+
+/// What the snapshots keep of `path` at `places`, for the dataset's owner.
+fn remains(dataset: &Dataset, path: &Path, places: &[&Path]) -> Remains {
+    let places: Vec<PathBuf> = places.iter().map(|place| place.to_path_buf()).collect();
+    versions::remains(path, &places, owner(&dataset.root()), &dataset.mounts)
+}
+
+#[test]
+fn a_file_deleted_for_good_stays_only_in_the_state_a_snapshot_keeps() {
+    // A decision table (review finding 1): "stays" only where a snapshot
+    // keeps the file as it is now; an earlier state, a file of its name
+    // that is another, and a folder only as they were; nothing where no
+    // snapshot the person can read keeps it.
+    let dataset = Dataset::home();
+    dataset.save("report.txt", "as kept");
+    dataset.snapshot(MOMENTS[0]);
+    dataset.snapshot(MOMENTS[1]);
+    let report = dataset.at("report.txt");
+    assert_eq!(
+        remains(&dataset, &report, &[&report]),
+        Remains::Same(moment(MOMENTS[1]))
+    );
+    // Changed since: only as it was then.
+    dataset.save("report.txt", "changed since");
+    assert_eq!(
+        remains(&dataset, &report, &[&report]),
+        Remains::AsOf(moment(MOMENTS[1]))
+    );
+    // Another file of the same name: the one kept was not this one.
+    dataset.save("other.txt", "the first");
+    dataset.snapshot(MOMENTS[2]);
+    sure(fs::remove_file(dataset.at("other.txt")));
+    dataset.save("other.txt", "another");
+    let other = dataset.at("other.txt");
+    assert_eq!(
+        remains(&dataset, &other, &[&other]),
+        Remains::AsOf(moment(MOMENTS[2]))
+    );
+    // A folder: only as it was, whatever changed in it since.
+    dataset.save("folder/inside.txt", "inside");
+    let taken = dataset.snapshot(MOMENTS[3]);
+    let folder = dataset.at("folder");
+    assert_eq!(
+        remains(&dataset, &folder, &[&folder]),
+        Remains::AsOf(moment(MOMENTS[3]))
+    );
+    // Never kept, not the person's, or closed to them in the snapshot.
+    dataset.save("new.txt", "never kept");
+    let new = dataset.at("new.txt");
+    assert_eq!(remains(&dataset, &new, &[&new]), Remains::Nothing);
+    assert_eq!(
+        versions::remains(
+            &report,
+            std::slice::from_ref(&report),
+            owner(&dataset.root()) + 1,
+            &dataset.mounts
+        ),
+        Remains::Nothing
+    );
+    let closed = dataset.at("folder/inside.txt");
+    sure(fs::set_permissions(
+        taken.join("folder/inside.txt"),
+        fs::Permissions::from_mode(0o000),
+    ));
+    assert_eq!(remains(&dataset, &closed, &[&closed]), Remains::Nothing);
+}
+
+#[test]
+fn a_file_in_the_trash_is_kept_where_it_was_and_where_it_lies() {
+    // A decision table (review finding 1): a file put in the trash after a
+    // snapshot is kept at its old place, its state the same though the
+    // move changed its change time; one put there before at the trash's
+    // own place in the snapshot; a trash on no dataset keeps nothing.
+    let dataset = Dataset::home();
+    let trash = Trash::home(&dataset.at(".local/share"));
+    dataset.save("after.txt", "kept, then trashed");
+    dataset.save("before.txt", "trashed, then kept");
+    let before = sure(trash.put(&dataset.at("before.txt"), &deleted_at()));
+    dataset.snapshot(MOMENTS[0]);
+    let after = sure(trash.put(&dataset.at("after.txt"), &deleted_at()));
+    let both = |trashed: &atomos_files_model::trash::Trashed| {
+        remains(&dataset, &trashed.file, &[&trashed.original, &trashed.file])
+    };
+    assert_eq!(both(&after), Remains::Same(moment(MOMENTS[0])));
+    assert_eq!(both(&before), Remains::Same(moment(MOMENTS[0])));
+    assert_eq!(
+        remains(&dataset, &before.file, &[&before.original]),
+        Remains::Nothing
+    );
+    let elsewhere = Trash::home(&dataset.scratch.path().join("data"));
+    dataset.save("outside.txt", "on no dataset's trash");
+    let outside = sure(elsewhere.put(&dataset.at("outside.txt"), &deleted_at()));
+    assert_eq!(
+        remains(&dataset, &outside.file, &[&outside.file]),
+        Remains::Nothing
+    );
+}
+
+#[test]
 fn a_replace_that_cannot_trash_the_file_now_changes_nothing() {
     // The file now cannot be put in the trash -- its folder may not be
     // written -- so nothing is copied and the file now stays.
@@ -778,10 +964,12 @@ enum Step {
     Snapshot,
     /// The oldest snapshot thinned.
     Thin,
-    /// The version at this place of the list restored beside the file.
+    /// The version at this place of the list saved as a copy beside the
+    /// file.
+    SaveCopy(usize),
+    /// The version at this place of the list restored: put in the file's
+    /// place.
     Restore(usize),
-    /// The version at this place of the list put in the file's place.
-    Replace(usize),
 }
 
 /// Any step.
@@ -791,8 +979,8 @@ fn step() -> impl Strategy<Value = Step> {
         Just(Step::Delete),
         Just(Step::Snapshot),
         Just(Step::Thin),
+        (0_usize..4).prop_map(Step::SaveCopy),
         (0_usize..4).prop_map(Step::Restore),
-        (0_usize..4).prop_map(Step::Replace),
     ]
 }
 
@@ -807,14 +995,15 @@ proptest! {
     // few dozen runs of steps show the model.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-    /// The state model of list, open, restore and replace: a file saved,
-    /// deleted, snapshotted and thinned in any order, its versions
-    /// restored and replaced. The list is the model's -- each content the
-    /// kept snapshots held of it, newest first, the one it has now left
-    /// out, its runs of one content one version -- every version opens and
-    /// reads as it was kept, a restore puts the version beside the file
-    /// under a name of its own and changes nothing else, and a replace puts
-    /// the file in the trash and the version at its place.
+    /// The state model of list, open, save a copy and restore: a file
+    /// saved, deleted, snapshotted and thinned in any order, its versions
+    /// saved as copies and restored. The list is the model's -- each
+    /// content the kept snapshots held of it, newest first, the one it has
+    /// now left out, its runs of one content one version -- every version
+    /// opens and reads as it was kept, a copy is saved beside the file
+    /// under its name with the moment it was kept at, or under its own
+    /// name where the file is gone, and changes nothing else, and a restore
+    /// puts the file in the trash and the version at its place.
     #[test]
     fn the_versions_follow_the_states_of_their_file_and_its_snapshots(
         steps in proptest::collection::vec(step(), 1..24),
@@ -858,14 +1047,15 @@ proptest! {
                         ));
                     }
                 }
-                Step::Restore(place) => {
+                Step::SaveCopy(place) => {
                     let listed = sure(dataset.versions(name)).versions;
                     let Some(version) = listed.get(place) else { continue };
                     let before = contents_of(&dataset.root());
-                    let placed = sure(operation::copy(
+                    let stamp = version.moment.to_string();
+                    let placed = sure(versions::save_copies(
                         std::slice::from_ref(&version.path),
                         &dataset.root(),
-                        &appendix(),
+                        &stamp,
                         &Bounds::DEFAULT,
                         &AtomicBool::new(false),
                         &mut |_| {},
@@ -884,11 +1074,11 @@ proptest! {
                         objects += 1;
                         now = Some((objects, content(version)));
                     } else {
-                        prop_assert_ne!(&restored.to, &dataset.at(name));
+                        prop_assert_eq!(&restored.to, &dataset.at(&format!("file ({stamp}).txt")));
                         sure(fs::remove_file(&restored.to));
                     }
                 }
-                Step::Replace(place) => {
+                Step::Restore(place) => {
                     let listed = sure(dataset.versions(name)).versions;
                     let Some(version) = listed.get(place) else { continue };
                     if now.is_none() {

@@ -39,10 +39,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
+use atomos_backup_moment::keeping::SETTINGS;
 use atomos_config::schema::backup::{
-    ALLOWED_SIGNERS, MOMENT, NAMESPACE, ORDERED, REPLACED, RESTORED, SETTINGS, SIGNED, STAGING,
-    check_unit, fetch_unit, order_check_unit, order_fetch_unit, order_restart_unit, pulled_claim,
-    release_unit, restore_unit,
+    ALLOWED_SIGNERS, MOMENT, NAMESPACE, ORDERED, REPLACED, RESTORED, SIGNED, STAGING, check_unit,
+    fetch_unit, order_check_unit, order_fetch_unit, order_restart_unit, pulled_claim, release_unit,
+    restore_unit,
 };
 use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_modules::backup::programs::RESTORE_PROGRAM;

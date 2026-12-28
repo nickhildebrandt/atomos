@@ -175,8 +175,8 @@ fn install_tabs(class: &mut <imp::Window as ObjectSubclass>::Class) {
 }
 
 /// Installs the actions of earlier versions on the window's class: a file's
-/// versions, the folder's, and in a version the selection copied back and
-/// the folder as it is now shown.
+/// versions, the folder's, and in a version copies of the selection saved
+/// in the folder as it is now, and that folder shown.
 fn install_versions(class: &mut <imp::Window as ObjectSubclass>::Class) {
     class.install_action("win.versions", None, |window, _, _| {
         if let [item] = window.selected().as_slice() {
@@ -190,11 +190,10 @@ fn install_versions(class: &mut <imp::Window as ObjectSubclass>::Class) {
     });
     class.install_action("win.restore-version", None, |window, _, _| {
         if let Some(present) = window.version_shown() {
-            window.transfer(
+            window.save_copies(
                 window.selected_paths(),
                 present.path,
-                false,
-                window.asking(),
+                present.moment.seconds(),
             );
         }
     });
@@ -414,9 +413,7 @@ pub(super) fn enabled(window: &Window) {
         if let Some(present) = &version {
             banner.set_title(&filled(
                 messages::AS_IT_WAS,
-                &[&crate::versions_dialog::day_and_time(
-                    present.moment.seconds(),
-                )],
+                &[&crate::format::kept(present.moment.seconds())],
             ));
         }
         banner.set_revealed(in_version);
