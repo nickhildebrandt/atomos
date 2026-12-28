@@ -35,6 +35,7 @@
 //! so that the driver is still the reaper's child. A run started
 //! elsewhere -- a gate's, the release lane's -- starts its driver as it is.
 
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -44,8 +45,6 @@ use atomos_syscall_process::process::{
     self, Pid, Signal, WaitId, WaitIdOptions, kill_process, kill_process_group, note_signals,
     noted_signal, times_noted, waitid,
 };
-
-use std::path::Path;
 
 use crate::control_groups::{self, Hierarchy};
 use crate::orphans;
