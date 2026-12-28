@@ -128,6 +128,25 @@ pub struct Administrator {
     pub standing: Standing,
 }
 
+impl Administrator {
+    /// Whether it holds `right` on the whole project: that right granted
+    /// there, or `full`.
+    #[must_use]
+    pub fn holds(&self, right: Right) -> bool {
+        holds(&self.rights, right, None)
+    }
+}
+
+/// The signer of a record the register does not keep, as the register
+/// knows its key ([`Register::signatory`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signatory<'a> {
+    /// An administrator's key on the list, admitted.
+    Administrator(&'a Administrator),
+    /// The project's recovery key.
+    Recovery,
+}
+
 /// Who made an act: the key of its first signature.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Actor {
@@ -572,6 +591,14 @@ impl Register {
     /// As [`Register::judge`]; nothing changes then.
     pub fn apply(&mut self, signed: &Signed) -> Result<Signers, Refusal> {
         let signers = self.judge(signed)?;
+        self.enact(signed);
+        Ok(signers)
+    }
+
+    /// `signed`, an act the register judged and logged, applied: what a
+    /// reader replaying a register it read whole does again, without
+    /// judging it a second time ([`crate::kept::Replay`]).
+    pub(crate) fn enact(&mut self, signed: &Signed) {
         let act = &signed.act;
         self.acts.insert(act.id);
         let standing = match act.kind {
@@ -668,7 +695,52 @@ impl Register {
             (Body::Recovery(key), _) => self.recovery = Some(key.clone()),
             (Body::Bare | Body::Fields(_), _) => {}
         }
-        Ok(signers)
+    }
+
+    /// Who `key` is -- the signer of a record the register does not keep,
+    /// its signature checked by the record's own reader: the actor of a
+    /// project ledger's entry (decision 0349 as 0379 amends it) -- as the
+    /// register knows it now. The register is atomos's one reader of who
+    /// may sign: a record outside it asks it, and keeps no list of its own.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Suspended`] for a suspended key, which signs nothing;
+    /// [`Refusal::Stranger`] for a key that is neither an administrator's
+    /// on the list nor the recovery key -- a key removed among them.
+    pub fn signatory(&self, key: &PublicKey) -> Result<Signatory<'_>, Refusal> {
+        if self.recovery.as_ref() == Some(key) {
+            return Ok(Signatory::Recovery);
+        }
+        match self.listed(key)? {
+            Some(administrator) => Ok(Signatory::Administrator(administrator)),
+            None => Err(Refusal::Stranger {
+                fingerprint: key.fingerprint(),
+            }),
+        }
+    }
+
+    /// The administrator whose key `key` is, where the list holds it and
+    /// has not removed it.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Suspended`] where it is suspended: a suspended key signs
+    /// nothing until it is released.
+    fn listed(&self, key: &PublicKey) -> Result<Option<&Administrator>, Refusal> {
+        let Some(administrator) = self
+            .administrators
+            .get(&self.key_id(key))
+            .filter(|administrator| administrator.standing != Standing::Removed)
+        else {
+            return Ok(None);
+        };
+        if administrator.standing == Standing::Suspended {
+            return Err(Refusal::Suspended {
+                fingerprint: key.fingerprint(),
+            });
+        }
+        Ok(Some(administrator))
     }
 
     /// Whether `eyes` are four eyes holding `right` on `place`: two
@@ -728,14 +800,7 @@ impl Register {
             let actor = if self.recovery.as_ref() == Some(key) {
                 eyes.recovery = true;
                 Actor::Recovery
-            } else if let Some(administrator) = self
-                .administrators
-                .get(&self.key_id(key))
-                .filter(|administrator| administrator.standing != Standing::Removed)
-            {
-                if administrator.standing == Standing::Suspended {
-                    return Err(Refusal::Suspended { fingerprint });
-                }
+            } else if let Some(administrator) = self.listed(key)? {
                 eyes.administrators.push(administrator);
                 Actor::Person(administrator.person)
             } else if owns {

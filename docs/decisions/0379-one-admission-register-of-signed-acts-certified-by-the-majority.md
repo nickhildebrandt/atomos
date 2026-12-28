@@ -23,7 +23,10 @@ administrator reaches older images through the register),
 keys from the register, not from key files),
 [0097](0097-the-velocity-brake.md) (the brake judged before an act is
 logged), [0161](0161-graded-containment.md) (containment stays outside the
-register) · **Amended by:**
+register), [0349](0349-the-project-ledger.md) (2026-12-27, block
+ledgeronregister: the project ledger keeps no administrators, recovery key
+or directory of its own, and asks the register who may sign each entry at
+the head it names) · **Amended by:**
 [0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27
 (item 3's four eyes, item 11's co-signature, the recovery key's act and a
 renewal beyond its days each one holder's of `full`);
