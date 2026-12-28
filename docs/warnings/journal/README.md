@@ -336,6 +336,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`files-search-result-not-opened`](#files-search-result-not-opened) | `atomos-files` | A file the person's search found could not be opened |
 | [`files-stars-not-moved`](#files-stars-not-moved) | `atomos-files` | The stars of files moved could not follow them |
 | [`files-trash-not-listed`](#files-trash-not-listed) | `atomos-files` | The trash of another file system could not be listed |
+| [`files-backup-keeping-not-read`](#files-backup-keeping-not-read) | `atomos-files` | What the backup keeps of earlier versions could not be read |
 | [`forecasts-service-not-started`](#forecasts-service-not-started) | `atomos-forecasts` | The forecasts service could not start |
 | [`forecasts-connection-turned-away`](#forecasts-connection-turned-away) | `atomos-forecasts` | A connection to the forecasts service was turned away |
 | [`forecasts-swept`](#forecasts-swept) | `atomos-forecasts` | Forecasts no longer needed were taken away |
@@ -4920,6 +4921,18 @@ Files shows in its Trash the files trashed on every file system mounted. The tra
 ### What to do
 
 See whether the file system the entry names is still mounted and its trash directory may be read.
+
+## files-backup-keeping-not-read
+
+**What the backup keeps of earlier versions could not be read.** · Said by `atomos-files` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=37e067a35e5b4335bd79c664d99bbf38`
+
+### What it says
+
+Files says beside a file's earlier versions what the backup does on the machine -- that it has no backup, that the backup does not take the dataset, or how often it takes a snapshot and how long it keeps one -- read from the backup's own settings and its list of datasets (atomos_backup_moment::keeping). They could not be read, for the reason the entry says: the versions are shown without what the backup keeps.
+
+### What to do
+
+See whether /etc/atomos/backup/settings and the pool's list in /etc/atomos/backup/datasets are there and readable, and what the image's backup settings say (`atomos validate`).
 
 ## forecasts-service-not-started
 

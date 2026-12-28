@@ -322,10 +322,27 @@ app's action has no key of Files's: Files binds only its own.
   together, a folder's whole -- where upstream shows a popover at the item
   (D2). Rename is offered for one item, outside the trash.
 - **Permanently Delete** (upstream's `confirm_delete_directly`: "Permanently
-  Delete “%s”?" or "Permanently Delete %'d Selected Items?", "Permanently
-  deleted items can not be restored", "_Cancel" and a destructive
-  "_Delete"): asked before Delete Permanently in the trash and before an
-  undo of a copy, which deletes the copies.
+  Delete “%s”?" or "Permanently Delete %'d Selected Items?", "_Cancel" and
+  a destructive "_Delete"): asked before Delete Permanently in the trash
+  and before an undo of a copy, which deletes the copies. Under it, where
+  upstream says "Permanently deleted items can not be restored", which is
+  untrue while the folder's earlier versions (§3.10) keep an item, the
+  port says what is true of each item, read off the main thread from the
+  snapshots before the question shows (`versions::remains`): "It stays
+  in its folder's earlier versions at least until …" where a snapshot
+  keeps it as it is now -- the same object, size and modification, looked
+  up where it was and, in the trash, where it lies --, the day named the
+  day before the newest snapshot holding it may be removed by the
+  backup's `LOCAL_KEEP_DAYS`, since the backup removes it at about the
+  hour it was taken; "It stays in its folder's earlier versions only as
+  it was on …, at least until …: what changed since cannot be restored."
+  where a snapshot keeps only an earlier state, or it is a folder; each
+  without a day where no backup removes it (none set up, or the dataset
+  not included); "It cannot be restored." where none holds it; of
+  several whether all stay or how many each and that the others cannot
+  be restored; and that the versions could not be read where the mount
+  table cannot be (block versionwording, decision 0362's amendment, and
+  its review's findings 1 and 2).
 - **Empty Trash?** ("All items in the Trash will be permanently deleted",
   "Empty _Trash"): asked by the trash's banner button, "_Empty Trash",
   and by the trash's background menu item, "Empty _Trash" -- no ellipsis
@@ -491,38 +508,62 @@ build side's backup and the target's share (CONTRIBUTING.md §5).
   answers, looked up in the mount table -- is a ZFS file system, not a
   snapshot (`@` in its source), and the person owns its mount point.
 - **The dialog** (`data/ui/versions_dialog.ui`): an `AdwDialog` with a
-  group per local day, newest first; a row per version, its time as
-  title, its size or item count and its modification as subtitle, with
-  "Restore" and, for a file's version where the file is there now on the
-  home trash's file system (`Trash::takes`), "Replace": buttons without
-  access keys, which a row repeats and GTK would cycle between instead of
-  pressing, each named for assistive technology by the version's day and
-  time ("Restore the version of …"). A version the
+  group per local day, newest first; a row per version, a file's titled
+  by its time with its word ("Kept at 02:00"), its size and its
+  modification with its word ("Changed 1 Mar 2024") as subtitle, a
+  folder's titled by what activating it does ("Show Folder as It Was at
+  02:00") with its item count; with "Save a Copy" and, for a file's
+  version where the file is there now on the home trash's file system
+  (`Trash::takes`), "Restore": buttons without access keys, which a row
+  repeats and GTK would cycle between instead of pressing, each named for
+  assistive technology by the version's day and time ("Restore the
+  version of …"); where the trash does not take the file, the page says
+  once why only a copy can be saved. The names follow what a person wants,
+  as Windows's Previous Versions and Time Machine name the acts (decision
+  0362's amendment of 2026-12-28): "Restore" puts the version back in
+  place. Above the rows, what the backup does, read from its own files
+  (`atomos_backup_moment::keeping`): how often a version is kept, from
+  the settings' `every=`, and after how long it is removed
+  (`LOCAL_KEEP_DAYS`, "at least": a snapshot past it goes at the
+  backup's next run); or that the backup does not include the dataset, or
+  that the machine has no backup -- and, where versions of before are
+  there, that no new one is kept and these are not removed; then when
+  the oldest was kept. A version the
   same object as the file now (inode, modification and change time) is
   not listed; a run of snapshots holding the same object is one row, at
   the newest of them, the oldest kept as since when it was so. A path
   that reached out of the snapshot through a folder that was a link then
   is no version. The dataset's root has its versions browsed alone, with
-  no "Restore" or "Replace": there is no folder of the dataset's to copy
-  it into. None: a status page saying why -- not a dataset, not the
-  person's, itself a version -- and since when versions are kept, or that
-  none are kept so far, promising no backup (Q-697).
+  no "Save a Copy" or "Restore", its rows saying it is only shown: there
+  is no folder of the dataset's to copy it into. None: a status page
+  saying why -- not a dataset, and where versions are kept then; not the
+  person's; itself a version -- and what the backup keeps, as above, or
+  that it has kept none yet (Q-697 decides only whether the item is
+  offered where none can come).
 - **Open**: a file's version opens from the dialog in its app as any
   file (`launcher::open_path`), not added to Recent; a folder's is
   browsed, the window's banner saying when it was kept -- a file opened
   there is opened as any in the window, and added to Recent. Cut, rename,
   trash, star, new folder and paste are disabled there and in the
   directory of snapshots itself, where a folder made or renamed would be a
-  snapshot made or renamed (`versions::in_snapshots`); "Restore to Current
-  _Folder" (`win.restore-version`) copies the selection to the same place
-  in the folder as it is now, offered while that folder is there; "_Show
+  snapshot made or renamed (`versions::in_snapshots`); "Save a Copy in
+  This _Folder" (`win.restore-version`) saves copies of the selection in
+  the same place in the folder as it is now, as Save a Copy names them,
+  offered while that folder is there; "_Show
   Current Folder" (`win.current-folder`) returns there, or to the nearest
   folder above it that is.
-- **Restore** is a copy by the kit's operation into the present file's
-  folder, by the copy's naming rule (`report (2).txt`), its own name where
-  the file is gone. **Replace** puts the present file in the trash, then
-  copies the version to its name (`versions::replace`), two undo records,
-  the copy undone first. A folder's version is never put in the folder's
+- **Save a Copy** is a copy by the kit's operation into the present
+  file's folder (`versions::save_copies`): its own name where that is
+  free -- the file gone -- and otherwise named by the moment it was kept
+  at where a conflict's number goes, `report (2026-12-15 02-00).txt`
+  (`conflict::as_of`; digits and no colon, which other systems' file
+  systems refuse), then a conflict's number. **Restore** puts the present
+  file in the trash, then copies the version to its name
+  (`versions::replace`), one undo record (`undo::Record::Restored`)
+  undone in one step: the version's copy to the trash, then the file back
+  from it, a stop between the two leaving both in the trash. The
+  operations' titles say the act and the moment ("Restoring “report.txt”
+  as it was on …", "Saving a copy of …"). A folder's version is never put in the folder's
   place: a copy stopped half-way, at a file not the person's to read
   then, would leave half a folder there. No restore executor of the backup's is called:
   Files copies files, it never rolls a dataset back.
@@ -720,10 +761,12 @@ The port adds:
   menu's selection, an impostor withheld, handed with exactly the files
   chosen, a file the action may not change never handed), earlier
   versions (`tests/window/versions.rs`: offered only on a dataset of the
-  person's, listed, restored, replaced and the replace undone in two
-  steps, Replace withheld from a folder and from a file the trash does
-  not take, a folder's version browsed and a
-  deleted file copied back, the dialog's tree in English and German), the
+  person's, listed with what the backup keeps, saved as a copy named by
+  its moment, restored and the restore undone in one step, Restore
+  withheld from a folder and from a file the trash does not take and why
+  said, a folder's version browsed and copies of its files saved, the
+  question before deleting for good, the dialog's tree in English and
+  German), the
   thumbnails, the settings, the translations and the
   command line; reference pictures and accessibility trees under
   `tests/golden/<topic>/` -- and the translations test.

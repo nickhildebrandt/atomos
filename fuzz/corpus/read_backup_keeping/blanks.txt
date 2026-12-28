@@ -1,0 +1,5 @@
+# taken
+	ada	/home/ada pool
+  srv /srv pool
+  #off /off pool
+last /last pool

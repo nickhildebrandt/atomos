@@ -177,7 +177,7 @@ Window AtomosFilesWindow [named]
                         Generic GtkBox
                           Generic AdwGizmo
                             Label GtkLabel "Permanently Delete \u{201c}notes (Copy).txt\u{201d}?" [named]
-                          Label GtkLabel "Permanently deleted items can not be restored" [named]
+                          Label GtkLabel "It cannot be restored." [named]
                     Generic AdwGizmo
                       Button GtkButton "_Cancel" [named]
                         Label GtkLabel "_Cancel" [named]
