@@ -106,6 +106,7 @@ pub(crate) fn made(
     // What refuses the key without a passphrase, refused before one is
     // asked; `made_with` holds to it again once it is.
     unrooted(project, &read(project)?)?;
+    crate::register::writable(project)?;
     free_both(writing)?;
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
@@ -128,6 +129,7 @@ pub(crate) fn made(
 fn made_rehearsed(project: &Path, writing: Writing<'_>, output: &Output) -> Result<(), Error> {
     let before = read(project)?;
     unrooted(project, &before)?;
+    crate::register::writable(project)?;
     free_both(writing)?;
     let vault = vault::existing(project)?;
     let admin = super::acting_rehearsed(project)?;
@@ -209,6 +211,7 @@ pub(crate) fn made_with(
     // typed back, and the writing, lets no change be made meanwhile.
     let listed = recipients(project, &before)?;
     same_recipients(project, &guard.opened_with(own)?, &listed)?;
+    crate::register::writable(project)?;
     let ceremony = Ceremony::begin(&first, WORDS).context("making the recovery key")?;
     let scope = before.name.value.clone();
     sheet_first(&scope, sheet, output)?;
@@ -298,8 +301,9 @@ pub(crate) fn rotated(
 }
 
 /// The project whose file is `project`, read, and its recovery key: refused
-/// where it has none to replace, or a file `writing` names for the new one
-/// is there.
+/// where it has none to replace, where its register takes no act now
+/// ([`crate::register::writable`]: lost, or begun with another vault), or
+/// where a file `writing` names for the new one is there.
 ///
 /// # Errors
 ///
@@ -321,6 +325,7 @@ pub(crate) fn replaceable(
             project.display()
         )
     })?;
+    crate::register::writable(project)?;
     free_both((file, sheet))?;
     Ok((before, recovery))
 }
