@@ -404,6 +404,7 @@ members = [
     "crates/atomos-selinux-compiler",
     "crates/atomos-icon-pack",
     "crates/atomos-drawing-tablets",
+    "crates/atomos-attribution",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -1007,6 +1008,8 @@ atomos-selinux-policy = { path = "crates/atomos-selinux-policy", version = "0.1.
 atomos-selinux-compiler = { path = "crates/atomos-selinux-compiler", version = "0.1.0" }
 
 atomos-icon-pack = { path = "crates/atomos-icon-pack", version = "0.1.0" }
+
+atomos-attribution = { path = "crates/atomos-attribution", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code

@@ -23,10 +23,14 @@ set = "utilities"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["nautilus", "nautilus-autorun-software"]
+committed = "2026-12-19"
+family = "GNOME"
 follows = "a471b1be560d7c21fe981bc70e6ad9202ca073f0"
 licence = "GPL-3.0-or-later"
 name = "nautilus"
 source = "git+https://gitlab.gnome.org/GNOME/nautilus"
+title = "GNOME Files"
 version = "a471b1be560d7c21fe981bc70e6ad9202ca073f0"
 
 [[test]]
@@ -38,6 +42,9 @@ adw = { workspace = true }
 # The one launcher of D-Bus activation, by which a file opens in its app
 # (decisions 0238 and 0239).
 atomos-activation = { workspace = true }
+# The licence the app is conveyed under, by its SPDX identifier, which
+# its about dialog names beside its upstream's (R23.12).
+atomos-attribution = { workspace = true }
 # What the backup keeps of a dataset, from its own files: how often a
 # place's earlier versions are taken and how long each stays (Q-454).
 atomos-backup-moment = { workspace = true }

@@ -27,10 +27,13 @@ set = "utilities"
 kind = "ported"
 
 [[package.metadata.atomos.origin.upstream]]
+binaries = ["file-roller"]
+family = "GNOME"
 follows = "44.8"
 licence = "GPL-2.0-or-later"
 name = "file-roller"
 source = "git+https://gitlab.gnome.org/GNOME/file-roller"
+title = "File Roller"
 version = "44.8"
 
 # The window, its dialogs and the command line on a headless display: GTK
@@ -48,6 +51,9 @@ atomos-archive = { workspace = true }
 # The engine: the archives read, listed, extracted and written, without a
 # screen.
 atomos-archive-manager-model = { workspace = true }
+# The licence the app is conveyed under, by its SPDX identifier, which
+# its about dialog names beside its upstream's (R23.12).
+atomos-attribution = { workspace = true }
 # The application's skeleton, translations, settings, about and shortcuts
 # dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }

@@ -1,0 +1,83 @@
+[package]
+name = "atomos-calculator"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Calculator of the atomos Desktop: GNOME Calculator ported to Rust on GTK 4 and libadwaita"
+
+[package.metadata.atomos]
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+data = ["entry", "icons", "schema", "catalogue"]
+domain = "desktop/apps/calculator"
+identifier = "de.ts13.atomos.Calculator"
+# Its display, GtkSourceView's; its numbers, MPC with GMP and MPFR
+# (decision 0131).
+packages = ["libgmp10", "libgtksourceview-5-0", "libmpc3", "libmpfr6"]
+role = "app"
+set = "utilities"
+
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+binaries = ["gnome-calculator", "gcalccmd"]
+family = "GNOME"
+follows = "51.1"
+licence = "GPL-3.0-or-later"
+name = "gnome-calculator"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-calculator"
+title = "GNOME Calculator"
+version = "51.1"
+
+# The window, its panels and dialogs on a headless display: GTK on one
+# thread, the harness's (decision 0104).
+[[test]]
+harness = false
+name = "window"
+
+[dependencies]
+adw = { workspace = true }
+# The licence the app is conveyed under, by its SPDX identifier, which
+# its about dialog names beside its upstream's (R23.12).
+atomos-attribution = { workspace = true }
+# The engine: GNOME Calculator's language, numbers, units and editing,
+# without a screen.
+atomos-calculator-model = { workspace = true }
+# The application's skeleton, translations, settings, about and shortcuts
+# dialogs every app of the atomos Desktop is built on.
+atomos-desktop-kit = { workspace = true }
+atomos-error = { workspace = true }
+# The desktop's one way of filling a translated message's placeholders,
+# upstream's printf style (`%s`, `%d`, `%N$s`), so that every translation
+# taken over from GNOME Calculator fills as it was written.
+atomos-gettext = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# An unreadable session set aside, never over a file of the name it takes
+# (atomos_syscall_process::replacement::moved).
+atomos-syscall-process = { workspace = true }
+gio = { workspace = true }
+glib = { workspace = true }
+gtk = { workspace = true }
+# The display: GtkSourceView's view, buffer and completion.
+sourceview5 = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A launcher's calls of the program on the tests' bus (decision 0239).
+atomos-activation = { workspace = true }
+# The headless display, the harness, the reference pictures and the
+# accessibility trees of the UI tests (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The directories the tests write into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

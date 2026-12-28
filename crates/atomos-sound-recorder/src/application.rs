@@ -22,7 +22,8 @@
 //! by the environment.
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_attribution::Licence;
+use atomos_desktop_kit::program::{self, Keyboard, Program};
 
 use crate::devices;
 use crate::keys;
@@ -41,27 +42,7 @@ pub static PROGRAM: Program = Program {
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
     licence: Licence::Gpl3OrLater,
-    origin: Origin {
-        project: "GNOME Sound Recorder",
-        version: "902c7ee",
-        // Upstream's about dialog's, as it shows it: upstream hands the
-        // dialog its `&` as markup, the legal section takes it as text.
-        copyright: "Copyright 2013-2019 Meg Ford\nCopyright 2019-2020 Bilal Elmoussaoui & Felipe Borges\nCopyright 2024 Christopher Davis",
-        // Upstream's about dialog (`src/application.ts`), its developers
-        // and then its artists, without their addresses.
-        authors: &[
-            "Christopher Davis",
-            "Meg Ford",
-            "Bilal Elmoussaoui",
-            "Felipe Borges",
-            "Kavan Mevada",
-            "Reda Lazri",
-            "Garrett LeSage",
-            "Hylke Bons",
-            "Sam Hewitt",
-        ],
-        licence: Licence::Gpl2OrLater,
-    },
+    origin: atomos_sound_recorder_model::origin::ORIGIN,
     sources: &[],
     manual: "desktop/sound-recorder",
     preferences: Some(preferences::present),
