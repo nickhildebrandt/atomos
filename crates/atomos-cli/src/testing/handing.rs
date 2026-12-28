@@ -1076,7 +1076,7 @@ mod tests {
             "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
         )
         .expect("a file");
-        std::fs::write(&file, text).expect("written");
+        std::fs::write(&file, text.exposed()).expect("written");
         let lent = |claims: &str| {
             devices(
                 (None, None),
