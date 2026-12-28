@@ -533,7 +533,7 @@ fn a_holder_that_came_behind_a_flood_is_heeded_once_the_portal_asks_again() {
         read_one(&mut client, "org.freedesktop.appearance", "color-scheme"),
         Value::Uint32(1)
     );
-    std::fs::copy(fixture("changed.db"), &database).expect("written");
+    atomos_testkit::mode::copied(fixture("changed.db"), &database).expect("written");
     dconf.send(&notice(), PATIENCE).expect("sent");
     // The bus's own word of the client's name comes first; the portal's
     // reread says both settings the write changed, and has said all once
@@ -633,7 +633,7 @@ fn the_window_s_controls_are_the_desktop_s_whatever_is_set() {
     client.add_match(&changed, PATIENCE).expect("matched");
     // The person chose the light scheme and put the close button first,
     // then the others: dconf's service wrote both, and said so.
-    std::fs::copy(fixture("changed.db"), &database).expect("written");
+    atomos_testkit::mode::copied(fixture("changed.db"), &database).expect("written");
     dconf
         .send(
             &notice_of(
@@ -1051,7 +1051,6 @@ fn a_file_that_cannot_be_told_or_removed_is_not_trashed_and_said() {
 /// at any level.
 #[test]
 fn no_journal_entry_names_a_person_s_file() {
-    use std::os::unix::fs::PermissionsExt as _;
     let mut bus = Bus::start("portal");
     let home = directory();
     let portal = serving(&bus, places(home.path()));
@@ -1067,11 +1066,11 @@ fn no_journal_entry_names_a_person_s_file() {
     std::fs::remove_file(&moved).expect("removed");
     assert_eq!(trash_file(&mut client, file.into()), Value::Uint32(0));
     let info = home.path().join(".local/share/Trash/info");
-    std::fs::set_permissions(&info, std::fs::Permissions::from_mode(0o500)).expect("closed");
+    atomos_testkit::mode::set(&info, 0o500).expect("closed");
     let refused = document(home.path(), "xylophonic-refused");
     let file = std::fs::File::open(&refused).expect("opened");
     assert_eq!(trash_file(&mut client, file.into()), Value::Uint32(0));
-    std::fs::set_permissions(&info, std::fs::Permissions::from_mode(0o700)).expect("opened");
+    atomos_testkit::mode::set(&info, 0o700).expect("opened");
     assert!(refused.exists());
     bus.stop();
     let journal = portal.join().expect("the portal ended");

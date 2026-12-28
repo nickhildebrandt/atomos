@@ -658,7 +658,7 @@ fn says(said: &Said, handler: &str, answered: &str) -> bool {
 /// it has not answered yet doing `handler`'s work: whether it said so, each
 /// entry heard within the time something running here answers in.
 fn held_doing(heard: &std::sync::mpsc::Receiver<Said>, handler: &str) -> bool {
-    std::iter::from_fn(|| heard.recv_timeout(LIVENESS.duration()).ok())
+    std::iter::from_fn(|| atomos_testkit::waited::received(heard, LIVENESS).ok())
         .any(|said| says(&said, handler, "no"))
 }
 
@@ -669,7 +669,7 @@ fn held_doing(heard: &std::sync::mpsc::Receiver<Said>, handler: &str) -> bool {
 /// here answers in.
 fn answered_doing(heard: &std::sync::mpsc::Receiver<Said>, handler: &str) -> bool {
     atomos_desktop_testkit::wait::drained();
-    std::iter::from_fn(|| heard.recv_timeout(LIVENESS.duration()).ok())
+    std::iter::from_fn(|| atomos_testkit::waited::received(heard, LIVENESS).ok())
         .any(|said| says(&said, handler, "yes"))
 }
 

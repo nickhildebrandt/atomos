@@ -1481,7 +1481,8 @@ mod tests {
         assert_eq!(super::socket_error(&refused), Ok(Some(Errno::CONNREFUSED)));
         assert_eq!(super::socket_error(&refused), Ok(None));
         let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
-        let made = begun(listener.local_addr().expect("its address"));
+        let port = atomos_testkit::port::Port::of_listener(&listener).expect("its address");
+        let made = begun(port.address());
         assert_eq!(super::socket_error(&made), Ok(None));
     }
 }

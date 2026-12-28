@@ -135,6 +135,15 @@ fn a_machine_of_no_declaration_has_the_power_service_asking_the_manager_over_the
         .map(|path| path.to_str().expect("a path of text"))
     );
     assert!(!unit.contains("BindPaths="), "{unit}");
+    // Stopped by systemd's SIGTERM, which its program reads from a signal
+    // descriptor and ends at with status 0 -- the first of its own PID
+    // namespace is given it for that -- never by SIGKILL; and why, for the
+    // build's audit.
+    assert!(!unit.contains("\nKillSignal="), "{unit}");
+    assert!(
+        unit.contains("\nX-AtomosStopAnswered=atomos-power blocks SIGTERM"),
+        "{unit}"
+    );
     let writable: Vec<&str> = unit
         .lines()
         .find_map(|line| line.strip_prefix("ReadWritePaths="))

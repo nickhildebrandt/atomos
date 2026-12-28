@@ -774,11 +774,7 @@ mod tests {
             atomos_error::said(&error)
         );
         let mut planted_c = planted(&root.path().join("c"), &[CHOICE], "");
-        std::fs::set_permissions(
-            root.path().join("c/gw.atomos.yaml"),
-            std::os::unix::fs::PermissionsExt::from_mode(0o444),
-        )
-        .expect("read-only");
+        atomos_testkit::mode::set(root.path().join("c/gw.atomos.yaml"), 0o444).expect("read-only");
         let error = run(&mut planted_c, &OPERATION, false).expect_err("unwritten");
         assert!(
             atomos_error::said(&error).contains("could not be written"),

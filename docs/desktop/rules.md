@@ -437,6 +437,11 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
     in one file, `src/<component>.rs` (a module with submodules
     `src/<component>/mod.rs`, CONTRIBUTING §5d rule 9). There is no
     `imp.rs`, no template and no `data/ui/`: the view is Rust (§5).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §5d; M12.7 | in force | maintainability.modularity | minor | inspection: each widget's module, `imp.rs` and template, by review |
+
 - **R3.6** *(decision 0108.)* The places the Clocks and the Weather offer
   are `atomos-places`' one table, compiled in and read once: every city
   and named zone of libgweather's `Locations.xml` as Debian 13 ships it --
@@ -444,7 +449,7 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §5d; M12.7 | in force | maintainability.modularity | minor | inspection: each widget's module, `imp.rs` and template, by review |
+  | [0108](../decisions/0108-the-clocks-places-are-libgweather-s.md) | in force | functional.correctness | minor | test: partition |
 
 ## 4. Model, ViewModel and View
 
@@ -2621,6 +2626,11 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
     own path, unchanged ([measurement 0151](../measurements/0151-the-names-index-s-memory-and-speed.md)).
   - Built are the rules and the store (M22.49); the overview's search ranks
     by them, records each choice and keeps the file in M22.50.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0205](../decisions/0205-the-central-search-s-names-index.md); M22.49; M22.50 | in force; not met until M22.50 | functional.correctness | major | test: partition, boundary, property, scenario |
+
 - **R21.9 The keyboard's layout.**
   - The compositor lays the keyboard out as `/etc/default/keyboard` names
     it, read as a shell that sources it sets the four names of
@@ -2635,7 +2645,7 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0205](../decisions/0205-the-central-search-s-names-index.md); M22.49; M22.50 | in force; not met until M22.50 | functional.correctness | major | test: partition, boundary, property, scenario |
+  | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md) point 3: the file, one layout, the fall back to `us` said in the journal; keyboard(5): how the file is read, its four names, the last assignment and the quotes; the refusal of a value a shell would expand derived from both | in force | functional.correctness | major | test: partition, property |
 
 ## 22. Quality rules
 

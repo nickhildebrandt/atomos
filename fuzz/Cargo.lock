@@ -2407,7 +2407,6 @@ dependencies = [
 name = "atomos-portal"
 version = "0.1.0"
 dependencies = [
- "atomos-app-id",
  "atomos-dbus",
  "atomos-directories",
  "atomos-error",
@@ -3008,6 +3007,7 @@ dependencies = [
 name = "atomos-sysroot"
 version = "0.1.0"
 dependencies = [
+ "atomos-cache",
  "atomos-cryptography",
  "atomos-error",
  "atomos-removal",

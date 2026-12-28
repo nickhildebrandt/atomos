@@ -66,12 +66,15 @@ atomos-ingress:!:::::::
 [Unit]
 Description=Ship the machine's journal to the project's telemetry receiver
 StartLimitIntervalSec=0
-Wants=network-online.target
-After=systemd-journal-flush.service network-online.target nss-lookup.target atomos-keyring.service
+After=systemd-journal-flush.service nss-lookup.target
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=notify
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-node ship-journal
 Restart=on-failure
 RestartSec=1s
@@ -108,7 +111,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
@@ -123,12 +126,15 @@ X-AtomosStartedBecause=the journal is shipped as it is written, which nothing as
 [Unit]
 Description=Ship the machine's security events to the project's security receiver
 StartLimitIntervalSec=0
-Wants=network-online.target
-After=systemd-journal-flush.service network-online.target nss-lookup.target atomos-keyring.service
+After=systemd-journal-flush.service nss-lookup.target
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=notify
 Slice=base-agent.slice
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-node ship-security
 Restart=on-failure
 RestartSec=1s
@@ -165,7 +171,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
@@ -196,8 +202,9 @@ enable nftables.service
 enable atomos-hotplug.service
 
 # The units the health module runs:
-enable atomos-memory-errors.timer
-enable atomos-sensors.service
+enable atomos-disk-self-test-extended.timer
+enable atomos-disk-self-test-short.timer
+enable atomos-node-health.service
 # smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
 
@@ -216,8 +223,9 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the keyring module runs:
-enable atomos-ask-password-serial.service
+enable atomos-ask-password-serial.path
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 # NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is

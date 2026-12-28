@@ -22,8 +22,9 @@ enable nftables.service
 enable atomos-hotplug.service
 
 # The units the health module runs:
-enable atomos-memory-errors.timer
-enable atomos-sensors.service
+enable atomos-disk-self-test-extended.timer
+enable atomos-disk-self-test-short.timer
+enable atomos-node-health.service
 # smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
 
@@ -46,6 +47,7 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 # NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is
@@ -68,6 +70,7 @@ enable atomos-power.socket
 enable atomos-device-errors-data.timer
 enable atomos-pool-create-data.service
 enable atomos-pool-import-data.service
+enable atomos-pool-lost-data.service
 enable atomos-pool-reserve-data.service
 enable atomos-pool-room-data.timer
 enable atomos-scrub-data.timer

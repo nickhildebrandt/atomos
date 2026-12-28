@@ -559,6 +559,11 @@ pub struct Won {
 /// took is its fetch's alone, not its check's: what a build's own fetch of
 /// the same file is held to.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the race's own deadline, which the build keeps: every candidate's answer until \
+              it, and the race judged by what came"
+)]
 pub fn race(
     candidates: &[String],
     rest: &str,
@@ -1293,9 +1298,7 @@ mod tests {
         let steps = directory.path().join(atomos_cache::places::STEPS);
         std::fs::create_dir_all(&steps).expect("its place");
         {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o500))
-                .expect("read-only");
+            atomos_testkit::mode::set(&steps, 0o500).expect("read-only");
             let log = atomos_testkit::heard::listen();
             let won = raced(
                 &in_country("FR"),
@@ -1343,8 +1346,7 @@ mod tests {
                 ))
             );
             said(&format!("{FRENCH}: not forgotten, raced again in a week: "));
-            std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o700))
-                .expect("its own again, to be removed");
+            atomos_testkit::mode::set(&steps, 0o700).expect("its own again, to be removed");
         }
     }
 

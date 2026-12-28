@@ -456,9 +456,7 @@ mod tests {
         // (decision 0086's amendment of 2026-12-25, roadmap M5.159):
         // a map made, a program loaded, an element's four commands,
         // an object pinned and opened, a program run, an object's
-        // information read and an XDP link made; and a program opened by
-        // its number, which the test daemon describes what runs on an
-        // interface by (the review of 2026-12-24).
+        // information read and an XDP link made.
         "BPF_MAP_CREATE",
         "BPF_PROG_LOAD",
         "BPF_MAP_*_ELEM and BPF_MAP_GET_NEXT_KEY",
@@ -467,7 +465,6 @@ mod tests {
         "BPF_PROG_TEST_RUN",
         "BPF_OBJ_GET_INFO_BY_FD",
         "BPF_LINK_CREATE",
-        "BPF_PROG_GET_FD_BY_ID",
         // a network card's flags set, `SIOCSIFFLAGS`, by which the CI's
         // driver brings up the loopback of a network namespace of its
         // tests' own (decision 0200); `unshare` and the card's index and
@@ -654,6 +651,21 @@ mod tests {
         // the answers handed to PAM reads each block its allocator made
         // before releasing it (PAM-4, the review of 2026-12-24).
         let tested = ["the property's read of a released block"];
+        // Each site named once: a name said twice counts a site that is
+        // not there (two lines laid together named the same eight).
+        let mut named: Vec<&str> = added
+            .iter()
+            .chain(SINCE)
+            .chain(&moved_added)
+            .copied()
+            .collect();
+        named.sort_unstable();
+        let twice: Vec<&str> = named
+            .windows(2)
+            .filter(|pair| pair[0] == pair[1])
+            .map(|pair| pair[0])
+            .collect();
+        assert!(twice.is_empty(), "sites named twice: {twice:?}");
         assert_eq!(
             unsafe_sites(),
             211 + added.len() + SINCE.len() + moved_added.len() + generated.len() + tested.len()

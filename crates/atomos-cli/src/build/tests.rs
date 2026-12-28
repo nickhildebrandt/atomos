@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The tests of `atomos build`: its route, what it says of it, and the programs
-//! an image is built with.
+//! The build command's own tests: what an integration test cannot reach --
+//! a leg's end, the summary's lines, the checks before a build starts.
 
 use std::collections::BTreeMap;
 use std::time::UNIX_EPOCH;
@@ -17,8 +17,8 @@ use atomos_engine::upstream::Asked;
 use atomos_output::Summary;
 
 use super::{
-    Directory, Made, archive_said, beside_the_images, files_said, packages_said, placing,
-    ran_because, sized, testable, toolchain, version_asked, why_ran,
+    Directory, Made, archive_said, beside_the_images, files_said, kept, packages_said, placing,
+    ran_because, shown, sized, testable, toolchain, version_asked, why_ran,
 };
 
 /// Verifies: REQ-BUILD-707. Technique: equivalence partitioning over a
@@ -190,6 +190,64 @@ fn a_version_asked_for_is_a_minute_written_as_one_or_refused() {
     }
 }
 
+/// A build loads the key material it wants from where it
+/// keeps it, and makes that directory ready for what it makes, before
+/// anything is built -- or stops, naming the directory (§13, `given` and
+/// `ready`). Technique: partition of the directory -- under a file, so
+/// that nothing in it can be read; one that cannot be made; one that can.
+/// Oracle: the refusal says which of the two failed and where; where it
+/// can, the pair wanted is made now.
+#[test]
+fn a_build_s_material_is_loaded_and_made_ready_or_refused_naming_where() {
+    use atomos_engine::material::{Kind, Want};
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-key-material-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let mut config =
+        atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n").expect("parses");
+    let wants = [Want {
+        name: "ssh-nick".to_owned(),
+        comment: "nick@gw".to_owned(),
+        kind: Kind::Ssh,
+    }];
+    let route = atomos_output::Output::new(false).route("Build gw");
+    let file = directory.path().join("a-file");
+    std::fs::write(&file, "").expect("written");
+    let under = file.join("keys");
+    let Err(unread) = super::key_material(&route, &under, &wants, &mut config) else {
+        panic!("nothing under a file can be read");
+    };
+    let said = atomos_error::said(unread.as_ref());
+    assert!(
+        said.starts_with(&format!("reading the material in {}: ", under.display())),
+        "{said}"
+    );
+    let (made, handed) =
+        super::key_material(&route, &directory.path().join("keys"), &wants, &mut config)
+            .expect("made");
+    assert_eq!(made.fresh(), ["ssh-nick"]);
+    assert!(handed.is_empty(), "no peer of the build's");
+
+    // Root may write anywhere, its permissions or not: what follows only
+    // where this is not root.
+    if atomos_syscall::process::geteuid().is_root() {
+        return;
+    }
+    let closed = directory.path().join("closed");
+    std::fs::create_dir(&closed).expect("made");
+    atomos_testkit::mode::set(&closed, 0o500).expect("closed");
+    let unmade = closed.join("keys");
+    let refused = super::key_material(&route, &unmade, &wants, &mut config).map(|_| ());
+    atomos_testkit::mode::set(&closed, 0o700).expect("open again");
+    let unkept = refused.expect_err("its directory cannot be made");
+    let said = atomos_error::said(unkept.as_ref());
+    assert!(
+        said.starts_with(&format!("keeping the material in {}: ", unmade.display())),
+        "{said}"
+    );
+}
+
 #[test]
 fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be() {
     use atomos_engine::material::{Given, Kind, Material, Want};
@@ -278,7 +336,10 @@ fn every_program_in(at: &std::path::Path) -> std::path::PathBuf {
 
 /// The programs [`super::shipped_programs`] reads for `config`, each
 /// handed as `/bin/true` in the directory `--programs` names: by name,
-/// with the place and the mode its module lays it with.
+/// with the place and the mode its module lays it with -- beside the time
+/// service and the USB admission service, which every machine runs, and
+/// atomos Setup's install program, which every image carries: those are
+/// asserted there.
 fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)> {
     let program = std::path::PathBuf::from("/bin/true");
     let at = tempfile::tempdir().expect("a directory of the test's own");
@@ -295,12 +356,13 @@ fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)>
         "{:?}",
         read.keys()
     );
-    // The time service, atomos Setup's install program, the power service,
-    // the health watch and the self-test of the disks atomos holds whole,
-    // which every machine's modules run (decision 0207, roadmap M8.29,
-    // roadmap M12.104, roadmap M7.16, roadmap M7.92) -- what every image
-    // carries but the init, which the engine lays -- read for each; said
-    // apart from those a condition brings.
+    // The time service, the USB admission service, atomos Setup's
+    // install program, the power service, the health watch and the
+    // self-test of the disks atomos holds whole, which every machine's
+    // modules run (decisions 0207 and 0310, roadmap M8.29, roadmap
+    // M12.104, roadmap M7.16, roadmap M7.92) -- what every image carries
+    // but the init, which the engine lays -- read for each; said apart
+    // from those a condition brings.
     for every in atomos_programs::every_image() {
         if every != &atomos_programs::INIT {
             assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
@@ -338,7 +400,7 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
         "gw.atomos.yaml",
         "gw",
         "pools:\n  - name: data\n    disks: 1\n    \
-             datasets:\n      - name: srv\n        path: /srv\n",
+         datasets:\n      - name: srv\n        path: /srv\n",
     )
     .expect("parses");
     assert_eq!(shipped(&pooled), [service(&atomos_programs::POOLS, 0o755)]);
@@ -365,10 +427,10 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
     // program to its network and reloads its resolver by atomos's own.
     let asking = atomos_config::recommended::machine(
         "name: desk\nnetworks:\n  - name: home\n    range: 192.168.1.0/24\n    internet: \
-             outbound\nmachines:\n  - name: desk\n    instances: one\n",
+         outbound\nmachines:\n  - name: desk\n    instances: one\n",
         "desk",
         "networks:\n  - network: home\n    address: 192.168.1.20\n    gateway: \
-             192.168.1.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+         192.168.1.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
     )
     .expect("the machine assembles");
     assert_eq!(
@@ -387,15 +449,15 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
     let forwarding = atomos_config::recommended::assembled(
         atomos_config::project::FILE,
         "name: club\ndomain: club.example.org\nthreats:\n  - feed: drop\nnetworks:\n  - \
-             name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: wan\n    internet: \
-             exposed\nmachines:\n  - name: gw\n    instances: one\n",
+         name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: wan\n    internet: \
+         exposed\nmachines:\n  - name: gw\n    instances: one\n",
         &[(
             "gw",
             "gw.atomos.yaml",
             "networks:\n  - network: lan\n    role: provider\n  - network: wan\n    role: \
-                 consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndns:\n  upstream: \
-                 [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: lan\n      to: \
-                 wan\n",
+             consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndns:\n  upstream: \
+             [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: lan\n      to: \
+             wan\n",
         )],
     )
     .expect("the machine assembles")
@@ -429,7 +491,7 @@ fn a_machine_that_ships_its_journal_or_keeps_its_domain_is_built_with_their_prog
     // at boot, ships its journal.
     let shipping = atomos_config::recommended::on(
         "domain: office.example.com\ntelemetry:\n  to: \
-             https://telemetry.office.example.com:4318\n",
+         https://telemetry.office.example.com:4318\n",
         "target: vm\nvault:\n  unlock: passphrase\n",
     )
     .expect("it reads");
@@ -444,7 +506,7 @@ fn a_machine_that_ships_its_journal_or_keeps_its_domain_is_built_with_their_prog
     let keeping = atomos_config::recommended::on(
         "domain: office.example.com\nnetworks:\n  - name: wan\n    internet: exposed\n",
         "networks:\n  - network: wan\nvault:\n  unlock: passphrase\ndyndns:\n  rfc2136: \
-             ns1.example.net\n  key_name: office-update.example.net\n  key: vault:tsig\n",
+         ns1.example.net\n  key_name: office-update.example.net\n  key: vault:tsig\n",
     )
     .expect("it reads");
     assert_eq!(
@@ -469,15 +531,15 @@ fn a_router_that_reflects_is_built_with_atomos_reflect_and_one_that_reflects_not
     // its networks, and so sizes the connection table it carries their
     // connections in by its memory (measurement 0097).
     let blocks = "name: home\ndomain: home.arpa\nnetworks:\n  - name: lan\n    range: \
-                      192.168.10.0/24\n    vlan: 10\n  - name: printers\n    range: \
-                      192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw\n    instances: one\n";
+                  192.168.10.0/24\n    vlan: 10\n  - name: printers\n    range: \
+                  192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw\n    instances: one\n";
     let router = |routes: &str| {
         atomos_config::recommended::machine(
             blocks,
             "gw",
             &format!(
                 "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
-                     provider\n  - network: printers\n    role: provider\n{routes}"
+                 provider\n  - network: printers\n    role: provider\n{routes}"
             ),
         )
         .expect("the machine assembles")
@@ -511,7 +573,7 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
         "gw.atomos.yaml",
         "gw",
         "pools:\n  - name: data\n    disks: 1\n    \
-             datasets:\n      - name: srv\n        path: /srv\n",
+         datasets:\n      - name: srv\n        path: /srv\n",
     )
     .expect("parses");
     // The programs every image carries there but the init, the pools'
@@ -544,7 +606,7 @@ fn a_desktop_session_is_built_with_the_manual_and_a_machine_without_one_is_not()
         "gw.atomos.yaml",
         "gw",
         "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
-             users: [ada]\n",
+         users: [ada]\n",
     )
     .expect("it reads");
     let directory = tempfile::tempdir().expect("a directory");
@@ -564,10 +626,10 @@ fn a_desktop_session_is_built_with_the_manual_and_a_machine_without_one_is_not()
     assert_eq!(
         said.to_string(),
         "cannot read the atomos Manual at /nonexistent/manual, where this atomos takes its \
-             programs from (--programs, or beside it): a working copy lays it into its \
-             target/release with `cargo xtask release programs` and `. \
-             ci/release-flags.sh; release_lay \"$PWD\" target`, and target/release/manual \
-             belongs into /nonexistent"
+         programs from (--programs, or beside it): a working copy lays it into its \
+         target/release with `cargo xtask release programs` and `. \
+         ci/release-flags.sh; release_lay \"$PWD\" target`, and target/release/manual \
+         belongs into /nonexistent"
     );
     // Beside this program, the test binary, where no release is.
     let said = Directory::default()
@@ -617,7 +679,7 @@ fn a_desktop_session_is_built_with_the_atomos_desktop_and_a_machine_without_one_
         "gw.atomos.yaml",
         "gw",
         "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
-             users: [ada]\n",
+         users: [ada]\n",
     )
     .expect("it reads");
     let directory = tempfile::tempdir().expect("a directory");
@@ -633,8 +695,8 @@ fn a_desktop_session_is_built_with_the_atomos_desktop_and_a_machine_without_one_
     assert_eq!(
         said.to_string(),
         "cannot read the atomos Desktop at /nonexistent/desktop, where this atomos takes its \
-             programs from (--programs, or beside it): a working copy builds it with `cargo \
-             xtask release programs`, and target/release/desktop belongs into /nonexistent"
+         programs from (--programs, or beside it): a working copy builds it with `cargo \
+         xtask release programs`, and target/release/desktop belongs into /nonexistent"
     );
     // Beside this program, the test binary, where no release is.
     let said = Directory::default()
@@ -735,7 +797,7 @@ fn built() -> Built {
         fetched: atomos_oci::fetch::Totals::default(),
         mirror: Some(
             "http://ftp.de.debian.org/debian, the first of 2 candidates whose answer held, \
-                 in 0.20 s"
+             in 0.20 s"
                 .to_owned(),
         ),
         manifest: manifest::Manifest {
@@ -844,15 +906,15 @@ fn the_summary_says_the_steps_bound_with_its_basis_or_why_not() {
     assert_eq!(
         super::bound_said((&measured, &durations), (Some(&unmeasured), four)),
         "at least 3.0 s: the steps one after another took 2.5 s, their programs 12.0 s of \
-             the processor, 3.0 s on 4 processors; a step's programs held 3.0 GiB at most"
+         the processor, 3.0 s on 4 processors; a step's programs held 3.0 GiB at most"
     );
     let only_the_clock = [step("c", Some(Cost::default()))];
     let durations = [took("c", 1_000_000)];
     assert_eq!(
         super::bound_said((&only_the_clock, &durations), (Some(&unmeasured), four)),
         "at least 1.0 s: the steps one after another took 1.0 s; their programs' processor \
-             time is not known: the build's control group is not known; their memory is not \
-             known: the build's control group is not known"
+         time is not known: the build's control group is not known; their memory is not \
+         known: the build's control group is not known"
     );
     // A build that may measure, in a group not delegated to it: a step
     // that ran unmeasured is said so, and the memory with its reason.
@@ -863,8 +925,8 @@ fn the_summary_says_the_steps_bound_with_its_basis_or_why_not() {
     assert_eq!(
         super::bound_said((&only_the_clock, &durations), (Some(&memory_alone), four)),
         "at least 1.0 s: the steps one after another took 1.0 s; their programs' processor \
-             time is not known: a step that ran was not measured; their memory is not known: \
-             the build's control group /own is not delegated to it"
+         time is not known: a step that ran was not measured; their memory is not known: \
+         the build's control group /own is not delegated to it"
     );
 }
 
@@ -905,13 +967,40 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
         "trixie, the one this atomos builds on",
         "1 run, 1 from the cache",
         "at least 0.0 s: the steps one after another took 0.0 s; their programs' processor \
-             time is not known: a test of the summary",
+         time is not known: a test of the summary",
         "signed with the db key in keys",
         "http://ftp.de.debian.org/debian, the first of 2 candidates whose answer held",
         "Files",
     ] {
         assert!(said.contains(row), "{row:?} in {said}");
     }
+    // Where the packages came from, where the build asked: its row --
+    // right after the configuration's where no Debian release is known.
+    let mut answered = built();
+    answered.release = String::new();
+    answered.upstream = Asked::Answered {
+        source: "deb.debian.org trixie".to_owned(),
+        state: [0; 32],
+        releases: Vec::new(),
+    };
+    let said = format!(
+        "{:?}",
+        super::summary(
+            &display,
+            &named,
+            (&read, &claimed),
+            &answered,
+            std::path::Path::new("keys"),
+            &route,
+        )
+    );
+    assert!(
+        said.contains(&format!(
+            "[\"Configuration\", {display:?}], [\"Archive\", \"deb.debian.org trixie, \
+             asked now\"]"
+        )),
+        "{said}"
+    );
     // A build that installed nothing reached no mirror, and says none.
     let unreached = format!(
         "{:?}",
@@ -929,6 +1018,116 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
     );
     assert!(!unreached.contains("Mirror"), "{unreached}");
     assert!(unreached.contains("Build complete"), "{unreached}");
+}
+
+/// Each stage of a build is shown as it ended -- done, or
+/// served from the cache (decision 0022's cache, the route's two
+/// endings). Technique: partition of the engine's three endings. Oracle:
+/// the route's ending of the same name.
+#[test]
+fn a_stage_is_shown_as_it_ended() {
+    use atomos_engine::progress::Ended;
+    let key = || "a step's key".to_owned();
+    assert_eq!(shown(&Ended::Done), atomos_output::Ended::Done);
+    assert_eq!(
+        shown(&Ended::Ran { key: key() }),
+        atomos_output::Ended::Done
+    );
+    assert_eq!(
+        shown(&Ended::FromTheCache { key: key() }),
+        atomos_output::Ended::Cached
+    );
+}
+
+/// The key material is said plainly after a build -- what
+/// was made now, the only copy of its private half, and what was kept
+/// from an earlier build -- and every file written (`kept`, §6a, §13).
+/// Technique: partition of a pair's origin, made or kept, and of the
+/// files, some or none. Oracle: the table's words, its rows in the
+/// order the material names its pairs.
+#[test]
+fn the_key_material_is_said_made_now_or_kept_and_each_file_written() {
+    use atomos_engine::material::{Given, Kind, Want};
+    let want = |name: &str| Want {
+        name: name.to_owned(),
+        comment: format!("{name}@gw"),
+        kind: Kind::Ssh,
+    };
+    let earlier = Material::produced(&[want("ssh-anna")], &Given::new()).expect("an earlier key");
+    let mut given = Given::new();
+    for (name, pair) in earlier.pairs() {
+        given.insert(
+            name.to_owned(),
+            atomos_secret::SecretString::from(pair.private()),
+        );
+    }
+    let material = Material::produced(&[want("ssh-anna"), want("ssh-nick")], &given)
+        .expect("one kept, one made");
+    let written = [
+        std::path::PathBuf::from("keys/ssh-nick"),
+        std::path::PathBuf::from("keys/ssh-nick.pub"),
+    ];
+    let mut expected = Summary::new("Key material in keys");
+    expected.row(["ssh-anna", "kept from an earlier build"]);
+    expected.row([
+        "ssh-nick",
+        "made now -- this is the only copy of the private half",
+    ]);
+    expected.section("Written");
+    expected.row(["keys/ssh-nick"]);
+    expected.row(["keys/ssh-nick.pub"]);
+    assert_eq!(
+        kept(std::path::Path::new("keys"), &material, &written),
+        expected
+    );
+    // Nothing written: no section for it.
+    let mut unwritten = Summary::new("Key material in keys");
+    unwritten.row(["ssh-anna", "kept from an earlier build"]);
+    unwritten.row([
+        "ssh-nick",
+        "made now -- this is the only copy of the private half",
+    ]);
+    assert_eq!(
+        kept(std::path::Path::new("keys"), &material, &[]),
+        unwritten
+    );
+}
+
+/// An image whose vault opens at boot carries the
+/// machine's own vault where it has one, and otherwise the vault beside
+/// its configuration (Q-115, round 15). Technique: partition -- the
+/// machine's own vault; none of its own and none beside. Oracle:
+/// `Carried::of`'s documentation; `vault::carried`'s refusal of a vault
+/// that is not there.
+#[test]
+fn an_image_whose_vault_opens_at_boot_carries_the_machine_s_own_or_the_one_beside() {
+    use atomos_config::schema::vault::Unlock;
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-carried-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let place = crate::reading::Place::File(directory.path().join("gw.atomos.yaml"));
+    let own = crate::vault::MachineVault {
+        compartment: atomos_vault::compartment::Compartment::machine("gw").expect("a name"),
+        written: "the machine's own vault".to_owned(),
+        passphrase: atomos_secret::SecretBox::new(Box::from("passphrase")),
+        holds: Vec::new(),
+        kept: crate::vault::Kept::Unchanged,
+    };
+    let carried = super::Carried::of(Unlock::Passphrase, Some(own), &place).expect("its own");
+    assert_eq!(carried.vault, "the machine's own vault");
+    assert!(carried.own.is_some(), "the machine's own, kept with it");
+    let Err(none) = super::Carried::of(Unlock::Tpm, None, &place) else {
+        panic!("no vault beside the configuration to carry");
+    };
+    let said = atomos_error::said(none.as_ref());
+    assert!(
+        said.starts_with(
+            "the configuration's vault opens by its tpm at boot, so the image carries it, \
+             and there is no vault to carry at "
+        ),
+        "{said}"
+    );
 }
 
 #[test]
@@ -950,7 +1149,7 @@ fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_
         let (mut declared, mut joined) = (String::new(), String::new());
         let mut wired = String::from(
             "hostname: gw\nbonds:\n  - name: trunk\n    sockets: [52:54:00:12:34:56, \
-                 52:54:00:12:34:57]\nnetworks:\n",
+             52:54:00:12:34:57]\nnetworks:\n",
         );
         for number in 1..=count {
             writeln!(
@@ -1006,7 +1205,7 @@ fn what_a_build_made_names_its_files_and_what_it_could_not_keep() {
         "gw.atomos.yaml",
         "gw",
         "target: vm\ntests:\n  - name: imported\n    command: [/bin/true]\n    files:\n      \
-             - from: readings.csv\n        to: /srv/import/readings.csv\n",
+         - from: readings.csv\n        to: /srv/import/readings.csv\n",
     )
     .expect("a configuration");
     let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
@@ -1052,7 +1251,7 @@ fn the_summary_says_how_many_packages_dpkg_installed() {
         packages_said(&built),
         format!(
             "{} installed by dpkg, the root's among them; each in the record by version and \
-                 SHA-256",
+             SHA-256",
             built.manifest.packages.len()
         )
     );
@@ -1364,7 +1563,7 @@ fn taken(names: &[&str]) -> atomos_engine::deliver::Programs {
 
 #[test]
 fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none() {
-    // Requirement: the bill names, beneath each program the image
+    // The bill names, beneath each program the image
     // holds -- the init, those its modules run and the atomos Desktop's
     // -- the crates of the list the release wrote beside it, and makes
     // up none where no list is (roadmap M4.102). Technique: one of each
@@ -1464,7 +1663,7 @@ fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none
 
 #[test]
 fn every_program_an_image_takes_is_recorded_with_the_list_beside_it() {
-    // Requirement: the record names each program of atomos's an image
+    // The record names each program of atomos's an image
     // takes with the crates its release listed beside it (roadmap
     // M4.102) -- atomos-reflect once taken and not read (line K's first
     // run on real machines, 2026-12-23). Technique: exhaustive over the
@@ -1515,7 +1714,7 @@ fn every_program_an_image_takes_is_recorded_with_the_list_beside_it() {
 
 #[test]
 fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
-    // Requirement: a list the release did not write is said, never
+    // A list the release did not write is said, never
     // read in part or passed over (roadmap M4.102). Technique: one
     // breaker of each kind -- no list's lines, no file to read. Oracle:
     // the refusal's words.

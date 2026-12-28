@@ -786,7 +786,8 @@ mod tests {
         )
         .expect("broken from the networks");
         // Each line ends with how long breaking it took: none where it was
-        // not broken.
+        // not broken; before it, what the prober answered while broken and
+        // once mended, where it was broken.
         let (lines, took): (Vec<&str>, Vec<&str>) = lines
             .lines()
             .map(|line| line.rsplit_once("\ttook=").expect("how long it took"))
@@ -796,8 +797,12 @@ mod tests {
             [
                 "TESTD broken failed networks:lease_names_reloaded/lan [networks.dhcp:14]\tthe \
                  name is not answered as before once the machine reloaded its resolver: answered \
-                 with nothing",
-                "TESTD broken failed ssh:closed/lan [networks.role:9]\tport 22 open",
+                 with nothing\tasked=TESTD probed ok networks:lease_names_reloaded/lan \
+                 [networks.dhcp:14]\tmended=TESTD probed ok networks:lease_names_reloaded/lan \
+                 [networks.dhcp:14]",
+                "TESTD broken failed ssh:closed/lan [networks.role:9]\tport 22 open\tasked=TESTD \
+                 probed failed ssh:closed/lan [networks.role:9]\\tport 22 open\tmended=TESTD \
+                 probed ok ssh:closed/lan [networks.role:9]",
                 "TESTD broken none tests:page [tests.http:7]\tanswered, and not broken in this \
                  run: --unbroken tests:*",
             ]

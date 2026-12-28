@@ -1386,9 +1386,11 @@ mod tests {
             read("TESTD broken held a:b [a:1]\tthe page said at=7"),
             Some((Broken::Held("the page said at=7".to_owned()), None))
         );
+        // A field the line has not, a time that is no number: no line of
+        // the daemon's form, as a `took=` that is none is not.
         assert_eq!(
             read("TESTD broken none a:b [a:1]\tno breaker\tat=soon"),
-            Some((Broken::None("no breaker\tat=soon".to_owned()), None))
+            None
         );
         assert_eq!(
             read("TESTD broken failed a:b [a:1]"),

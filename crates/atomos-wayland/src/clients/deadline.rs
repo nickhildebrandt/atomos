@@ -1230,7 +1230,7 @@ mod tests {
             let _sent = done.send(());
         });
         assert_eq!(
-            ended_in_time.recv_timeout(Timeout::Answer.duration()),
+            atomos_testkit::waited::received(&ended_in_time, Timeout::Answer),
             Ok(()),
             "the thread did not end on an alarm it cannot read"
         );

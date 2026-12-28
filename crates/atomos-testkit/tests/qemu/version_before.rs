@@ -168,8 +168,5 @@ fn the_version_before_s_setup_starts_from_the_menu_where_this_version_s_root_is_
         &entry(NEWER),
         Some(&setup_entry),
     );
-    its_setup_started(
-        &evidence(plain(&machine.finished(Timeout::Boot.duration()))),
-        &line,
-    );
+    its_setup_started(&evidence(plain(&machine.finished(Timeout::Boot))), &line);
 }

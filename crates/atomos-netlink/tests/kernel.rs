@@ -1191,14 +1191,24 @@ fn the_kernel_lists_this_process_s_listener_datagram_socket_and_unix_name() {
     };
     let (transport, tcp) = inet(inode_of(&listener)).expect("the listener listed");
     assert_eq!(transport, Transport::Tcp);
-    assert_eq!(tcp.local, listener.local_addr().expect("bound"));
+    assert_eq!(
+        tcp.local,
+        atomos_testkit::port::Port::of_listener(&listener)
+            .expect("bound")
+            .address()
+    );
     assert_eq!(
         (tcp.state, tcp.device, tcp.uid),
         (diagnostics::LISTEN, 0, uid)
     );
     let (transport, udp) = inet(inode_of(&datagram)).expect("the datagram socket listed");
     assert_eq!(transport, Transport::Udp);
-    assert_eq!(udp.local, datagram.local_addr().expect("bound"));
+    assert_eq!(
+        udp.local,
+        atomos_testkit::port::Port::of_datagrams(&datagram)
+            .expect("bound")
+            .address()
+    );
     assert_eq!(udp.state, diagnostics::CLOSE);
     assert!(tcp.cgroup.is_some(), "the control group said: {tcp:?}");
     assert_eq!(tcp.cgroup, udp.cgroup, "one process's sockets, one group");

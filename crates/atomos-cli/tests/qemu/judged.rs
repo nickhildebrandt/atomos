@@ -27,23 +27,23 @@ use crate::acceptance::pooled::started_on_its_pool;
 #[test]
 fn a_virtual_machine_judges_itself_one_and_holds_no_finding_only_its_host_can_have() {
     let at = workspace();
-    let (_machine, _port, _root, said) = started_on_its_pool(&at, None);
+    let (_machine, _port, _root, said, answered) = started_on_its_pool(&at, None);
     assert!(
-        claim_held(&said, "updates:hardware"),
+        claim_held(&answered, "updates:hardware"),
         "the hardware reader's claim did not hold:\n{}",
         tail(&said)
     );
-    let answered = reported(&said)
+    let line = reported(&answered)
         .into_iter()
         .find(|line| line.starts_with("TESTD ok updates:hardware "))
         .unwrap_or_else(|| panic!("updates:hardware was not answered:\n{}", tail(&said)));
     assert!(
-        answered.contains("judged a virtual machine (")
-            && answered.contains("): found nothing; not judged ")
-            && answered.contains(
+        line.contains("judged a virtual machine (")
+            && line.contains("): found nothing; not judged ")
+            && line.contains(
                 "the processor's flaws, for processor-vulnerable: a virtual machine: its host \
                  has it"
             ),
-        "the guest was not judged a virtual machine with no finding: {answered}"
+        "the guest was not judged a virtual machine with no finding: {line}"
     );
 }

@@ -183,8 +183,7 @@ X-AtomosStartedBecause=the datasets the backup needs and its accounts' powers ov
 [Unit]
 Description=Answer the backup's hub, or a machine fetching its backups back
 Requires=atomos-backup-delegation.service
-Wants=network-online.target
-After=network-online.target atomos-backup-delegation.service
+After=atomos-backup-delegation.service
 Requires=atomos-vault-opened.service
 After=atomos-vault-opened.service
 ConditionPathExists=/run/atomos-keyring/give
@@ -317,7 +316,7 @@ Group=atomos-thin
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 DeviceAllow=/dev/zfs rw
 NoNewPrivileges=yes

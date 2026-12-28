@@ -1785,6 +1785,7 @@ name = "atomos-example-operation"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-testkit",
  "tempfile",
  "thiserror",
 ]
@@ -4796,6 +4797,7 @@ dependencies = [
 name = "atomos-sysroot"
 version = "0.1.0"
 dependencies = [
+ "atomos-cache",
  "atomos-cryptography",
  "atomos-elf",
  "atomos-error",

@@ -135,7 +135,7 @@ impl Planted {
         // The repository's own table of budgets, every scenario's
         // shift, which the candidate is judged by.
         std::fs::create_dir_all(root.join("ci")).expect("made");
-        std::fs::copy(
+        atomos_testkit::mode::copied(
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/budgets.tsv"),
             root.join(atomos_conformance::budgets::LIST),
         )

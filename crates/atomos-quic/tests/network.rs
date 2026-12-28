@@ -31,6 +31,7 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_testkit::network_namespace::Test;
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 use bytes::BytesMut;
 
@@ -47,6 +48,8 @@ const TRACKED: NonZeroUsize = NonZeroUsize::new(16).expect("sixteen is not nough
 struct Node {
     /// Its socket.
     socket: UdpSocket,
+    /// Its socket's port, read where it was bound.
+    port: Port,
     /// Its transport.
     transport: Transport,
     /// Its connections.
@@ -70,8 +73,10 @@ impl Node {
     fn budgeted(byte: u8, address: &str, budgets: Budgets) -> Self {
         let socket = UdpSocket::bind(address).expect("the socket binds");
         socket.set_nonblocking(true).expect("non-blocking");
+        let port = Port::of_datagrams(&socket).expect("its address");
         Self {
             socket,
+            port,
             transport: Transport::new(&crypto(byte), budgets, Instant::now())
                 .expect("the transport"),
             connections: HashMap::new(),
@@ -83,7 +88,7 @@ impl Node {
 
     /// Where it receives.
     fn address(&self) -> SocketAddr {
-        self.socket.local_addr().expect("its address")
+        self.port.address()
     }
 
     /// Takes in every datagram that waits on its socket.
@@ -213,7 +218,7 @@ fn openssl(arguments: &[&str]) -> Child {
 /// Ends `child`, a program the test started, and reaps it.
 fn end(mut child: Child) {
     child.kill().expect("the test's own child ends");
-    child.wait().expect("it is reaped");
+    atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("it is reaped");
 }
 
 /// Verifies: REQ-QUIC-1, REQ-QUIC-11. Technique: differential. Oracle: reference.
@@ -392,7 +397,7 @@ fn a_flood_from_many_sources_gets_strangers_nothing_and_a_keyholder_still_connec
     let mut answered = 0_u64;
     let mut retried = 0;
     for socket in &flooders {
-        let source = socket.local_addr().expect("its address");
+        let source = Port::of_datagrams(socket).expect("its address").address();
         let (bytes, datagrams) = listener.answered.get(&source).copied().unwrap_or((0, 0));
         assert!(datagrams <= 1, "{source} got {datagrams} answers");
         assert!(bytes < captured.len() as u64, "{source} got {bytes} bytes");

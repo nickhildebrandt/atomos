@@ -15,6 +15,7 @@ atomos-connection-table	atomos-connection-table	beside	release	-	usr/lib/atomos
 atomos-disk-self-test	atomos-disk-self-test	beside	release	-	usr/lib/atomos
 atomos-dyndns	atomos-dyndns	beside	release	-	usr/lib/atomos
 atomos-feeds	atomos-feeds	beside	release	-	usr/lib/atomos
+atomos-hotplug	atomos-hotplug	beside	release	-	usr/lib/atomos
 atomos-ingress	atomos-ingress	beside	release	-	usr/lib/atomos
 atomos-init	atomos-init	beside	release	-	usr/lib/atomos
 atomos-keyring	atomos-keyring	beside	release	-	usr/lib/atomos
@@ -47,6 +48,7 @@ atomos-files	atomos-files	desktop	release	schema	usr/bin
 atomos-files-thumbnailer	atomos-files-thumbnailer	desktop	release	-	usr/libexec/atomos
 atomos-greeter	atomos-greeter	desktop	release	-	usr/lib/atomos
 atomos-login	atomos-login	desktop	release	-	usr/lib/atomos
+atomos-operations	atomos-operations	desktop	release	-	usr/lib/atomos
 atomos-picture-loader	atomos-picture-loader	desktop	release	-	usr/libexec/atomos
 atomos-realtime	atomos-realtime	desktop	release	-	usr/lib/atomos
 atomos-search	atomos-search	desktop	release	-	usr/lib/atomos

@@ -261,6 +261,12 @@ pub(crate) fn judged(series: &Series) -> Vec<Endured> {
 /// of the machine this runs on, until told to stop on `stop` -- each at
 /// its fixed time from the first, a sample that ran over its turn taking
 /// the next one's: what was taken.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a product's own bound: the wait until the next sample is the period itself, and \
+              without it either the samples would come at no fixed time or a stop would go \
+              unheard until the period ended"
+)]
 pub(crate) fn sampled(
     stop: &Receiver<()>,
     every: Duration,

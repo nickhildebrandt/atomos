@@ -13,11 +13,10 @@ use std::path::Path;
 use atomos_testkit::qemu::plain;
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{every_claim_it_makes_about_itself, tail};
+use super::booted::{every_claim_it_makes_about_itself, reported_at, tail};
 use super::pooled::{as_root, started_on_its_pool_as};
 use super::slots::{
-    Started, Update, after_the_last, held_with_the_updater, until_said, updated_on_a_pool,
-    writes_said,
+    Started, Update, after_the_last, held_with_the_updater, updated_on_a_pool, writes_said,
 };
 use super::slotted::{KEEPING, KEPT};
 use crate::common::fixtures::POOLED_SERVING;
@@ -121,7 +120,8 @@ fn probed<'a>(said: &'a str, probe: &str) -> &'a str {
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn opens_its_devices_alone_and_writes_its_own_places_alone(at: &Path) {
-    let (machine, port, root, said) = started_on_its_pool_as(at, None, Some(&POOLED_SERVING));
+    let (machine, port, root, _, answered) =
+        started_on_its_pool_as(at, None, Some(&POOLED_SERVING));
     let running: Vec<(String, &str)> = PROBES
         .iter()
         .map(|probe| {
@@ -135,7 +135,7 @@ pub(crate) fn opens_its_devices_alone_and_writes_its_own_places_alone(at: &Path)
         .iter()
         .map(|(claim, why)| (claim.as_str(), *why))
         .collect();
-    every_claim_it_makes_about_itself(&said, &not_running, 20);
+    every_claim_it_makes_about_itself(&answered, &not_running, 20);
 
     let probes = as_root(port, &root, PROBED);
     // udev's groups, by atomos's rule: the capture the microphone's alone,
@@ -221,18 +221,20 @@ pub(crate) fn keeps_what_it_wrote_through_an_update(at: &Path) {
     let Started { machine, port } = update.started(at);
     let line = |version: &str| format!("atomos-init: the version is {version}");
     let (before, started) = (line(&update.before), line(&update.after));
-    let first = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // Its first start reported; the version pushed's is its daemon's
+    // second, nothing started between.
+    let first = reported_at(&machine, 0, Timeout::Boot);
     let kept = [
         "services:running/keeper",
         // The dataset's own root, as what is seen at its place: the
         // dataset, its account's.
         "storage:owned/var/lib/keeper",
     ];
-    held_with_the_updater(after_the_last(&first, &before), &kept);
+    held_with_the_updater(&first, &kept);
     let publishing = update.publishing(port);
     let said = plain(&machine.waiting_for(
         &format!("{started:?} or {before:?} again"),
-        Timeout::Scenario.duration(),
+        Timeout::Scenario,
         |said| {
             let said = plain(said);
             said.contains(&started) || said.matches(&before).count() > 1
@@ -245,17 +247,12 @@ pub(crate) fn keeps_what_it_wrote_through_an_update(at: &Path) {
         update.after,
         tail(&said)
     );
-    let said = machine.waiting_for(
-        &format!("TESTD summary after {started:?}"),
-        Timeout::Boot.duration(),
-        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
-    );
-    let booted = after_the_last(&plain(&said), &started).to_owned();
+    let answered = reported_at(&machine, 1, Timeout::Boot);
     held_with_the_updater(
-        &booted,
+        &answered,
         &[kept.as_slice(), &["tests:kept-through-the-update"]].concat(),
     );
-    assert_eq!(writes_said(&plain(&said)), 1);
+    assert_eq!(writes_said(&plain(&machine.said())), 1);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     drop(machine);
@@ -322,16 +319,18 @@ pub(crate) fn keeps_an_update_on_trial_whose_pool_lost_a_dataset(at: &Path) {
     let Started { machine, port } = update.started(at);
     let line = |version: &str| format!("atomos-init: the version is {version}");
     let (before, started) = (line(&update.before), line(&update.after));
-    let first = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // Its first start reported; the version pushed's is its daemon's
+    // second, nothing started between.
+    let first = reported_at(&machine, 0, Timeout::Boot);
     // The version before has its dataset, and its service runs on it.
     held_with_the_updater(
-        after_the_last(&first, &before),
+        &first,
         &["services:running/keeper", "storage:owned/var/lib/keeper"],
     );
     let publishing = update.publishing(port);
     let said = plain(&machine.waiting_for(
         &format!("{started:?} or {before:?} again"),
-        Timeout::Scenario.duration(),
+        Timeout::Scenario,
         |said| {
             let said = plain(said);
             said.contains(&started) || said.matches(&before).count() > 1
@@ -344,12 +343,10 @@ pub(crate) fn keeps_an_update_on_trial_whose_pool_lost_a_dataset(at: &Path) {
         update.after,
         tail(&said)
     );
-    let said = machine.waiting_for(
-        &format!("TESTD summary after {started:?}"),
-        Timeout::Boot.duration(),
-        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
-    );
-    let booted = after_the_last(&plain(&said), &started).to_owned();
+    // The trial's round reported whole; its boot as its console carries
+    // the journal, from the version's line.
+    let answered = reported_at(&machine, 1, Timeout::Boot);
+    let booted = after_the_last(&plain(&machine.said()), &started).to_owned();
     eprintln!("the trial's boot:\n{booted}");
     // Said: the dataset recorded made and not there, by the pool's unit
     // that says what it lost.
@@ -368,7 +365,7 @@ pub(crate) fn keeps_an_update_on_trial_whose_pool_lost_a_dataset(at: &Path) {
     );
     // Kept: every check of the boot's assessment passed, the version
     // marked good, and no restart into the version before.
-    held_with_the_updater(&booted, &["updates:blessed"]);
+    held_with_the_updater(&answered, &["updates:blessed"]);
     assert!(
         !booted.contains("reboot: Restarting system"),
         "{}",

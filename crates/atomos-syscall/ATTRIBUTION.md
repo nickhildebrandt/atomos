@@ -216,6 +216,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/net/netlink/audit.rs` -- the kernel's audit status over `NETLINK_AUDIT`, as `AUDIT_GET` answers it (`linux/audit.h`); rustix has no audit
 - own -> `src/net/netdb.rs` -- rustix has no `getaddrinfo(3)`; written from its POSIX and glibc manual pages, for atomos-https's one lookup (decision 0405)
 - own -> `src/net/netlink/udev.rs` -- udev's announcements of its devices, as libudev's monitor (`sd-device-monitor`) sends them and filters a listener's socket; nothing of rustix
+- own -> `src/net/netdb.rs` -- rustix has no `getaddrinfo(3)`; written from its POSIX and glibc manual pages, for atomos-https's one lookup (decision 0405)
 - own -> `src/net/netlink/uevent.rs` -- the kernel's announcements of its devices, `NETLINK_KOBJECT_UEVENT`, as `lib/kobject_uevent.c` writes them
 - own -> `src/passthrough.rs` -- rustix passes no command to a disk; written from the kernel's UAPI headers `scsi/sg.h` and `linux/nvme_ioctl.h` (roadmap M7.92)
 - own -> `src/ppp.rs` -- rustix has no PPP (roadmap M21.7); written from the kernel's `if_ppp.h`

@@ -425,14 +425,11 @@ mod tests {
         // and a release's holds `atomos` itself. Technique: partition --
         // one entry too many, which no read of it could pass: a file no one
         // may read. Oracle: the program read as it is.
-        use std::os::unix::fs::PermissionsExt as _;
-
         let at = tempfile::tempdir().expect("a directory of the test's own");
         let directory = laid(at.path(), &[&INIT]);
         let other = directory.join("atomos-other");
         std::fs::write(&other, b"not a program").expect("written");
-        std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o000))
-            .expect("unreadable");
+        atomos_testkit::mode::set(&other, 0o000).expect("unreadable");
         assert_eq!(
             Directory::named(&directory).program(&INIT).expect("read"),
             std::fs::read("/bin/true").expect("a program")
@@ -447,8 +444,6 @@ mod tests {
         // program is refused, saying how one is built. Technique:
         // partition -- a copy without its executable bit, and a script.
         // Oracle: the bytes, and the refusal's words.
-        use std::os::unix::fs::PermissionsExt as _;
-
         let at = tempfile::tempdir().expect("a directory of the test's own");
         let directory = at.path().join("programs");
         std::fs::create_dir(&directory).expect("made");
@@ -456,7 +451,7 @@ mod tests {
         let program = std::fs::read("/bin/true").expect("a program");
         let copy = directory.join(INIT.name);
         std::fs::write(&copy, &program).expect("written");
-        std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o644)).expect("data");
+        atomos_testkit::mode::set(&copy, 0o644).expect("data");
         let programs = Directory::named(&directory);
         assert_eq!(programs.program(&INIT).expect("taken"), program);
         let script = directory.join(TESTD.name);

@@ -15,6 +15,9 @@ domain = "tools"
 kind = "own"
 
 [dependencies]
+# A laid file's pinned mode given through the one place that gives a laid
+# tree's entries their modes (§5d rule 36).
+atomos-cache = { workspace = true }
 # The SHA-256 every file of the sysroot is pinned by (§3: every algorithm
 # through the one crate).
 atomos-cryptography = { workspace = true }
