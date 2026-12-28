@@ -22,7 +22,9 @@ driver links); [0271](0271-dns-s-wire-format-read-once.md), 2026-12-24
 (`atomos-dns` among the driver's leaves);
 [0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-23 (the
 driver's allotment, not its ledger); [0358](0358-what-stops-a-landing.md), 2026-12-25
-(a time fails only above twice its level in a second run of one tree)
+(a time fails only above twice its level in a second run of one tree);
+[0427](0427-quality-assurance-and-integration-as-one-whole.md), 2026-12-28
+(a test that starts a process runs in a process of its own)
 
 > **Amended 2026-12-23** ([decision 0307](0307-atomos-ledger-the-one-log-engine.md)):
 > "ledger" names the one log engine's logs alone, so the driver's record of
@@ -457,7 +459,11 @@ run as parallel lanes.
   one compositor is no set of independent processes, `harness = false`
   targets fall outside its model, and it would be a second runner beside
   cargo's. Its per-program deadlines and its portable list of programs are
-  taken into CI-6 anyway.
+  taken into CI-6 anyway. **Amended 2026-12-28** by [decision
+  0427](0427-quality-assurance-and-integration-as-one-whole.md): a test that starts a process runs
+  alone, in a process of its own, by the driver's own runner (decision
+  0144's, amended the same day), while every other test stays as here; no
+  second runner is taken.
 - **Stage 2 across VMs**: its CPU fits one 64-core VM in about three
   minutes; syncing a tree took 63 to 357 s. The VMs serve more blocks
   instead; stage 3's acceptance tests are where several VMs pay.
