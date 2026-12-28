@@ -3,9 +3,13 @@
 //! `atomos-portal`: atomos's own portal front end (decision 0227), the
 //! person's `atomos-portal.service`, started by systemd when an app first
 //! asks the session's bus for `org.freedesktop.portal.Desktop`.
+//!
+//! It takes no word of its own ([`atomos_portal::command_line`]) and
+//! answers `--help` and `--version`.
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use atomos_dbus::connection::Connection;
@@ -13,6 +17,7 @@ use atomos_directories::{Base, Directories};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::message::portal::PORTAL_ENDED;
+use atomos_portal::command_line::COMMAND_LINE;
 use atomos_portal::dconf;
 use atomos_portal::service::{NAME, PATIENCE, Places, Portal};
 use atomos_portal_interface::Direction;
@@ -24,9 +29,8 @@ const DO_NOT_QUEUE: u32 = 4;
 const PRIMARY_OWNER: u32 = 1;
 
 fn main() -> std::process::ExitCode {
-    // Which atomos made it, its one argument `--version` (decision 0068).
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked(&COMMAND_LINE, &identity) {
         return std::process::ExitCode::from(status);
     }
     let journal: &mut dyn atomos_journal::Journal = &mut atomos_journal::Process;
