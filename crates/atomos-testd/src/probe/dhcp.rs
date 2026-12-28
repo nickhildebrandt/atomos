@@ -303,7 +303,7 @@ const ASKED_EVERY: Duration = Duration::from_secs(1);
 pub(super) type Runner<'a> = &'a dyn Fn(&[&str]) -> Result<String, String>;
 
 /// What waits: [`std::thread::sleep`], or a test's stand-in.
-type Waiter<'a> = &'a dyn Fn(Duration);
+pub(super) type Waiter<'a> = &'a dyn Fn(Duration);
 
 /// A client of the prober's own beside its wire: a card of a hardware
 /// address the claim names, on the wire's network, in a network namespace

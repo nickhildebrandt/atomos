@@ -118,6 +118,7 @@ services:
 files:
   - from: ./motd
     to: /etc/motd
+    replaces_atomos: true
 ";
 
 /// The modules that plan no step of their own: base modules, which the

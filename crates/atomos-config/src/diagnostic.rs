@@ -7,9 +7,9 @@
 //!
 //! ```text
 //! error[value-refused]: networks.pppoe.password: not a usable entry name
-//!   --> ./gw01.atomos.yaml:55:17
+//!   --> ./gw01.atomos.yaml:56:17
 //!    |
-//! 55 |       password: ********
+//! 56 |       password: ********
 //!    |                 ^^^^^^^^
 //!    = expected: vault:<entry>, such as vault:wifi-passphrase
 //!    = found:    an entry name with a space in it

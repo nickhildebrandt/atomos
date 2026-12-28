@@ -110,11 +110,39 @@ fn a_copied_file_holds_what_its_source_held() {
     let shipped = Shipped::new("contents");
     shipped.file("motd", b"welcome to gw\n", 0o644);
 
-    let image = shipped.build(&copy("  - from: motd\n    to: /etc/motd\n"));
+    let image = shipped.build(&copy(
+        "  - from: motd\n    to: /etc/motd\n    replaces_atomos: true\n",
+    ));
     assert_eq!(
         image.read("/etc/motd").expect("the copy"),
         b"welcome to gw\n",
         "byte for byte, with no header: these are the operator's bytes"
+    );
+}
+
+/// Requirement: roadmap M18.55 and Q-099, the greeting of a login is the
+/// identity module's, and a project's own replaces it only where the copy
+/// says so. Technique: the same copy with the field and without. Oracle:
+/// the build's refusal of two writers of one file, naming the module that
+/// writes it, and the project's bytes where it may.
+#[test]
+fn a_greeting_of_the_project_s_own_replaces_atomos_s_only_where_it_says_so() {
+    let shipped = Shipped::new("greeting");
+    shipped.file("motd", b"The office's gateway.\n", 0o644);
+
+    let Err(refused) = shipped.try_build("files:\n  - from: motd\n    to: /etc/motd\n") else {
+        panic!("a copy over the greeting without saying so");
+    };
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("identity writes /etc/motd") && said.contains("One file has one writer"),
+        "{said}"
+    );
+    let image =
+        shipped.build("files:\n  - from: motd\n    to: /etc/motd\n    replaces_atomos: true\n");
+    assert_eq!(
+        image.read("/etc/motd"),
+        Some(&b"The office's gateway.\n"[..])
     );
 }
 
@@ -185,7 +213,9 @@ fn a_copy_belongs_to_root_unless_it_was_given_to_somebody() {
     let shipped = Shipped::new("owner-default");
     shipped.file("motd", b"hello\n", 0o644);
 
-    let image = shipped.build(&copy("  - from: motd\n    to: /etc/motd\n"));
+    let image = shipped.build(&copy(
+        "  - from: motd\n    to: /etc/motd\n    replaces_atomos: true\n",
+    ));
     assert_eq!(
         image.entry("/etc/motd").expect("the copy").owner,
         Owner::ROOT
@@ -676,8 +706,10 @@ fn a_source_that_moved_since_the_check_says_which_one() {
     let shipped = Shipped::new("moved");
     shipped.file("motd", b"hello\n", 0o644);
 
-    let config = common::projects::alone(&copy("  - from: motd\n    to: /etc/motd\n"))
-        .expect("the fixture parses");
+    let config = common::projects::alone(&copy(
+        "  - from: motd\n    to: /etc/motd\n    replaces_atomos: true\n",
+    ))
+    .expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new(shipped.path());
     let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
@@ -786,10 +818,10 @@ fn a_copy_replaces_a_file_atomos_writes_only_where_the_configuration_says_so() {
     assert!(why.contains("`replaces_atomos: true`"), "{why}");
 
     // Saying so where atomos writes nothing: a field claiming what is not so.
-    let why =
-        copied_over(sources_list, &a_copy_over("/etc/motd", true)).expect_err("nothing to replace");
+    let why = copied_over(sources_list, &a_copy_over("/etc/motd.d/office", true))
+        .expect_err("nothing to replace");
     assert!(
-        why.contains("nothing atomos writes is at /etc/motd"),
+        why.contains("nothing atomos writes is at /etc/motd.d/office"),
         "{why}"
     );
 }
